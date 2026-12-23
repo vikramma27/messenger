@@ -1,20 +1,30 @@
 # Cloud relay: Cloudflare Workers + Durable Objects
 
-The same HTTP and WebSocket contract as the Go relay (`docs/API_CONTRACTS.md`), so the Android app
-works unchanged. Free plan only: SQLite-backed Durable Objects, no R2, no paid feature, no card.
+The only service the app talks to. Nobody runs a server of their own: the Maintainer deploys this once (see
+[the deployment guide](../docs/DEPLOYMENT_GUIDE.md)) and the address is built into the app. The HTTP and WebSocket
+contract is in [API_CONTRACTS](../docs/API_CONTRACTS.md). Free plan only: SQLite-backed Durable Objects, no R2,
+no paid feature, no card. On the free plan the limits stop the service until 00:00 UTC; nothing is charged.
 
 ## Architecture
 
 | Part | Job |
 |---|---|
 | `Worker` (`src/worker.ts`) | Stateless router (10 ms CPU limit). Answers `/healthz`, strips `x-relay-*` headers, checks the admin token (constant time), sends everything else to `Home`. File requests go through `Home.gateBlob` (token, rate limit, owner) and then to a `Files` object. |
-| `Home` (`src/home.ts`, `store.ts`, `rooms.ts`, `games/`) | One object (location hint `apac`): accounts, devices, keys, invites, handles, mailboxes, pairing boxes, game rooms, TURN counter. Synchronous SQL, the Go store carried over query by query. |
+| `Home` (`src/home.ts`, `store.ts`, `rooms.ts`, `games/`) | One object (location hint `apac`): accounts, devices, keys, invites, handles, mailboxes, pairing boxes, game rooms, TURN counter. Synchronous SQL. |
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB. 16 objects, chosen by the file id, so none nears 1 GB. |
 
 - WebSocket Hibernation API only (`ctx.acceptWebSocket`, `webSocketMessage`, `setWebSocketAutoResponse` for a text `ping`). Per-socket state (account, device, position, frames in flight) lives in the socket attachment. No timers keep an object awake; computer moves, game timeouts and housekeeping use one alarm.
 - Few writes: tables are `WITHOUT ROWID`, the only secondary index is the unique handle; no "last seen" writes; tokens hold the account id so no token index exists; one-time keys are one list row per device and kind.
-- Rate limits are in object memory (per minute, as in Go). Lost when the object is evicted; accepted. The sign-up count per address, used login nonces and the TURN counter are stored.
-- The 4.5 GB file quota (`BLOB_QUOTA_BYTES`) refuses new uploads with `507 quota_exceeded`.
+- Rate limits are in object memory (per minute). Lost when the object is evicted; accepted. The sign-up count per address, used login nonces and the TURN counter are stored.
+- Three limits protect the free allowance. All answer `507 quota_exceeded`, and the app shows "The free service has reached its limit for now":
+
+| Limit | Default | What it stops |
+|---|---|---|
+| `SENDER_PER_DAY` | 6,000 | Stored messages one account may send in a UTC day. Counted one per receiving device; typing and call signals (`ephemeral`) are not stored and not counted. One account cannot use up the daily allowance of everybody. The count is kept in memory and written to storage every 25 messages, so an evicted object may forget up to 24. |
+| `MAIL_QUOTA_BYTES` | 400,000,000 | New stored messages once the `Home` database is larger than this. Messages already stored are still delivered. |
+| `BLOB_QUOTA_BYTES` | 4,500,000,000 | New uploads once all files together reach this. One account may hold at most a quarter of it (1,125,000,000 bytes) at a time, and 20 times the largest file (500 MB) per UTC day. |
+
+With `NO_LIMITS` (tests only) the per-day message count is off; the database size limit stays.
 
 ## Cost of everyday actions (measured)
 
@@ -35,7 +45,7 @@ Not measurable here: whether Cloudflare bills the client's protocol-level pings 
 
 Daily limits: 100,000 DO requests (WS messages 20:1), 100,000 rows written, 5,000,000 rows read.
 
-- One-to-one message: 1.05 DO requests, 2 writes, 8 reads. Writes bind: **100,000 / 2 = 50,000 messages a day**. Requests allow 95,000 and reads 625,000. If every message also causes one stored receipt, expect about 25,000 chat messages.
+- One-to-one message: 1.05 DO requests, 2 writes, 8 reads. Writes bind: **100,000 / 2 = 50,000 messages a day**. Requests allow 95,000 and reads 625,000. If every message also causes one stored receipt, expect about 25,000 chat messages. At `SENDER_PER_DAY` 6,000 one account cannot reach that alone: it takes at least nine busy accounts.
 - Always-connected phones use requests: 2 each if pings are free, about 96 each if billed (80 pings x 24 h / 20). With 500 phones (the default ceiling) that is 48,000 requests, which leaves about 49,000 messages a day, still about the same.
 - Group message to 10: 20 writes, **5,000 a day**.
 - 5 MB photo with its message: 13 writes and 7 DO requests, so about 7,600 a day by requests and writes. Storage binds long before: 4.5 GB of files held for 30 days is about 900 photos of 5 MB, so about **30 photos a day** in steady state.
@@ -68,7 +78,9 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `POW_DIFFICULTY` | 18 | Leading zero bits; 0 turns the work off |
 | `SIGNUP_PER_ADDRESS_PER_DAY` | 5 | Sign-ups per address per UTC day |
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 25, 30 | Largest file, days kept (daily allowance is 20 times the largest file) |
-| `BLOB_QUOTA_BYTES` | 4,500,000,000 | Refuse new uploads beyond this total |
+| `BLOB_QUOTA_BYTES` | 4,500,000,000 | Refuse new uploads beyond this total; one account holds at most a quarter of it |
+| `SENDER_PER_DAY` | 6000 | Stored messages per account and UTC day (one per receiving device) |
+| `MAIL_QUOTA_BYTES` | 400,000,000 | No new stored messages once the `Home` database is larger |
 | `FILE_SHARDS` | 16 | Number of `Files` objects |
 | `TURN_MONTHLY_GRANTS` | 300 | Cloudflare TURN credentials per month at most |
 | `TURN_TTL_SECONDS` | 3600 | Credential life |
@@ -79,39 +91,39 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | secrets `ADMIN_TOKEN` | none | Admin door; absent means `/admin/*` is 404 |
 | secrets `TURN_KEY_ID`, `TURN_KEY_TOKEN` | none | Cloudflare Realtime TURN; without them `/v1/turn` returns STUN only |
 
-Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`.
+Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
 
 ## Deploying (needs a Cloudflare account; not done here)
 
+Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `TURN_KEY_ID` and `TURN_KEY_TOKEN` if they are set as repository secrets, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
+
+By hand, from this folder:
+
 ```
 npm ci
-npx wrangler login
-npx wrangler secret put ADMIN_TOKEN
-npx wrangler deploy
+CLOUDFLARE_API_TOKEN=... node deploy.mjs
 ```
 
-Optionally `TURN_KEY_ID` and `TURN_KEY_TOKEN` from a Realtime TURN key. The deployed Worker has a normal certificate; invitation links carry no pin.
+The deployed Worker has a normal certificate; the app trusts public certificates and no pinned key.
 
 ## Tests
 
-`npm run check` (types), `npm test` (83 tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`.
+`npm run check` (types), `npm test` (86 tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
-`node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints the invitation link in the Go form (`relayapp://join?c=&h=&n=&p=`, `p` the key pin) and needs the server running. Dev settings: no proof of work, no per-address limits.
+`node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: no proof of work, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 
-## Differences from the Go relay
+## Behaviour worth knowing
 
-- New: `GET /v1/accounts/challenge`, `pow` in the register body, `signup_full`, `powDifficulty` in `/v1/server`, `/admin/*`, Cloudflare TURN in place of the built-in one (same fields).
-- Open sign-up is on by default; default largest file 25 MB (Go 100).
-- Unknown path answers JSON `{"error":"not_found"}`, wrong method `405 method_not_allowed`; Go answers plain text.
+- Open sign-up is on by default; largest file 25 MB.
+- Unknown path answers JSON `{"error":"not_found"}`, wrong method `405 method_not_allowed`.
 - Mailbox duplicate check covers the last hour of the queue, not the whole queue. Message ids are time based.
-- The daily file allowance resets at UTC midnight (Go: rolling 24 hours). Unfinished uploads are dropped after 2 days; a broken upload keeps what arrived and answers `400 upload_interrupted`. Files are removed by a daily alarm.
+- The daily file allowance resets at UTC midnight. Unfinished uploads are dropped after 2 days; a broken upload keeps what arrived and answers `400 upload_interrupted`. Files are removed by a daily alarm.
 - Deleting an account removes its files asynchronously.
 - No server keepalive: the client's own pings keep the socket; per-minute limits restart when the object is evicted.
 - Pairing long polls keep the object awake while waiting (up to 25 s), so the box is cheap but not free.
-- Game ports: the number decoders also accept `1e3` and `1.0` as integers; snapshot keys are case sensitive; event rank arrays are copies.
-- Not ported: `status`, `backup`, `restore`, QR printing, the built-in TURN server.
+- `GET /v1/server` always says `turn: true`; without the TURN secrets `GET /v1/turn` returns STUN only.
 - Tokens are `account.device.secret`; clients treat them as opaque.
 
 ## Not verified without a real account
 
-Billing counts (what Cloudflare counts as a row, a request or a WebSocket message, and whether protocol pings count); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `new_sqlite_classes` migration and `apac` placement on the real service; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 25 MB uploads; behaviour with real TLS and the real Android client. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).
+Billing counts (including WebSocket pings and rows), hibernation timing, the Realtime TURN API and Worker CPU time with 25 MB uploads cannot be checked without a real Cloudflare account. In detail: billing counts (what Cloudflare counts as a row, a request or a WebSocket message, and whether protocol pings count); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `new_sqlite_classes` migration and `apac` placement on the real service; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 25 MB uploads; behaviour with real TLS and the real Android client. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).

@@ -49,7 +49,7 @@ function bad(): never {
   throw new Error("invalid state");
 }
 
-// Go reads a missing or null number as 0; a wrong type is an error.
+// A missing or null number is 0; a wrong type is an error.
 function num(o: Record<string, unknown>, k: string): number {
   const x = o[k];
   if (x === undefined || x === null) return 0;
@@ -466,5 +466,5 @@ export class LudoGame implements Game {
   }
 }
 
-// Exposed for the tests, which poke at the rules the way the Go tests did.
+// Exposed for the tests, which poke at the rules directly.
 export { ludoSafe, moves as ludoMoves, ring as ludoRingOf, validate as validateLudo };

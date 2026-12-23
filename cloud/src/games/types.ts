@@ -36,7 +36,7 @@ export const ErrOver = new GameError("game_over");
 export const ErrBadAction = new GameError("bad_action");
 
 /**
- * One running match. Actions are raw JSON text (as the Go engines took raw bytes),
+ * One running match. Actions are raw JSON text,
  * so malformed input is rejected inside the engine exactly as before.
  */
 export interface Game {

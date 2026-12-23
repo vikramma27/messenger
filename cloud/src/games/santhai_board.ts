@@ -130,7 +130,7 @@ export function sOwnable(i: number): boolean {
 
 /** The static board and news deck as the client bundles it (indented JSON text). */
 export function santhaiBoardJSON(): string {
-  // Same omission rule as Go's omitempty: zero numbers, empty strings and empty lists are left out.
+  // Zero numbers, empty strings and empty lists are left out.
   const squares = sBoard.map((q) => {
     const o: Record<string, unknown> = { index: q.index, type: q.type, name: q.name };
     if (q.good !== "") o["good"] = q.good;

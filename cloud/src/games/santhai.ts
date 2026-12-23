@@ -519,7 +519,7 @@ export class SGame implements Game {
     const s = this.s;
     const ranks: number[] = [];
     for (let i = 0; i < s.seats; i++) if (!s.out[i]!) ranks.push(i);
-    ranks.sort((a, b) => sWorth(s, b) - sWorth(s, a)); // stable, like Go's SliceStable
+    ranks.sort((a, b) => sWorth(s, b) - sWorth(s, a)); // stable: equals keep their order
     for (let i = s.outOrder.length - 1; i >= 0; i--) ranks.push(s.outOrder[i]!);
     this.over(ranks);
   }
@@ -785,7 +785,7 @@ export class SGame implements Game {
   apply(seat: number, raw: string | null | undefined): GameEvent[] {
     const s = this.s;
     if (s.over) throw ErrOver;
-    // decode every field first, as Go's struct decoding does
+    // decode every field first, so a wrong one stops the whole action
     const o = parseObject(raw);
     const type = getString(o, "type");
     const amount = getOptInt(o, "amount");

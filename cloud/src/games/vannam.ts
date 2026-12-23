@@ -137,7 +137,7 @@ function bad(): never {
   throw new Error("invalid state");
 }
 
-// Go reads a missing or null number as 0; a wrong type is an error.
+// A missing or null number is 0; a wrong type is an error.
 function num(o: Record<string, unknown>, k: string): number {
   const x = o[k];
   if (x === undefined || x === null) return 0;

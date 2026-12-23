@@ -1,9 +1,9 @@
-// Runs the Worker on this computer the way the Go program runs, so the Android tests can use it:
+// Runs the Worker on this computer, so the Android tests can use it:
 //   node dev-server.mjs serve  --data DIR          (also: node dev-server.mjs --data DIR)
 //   node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]
 // Nothing is sent to Cloudflare. The Worker runs in workerd through Miniflare; a small TLS front
 // with a self-signed certificate listens on the address from config.json, and invitation links
-// carry the key pin of that certificate, exactly as the Go program does. A deployed Worker has
+// carry the key pin of that certificate, A deployed Worker has
 // normal certificates and needs no pin.
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
@@ -43,7 +43,7 @@ function fail(msg) {
   process.exit(1);
 }
 
-// ---- config.json, as in the Go program
+// ---- config.json
 
 const DEFAULTS = { name: "Private relay", listen: ":8443", publicHost: "", maxAttachmentMB: 100, attachmentDays: 30 };
 
@@ -154,9 +154,9 @@ function identity(dir) {
   return { cert, key, pin: createHash("sha256").update(spki).digest("base64url") };
 }
 
-// ---- the invitation link, in the form the Go program prints
+// ---- the invitation link, in the form the app reads
 
-/** Go's url.QueryEscape, with a space as %20. */
+/** Everything but letters, digits and - _ . ~ is escaped; a space becomes %20. */
 const esc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 
 function linkOf({ code, host, name: n, pin }) {
@@ -193,7 +193,7 @@ async function serve(dir) {
       modules: true, script: await bundle(), scriptPath: join(here, "worker.js"), compatibilityDate: "2026-08-01",
       durableObjects: { HOME: { className: "Home", useSQLite: true }, FILES: { className: "Files", useSQLite: true } },
       bindings: {
-        NAME: cfg.name, VERSION: "dev", SCHEME, PUBLIC_HOST: host, OPEN_SIGNUP: "true", POW_DIFFICULTY: "0",
+        NAME: cfg.name, VERSION: "dev", SCHEME, PUBLIC_HOST: host, OPEN_SIGNUP: "true", POW_DIFFICULTY: String(cfg.powDifficulty ?? 0),
         MAX_BLOB_MB: String(cfg.maxAttachmentMB), BLOB_DAYS: String(cfg.attachmentDays), FILE_SHARDS: "4",
         // Every phone of a test reaches the server from one address, so address limits stay off here.
         NO_LIMITS: "true", ADMIN_TOKEN: adminToken,

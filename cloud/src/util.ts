@@ -9,7 +9,7 @@ export function b64(b: Uint8Array): string {
   return btoa(s);
 }
 
-/** Strict standard base64 as Go reads a []byte: padded; line breaks are ignored. null when invalid. */
+/** Strict standard base64: padded; line breaks are ignored. null when invalid. */
 export function unb64(s: string): Uint8Array | null {
   const t = s.replace(/[\r\n]/g, "");
   if (t.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(t)) return null;

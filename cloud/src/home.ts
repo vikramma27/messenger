@@ -1,5 +1,5 @@
 // Home: the one Durable Object that holds accounts, devices, keys, invites, handles, message
-// queues, pairing boxes and game rooms. Same HTTP and WebSocket contract as the Go server.
+// queues, pairing boxes and game rooms.
 import { DurableObject } from "cloudflare:workers";
 import { Obj, drain, readBytes, readJson } from "./body.ts";
 import { loadConfig, shardOf, type Config, type Env } from "./config.ts";
@@ -901,7 +901,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 }
 
-/** Go's url.QueryEscape: everything but letters, digits and - _ . ~ ; a space becomes %20 as the invitation links have it. */
+/** Everything but letters, digits and - _ . ~ ; a space becomes %20 as the invitation links have it. */
 export function goEscape(s: string): string {
   return encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
 }

@@ -1,15 +1,14 @@
-"""Lists every open-source part of the app and the server with its licence.
+"""Lists every open-source part of the app with its licence.
 
     gradle -p android -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
     python scripts/licences.py deps.txt
 
-Reads the .pom files Gradle has downloaded and the LICENSE files in Go's module cache. Writes
+Reads the .pom files Gradle has downloaded. Writes
 android/app/src/main/assets/licences.txt (shown in the app) and docs/DEPENDENCY_LICENSES.md.
 Stops with an error when a part has no known licence, so nothing slips through unseen.
 """
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree

@@ -1,4 +1,4 @@
-// Reading JSON requests the way Go's encoding/json does for a struct: unknown keys are
+// Reading JSON requests strictly: unknown keys are
 // ignored, key case does not matter, null means "not given", a value of the wrong type is bad_json.
 import { bad, errTooLarge, Fail } from "./errors.ts";
 import { unb64 } from "./util.ts";
@@ -47,7 +47,7 @@ export class Obj {
     return x;
   }
 
-  /** Go's []byte: standard base64 text. */
+  /** Bytes: standard base64 text. */
   bytes(k: string): Uint8Array {
     const x = this.raw(k);
     if (x === undefined) return new Uint8Array(0);

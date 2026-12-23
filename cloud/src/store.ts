@@ -1,5 +1,5 @@
-// The only persistence of the Home object: SQLite inside the Durable Object. This is the Go
-// store carried over query by query, with fewer rows written (see README: "Rows written").
+// The only persistence of the Home object: SQLite inside the Durable Object, written so
+// that few rows change per message (see README: "Rows written").
 import { ab, b64, randomId, utf8 } from "./util.ts";
 import { errFull, errInvite, errNotFound, errTaken, errTooMany, Fail } from "./errors.ts";
 

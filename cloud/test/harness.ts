@@ -157,7 +157,7 @@ export class Frame {
   }
 }
 
-/** A minimal client, like the one in the Go tests. */
+/** A minimal client. */
 export class Phone {
   auth = newKey();
   recovery = newKey();
@@ -202,7 +202,7 @@ export class Phone {
     return { status: res.status, headers: res.headers, bytes, json };
   }
 
-  /** Sends JSON (or raw bytes) like the Go helper `do`. */
+  /** Sends JSON (or raw bytes). */
   do(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Reply> {
     if (body instanceof Uint8Array) return this.raw(method, path, body, headers);
     return this.raw(method, path, body === undefined || body === null ? undefined : JSON.stringify(body), body === undefined || body === null ? headers : { "Content-Type": "application/json", ...headers });

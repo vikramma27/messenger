@@ -1,4 +1,4 @@
-// The cases of the Go API tests, run against the Worker over HTTP and WebSocket.
+// The cases of the interface, run against the Worker over HTTP and WebSocket.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Phone, Server, authText, b64, joined, newKey, randomData, sign } from "./harness.ts";

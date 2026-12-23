@@ -48,7 +48,7 @@ export function entry(t: string, ...kv: unknown[]): Record<string, unknown> {
   return m;
 }
 
-// ---- decoding of client actions. The rules follow Go's encoding/json for a struct:
+// ---- decoding of client actions. The rules:
 // the text must be JSON; the top level must be an object (or null); keys match
 // without regard to case; a value of the wrong type is an error; null means "absent".
 
@@ -87,7 +87,7 @@ export function getBool(o: Obj, key: string): boolean {
   return x;
 }
 
-/** int field that Go reads into `int`; absent or null gives 0. */
+/** A whole number; absent or null gives 0. */
 export function getInt(o: Obj, key: string): number {
   const x = o.get(key.toLowerCase());
   if (x === undefined || x === null) return 0;
@@ -95,7 +95,7 @@ export function getInt(o: Obj, key: string): number {
   return x;
 }
 
-/** int field that Go reads into `*int`; absent or null gives undefined. */
+/** A whole number; absent or null gives undefined. */
 export function getOptInt(o: Obj, key: string): number | undefined {
   const x = o.get(key.toLowerCase());
   if (x === undefined || x === null) return undefined;

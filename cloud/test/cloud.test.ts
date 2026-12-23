@@ -1,4 +1,4 @@
-// What is new compared with the Go server: open sign-up protection, the quota guard, TURN,
+// Open sign-up protection, the quota guard, TURN,
 // the admin door, state that survives the object being evicted, and alarms.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
