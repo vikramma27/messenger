@@ -11,6 +11,13 @@ export const DAY_MS = 86400000;
 const MAX_EC_KEYS = 500;
 const MAX_KEM_KEYS = 300;
 const DEDUPE_WINDOW_MS = 3600000;
+const TALLY_STEP = 25; // how many messages may be forgotten by the daily count when the object is evicted
+
+interface Tally {
+  day: number;
+  n: number;
+  saved: number;
+}
 
 export interface Meter {
   rowsRead: number;
@@ -62,6 +69,7 @@ const migrations: string[] = [
     id TEXT PRIMARY KEY, owner TEXT NOT NULL, size INTEGER NOT NULL,
     complete INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
   ) WITHOUT ROWID;
+  CREATE INDEX blobs_owner ON blobs(owner, size);
   CREATE TABLE blob_day (owner TEXT PRIMARY KEY, day INTEGER NOT NULL, bytes INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE invites (
     code TEXT PRIMARY KEY, creator TEXT, uses_left INTEGER NOT NULL,
@@ -154,6 +162,7 @@ export class Store {
   readonly meter: Meter = { rowsRead: 0, rowsWritten: 0, statements: 0 };
   private lastMsgId = 0;
   private queueLens = new Map<string, number>();
+  private tallies = new Map<string, Tally>();
   private accountCount = -1;
 
   constructor(
@@ -351,6 +360,8 @@ export class Store {
       for (const b of blobs) freed += int(b.size);
       if (freed) this.addBlobBytes(-freed);
       this.run("DELETE FROM blob_day WHERE owner=?", id);
+      this.run("DELETE FROM settings WHERE k=?", `sent:${id}`);
+      this.tallies.delete(id);
       this.removeDevices(id);
       this.run("DELETE FROM messages WHERE sender=?", id);
       this.run("DELETE FROM invites WHERE creator=?", id);
@@ -494,7 +505,30 @@ export class Store {
   }
 
   /** Stores all envelopes or none. A non-empty mismatch means nothing was stored. */
-  enqueue(sender: string, senderDevice: number, envs: Envelope[]): { mismatch: Mismatch[]; ts: number } {
+  /** What an account has had stored today. Kept in memory and written down now and then, so counting costs next to nothing. */
+  private sentToday(account: string): Tally {
+    const day = Math.floor(Date.now() / DAY_MS);
+    let t = this.tallies.get(account);
+    if (!t) {
+      const [d = 0, n = 0] = new TextDecoder().decode(this.setting(`sent:${account}`) ?? new Uint8Array()).split("|").map(Number);
+      t = { day: d, n, saved: n };
+      this.tallies.set(account, t);
+    }
+    if (t.day !== day) {
+      t.day = day;
+      t.n = t.saved = 0;
+    }
+    return t;
+  }
+
+  private countSent(account: string, t: Tally, n: number): void {
+    t.n += n;
+    if (t.n - t.saved < TALLY_STEP) return;
+    t.saved = t.n;
+    this.setSetting(`sent:${account}`, utf8(`${t.day}|${t.n}`));
+  }
+
+  enqueue(sender: string, senderDevice: number, envs: Envelope[], perDay = Infinity, mailQuota = Infinity): { mismatch: Mismatch[]; ts: number } {
     const ts = Date.now();
     const added = new Map<string, number>();
     const mis: Mismatch[] = [];
@@ -516,6 +550,11 @@ export class Store {
           if (m) mis.push(m);
         }
         if (mis.length > 0) throw new Rollback();
+        const stored = envs.reduce((n, e) => n + (e.ephemeral ? 0 : 1), 0);
+        if (stored > 0) {
+          const t = this.sentToday(sender);
+          if (t.n + stored > perDay || this.sql.databaseSize > mailQuota) throw errFull();
+        }
         for (const e of envs) {
           if (e.ephemeral) continue;
           if (this.queueLen(e.to, e.device) + (added.get(`${e.to}|${e.device}`) ?? 0) >= MAILBOX_LIMIT) throw errFull();
@@ -539,6 +578,8 @@ export class Store {
       if (e instanceof Rollback) return { mismatch: mis, ts };
       throw e;
     }
+    const kept = [...added.values()].reduce((a, b) => a + b, 0);
+    if (kept > 0) this.countSent(sender, this.sentToday(sender), kept);
     for (const [k, n] of added) {
       const have = this.queueLens.get(k);
       if (have !== undefined) this.queueLens.set(k, have + n);
@@ -611,6 +652,8 @@ export class Store {
   /** Reserves space for a new file. quota_exceeded over the daily allowance or the total quota. */
   createBlob(owner: string, size: number, dailyLimit: number, totalQuota: number): string {
     return this.tx(() => {
+      // Nobody may fill the store alone: a quarter of it is the most one account can hold.
+      if (int(this.one("SELECT COALESCE(SUM(size),0) AS n FROM blobs WHERE owner=?", owner)!.n) + size > Math.max(totalQuota / 4, size)) throw errFull();
       const day = Math.floor(Date.now() / DAY_MS);
       const r = this.one("SELECT day,bytes FROM blob_day WHERE owner=?", owner);
       const used = r && int(r.day) === day ? int(r.bytes) : 0;
@@ -690,6 +733,8 @@ export class Store {
       this.run("DELETE FROM used_nonces WHERE exp<?", now);
       this.run("DELETE FROM signups WHERE day<?", Math.floor(now / DAY_MS) - 1);
       this.run("DELETE FROM blob_day WHERE day<?", Math.floor(now / DAY_MS) - 1);
+      this.run("DELETE FROM settings WHERE k LIKE 'sent:%' AND CAST(CAST(v AS TEXT) AS INTEGER)<?", Math.floor(now / DAY_MS));
+      this.tallies.clear();
       this.run("DELETE FROM pairs WHERE made<?", now - pairLifeMs - 60000);
       const gone = this.all("DELETE FROM blobs WHERE created<? OR (complete=0 AND created<?) RETURNING size", now - blobLifeMs, now - 2 * DAY_MS);
       let freed = 0;
@@ -721,6 +766,7 @@ export class Store {
   /** Test hook: forget caches, as a restart of the object would. */
   forgetMemory(): void {
     this.queueLens.clear();
+    this.tallies.clear();
     this.accountCount = -1;
     this.lastMsgId = 0;
   }

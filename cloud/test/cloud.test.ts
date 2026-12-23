@@ -77,6 +77,62 @@ describe("sign-up protection", () => {
     }
   });
 
+  it("one account cannot use up the day of everybody, also after an eviction", async () => {
+    const s = await Server.start({ vars: { NO_LIMITS: "false", SENDER_PER_DAY: "60" } });
+    try {
+      const a = phoneAt(s, "198.51.100.1");
+      const b = phoneAt(s, "198.51.100.2");
+      assert.equal(await a.register("guest_one"), 200);
+      assert.equal(await b.register("guest_two"), 200);
+      const pack = (from: Phone, to: Phone, n: number, tag: string) => ({ envelopes: Array.from({ length: n }, (_, i) => from.env(`guid-${tag}-${i}`, to, "x")) });
+      await a.want(200, a.do("POST", "/v1/messages", pack(a, b, 50, "one")));
+      await a.fails(507, "quota_exceeded", "POST", "/v1/messages", pack(a, b, 11, "two")); // all or nothing
+      await s.admin("POST", "/admin/test/forget"); // the count is kept in storage
+      await a.fails(507, "quota_exceeded", "POST", "/v1/messages", pack(a, b, 11, "two"));
+      await a.want(200, a.do("POST", "/v1/messages", pack(a, b, 10, "three")));
+      await a.fails(507, "quota_exceeded", "POST", "/v1/messages", pack(a, b, 1, "four"));
+      await b.want(200, b.do("POST", "/v1/messages", pack(b, a, 5, "five"))); // others are not affected
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the message store has a limit and takes messages again once it is emptied", async () => {
+    const s = await Server.start({ vars: { MAIL_QUOTA_BYTES: "3000000" } });
+    try {
+      const a = await joined(s, "guest_one");
+      const b = await joined(s, "guest_two");
+      const big = "x".repeat(200_000);
+      let sent = 0;
+      while (sent < 40) {
+        const r = await a.do("POST", "/v1/messages", { envelopes: [a.env(`guid-big-${sent}`, b, big)] });
+        if (r.status === 507) break;
+        assert.equal(r.status, 200);
+        sent++;
+      }
+      assert.ok(sent > 5 && sent < 40, `${sent} were taken`);
+      await b.want(200, b.do("DELETE", "/v1/accounts/me")); // everything waiting for this account goes
+      const c = await joined(s, "guest_three");
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-after", c, "x")] }));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("one account can hold a quarter of the file store at most", async () => {
+    const s = await Server.start({ vars: { BLOB_QUOTA_BYTES: "4000000" } });
+    try {
+      const a = await joined(s, "guest_one");
+      const b = await joined(s, "guest_two");
+      await a.want(200, a.do("POST", "/v1/blobs", { size: 900_000 }));
+      await a.fails(507, "quota_exceeded", "POST", "/v1/blobs", { size: 200_000 });
+      await a.want(200, a.do("POST", "/v1/blobs", { size: 100_000 }));
+      await b.want(200, b.do("POST", "/v1/blobs", { size: 900_000 }));
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("the account ceiling closes sign-up, but an owner invitation still works", async () => {
     const s = await Server.start({ vars: { ACCOUNT_CEILING: "2" } });
     try {
@@ -111,16 +167,19 @@ function signupBody(p: Phone, handle: string): Record<string, unknown> {
 }
 
 describe("file quota guard", () => {
-  it("refuses new uploads once the account total would pass the limit", async () => {
+  it("refuses new uploads once the store is full", async () => {
     const s = await Server.start({ vars: { BLOB_QUOTA_BYTES: "2500000", MAX_BLOB_MB: "1" } });
     try {
       const a = await joined(s, "guest_one");
-      const ids: string[] = [];
-      for (let i = 0; i < 2; i++) ids.push((await a.do("POST", "/v1/blobs", { size: 1_000_000 })).json.id);
-      await a.fails(507, "quota_exceeded", "POST", "/v1/blobs", { size: 1_000_000 });
-      await a.want(200, a.do("POST", "/v1/blobs", { size: 400_000 })); // still fits
-      await a.want(200, a.do("DELETE", `/v1/blobs/${ids[0]}`));
-      await a.want(200, a.do("POST", "/v1/blobs", { size: 1_000_000 })); // room again
+      const b = await joined(s, "guest_two");
+      const c = await joined(s, "guest_three");
+      const d = await joined(s, "guest_four");
+      const id = (await a.do("POST", "/v1/blobs", { size: 1_000_000 })).json.id;
+      await b.want(200, b.do("POST", "/v1/blobs", { size: 1_000_000 }));
+      await c.fails(507, "quota_exceeded", "POST", "/v1/blobs", { size: 1_000_000 });
+      await c.want(200, c.do("POST", "/v1/blobs", { size: 400_000 })); // still fits
+      await a.want(200, a.do("DELETE", `/v1/blobs/${id}`));
+      await d.want(200, d.do("POST", "/v1/blobs", { size: 1_000_000 })); // room again
       assert.equal(typeof (await s.stats()).blobBytes, "number");
     } finally {
       await s.stop();

@@ -21,6 +21,8 @@ export interface Env {
   MAX_BLOB_MB?: string;
   BLOB_DAYS?: string;
   BLOB_QUOTA_BYTES?: string;
+  SENDER_PER_DAY?: string;
+  MAIL_QUOTA_BYTES?: string;
   FILE_SHARDS?: string;
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
@@ -47,6 +49,8 @@ export interface Config {
   dailyBlobs: number;
   blobLifeMs: number;
   blobQuotaBytes: number;
+  senderPerDay: number;
+  mailQuotaBytes: number;
   fileShards: number;
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
@@ -83,6 +87,9 @@ export function loadConfig(env: Env): Config {
     dailyBlobs: 20 * maxBlob,
     blobLifeMs: Math.floor(num(env.BLOB_DAYS, 30, 1)) * 86400000,
     blobQuotaBytes: num(env.BLOB_QUOTA_BYTES, 4_500_000_000, 1),
+    // The free plan has one daily allowance for everybody. One account may take a share of it, never all.
+    senderPerDay: Math.floor(num(env.SENDER_PER_DAY, 6000, 1)),
+    mailQuotaBytes: num(env.MAIL_QUOTA_BYTES, 400_000_000, 1),
     fileShards: Math.min(64, Math.max(1, Math.floor(num(env.FILE_SHARDS, 16, 1)))),
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),

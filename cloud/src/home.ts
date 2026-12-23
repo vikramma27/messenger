@@ -628,7 +628,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     for (const e of envs) {
       if ((e.kind !== "pre" && e.kind !== "msg") || e.body.length === 0 || e.body.length > MAX_BODY || e.guid.length < 8 || e.guid.length > 64 || e.ttl < 0) throw bad("envelope");
     }
-    const { mismatch, ts } = this.store.enqueue(r.account, r.device, envs);
+    const { mismatch, ts } = this.store.enqueue(r.account, r.device, envs, this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, this.cfg.mailQuotaBytes);
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
     for (const e of envs) {
       if (e.ephemeral) {
