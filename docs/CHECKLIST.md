@@ -115,8 +115,11 @@ Local runs so far:
 | Suite | Tests | Last result |
 |---|---|---|
 | Server | 64 | passed before the last small change, to be run again |
-| Engine | 26 | 25 passed before the last changes, one new, to be run again |
+| Engine: moving, backup, second phone, new server address | 5 | 5 passed |
+| Engine: everything else | 21 | passed before the last changes, to be run again |
 | Assistant | 5 | 5 passed |
-| Calls | 11 | first run: 1 passed, 10 failed, most likely because the test clock stood still; test changed, to be run again |
-| Page tour | 3 | first run of one: failed in the test's own setup; changed, to be run again |
-| Vault screens | 1 | to be run |
+| Calls | 11 | 9 passed, 2 failed: one fault in the app (answering was reported twice), one in the test; both changed, to be run again |
+| Page tour: first start | 1 | failed, the test left out the handle; changed, to be run again |
+| Page tour: every page in light, dark, on a tablet, with large text | 4 | to be run |
+| Vault screens | 1 | failed at the second PIN, most likely because a short message lay over the button; app changed, to be run again |
+| Games screens | 4 | to be run |
