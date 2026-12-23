@@ -1,0 +1,72 @@
+// Puts the service on Cloudflare: node deploy.mjs
+// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN.
+// It gives the account a workers.dev name if it has none, deploys, stores the secrets, waits until the
+// service answers, and writes its address into brand.properties, from where the app is built.
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const here = fileURLToPath(new URL(".", import.meta.url));
+const brandFile = fileURLToPath(new URL("../brand.properties", import.meta.url));
+const brand = readFileSync(brandFile, "utf8");
+const value = (k) => new RegExp(`^${k}=(.*)$`, "m").exec(brand)?.[1]?.trim() ?? "";
+const WORKER = "private-relay";
+
+const token = process.env.CLOUDFLARE_API_TOKEN;
+if (!token) stop("CLOUDFLARE_API_TOKEN is not set.");
+
+function stop(text) {
+  console.error(text);
+  process.exit(1);
+}
+
+async function api(method, path, body) {
+  const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+    method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok && j.success !== false, status: r.status, result: j.result, text: (j.errors ?? []).map((e) => `${e.code} ${e.message}`).join("; ") };
+}
+
+function wrangler(args, input) {
+  const r = spawnSync(process.execPath, [`${here}node_modules/wrangler/bin/wrangler.js`, ...args], {
+    cwd: here, input, stdio: [input === undefined ? "ignore" : "pipe", "inherit", "inherit"],
+    env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: account, WRANGLER_SEND_METRICS: "false" },
+  });
+  if (r.status !== 0) stop(`wrangler ${args[0]} failed.`);
+}
+
+let account = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
+if (!account) {
+  const a = await api("GET", "/accounts?per_page=5");
+  if (!a.ok) stop(`Cloudflare did not accept the token (${a.status}). ${a.text}`);
+  if (a.result.length !== 1) stop(`The token reaches ${a.result.length} accounts. Set CLOUDFLARE_ACCOUNT_ID, or make a token for one account.`);
+  account = a.result[0].id;
+}
+
+let sub = (await api("GET", `/accounts/${account}/workers/subdomain`)).result?.subdomain;
+if (!sub) {
+  sub = `relay-${randomBytes(4).toString("hex")}`;
+  const made = await api("PUT", `/accounts/${account}/workers/subdomain`, { subdomain: sub });
+  if (!made.ok) stop(`No workers.dev name could be made (${made.status}). ${made.text} Open "Workers & Pages" once in the Cloudflare dashboard, then run this again.`);
+}
+const host = `${WORKER}.${sub}.workers.dev`;
+
+wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `PUBLIC_HOST:${host}`]);
+
+const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
+
+// A new workers.dev name can take some minutes until every name server knows it.
+let ok = false;
+for (let i = 0; i < 60 && !ok; i++) {
+  ok = await fetch(`https://${host}/healthz`).then(async (r) => r.ok && (await r.json()).status === "ok", () => false);
+  if (!ok) await new Promise((r) => setTimeout(r, 5000));
+}
+if (!ok) stop(`Deployed, but https://${host}/healthz does not answer yet. Run this again in some minutes.`);
+
+const before = value("server");
+if (before !== host) writeFileSync(brandFile, brand.replace(/^server=.*$/m, `server=${host}`));
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `host=${host}\nchanged=${before !== host}\n`);
+console.log(`The service runs at https://${host}`);

@@ -56,20 +56,6 @@ def app(listing):
     return sorted(parts)
 
 
-def server():
-    out = subprocess.run(["go", "list", "-deps", "-f", "{{with .Module}}{{.Path}} {{.Version}} {{.Dir}}{{end}}", "."], cwd=ROOT / "server", capture_output=True, text=True, encoding="utf-8", check=True).stdout
-    rows = []
-    for line in sorted(set(out.splitlines())):
-        path, version, folder = line.split(" ", 2)
-        if path == "relay" or not version:
-            continue
-        file = next((f for f in sorted(Path(folder).iterdir()) if re.match(r"(licen[sc]e|copying)", f.name, re.I)), None)
-        body = file.read_text(encoding="utf-8", errors="replace") if file else ""
-        short = "Apache-2.0" if "Apache License" in body else "MIT" if "Permission is hereby granted" in body else "ISC" if "Permission to use, copy" in body else "BSD-3-Clause" if "Redistribution and use" in body else None
-        rows.append((path, version, short, body.strip()))
-    return rows
-
-
 def main():
     parts, missing = [], []
     for group, name, version in app(sys.argv[1]):
@@ -78,8 +64,6 @@ def main():
             missing.append(f"{group}:{name}:{version}")
         else:
             parts.append((group, name, version, *found))
-    go = server()
-    missing += [r[0] for r in go if not r[2]]
     if missing:
         sys.exit("No licence found for:\n" + "\n".join(missing))
 
@@ -103,9 +87,8 @@ def main():
     head = doc.read_text(encoding="utf-8").split("<!-- generated -->")[0] if doc.exists() else "# Dependency licences\n\n"
     doc.write_text(head + "<!-- generated -->\n## App: parts by licence\n\n" + table([("Licence", "Parts"), ("---", "---")] + [(k, str(v)) for k, v in sorted(counts.items())])
                    + "\n\n## App: every part in the release build\n\n" + table([("Part", "Version", "Licence"), ("---", "---", "---")] + [(f"{g}:{n}", v, s) for g, n, v, s, _ in parts])
-                   + "\n\n## Server: every module in the program\n\n" + table([("Module", "Version", "Licence"), ("---", "---", "---")] + [r[:3] for r in go]) + "\n", encoding="utf-8", newline="\n")
-    (ROOT / "server/licences.txt").write_text("\n\n".join(f"==== {p} {v} ====\n\n{b}" for p, v, _, b in go) + "\n", encoding="utf-8", newline="\n")
-    print(f"{len(parts)} parts in the app, {len(go)} in the server: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+                   + "\n\n## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only.\n", encoding="utf-8", newline="\n")
+    print(f"{len(parts)} parts in the app: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
 
 
 main()

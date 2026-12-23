@@ -21,3 +21,5 @@ keystore.properties
 .DS_Store
 bash.exe.stackdump
 .impeccable/hook.cache.json
+
+.wrangler/

@@ -1,0 +1,48 @@
+# Tests the service and puts it on Cloudflare's free plan. Needs one secret: CLOUDFLARE_API_TOKEN.
+# When the address is new, it goes into brand.properties and the app is built again with it.
+name: Service
+on:
+  push: { branches: [main], paths: ["cloud/**", ".github/workflows/service.yml"] }
+  workflow_dispatch:
+permissions: { contents: write, actions: write }
+concurrency: { group: service, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Is the token there?
+        id: ready
+        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" }
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::The secret CLOUDFLARE_API_TOKEN is not set, so nothing was deployed."; fi
+      - uses: actions/checkout@v7
+        if: steps.ready.outputs.yes
+      - uses: actions/setup-node@v6
+        if: steps.ready.outputs.yes
+        with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
+      - name: Test
+        if: steps.ready.outputs.yes
+        working-directory: cloud
+        run: npm ci && npm run check && npm test
+      - name: Deploy
+        if: steps.ready.outputs.yes
+        id: deploy
+        working-directory: cloud
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
+          TURN_KEY_TOKEN: ${{ secrets.TURN_KEY_TOKEN }}
+        run: node deploy.mjs
+      - name: Build the app with the new address
+        if: steps.deploy.outputs.changed == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Set the address of the service" brand.properties
+          git push
+          gh workflow run build.yml --ref "$GITHUB_REF_NAME"
