@@ -1,0 +1,22 @@
+# requirement source documents (private)
+/docs/requirements/
+# builds
+/server/bin/
+/dist/
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+# server data
+/data/
+*.db
+*.db-wal
+*.db-shm
+.idea/
+.DS_Store
+bash.exe.stackdump
