@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -108,7 +109,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     var drop by remember { mutableStateOf(false) }
     Face(p.id, p.shown, p.avatar, listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (friend && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" · "))
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
         if (friend) {
             Quick(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }
             Quick(R.drawable.ic_call, "Call") { call(p.id, false) }
@@ -184,7 +185,7 @@ private fun GroupInfo(x: ChatItem) {
     var leave by remember { mutableStateOf(false) }
     Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
-    if (!x.chat.left) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
+    if (!x.chat.left) FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
         Quick(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }
         Quick(R.drawable.ic_call, "Call") { call(id, false) }
         Quick(R.drawable.ic_videocam, "Video") { call(id, true) }

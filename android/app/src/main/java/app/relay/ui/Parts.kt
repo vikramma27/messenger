@@ -30,6 +30,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -267,7 +268,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = onBack) else Spacer(Modifier.size(14.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, if (onBack == null) Type.tab else Type.headline.let { if (title.length > 17) Type.title else it }, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, if (onBack == null) Type.tab else if (title.length > 17 || !note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
         actions()
     }
 }
@@ -409,12 +410,13 @@ fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: St
         val w = size.width; val k = size.height / 190
         cord(androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f, 184 * k, w * 0.44f, 166 * k); cubicTo(w * 0.4f, 152 * k, w * 0.47f, 128 * k, w * 0.55f, 138 * k) }, dye, 7.dp.toPx())
     }
-    Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(10.dp)) {
+    // On a wide screen the words hang below the loop, on a phone they begin at the edge.
+    BoxWithConstraints { Column(Modifier.padding(start = if (maxWidth > 520.dp) maxWidth * 0.42f else 24.dp, end = 24.dp), Arrangement.spacedBy(10.dp)) {
         Say(title, Type.headline, Modifier.semantics { heading() })
         Say(body, Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
         if (action != null) Button(action, Modifier.padding(top = 10.dp).widthIn(max = 420.dp), onClick = onClick)
         if (second != null) Button(second, Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onSecond)
-    }
+    } }
 }
 
 /** Grey rows in the shape of what is coming. */

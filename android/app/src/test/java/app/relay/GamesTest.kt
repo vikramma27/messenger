@@ -93,7 +93,10 @@ class GamesTest {
         rule.shot("game-$kind")
         println("PLAYED $kind: $done")
         assertTrue("$kind: only $done", done.size >= moves || now().status == "done")
-        assertEquals(now().rev, runBlocking { e.net().room(id) }.rev)
+        // The app's own players may still be moving: phone and service must come to the same table, not be there at once.
+        var there = -1L
+        try { rule.waitUntil(20_000) { rule.waitForIdle(); there = runBlocking { e.net().room(id) }.rev.toLong(); now().rev.toLong() == there } }
+        catch (x: Throwable) { throw AssertionError("$kind: the phone is at ${now().rev}, the service at $there", x) }
     }
 
     @Test fun homewardAgainstTheApp() = play("ludo", 12, "Move here", "Roll")

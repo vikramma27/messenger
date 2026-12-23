@@ -22,7 +22,7 @@ function stop(text) {
 }
 
 async function api(method, path, body) {
-  const r = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+  const r = await fetch(`${process.env.CLOUDFLARE_API_BASE_URL ?? "https://api.cloudflare.com/client/v4"}${path}`, {
     method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));

@@ -172,6 +172,15 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
 
 private val LENGTHS = listOf("No end" to 0L, "1 hour" to 1L, "2 hours" to 2L, "3 hours" to 3L, "All evening" to 5L)
 
+/** In two hours; in the evening and at night the next morning at ten. */
+internal fun nextGoodHour(now: Long = System.currentTimeMillis()): Long = Calendar.getInstance().apply {
+    timeInMillis = now; add(Calendar.HOUR_OF_DAY, 2)
+    set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    val hour = get(Calendar.HOUR_OF_DAY)
+    if (hour > 21) add(Calendar.DATE, 1)
+    if (hour !in 8..21) set(Calendar.HOUR_OF_DAY, 10)
+}.timeInMillis
+
 /** A new event, or a change to one of mine. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -183,7 +192,7 @@ fun MeetingPage(chat: String, guid: String?) {
     if (guid != null && old == null) return Column(Modifier.fillMaxSize()) { TopBar("Change the event", { nav.back() }); Skeleton(3) }
     val o = old
     var title by remember { mutableStateOf(o?.title.orEmpty()) }
-    var from by remember { mutableLongStateOf(o?.from ?: Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, 2); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis) }
+    var from by remember { mutableLongStateOf(o?.from ?: nextGoodHour()) }
     var last by remember { mutableLongStateOf(o?.takeIf { it.to > 0 }?.let { (it.to - it.from) / 3_600_000 } ?: 0) }
     var where by remember { mutableStateOf(o?.where.orEmpty()) }
     var note by remember { mutableStateOf(o?.note.orEmpty()) }

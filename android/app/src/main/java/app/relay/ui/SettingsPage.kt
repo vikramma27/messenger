@@ -53,7 +53,7 @@ fun SettingsPage(section: String) {
     val a = LocalActs.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
-    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Look and accessibility"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
+    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Text size and look"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {

@@ -147,7 +147,7 @@ private fun Pages(host: MainActivity, door: Door?) {
                         Rail(nav)
                         Box(Modifier.width(360.dp).fillMaxHeight()) { Tab(nav) }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
-                        Box(Modifier.weight(1f).fillMaxHeight()) { Shown(stack, nav) { Empty("Choose a chat", "Your conversations open here.") } }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { Shown(stack, nav) { Empty("Nothing open", "What you choose on the left opens here.") } }
                     } else Shown(stack, nav) { Home(nav) }
                 }
             }

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.drawBehind
@@ -71,7 +72,9 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
     val missed = k.end == CallEnd.MISSED
     Avatar(k.chat, x.title, x.avatar, 52.dp)
     Column(Modifier.weight(1f)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Say(x.title, Type.titleSmall, Modifier.weight(1f), if (missed) Ui.c.danger else Ui.c.text, lines = 1); Say(time, Type.caption, Modifier.padding(start = 8.dp), Ui.c.text2) }
+        val big = LocalDensity.current.fontScale > 1.3f // with large letters the time goes to its own line, so the name stays readable
+        Row(verticalAlignment = Alignment.CenterVertically) { Say(x.title, Type.titleSmall, Modifier.weight(1f), if (missed) Ui.c.danger else Ui.c.text, lines = 1); if (!big) Say(time, Type.caption, Modifier.padding(start = 8.dp), Ui.c.text2) }
+        if (big) Say(time, Type.caption, color = Ui.c.text2)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(if (missed) R.drawable.ic_call_missed else if (k.mine) R.drawable.ic_call_made else R.drawable.ic_call_received, size = 16.dp, tint = if (missed) Ui.c.danger else Ui.c.text3)
             Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "").filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)

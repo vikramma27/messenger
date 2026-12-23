@@ -194,7 +194,7 @@ fun ChatList() {
                 }
             }
         }
-        if (picked.isEmpty() && open.isNotEmpty() && room() != Room.MEDIUM) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
+        if (picked.isEmpty() && open.isNotEmpty() && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
     }
     if (you) YouSheet { you = false }
     if (fresh) Sheet({ fresh = false }) {

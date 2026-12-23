@@ -32,6 +32,27 @@ class PartsTest {
 
     // ---- message padding
 
+    /** The words the service accepts: checked here the way the service does it, with a plain hash of the whole text. */
+    @Test fun theSignUpRiddleIsSolvedForThisHandleOnly() {
+        val word = Pow.solve("nonce_1", "guest_one", 12)
+        fun bits(handle: String) = Pow.zeros(java.security.MessageDigest.getInstance("SHA-256").digest("relay-signup-v1|nonce_1|$handle|$word".toByteArray()))
+        assertTrue(bits("guest_one") >= 12)
+        assertTrue("another handle needs its own work", bits("guest_two") < 12)
+        assertTrue(Regex("[A-Za-z0-9_-]{1,32}").matches(word))
+        assertEquals(0, Pow.zeros(byteArrayOf(-128))); assertEquals(7, Pow.zeros(byteArrayOf(1))); assertEquals(17, Pow.zeros(byteArrayOf(0, 0, 64)))
+        var beats = 0
+        runCatching { Pow.solve("n", "h", 200) { if (++beats == 3) error("given up") } } // a person who goes back ends the work
+        assertEquals(3, beats)
+    }
+
+    @Test fun drawnMarksFromOthersAreChecked() {
+        val drawn = Mark.of(3, listOf(listOf(10 to 20, 30 to 40), listOf(1 to 2)))
+        assertEquals("3|10,20 30,40;1,2", drawn)
+        assertEquals(3, Mark.dye(drawn)); assertEquals(listOf(listOf(10 to 20, 30 to 40), listOf(1 to 2)), Mark.lines(drawn))
+        assertEquals("5", Mark.checked("5"))
+        for (bad in listOf("", "9", "3|", "3|1", "3|a,b", "3|1,2;", "3|1000,2", "3|1,2 ", "3|" + "1,2 ".repeat(400).trim(), "3|1,2;1,2;1,2;1,2;1,2;1,2;1,2")) assertEquals(bad, "", Mark.checked(bad))
+    }
+
     @Test fun paddingHidesTheLengthAndComesOff() {
         val sizes = (1..400 step 7).map { n ->
             val p = Packet(newId(), 1, Text("x".repeat(n)))
