@@ -29,7 +29,7 @@ A private messenger for a circle of people who know each other: family, friends,
 
 **Calls.** Voice up to 6 people, video up to 4. Switch camera, mute, speaker/earpiece/headset/Bluetooth, small window over other apps, on the lock screen, call quality, reconnection, history, "hide my internet address".
 
-**Games.** Homeward (a race home), Shades (a card game), Bazaar (a trading game). With 2 to 4 people, computer players, during a call too. The server rolls and shuffles, and keeps the game when phones go away.
+**Games.** Homeward (a race home), Shades (a card game), Bazaar (a trading game). Homeward for 2 to 4, the others for 2 to 6 people; with computer players; during a call too. The server rolls and shuffles, and keeps the game when phones go away.
 
 **Assistant.** Sums up chats, translates between English, Tamil and Tanglish, rewrites, explains, suggests replies, writes down voice. Runs on the phone with the phone's own or a downloaded model. Off until switched on.
 
