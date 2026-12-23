@@ -69,6 +69,7 @@ android {
         }
         resources.excludes += listOf("**/*.dylib", "**/*.dll", "**/libsignal_jni*.so", "META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES}", "META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin", "**/*.proto")
     }
+    androidResources { localeFilters += "en" } // the app speaks English; the libraries bring eighty more languages
     buildFeatures {
         compose = true
         buildConfig = true

@@ -7,6 +7,7 @@
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }
 
 # Compile-time only parts of libraries.
+-dontwarn org.jni_zero.JniZeroJni
 -dontwarn org.slf4j.**
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**

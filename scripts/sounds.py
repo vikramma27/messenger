@@ -1,5 +1,5 @@
 """Makes the app's sounds: plucked strings, computed (Karplus-Strong; own work, CC0). Run: python scripts/sounds.py"""
-import math, os, random, struct, wave
+import math, os, random, struct, subprocess
 
 RATE = 24000
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "raw")
@@ -71,9 +71,8 @@ SOUNDS = {
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, samples in SOUNDS.items():
-        with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(RATE)
-            w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples))
-        print(name, round(len(samples) / RATE, 2), "s, peak", round(max(map(abs, samples)), 2), os.path.getsize(os.path.join(OUT, name + ".wav")) // 1024, "KB")
+        raw = b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples)
+        path = os.path.join(OUT, name + ".ogg")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                        "-c:a", "libvorbis", "-q:a", "5", path], input=raw, check=True)
+        print(name, round(len(samples) / RATE, 2), "s, peak", round(max(map(abs, samples)), 2), os.path.getsize(path) // 1024, "KB")
