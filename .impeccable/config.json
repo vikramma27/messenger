@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-23T16:43:22.919Z",
+        "reason": "Claude checked site/style.css: .server and .host have padding-block clamp(5rem, 12vw, 10rem), rows under .qs carry their padding on summary; the static scan does not resolve these"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "docs/design/mock/src/mock.css"
+        ],
+        "createdAt": "2026-12-23T16:43:23.143Z",
+        "reason": "Claude, from docs/design/DESIGN.md token bubbleOutMeta: quote rule inside a reply bubble, the usual sign for a quoted message in messengers"
+      }
+    ]
+  }
+}

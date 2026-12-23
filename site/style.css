@@ -175,7 +175,6 @@ main { overflow-x: clip; }
 .chapter.flip .shots { order: 2; }
 .words { max-width: 34rem; }
 .words > p { color: var(--text2); margin-top: 1.1rem; font-size: clamp(1.05rem, 1rem + .3vw, 1.25rem); }
-.kicker { font-size: .9rem !important; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--primary) !important; margin: 0 0 .9rem !important; }
 .shots { position: relative; display: flex; justify-content: center; align-items: center; min-height: 0; padding-block: 2rem; }
 .phone {
   position: relative; z-index: 1; display: block; width: min(19rem, 70vw);
