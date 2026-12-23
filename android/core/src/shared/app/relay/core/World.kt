@@ -48,7 +48,7 @@ class Relay : AutoCloseable {
         var tries = 0
         while (key.isEmpty()) {
             move()
-            try { up(); key = invite().server.pin } catch (x: IllegalStateException) { process?.destroyForcibly()?.waitFor(); if (++tries == 5) throw x }
+            try { up(); key = checkNotNull(invite().server.pin) } catch (x: IllegalStateException) { process?.destroyForcibly()?.waitFor(); if (++tries == 5) throw x }
         }
         pin = key
     }
