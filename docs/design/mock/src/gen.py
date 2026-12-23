@@ -1,5 +1,6 @@
 import json, base64, math, sys, hashlib
-D = "Q:/_Claude_Work/App - Communication/docs/design/"
+import os
+D = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))).replace("\\", "/") + "/"
 T = json.load(open("tok.json", encoding="utf-8"))["tokens"]
 AV = {"light": [("#DFE3F8","#1B2470"),("#F1E2C6","#5A3600"),("#D5EADB","#14502C"),("#F3DAE6","#6B1E44"),("#E3E0D8","#2F3036")],
       "dark":  [("#242C66","#DDE1FF"),("#3D2E14","#F5D9A8"),("#173826","#BDEBCD"),("#46203A","#F8CFE2"),("#2A2E38","#D9DBE2")]}

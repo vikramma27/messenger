@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -128,15 +129,15 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
     }
     val askSound = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { film(it) }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    OnBlack { Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ PreviewView(it).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; controller = lens } }, Modifier.fillMaxSize().semantics { contentDescription = "Camera picture. Pinch to zoom." })
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))).statusBarsPadding().padding(4.dp).padding(bottom = 28.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_close, "Close", tint = Color.White, onClick = onClose)
             if (running != null) Row(Modifier.clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(Shape.full).background(Ui.c.danger)); Say(length(millis), Type.label, color = Color.White) }
             if (!video) IconBtn(if (flash == ImageCapture.FLASH_MODE_ON) R.drawable.ic_flash_on else R.drawable.ic_flash_off, if (flash == ImageCapture.FLASH_MODE_ON) "Flash is on" else "Flash is off", tint = Color.White) { flash = if (flash == ImageCapture.FLASH_MODE_ON) ImageCapture.FLASH_MODE_OFF else ImageCapture.FLASH_MODE_ON }
             else Box(Modifier.size(48.dp))
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             if (running == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Photo", !video) { video = false; lens.setEnabledUseCases(CameraController.IMAGE_CAPTURE) }
                 Chip("Video", video) { video = true; lens.setEnabledUseCases(CameraController.VIDEO_CAPTURE) }
@@ -153,7 +154,7 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
                 else Box(Modifier.size(48.dp))
             }
         }
-    }
+    } }
 }
 
 private const val LONGEST = 5 * 60_000L

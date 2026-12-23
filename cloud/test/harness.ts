@@ -5,6 +5,7 @@ import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as edSign, type KeyObject } from "node:crypto";
 import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
@@ -44,7 +45,7 @@ export class Server {
 
   private constructor(opts: StartOptions) {
     this.opts = opts;
-    this.dir = opts.dir ?? mkdtempSync("C:/Temp/relay-test-");
+    this.dir = opts.dir ?? mkdtempSync(join(tmpdir(), "relay-test-"));
   }
 
   static async start(opts: StartOptions = {}): Promise<Server> {

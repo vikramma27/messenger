@@ -1,6 +1,6 @@
 # Loom v2 tokens: chrome (ink) + eight dyes generated in OKLCH and checked for contrast.
-# python tokens2.py  -> ../../tokens.json and C:/Temp/msg2/contrast.md
-import json, math, os
+# python tokens2.py  -> ../../tokens.json and the temp folder, msg2/contrast.md
+import json, math, os, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "..", "tokens.json")
 
 def srgb_to_lin(c): return c/12.92 if c <= 0.04045 else ((c+0.055)/1.055)**2.4
@@ -82,8 +82,8 @@ for th, t in CHROME.items():
 fails = [r for r in rows if r[-1] == "FAIL"]
 md = ["| theme | foreground | background | fg | bg | ratio | floor | result |", "|---|---|---|---|---|---|---|---|"]
 md += [f"| {r[0]} | {r[1]} | {r[2]} | `{r[3]}` | `{r[4]}` | {r[5]} | {r[6]} | {r[7]} |" for r in rows]
-os.makedirs("C:/Temp/msg2", exist_ok=True)
-open("C:/Temp/msg2/contrast.md", "w", encoding="utf-8").write("\n".join(md))
+os.makedirs(os.path.join(tempfile.gettempdir(), "msg2"), exist_ok=True)
+open(os.path.join(tempfile.gettempdir(), "msg2", "contrast.md"), "w", encoding="utf-8").write("\n".join(md))
 tok = {"name": "Loom", "version": 2, "font": {"family": "Anek Tamil", "file": "AnekTamil[wdth,wght].ttf", "axes": {"wght": [100, 800], "wdth": [75, 125]}},
        "chrome": CHROME, "dyes": dyes, "appDye": "madder",
        "players": {"p1": ["indigo", "circle"], "p2": ["marigold", "square"], "p3": ["moss", "triangle"], "p4": ["rose", "diamond"]},

@@ -3,6 +3,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Phone, Server, joined, randomData } from "./harness.ts";
 
 interface Row {
@@ -114,7 +116,7 @@ describe("cost of everyday actions", () => {
         hour.close();
         await hour.closed();
       });
-      writeFileSync("C:/Temp/relay-meter.json", JSON.stringify(results, null, 2));
+      writeFileSync(join(tmpdir(), "relay-meter.json"), JSON.stringify(results, null, 2));
     } finally {
       await s.stop();
     }
