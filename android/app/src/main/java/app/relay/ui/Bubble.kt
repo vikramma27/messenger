@@ -1,0 +1,602 @@
+package app.relay.ui
+
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.core.CallEnd
+import app.relay.core.CallNote
+import app.relay.core.Content
+import app.relay.core.Extra
+import app.relay.core.FileKind
+import app.relay.core.FileRow
+import app.relay.core.FileState
+import app.relay.core.GameInvite
+import app.relay.core.LinkCard
+import app.relay.core.Mention
+import app.relay.core.Message
+import app.relay.core.MessageItem
+import app.relay.core.MessageKind
+import app.relay.core.Notice
+import app.relay.core.Place
+import app.relay.core.Poll
+import app.relay.core.Quote
+import app.relay.core.SendState
+import app.relay.core.json
+import app.relay.graph
+import app.relay.work.PlaceService
+import app.relay.work.ShareProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** What a bubble needs to know about the chat around it, and what it reports back. */
+@Stable
+class Thread(
+    val me: String, val group: Boolean, val self: Boolean, val name: (String) -> String, val picture: (String) -> String?,
+    val onLong: (MessageItem) -> Unit, val onPick: (MessageItem) -> Unit, val onReply: (Message) -> Unit, val onQuote: (String) -> Unit, val onFile: (MessageItem, FileRow) -> Unit, val onWho: (String) -> Unit,
+    val onPlay: (MessageItem, FileRow) -> Unit, val onCall: (Boolean) -> Unit,
+)
+
+/** Position in a run of messages from one sender. */
+class Run(val first: Boolean, val last: Boolean)
+
+@Composable
+fun DayMark(at: Long) = Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
+    Text(day(at), Modifier.clip(Shape.full).background(Ui.c.surface2).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.text3, style = Type.caption)
+}
+
+@Composable
+fun NewMark(n: Int) = Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Box(Modifier.weight(1f).height(1.dp).background(Ui.c.primary.copy(alpha = 0.4f)))
+    Say(if (n == 1) "1 new message" else "$n new messages", Type.captionBold, color = Ui.c.primary)
+    Box(Modifier.weight(1f).height(1.dp).background(Ui.c.primary.copy(alpha = 0.4f)))
+}
+
+@Composable
+fun SystemLine(m: Message, t: Thread) {
+    val n = remember(m.extra) { json.decodeFromString(Notice.serializer(), m.extra) }
+    val nav = LocalNav.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Say(noticeWords(n) { t.name(it) }, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
+        if (n.what == "key") Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(n.who.first())) }
+        if (n.what == "pinned" && n.value.isNotEmpty()) Button("Show", kind = Btn.TEXT, small = true) { t.onQuote(n.value) }
+    }
+}
+
+/** One message: the bubble, what hangs on it, and the gestures. */
+@Composable
+fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolean, lit: Boolean, swipe: Boolean) {
+    val m = x.message
+    val c = Ui.c
+    val tap = haptics()
+    val scope = rememberCoroutineScope()
+    val shift = remember { Animatable(0f) }
+    val wash = remember { Animatable(0f) }
+    LaunchedEffect(lit) { if (lit) { wash.snapTo(1f); wash.animateTo(0f, tween(1_600)) } }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val far = with(density) { 64.dp.toPx() }
+    val canReply = !m.deleted && m.kind != MessageKind.LOST && m.kind != MessageKind.CALL
+    val way = if (m.mine) -1 else 1
+    val drag = rememberDraggableState { d ->
+        val was = abs(shift.value) >= far
+        val next = (shift.value + d).let { if (way > 0) it.coerceIn(0f, far * 1.15f) else it.coerceIn(-far * 1.15f, 0f) }
+        scope.launch { shift.snapTo(next) }
+        if (!was && abs(next) >= far) tap.play(Tap.THRESHOLD)
+    }
+    val said = say(x, t)
+    Box(
+        Modifier.fillMaxWidth().background(if (picked) c.container.copy(alpha = 0.6f) else c.container.copy(alpha = wash.value)).then(if (picking) Modifier.clickable { t.onPick(x) } else Modifier)
+            .then(if (swipe && canReply && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { if (abs(shift.value) >= far) t.onReply(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
+            .padding(start = 12.dp, end = 12.dp, top = if (run.first) 10.dp else 2.dp),
+    ) {
+        val pull = (abs(shift.value) / far).coerceAtMost(1f)
+        if (pull > 0) Box(Modifier.align(if (m.mine) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface2), Alignment.Center) { Glyph(R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
+        Row(Modifier.fillMaxWidth().offset { IntOffset(shift.value.roundToInt(), 0) }, if (m.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
+            if (t.group && !m.mine) Box(Modifier.width(36.dp)) { if (run.last) Avatar(m.sender, t.name(m.sender), t.picture(m.sender), 28.dp, Modifier.clip(Shape.full).clickable { t.onWho(m.sender) }) }
+            BoxWithConstraints(Modifier.weight(1f, false)) {
+                val room = minOf(maxWidth * if (t.group && !m.mine) 0.9f else 0.82f, 480.dp)
+                Column(horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
+                    Box {
+                        val big = 20.dp; val small = 6.dp
+                        val shape = if (m.mine) RoundedCornerShape(big, if (run.first) big else small, if (run.last) big else small, big) else RoundedCornerShape(if (run.first) big else small, big, big, if (run.last) big else small)
+                        val sticker = !m.deleted && x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()
+                        val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.fill) else Modifier.clip(shape).background(c.bubbleIn).then(if (c.dark) Modifier else Modifier.border(1.dp, c.line, shape))
+                        Tint(if (m.mine && !sticker) c.onFill else c.text) {
+                            Column(
+                                Modifier.widthIn(max = room).then(base).combinedClickable(onLongClickLabel = "More", onLongClick = { tap.play(Tap.LONG); if (picking) t.onPick(x) else t.onLong(x) }, onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                    .semantics(mergeDescendants = false) { contentDescription = said; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
+                            ) {
+                                if (t.group && !m.mine && run.first && !sticker) Say(t.name(m.sender), Type.captionBold, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), senderColor(m.sender), 1)
+                                Inside(x, t)
+                            }
+                        }
+                    }
+                    if (x.reactions.isNotEmpty()) Reactions(x, t)
+                    if (m.state == SendState.FAILED && m.mine) FailedLine(m)
+                }
+            }
+        }
+    }
+}
+
+/** Everything a screen reader says about a message, in one sentence. */
+@Composable
+private fun say(x: MessageItem, t: Thread): String {
+    val m = x.message
+    val c = LocalContext.current
+    return buildString {
+        append(if (m.mine) "You" else t.name(m.sender)).append(": ")
+        append(preview(m, x.files.firstOrNull()?.kind ?: -1).ifEmpty { "Message" })
+        if (m.body.isNotEmpty() && x.files.isNotEmpty()) append(", with ").append(plural(x.files.size, "file"))
+        append(", ").append(clock(c, m.at))
+        if (m.edited > 0 && !m.deleted) append(", edited")
+        if (m.mine && !t.self) append(", ").append(when (m.state) { SendState.WAITING -> "waiting"; SendState.SENT -> "sent"; SendState.DELIVERED -> "delivered"; SendState.READ -> "read"; else -> "not sent" })
+        if (x.reactions.isNotEmpty()) append(", ").append(plural(x.reactions.size, "reaction")).append(": ").append(x.reactions.joinToString(" ") { it.emoji })
+    }
+}
+
+@Composable
+private fun FailedLine(m: Message) {
+    val a = LocalActs.current
+    Say("Not sent · Tap to retry", Type.captionBold, Modifier.clip(Shape.s).clickable { a.run { chats.retry(m.guid) } }.padding(horizontal = 8.dp, vertical = 8.dp), Ui.c.danger)
+}
+
+@Composable
+private fun Reactions(x: MessageItem, t: Thread) {
+    var who by remember { mutableStateOf(false) }
+    val a = LocalActs.current
+    Row(Modifier.offset(y = (-6).dp).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp)) {
+        x.reactions.groupBy { it.emoji }.entries.sortedByDescending { it.value.size }.take(5).forEach { (emoji, all) ->
+            val mine = all.any { it.who == t.me }
+            val pop = remember { Animatable(if (all.size == 1) 0.6f else 1f) }
+            LaunchedEffect(all.size) { pop.animateTo(1f, Motion.snappy()) }
+            Row(Modifier.scale(pop.value).heightIn(min = 24.dp).clip(Shape.full).background(if (mine) Ui.c.container else Ui.c.surface).border(1.dp, if (mine) Ui.c.primary else Ui.c.line, Shape.full).clickable(onClickLabel = "Who reacted") { who = true }.padding(horizontal = 7.dp, vertical = 2.dp),
+                Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Text(emoji, fontSize = 13.sp); if (all.size > 1) Text("${all.size}", color = Ui.c.text2, style = Type.meta) }
+        }
+    }
+    if (who) Sheet({ who = false }) {
+        Say(plural(x.reactions.size, "reaction"), Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        x.reactions.forEach { r -> Item(t.name(r.who), if (r.who == t.me) "Tap to take it back" else null, end = { Text(r.emoji, fontSize = 22.sp) }, onClick = if (r.who == t.me) { { who = false; a.run { chats.react(x.message, null) } } } else null) }
+    }
+}
+
+// ---- content
+
+@Composable
+private fun Inside(x: MessageItem, t: Thread) {
+    val m = x.message
+    val quiet = if (m.mine) Ui.c.outMeta else Ui.c.text3
+    if (m.deleted) return Words("Message deleted", x, t, italic = true)
+    when (m.kind) {
+        MessageKind.LOST -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("Waiting for this message", Type.bubble, color = quiet); Say("It could not be opened, so this phone asked for it again. It comes when the sender is online.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
+        MessageKind.CALL -> CallPiece(x, t)
+        MessageKind.PLACE -> PlacePiece(x, t)
+        MessageKind.POLL -> PollPiece(x, t)
+        MessageKind.LIST -> ListPiece(x, t)
+        MessageKind.GAME -> Column(Modifier.padding(6.dp)) { app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }); Meta(x, t, Modifier.align(Alignment.End).padding(end = 6.dp)) }
+        else -> {
+            if (m.forwarded > 0) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_forward, size = 14.dp, tint = quiet); Say(if (m.forwarded > 4) "Forwarded many times" else "Forwarded", Type.caption, color = quiet) }
+            if (m.reply.isNotEmpty()) QuoteBlock(remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { t.onQuote(it) }
+            val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
+            if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
+            x.files.filter { it !in looks }.forEach { f -> when {
+                f.once -> OncePiece(x, f, t)
+                f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t)
+                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
+                else -> FilePiece(x, f, t)
+            } }
+            val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
+            extra.link?.let { LinkPiece(it, m.mine) }
+            if (m.body.isNotEmpty()) Words(m.body, x, t, extra.mentions)
+            else if (looks.isEmpty() || looks.size != x.files.size) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp))
+        }
+    }
+}
+
+private fun Modifier.align2(mine: Boolean) = this.then(Modifier.fillMaxWidth())
+
+private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOption.IGNORE_CASE)
+fun links(text: String) = WEB.findAll(text)
+
+/** The text of a message with its links and mentions; time and state sit at the end of the last line. */
+@Composable
+private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mention> = emptyList(), italic: Boolean = false) {
+    val mine = x.message.mine
+    val c = Ui.c
+    val strong = if (mine) c.onFill else c.primary
+    val shown = remember(text, mentions, strong) {
+        buildAnnotatedString {
+            var at = 0
+            for (l in links(text)) {
+                append(text.substring(at, l.range.first))
+                withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(strong, textDecoration = TextDecoration.Underline)))) { append(l.value) }
+                at = l.range.last + 1
+            }
+            append(text.substring(at))
+            mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
+            if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
+        }
+    }
+    val onlyEmoji = !italic && remember(text) { text.length <= 24 && text.isNotBlank() && text.none { it.isLetterOrDigit() || it in '!'..'/' || it in ':'..'@' } && android.icu.text.BreakIterator.getCharacterInstance().run { setText(text.trim()); var n = 0; while (next() != android.icu.text.BreakIterator.DONE) n++; n <= 3 } }
+    var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var whole by remember { mutableStateOf(false) }
+    Layout({
+        Text(shown, Modifier.clearAndSetSemantics { }, color = if (italic) (if (mine) c.outMeta else c.text3) else Color.Unspecified,
+            style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
+        Meta(x, t)
+    }, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { m, k ->
+        val body = m[0].measure(k.copy(minWidth = 0, minHeight = 0))
+        val meta = m[1].measure(k.copy(minWidth = 0, minHeight = 0))
+        val gap = 10.dp.roundToPx()
+        val r = lines
+        val last = r?.let { if (it.layoutInput.text.text == text) it.getLineRight(it.lineCount - 1).roundToInt() else null } ?: body.width
+        val same = last + gap + meta.width <= k.maxWidth
+        val w = maxOf(body.width, if (same) last + gap + meta.width else meta.width, k.minWidth)
+        val h = if (same) maxOf(body.height, meta.height) else body.height + meta.height
+        layout(w, h) { body.place(0, 0); meta.place(w - meta.width, h - meta.height) }
+    }
+    if (!whole && lines?.hasVisualOverflow == true) Button("Read more", kind = Btn.TEXT, small = true, modifier = Modifier.padding(start = 4.dp)) { whole = true }
+}
+
+@Composable
+private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over: Boolean = false) {
+    val m = x.message
+    val color = if (over) Color.White else if (m.mine) Ui.c.outMeta else Ui.c.text3
+    Row(modifier.clearAndSetSemantics { }, Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
+        if (m.starred) Glyph(R.drawable.ic_star_fill, size = 12.dp, tint = color)
+        if (m.pinned > 0) Glyph(R.drawable.ic_push_pin_fill, size = 12.dp, tint = color)
+        if (m.timer > 0) Glyph(R.drawable.ic_timer, size = 13.dp, tint = color)
+        if (m.edited > 0 && !m.deleted) Text("edited", color = color, style = Type.meta)
+        Text(clock(LocalContext.current, m.at), color = color, style = Type.meta, softWrap = false)
+        if (m.mine && !m.deleted && !t.self) StateMark(m.state, color)
+    }
+}
+
+@Composable
+fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modifier = Modifier, onClick: ((String) -> Unit)? = null) {
+    val c = Ui.c
+    val rule = if (mine) c.outMeta else senderColor(q.who)
+    Row(modifier.clip(Shape.quote).background(if (mine) Color.White.copy(alpha = 0.12f) else c.surface2).then(if (onClick != null) Modifier.clickable { onClick(q.id) } else Modifier).height(IntrinsicSize.Min)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Say(name(q.who), Type.captionBold, color = if (mine) c.onFill else rule, lines = 1)
+            Say(q.text.replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.outMeta else c.text2, lines = 1)
+        }
+    }
+}
+
+@Composable
+private fun LinkPiece(l: LinkCard, mine: Boolean) {
+    val c = LocalContext.current
+    Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Color.White.copy(alpha = 0.12f) else Ui.c.surface2)
+        .clickable { runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) {
+        Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.outMeta else Ui.c.text3, lines = 1)
+        Say(l.title, Type.titleSmall, lines = 2)
+        if (l.about.isNotEmpty()) Say(l.about, Type.bodySmall, color = if (mine) Ui.c.outMeta else Ui.c.text2, lines = 2)
+    }
+}
+
+// ---- pictures and files
+
+private val drawn = object : android.util.LruCache<String, ImageBitmap>(48 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
+
+/** A picture from an attachment: the tiny copy first, the real one as soon as it is decoded. */
+@Composable
+fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.Crop, side: Int = 720) {
+    val e = LocalActs.current.engine
+    val small = remember(f.id, f.thumb == null) { f.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val key = "${f.path}/$side"
+    val moving = Build.VERSION.SDK_INT >= 28 && f.kind != FileKind.VIDEO && (f.mime == "image/gif" || f.mime == "image/webp")
+    if (moving && f.state == FileState.READY) {
+        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(e.media.open(f).use { it.readBytes() }))) else null }.getOrNull() } }
+        val still = Ui.still
+        return AndroidView({ ImageView(it) }, modifier, update = { v -> v.scaleType = if (scale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; v.setImageDrawable(d); if (Build.VERSION.SDK_INT >= 28 && !still) (d as? AnimatedImageDrawable)?.start() })
+    }
+    val big by produceState(drawn.get(key), key, f.state) {
+        if (f.state == FileState.READY && value == null) value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (f.kind == FileKind.VIDEO) android.media.MediaMetadataRetriever().use { r -> r.setDataSource(ChannelSource { e.media.seek(f) }); if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(0, 0, side, side) else r.getFrameAtTime(0) }
+                else decode({ e.media.open(f) }, side)
+            }.getOrNull()?.asImageBitmap()
+        }?.also { drawn.put(key, it) }
+    }
+    val b = big ?: small
+    if (b != null) Image(b, null, modifier, contentScale = scale) else Box(modifier.background(Ui.c.surface2))
+}
+
+/** Progress, "tap to load" and "tap to retry" for one file. */
+@Composable
+private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
+    val e = LocalActs.current.engine
+    val all by e.media.progress.collectAsStateWithLifecycle()
+    val p = all[f.id]
+    when {
+        p != null || waiting && f.state == FileState.READY || f.state == FileState.LOADING -> if (p == null) Spinner(36.dp, color) else ProgressRing(p, 40.dp, color)
+        f.state == FileState.FAILED -> Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = "Tap to retry")
+        f.state == FileState.REMOTE -> Glyph(R.drawable.ic_download, size = 28.dp, tint = color, label = "Tap to load")
+        f.state == FileState.GONE -> Glyph(R.drawable.ic_visibility_off, size = 28.dp, tint = color, label = "No longer available")
+    }
+}
+
+@Composable
+private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
+    val shown = all.take(4)
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier) = Box(modifier.clip(Shape.m).clickable(onClickLabel = "Open") { t.onFile(x, f) }, Alignment.Center) {
+        Picture(f, Modifier.fillMaxSize())
+        val busy = x.message.mine && x.message.state == SendState.WAITING
+        if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
+        else if (f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
+        if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
+        if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
+    }
+    Box(Modifier.padding(4.dp)) {
+        if (shown.size == 1) { val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f; one(f, 0, Modifier.width(if (r >= 1) 280.dp else (330 * r).dp).aspectRatio(r)) }
+        else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
+        if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
+    }
+}
+
+/** A photo or video that can be opened once. */
+@Composable
+private fun OncePiece(x: MessageItem, f: FileRow, t: Thread) {
+    val quiet = if (x.message.mine) Ui.c.outMeta else Ui.c.text2
+    val open = !x.message.mine && !f.opened && f.state != FileState.GONE
+    Row(Modifier.then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp), Alignment.Center) { if (open && f.state != FileState.READY && f.state != FileState.REMOTE) Loading(f, false, LocalTint()) else Glyph(if (open || x.message.mine) R.drawable.ic_looks_one else R.drawable.ic_visibility_off) }
+        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) "Can be opened once" else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
+    }
+}
+
+@Composable private fun LocalTint() = androidx.compose.material3.LocalContentColor.current
+
+@Composable
+private fun FilePiece(x: MessageItem, f: FileRow, t: Thread) {
+    val c = LocalContext.current
+    val mine = x.message.mine
+    Row(Modifier.clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(Shape.s).background(if (mine) Color.White.copy(alpha = 0.14f) else Ui.c.surface2), Alignment.Center) {
+            val busy = mine && x.message.state == SendState.WAITING
+            if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
+        }
+        Column(Modifier.weight(1f, false)) {
+            Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
+            Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), if (f.state == FileState.GONE) "No longer on the server" else "").filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.outMeta else Ui.c.text2)
+        }
+    }
+}
+
+@Composable
+private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
+    val a = LocalActs.current
+    val c = Ui.c
+    val mine = x.message.mine
+    val now by a.graph.voice.now.collectAsStateWithLifecycle()
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val on = now?.takeIf { it.file.id == f.id }
+    val quiet = if (mine) c.outMeta else c.text2
+    val strong = if (mine) c.onFill else c.primary
+    val bars = remember(f.wave) { Recorder.bars(f.wave) }
+    val share = if (on != null && f.millis > 0) (on.at.toFloat() / f.millis).coerceIn(0f, 1f) else 0f
+    var text by remember(f.id) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val can = a.graph.assistant.canHear
+    fun hear() { if (!busy && text == null) { busy = true; a.run { try { text = graph.assistant.transcribe(f) } finally { busy = false } } } }
+    LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
+    Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(Shape.full).background(if (mine) c.onFill else c.fill).clickable(onClickLabel = if (on?.playing == true) "Pause" else "Play") { t.onPlay(x, f) }, Alignment.Center) {
+                val ink = if (mine) c.fill else c.onFill
+                if (f.state != FileState.READY) Loading(f, false, ink) else Glyph(if (on?.playing == true) R.drawable.ic_pause else R.drawable.ic_play_arrow, tint = ink, label = if (on?.playing == true) "Pause" else "Play")
+            }
+            Column(Modifier.weight(1f)) {
+                if (f.kind == FileKind.AUDIO && f.name.isNotEmpty()) Say(f.name, Type.titleSmall, lines = 1)
+                Canvas(Modifier.fillMaxWidth().height(32.dp).pointerInput(f.id) { detectTapGestures { o -> if (a.graph.voice.now.value?.file?.id == f.id) a.graph.voice.seek(o.x / size.width) else t.onPlay(x, f) } }.semantics { contentDescription = "${length(f.millis)} long" }) {
+                    val step = size.width / bars.size
+                    bars.forEachIndexed { i, v -> val h = (size.height * v).coerceAtLeast(3.dp.toPx()); drawRoundRect(if ((i + 0.5f) / bars.size <= share) strong else if (mine) c.outMeta.copy(alpha = 0.55f) else c.lineStrong, Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h), CornerRadius(step * 0.3f)) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(if (on != null) "${length(on.at)} / ${length(f.millis)}" else length(f.millis), color = quiet, style = Type.meta)
+            if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
+            if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
+            Spacer(Modifier.weight(1f))
+        }
+        text?.let { Say(it, Type.bodySmall); Say("Transcript may contain mistakes", Type.caption, Modifier.padding(bottom = 4.dp), quiet) }
+    }
+}
+
+// ---- calls, places, polls, lists
+
+@Composable
+private fun CallPiece(x: MessageItem, t: Thread) {
+    val n = remember(x.message.extra) { json.decodeFromString(CallNote.serializer(), x.message.extra) }
+    val missed = !x.message.mine && n.end == CallEnd.MISSED
+    Row(Modifier.clickable(onClickLabel = "Call back") { t.onCall(n.video) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(Shape.full).background(if (x.message.mine) Color.White.copy(alpha = 0.14f) else Ui.c.surface2), Alignment.Center) { Glyph(if (n.video) R.drawable.ic_videocam else R.drawable.ic_call, size = 20.dp, tint = if (missed) Ui.c.danger else LocalTint()) }
+        Column(Modifier.weight(1f, false)) { Say(callWords(n, x.message.mine), Type.titleSmall); Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.outMeta else Ui.c.text2) }
+        Text(clock(LocalContext.current, x.message.at), Modifier.align(Alignment.Bottom), color = if (x.message.mine) Ui.c.outMeta else Ui.c.text3, style = Type.meta)
+    }
+}
+
+@Composable
+private fun PlacePiece(x: MessageItem, t: Thread) {
+    val p = remember(x.message.extra) { json.decodeFromString(Content.serializer(), x.message.extra) as Place }
+    val c = LocalContext.current
+    val a = LocalActs.current
+    val mine = x.message.mine
+    val now = if (p.until > 0) rememberNow(10_000) else 0
+    val live = p.until > now && p.until > 0
+    val quiet = if (mine) Ui.c.outMeta else Ui.c.text2
+    Column(Modifier.widthIn(min = 230.dp).padding(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 12.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 26.dp) }
+            Column {
+                Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
+                Say(when { live -> "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; else -> if (p.accuracy > 0) "Within ${p.accuracy.roundToInt()} m" else "" }, Type.bodySmall, color = quiet)
+                Text("%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), color = quiet, style = Type.meta)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Text("Open in maps", Modifier.clip(Shape.full).clickable {
+                val u = android.net.Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}")
+                if (runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u)) }.isFailure) { copy(c, "${p.lat}, ${p.lon}"); a.say("There is no map app. The position was copied.") }
+            }.padding(vertical = 10.dp, horizontal = 4.dp), color = if (mine) Ui.c.onFill else Ui.c.primary, style = Type.label)
+            if (mine && live) Text("Stop", Modifier.clip(Shape.full).clickable { a.run { PlaceService.stop(c, x.message.guid) } }.padding(vertical = 10.dp, horizontal = 8.dp), color = Ui.c.onFill, style = Type.label)
+            Spacer(Modifier.weight(1f)); Meta(x, t)
+        }
+    }
+}
+
+@Composable
+private fun PollPiece(x: MessageItem, t: Thread) {
+    val a = LocalActs.current
+    val p = remember(x.message.extra) { json.decodeFromString(Content.serializer(), x.message.extra) as Poll }
+    val c = Ui.c
+    val mine = x.message.mine
+    val quiet = if (mine) c.outMeta else c.text2
+    val votes = x.ballots.associate { it.who to it.picks.split(',').mapNotNull(String::toIntOrNull) }
+    val my = votes[t.me].orEmpty()
+    val people = votes.count { it.value.isNotEmpty() }
+    var who by remember { mutableStateOf(false) }
+    Column(Modifier.width(280.dp).padding(12.dp), Arrangement.spacedBy(6.dp)) {
+        Say(p.question, Type.titleSmall)
+        Say(if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
+        p.options.forEachIndexed { i, o ->
+            val n = votes.count { i in it.value }
+            val on = i in my
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) c.onFill else c.fill) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.fill else c.onFill) }
+                    Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)
+                }
+                Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) c.onFill else c.primary)) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) c.onFill else c.primary, style = Type.captionBold)
+            Spacer(Modifier.weight(1f)); Meta(x, t)
+        }
+    }
+    if (who) Sheet({ who = false }) {
+        Say(p.question, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        p.options.forEachIndexed { i, o -> val all = votes.filter { i in it.value }.keys; if (all.isNotEmpty()) { Section(o); all.forEach { Item(t.name(it)) } } }
+    }
+}
+
+@Composable
+private fun ListPiece(x: MessageItem, t: Thread) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val id = x.message.extra
+    val list by remember(id) { a.dao.listFlow(id) }.collectAsStateWithLifecycle(null)
+    val items by remember(id) { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(emptyList())
+    val quiet = if (x.message.mine) Ui.c.outMeta else Ui.c.text2
+    Column(Modifier.width(262.dp).clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(R.drawable.ic_checklist, size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
+        items.filter { !it.done }.take(4).forEach { Say("•  ${it.text}", Type.bodySmall, lines = 1) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, Modifier.weight(1f), quiet); Meta(x, t) }
+    }
+}
+
+/** Three dots while somebody writes. They do not move when the person wants no movement. */
+@Composable
+fun TypingBubble(who: String) {
+    val c = Ui.c
+    val still = Ui.still
+    val p by androidx.compose.animation.core.rememberInfiniteTransition(label = "typing").animateFloatCompat()
+    Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp).clip(Shape.l).background(c.bubbleIn).padding(horizontal = 14.dp, vertical = 12.dp).semantics { contentDescription = "$who is typing" }, Arrangement.spacedBy(5.dp)) {
+        repeat(3) { i -> Box(Modifier.size(7.dp).alpha(if (still) 0.7f else 0.35f + 0.65f * (1 - abs(((p * 3 - i + 3) % 3) - 1).coerceAtMost(1f))).clip(Shape.full).background(c.text3)) }
+    }
+}
+
+@Composable
+private fun androidx.compose.animation.core.InfiniteTransition.animateFloatCompat() = animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1_200, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+
+/** Opens a document in another app, through a pipe that leaves nothing readable on the storage. */
+fun openOutside(c: android.content.Context, f: FileRow) = ShareProvider.view(c, f.name.ifEmpty { "file" }, f.mime) { c.graph.engine.media.open(f) }

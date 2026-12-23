@@ -1,0 +1,85 @@
+package app.relay
+
+import android.app.Application
+import android.provider.Settings.Global
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.room.Room
+import androidx.startup.InitializationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import app.relay.calls.Calls
+import app.relay.core.Engine
+import app.relay.core.Phone
+import app.relay.core.Vault
+import app.relay.core.VaultDb
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.File
+import org.robolectric.Robolectric
+
+/** The app with the security chip in software and an unencrypted database: Robolectric has neither chip nor SQLCipher. */
+class BenchApp : App() {
+    lateinit var phone: Phone
+    override fun createGraph(): Graph {
+        Global.putFloat(contentResolver, Global.ANIMATOR_DURATION_SCALE, 0f) // no movement: pictures and clicks are the same every time
+        // Robolectric does not run the start-up provider as a phone does. Without it the app never knows that it is on screen.
+        WorkManagerTestInitHelper.initializeTestWorkManager(this)
+        Robolectric.buildContentProvider(InitializationProvider::class.java).create()
+        phone = Phone("Local User phone", start = false, context = this)
+        return BenchGraph(this, phone)
+    }
+}
+
+open class BenchGraph(app: Application, val phone: Phone, private val studio: FakeStudio = FakeStudio(), val outside: FakeOutside = FakeOutside()) : Graph(app) {
+    override val secrets get() = phone.secrets
+    override val deviceName get() = phone.name
+    override fun openEngine(): Engine = phone.e
+    override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
+    override val calls by lazy { Calls(this, { studio }, outside) }
+}
+
+typealias Rule = AndroidComposeTestRule<*, MainActivity>
+
+private val touchable = SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }
+
+/** Waits until something with this text or description is on screen. */
+fun Rule.see(text: String, seconds: Int = 20): SemanticsNodeInteraction {
+    val m = hasText(text, substring = true) or hasContentDescription(text, substring = true)
+    try { waitUntil(seconds * 1000L) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("not on screen: \"$text\". There is: ${words()}", x) }
+    return onAllNodes(m).onLast()
+}
+
+fun Rule.gone(text: String, seconds: Int = 20) = waitUntil(seconds * 1000L) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes(false).isEmpty() }
+
+/** Taps the last thing that carries exactly this text or description; what lies on top comes last. */
+fun Rule.tap(text: String, seconds: Int = 20) {
+    val exact = (hasText(text) or hasContentDescription(text)) and touchable
+    val loose = (hasText(text, substring = true) or hasContentDescription(text, substring = true)) and touchable
+    try { waitUntil(seconds * 1000L) { onAllNodes(loose).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("cannot tap \"$text\". There is: ${words()}", x) }
+    val n = if (onAllNodes(exact).fetchSemanticsNodes(false).isNotEmpty()) onAllNodes(exact).onLast() else onAllNodes(loose).onLast()
+    runCatching { n.performScrollTo() }
+    n.performClick()
+    waitForIdle()
+}
+
+fun Rule.write(label: String, text: String) {
+    val m = hasSetTextAction() and (hasText(label, substring = true) or hasContentDescription(label, substring = true))
+    try { waitUntil(20_000) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("no field \"$label\". There is: ${words()}", x) }
+    onAllNodes(m).onLast().performTextReplacement(text)
+    waitForIdle()
+}
+
+/** Everything readable on screen, for messages and checks. */
+fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { listOf("[$it]") }.orEmpty() + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map { "($it)" } }.distinct().joinToString(" | ")
+
+fun Rule.shot(name: String) { waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }

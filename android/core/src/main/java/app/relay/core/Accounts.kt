@@ -1,0 +1,305 @@
+package app.relay.core
+
+import com.google.crypto.tink.subtle.AesGcmJce
+import com.google.crypto.tink.subtle.Hkdf
+import com.google.crypto.tink.subtle.X25519
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+
+/** Joining, restoring, linking a second phone, profile and devices. */
+class Accounts internal constructor(private val e: Engine) {
+
+    private fun api(server: ServerRef) = Api(server) { throw Refused(401, "unauthorized") }
+
+    /** Looks at the server behind an invitation without joining it. A wrong key fails here. */
+    suspend fun look(server: ServerRef): ServerInfo = api(server).info()
+
+    /** The same server has a new address, for example after a change of the internet provider. It must know this account. */
+    suspend fun moveServer(address: String) {
+        val host = address.trim().substringAfter("://").trimEnd('/')
+        require(Invite.HOST.matches(host)) { "bad_address" }
+        val next = e.need().server.copy(host = host)
+        check(Api(next, e::signIn).me().accountId == e.need().id) { "other_server" }
+        e.tx { with(e) { saveMe(need().copy(server = next)) } }
+        e.kick()
+    }
+
+    // ---- join
+
+    suspend fun join(invite: Invite, handle: String, name: String): Me {
+        check(e.me.value == null) { "already_joined" }
+        val a = api(invite.server)
+        val info = a.info()
+        e.secrets.newAuthKey()
+        val device = e.tx {
+            forgetAccount()
+            e.crypto.createIdentity()
+            e.crypto.newDevice(e.deviceName, e.secrets.authKey())
+        }
+        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
+        val s = a.register(handle, key, recovery, invite.code.orEmpty(), device)
+        e.setServerTime(s.serverTime)
+        val m = Me(s.accountId, s.deviceId, invite.server.copy(name = info.name), s.handle, name.trim().take(60))
+        e.tx { settle(m) }
+        // The person who sent the link becomes the first contact. If that fails now, the link still works later.
+        if (invite.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
+        return m
+    }
+
+    private fun Tx.settle(m: Me) {
+        put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME))
+        with(e) { saveMe(m) }
+    }
+
+    private fun Tx.forgetAccount() {
+        listOf(Engine.ME, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC).forEach { dropKv(it) }
+        dropAllSessions(); dropAllKeys(); dropAllPeers()
+    }
+
+    // ---- codes for friends
+
+    @Serializable private data class Codes(val all: Map<String, Long> = emptyMap())
+
+    private fun Tx.codes() = kv(CODES)?.let { json.decodeFromString(Codes.serializer(), it.decodeToString()) } ?: Codes()
+    private fun Tx.save(c: Codes) = put(Kv(CODES, json.encodeToString(Codes.serializer(), c).encodeToByteArray()))
+
+    internal fun Tx.redeem(secret: String): Boolean {
+        val until = codes().all.entries.firstOrNull { MessageDigest.isEqual(it.key.encodeToByteArray(), secret.encodeToByteArray()) }?.value ?: return false
+        return until > e.now()
+    }
+
+    /**
+     * A code that opens the server's door for one new person and connects them with this one.
+     * [door] false: only for people who already use this server.
+     */
+    suspend fun friendCode(door: Boolean): Invite {
+        val m = e.need()
+        val code = if (door) e.net().invite().code else null
+        return e.tx {
+            val secret = randomBytes(16).b64()
+            save(Codes(codes().all.filterValues { it > e.now() } + (secret to e.now() + 7 * Engine.DAY)))
+            Invite(m.server, code, m.id, m.name, Crypto.fingerprint(e.crypto.identityKey), secret)
+        }
+    }
+
+    // ---- profile and account
+
+    suspend fun setProfile(name: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false) = e.tx {
+        val m = e.need()
+        val next = m.copy(name = name.trim().take(60), about = about.trim().take(200),
+            avatar = if (dropPicture) null else m.avatar, picture = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else m.picture)
+        with(e) { saveMe(next) }
+        contact(m.id)?.let { put(it.copy(name = next.name, about = next.about, avatar = next.picture)) }
+        val guid = newId()
+        val card = ProfileCard(next.name, next.handle, next.about, picture?.ref() ?: next.avatar)
+        with(e) { post(card, friends().map { it.id }, guid, ready = picture == null) }
+        if (picture != null) add(picture.copy(id = 0, message = guid, state = FileState.READY))
+        with(e.chats) { if (picture == null) sync(card) }
+        after { e.media.resume() }
+    }
+
+    suspend fun setHandle(handle: String, discoverable: Boolean) {
+        val a = e.net().update(handle, discoverable)
+        e.tx {
+            val next = e.need().copy(handle = a.handle, discoverable = a.discoverable)
+            with(e) { saveMe(next) }
+            contact(next.id)?.let { put(it.copy(handle = next.handle)) }
+            with(e) { post(e.chats.card().copy(handle = next.handle), friends().map { it.id }) }
+        }
+    }
+
+    internal suspend fun syncAccount() {
+        val a = e.net().me()
+        val m = e.need()
+        if (a.handle != m.handle || a.discoverable != m.discoverable || a.admin != m.admin) e.tx { with(e) { saveMe(need().copy(handle = a.handle, discoverable = a.discoverable, admin = a.admin)) } }
+    }
+
+    suspend fun devices(): DeviceList = e.net().devices()
+
+    suspend fun removeDevice(id: Int) {
+        e.net().removeDevice(id)
+        e.tx { e.crypto.forget(e.need().id, id) }
+    }
+
+    /** Learns about this person's other phones, so that they get copies of what is sent. */
+    internal suspend fun syncDevices() {
+        val m = e.need()
+        val ids = e.net().devices().devices.map { it.id }.filter { it != m.device }
+        val (gone, new) = e.tx { val have = devices(m.id).map { it.device }; (have - ids.toSet()) to ids.filter { it !in have || session(m.id, it) == null } }
+        if (gone.isNotEmpty()) e.tx { gone.forEach { e.crypto.forget(m.id, it) } }
+        if (new.isNotEmpty()) e.meet(m.id, new)
+    }
+
+    /** The server says this phone no longer belongs to the account. The messages stay readable. */
+    internal suspend fun removed() {
+        e.wanted.value = false
+        e.emit(Event.Removed)
+    }
+
+    suspend fun deleteAccount() {
+        e.tx { friends().map { it.id } }.let { if (it.isNotEmpty()) e.attempt { e.express(it, Bye, ttl = 7 * 86_400) } }
+        e.net().deleteAccount()
+    }
+
+    // ---- backup
+
+    /** 30 letters and digits, about 150 bits. No confusing characters. */
+    fun newRecoveryKey(): String = buildString { randomBytes(KEY_LENGTH).forEach { append(ALPHABET[it.toInt() and 31]) } }
+
+    suspend fun setRecoveryKey(key: String) = e.tx { put(Kv(BACKUP_KEY, tidy(key)!!.encodeToByteArray())) }
+    suspend fun recoveryKey(): String? = e.tx { kv(BACKUP_KEY)?.decodeToString() }
+
+    /** Accepts what people type: any case, spaces and dashes. Null when it cannot be a key. */
+    fun tidy(typed: String): String? = typed.uppercase().filter { it.isLetterOrDigit() }.replace('O', '0').replace('I', '1').replace('L', '1').replace('U', 'V')
+        .takeIf { k -> k.length == KEY_LENGTH && k.all { it in ALPHABET } }
+
+    suspend fun backup(out: OutputStream, media: Boolean) {
+        val key = recoveryKey() ?: throw IllegalStateException("no_key")
+        withContext(Dispatchers.IO) { Archive(e).write(out, key.encodeToByteArray(), media) }
+    }
+
+    /**
+     * Brings an account back. This phone takes the place of all earlier ones, because a backup is
+     * used when they are lost; they can be linked again afterwards.
+     */
+    suspend fun restore(input: InputStream, typed: String): Me {
+        check(e.me.value == null) { "already_joined" }
+        val key = tidy(typed) ?: throw IllegalArgumentException("wrong_key")
+        withContext(Dispatchers.IO) { Archive(e).read(input, key.encodeToByteArray()) }
+        e.tx { put(Kv(BACKUP_KEY, key.encodeToByteArray())) }
+        return enter(replace = true)
+    }
+
+    private suspend fun enter(replace: Boolean): Me {
+        val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw IllegalArgumentException("wrong_file")
+        try {
+            val a = api(old.server)
+            e.secrets.newAuthKey()
+            val device = e.tx { dropAllSessions(); dropAllKeys(); dropAllPeers(); e.crypto.newDevice(e.deviceName, e.secrets.authKey()) }
+            val nonce = a.nonce()
+            val s = a.recover(old.id, nonce, e.tx { e.crypto.signRecovery("relay-auth-v1|recover|$nonce|${old.id}|0") }, replace, device)
+            e.setServerTime(s.serverTime)
+            val m = old.copy(device = s.deviceId, handle = s.handle)
+            e.tx { kv(Engine.SETTINGS) }?.let { e.settings.value = json.decodeFromString(Settings.serializer(), it.decodeToString()) }
+            e.tx { settle(m) }
+            return m
+        } catch (x: Exception) {
+            withContext(Dispatchers.IO) { Archive(e).clear() } // never leave half an account behind
+            throw x
+        }
+    }
+
+    // ---- a second phone
+
+    /** Shown by the old phone, scanned by the new one. Useless after five minutes or one use. */
+    data class LinkCode(val server: ServerRef, val box: String, val key: String) {
+        fun text(scheme: String) = "$scheme://link?h=${java.net.URLEncoder.encode(server.host, "UTF-8")}&p=${server.pin.orEmpty()}&b=$box&k=$key"
+
+        companion object {
+            fun parse(text: String, scheme: String): LinkCode? = runCatching {
+                val u = java.net.URI(text.trim())
+                require(u.scheme.equals(scheme, true) && u.host.equals("link", true))
+                val i = Invite.parse(text.trim().replaceFirst("link?", "join?"), scheme)!!
+                val q = u.rawQuery.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+                LinkCode(i.server, q.getValue("b"), q.getValue("k")).also { require(it.key.unb64().size == 32) }
+            }.getOrNull()
+        }
+    }
+
+    @Serializable private data class Handover(val blob: String, val key: String, val hash: String, val size: Long, val me: Me, val identity: String, val recovery: String, val recoveryPublic: String)
+
+    suspend fun openLink(): LinkCode = LinkCode(e.need().server, e.net().openPair().id, randomBytes(32).b64())
+
+    /** The new phone has scanned the code. [name] and [check] are shown on both phones and must agree. */
+    class Newcomer internal constructor(val name: String, val check: String, internal val publicKey: ByteArray)
+
+    /** Old phone: waits for the new one. Null when the time is over. */
+    suspend fun awaitNewcomer(c: LinkCode): Newcomer? {
+        val a = e.net()
+        while (true) {
+            val note = try { a.getPair(c.box, "new") } catch (x: Refused) { if (x.status == 404) return null else throw x } ?: continue
+            val plain = runCatching { AesGcmJce(c.key.unb64()).decrypt(note, HELLO) }.getOrNull() ?: return null
+            val pub = plain.copyOf(32)
+            return Newcomer(plain.decodeToString(32, plain.size).take(60), checkCode(c, pub), pub)
+        }
+    }
+
+    /** Old phone: the person has compared the codes and agrees. [history] sends the messages along. */
+    suspend fun admit(c: LinkCode, n: Newcomer, history: Boolean) {
+        val key = randomBytes(32)
+        val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
+        try {
+            withContext(Dispatchers.IO) { file.outputStream().use { Archive(e).write(it, key, media = false, messages = history) } }
+            val a = e.net()
+            val blob = a.createBlob(file.length())
+            a.upload(blob, file) {}
+            val hash = withContext(Dispatchers.IO) { sha(file) }
+            val h = e.tx {
+                Handover(blob, key.b64(), hash, file.length(), e.need(), kv(Crypto.IDENTITY)!!.b64(), kv(Crypto.RECOVERY)!!.b64(), kv(Crypto.RECOVERY_PUBLIC)!!.b64())
+            }
+            val mine = X25519.generatePrivateKey()
+            val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, n.publicKey), c.key.unb64(), HANDOVER, 32)
+            a.putPair(c.box, "old", X25519.publicFromPrivate(mine) + AesGcmJce(shared).encrypt(json.encodeToString(Handover.serializer(), h).encodeToByteArray(), HANDOVER))
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** New phone: [show] displays the check code while the old phone decides. */
+    suspend fun link(c: LinkCode, show: (String) -> Unit): Me {
+        check(e.me.value == null) { "already_joined" }
+        val a = api(c.server)
+        val mine = X25519.generatePrivateKey()
+        val pub = X25519.publicFromPrivate(mine)
+        a.putPair(c.box, "new", AesGcmJce(c.key.unb64()).encrypt(pub + e.deviceName.encodeToByteArray(), HELLO))
+        show(checkCode(c, pub))
+        val note = withTimeout(300_000) { var n: ByteArray? = null; while (n == null) n = a.getPair(c.box, "old"); n }
+        val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, note.copyOf(32)), c.key.unb64(), HANDOVER, 32)
+        val h = json.decodeFromString(Handover.serializer(), AesGcmJce(shared).decrypt(note.copyOfRange(32, note.size), HANDOVER).decodeToString())
+        e.tx {
+            put(Kv(Engine.ME, json.encodeToString(Me.serializer(), h.me).encodeToByteArray()))
+            put(Kv(Crypto.IDENTITY, h.identity.unb64()))
+            put(Kv(Crypto.RECOVERY, h.recovery.unb64()))
+            put(Kv(Crypto.RECOVERY_PUBLIC, h.recoveryPublic.unb64()))
+        }
+        val m = enter(replace = false)
+        val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
+        try {
+            e.net().download(h.blob, file) {}
+            withContext(Dispatchers.IO) {
+                check(MessageDigest.isEqual(sha(file).unb64(), h.hash.unb64())) { "damaged" }
+                file.inputStream().use { Archive(e).read(it, h.key.unb64(), keepAccount = true) }
+            }
+            e.tx { settle(m); chats().forEach { refresh(it.id, true) } }
+            e.attempt { e.net().dropBlob(h.blob) }
+        } finally {
+            file.delete()
+        }
+        return m
+    }
+
+    private fun checkCode(c: LinkCode, pub: ByteArray): String {
+        val d = Hkdf.computeHkdf("HmacSha256", pub, c.key.unb64(), "check".encodeToByteArray(), 4)
+        val n = ((d[0].toInt() and 0x7f) shl 24 or ((d[1].toInt() and 0xff) shl 16) or ((d[2].toInt() and 0xff) shl 8) or (d[3].toInt() and 0xff)) % 1_000_000
+        return "%06d".format(java.util.Locale.ROOT, n)
+    }
+
+    private fun sha(f: java.io.File): String = MessageDigest.getInstance("SHA-256").let { d ->
+        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        d.digest().b64()
+    }
+
+    private companion object {
+        const val CODES = "codes"
+        const val BACKUP_KEY = "backupKey"
+        const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
+        const val KEY_LENGTH = 30
+        val HELLO = "relay-link-hello".encodeToByteArray()
+        val HANDOVER = "relay-link-handover".encodeToByteArray()
+    }
+}

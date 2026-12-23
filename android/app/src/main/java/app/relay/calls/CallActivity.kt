@@ -1,0 +1,111 @@
+package app.relay.calls
+
+import android.Manifest
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Bundle
+import android.util.Rational
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.relay.Graph
+import app.relay.R
+import app.relay.graph
+import app.relay.ui.Acts
+import app.relay.ui.AppTheme
+import app.relay.ui.LocalActs
+import app.relay.ui.LocalHaptics
+import app.relay.ui.LocalPictures
+import kotlinx.coroutines.launch
+
+/** The page of a call. It can show over the lock screen, and shows nothing but the call there. */
+class CallActivity : ComponentActivity() {
+    private var small by mutableStateOf(false)
+    private var then: (() -> Unit)? = null
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val go = then; then = null; if (r[Manifest.permission.RECORD_AUDIO] != false && has(Manifest.permission.RECORD_AUDIO)) go?.invoke() else refused = true }
+    private var refused by mutableStateOf(false)
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
+        val open = graph.state.value as? Graph.State.Open
+        if (open == null || graph.calls.now.value == null) return finishAndRemoveTask()
+        val calls = graph.calls
+        setContent {
+            val s by open.engine.settings.collectAsState()
+            val acts = remember { Acts(graph, graph.scope) }
+            val c by calls.now.collectAsState()
+            AppTheme(s.theme, s.textScale, s.reduceMotion) {
+                CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics) {
+                    val x = c
+                    if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
+                    else {
+                        LaunchedEffect(x.stage, x.muted, x.video) { shape(x) }
+                        CallScreen(x, small, refused, ::answer, ::camera) { if (!shrink()) moveTaskToBack(true) }
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { calls.now.collect { if (it == null) finishAndRemoveTask() } } }
+        act(intent)
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); act(i) }
+
+    private fun act(i: Intent?) {
+        when (i?.action) {
+            ANSWER -> answer(graph.calls.now.value?.video == true)
+        }
+        i?.action = null
+    }
+
+    private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    private fun answer(video: Boolean) {
+        val need = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { video }, Manifest.permission.BLUETOOTH_CONNECT.takeIf { Build.VERSION.SDK_INT >= 31 }).filter { !has(it) }
+        if (need.isEmpty() || need.none { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }) graph.calls.answer(video)
+        else { then = { graph.calls.answer(video && has(Manifest.permission.CAMERA)) }; ask.launch(need.toTypedArray()) }
+    }
+
+    private fun camera(on: Boolean) {
+        if (!on || has(Manifest.permission.CAMERA)) graph.calls.camera(on)
+        else { then = { if (has(Manifest.permission.CAMERA)) { graph.calls.camera(true); CallService.refresh(this) } }; ask.launch(arrayOf(Manifest.permission.CAMERA)) }
+        if (on) CallService.refresh(this)
+    }
+
+    // ---- the small window over other apps
+
+    private fun shape(c: Call) {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        fun button(icon: Int, name: String, act: String) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getService(this, act.hashCode(), Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
+        if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(talking(c)).setSeamlessResizeEnabled(false)
+        runCatching { setPictureInPictureParams(p.build()) }
+    }
+
+    private fun talking(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER
+    private fun shrink(): Boolean = graph.calls.now.value?.let(::talking) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
+
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
+    override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on }
+
+    companion object { const val ANSWER = "answer" }
+}

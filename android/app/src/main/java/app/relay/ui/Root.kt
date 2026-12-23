@@ -1,0 +1,236 @@
+package app.relay.ui
+
+import android.Manifest
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import app.relay.Door
+import app.relay.Graph
+import app.relay.MainActivity
+import app.relay.R
+import app.relay.calls.CallStrip
+import app.relay.core.Invite
+import app.relay.graph
+
+/** Null in tests, where screens are drawn without an activity of their own. */
+val LocalHost = staticCompositionLocalOf<MainActivity?> { null }
+
+/** How much room there is. */
+enum class Room { COMPACT, MEDIUM, WIDE }
+
+@Composable
+fun room(): Room {
+    val w = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return if (w >= 840.dp) Room.WIDE else if (w >= 600.dp) Room.MEDIUM else Room.COMPACT
+}
+
+@Composable
+fun Root(host: MainActivity, state: Graph.State) {
+    Box(Modifier.fillMaxSize().background(Ui.c.bg)) {
+        when (state) {
+            Graph.State.Opening -> Unit
+            Graph.State.Locked -> LockedOut(host)
+            is Graph.State.Open -> {
+                val e = state.engine
+                val me by e.me.collectAsStateWithLifecycle()
+                val s by e.settings.collectAsStateWithLifecycle()
+                val locked by host.graph.lock.shown.collectAsStateWithLifecycle()
+                val door by host.door.collectAsStateWithLifecycle()
+                val acts = remember { Acts(host.graph, host.graph.scope) }
+                CompositionLocalProvider(LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
+                    when {
+                        locked -> LockScreen(host)
+                        me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
+                        else -> Pages(host, door)
+                    }
+                    Notes(acts)
+                }
+            }
+        }
+    }
+}
+
+/** Short messages at the bottom, above everything. */
+@Composable
+fun Notes(acts: Acts, modifier: Modifier = Modifier) {
+    val host = remember { SnackbarHostState() }
+    val n = acts.note
+    LaunchedEffect(n) {
+        if (n == null) return@LaunchedEffect
+        if (host.showSnackbar(n.text, n.action) == SnackbarResult.ActionPerformed) n.onAction()
+        if (acts.note === n) acts.clear()
+    }
+    Box(modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), Alignment.BottomCenter) {
+        SnackbarHost(host) { d ->
+            // Only a message with a button takes touches; a plain one must not block what lies under it.
+            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
+            else Snackbar(d, shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.fill else Ui.c.outMeta)
+        }
+    }
+}
+
+@Composable
+private fun Pages(host: MainActivity, door: Door?) {
+    val stack = rememberNavBackStack(Page.Home)
+    val nav = remember(stack) { Nav(stack).also { host.nav = it } }
+    val acts = LocalActs.current
+    var link by remember { mutableStateOf<Invite?>(null) }
+    LaunchedEffect(door) {
+        when (door) {
+            null -> return@LaunchedEffect
+            is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say("This link is not an invitation, or it is damaged.")
+            is Door.Open -> door.target.split('/', limit = 2).let { t ->
+                when (t[0]) {
+                    "chat" -> if (acts.engine.tx { chat(t[1]) } != null) nav.talk(t[1])
+                    "game" -> { nav.home(); nav.tab = 2; nav.go(Page.Game(t[1])) }
+                    "asked" -> { nav.home(); nav.go(Page.Asked) }
+                    "calls" -> { nav.home(); nav.tab = 1 }
+                    "play" -> { nav.home(); nav.tab = 2 }
+                    else -> nav.home()
+                }
+            }
+            is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files))) }
+        }
+        host.door.value = null
+    }
+    CompositionLocalProvider(LocalNav provides nav) {
+        val wide = room() == Room.WIDE
+        Box(Modifier.fillMaxSize()) {
+            Column {
+                CallStrip(host.graph)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (wide) Row(Modifier.fillMaxSize()) {
+                        Rail(nav)
+                        Box(Modifier.width(360.dp).fillMaxHeight()) { Tab(nav) }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
+                        Box(Modifier.weight(1f).fillMaxHeight()) { Shown(stack, nav) { Empty("Choose a chat", "Your conversations open here.") } }
+                    } else Shown(stack, nav) { Home(nav) }
+                }
+            }
+            VoiceStrip()
+        }
+        link?.let { FriendLink(it) { link = null } }
+    }
+}
+
+@Composable
+private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> Unit) {
+    val still = Ui.still
+    fun move(way: Int): ContentTransform = if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(120)) else
+        (slideInHorizontally(Motion.page()) { way * it / 10 } + fadeIn(Motion.page())) togetherWith (slideOutHorizontally(Motion.page()) { -way * it / 10 } + fadeOut(Motion.exit()))
+    NavDisplay(
+        stack, onBack = { nav.back() }, transitionSpec = { move(1) }, popTransitionSpec = { move(-1) }, predictivePopTransitionSpec = { move(-1) },
+        entryProvider = entryProvider {
+            entry<Page.Home> { home() }
+            entry<Page.Talk> { Conversation(it.chat, it.jump) }
+            entry<Page.Info> { ChatInfo(it.chat) }
+            entry<Page.Gallery> { GalleryPage(it.chat) }
+            entry<Page.Safety> { SafetyPage(it.who) }
+            entry<Page.Viewer> { Viewer(it.file, it.chat) }
+            entry<Page.MessageInfo> { MessageInfoPage(it.guid) }
+            entry<Page.NewChat> { NewChatPage() }
+            entry<Page.NewGroup> { NewGroupPage(it.add, it.temporary) }
+            entry<Page.EditGroup> { EditGroupPage(it.chat) }
+            entry<Page.Invite> { InvitePage() }
+            entry<Page.Scan> { ScanPage(it.what) }
+            entry<Page.Asked> { AskedPage() }
+            entry<Page.Starred> { StarredPage() }
+            entry<Page.Archive> { ArchivePage(it.locked) }
+            entry<Page.Lists> { ListsPage() }
+            entry<Page.OneList> { ListPage(it.id) }
+            entry<Page.Reminders> { RemindersPage() }
+            entry<Page.Status> { StatusPage(it.who) }
+            entry<Page.NewStatus> { NewStatusPage(it.camera) }
+            entry<Page.Camera> { CameraPage(it.chat) }
+            entry<Page.Profile> { ProfilePage() }
+            entry<Page.Settings> { SettingsPage(it.section) }
+            entry<Page.Devices> { DevicesPage() }
+            entry<Page.Backup> { BackupPage() }
+            entry<Page.Vault> { VaultPage() }
+            entry<Page.Game> { app.relay.games.GamePage(it.room, it.secret) }
+            entry<Page.NewGame> { app.relay.games.NewGamePage(it.kind, it.chat) }
+            entry<Page.Share> { SharePage(it.id) }
+            entry<Page.Forward> { ForwardPage(it.guids) }
+        },
+    )
+}
+
+/** No screenshots and no preview in the list of recent apps while this is shown. */
+@Composable
+fun Private() {
+    val host = LocalHost.current ?: return
+    DisposableEffect(Unit) { host.guard(true); onDispose { host.guard(false) } }
+}
+
+@Composable
+private fun LockScreen(host: MainActivity) = Column(
+    Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Final) } },
+    androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    Box(Modifier.padding(bottom = 24.dp), Alignment.Center) { Glyph(R.drawable.mark, size = 56.dp, tint = Ui.c.primary) }
+    Say("Locked", Type.headline)
+    Say("Your messages stay hidden until you unlock.", Type.body, Modifier.padding(top = 8.dp, bottom = 28.dp), Ui.c.text2)
+    Button("Unlock", Modifier.widthIn(max = 280.dp), icon = R.drawable.ic_fingerprint) { host.askUnlock() }
+}
+
+@Composable
+private fun LockedOut(host: MainActivity) {
+    var sure by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), androidx.compose.foundation.layout.Arrangement.Center) {
+        Say("The data on this phone cannot be opened", Type.headline)
+        Say("Android has replaced the key that protects it, for example after a repair or a change to the phone's lock. Nobody can bring that key back. Start again and restore your backup with its recovery key.", Type.body, Modifier.padding(vertical = 16.dp), Ui.c.text2)
+        Button("Start again", kind = Btn.DANGER) { sure = true }
+    }
+    if (sure) Ask("Remove the unreadable data?", "It cannot be opened any more, on this phone or any other.", "Remove", onNo = { sure = false }) { host.graph.reset() }
+}
+
+/** What another app handed over, until the person has chosen a chat. */
+object Outside {
+    class Parcel(val text: String, val files: List<android.net.Uri>)
+    private val all = HashMap<Int, Parcel>()
+    fun keep(text: String, files: List<android.net.Uri>): Int = (all.size + 1).also { all[it] = Parcel(text, files) }
+    operator fun get(id: Int) = all[id]
+}
+
+internal val NOTIFY = Manifest.permission.POST_NOTIFICATIONS

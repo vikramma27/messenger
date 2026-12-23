@@ -1,0 +1,489 @@
+package app.relay.ui
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
+import app.relay.R
+import app.relay.calls.rememberCaller
+import app.relay.core.Bond
+import app.relay.core.ChatItem
+import app.relay.core.ChatKind
+import app.relay.core.Contact
+import app.relay.core.FileKind
+import app.relay.core.FileRow
+import app.relay.core.FileState
+import app.relay.core.Hit
+import app.relay.core.Message
+import app.relay.core.MessageItem
+import app.relay.core.MessageKind
+import app.relay.work.Notifier
+import app.relay.work.ShareProvider
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Where the list starts: how many messages are new, and the position to show first. */
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?)
+
+@Composable
+fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(chat) {
+    val a = LocalActs.current
+    val start by produceState<Start?>(null) {
+        value = a.engine.tx {
+            val waiting = unread(chat)
+            val fresh = waiting.size
+            val target = jump?.let(::message)
+            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid)
+        }
+    }
+    val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
+    val s = start
+    val x = item
+    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Open(x, s, jump, embedded)
+}
+
+@Composable
+private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = Ui.c
+    val e = a.engine
+    val context = LocalContext.current
+    val chat = x.chat.id
+    val group = x.chat.kind == ChatKind.GROUP
+    val scope = rememberCoroutineScope()
+    val me = e.me.collectAsStateWithLifecycle().value?.id ?: return
+    val s by e.settings.collectAsStateWithLifecycle()
+    val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
+    val members by remember { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
+    val who = remember(everyone) { everyone.associateBy { it.id } }
+    val names by rememberUpdatedState(who)
+    fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
+    val items = remember { Pager(PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }.flow }.collectAsLazyPagingItems()
+    val list = rememberLazyListState(if (start.index > 0) start.index + 1 else 0)
+    var lit by remember { mutableStateOf(jump) }
+    val w = remember { Writing(start.draft) }
+    var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
+    var actions by remember { mutableStateOf<MessageItem?>(null) }
+    var files by remember { mutableStateOf<List<Uri>?>(null) }
+    var asDocs by remember { mutableStateOf(false) }
+    var seeking by remember { mutableStateOf(false) }
+    val call = rememberCaller()
+    val admin = members.find { it.contact.id == me }?.admin == true
+
+    LifecycleResumeEffect(chat) {
+        if (!embedded) e.open.value = chat
+        a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
+        onPauseOrDispose { if (e.open.value == chat) e.open.value = null }
+    }
+    // Stay at the newest message, unless the person has scrolled away to read.
+    val newest = if (items.itemCount > 0) items.peek(0) else null
+    val away by remember { derivedStateOf { list.firstVisibleItemIndex > 3 } }
+    var below by remember { mutableIntStateOf(0) }
+    LaunchedEffect(newest?.message?.guid) {
+        val m = newest?.message ?: return@LaunchedEffect
+        if (m.mine && m.at > e.now() - 5_000 || !away && lit == null) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
+        if (s.sounds && !m.mine && !m.read) Sounds.arrival(context)
+    }
+    LaunchedEffect(away) { if (!away) below = 0 }
+    fun jumpTo(guid: String) = scope.launch {
+        val i = e.tx { message(guid)?.let { newerThan(chat, it.at, it.id) } }
+        if (i == null) a.say("That message is no longer here.") else { list.scrollToItem(i + 1); lit = null; delay(30); lit = guid }
+    }
+    fun openFile(m: MessageItem, f: FileRow) {
+        when {
+            f.once && m.message.mine -> Unit
+            f.state == FileState.GONE -> a.say("This file is no longer on the server. Ask for it again.")
+            f.state != FileState.READY -> a.run { engine.media.fetch(f.id).also { if (!it) say("The file could not be loaded. Tap it to try again.") else if (f.once) nav.go(Page.Viewer(f.id, null)) } }
+            f.kind == FileKind.IMAGE || f.kind == FileKind.VIDEO -> nav.go(Page.Viewer(f.id, if (f.once) null else chat))
+            else -> try { openOutside(context, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
+        }
+    }
+    fun play(m: MessageItem, f: FileRow) {
+        if (f.state != FileState.READY) return openFile(m, f)
+        a.graph.voice.play(e, f, chat, name(m.message.sender)) {
+            val n = a.graph.voice.now.value?.file ?: f
+            e.tx { message(n.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
+        }
+    }
+    fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { w.edit = null; w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }) }
+    BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
+    BackHandler(seeking && picked.isEmpty()) { seeking = false }
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        when {
+            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin) { picked = emptyMap() }
+            seeking -> SeekBar(chat, { seeking = false }) { jumpTo(it) }
+            !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
+        }
+        ConnectionBanner()
+        if (x.chat.until > 0 || x.chat.timer > 0) Box(Modifier.fillMaxWidth().heightIn(min = 2.dp).background(c.warn))
+        x.contact?.takeIf { it.changedAt > 0 }?.let { p ->
+            Row(Modifier.fillMaxWidth().background(c.surface2).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                Say("The safety code with ${p.shown} has changed. Messages wait until you accept it.", Type.bodySmall, Modifier.weight(1f).padding(vertical = 10.dp), c.warn)
+                Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(p.id)) }
+            }
+        }
+        PinnedStrip(chat, ::name) { jumpTo(it) }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize().semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+                item("end") { Typers(chat, group, ::name) }
+                items(items.itemCount, items.itemKey { it.message.guid }, { items.peek(it)?.message?.kind }) { i ->
+                    val m = items[i]
+                    if (m == null) return@items Box(Modifier.fillMaxWidth().heightIn(min = 56.dp))
+                    val older = if (i + 1 < items.itemCount) items.peek(i + 1)?.message else null
+                    val newer = if (i > 0) items.peek(i - 1)?.message else null
+                    val newDay = older == null && i + 1 >= items.itemCount || older != null && day(older.at) != day(m.message.at)
+                    fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
+                    val mark = m.message.guid == start.first
+                    Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = null, fadeOutSpec = null) else Modifier)) {
+                        if (newDay) DayMark(m.message.at)
+                        if (mark) NewMark(start.fresh)
+                        if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
+                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x))
+                    }
+                }
+            }
+            if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.container).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                if (below > 0) Say("$below new", Type.label, color = c.onContainer)
+                Glyph(R.drawable.ic_keyboard_arrow_down, tint = c.onContainer, label = "Newest message")
+            }
+        }
+        val pad = if (embedded) Modifier.imePadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+        Column(pad) {
+            if (writable(x)) {
+                if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; a.run { chats.send(chat, "", listOf(f), r) } }) { if (s.sounds) Sounds.sent(context) }
+            } else Closed(x)
+        }
+    }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.reply = null; w.edit = it; w.set(it.body); w.focus.requestFocus() }, ::pick) }
+    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }) { files = null; w.done() } }
+}
+
+private fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
+
+@Composable
+private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = Ui.c
+    val context = LocalContext.current
+    val live by a.engine.live.collectAsStateWithLifecycle()
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val now = rememberNow(1_000)
+    var mute by remember { mutableStateOf(false) }
+    val group = x.chat.kind == ChatKind.GROUP
+    val writing = live.filter { (k, v) -> v.typingUntil > now && (k == x.chat.id || k.startsWith(x.chat.id + "/")) }
+    val status = when {
+        x.chat.kind == ChatKind.SELF -> "Only on your devices"
+        writing.isNotEmpty() -> if (group) (members.find { it.id == writing.keys.first().substringAfter('/') }?.shown ?: "Somebody") + if (writing.values.first().voice) " is recording…" else " is typing…" else if (writing.values.first().voice) "recording a voice message…" else "typing…"
+        group -> "Encrypted · ${plural(members.size, "member")}" + if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else ""
+        else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
+    }
+    TopBar("", { nav.back() }, line = true, actions = {
+        Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(36.dp).clip(Shape.full).background(c.container), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 20.dp, tint = c.onContainer) } else Avatar(x.chat.id, x.shown, x.avatar, 36.dp, group = group)
+            Column { Say(x.shown, Type.titleSmall, lines = 1); Say(status, Type.caption, color = if (writing.isNotEmpty()) c.primary else c.text2, lines = 1) }
+        }
+        if (writable(x) && x.chat.kind != ChatKind.SELF) {
+            IconBtn(R.drawable.ic_videocam, "Video call") { call(x.chat.id, true) }
+            IconBtn(R.drawable.ic_call, "Voice call") { call(x.chat.id, false) }
+        }
+        val muted = x.chat.mutedUntil > now
+        Menu(listOfNotNull(
+            MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
+            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = 3 } else null,
+            if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
+            MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },
+            MenuItem("Chat details", R.drawable.ic_info) { nav.go(Page.Info(x.chat.id)) },
+        ))
+    })
+    if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
+}
+
+@Composable
+private fun Typers(chat: String, group: Boolean, name: (String) -> String) {
+    val live by LocalActs.current.engine.live.collectAsStateWithLifecycle()
+    val now = rememberNow(1_000)
+    live.entries.firstOrNull { (k, v) -> v.typingUntil > now && !v.voice && (k == chat || k.startsWith("$chat/")) }?.let { TypingBubble(name(if (group) it.key.substringAfter('/') else chat)) }
+}
+
+@Composable
+private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String) -> Unit) {
+    val a = LocalActs.current
+    val all by remember { a.dao.pinnedFlow(chat) }.collectAsStateWithLifecycle(emptyList())
+    var i by remember { mutableIntStateOf(0) }
+    if (all.isEmpty()) return
+    val m = all[i % all.size]
+    Row(Modifier.fillMaxWidth().background(Ui.c.surface).clickable(onClickLabel = "Go to the message") { onJump(m.guid); i++ }.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Glyph(R.drawable.ic_push_pin_fill, size = 18.dp, tint = Ui.c.primary)
+        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.c.primary); Say(preview(m, FileKind.IMAGE.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
+        if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = Ui.c.text3, style = Type.meta)
+    }
+    Line()
+}
+
+/** Finds words in this chat and walks from one place to the next. */
+@Composable
+private fun SeekBar(chat: String, onClose: () -> Unit, onJump: (String) -> Unit) {
+    val a = LocalActs.current
+    var text by remember { mutableStateOf("") }
+    var i by remember { mutableIntStateOf(0) }
+    val focus = remember { FocusRequester() }
+    val hits by produceState(emptyList<Hit>(), text) { value = if (text.isBlank()) emptyList() else { delay(150); runCatching { a.chats.search(text, chat) }.getOrDefault(emptyList()) } }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(hits) { i = 0; hits.firstOrNull()?.let { onJump(it.message.guid) } }
+    fun step(d: Int) { if (hits.isNotEmpty()) { i = (i + d).mod(hits.size); onJump(hits[i].message.guid) } }
+    TopBar("", onClose, line = true, actions = {
+        Field(text, { text = it }, "", Modifier.weight(1000f).focusRequester(focus), hint = "Search in this chat", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions { step(1) },
+            end = { if (text.isNotBlank()) Text(if (hits.isEmpty()) "None" else "${i + 1}/${hits.size}", color = Ui.c.text3, style = Type.meta) })
+        IconBtn(R.drawable.ic_arrow_upward, "Older", enabled = hits.isNotEmpty()) { step(1) }
+        IconBtn(R.drawable.ic_keyboard_arrow_down, "Newer", enabled = hits.isNotEmpty()) { step(-1) }
+    })
+}
+
+/** Why nothing can be written here, and what can be done about it. */
+@Composable
+private fun Closed(x: ChatItem) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val p = x.contact
+    Column(Modifier.fillMaxWidth().background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        when {
+            x.chat.left -> { Say("You are no longer in this group. You can still read it.", Type.bodySmall, color = Ui.c.text2); Button("Delete this chat", kind = Btn.TEXT) { nav.back(); a.run { chats.clear(x.chat.id, true) } } }
+            p?.bond == Bond.ASKING -> { Say("${p.shown} wants to connect with you.", Type.body); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Accept", small = true) { a.run { chats.answer(p.id, true) } } } }
+            p?.bond == Bond.ASKED -> Say("Waiting for ${p.shown} to accept. Then you can write and call.", Type.bodySmall, color = Ui.c.text2)
+            p?.bond == Bond.BLOCKED -> { Say("You blocked ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Unblock", kind = Btn.TONAL, small = true) { a.run { chats.block(p.id, false) } } }
+            p != null -> { Say("You are not connected with ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Ask to connect", small = true) { a.run { chats.ask(p.id, p.name, p.handle) } } }
+        }
+    }
+}
+
+@Composable
+private fun Replies(chat: String, guid: String, onPick: (String) -> Unit) {
+    val a = LocalActs.current
+    val all by produceState(emptyList<String>(), guid) { value = emptyList(); value = runCatching { a.graph.assistant.replies(chat) }.getOrDefault(emptyList()) }
+    if (all.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        Say("Suggested on this phone", Type.caption, Modifier.padding(start = 16.dp, top = 4.dp), Ui.c.text3)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { all.forEach { t -> Chip(t) { onPick(t) } } }
+    }
+}
+
+// ---- what can be done with messages
+
+private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+@Composable
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val tap = haptics()
+    val m = x.message
+    var part by remember { mutableStateOf("") }
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val open = writable(chat)
+    val mine = x.reactions.find { it.who == t.me }?.emoji
+    val ready = x.files.filter { it.state == FileState.READY && !it.once }
+    fun act(block: suspend Acts.() -> Unit) { onClose(); a.run(block = block) }
+    when (part) {
+        "emoji" -> return Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
+        "remind" -> return RemindSheet(m, chat.chat.id, onClose)
+        "delete" -> return DeleteAsk(listOf(x), m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
+        "ai" -> return app.relay.ui.AssistSheet(m, onClose)
+    }
+    val saver = rememberSaver()
+    Sheet(onClose) {
+        if (open && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
+            (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6).forEach { e ->
+                Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.container else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }, Alignment.Center) { Text(e, fontSize = 26.sp) }
+            }
+            IconBtn(R.drawable.ic_add, "More reactions") { part = "emoji" }
+        }
+        Column(Modifier.verticalScrollable()) {
+            if (!m.deleted && m.kind != MessageKind.LOST) {
+                if (open && m.kind != MessageKind.CALL) Item("Reply", icon = R.drawable.ic_reply) { onClose(); t.onReply(m) }
+                if (m.body.isNotBlank()) Item("Copy", icon = R.drawable.ic_content_copy) { copy(c, m.body); onClose(); if (android.os.Build.VERSION.SDK_INT < 33) a.say("Copied") }
+                if (m.kind == MessageKind.TEXT && x.files.none { it.once }) Item("Forward", icon = R.drawable.ic_forward) { onClose(); nav.go(Page.Forward(listOf(m.guid))) }
+                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { act { chats.pin(m, m.pinned == 0L) } }
+                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < 15 * 60_000) Item("Edit", "Possible for 15 minutes", R.drawable.ic_edit) { onClose(); onEdit(m) }
+                Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
+                if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
+                Item("Remind me", icon = R.drawable.ic_alarm) { part = "remind" }
+                if (ready.isNotEmpty()) {
+                    Item(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", icon = R.drawable.ic_download) { saver.save(ready); onClose() }
+                    Item("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { onClose(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) }
+                }
+            }
+            if (m.mine && m.kind != MessageKind.CALL) Item("Details", "Who has received and read it", R.drawable.ic_info) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
+            else if (m.edited > 0 && !m.deleted) Item("Earlier versions", icon = R.drawable.ic_history) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
+            Item("Select", icon = R.drawable.ic_check_circle) { onClose(); onPick(x) }
+            Item("Delete", icon = R.drawable.ic_delete, danger = true) { part = "delete" }
+        }
+    }
+}
+
+@Composable internal fun Modifier.verticalScrollable() = heightIn(max = 520.dp).verticalScroll(rememberScrollState())
+
+@Composable
+private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, onDone: () -> Unit) {
+    val a = LocalActs.current
+    val list = all.map { it.message }
+    val everybody = may && list.none { it.deleted || it.kind == MessageKind.CALL || it.kind == MessageKind.LOST }
+    Sheet(onNo) {
+        Say(if (list.size == 1) "Delete this message?" else "Delete ${list.size} messages?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (everybody) Item("Delete for everybody", "Their apps remove it too. Somebody may already have read or saved it.", R.drawable.ic_delete, danger = true) { onDone(); a.run { chats.delete(list, true) } }
+        Item("Delete for me", "On all your devices. The others keep it.", R.drawable.ic_visibility_off) { onDone(); a.run { chats.delete(list, false) } }
+        Item("Cancel", icon = R.drawable.ic_close, onClick = onNo)
+    }
+}
+
+@Composable
+private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, onDone: () -> Unit) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    var delete by remember { mutableStateOf(false) }
+    val list = all.map { it.message }.sortedBy { it.at }
+    val text = list.filter { it.body.isNotBlank() && !it.deleted }
+    TopBar("${all.size}", onDone, line = true) {
+        val star = list.any { !it.starred }
+        IconBtn(R.drawable.ic_star, if (star) "Star" else "Remove the stars") { onDone(); a.run { chats.star(list, star) } }
+        IconBtn(R.drawable.ic_content_copy, "Copy", enabled = text.isNotEmpty()) { copy(c, text.joinToString("\n") { it.body }); onDone() }
+        IconBtn(R.drawable.ic_forward, "Forward", enabled = list.all { it.kind == MessageKind.TEXT && !it.deleted } && all.none { m -> m.files.any { it.once } }) { onDone(); nav.go(Page.Forward(list.map { it.guid })) }
+        IconBtn(R.drawable.ic_delete, "Delete") { delete = true }
+    }
+    if (delete) DeleteAsk(all, admin || list.all { it.mine }, { delete = false }) { delete = false; onDone() }
+}
+
+@Composable
+private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) = Sheet(onClose) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val cal = java.util.Calendar.getInstance()
+    fun at(days: Int, hour: Int) = (cal.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, days); set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }.timeInMillis
+    val now = System.currentTimeMillis()
+    fun set(t: Long) {
+        onClose()
+        a.run { engine.tx { put(app.relay.core.Reminder(text = preview(m, -1).ifEmpty { "Message" }.take(200), at = t, chat = chat, message = m.guid)) }; app.relay.work.Reminders.plan(c, engine); say("Reminder set for ${dayAndTime(c, t)}.") }
+    }
+    Say("Remind me", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    Item("In an hour", clock(c, now + 3_600_000)) { set(now + 3_600_000) }
+    if (cal.get(java.util.Calendar.HOUR_OF_DAY) < 19) Item("This evening", clock(c, at(0, 20))) { set(at(0, 20)) }
+    Item("Tomorrow morning", clock(c, at(1, 9))) { set(at(1, 9)) }
+    Item("In a week", dayAndTime(c, at(7, 9))) { set(at(7, 9)) }
+}
+
+/** Saves decrypted copies where the person chooses. */
+class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
+
+@Composable
+fun rememberSaver(): Saver {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    var all by remember { mutableStateOf(emptyList<FileRow>()) }
+    fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
+    suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { write(f, u); say("Saved") } } }
+    val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
+        if (t != null) a.run {
+            val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
+            all.forEach { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f))?.let { write(f, it) } }
+            say("Saved ${plural(all.size, "file")}")
+        }
+    }
+    return remember { Saver({ all = listOf(it); one.launch(fileName(it)) }, { all = it; many.launch(null) }) }
+}
+
+/** The app's own small sounds, only if the phone is not on silent. */
+object Sounds {
+    fun arrival(c: android.content.Context) = play(c, R.raw.arrival)
+    fun sent(c: android.content.Context) = play(c, R.raw.sent)
+    private fun play(c: android.content.Context, res: Int) {
+        if (c.getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
+        android.media.MediaPlayer.create(c, res, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), 0)?.apply { setOnCompletionListener { it.release() }; start() }
+    }
+}
+
+/** A strip with the voice message that is playing, on every page. */
+@Composable
+fun VoiceStrip() {
+    val a = LocalActs.current
+    val now by a.graph.voice.now.collectAsStateWithLifecycle()
+    val open by a.engine.open.collectAsStateWithLifecycle()
+    val n = now ?: return
+    if (open == n.chat) return
+    val nav = LocalNav.current
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp), Alignment.TopCenter) {
+        Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.container).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.onContainer) { a.graph.voice.play(a.engine, n.file, n.chat, n.name) }
+            Say(n.name, Type.label, Modifier.weight(1f, false), Ui.c.onContainer, 1)
+            Text("  ${length(n.at)}", color = Ui.c.onContainer, style = Type.meta)
+            IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.onContainer, size = 20.dp) { a.graph.voice.stop() }
+        }
+    }
+}

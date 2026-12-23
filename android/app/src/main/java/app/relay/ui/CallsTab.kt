@@ -1,0 +1,90 @@
+package app.relay.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.calls.rememberCaller
+import app.relay.core.CallEnd
+import app.relay.core.CallItem
+import app.relay.core.CallNote
+
+@Composable
+fun CallsTab() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val all by remember { a.dao.callsFlow() }.collectAsStateWithLifecycle(null)
+    val call = rememberCaller()
+    var missed by remember { mutableStateOf(false) }
+    var new by remember { mutableStateOf(false) }
+    var clear by remember { mutableStateOf(false) }
+    LaunchedEffect(all?.firstOrNull()?.call?.id) { a.run { engine.tx { callsSeen() } }; all?.map { it.call.chat }?.distinct()?.forEach { a.graph.notifier.cancel("m-$it") } }
+    val list = all?.filter { !missed || it.call.end == CallEnd.MISSED }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
+            if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
+            when {
+                list == null -> Skeleton()
+                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call") { new = true }
+                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.")
+                else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list, { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } } }
+            }
+        }
+        if (all?.isNotEmpty() == true) Fab(R.drawable.ic_call, "New call", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }
+    }
+    if (new) PickCall({ new = false }) { chat, video -> new = false; call(chat, video) }
+    if (clear) Ask("Delete the call history?", "The list on this phone is emptied. The lines in your chats stay.", "Delete", onNo = { clear = false }) { clear = false; a.run { engine.tx { dropCalls() } } }
+}
+
+@Composable
+private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val k = x.call
+    val missed = k.end == CallEnd.MISSED
+    Avatar(k.chat, x.title, x.avatar, 52.dp)
+    Column(Modifier.weight(1f)) {
+        Say(x.title, Type.titleSmall, color = if (missed) Ui.c.danger else Ui.c.text, lines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(if (missed) R.drawable.ic_call_missed else if (k.mine) R.drawable.ic_call_made else R.drawable.ic_call_received, size = 16.dp, tint = if (missed) Ui.c.danger else Ui.c.text3)
+            Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "", time).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)
+        }
+    }
+    IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.primary, onClick = onCall)
+}
+
+/** Friends and groups with a voice and a video button. */
+@Composable
+private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = Sheet(onClose) {
+    val a = LocalActs.current
+    val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
+    val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
+    val groups = chats.filter { it.chat.kind == app.relay.core.ChatKind.GROUP && !it.chat.left }
+    @Composable fun both(id: String) = Row { IconBtn(R.drawable.ic_videocam, "Video call", tint = Ui.c.primary) { onCall(id, true) }; IconBtn(R.drawable.ic_call, "Voice call", tint = Ui.c.primary) { onCall(id, false) } }
+    Say("New call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    LazyColumn(Modifier.weight(1f, false)) {
+        items(friends, { it.id }) { p -> PersonRow(p, { both(p.id) }) { onCall(p.id, false) } }
+        if (groups.isNotEmpty()) { item { Section("Groups, up to 6 people in a call") }; items(groups, { it.chat.id }) { g -> Item(g.title, end = { both(g.chat.id) }) { onCall(g.chat.id, false) } } }
+        if (friends.isEmpty()) item { Say("You can call somebody as soon as you are connected.", Type.body, Modifier.padding(32.dp), Ui.c.text2) }
+    }
+}

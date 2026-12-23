@@ -1,0 +1,283 @@
+package app.relay.core
+
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Phones talking through the real server, with the real encryption. */
+@RunWith(RobolectricTestRunner::class)
+class TalkTest {
+    private lateinit var relay: Relay
+    private val phones = ArrayList<Phone>()
+
+    @Before fun up() { relay = Relay() }
+    @After fun down() { phones.forEach { it.close() }; relay.close() }
+
+    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
+    private suspend fun pair(): Pair<Phone, Phone> { val a = person("Host"); val b = person("Guest"); befriend(a, b); return a to b }
+    private fun Phone.state(guid: String) = e.dao.message(guid)?.state
+
+    @Test fun messagesArriveAndAreReadEditedAndDeleted() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "hello வணக்கம்")
+        until("delivered") { a.state(g) == SendState.DELIVERED }
+        val m = b.text(a.id).single()
+        assertEquals("hello வணக்கம்", m.body)
+        assertFalse(m.read)
+        assertEquals(1, b.e.dao.chat(a.id)!!.unread)
+        assertEquals("both phones sort by the server's clock", a.e.dao.message(g)!!.at, m.at)
+
+        b.e.chats.read(a.id)
+        until("read") { a.state(g) == SendState.READ }
+        assertEquals(0, b.e.dao.chat(a.id)!!.unread)
+
+        b.e.chats.react(m, "👍")
+        until("reaction") { a.e.dao.messageFlow(g).first()!!.reactions.singleOrNull()?.emoji == "👍" }
+        b.e.chats.react(m, null)
+        until("reaction gone") { a.e.dao.messageFlow(g).first()!!.reactions.isEmpty() }
+
+        b.e.chats.pin(m, true)
+        until("pinned") { a.e.dao.pinnedFlow(b.id).first().singleOrNull()?.guid == g }
+        b.e.chats.pin(m, false)
+        until("not pinned") { a.e.dao.pinnedFlow(b.id).first().isEmpty() }
+
+        val r = b.e.chats.send(a.id, "reply", reply = m)
+        until("reply") { a.e.dao.message(r) != null }
+        assertEquals(g, json.decodeFromString(Quote.serializer(), a.e.dao.message(r)!!.reply).id)
+
+        a.e.chats.edit(a.e.dao.message(g)!!, "changed")
+        until("edit") { b.e.dao.message(g)!!.body == "changed" }
+        assertTrue(b.e.dao.message(g)!!.edited > 0)
+        assertEquals(listOf("hello வணக்கம்"), b.e.dao.oldTextFlow(g).first().map { it.body })
+
+        b.e.chats.delete(listOf(b.e.dao.message(g)!!), everywhere = true) // not theirs: only disappears here
+        until("gone here") { b.e.dao.message(g) == null }
+        delay(300)
+        assertFalse(a.e.dao.message(g)!!.deleted)
+        b.e.chats.delete(listOf(b.e.dao.message(r)!!), everywhere = true)
+        until("deleted there") { a.e.dao.message(r)!!.deleted && a.e.dao.message(r)!!.body.isEmpty() }
+    }
+
+    @Test fun aRequestMustBeAcceptedBeforeAnybodyCanWrite() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        a.e.chats.ask(b.id, "Guest", note = "from the club")
+        until("asked") { b.e.dao.contact(a.id)?.bond == Bond.ASKING }
+        assertEquals("from the club", b.e.dao.contact(a.id)!!.hello)
+        assertTrue(runCatching { a.e.chats.send(b.id, "too early") }.isFailure)
+        b.e.chats.answer(a.id, true)
+        until("friends") { a.e.dao.contact(b.id)?.bond == Bond.FRIEND }
+        a.e.chats.send(b.id, "now")
+        until("arrives") { b.text(a.id).size == 1 }
+
+        b.e.chats.block(a.id, true)
+        a.e.chats.send(b.id, "unheard")
+        delay(1_000)
+        assertEquals(1, b.text(a.id).size)
+    }
+
+    @Test fun aWrongKeyInAFriendCodeIsRefused() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        val x = runCatching { a.e.chats.ask(b.id, key = Crypto.fingerprint(randomBytes(33))) }.exceptionOrNull()
+        assertEquals("wrong_key", x?.message)
+        assertNull(b.e.dao.contact(a.id))
+    }
+
+    @Test fun nothingIsLostWithoutNetworkOrServer() = runBlocking {
+        val (a, b) = pair()
+        b.e.wanted.value = false
+        until("offline") { b.e.online.value == Online.OFF }
+        val first = (1..5).map { a.e.chats.send(b.id, "m$it") }
+        until("accepted") { first.all { a.state(it) == SendState.SENT } }
+
+        relay.down()
+        until("noticed") { a.e.online.value != Online.ON }
+        (6..8).forEach { a.e.chats.send(b.id, "m$it") }
+        assertEquals(SendState.WAITING, a.text(b.id).last().state)
+        a.down(); a.up() // the queue survives the app being closed
+
+        relay.up()
+        a.e.kick()
+        b.e.wanted.value = true
+        until("all there", 40) { b.text(a.id).size == 8 }
+        assertEquals((1..8).map { "m$it" }, b.text(a.id).map { it.body })
+        until("delivered") { a.text(b.id).all { it.state == SendState.DELIVERED } }
+    }
+
+    @Test fun phonesThatLostStepRecoverByThemselves() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.send(b.id, "one")
+        until("one") { b.text(a.id).size == 1 }
+        until("quiet") { a.e.dao.outboxFlow().first() == 0 && b.e.dao.outboxFlow().first() == 0 }
+        b.e.tx { dropAllSessions() } // as after a damaged database
+        val g = a.e.chats.send(b.id, "two")
+        until("recovered") { b.text(a.id).map { it.body } == listOf("one", "two") }
+        assertEquals(MessageKind.TEXT, b.e.dao.message(g)!!.kind)
+        b.e.chats.send(a.id, "three")
+        until("other way") { a.text(b.id).any { it.body == "three" } }
+        a.e.chats.send(b.id, "four")
+        until("still fine") { b.text(a.id).any { it.body == "four" } }
+    }
+
+    @Test fun aChangedKeyOfAVerifiedPersonHoldsMessagesBack() = runBlocking {
+        val (a, b) = pair()
+        a.e.tx { put(contact(b.id)!!.copy(verified = true)) }
+        // The server hands out another key for the same account: simulated by a different remembered one.
+        until("quiet") { a.e.dao.outboxFlow().first() == 0 }
+        a.e.tx { put(IdentityRow(b.id, org.signal.libsignal.protocol.IdentityKeyPair.generate().publicKey.serialize())); dropSessions(b.id); devices(b.id).forEach { dropDevice(b.id, it.device) } }
+        val g = a.e.chats.send(b.id, "secret")
+        until("held") { a.state(g) == SendState.FAILED }
+        assertFalse(a.e.dao.contact(b.id)!!.verified)
+        delay(500)
+        assertTrue(b.text(a.id).isEmpty())
+        a.e.acceptIdentity(b.id, verified = false)
+        until("released") { b.text(a.id).singleOrNull()?.body == "secret" }
+        until("state") { a.state(g)!! >= SendState.SENT && a.state(g) != SendState.FAILED }
+    }
+
+    @Test fun groups() = runBlocking {
+        val (a, b) = pair()
+        val c = person("Player"); befriend(a, c)
+        val id = a.e.chats.createGroup("Family group", listOf(b.id, c.id))
+        until("group") { b.e.dao.chat(id)?.title == "Family group" && c.e.dao.chat(id) != null }
+        // b and c do not know each other and can still talk here.
+        val g = b.e.chats.send(id, "hi all", mentions = listOf(Mention(c.id, 0, 2)))
+        until("everybody") { a.text(id).size == 1 && c.text(id).size == 1 }
+        assertEquals(1, c.e.dao.chat(id)!!.mentions)
+        until("delivered to all") { b.state(g) == SendState.DELIVERED }
+        a.e.chats.read(id)
+        delay(500)
+        assertEquals("not read by all yet", SendState.DELIVERED, b.state(g))
+        c.e.chats.read(id)
+        until("read by all") { b.state(g) == SendState.READ }
+
+        assertTrue("only admins", runCatching { b.e.chats.editGroup(id, "Mine now", "") }.isFailure)
+        a.e.chats.editGroup(id, "Weekend group", "plans")
+        until("renamed") { b.e.dao.chat(id)!!.title == "Weekend group" && c.e.dao.chat(id)!!.about == "plans" }
+
+        a.e.chats.removePerson(id, c.id)
+        until("removed") { c.e.dao.chat(id)!!.left && c.id !in b.e.dao.members(id) }
+        assertTrue(runCatching { c.e.chats.send(id, "still here?") }.isFailure)
+        b.e.chats.send(id, "just us")
+        until("two") { a.text(id).size == 2 }
+        delay(300)
+        assertEquals(1, c.text(id).size)
+
+        a.e.chats.leave(id)
+        until("new admin") { b.e.dao.member(id, b.id)?.admin == true && a.id !in b.e.dao.members(id) }
+    }
+
+    @Test fun attachmentsKeepEveryByte() = runBlocking {
+        val (a, b) = pair()
+        val bytes = randomBytes(3_000_000)
+        val f = a.e.media.prepare(FileKind.FILE, "application/pdf", "plan.pdf") { it.write(bytes) }
+        val once = a.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(bytes, 0, 1000) }
+        val g = a.e.chats.send(b.id, "", listOf(f))
+        val h = a.e.chats.send(b.id, "look once", listOf(once))
+        until("downloaded", 40) { b.e.dao.files(g).singleOrNull()?.state == FileState.READY }
+        assertArrayEquals(bytes, b.e.media.open(b.e.dao.files(g).single()).use { it.readBytes() })
+        assertEquals("plan.pdf", b.e.dao.files(g).single().name)
+
+        until("second message") { b.e.dao.files(h).size == 1 }
+        val o = b.e.dao.files(h).single()
+        assertEquals("not fetched before it is opened", FileState.REMOTE, o.state)
+        assertTrue(b.e.media.fetch(o.id))
+        assertEquals(1000, b.e.media.open(b.e.dao.file(o.id)!!).use { it.readBytes() }.size)
+        b.e.media.burn(b.e.dao.file(o.id)!!)
+        assertEquals("", b.e.dao.file(o.id)!!.key)
+
+        val again = b.e.dao.message(g)!!
+        val c = person("Player"); befriend(b, c)
+        b.e.chats.forward(listOf(again), listOf(c.id))
+        until("forwarded", 40) { c.text(b.id).singleOrNull()?.let { m -> c.e.dao.files(m.guid).singleOrNull()?.state == FileState.READY && m.forwarded == 1 } == true }
+    }
+
+    @Test fun messagesDisappear() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.setTimer(b.id, 2)
+        until("timer") { b.e.dao.chat(a.id)!!.timer == 2 }
+        val g = a.e.chats.send(b.id, "soon gone")
+        until("arrives") { b.e.dao.message(g) != null }
+        until("gone at the sender") { a.e.dao.message(g) == null }
+        assertNotNull("not before it is read", b.e.dao.message(g))
+        b.e.chats.read(a.id)
+        until("gone at the reader") { b.e.dao.message(g) == null }
+    }
+
+    @Test fun pollsListsPlacesAndStatus() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.sendPoll(b.id, Poll("Lunch?", listOf("Dosa", "Idli")))
+        until("poll") { b.e.dao.latest(a.id, 1).single().message.kind == MessageKind.POLL }
+        b.e.chats.vote(b.e.dao.latest(a.id, 1).single().message, listOf(1))
+        until("vote") { a.e.dao.latest(b.id, 1).single().ballots.singleOrNull()?.picks == "1" }
+
+        val l = a.e.chats.createList(b.id, "Shopping")
+        until("list") { b.e.dao.list(l) != null }
+        b.e.chats.putItem(b.e.dao.list(l)!!, ListItem("item-000000000001", l, "Milk", false, 1.0, 0, b.id))
+        until("item") { a.e.dao.itemsFlow(l).first().singleOrNull()?.text == "Milk" }
+        a.e.chats.putItem(a.e.dao.list(l)!!, a.e.dao.itemsFlow(l).first().single().copy(done = true))
+        until("done") { b.e.dao.itemsFlow(l).first().single().done }
+
+        val p = a.e.chats.sendPlace(b.id, Place(13.0, 80.2, 10f, "Beach", a.e.now() + 60_000))
+        until("place") { b.e.dao.message(p) != null }
+        a.e.chats.movePlace(p, 13.1, 80.3, 5f, a.e.now() + 60_000)
+        until("moved") { (json.decodeFromString(Content.serializer(), b.e.dao.message(p)!!.extra) as Place).lat == 13.1 }
+
+        a.e.chats.postStory("Good morning", 0, null, 24, emptySet())
+        until("status") { b.e.dao.storiesFlow(a.id, b.e.now()).first().size == 1 }
+        val s = b.e.dao.storiesFlow(a.id, b.e.now()).first().single()
+        b.e.chats.seenStory(s)
+        until("seen") { a.e.dao.viewersFlow(s.guid).first().size == 1 }
+        a.e.chats.deleteStory(a.e.dao.story(s.guid)!!)
+        until("status gone") { b.e.dao.story(s.guid) == null }
+    }
+
+    @Test fun searchFindsTamilAndEnglish() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.send(b.id, "மதிய உணவு எங்கே?")
+        a.e.chats.send(b.id, "Lunch at Marina beach")
+        assertEquals(1, a.e.chats.search("உணவு").size)
+        assertEquals("beginning of a word", 1, a.e.chats.search("mari").size)
+        assertEquals(1, a.e.chats.search("beach lunch", b.id).size)
+        assertEquals("a quote is text, not a command", 0, a.e.chats.search("\"NOT OR").size)
+    }
+
+    @Test fun profileAndPicture() = runBlocking {
+        val (a, b) = pair()
+        val pic = a.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(5000) { 7 }) }
+        a.e.account.setProfile("Host at home", "busy", pic)
+        until("picture", 40) { b.e.dao.contact(a.id)!!.avatar != null }
+        assertEquals("Host at home", b.e.dao.contact(a.id)!!.name)
+        assertEquals(5000, b.e.media.open(b.e.dao.contact(a.id)!!.avatar!!).use { it.readBytes() }.size)
+        a.e.account.setProfile("Host at home", "busy", dropPicture = true)
+        until("picture gone") { b.e.dao.contact(a.id)!!.avatar == null }
+    }
+
+    @Test fun typingAndPresence() = runBlocking {
+        val (a, b) = pair()
+        b.e.open.value = a.id
+        a.e.chats.hereIAm(listOf(b.id))
+        until("answers") { a.e.live.value[b.id]?.online == true && b.e.live.value[a.id]?.online == true }
+        a.e.chats.typing(b.id, true)
+        until("typing") { (b.e.live.value[a.id]?.typingUntil ?: 0) > b.e.now() }
+        a.e.chats.send(b.id, "x")
+        until("no longer") { b.e.live.value[a.id]?.typingUntil == 0L }
+    }
+
+    @Test fun leavingDeletesTheAccount() = runBlocking {
+        val (a, b) = pair()
+        a.e.account.deleteAccount()
+        until("told") { b.e.dao.contact(a.id)!!.bond == Bond.STRANGER }
+        assertTrue(runCatching { b.e.chats.ask(a.id) }.isFailure)
+    }
+}

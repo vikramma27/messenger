@@ -1,0 +1,434 @@
+package app.relay.core
+
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import java.io.IOException
+import java.util.concurrent.Callable
+import kotlin.random.Random
+
+/** This phone's account. */
+@Serializable
+data class Me(
+    val id: String, val device: Int, val server: ServerRef, val handle: String, val name: String,
+    val about: String = "", val avatar: FileRef? = null, val picture: String? = null, val discoverable: Boolean = false, val admin: Boolean = false,
+)
+
+sealed interface Event {
+    data class Incoming(val message: Message, val mention: Boolean) : Event
+    data class Reacted(val message: Message, val who: String, val emoji: String) : Event
+    data class Asked(val who: Contact) : Event
+    data class Friends(val who: Contact) : Event
+    data class Story(val who: String) : Event
+    data class Call(val from: String, val device: Int, val chat: String, val signal: CallSignal, val at: Long) : Event
+    data class Table(val room: Room) : Event
+    /** Read on another device, or erased: take the notification away. */
+    data class Quiet(val chat: String) : Event
+    /** This phone was removed from the account. */
+    data object Removed : Event
+}
+
+enum class Online { OFF, CONNECTING, ON }
+
+/** What is known about somebody right now; never stored. Keys are account ids, or "group/account" for typing in groups. */
+data class Live(val online: Boolean = false, val seen: Long = 0, val typingUntil: Long = 0, val voice: Boolean = false)
+
+/** One database transaction. Work given to [after] starts only when everything is safely stored. */
+class Tx internal constructor(dao: Dao) : Dao by dao {
+    internal val later = ArrayList<() -> Unit>()
+    fun after(block: () -> Unit) { later += block }
+}
+
+/**
+ * The heart of the app. All state changes run one after another on one thread, inside
+ * transactions. The network is only ever told about things that are already stored.
+ */
+class Engine(
+    val db: Db, val files: Files, internal val secrets: Secrets, val deviceName: String,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    val dao = db.dao()
+    private val thread = Dispatchers.IO.limitedParallelism(1)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e(TAG, "background work failed: ${e.javaClass.simpleName}") })
+
+    val me = MutableStateFlow<Me?>(null)
+    val settings = MutableStateFlow(Settings())
+    val online = MutableStateFlow(Online.OFF)
+    val live = MutableStateFlow<Map<String, Live>>(emptyMap())
+    val events = MutableSharedFlow<Event>(extraBufferCapacity = 512)
+    val ready = MutableStateFlow(false)
+
+    /** Connected while somebody wants it: the app is open, or the background service runs. */
+    val wanted = MutableStateFlow(false)
+
+    /** The chat on screen, so its messages are read at once and raise no notification. */
+    val open = MutableStateFlow<String?>(null)
+
+    internal val crypto = Crypto(dao, ::now) { who -> current?.newIdentity(who) }
+    private var current: Tx? = null
+    private var offset = 0L
+
+    val chats = Chats(this)
+    val media = Media(this)
+    val account = Accounts(this)
+    private val inbox = Inbox(this)
+
+    @Volatile internal var api: Api? = null
+    private val senderWake = Channel<Unit>(Channel.CONFLATED)
+    private val connectWake = Channel<Unit>(Channel.CONFLATED)
+    private val upkeepWake = Channel<Unit>(Channel.CONFLATED)
+    private val expressLock = Mutex()
+
+    /** The server's clock, so that every phone sorts messages the same way. */
+    fun now() = clock() + offset
+
+    internal fun setServerTime(t: Long) { offset = t - clock() }
+
+    suspend fun start() {
+        val (m, s) = tx {
+            resetLoading()
+            kv(ME)?.let { json.decodeFromString<Me>(it.decodeToString()) } to kv(SETTINGS)?.let { json.decodeFromString<Settings>(it.decodeToString()) }
+        }
+        s?.let { settings.value = it }
+        m?.let(::use)
+        ready.value = true
+        scope.launch { sendLoop() }
+        scope.launch { connectLoop() }
+        scope.launch { upkeepLoop() }
+        media.start()
+    }
+
+    fun stop() = scope.cancel()
+
+    internal fun use(m: Me) {
+        crypto.ownAccount = m.id
+        if (api?.server != m.server) api = Api(m.server, ::signIn)
+        me.value = m
+    }
+
+    internal fun need(): Me = me.value ?: throw IllegalStateException("no account")
+    fun net(): Api = api ?: throw IllegalStateException("no server")
+
+    suspend fun <T> tx(block: Tx.() -> T): T = withContext(thread) {
+        val t = Tx(dao)
+        current = t
+        try {
+            db.runInTransaction(Callable { t.block() })
+        } finally {
+            current = null
+        }.also { t.later.forEach { it() } }
+    }
+
+    suspend fun save(change: (Settings) -> Settings) {
+        val s = change(settings.value)
+        settings.value = s
+        tx { put(Kv(SETTINGS, json.encodeToString(Settings.serializer(), s).encodeToByteArray())) }
+    }
+
+    internal fun Tx.saveMe(m: Me) {
+        put(Kv(ME, json.encodeToString(Me.serializer(), m).encodeToByteArray()))
+        after { use(m) }
+    }
+
+    fun emit(e: Event) { events.tryEmit(e) }
+
+    /** Logs what went wrong by its kind only: an error's text could quote a message. */
+    internal fun fault(what: String, x: Throwable) { Log.e(TAG, "$what: ${x.javaClass.simpleName}"); onFault(x) }
+    var onFault: (Throwable) -> Unit = {} // tests look closer
+
+    // ---- connection
+
+    internal suspend fun signIn(a: Api): String {
+        val m = need()
+        val nonce = a.nonce()
+        val s = a.token(m.id, m.device, nonce, secrets.sign("relay-auth-v1|token|$nonce|${m.id}|${m.device}".encodeToByteArray()))
+        setServerTime(s.serverTime)
+        return s.token
+    }
+
+    /** Try again now: the network came back or the person opened the app. */
+    fun kick() { connectWake.trySend(Unit) }
+
+    private suspend fun connectLoop() {
+        var wait = 1_000L
+        while (true) {
+            combine(me, wanted) { m, w -> m != null && w }.first { it }
+            online.value = Online.CONNECTING
+            var socket: Api.Socket? = null
+            try {
+                val server = net().server
+                socket = net().connect()
+                online.value = Online.ON
+                wait = 1_000
+                coroutineScope {
+                    val chores = launch { afterConnect() }
+                    val guard = launch { combine(me, wanted) { m, w -> m?.server == server && w }.first { !it }; socket.close() }
+                    try {
+                        for (f in socket.frames) inbox.take(f, socket)
+                    } finally {
+                        chores.cancel()
+                        guard.cancel()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is Refused && e.code == "device_removed") {
+                    online.value = Online.OFF
+                    account.removed()
+                    continue
+                }
+            } finally {
+                socket?.close()
+                online.value = Online.OFF
+                live.value = emptyMap()
+            }
+            if (!wanted.value) continue
+            withTimeoutOrNull(wait + Random.nextLong(wait / 2 + 1)) { connectWake.receive() }
+            wait = (wait * 2).coerceAtMost(60_000)
+        }
+    }
+
+    private suspend fun afterConnect() {
+        tx { retryAll() }
+        senderWake.trySend(Unit)
+        media.resume()
+        attempt { account.syncDevices() }
+        attempt { topUpKeys() }
+        attempt { account.syncAccount() }
+    }
+
+    internal suspend fun topUpKeys() {
+        val counts = net().keyCounts()
+        tx { crypto.topUp(counts) }?.let { net().putKeys(it) }
+    }
+
+    internal suspend fun attempt(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: IOException) { Log.i(TAG, "will retry later: ${e.javaClass.simpleName}") }
+    }
+
+    // ---- sending
+
+    /** Queues [body] for people. It leaves the phone when it can, in order, even days later. */
+    internal fun Tx.post(
+        body: Content, to: Collection<String>, guid: String = newId(), group: String? = null, chat: String? = null,
+        shows: Boolean = false, ttl: Long = 0, ready: Boolean = true,
+    ) {
+        val p = Packet(guid, now(), body, group)
+        val targets = to.filter { it != need().id || to.size == 1 }
+        add(Outbox(guid = guid, wire = guid, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready))
+        after { wakeSender() }
+    }
+
+    internal fun wakeSender() { senderWake.trySend(Unit) }
+
+    private suspend fun sendLoop() {
+        var alarm: Job? = null
+        for (x in senderWake) {
+            alarm?.cancel()
+            try {
+                drain()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fault("sending stopped", e)
+            }
+            val next = tx { nextOutboxAt() } ?: continue
+            alarm = scope.launch { delay((next - now()).coerceAtLeast(1_000)); wakeSender() }
+        }
+    }
+
+    private suspend fun drain() {
+        var after = 0L
+        while (me.value != null) {
+            val row = tx { nextOutbox(now(), after) } ?: return
+            after = row.id
+            try {
+                deliver(row)
+            } catch (e: Refused) {
+                if (e.status in listOf(400, 413)) tx { dropOutbox(row.id); if (row.shows) failed(row.guid) } // will never be accepted
+                else tx { later(row) }
+                if (e.status == 401 || e.status == 403) return
+            } catch (_: IOException) {
+                tx { later(row) }
+                return // no network: everything else waits as well
+            }
+        }
+    }
+
+    private fun Tx.later(row: Outbox) = update(row.copy(tries = row.tries + 1, nextAt = now() + (5_000L shl row.tries.coerceAtMost(7))))
+
+    private suspend fun deliver(row: Outbox) {
+        val packet = json.decodeFromString(Packet.serializer(), row.packet)
+        val to = row.targets.split(',').filter { it.isNotEmpty() }
+        val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl)
+        tx {
+            put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
+            if (row.shows) {
+                if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts) else failed(row.guid)
+                message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
+            }
+            if (held.isEmpty()) dropOutbox(row.id) else update(row.copy(targets = held.joinToString(","), nextAt = Outbox.NEVER, chat = null))
+        }
+    }
+
+    private class Pushed(val ts: Long, val held: List<String>) { operator fun component1() = ts; operator fun component2() = held }
+
+    /**
+     * Encrypts for every device of every person and hands the copies to the server. The
+     * server answers with corrections when somebody added or removed a phone meanwhile.
+     */
+    private suspend fun push(to: List<String>, packet: Packet, wire: String, chat: String?, ttl: Long): Pushed {
+        val m = need()
+        val a = net()
+        var people = to
+        repeat(6) {
+            people = people.filter { who -> who == m.id || tx { devices(who).isNotEmpty() && devices(who).all { session(who, it.device) != null } } || meet(who, emptyList()) }
+            var held = emptyList<String>()
+            val envelopes = tx {
+                held = people.filter { (contact(it)?.changedAt ?: 0) > 0 }
+                val plain = packet.toBytes()
+                fun copies(who: String, bytes: ByteArray) = devices(who).filter { who != m.id || it.device != m.device }.map {
+                    val s = crypto.seal(m.id, m.device, who, it.device, bytes)
+                    Envelope(wire, who, it.device, it.registration, s.kind, s.body.std(), ttl = ttl)
+                }
+                (people - held.toSet()).flatMap { copies(it, plain) } + if (chat == null) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
+            }
+            if (envelopes.isEmpty()) return Pushed(now(), held)
+            try {
+                return Pushed(a.send(envelopes), held)
+            } catch (e: Refused) {
+                if (e.code != "device_mismatch") throw e
+                for (x in Api.mismatches(e)) {
+                    tx { (if (x.gone) devices(x.account).map { it.device } else x.extra + x.stale).forEach { crypto.forget(x.account, it) } }
+                    if (x.gone) people = people - x.account
+                    else if (x.missing.isNotEmpty() || x.stale.isNotEmpty()) meet(x.account, x.missing + x.stale)
+                }
+            }
+        }
+        throw IOException("devices keep changing")
+    }
+
+    /** Fetches keys and starts sessions. False when the account no longer exists. */
+    internal suspend fun meet(who: String, devices: List<Int>): Boolean {
+        val b = try {
+            net().bundles(who, devices)
+        } catch (e: Refused) {
+            if (e.status == 404) return false
+            throw e
+        }
+        tx { crypto.meet(need().id, need().device, who, b) }
+        return !b.devices.isNullOrEmpty() || who == need().id
+    }
+
+    /** Hints such as "typing". Lost when the other phone is not connected, and that is fine. */
+    fun whisper(to: Collection<String>, body: Content, group: String? = null) {
+        if (online.value != Online.ON) return
+        scope.launch {
+            attempt {
+                val m = need()
+                val p = Packet(newId(), now(), body, group)
+                val e = tx {
+                    val plain = p.toBytes()
+                    to.filter { it != m.id }.flatMap { who -> devices(who).filter { session(who, it.device) != null }.map {
+                        val s = crypto.seal(m.id, m.device, who, it.device, plain)
+                        Envelope(p.id, who, it.device, it.registration, s.kind, s.body.std(), ephemeral = true)
+                    } }
+                }
+                if (e.isNotEmpty()) net().send(e)
+            }
+        }
+    }
+
+    /** Call signals: in order, at once, and pointless after [ttl] seconds. Throws when they cannot be sent. */
+    suspend fun express(to: List<String>, body: Content, group: String? = null, ttl: Long = 60, sync: String? = null) = expressLock.withLock {
+        var left = 3
+        while (true) {
+            try {
+                push(to, Packet(newId(), now(), body, group), newId(), sync, ttl)
+                return@withLock
+            } catch (e: IOException) {
+                if (--left == 0 || e is Refused && e.status < 500) throw e
+                delay(700)
+            }
+        }
+    }
+
+    /** A signal that is still worth something later, such as "you were called". Waits like a message. */
+    suspend fun later(to: List<String>, body: Content, group: String? = null, ttl: Long) = tx { post(body, to, group = group, ttl = ttl) }
+
+    // ---- keys that change
+
+    private fun Tx.newIdentity(who: String) {
+        val c = contact(who) ?: return
+        put(c.copy(verified = false, changedAt = if (c.verified) now() else 0))
+        if (chat(who) != null) with(chats) { notice(who, Notice("key", listOf(who))) }
+    }
+
+    suspend fun safety(who: String): Crypto.Safety? = tx { crypto.safety(need().id, who) }
+    suspend fun safetyMatches(who: String, scanned: ByteArray): Boolean = tx { crypto.safetyMatches(need().id, who, scanned) }
+
+    /** The person looked at the new safety number and wants to go on. */
+    suspend fun acceptIdentity(who: String, verified: Boolean) = tx {
+        contact(who)?.let { put(it.copy(changedAt = 0, verified = verified)) }
+        release(who)
+        after { wakeSender() }
+    }
+
+    // ---- things that end by themselves
+
+    internal fun upkeep() { upkeepWake.trySend(Unit) }
+
+    private suspend fun upkeepLoop() {
+        while (true) {
+            var next = now() + 6 * HOUR
+            try {
+                next = minOf(next, tx {
+                    val t = now()
+                    expired(t).groupBy { it.chat }.forEach { (chat, all) -> all.forEach { with(chats) { erase(it.guid) } }; refresh(chat); after { emit(Event.Quiet(chat)) } }
+                    oldStories(t).forEach { with(chats) { eraseStory(it.guid) } }
+                    chats().filter { it.until in 1..t }.forEach { with(chats) { eraseChat(it.id, true) } }
+                    dropOldSent(t - 3 * DAY)
+                    dropOldParked(t - DAY)
+                    listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd()).minOrNull() ?: Long.MAX_VALUE
+                })
+                media.sweep()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "upkeep: ${e.javaClass.simpleName}")
+            }
+            withTimeoutOrNull((next - now()).coerceIn(500, 6 * HOUR)) { upkeepWake.receive() }
+        }
+    }
+
+    internal fun touch(key: String, change: (Live) -> Live) = live.update { it + (key to change(it[key] ?: Live())) }
+
+    companion object {
+        internal const val TAG = "relay"
+        internal const val ME = "me"
+        internal const val SETTINGS = "settings"
+        const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
+        const val MAX_GROUP = 50
+    }
+}

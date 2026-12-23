@@ -1,0 +1,319 @@
+package app.relay.ui
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.core.Bond
+import app.relay.core.ChatItem
+import app.relay.core.ChatKind
+import app.relay.core.ListItem
+import app.relay.core.Message
+import app.relay.core.Reminder
+import app.relay.core.newId
+import java.util.Calendar
+
+// ---- starred messages
+
+@Composable
+fun StarredPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val all by remember { a.dao.starredFlow() }.collectAsStateWithLifecycle(null)
+    val names = titles()
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Starred messages", { nav.back() })
+        val list = all
+        if (list == null) Skeleton() else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.")
+        else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(list, { it.message.id }) { x ->
+                val m = x.message
+                Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Say(listOf(names[m.chat] ?: "Chat", moment(c, m.at)).joinToString(" · "), Type.caption, color = Ui.c.text3, lines = 1)
+                        Say(preview(m, x.files.firstOrNull()?.kind ?: -1), Type.body, lines = 4)
+                    }
+                    IconBtn(R.drawable.ic_star_fill, "Take the star away", tint = Ui.c.primary) { a.run { chats.star(listOf(m), false) } }
+                }
+                Line()
+            }
+        }
+    }
+}
+
+/** What every chat is called here. */
+@Composable
+private fun titles(): Map<String, String> {
+    val a = LocalActs.current
+    val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
+    return remember(all) { all.associate { it.chat.id to it.shown } }
+}
+
+// ---- lists
+
+@Composable
+fun ListsPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val me by a.engine.me.collectAsStateWithLifecycle()
+    val all by remember { a.dao.listsFlow(null) }.collectAsStateWithLifecycle(null)
+    val names = titles()
+    var where by remember { mutableStateOf(false) }
+    var new by remember { mutableStateOf<String?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Lists", { nav.back() })
+            val list = all
+            if (list == null) Skeleton() else if (list.isEmpty()) Empty("No lists yet", "Shopping, packing, plans: everybody in the chat adds to the same list and ticks things off.", action = "New list") { where = true }
+            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(list, { it.id }) { l ->
+                    val items by remember(l.id) { a.dao.itemsFlow(l.id) }.collectAsStateWithLifecycle(emptyList())
+                    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).clickable { nav.go(Page.OneList(l.id)) }.padding(18.dp), Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Say(l.title, Type.titleSmall, Modifier.weight(1f), lines = 1); if (items.isNotEmpty()) Say("${items.count { it.done }} of ${items.size}", Type.label, color = Ui.c.text2) }
+                        Say(if (l.chat == me?.id) "Only you" else names[l.chat] ?: "Chat", Type.caption, color = Ui.c.text3)
+                        items.filter { !it.done }.take(3).forEach { Say("•  ${it.text}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
+                        if (items.isNotEmpty() && items.all { it.done }) Say("Everything is done", Type.bodySmall, color = Ui.c.success)
+                    }
+                }
+            }
+        }
+        if (all?.isNotEmpty() == true) Fab(R.drawable.ic_add, "New list", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { where = true }
+    }
+    if (where) PickChats("Who shares the list?", 1, { where = false }) { where = false; new = it.first() }
+    new?.let { NewListSheet(it) { new = null } }
+}
+
+@Composable
+fun ListPage(id: String) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val l by remember { a.dao.listFlow(id) }.collectAsStateWithLifecycle(null)
+    val all by remember { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(null)
+    val me = a.engine.me.value?.id.orEmpty()
+    val names = titles()
+    var text by rememberSaveable { mutableStateOf("") }
+    var edit by remember { mutableStateOf<ListItem?>(null) }
+    var rename by remember { mutableStateOf(false) }
+    var gone by remember { mutableStateOf(false) }
+    val list = l
+    LaunchedEffect(list?.gone) { if (list?.gone == true) { a.say("The list was deleted."); nav.back() } }
+    fun add() {
+        val t = text.trim().take(500)
+        if (t.isEmpty() || list == null) return
+        text = ""
+        a.run { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) }
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
+            Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
+                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) a.run { done.forEach { chats.putItem(list, it.copy(gone = true)) } } },
+                MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
+        }
+        val items = all
+        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", "Write the first thing below.", Modifier.weight(1f))
+        else LazyColumn(Modifier.weight(1f)) {
+            items(items, { it.id }) { x ->
+                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x.copy(done = !x.done)) } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.primary, Ui.c.lineStrong, Ui.c.onPrimary))
+                    Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
+                    IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { edit = x }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Field(text, { text = it }, "Add something", Modifier.weight(1f), keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
+            Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.primary).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onPrimary) }
+        }
+    }
+    edit?.let { x ->
+        Words2("Change", x.text, 500, { edit = null }, danger = "Take it out", onDanger = { edit = null; if (list != null) a.run { chats.putItem(list, x.copy(gone = true)) } }) { t -> edit = null; if (list != null) a.run { chats.putItem(list, x.copy(text = t)) } }
+    }
+    if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
+    if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
+}
+
+/** A sheet with one field. */
+@Composable
+fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger: String? = null, onDanger: () -> Unit = {}, note: String? = null, empty: Boolean = false, onDone: (String) -> Unit) = Sheet(onClose) {
+    var t by remember { mutableStateOf(start) }
+    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+        Say(title, Type.title)
+        Field(t, { t = it.take(most) }, title, note = note, single = most <= 120, lines = 4, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            if (danger != null) Button(danger, kind = Btn.TEXT, onClick = onDanger) else Box(Modifier.width(1.dp))
+            Button("Save", enabled = empty || t.isNotBlank()) { onDone(t.trim()) }
+        }
+    }
+}
+
+// ---- reminders
+
+/** Asks for a day and a time with Android's own pickers. */
+fun askTime(c: android.content.Context, start: Long, onTime: (Long) -> Unit) {
+    val k = Calendar.getInstance().apply { timeInMillis = start }
+    DatePickerDialog(c, { _, y, m, d ->
+        TimePickerDialog(c, { _, h, min -> k.set(y, m, d, h, min, 0); onTime(k.timeInMillis) }, k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE), DateFormat.is24HourFormat(c)).show()
+    }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+}
+
+@Composable
+fun RemindersPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val all by remember { a.dao.remindersFlow() }.collectAsStateWithLifecycle(null)
+    val names = titles()
+    var new by remember { mutableStateOf(false) }
+    fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Reminders.plan(c, engine) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Reminders", { nav.back() })
+            val list = all
+            if (list == null) Skeleton() else if (list.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder") { new = true }
+            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+                items(list, { it.id }) { r ->
+                    Item(r.text, listOfNotNull(dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
+                        IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it)) } }
+                        IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.primary) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Reminders.plan(c, engine) } }
+                    }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } }
+                }
+            }
+        }
+        if (all?.isNotEmpty() == true) Fab(R.drawable.ic_add, "New reminder", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }
+    }
+    if (new) Words2("Remind me of", "", 200, { new = false }) { t -> new = false; askTime(c, System.currentTimeMillis() + 3_600_000) { save(Reminder(text = t, at = it)) } }
+}
+
+// ---- choosing chats: sharing from other apps, forwarding, new lists
+
+private fun open(x: ChatItem) = !x.chat.left && !x.chat.locked && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
+
+@Composable
+private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modifier, onChange: (Set<String>) -> Unit) {
+    val a = LocalActs.current
+    val me by a.engine.me.collectAsStateWithLifecycle()
+    val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(null)
+    val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
+    var text by rememberSaveable { mutableStateOf("") }
+    val list = chats
+    Column(modifier.fillMaxWidth()) {
+        Field(text, { text = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
+        fun fits(s: String) = text.isBlank() || s.contains(text.trim(), true)
+        fun turn(id: String) = onChange(if (id in picked) picked - id else if (most == 1) setOf(id) else if (picked.size < most) picked + id else picked)
+        @Composable fun row(id: String, name: String, picture: String?, group: Boolean) = Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { turn(id) }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Avatar(id, name, picture, 44.dp, group = group)
+            Say(name, Type.titleSmall, Modifier.weight(1f), lines = 1)
+            if (id in picked) Glyph(R.drawable.ic_check_circle, tint = Ui.c.primary, label = "Chosen")
+        }
+        if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false)) {
+            val self = me?.id.orEmpty()
+            if (fits("My notes")) item(self) { row(self, "My notes", me?.picture, false) }
+            val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
+            items(recent, { it.chat.id }) { x -> row(x.chat.id, x.shown, if (x.chat.kind == ChatKind.GROUP) x.chat.avatar else x.contact?.avatar, x.chat.kind == ChatKind.GROUP) }
+            items(friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }
+        }
+    }
+}
+
+@Composable
+fun PickChats(title: String, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose) {
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.title, Modifier.weight(1f)); if (most > 1) Button("Done", small = true, enabled = picked.isNotEmpty()) { onDone(picked.toList()) } }
+    ChatTicks(picked, most, Modifier.weight(1f, false)) { if (most == 1 && it.isNotEmpty()) onDone(it.toList()) else picked = it }
+}
+
+/** Takes what another app shared and asks which chats get it. */
+@Composable
+fun SharePage(id: Int) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val x = remember { Outside[id] }
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    var words by rememberSaveable { mutableStateOf(x?.text.orEmpty()) }
+    var one by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(x) { if (x == null) nav.back() } // the app was restarted meanwhile; the other app's files are out of reach
+    if (x == null) return
+    if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talk(picked.first()) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar("Send to", { nav.back() }, note = if (x.files.isEmpty()) null else if (x.files.size == 1) "1 file" else "${x.files.size} files")
+        ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
+        Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
+            Field(words, { words = it.take(4000) }, if (x.files.isEmpty()) "Message" else "Add words", single = false, lines = 4)
+            Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy) {
+                if (x.files.isNotEmpty() && picked.size == 1) one = true // with a last look, as from inside the app
+                else {
+                    busy = true
+                    a.run({ if (picked.size == 1) nav.talk(picked.first()) else { nav.back(); a.say("Sent to ${picked.size} chats") } }) {
+                        try {
+                            val files = x.files.map { Attach.file(c, engine, Attach.look(c, it)) }
+                            picked.forEachIndexed { i, chat -> chats.send(chat, words.trim(), if (i == 0) files else files.map { engine.media.copy(it) }) }
+                        } finally { busy = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ForwardPage(guids: List<String>) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val all by produceState<List<Message>?>(null) { value = a.engine.tx { guids.mapNotNull { message(it) }.filter { !it.deleted }.sortedBy { it.at } } }
+    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val list = all
+    LaunchedEffect(list) { if (list?.isEmpty() == true) nav.back() }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar("Forward to", { nav.back() }, note = list?.let { if (it.size == 1) preview(it[0], -1).ifEmpty { "1 message" } else "${it.size} messages" })
+        ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
+        Box(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp)) {
+            Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null) {
+                a.run({ if (picked.size == 1) nav.talk(picked.first()) else { nav.back(); a.say("Forwarded to ${picked.size} chats") } }) { chats.forward(list!!, picked.toList()) }
+            }
+        }
+    }
+}

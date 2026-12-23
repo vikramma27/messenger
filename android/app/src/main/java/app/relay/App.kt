@@ -1,0 +1,147 @@
+package app.relay
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import app.relay.ai.Assistant
+import app.relay.games.Tables
+import app.relay.ui.Voice
+import app.relay.calls.Calls
+import app.relay.core.Engine
+import app.relay.core.KeystoreSecrets
+import app.relay.core.Secrets
+import app.relay.core.Store
+import app.relay.core.Vault
+import app.relay.work.Backups
+import app.relay.work.LinkService
+import app.relay.work.Notifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+open class App : Application() {
+    lateinit var graph: Graph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = createGraph()
+        graph.start()
+    }
+
+    /** Tests put their own parts in here. */
+    protected open fun createGraph() = Graph(this)
+}
+
+val Context.graph: Graph get() = (applicationContext as App).graph
+
+/** All long-lived parts of the app, made once. */
+open class Graph(val app: Application) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    sealed interface State {
+        data object Opening : State
+        class Open(val engine: Engine) : State
+        /** The key to the data is gone with a reset of the phone's security chip. */
+        data object Locked : State
+    }
+
+    val state = MutableStateFlow<State>(State.Opening)
+    open val secrets: Secrets by lazy { KeystoreSecrets() }
+    open val deviceName: String get() = Build.MODEL.take(40)
+    val engine: Engine get() = (state.value as State.Open).engine
+    val vault: Vault by lazy { openVault() }
+    val notifier by lazy { Notifier(this) }
+    open val calls by lazy { Calls(this) }
+    open val assistant by lazy { Assistant(this) }
+    val voice by lazy { Voice(app, scope) }
+    val tables by lazy { Tables(this) }
+
+    val lock = AppLock(this)
+
+    /** Set right before the vault opens Android's own file picker, which would otherwise lock it at once. */
+    @Volatile var vaultStays = false
+
+    /** The app is on screen. */
+    val visible = MutableStateFlow(false)
+
+    protected open fun openEngine(): Engine = Store.engine(app, secrets, deviceName)
+    protected open fun openVault(): Vault = Store.vault(app, secrets)
+
+    suspend fun ready(): Engine = state.combine(MutableStateFlow(0)) { s, _ -> (s as? State.Open)?.engine }.filterNotNull().first().also { e -> e.ready.first { it } }
+
+    fun start() {
+        scope.launch(Dispatchers.IO) {
+            val e = try { openEngine() } catch (_: Store.Locked) { state.value = State.Locked; return@launch }
+            e.start()
+            lock.begin(e)
+            state.value = State.Open(e)
+            launch(Dispatchers.Main) { run(e) }
+        }
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) { lock.back(); visible.value = true }
+            override fun onStop(owner: LifecycleOwner) { lock.left(); visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
+        })
+    }
+
+    private fun run(e: Engine) {
+        val net = app.getSystemService(ConnectivityManager::class.java)
+        e.media.metered = { net.isActiveNetworkMetered }
+        net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
+        })
+        notifier.start(e)
+        calls.start(e)
+        tables.start(e)
+        // Connected while the app is on screen, during calls, or always if the person wants messages at once.
+        scope.launch {
+            combine(e.me, e.settings, visible, calls.busy) { me, s, v, busy -> Triple(me != null, s.stayConnected && s.introDone, v || busy) }.distinctUntilChanged().collect { (joined, always, now) ->
+                e.wanted.value = joined && (always || now)
+                if (joined && now) e.kick()
+                if (joined && always) LinkService.start(app) else LinkService.stop(app)
+                if (joined) Backups.plan(app)
+            }
+        }
+        scope.launch {
+            visible.collect { v ->
+                if (!v) return@collect
+                val friends = e.tx { friends().map { it.id } }
+                e.chats.hereIAm(friends)
+            }
+        }
+    }
+
+    /** Leaves nothing behind and starts again as after installing. */
+    fun reset() {
+        LinkService.stop(app)
+        (state.value as? State.Open)?.engine?.let { it.stop(); it.db.close() }
+        Store.wipe(app, secrets)
+        app.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+    }
+}
+
+/** Hides the app behind the phone's own fingerprint or PIN after some time away. */
+class AppLock(private val graph: Graph) {
+    val shown = MutableStateFlow(false)
+    private var leftAt = 0L
+
+    internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
+    internal fun left() { leftAt = android.os.SystemClock.elapsedRealtime() }
+    internal fun back() {
+        val s = (graph.state.value as? Graph.State.Open)?.engine?.settings?.value ?: return
+        if (s.lock && leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt >= s.lockAfter * 1000L) shown.value = true
+    }
+    fun open() { shown.value = false }
+}

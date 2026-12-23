@@ -1,0 +1,90 @@
+package app.relay.games
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.R
+import app.relay.core.Bond
+import app.relay.core.ChatItem
+import app.relay.core.ChatKind
+import app.relay.ui.Button
+import app.relay.ui.Item
+import app.relay.ui.LocalActs
+import app.relay.ui.LocalNav
+import app.relay.ui.Page
+import app.relay.ui.Say
+import app.relay.ui.Section
+import app.relay.ui.TopBar
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import app.relay.ui.gameName
+
+/** Friends and groups an invitation can be posted in. */
+@Composable
+fun chatTargets(): List<ChatItem> {
+    val dao = LocalActs.current.dao
+    val chats by remember { dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
+    return chats.filter {
+        !it.chat.locked && ((it.chat.kind == ChatKind.DIRECT && it.contact?.bond == Bond.FRIEND) || (it.chat.kind == ChatKind.GROUP && !it.chat.left))
+    }
+}
+
+@Composable
+fun ChatRows(chats: List<ChatItem>, enabled: Boolean, onPick: (String) -> Unit) {
+    if (chats.isEmpty()) Say("No friends or groups yet. Invite someone to your circle first.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
+    chats.forEach { x ->
+        Item(x.title, icon = if (x.chat.kind == ChatKind.GROUP) R.drawable.ic_group else R.drawable.ic_person, enabled = enabled) { onPick(x.chat.id) }
+    }
+}
+
+@Composable
+fun NewGamePage(kind: String, chat: String?) {
+    val acts = LocalActs.current
+    val nav = LocalNav.current
+    var busy by remember { mutableStateOf(false) }
+
+    // Without a chat the second seat goes to the app; more can be added in the lobby.
+    fun open(target: String?) {
+        if (busy) return
+        busy = true
+        acts.run {
+            try {
+                val t = graph.tables.create(kind)
+                if (target != null) chats.inviteToGame(target, t) else graph.tables.op(t.id, "addBot")
+                nav.replace(Page.Game(t.id, t.secret))
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("New ${gameName(kind)} game", { nav.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                if (chat == null) {
+                    Item("Play against the app", "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
+                    Section("Or invite a chat")
+                    ChatRows(chatTargets(), !busy) { open(it) }
+                } else {
+                    Say("An invitation is posted in this chat. Start the game when everyone has joined.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+                    Button("Open a table", Modifier.padding(horizontal = 20.dp), busy = busy) { open(chat) }
+                }
+            }
+        }
+    }
+}

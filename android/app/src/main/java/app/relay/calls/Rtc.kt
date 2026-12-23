@@ -1,0 +1,234 @@
+package app.relay.calls
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.view.TextureView
+import app.relay.core.Ice
+import app.relay.core.Turn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.webrtc.AudioTrack
+import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
+import org.webrtc.EglRenderer
+import org.webrtc.GlRectDrawer
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RTCStatsReport
+import org.webrtc.RendererCommon
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoFrame
+import org.webrtc.VideoSink
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
+import org.webrtc.audio.JavaAudioDeviceModule
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/** Sound and pictures through WebRTC. */
+class RtcStudio(private val app: Context) : Studio {
+    private lateinit var factory: PeerConnectionFactory
+    private lateinit var voice: AudioTrack
+    private lateinit var look: VideoTrack
+    private lateinit var film: VideoSource
+    private lateinit var module: JavaAudioDeviceModule
+    private var lens: CameraVideoCapturer? = null
+    private var helper: SurfaceTextureHelper? = null
+    private var isFront = true
+    private val wires = ArrayList<RtcWire>()
+    private var listening = true
+    private var closed = false
+    override var self: Any? = null
+        private set
+
+    override suspend fun open() = withContext(Dispatchers.Default) {
+        synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
+        module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()).createAudioDeviceModule()
+        factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
+        voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
+        film = factory.createVideoSource(false)
+        look = factory.createVideoTrack("look", film).apply { setEnabled(false) }
+    }
+
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, on) { wires -= it }.also { wires += it }
+
+    override fun mic(on: Boolean) { if (!closed) voice.setEnabled(on) }
+    override fun sound(on: Boolean) { listening = on; wires.forEach { it.sound(on) } }
+
+    override fun camera(on: Boolean, front: Boolean): Boolean {
+        if (closed) return false
+        if (!on) { stopLens(); look.setEnabled(false); self = null; return true }
+        if (lens != null && front == isFront) return true
+        stopLens()
+        return try {
+            val all = Camera2Enumerator(app)
+            val name = all.deviceNames.firstOrNull { all.isFrontFacing(it) == front } ?: all.deviceNames.firstOrNull() ?: return false
+            val h = SurfaceTextureHelper.create("camera", egl.eglBaseContext)
+            val x = all.createCapturer(name, null)
+            x.initialize(h, app, film.capturerObserver)
+            x.startCapture(1280, 720, 30)
+            lens = x; helper = h; isFront = front
+            look.setEnabled(true)
+            self = look
+            true
+        } catch (_: Exception) { stopLens(); false }
+    }
+
+    private fun stopLens() { runCatching { lens?.stopCapture() }; lens?.dispose(); lens = null; helper?.dispose(); helper = null }
+
+    override fun close() {
+        if (closed || !::look.isInitialized) return
+        closed = true
+        self = null
+        wires.toList().forEach { it.close() }
+        stopLens()
+        look.dispose(); film.dispose(); voice.dispose(); factory.dispose(); module.release()
+    }
+
+    companion object {
+        private var ready = false
+        val egl: EglBase by lazy { EglBase.create() }
+    }
+}
+
+private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
+    private val pc: PeerConnection
+    private val waiting = ArrayList<Ice>()
+    private var described = false
+    private var closed = false
+    private var lastLost = 0L
+    private var lastGot = 0L
+    private var lastLook = 0L
+    private var weak = false
+
+    init {
+        val servers = turn?.let { t -> listOf(PeerConnection.IceServer.builder(t.urls).setUsername(t.username).setPassword(t.credential).createIceServer()) }.orEmpty()
+        val cfg = PeerConnection.RTCConfiguration(servers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY // finds the way again when Wi-Fi and mobile change
+            if (relayOnly) iceTransportsType = PeerConnection.IceTransportsType.RELAY
+        }
+        pc = factory.createPeerConnection(cfg, object : PeerConnection.Observer {
+            override fun onIceCandidate(c: IceCandidate) = on.ice(Ice(c.sdpMid.orEmpty(), c.sdpMLineIndex, c.sdp))
+            override fun onConnectionChange(s: PeerConnection.PeerConnectionState) { when (s) { PeerConnection.PeerConnectionState.CONNECTED -> on.up(); PeerConnection.PeerConnectionState.DISCONNECTED, PeerConnection.PeerConnectionState.FAILED -> on.lost(); else -> Unit } }
+            override fun onTrack(t: RtpTransceiver) { val x = t.receiver.track(); if (x is VideoTrack) on.picture(x) else if (x is AudioTrack) x.setEnabled(listening) }
+            override fun onSignalingChange(s: PeerConnection.SignalingState) = Unit
+            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) = Unit
+            override fun onIceConnectionReceivingChange(b: Boolean) = Unit
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) = Unit
+            override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) = Unit
+            override fun onAddStream(s: MediaStream) = Unit
+            override fun onRemoveStream(s: MediaStream) = Unit
+            override fun onDataChannel(d: org.webrtc.DataChannel) = Unit
+            override fun onRenegotiationNeeded() = Unit
+            override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) = Unit
+        }) ?: error("no connection")
+        // Both kinds from the start, so that turning a camera on later needs no new agreement.
+        pc.addTrack(voice, listOf("talk"))
+        pc.addTrack(look, listOf("talk"))
+    }
+
+    private suspend fun make(block: (SdpObserver) -> Unit): SessionDescription = suspendCancellableCoroutine { k ->
+        block(object : SdpObserver { override fun onCreateSuccess(d: SessionDescription) = k.resume(d); override fun onCreateFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onSetSuccess() = Unit; override fun onSetFailure(s: String?) = Unit })
+    }
+    private suspend fun set(block: (SdpObserver) -> Unit): Unit = suspendCancellableCoroutine { k ->
+        block(object : SdpObserver { override fun onSetSuccess() = k.resume(Unit); override fun onSetFailure(s: String?) = k.resumeWithException(IllegalStateException("sdp")); override fun onCreateSuccess(d: SessionDescription) = Unit; override fun onCreateFailure(s: String?) = Unit })
+    }
+
+    override suspend fun offer(restart: Boolean): String {
+        val d = make { pc.createOffer(it, MediaConstraints().apply { if (restart) mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true")) }) }
+        set { pc.setLocalDescription(it, d) }
+        return d.description
+    }
+
+    override suspend fun answer(offer: String): String {
+        described = false
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.OFFER, offer)) }
+        flush()
+        val d = make { pc.createAnswer(it, MediaConstraints()) }
+        set { pc.setLocalDescription(it, d) }
+        return d.description
+    }
+
+    override suspend fun accept(answer: String) {
+        if (pc.signalingState() != PeerConnection.SignalingState.HAVE_LOCAL_OFFER) return
+        set { pc.setRemoteDescription(it, SessionDescription(SessionDescription.Type.ANSWER, answer)) }
+        flush()
+    }
+
+    private fun flush() { described = true; waiting.forEach(::put); waiting.clear() }
+    private fun put(x: Ice) { if (!closed) pc.addIceCandidate(IceCandidate(x.mid, x.line, x.sdp)) }
+    override fun add(x: Ice) { if (described) put(x) else waiting += x }
+
+    fun sound(on: Boolean) { listening = on; if (!closed) pc.receivers.forEach { (it.track() as? AudioTrack)?.setEnabled(on) } }
+
+    /** Less for each when there are more: this phone sends its picture to everybody separately. */
+    override fun share(people: Int) {
+        if (closed) return
+        pc.senders.filter { it.track()?.kind() == MediaStreamTrack.VIDEO_TRACK_KIND }.forEach { s ->
+            val p = s.parameters
+            p.encodings.forEach { it.maxBitrateBps = when (people) { 0, 1 -> 1_800_000; 2 -> 700_000; else -> 400_000 }; it.scaleResolutionDownBy = if (people > 2) 2.0 else if (people == 2) 1.5 else 1.0 }
+            runCatching { s.setParameters(p) }
+        }
+    }
+
+    override suspend fun health(): Wire.Health {
+        if (closed) return Wire.Health(0f, false)
+        val r = suspendCancellableCoroutine<RTCStatsReport> { k -> pc.getStats { if (k.isActive) k.resume(it) } }
+        val all = r.statsMap.values
+        val sound = all.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members
+        val t = System.currentTimeMillis()
+        if (t - lastLook > 3_000) {
+            val lost = (sound?.get("packetsLost") as? Number)?.toLong() ?: 0
+            val got = (sound?.get("packetsReceived") as? Number)?.toLong() ?: 0
+            val delay = all.firstOrNull { it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded" }?.members?.get("currentRoundTripTime") as? Number
+            val dl = lost - lastLost; val dg = got - lastGot
+            weak = lastLook > 0 && dl + dg > 0 && dl.toDouble() / (dl + dg) > 0.08 || (delay?.toDouble() ?: 0.0) > 0.6
+            lastLost = lost; lastGot = got; lastLook = t
+        }
+        return Wire.Health((sound?.get("audioLevel") as? Number)?.toFloat() ?: 0f, weak)
+    }
+
+    override fun close() { if (closed) return; closed = true; onClose(this); pc.dispose() }
+}
+
+/** Shows a video track, filling the view. Can be shaped and moved like any other view. */
+class VideoView(c: Context) : TextureView(c), VideoSink, TextureView.SurfaceTextureListener, RendererCommon.RendererEvents {
+    private val gl = EglRenderer("video")
+    private var track: VideoTrack? = null
+    private var live = false
+
+    init { surfaceTextureListener = this; isOpaque = false }
+
+    fun show(t: VideoTrack?, mirror: Boolean) {
+        gl.setMirror(mirror)
+        if (t === track) return
+        if (live) runCatching { track?.removeSink(this) }
+        track = t
+        if (live) runCatching { t?.addSink(this) }
+    }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); gl.init(RtcStudio.egl.eglBaseContext, EglBase.CONFIG_PLAIN, GlRectDrawer()); live = true; runCatching { track?.addSink(this) } }
+    override fun onDetachedFromWindow() { runCatching { track?.removeSink(this) }; live = false; gl.release(); super.onDetachedFromWindow() }
+    override fun onFrame(f: VideoFrame) = gl.onFrame(f)
+    override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) { gl.setLayoutAspectRatio(w.toFloat() / h); gl.createEglSurface(s) }
+    override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) = gl.setLayoutAspectRatio(w.toFloat() / h)
+    override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { val l = java.util.concurrent.CountDownLatch(1); gl.releaseEglSurface { l.countDown() }; l.await(1, java.util.concurrent.TimeUnit.SECONDS); return true }
+    override fun onSurfaceTextureUpdated(s: SurfaceTexture) = Unit
+    override fun onFirstFrameRendered() = Unit
+    override fun onFrameResolutionChanged(w: Int, h: Int, r: Int) = Unit
+}

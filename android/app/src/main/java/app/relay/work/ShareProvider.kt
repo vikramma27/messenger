@@ -1,0 +1,69 @@
+package app.relay.work
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import app.relay.graph
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
+
+/**
+ * Lends one decrypted file to another app through a pipe. Nothing readable touches the storage, the
+ * address is random, and it stops working when the app is closed.
+ */
+class ShareProvider : ContentProvider() {
+    private class Loan(val name: String, val mime: String, val open: () -> InputStream)
+
+    override fun onCreate() = true
+    private fun loan(u: Uri) = u.pathSegments.firstOrNull()?.let(loans::get)
+
+    override fun getType(uri: Uri) = loan(uri)?.mime
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = loan(uri)?.let { l ->
+        android.database.MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(l.name, null)) }
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        val l = loan(uri) ?: throw java.io.FileNotFoundException()
+        if (mode != "r") throw SecurityException("read only")
+        val (read, write) = ParcelFileDescriptor.createReliablePipe()
+        thread(name = "lend") {
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(write).use { out -> l.open().use { it.copyTo(out, 1 shl 16) } }
+            } catch (_: IOException) { // the other app stopped reading
+            }
+        }
+        return read
+    }
+
+    override fun insert(uri: Uri, values: ContentValues?) = null
+    override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+
+    companion object {
+        private val loans = ConcurrentHashMap<String, Loan>()
+
+        fun lend(c: Context, name: String, mime: String, open: () -> InputStream): Uri {
+            val id = java.util.UUID.randomUUID().toString()
+            loans[id] = Loan(name.ifBlank { "file" }, mime.ifBlank { "application/octet-stream" }, open)
+            return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name.ifBlank { "file" }).build()
+        }
+
+        fun view(c: Context, name: String, mime: String, open: () -> InputStream) =
+            c.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+        fun send(c: Context, files: List<Triple<String, String, () -> InputStream>>, text: String = "") {
+            val uris = ArrayList(files.map { lend(c, it.first, it.second, it.third) })
+            val i = if (uris.size > 1) Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris) else Intent(Intent.ACTION_SEND).apply { uris.firstOrNull()?.let { putExtra(Intent.EXTRA_STREAM, it) } }
+            i.type = files.map { it.second }.distinct().singleOrNull() ?: if (files.isEmpty()) "text/plain" else "*/*"
+            if (text.isNotEmpty()) i.putExtra(Intent.EXTRA_TEXT, text)
+            if (uris.isNotEmpty()) i.clipData = android.content.ClipData.newUri(c.contentResolver, "file", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+            c.startActivity(Intent.createChooser(i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}

@@ -1,0 +1,101 @@
+package app.relay
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import app.relay.core.Theme
+import app.relay.ui.AppTheme
+import app.relay.ui.Root
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+/** Something from outside that the interface should act on, once. */
+sealed interface Door {
+    data class Link(val text: String) : Door
+    data class Open(val target: String) : Door
+    data class Share(val text: String, val files: List<Uri>) : Door
+}
+
+class MainActivity : FragmentActivity() {
+    val door = MutableStateFlow<Door?>(null)
+    /** Where the person is; tests go straight to a page with it. */
+    internal var nav: app.relay.ui.Nav? = null
+    /** Pages with something very private on them; no screenshots while any is open. */
+    private var private = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { graph.state.value == Graph.State.Opening }
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) take(intent)
+        lifecycleScope.launch { graph.lock.shown.collect { if (it) askUnlock() } }
+        setContent {
+            val state by graph.state.collectAsStateWithLifecycle()
+            val open = state as? Graph.State.Open
+            val s = open?.engine?.settings?.collectAsStateWithLifecycle()?.value
+            val dark = when (s?.theme) { Theme.LIGHT -> false; Theme.DARK, Theme.BLACK -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
+                enableEdgeToEdge(style, style)
+            }
+            LaunchedEffect(s?.hideScreen, s?.lock) { secure(); if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(s?.lock != true) }
+            AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { Root(this, state) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
+
+    private fun take(i: Intent) {
+        val u = i.data
+        door.value = when (i.action) {
+            Intent.ACTION_VIEW if u != null -> when (u.scheme) {
+                "open" -> Door.Open(u.schemeSpecificPart)
+                BuildConfig.SCHEME -> Door.Link(u.toString())
+                else -> null
+            }
+            Intent.ACTION_SEND -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign))
+            Intent.ACTION_SEND_MULTIPLE -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign).take(30))
+            else -> null
+        } ?: door.value
+    }
+
+    /** Another app must not make this one send its own private files. */
+    private fun foreign(u: Uri) = u.scheme == "content" && u.authority?.startsWith(packageName) != true
+
+    fun guard(on: Boolean) { private += if (on) 1 else -1; secure() }
+
+    private fun secure() {
+        val hide = private > 0 || (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.hideScreen == true
+        if (hide) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    // ---- the lock of the whole app
+
+    fun askUnlock() = confirm("Unlock ${getString(R.string.app_name)}") { graph.lock.open() }
+
+    /** Fingerprint, face, or the phone's own PIN. */
+    fun confirm(title: String, onOk: () -> Unit) {
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
+        }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setAllowedAuthenticators(allowed).build())
+    }
+
+    fun canLock() = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+}

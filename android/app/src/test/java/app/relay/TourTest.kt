@@ -1,0 +1,155 @@
+package app.relay
+
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.CallEnd
+import app.relay.core.CallRow
+import app.relay.core.FileKind
+import app.relay.core.ListItem
+import app.relay.core.Phone
+import app.relay.core.Place
+import app.relay.core.Poll
+import app.relay.core.Relay
+import app.relay.core.Theme
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.newId
+import app.relay.core.online
+import app.relay.core.until
+import app.relay.ui.Page
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A person's way through the app: the first start, a conversation, and every page once with real data. */
+@RunWith(RobolectricTestRunner::class)
+class TourTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() { relay = Relay(); other = runBlocking { relay.join("Contact", "contact_one") } }
+    @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
+
+    /** The first start, as a person does it. */
+    private fun begin() {
+        rule.see("Join with an invitation")
+        rule.shot("01-welcome")
+        rule.tap("Join with an invitation")
+        rule.tap("Paste the link")
+        rule.write("Invitation link", runBlocking { relay.invite() }.link(BuildConfig.SCHEME))
+        rule.tap("Continue")
+        rule.see("Invitation found")
+        rule.shot("02-invitation")
+        rule.tap("Continue")
+        rule.write("Your name", "Local User")
+        rule.write("Handle", "local_user")
+        rule.see("Your circle sees this")
+        rule.shot("03-profile")
+        rule.tap("Continue")
+        rule.see("Each permission is asked once")
+        rule.shot("04-permissions")
+        rule.tap("Continue")
+        rule.see("Chats")
+        rule.shot("05-home-empty")
+    }
+
+    @Test fun firstStartAndFirstTalk() {
+        begin()
+        runBlocking { befriend(app.phone, other) }
+        rule.tap("Contact")
+        rule.write("Message", "Hello there")
+        rule.tap("Send")
+        runBlocking { until("arrives") { other.text(me).any { it.body == "Hello there" } } }
+        runBlocking { other.e.chats.send(me, "Hi! How are you?") }
+        rule.see("Hi! How are you?")
+        rule.shot("10-talk")
+        rule.tap("Back")
+        rule.see("Chats")
+        rule.shot("11-home")
+    }
+
+    private val me get() = e.me.value!!.id
+
+    /** Opens every page with real data in it, in the light and the dark theme. A page that fails does not hide the next one. */
+    private fun sweep(theme: Int, prefix: String) {
+        runBlocking { until("engine") { e.ready.value } }
+        val group = runBlocking { settle(theme) }
+        val talk = e.dao.latest(other.id, 100)
+        val photo = talk.flatMap { it.files }.first { it.kind == FileKind.IMAGE }
+        val text = talk.first { it.message.mine && it.message.body.isNotEmpty() }.message
+        val list = runBlocking { e.dao.listsFlow(null).first() }.first()
+        val pages = linkedMapOf<String, Page?>(
+            "talk" to Page.Talk(other.id), "group" to Page.Talk(group), "info" to Page.Info(other.id), "group-info" to Page.Info(group), "gallery" to Page.Gallery(other.id), "gallery-all" to Page.Gallery(null),
+            "safety" to Page.Safety(other.id), "viewer" to Page.Viewer(photo.id, other.id), "message-info" to Page.MessageInfo(text.guid), "new-chat" to Page.NewChat, "new-group" to Page.NewGroup(), "edit-group" to Page.EditGroup(group),
+            "invite" to Page.Invite(), "asked" to Page.Asked, "starred" to Page.Starred, "archive" to Page.Archive(), "lists" to Page.Lists, "list" to Page.OneList(list.id), "reminders" to Page.Reminders,
+            "status" to Page.Status(other.id), "new-status" to Page.NewStatus(false), "profile" to Page.Profile, "devices" to Page.Devices, "backup" to Page.Backup, "vault" to Page.Vault, "settings" to Page.Settings(),
+        )
+        listOf("privacy", "chats", "notifications", "calls", "delivery", "assistant", "look", "storage", "about").forEach { pages["settings-$it"] = Page.Settings(it) }
+        val bad = ArrayList<String>()
+        fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
+        val nav = rule.activity.nav!!
+        listOf("chats", "calls", "play", "assistant").forEachIndexed { i, n -> page("tab-$n") { nav.home(); nav.tab = i } }
+        pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
+        if (bad.isNotEmpty()) throw AssertionError("${bad.size} pages failed:\n" + bad.joinToString("\n\n"))
+    }
+
+    /** An account with a bit of everything. Returns the group. */
+    private suspend fun settle(theme: Int): String {
+        e.wanted.value = true
+        e.account.join(relay.invite(), "local_user", "Local User")
+        app.phone.online()
+        befriend(app.phone, other)
+        e.save { it.copy(introDone = true, theme = theme, ai = true) }
+        other.e.chats.send(me, "Hey! Are you free on Saturday at 10:30?")
+        until("first") { app.phone.text(other.id).size == 1 }
+        val first = app.phone.text(other.id)[0]
+        e.chats.send(other.id, "Yes, let us meet at the station.", reply = first)
+        e.chats.react(first, "\uD83D\uDC4D")
+        until("second") { other.text(me).size == 2 }
+        other.e.chats.send(me, "நாளை பார்க்கலாம்! Bring *both* books and `the list`.")
+        val px = java.io.ByteArrayOutputStream().also { o -> picture(640, 480).compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o) }.toByteArray()
+        other.e.chats.send(me, "The place", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 640, height = 480) { it.write(px) }))
+        e.chats.send(other.id, "", listOf(e.media.prepare(FileKind.VOICE, "audio/mp4", millis = 14_000, wave = "3f7a9c5e2b8d4f6a") { it.write(ByteArray(2000)) }))
+        e.chats.send(other.id, "", listOf(e.media.prepare(FileKind.FILE, "application/pdf", "Plan for the trip.pdf") { it.write(ByteArray(48_000)) }))
+        val group = e.chats.createGroup("Weekend circle", listOf(other.id), "Trips and food")
+        until("group there") { other.e.dao.chat(group) != null }
+        e.chats.sendPoll(group, Poll("Where do we go?", listOf("The hills", "The beach", "Stay at home")))
+        e.chats.sendPlace(group, Place(13.0827, 80.2707, 12f, "The station"))
+        val list = e.chats.createList(group, "Things to bring")
+        listOf("Water", "Fruit", "A map").forEachIndexed { i, t -> e.chats.putItem(e.dao.listsFlow(null).first().first { it.id == list }, ListItem(newId(), list, t, i == 0, i.toDouble(), e.now(), me)) }
+        other.e.chats.postStory("A good morning to all", 1, null, 24, emptySet())
+        e.chats.star(listOf(first), true)
+        e.chats.saveCall(CallRow(newId(), other.id, other.id, false, false, e.now() - 3_600_000, end = CallEnd.MISSED))
+        e.chats.saveCall(CallRow(newId(), other.id, me, true, true, e.now() - 7_200_000, e.now() - 7_190_000, e.now() - 6_800_000, CallEnd.DONE))
+        until("all here") { app.phone.text(other.id).size >= 6 && e.dao.latest(other.id, 50).flatMap { it.files }.all { it.path != null } }
+        return group
+    }
+
+    private fun picture(w: Int, h: Int) = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF7FB2E5.toInt(), 0xFFF6D7A7.toInt(), android.graphics.Shader.TileMode.CLAMP) }
+        c.drawPaint(p)
+        p.shader = null; p.color = 0xFF3B5D4A.toInt()
+        c.drawCircle(w * 0.3f, h * 1.05f, h * 0.55f, p); p.color = 0xFF2F4A3B.toInt(); c.drawCircle(w * 0.8f, h * 1.1f, h * 0.6f, p)
+    }
+
+    @Test fun everyPageLight() = sweep(Theme.LIGHT, "light")
+    /** Two panes side by side on a wide screen. */
+    @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    @Test fun everyPageOnATablet() = sweep(Theme.LIGHT, "tablet")
+
+    /** Text at twice the size, on a narrow phone: nothing may be cut off or unreachable. */
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f)
+    @Test fun everyPageWithLargeText() = sweep(Theme.LIGHT, "large")
+
+    @Test fun everyPageDark() = sweep(Theme.DARK, "dark")
+}

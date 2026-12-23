@@ -1,0 +1,224 @@
+package app.relay.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.BuildConfig
+import app.relay.R
+import app.relay.core.Accounts
+import app.relay.core.DeviceInfo
+import app.relay.core.DeviceList
+import app.relay.work.Backups
+import kotlinx.coroutines.CancellationException
+
+private const val DAY = 86_400_000L
+
+@Composable
+fun DevicesPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val host = LocalHost.current
+    var again by remember { mutableIntStateOf(0) }
+    var bad by remember { mutableStateOf<String?>(null) }
+    val list by produceState<DeviceList?>(null, again) { try { value = a.engine.account.devices(); bad = null } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = explain(x) } }
+    var drop by remember { mutableStateOf<DeviceInfo?>(null) }
+    var link by remember { mutableStateOf(false) }
+    if (link) return LinkPage { link = false; again++ }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Devices", { nav.back() })
+        val all = list
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+            Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+            if (all == null) { if (bad == null) Skeleton(2) else NoticeCard(bad!!, "Try again") { again++ } }
+            else {
+                Card {
+                    all.devices.sortedByDescending { it.id == all.current }.forEachIndexed { i, d ->
+                        if (i > 0) Line()
+                        val here = d.id == all.current
+                        Item(d.name.ifEmpty { "Phone" }, if (here) "This phone" else "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}", R.drawable.ic_devices, end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } })
+                    }
+                }
+                Button("Link a device", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
+                Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link as a second device” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+            }
+        }
+    }
+    drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once and gets no further messages. What is already on it is deleted the next time it connects.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
+}
+
+/** The old phone's side of linking: a code, then the same six digits on both screens. */
+@Composable
+private fun LinkPage(onClose: () -> Unit) {
+    val a = LocalActs.current
+    var code by remember { mutableStateOf<Accounts.LinkCode?>(null) }
+    var who by remember { mutableStateOf<Accounts.Newcomer?>(null) }
+    var history by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var bad by remember { mutableStateOf<String?>(null) }
+    var turn by remember { mutableIntStateOf(0) }
+    Private()
+    BackHandler(onBack = { if (!busy) onClose() })
+    LaunchedEffect(turn) {
+        bad = null; who = null; code = null
+        try {
+            val c = a.engine.account.openLink()
+            code = c
+            who = a.engine.account.awaitNewcomer(c)
+            if (who == null) { code = null; bad = "The code was not used in five minutes, so it no longer works." }
+        } catch (x: CancellationException) { throw x } catch (x: Exception) { code = null; bad = explain(x) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Link a device", { if (!busy) onClose() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp).safeBottom(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+            val c = code; val n = who
+            when {
+                bad != null -> { Say(bad!!, Type.body, align = TextAlign.Center); Button("Show a new code") { turn++ } }
+                n != null && c != null -> {
+                    Say("Does “${n.name}” show the same digits?", Type.title, align = TextAlign.Center)
+                    Say(n.check.chunked(3).joinToString(" "), Type.number, Modifier.padding(vertical = 12.dp), align = TextAlign.Center)
+                    Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
+                    Card { Toggle("Copy my chats", "Chats and files of this phone appear on the new device too.", history, enabled = !busy) { history = it } }
+                    if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
+                    else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                        Button("Stop", Modifier.weight(1f), Btn.TONAL, onClick = onClose)
+                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say("“${n.name}” is linked"); onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
+                    }
+                }
+                c != null -> {
+                    Qr(c.text(BuildConfig.SCHEME), Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f), "Code for linking a device")
+                    Say("On the new device, open the app, choose “Link as a second device” and point its camera at this code.", Type.body, align = TextAlign.Center)
+                    Say("Show it to nobody. It works once, for five minutes.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
+                }
+                else -> Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) { Spinner() }
+            }
+        }
+    }
+}
+
+// ---- backup
+
+@Composable
+fun BackupPage() {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val host = LocalHost.current
+    val c = LocalContext.current
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    var again by remember { mutableIntStateOf(0) }
+    val key by produceState<String?>("", again) { value = a.engine.account.recoveryKey() }
+    var make by remember { mutableStateOf(false) }
+    var show by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
+        if (u != null) {
+            runCatching { c.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            busy = true
+            a.run({ a.say("Backup finished") }) { try { engine.save { it.copy(backupFolder = u.toString(), backupError = "") }; Backups.plan(c); Backups.run(c, engine) } finally { busy = false } }
+        }
+    }
+    val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
+        if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
+    }
+    if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(null) }
+    BackHandler(busy) { a.say("Wait for the backup to finish.") }
+    val on = key != null && s.backupFolder.isNotEmpty()
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Backup", { nav.back() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+            if (key == null) {
+                Say("There is no copy of your chats anywhere else: the server deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
+                return@Column
+            }
+            if (s.backupError.isNotEmpty()) NoticeCard(if (s.backupError == "folder") "The folder for backups can no longer be opened." else "The last backup could not be written. Check the free space in the folder.", if (s.backupError == "folder") "Choose again" else "Try again") {
+                if (s.backupError == "folder") folder.launch(null) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
+            }
+            Card {
+                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTime(c, s.backupLast).replaceFirstChar { it.lowercase() }}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
+                Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(null) }; Line()
+                Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
+            }
+            if (on) Button("Back up now", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Backup finished") }) { try { Backups.run(c, engine) } finally { busy = false } } }
+            Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
+            Card {
+                Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
+                Item("Make a new key", "Older backup files keep needing the old one.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
+            }
+            Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+        }
+    }
+    if (show) Sheet({ show = false }) { Private(); Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) { Say("Recovery key", Type.title); KeyBlock(key.orEmpty()); Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key.orEmpty()), true) } } }
+}
+
+private fun spaced(key: String) = key.chunked(5).joinToString("-")
+
+private fun folderName(tree: String): String = if (tree.isEmpty()) "" else runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(tree)).let { it.substringAfter(':').ifEmpty { it.substringBefore(':') } } }.getOrDefault("Chosen folder")
+
+@Composable
+private fun KeyBlock(key: String) = Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(vertical = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    key.chunked(5).chunked(3).forEach { row -> Say(row.joinToString("  "), Type.title.copy(letterSpacing = 2.sp)) }
+}
+
+/** Shows a new key and lets nobody go on before a part of it was typed from paper. */
+@Composable
+private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val key = remember { a.engine.account.newRecoveryKey() }
+    val part = remember { (0..5).random() }
+    var check by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    Private()
+    BackHandler { if (check) check = false else onClose() }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
+            if (!check) {
+                Say("Write this down and keep it away from this phone. It is the only thing that opens a backup. Nobody can give it to you again.", Type.body, color = Ui.c.text2)
+                KeyBlock(key)
+                Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key), true) }
+                Spacer(Modifier.height(8.dp))
+                Button("I have written it down", Modifier.fillMaxWidth()) { check = true }
+            } else {
+                val names = listOf("first", "second", "third", "fourth", "fifth", "sixth")
+                val same = a.engine.account.let { it.tidy(typed.padEnd(30, '0'))?.take(5) } == key.substring(part * 5, part * 5 + 5) && typed.count { it.isLetterOrDigit() } == 5
+                Say("Type the ${names[part]} group from your note.", Type.body, color = Ui.c.text2)
+                Field(typed, { typed = it.take(6).uppercase() }, "Five letters and digits", bad = typed.length >= 5 && !same, note = if (typed.length >= 5 && !same) "That is not the ${names[part]} group." else null)
+                Button("Turn backups on", Modifier.fillMaxWidth(), enabled = same) { a.run({ onDone() }) { engine.account.setRecoveryKey(key); engine.save { it.copy(backupNoted = true) } } }
+            }
+        }
+    }
+}

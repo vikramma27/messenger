@@ -1,0 +1,58 @@
+package app.relay.core
+
+import kotlinx.serialization.Serializable
+
+/** Everything a person can choose. Defaults are the private choice wherever the two differ. */
+@Serializable
+data class Settings(
+    // privacy
+    val readReceipts: Boolean = true,
+    val typing: Boolean = true,
+    val presence: Boolean = true,
+    val linkPreviews: Boolean = false, // fetching a page shows its owner this phone's address
+    val relayCalls: Boolean = false, // hides the phone's address from the other person
+    val hideScreen: Boolean = false,
+    val privateKeyboard: Boolean = true,
+    val timer: Int = 0, // disappearing messages in new chats, seconds
+    // lock
+    val lock: Boolean = false,
+    val lockAfter: Int = 60, // seconds in the background
+    // notifications
+    val notify: Boolean = true,
+    val preview: Int = Preview.NAME,
+    val groupMentionsOnly: Boolean = false,
+    val reactionsNotify: Boolean = true,
+    val stayConnected: Boolean = true,
+    val sounds: Boolean = false, // in an open chat
+    val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
+    // look
+    val theme: Int = Theme.SYSTEM,
+    val textScale: Float = 1f,
+    val reduceMotion: Boolean = false,
+    val haptics: Boolean = true,
+    val enterSends: Boolean = false,
+    val swipeReply: Boolean = true,
+    val showStatus: Boolean = true,
+    val transcripts: Boolean = false, // show the text of voice messages at once
+    val vaultHidden: Boolean = false, // the vault also opens from the app's name
+    // media
+    val autoWifi: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER, FileKind.VIDEO, FileKind.AUDIO, FileKind.FILE),
+    val autoMobile: Set<Int> = setOf(FileKind.IMAGE, FileKind.VOICE, FileKind.STICKER),
+    val bestQuality: Boolean = false,
+    // assistant on the phone
+    val ai: Boolean = false,
+    val aiEngine: String = "", // empty: the best one available
+    val aiReplies: Boolean = true,
+    val aiLanguage: String = "en",
+    // backup
+    val backupFolder: String = "",
+    val backupMedia: Boolean = true,
+    val backupLast: Long = 0,
+    val backupError: String = "",
+    val backupNoted: Boolean = false,
+    // first steps
+    val introDone: Boolean = false,
+)
+
+object Preview { const val ALL = 0; const val NAME = 1; const val NOTHING = 2 }
+object Theme { const val SYSTEM = 0; const val LIGHT = 1; const val DARK = 2; const val BLACK = 3 }

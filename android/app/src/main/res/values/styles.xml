@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#F3F1EB</color>
+    <color name="mark">#2B3A9E</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
+    </style>
+    <style name="Emoji" parent="App">
+        <item name="android:colorAccent">#2B3A9E</item>
+        <item name="colorAccent">#2B3A9E</item>
+    </style>
+    <style name="EmojiDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#AAB4FF</item>
+        <item name="colorAccent">#AAB4FF</item>
+    </style>
+    <style name="App.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/launcher_foreground_start</item>
+        <item name="postSplashScreenTheme">@style/App</item>
+    </style>
+</resources>

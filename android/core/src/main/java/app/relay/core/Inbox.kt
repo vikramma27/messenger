@@ -1,0 +1,295 @@
+package app.relay.core
+
+/** Opens what arrives and files it. Nothing is acknowledged before it is stored. */
+internal class Inbox(private val e: Engine) {
+    private val owed = HashMap<Pair<String, String?>, MutableList<String>>() // delivery receipts: one message per person, chat and batch
+    private val resets = HashMap<String, MutableList<Long>>()
+
+    suspend fun take(f: Frame, socket: Api.Socket) {
+        when (f.type) {
+            "msgs" -> {
+                for (d in f.msgs) open(d)
+                if (owed.isNotEmpty()) {
+                    val all = owed.toMap()
+                    owed.clear()
+                    e.tx { with(e) { all.forEach { (to, ids) -> post(Receipts(false, ids), listOf(to.first), group = to.second) } } }
+                }
+                f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
+            }
+            "room" -> f.room?.let { e.emit(Event.Table(it)) }
+        }
+    }
+
+    private suspend fun open(d: Delivery) {
+        val m = e.need()
+        try {
+            e.tx { packetOf(e.crypto.open(m.id, m.device, d))?.let { handle(m, d, it) } }
+        } catch (_: Crypto.Seen) {
+        } catch (x: Crypto.Broken) {
+            e.onFault(x)
+            if (d.id > 0) e.tx { askAgain(m, d) }
+        } catch (x: Exception) {
+            // Our own fault, not the message's: keep the encryption in step and go on.
+            e.fault("message skipped", x)
+            owed.values.forEach { it.remove(d.guid) }; owed.values.removeAll { it.isEmpty() }
+            runCatching { e.tx { e.crypto.open(m.id, m.device, d) } }
+        }
+    }
+
+    /** The two phones lost step, for example after a restore. Start over and ask for the message again. */
+    private fun Tx.askAgain(m: Me, d: Delivery) {
+        val c = contact(d.from)
+        val known = d.from == m.id || c != null && c.bond != Bond.BLOCKED && (c.bond >= Bond.ASKED || sharedGroups(d.from) > 0)
+        if (!known) return
+        val t = e.now()
+        val recent = resets.getOrPut("${d.from}/${d.fromDevice}") { ArrayList() }.apply { removeAll { t - it > Engine.HOUR } }
+        if (recent.size < 5) { // a broken peer must not keep both phones busy
+            recent += t
+            dropSession(d.from, d.fromDevice)
+        }
+        with(e) { post(Resend(listOf(d.guid)), listOf(d.from)) }
+        if (d.from != m.id && chat(d.from) != null && message(d.guid) == null) {
+            add(Message(guid = d.guid, chat = d.from, sender = d.from, mine = false, at = d.ts, kind = MessageKind.LOST, state = SendState.DELIVERED))
+            refresh(d.from)
+        }
+    }
+
+    private fun Tx.handle(m: Me, d: Delivery, p: Packet) {
+        message(p.id)?.takeIf { it.kind == MessageKind.LOST && it.sender == d.from }?.let { dropMessage(it.guid); refresh(it.chat) }
+        if (d.from == m.id) return own(m, d, p)
+        val c = contact(d.from)
+        if (c?.bond == Bond.BLOCKED) return
+        seen(d.from, d.ts)
+        val b = p.body
+        if (b is Hello) return hello(d, b, c)
+        if (b is Resend) return resend(d, b)
+        if (p.group != null) {
+            if (b is GroupState) return groupState(m, d.from, c?.bond == Bond.FRIEND, p.group, b)
+            val chat = chat(p.group)
+            if (chat?.left == true) return
+            if (chat == null || member(p.group, d.from) == null) {
+                if (d.id > 0 && (c?.bond == Bond.FRIEND || chat != null)) add(Parked(group = p.group, who = d.from, packet = json.encodeToString(Packet.serializer(), p), at = d.ts))
+                return
+            }
+            return content(m, p.group, d.from, d.fromDevice, p, d.ts)
+        }
+        if (c?.bond != Bond.FRIEND) return
+        if (b is Bye) { put(c.copy(bond = Bond.STRANGER)); return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
+        content(m, d.from, d.from, d.fromDevice, p, d.ts)
+    }
+
+    /** A copy from another phone of the same person. */
+    private fun Tx.own(m: Me, d: Delivery, p: Packet) {
+        when (val b = p.body) {
+            is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
+            is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
+            is SyncContact -> {
+                val c = contact(b.person.id) ?: Contact(b.person.id)
+                put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias))
+                if (b.person.key.isNotEmpty()) e.crypto.learn(b.person.id, b.person.key.unb64())
+                if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
+            }
+            is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar)); after { media.fetchAvatar(null, b.avatar) } }
+            is Resend -> resend(d, b)
+            is GroupState -> groupState(m, d.from, true, p.group ?: return, b)
+            else -> p.chat?.let { chat ->
+                if (p.group == null && contact(chat) == null && chat != m.id) return
+                val story = b is StoryPost || chat == m.id && b is Delete
+                if (p.group == null && !story) with(e.chats) { ensure(chat) }
+                if (story || chat(chat) != null) content(m, chat, m.id, d.fromDevice, p, d.ts)
+            }
+        }
+    }
+
+    private fun Tx.content(m: Me, chat: String, from: String, device: Int, p: Packet, ts: Long) {
+        val mine = from == m.id
+        fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
+            val here = e.open.value == chat
+            val x = Message(guid = p.id, chat = chat, sender = from, mine = mine, at = ts, kind = kind, body = body, extra = extra, reply = reply,
+                state = if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
+                expiresAt = if (mine && timer > 0) ts + timer * 1000L else 0)
+            if (!mine && kind != MessageKind.NOTICE) owed.getOrPut(from to p.group) { ArrayList() } += p.id
+            if (add(x) < 0) return false
+            chat(chat)?.let { c -> if (c.archived && c.mutedUntil < e.now() && !mine) put(c.copy(archived = false)) }
+            refresh(chat)
+            if (mention) chat(chat)?.let { put(it.copy(mentions = it.mentions + 1)) }
+            touchTyping(chat, from)
+            after {
+                if (x.expiresAt > 0) e.upkeep()
+                if (!mine) e.emit(Event.Incoming(x, mention))
+                if (!mine && here) e.chats.readSoon(chat)
+            }
+            return true
+        }
+        fun mineOrTheirs(target: String) = message(target)?.takeIf { it.chat == chat && it.sender == from && !it.deleted }
+
+        when (val b = p.body) {
+            is Text -> {
+                val mention = !mine && b.mentions.any { it.who == m.id }
+                val extra = if (b.mentions.isEmpty() && b.link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, b.link))
+                if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
+                    b.files.take(MAX_FILES).forEach { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
+                }
+            }
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT }?.let { x ->
+                add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
+                val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
+                update(x.copy(body = b.text, edited = ts, extra = json.encodeToString(Extra.serializer(), old.copy(mentions = b.mentions))))
+            }
+            is Delete -> message(b.target)?.takeIf { it.chat == chat && (it.sender == from || member(chat, from)?.admin == true) }?.let {
+                with(e.chats) { tombstone(it) }
+                after { e.emit(Event.Quiet(chat)) }
+            } ?: story(b.target)?.takeIf { it.who == from }?.let { with(e.chats) { eraseStory(it.guid) } }
+            is Pin -> message(b.target)?.takeIf { it.chat == chat && !it.deleted && (chat(chat)?.kind != ChatKind.GROUP || member(chat, from)?.admin == true) }?.let {
+                update(it.copy(pinned = if (b.on) ts else 0))
+                if (b.on) with(e.chats) { notice(chat, Notice("pinned", listOf(from), it.guid), p.id, ts) }
+            }
+            is React -> message(b.target)?.takeIf { it.chat == chat && !it.deleted }?.let { x ->
+                val emoji = b.emoji?.take(16)
+                if (emoji.isNullOrEmpty()) dropReaction(x.guid, from) else {
+                    put(Reaction(x.guid, from, emoji, ts))
+                    if (x.mine && !mine) after { e.emit(Event.Reacted(x, from, emoji)) }
+                }
+            }
+            is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
+            is Typing -> e.touch(if (chat == from) from else "$chat/$from") { it.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, online = true) }
+            is Presence -> {
+                e.touch(from) { it.copy(online = b.online, seen = b.seen) }
+                if (b.online && b.seen == 0L && e.open.value != null) after { e.chats.answerPresence(from) }
+            }
+            is ProfileCard -> if (!mine) contact(from)?.let {
+                put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))
+                after { e.media.fetchAvatar(from, b.avatar) }
+            }
+            is Timer -> chat(chat)?.let {
+                put(it.copy(timer = b.seconds.coerceIn(0, 31_536_000)))
+                with(e.chats) { notice(chat, Notice("timer", listOf(from), b.seconds.toString()), p.id, ts) }
+            }
+            is CallSignal -> after { e.emit(Event.Call(from, device, chat, b, ts)) }
+            is StoryPost -> {
+                val hours = b.hours.coerceIn(1, 72)
+                if (e.now() < ts + hours * Engine.HOUR && add(Story(p.id, from, ts, ts + hours * Engine.HOUR, b.text.take(700), b.style, mine)) >= 0) {
+                    b.file?.let { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
+                    after { e.upkeep(); if (!mine) e.emit(Event.Story(from)) }
+                }
+            }
+            is StorySeen -> story(b.target)?.takeIf { it.who == m.id }?.let { put(StoryViewer(it.guid, from, ts)) }
+            is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b))
+            is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE }?.let {
+                val old = json.decodeFromString(Content.serializer(), it.extra) as Place
+                update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until)))))
+            }
+            is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
+            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) })))
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && it.kind == MessageKind.POLL }?.let { put(Ballot(it.guid, from, b.picks.distinct().take(12).joinToString(","))) }
+            is ListState -> {
+                val old = list(b.list)
+                if (old == null || old.chat == chat && old.at < b.at) {
+                    put(ListRow(b.list, chat, b.title.take(120), b.at, b.gone))
+                    if (old == null && !b.gone) insert(MessageKind.LIST, b.title.take(120), b.list)
+                }
+            }
+            is ListEntry -> if (list(b.list)?.chat == chat) {
+                val old = item(b.item)
+                if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
+            }
+            is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts) }
+            else -> Unit // belongs elsewhere, or a trick
+        }
+    }
+
+    private fun touchTyping(chat: String, from: String) {
+        val key = if (chat == from) from else "$chat/$from"
+        if ((e.live.value[key]?.typingUntil ?: 0) > 0) e.touch(key) { it.copy(typingUntil = 0) }
+    }
+
+    private fun Tx.receipt(x: Message, who: String, read: Boolean, ts: Long) {
+        val group = who != x.chat
+        if (group && member(x.chat, who) == null) return
+        val old = receipt(x.guid, who)
+        put(Receipt(x.guid, who, old?.delivered ?: ts, if (read) old?.read?.takeIf { it > 0 } ?: ts else old?.read ?: 0))
+        val all = receipts(x.guid)
+        val others = if (group) members(x.chat).count { it != x.sender } else 1
+        if (all.count { it.read > 0 } >= others) advance(x.guid, SendState.READ)
+        else if (all.size >= others) advance(x.guid, SendState.DELIVERED)
+    }
+
+    private fun Tx.hello(d: Delivery, b: Hello, old: Contact?) {
+        val c = (old ?: Contact(d.from)).copy(name = b.me.name.take(60), handle = b.me.handle.take(24), about = b.me.about.take(200), profileAt = d.ts)
+        val invited = b.secret != null && e.account.run { redeem(b.secret) }
+        val yes = c.bond == Bond.FRIEND || c.bond == Bond.ASKED || invited
+        if (!yes) {
+            put(c.copy(bond = Bond.ASKING, hello = b.note.take(300)))
+            after { e.emit(Event.Asked(c)) }
+        } else {
+            put(c.copy(bond = Bond.FRIEND))
+            with(e.chats) {
+                val fresh = c.bond != Bond.FRIEND
+                ensure(c.id)
+                if (fresh) notice(c.id, Notice("friends", listOf(c.id)), d.guid, d.ts)
+                if (!b.accept) with(e) { post(Hello(e.chats.card(), accept = true), listOf(c.id)) }
+                if (fresh) { syncContact(c.copy(bond = Bond.FRIEND)); after { e.emit(Event.Friends(c)) } }
+            }
+        }
+        after { e.media.fetchAvatar(c.id, b.me.avatar) }
+    }
+
+    private fun Tx.resend(d: Delivery, b: Resend) {
+        for (id in b.ids.take(50)) {
+            val s = sent(id) ?: continue
+            val copyForMe = d.from == e.need().id && s.chat != null
+            if (!copyForMe && d.from !in s.targets.split(',') || id.count { it == '~' } >= 2) continue
+            val packet = if (copyForMe) json.encodeToString(Packet.serializer(), json.decodeFromString(Packet.serializer(), s.packet).copy(chat = s.chat)) else s.packet
+            add(Outbox(guid = s.guid, wire = "$id~", packet = packet, targets = d.from))
+            after { e.wakeSender() }
+        }
+    }
+
+    private fun Tx.groupState(m: Me, from: String, friend: Boolean, id: String, b: GroupState) {
+        val old = chat(id)
+        val active = old != null && !old.left
+        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && it.admin }
+        if (!allowed || b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null || active && b.rev <= old.rev) return
+        val ts = e.now()
+        with(e.chats) {
+            if (b.people.none { it.id == m.id }) {
+                if (active) { put(old.copy(left = true, rev = b.rev)); notice(id, Notice("removedMe", listOf(from))) }
+                return
+            }
+            val before = if (active) members(id).toSet() else emptySet()
+            for (x in b.people) if (x.id != m.id) {
+                val c = contact(x.id)
+                if (c == null) put(Contact(x.id, x.name.take(60), x.handle.take(24)))
+                e.crypto.learn(x.id, x.key.unb64())
+            }
+            dropMembers(id)
+            b.people.forEach { put(Member(id, it.id, it.admin)) }
+            val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
+            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar))
+            after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
+            val now = b.people.map { it.id }.toSet()
+            if (!active) notice(id, Notice("added", listOf(from, m.id))) else {
+                (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
+                (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
+                if (old.title != b.title) notice(id, Notice("title", listOf(from), b.title))
+                if (old.about != b.about) notice(id, Notice("about", listOf(from)))
+                if (old.timer != b.timer) notice(id, Notice("timer", listOf(from), b.timer.toString()))
+            }
+            parked(id).filter { it.who in now }.forEach { content(m, id, it.who, 0, json.decodeFromString(Packet.serializer(), it.packet), it.at) }
+            dropParked(id)
+        }
+    }
+
+    companion object { const val MAX_FILES = 30 }
+}
+
+/** What a text message carries besides the text. */
+@kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null)
+
+/** A line the app itself writes into a chat. Screens turn [what] into words. */
+@kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "")
+
+internal fun FileRef.row(message: String) = FileRow(message = message, kind = kind, mime = mime.take(100), size = size, name = name.take(200), width = width, height = height, millis = millis,
+    wave = wave.take(400), thumb = thumb.ifEmpty { null }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)
+
+internal fun FileRow.ref() = FileRef(kind, mime, size, blob, key, hash, name, width, height, millis, wave, thumb?.b64().orEmpty(), once)

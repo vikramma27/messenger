@@ -1,0 +1,76 @@
+package app.relay
+
+import app.relay.calls.Call
+import app.relay.calls.Calls
+import app.relay.calls.Route
+import app.relay.calls.Studio
+import app.relay.calls.Wire
+import app.relay.core.CallRow
+import app.relay.core.Ice
+import app.relay.core.Turn
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Connects fake wires the way WebRTC would: an offer, its answer, and at least one route on both sides. */
+object Air {
+    val wires = ConcurrentHashMap<String, FakeWire>()
+    private val next = AtomicInteger()
+    fun name() = "w${next.incrementAndGet()}"
+    /** No packets get through. */
+    @Volatile var down = false
+}
+
+class FakeWire(private val on: Wire.Events) : Wire {
+    val id = Air.name()
+    var peer: FakeWire? = null
+    var routes = 0
+    var open = false
+    var closed = false
+    var restarts = 0
+
+    init { Air.wires[id] = this }
+
+    private fun go() {
+        val p = peer ?: return
+        if (Air.down || routes == 0 || p.routes == 0 || p.peer !== this || open) return
+        open = true; on.up(); on.picture("picture of ${p.id}")
+        p.go()
+    }
+
+    override suspend fun offer(restart: Boolean): String { if (restart) { restarts++; open = false }; on.ice(Ice("0", 0, "route of $id")); return "offer $id" }
+    override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
+    override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
+    override fun add(x: Ice) { routes++; go() }
+    override suspend fun health() = Wire.Health(0.3f, false)
+    override fun share(people: Int) = Unit
+    override fun close() { closed = true; Air.wires.remove(id) }
+
+    fun cut() { open = false; on.lost() }
+}
+
+class FakeStudio : Studio {
+    val wires = ArrayList<FakeWire>()
+    var mic = false
+    var sound = false
+    var camera = false
+    var openTimes = 0
+    var closed = false
+    var hasCamera = true
+    override suspend fun open() { openTimes++; closed = false }
+    override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
+    override fun mic(on: Boolean) { mic = on }
+    override fun sound(on: Boolean) { sound = on }
+    override fun camera(on: Boolean, front: Boolean): Boolean { camera = on && hasCamera; return hasCamera || !on }
+    override val self: Any? = "me"
+    override fun close() { closed = true; mic = false; camera = false }
+}
+
+class FakeOutside : Calls.Outside {
+    override val route = Route()
+    val log = ArrayList<String>()
+    override fun incoming(c: Call) { log += "incoming" }
+    override fun outgoing(c: Call) { log += "outgoing" }
+    override fun answered(c: Call) { log += "answered" }
+    override fun ended(c: Call, end: Int) { log += "ended" }
+    override fun missed(row: CallRow, title: String) { log += "missed" }
+}

@@ -1,0 +1,158 @@
+package app.relay.ui
+
+import android.content.Context
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import app.relay.core.CallEnd
+import app.relay.core.CallNote
+import app.relay.core.Contact
+import app.relay.core.Content
+import app.relay.core.FileKind
+import app.relay.core.Message
+import app.relay.core.MessageKind
+import app.relay.core.Notice
+import app.relay.core.Place
+import app.relay.core.Refused
+import app.relay.core.json
+import java.io.IOException
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import javax.net.ssl.SSLException
+
+// What the app says. Plain and short: what happened, and what to do.
+
+fun explain(x: Throwable): String = when (x) {
+    is Refused -> when (x.code) {
+        "invite_invalid" -> "This invitation has expired or was already used. Ask for a new one."
+        "handle_taken" -> "That handle is taken on this server."
+        "handle_invalid" -> "Use 3 to 24 letters, digits or underscores, starting with a letter."
+        "not_found" -> "Nobody was found."
+        "too_many_devices" -> "Five devices are linked already. Remove one first."
+        "rate_limited" -> "Too many tries. Wait a minute and try again."
+        "quota_exceeded" -> "The storage limit of the server is reached. Ask its host to make room."
+        "too_large" -> "This file is larger than the server allows."
+        "old_app" -> "This server needs a newer version of the app. Update the app first."
+        "device_removed", "unauthorized", "auth_failed" -> "The server did not recognise this phone."
+        "room_full" -> "This table is full."
+        "game_started" -> "This game has already started."
+        "need_players" -> "More players are needed to start."
+        "host_only" -> "Only the person who opened the table can do this."
+        "too_many_rooms" -> "You have too many open tables. Finish or leave one first."
+        "not_your_turn" -> "It is not your turn."
+        "illegal_action", "bad_action" -> "That move is not possible any more. The table has just changed."
+        "game_over", "not_playing" -> "This game is over."
+        "already_used" -> "This code was already used. Show a new one."
+        else -> when (x.status) { 404 -> "The server does not have this any more."; 413 -> "This is larger than the server allows."; 507 -> "The server's storage is full. Ask its host to make room."; in 500..599 -> "The server has a problem. Try again in a moment."; else -> "The server said no (${x.code})." }
+    }
+    is SSLException -> "This server is not the one named in the invitation. Do not continue."
+    is IOException -> "No connection to the server. Check your network and try again."
+    is SecurityException -> "Android did not allow this. Check the app's permissions."
+    else -> when (x.message) {
+        "left" -> "You are no longer in this group."
+        "not_connected" -> "You are not connected with this person any more."
+        "admin_only" -> "Only a group admin can do this."
+        "last_admin" -> "Make somebody else admin first."
+        "too_many" -> "A group can have up to 50 people."
+        "empty" -> "There is nothing to send yet."
+        "too_long" -> "This text is too long for one message."
+        "wrong_key" -> "That key does not open this backup. Check each group."
+        "wrong_file" -> "This is not a backup made by this app, or it is damaged."
+        "newer_app" -> "This backup was made by a newer version. Update the app first."
+        "damaged" -> "The copy arrived damaged. Try again."
+        "bad_address" -> "This is not an address. It looks like home.example.net:8443."
+        "other_server" -> "This server does not know your account."
+        "yourself" -> "That is your own code."
+        "pin_taken" -> "Choose a different PIN."
+        "short_pin" -> "Use at least 4 digits."
+        "speech_language" -> "Android has not downloaded this language for speech yet. Add it in Android's settings under voice input."
+        "speech" -> "Nothing was understood. Try again."
+        else -> "That did not work. Try again."
+    }
+}
+
+/** One line for lists and notifications. */
+fun preview(m: Message, file: Int): String = when {
+    m.deleted -> "Message deleted"
+    m.kind == MessageKind.CALL -> json.decodeFromString(CallNote.serializer(), m.extra).let { callWords(it, m.mine) }
+    m.kind == MessageKind.PLACE -> if ((json.decodeFromString(Content.serializer(), m.extra) as Place).until > 0) "Live location" else "Location"
+    m.kind == MessageKind.GAME -> "Game invitation"
+    m.kind == MessageKind.POLL -> "Poll: ${m.body}"
+    m.kind == MessageKind.LIST -> "List: ${m.body}"
+    m.kind == MessageKind.LOST -> "Waiting for this message"
+    m.body.isNotBlank() -> m.body.replace('\n', ' ')
+    else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
+}
+
+fun callWords(c: CallNote, mine: Boolean): String {
+    val kind = if (c.video) "video call" else "voice call"
+    return when {
+        c.end == CallEnd.DONE -> (if (mine) "Outgoing " else "Incoming ") + kind
+        c.end == CallEnd.ELSEWHERE -> "Answered on another device"
+        mine -> if (c.end == CallEnd.DECLINED) "Declined $kind" else if (c.end == CallEnd.FAILED) "Failed $kind" else "No answer"
+        c.end == CallEnd.DECLINED -> "Declined $kind"
+        else -> "Missed $kind"
+    }
+}
+
+fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; else -> "Game" }
+
+/** Lines the app writes into a chat. [name] turns an account id into "You" or a name. */
+fun noticeWords(n: Notice, name: (String) -> String): String {
+    val a = n.who.firstOrNull()?.let(name) ?: ""
+    val you = a == "You"
+    fun rest() = n.who.drop(1).map(name).map { if (it == "You") "you" else it }.let { if (it.size > 3) it.take(2).joinToString(", ") + " and ${it.size - 2} others" else it.joinToString(" and ") }
+    return when (n.what) {
+        "friends" -> "You are connected. Messages and calls are encrypted end to end."
+        "bye" -> "$a has ended the connection."
+        "key" -> "The safety code with $a has changed. They may have a new phone."
+        "created" -> "$a created the group"
+        "added" -> "$a added ${rest()}"
+        "removed" -> "$a removed ${rest()}"
+        "removedMe" -> "$a removed you from the group"
+        "left" -> "$a left the group"
+        "title" -> "$a renamed the group to \u201c${n.value}\u201d"
+        "about" -> "$a changed the description"
+        "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }
+        "pinned" -> "$a pinned a message"
+        else -> if (you) "You changed the chat" else "$a changed the chat"
+    }
+}
+
+fun span(seconds: Int): String = when {
+    seconds < 60 -> plural(seconds, "second")
+    seconds < 3600 -> plural(seconds / 60, "minute")
+    seconds < 86_400 -> plural(seconds / 3600, "hour")
+    seconds < 604_800 -> plural(seconds / 86_400, "day")
+    else -> plural(seconds / 604_800, "week")
+}
+
+fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+
+fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at))
+fun day(at: Long, now: Long = System.currentTimeMillis()): String {
+    val ago = daysAgo(at, now)
+    return when {
+        ago == 0L -> "Today"
+        ago == 1L -> "Yesterday"
+        ago in 2..6 -> pattern("EEEE", at)
+        else -> pattern(if (year(at) == year(now)) "d MMM" else "d MMM yyyy", at)
+    }
+}
+
+/** Time today, otherwise the day: for lists. */
+fun moment(c: Context, at: Long, now: Long = System.currentTimeMillis()) = if (at == 0L) "" else if (daysAgo(at, now) == 0L) clock(c, at) else day(at, now)
+fun dayAndTime(c: Context, at: Long) = "${day(at)}, ${clock(c, at)}"
+
+private fun pattern(p: String, at: Long) = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), p), at).toString()
+private fun year(at: Long) = Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.YEAR)
+private fun daysAgo(at: Long, now: Long): Long {
+    fun start(t: Long) = Calendar.getInstance().run { timeInMillis = t; set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); timeInMillis }
+    return Math.round((start(now) - start(at)) / 86_400_000.0)
+}
+
+fun length(millis: Long): String = DateUtils.formatElapsedTime(millis / 1000)
+fun size(c: Context, bytes: Long): String = Formatter.formatShortFileSize(c, bytes)
+
+fun seen(c: Context, who: Contact, online: Boolean) = when { online -> "online"; who.seenAt == 0L -> ""; else -> "last here " + moment(c, who.seenAt).let { if (it.firstOrNull()?.isDigit() == true && ':' in it) "at $it" else it.replaceFirstChar(Char::lowercase) } }

@@ -1,0 +1,115 @@
+package app.relay.core
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.net.ServerSocket
+import java.nio.file.Files as JFiles
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+
+/** The security chip, in software. */
+class SoftSecrets : Secrets {
+    private val key = randomBytes(32)
+    private var pair: KeyPair? = null
+    override fun seal(plain: ByteArray) = com.google.crypto.tink.subtle.AesGcmJce(key).encrypt(plain, ByteArray(0))
+    override fun open(sealed: ByteArray) = com.google.crypto.tink.subtle.AesGcmJce(key).decrypt(sealed, ByteArray(0))
+    override fun mac(data: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
+    override fun authKey(): ByteArray { if (pair == null) newAuthKey(); return pair!!.public.encoded }
+    override fun newAuthKey() { pair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair() }
+    override fun sign(data: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run { initSign(pair!!.private); update(data); sign() }
+    override fun wipe() { pair = null }
+}
+
+/** The real server program on a free port, with its own folder. */
+class Relay : AutoCloseable {
+    private val exe = System.getProperty("relay.server")!!
+    val dir: File = JFiles.createTempDirectory("relay").toFile()
+    private var port = 0
+    val host get() = "127.0.0.1:$port"
+    private var process: Process? = null
+
+    init {
+        check(File(exe).exists()) { "build the server first: $exe" }
+        move()
+        up()
+    }
+
+    /** Takes a new address, for the next start. */
+    fun move() {
+        port = ServerSocket(0).use { it.localPort }
+        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","turnPort":0,"maxAttachmentMB":100,"attachmentDays":30}""")
+    }
+
+    fun up() {
+        process = ProcessBuilder(exe, "-data", dir.path).redirectErrorStream(true).redirectOutput(File(dir, "log.txt")).start()
+        val end = System.currentTimeMillis() + 20_000
+        while (true) {
+            if (runCatching { java.net.Socket("127.0.0.1", port).close() }.isSuccess) return
+            check(process!!.isAlive && System.currentTimeMillis() < end) { "server did not start: " + File(dir, "log.txt").readText() }
+            Thread.sleep(50)
+        }
+    }
+
+    fun down() { process?.destroy(); check(process?.waitFor(15, TimeUnit.SECONDS) != false); process = null }
+
+    fun invite(): Invite {
+        val p = ProcessBuilder(exe, "invite", "-data", dir.path).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        p.waitFor()
+        return Invite.parse(Regex("""\w+://join\?\S+""").find(out)?.value ?: error(out), "relayapp") ?: error("bad link in $out")
+    }
+
+    override fun close() { down(); dir.deleteRecursively() }
+}
+
+/** One phone: an engine with its own database and files. */
+class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone").toFile(), private val start: Boolean = true,
+    private val context: android.content.Context = ApplicationProvider.getApplicationContext()) : AutoCloseable {
+    private val dbFile = File(root, "db").path
+    val secrets = SoftSecrets()
+    lateinit var e: Engine
+
+    init { up() }
+
+    fun up() {
+        val db = Room.databaseBuilder(context, Db::class.java, dbFile).allowMainThreadQueries().build()
+        e = Engine(db, Files(File(root, "files")), secrets, name)
+        e.onFault = { x -> println("FAULT on $name"); x.printStackTrace(System.out) }
+        if (start) { runBlocking { e.start() }; e.wanted.value = true }
+    }
+
+    fun down() { e.stop(); Thread.sleep(200); e.db.close() }
+
+    val id get() = e.me.value!!.id
+    fun text(chat: String) = e.dao.latest(chat, 1000).map { it.message }.filter { it.kind == MessageKind.TEXT }.reversed()
+    override fun close() { runCatching { down() }; root.deleteRecursively() }
+}
+
+/** Waits for what other phones and the server do in their own time. */
+suspend fun until(what: String, seconds: Int = 20, ok: suspend () -> Boolean) = withContext(Dispatchers.IO) {
+    val end = System.currentTimeMillis() + seconds * 1000
+    while (!ok()) { check(System.currentTimeMillis() < end) { "timed out: $what" }; delay(30) }
+}
+
+suspend fun Phone.online() = withTimeout(20_000) { e.online.first { it == Online.ON } }
+
+suspend fun Relay.join(name: String, handle: String): Phone = Phone("$name phone").also { it.e.account.join(invite(), handle, name); it.online() }
+
+/** Connects two people with a friend code, as scanning it does. */
+suspend fun befriend(a: Phone, b: Phone) {
+    val code = a.e.account.friendCode(door = false)
+    b.e.chats.ask(code.user!!, code.who, key = code.key, secret = code.secret, scanned = true)
+    until("contact") { b.e.dao.contact(a.id)?.bond == Bond.FRIEND && a.e.dao.contact(b.id)?.bond == Bond.FRIEND }
+}

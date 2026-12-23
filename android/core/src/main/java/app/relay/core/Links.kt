@@ -1,0 +1,46 @@
+package app.relay.core
+
+import kotlinx.serialization.Serializable
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+/** A relay server. [pin] is the SHA-256 of its public key when it signs its own certificate. */
+@Serializable
+data class ServerRef(val host: String, val pin: String? = null, val name: String = "") {
+    val url get() = "https://$host"
+}
+
+/**
+ * One link does both jobs: it opens the door to the server ([code]) and names the person who
+ * invited ([user], with the fingerprint of the encryption key in [key]).
+ */
+data class Invite(
+    val server: ServerRef, val code: String? = null,
+    val user: String? = null, val who: String = "", val key: String? = null, val secret: String? = null,
+) {
+    fun link(scheme: String) = "$scheme://join?" + query()
+
+    private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret)
+        .filter { !it.second.isNullOrEmpty() }
+        .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
+
+    companion object {
+        internal val HOST = Regex("""([A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,45}])(:\d{1,5})?""")
+        private val TOKEN = Regex("[A-Za-z0-9_-]{8,128}")
+
+        /** Accepts the app link and the web page that wraps it. Null when it is anything else. */
+        fun parse(text: String, scheme: String): Invite? = runCatching {
+            val uri = URI(text.trim())
+            val raw = when {
+                uri.scheme.equals(scheme, true) && uri.host.equals("join", true) -> uri.rawQuery
+                uri.scheme.equals("https", true) -> uri.rawFragment
+                else -> null
+            } ?: return null
+            val q = raw.split('&').filter { '=' in it }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+            fun token(k: String) = q[k]?.also { require(TOKEN.matches(it)) { k } }
+            val host = q.getValue("h").also { require(HOST.matches(it)) { "host" } }
+            Invite(ServerRef(host, token("p"), q["n"].orEmpty().take(60)), token("c"), token("u"), q["w"].orEmpty().take(60), token("k"), token("s"))
+        }.getOrNull()
+    }
+}

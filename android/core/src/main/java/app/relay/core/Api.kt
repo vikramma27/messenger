@@ -1,0 +1,302 @@
+package app.relay.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.BufferedSink
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.security.cert.CertificateException
+import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+import kotlin.coroutines.resumeWithException
+
+/** The server answered, but said no. [code] is stable and is translated for people in the app. */
+class Refused(val status: Int, val code: String, val detail: JsonElement? = null) : IOException(code)
+
+// ---- what travels in requests. Byte arrays are standard Base64, as the server writes them.
+
+@Serializable data class WireKey(val id: Int, val key: String, val sig: String? = null)
+
+@Serializable
+data class NewDevice(val name: String, val authKey: String, val registrationId: Int, val signedPreKey: WireKey, val kyberPreKey: WireKey, val preKeys: List<WireKey>, val kyberPreKeys: List<WireKey>)
+
+@Serializable data class Session(val accountId: String, val deviceId: Int, val handle: String, val token: String, val expiresAt: Long, val serverTime: Long)
+@Serializable data class ServerInfo(val name: String, val version: String, val protocol: Int, val openSignup: Boolean, val maxBlob: Long, val blobDays: Int, val turn: Boolean)
+@Serializable data class AccountInfo(val accountId: String, val handle: String, val discoverable: Boolean, val admin: Boolean)
+@Serializable data class DeviceInfo(val id: Int, val name: String, val created: Long, val seenDay: Long)
+@Serializable data class DeviceList(val devices: List<DeviceInfo>, val current: Int)
+@Serializable data class Found(val accountId: String, val handle: String, val identityKey: String)
+@Serializable data class NewInvite(val code: String, val days: Int)
+@Serializable data class Turn(val urls: List<String>, val username: String = "", val credential: String = "", val ttl: Long = 0)
+@Serializable data class KeyCounts(val preKeys: Int, val kyberPreKeys: Int)
+@Serializable data class KeyUpload(val signedPreKey: WireKey? = null, val kyberPreKey: WireKey? = null, val preKeys: List<WireKey> = emptyList(), val kyberPreKeys: List<WireKey> = emptyList())
+@Serializable data class DeviceBundle(val device: Int, val registrationId: Int, val signedPreKey: WireKey, val kyberPreKey: WireKey, val preKey: WireKey? = null)
+@Serializable data class Bundles(val identityKey: String, val devices: List<DeviceBundle>? = null)
+@Serializable data class Envelope(val guid: String, val to: String, val device: Int, val registrationId: Int, val kind: String, val body: String, val ephemeral: Boolean = false, val ttl: Long = 0)
+@Serializable data class Mismatch(val account: String, val missing: List<Int> = emptyList(), val extra: List<Int> = emptyList(), val stale: List<Int> = emptyList(), val gone: Boolean = false)
+@Serializable data class Delivery(val id: Long = 0, val guid: String, val from: String, val fromDevice: Int, val kind: String, val body: String, val ts: Long)
+@Serializable data class PairBox(val id: String, val seconds: Int)
+@Serializable data class Frame(@SerialName("t") val type: String, val msgs: List<Delivery> = emptyList(), val room: Room? = null)
+
+@Serializable data class GameKind(val id: String, val minSeats: Int, val maxSeats: Int)
+@Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
+@Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false)
+@Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
+@Serializable
+data class Room(
+    val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
+    val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val game: JsonObject? = null, val events: List<GameEvent>? = null,
+)
+
+private val JSON = "application/json".toMediaType()
+private val BYTES = "application/octet-stream".toMediaType()
+
+fun ByteArray.std(): String = java.util.Base64.getEncoder().encodeToString(this)
+fun String.unstd(): ByteArray = java.util.Base64.getDecoder().decode(this)
+
+/** The newest version of the protocol this app speaks. */
+const val PROTOCOL = 1
+
+/** Everything the app asks of one relay server. Signs in by itself when a token runs out. */
+class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
+    private val http = client(server)
+    private val tokenLock = Mutex()
+    @Volatile var token: String? = null
+
+    suspend fun info(): ServerInfo = get<ServerInfo>("/v1/server", false).also { if (it.protocol > PROTOCOL) throw Refused(426, "old_app") }
+    suspend fun register(handle: String, identityKey: ByteArray, recoveryKey: ByteArray, invite: String, device: NewDevice): Session =
+        ask("POST", "/v1/accounts", buildJsonObject {
+            put("handle", handle); put("identityKey", identityKey.std()); put("recoveryKey", recoveryKey.std()); put("invite", invite)
+            put("device", json.encodeToJsonElement(NewDevice.serializer(), device))
+        }, false)
+
+    suspend fun nonce(): String = ask<JsonObject>("POST", "/v1/auth/challenge", null, false).getValue("nonce").jsonPrimitive.content
+    suspend fun token(account: String, device: Int, nonce: String, signature: ByteArray): Session =
+        ask("POST", "/v1/auth/token", buildJsonObject { put("accountId", account); put("deviceId", device); put("nonce", nonce); put("signature", signature.std()) }, false)
+    suspend fun recover(account: String, nonce: String, signature: ByteArray, replace: Boolean, device: NewDevice): Session =
+        ask("POST", "/v1/auth/recover", buildJsonObject {
+            put("accountId", account); put("nonce", nonce); put("signature", signature.std()); put("replace", replace)
+            put("device", json.encodeToJsonElement(NewDevice.serializer(), device))
+        }, false)
+
+    suspend fun me(): AccountInfo = get("/v1/accounts/me")
+    suspend fun update(handle: String, discoverable: Boolean): AccountInfo = ask("PATCH", "/v1/accounts/me", buildJsonObject { put("handle", handle); put("discoverable", discoverable) })
+    suspend fun deleteAccount() { ask<JsonObject>("DELETE", "/v1/accounts/me") }
+    suspend fun devices(): DeviceList = get("/v1/devices")
+    suspend fun removeDevice(id: Int) { ask<JsonObject>("DELETE", "/v1/devices/$id") }
+    suspend fun find(handle: String): Found = get("/v1/handles/$handle")
+    suspend fun invite(): NewInvite = ask("POST", "/v1/invites")
+    suspend fun turn(): Turn = get("/v1/turn")
+
+    suspend fun keyCounts(): KeyCounts = get("/v1/keys")
+    suspend fun putKeys(k: KeyUpload): KeyCounts = ask("PUT", "/v1/keys", json.encodeToJsonElement(KeyUpload.serializer(), k))
+    suspend fun bundles(account: String, devices: List<Int>): Bundles = get("/v1/keys/$account" + devices.joinToString("&", if (devices.isEmpty()) "" else "?") { "device=$it" })
+
+    /** Returns the server time of acceptance. */
+    suspend fun send(envelopes: List<Envelope>): Long =
+        ask<JsonObject>("POST", "/v1/messages", buildJsonObject { put("envelopes", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Envelope.serializer()), envelopes)) })
+            .getValue("ts").jsonPrimitive.content.toLong()
+
+    // ---- pairing with a new phone
+    suspend fun openPair(): PairBox = ask("POST", "/v1/pair")
+    suspend fun putPair(id: String, slot: String, note: ByteArray) { call(request("/v1/pair/$id/$slot").put(note.toRequestBody(BYTES)), false).close() }
+    /** Null when nothing has arrived within the server's waiting time. */
+    suspend fun getPair(id: String, slot: String): ByteArray? = call(request("/v1/pair/$id/$slot").get(), false).use { r -> if (r.code == 204) null else io { r.body.bytes() } }
+
+    // ---- games
+    suspend fun rooms(): Rooms = get("/v1/rooms")
+    suspend fun createRoom(kind: String): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind) })
+    suspend fun room(id: String): Room = get("/v1/rooms/$id")
+    suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })
+    suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
+    suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
+    suspend fun play(id: String, action: JsonObject): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action) })
+
+    // ---- attachments; both directions continue where they stopped
+
+    suspend fun createBlob(size: Long): String = ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size) }).getValue("id").jsonPrimitive.content
+    suspend fun dropBlob(id: String) { ask<JsonObject>("DELETE", "/v1/blobs/$id") }
+
+    suspend fun upload(id: String, file: File, progress: (Long) -> Unit) {
+        val size = file.length()
+        var offset = call(request("/v1/blobs/$id").head()).use { it.header("Upload-Offset")!!.toLong() }
+        while (offset < size) {
+            val start = offset
+            val body = object : RequestBody() {
+                override fun contentType() = BYTES
+                override fun contentLength() = minOf(size - start, CHUNK)
+                override fun writeTo(sink: BufferedSink) {
+                    RandomAccessFile(file, "r").use { f ->
+                        f.seek(start)
+                        val buf = ByteArray(64 shl 10)
+                        var left = contentLength()
+                        while (left > 0) {
+                            val n = f.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
+                            if (n < 0) throw IOException("file became shorter")
+                            sink.write(buf, 0, n)
+                            left -= n
+                            progress(start + contentLength() - left)
+                        }
+                    }
+                }
+            }
+            offset = call(request("/v1/blobs/$id").patch(body).header("Upload-Offset", "$start")).use { it.header("Upload-Offset")!!.toLong() }
+        }
+    }
+
+    suspend fun download(id: String, to: File, progress: (Long) -> Unit) {
+        val have = if (to.exists()) to.length() else 0
+        call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416).use { r ->
+            if (r.code == 416) return // nothing left to fetch; the checksum decides
+            io {
+                java.io.FileOutputStream(to, r.code == 206).use { out ->
+                    val input = r.body.byteStream()
+                    val buf = ByteArray(64 shl 10)
+                    var done = if (r.code == 206) have else 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        progress(done)
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- live connection
+
+    class Socket(val frames: ReceiveChannel<Frame>, private val ws: WebSocket) {
+        fun ack(ids: List<Long>) = ws.send("""{"t":"ack","ids":[${ids.joinToString(",")}]}""")
+        fun close() { ws.close(1000, null) }
+    }
+
+    /** [Socket.frames] ends, with the reason, when the connection does. */
+    suspend fun connect(): Socket {
+        val t = bearer()
+        val frames = Channel<Frame>(Channel.UNLIMITED)
+        val opened = Channel<Unit>(1)
+        val ws = http.newWebSocket(request("/v1/ws").header("Authorization", "Bearer $t").build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) { opened.trySend(Unit) }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                runCatching { json.decodeFromString(Frame.serializer(), text) }.onSuccess { frames.trySend(it) }
+            }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); end(IOException("closed")) }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = end(IOException("closed"))
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (response?.code == 401) token = null
+                end(if (response != null) Refused(response.code, "unauthorized") else t)
+            }
+            private fun end(why: Throwable) { opened.close(why); frames.close(why) }
+        })
+        try {
+            opened.receive()
+        } catch (e: Throwable) {
+            ws.cancel()
+            throw e
+        }
+        return Socket(frames, ws)
+    }
+
+    // ---- plumbing
+
+    private suspend inline fun <reified T> get(path: String, auth: Boolean = true): T = ask("GET", path, null, auth)
+
+    private suspend inline fun <reified T> ask(method: String, path: String, body: JsonElement? = null, auth: Boolean = true): T {
+        val b = if (method == "GET") null else (body?.toString() ?: "").toRequestBody(JSON)
+        return call(request(path).method(method, b), auth).use { r -> json.decodeFromString<T>(io { r.body.string() }) }
+    }
+
+    private fun request(path: String) = Request.Builder().url(server.url + path)
+
+    private suspend fun bearer(): String = token ?: tokenLock.withLock { token ?: signIn(this).also { token = it } }
+
+    private suspend fun call(b: Request.Builder, auth: Boolean = true, accept: Int = 0): Response {
+        var again = auth
+        while (true) {
+            val used = if (auth) bearer() else null
+            if (used != null) b.header("Authorization", "Bearer $used")
+            val r = http.newCall(b.build()).await()
+            if (r.isSuccessful || r.code == accept) return r
+            val text = r.use { io { it.body.string() } }
+            if (r.code == 401 && again) {
+                again = false
+                if (token == used) token = null
+                continue
+            }
+            val o = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+            throw Refused(r.code, (o?.get("error") as? JsonPrimitive)?.content ?: "http_${r.code}", o?.get("detail"))
+        }
+    }
+
+    companion object {
+        private const val CHUNK = 8L shl 20
+
+        fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())
+
+        private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+        private suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
+            c.invokeOnCancellation { cancel() }
+            enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
+                override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> r.close() }
+            })
+        }
+
+        private fun client(s: ServerRef): OkHttpClient = OkHttpClient.Builder().run {
+            connectTimeout(15, TimeUnit.SECONDS)
+            readTimeout(40, TimeUnit.SECONDS)
+            writeTimeout(40, TimeUnit.SECONDS)
+            pingInterval(45, TimeUnit.SECONDS)
+            followRedirects(false)
+            s.pin?.let { pin ->
+                val trust = PinTrust(pin)
+                sslSocketFactory(SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory, trust)
+                hostnameVerifier { _, _ -> true } // the key itself was checked, which is stronger than a name
+            }
+            build()
+        }
+    }
+}
+
+/** Trusts exactly one server key: the one named in the invitation. */
+internal class PinTrust(private val pin: String) : X509TrustManager {
+    override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = throw CertificateException("no clients")
+    override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
+        val got = MessageDigest.getInstance("SHA-256").digest(chain[0].publicKey.encoded)
+        if (!MessageDigest.isEqual(got, pin.unb64())) throw CertificateException("the server's key is not the one in the invitation")
+    }
+    override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+}

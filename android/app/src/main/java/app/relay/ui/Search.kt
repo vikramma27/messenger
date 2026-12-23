@@ -1,0 +1,134 @@
+package app.relay.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.relay.R
+import app.relay.core.ChatItem
+import app.relay.core.ChatKind
+import app.relay.core.FileItem
+import app.relay.core.FileKind
+import app.relay.core.Hit
+import kotlinx.coroutines.delay
+
+/** Finds chats, messages and files on this phone. The server has no index and no text to search. */
+@Composable
+fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    var text by rememberSaveable { mutableStateOf("") }
+    var part by rememberSaveable { mutableStateOf(0) }
+    val focus = remember { FocusRequester() }
+    val hits by produceState<List<Hit>?>(emptyList(), text) { value = if (text.isBlank()) emptyList() else { delay(120); runCatching { a.chats.search(text) }.getOrDefault(emptyList()) } }
+    val files by produceState(emptyList<FileItem>(), text) { value = if (text.isBlank()) emptyList() else { delay(120); a.engine.tx { findFiles(text.trim()) } } }
+    val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("", onClose, actions = {
+            Field(text, { text = it }, "", Modifier.weight(1000f).padding(end = 12.dp).focusRequester(focus), hint = "Search chats and messages", keyboard = KeyboardOptions(imeAction = ImeAction.Search),
+                start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) }, end = if (text.isEmpty()) null else { { IconBtn(R.drawable.ic_close, "Clear", Modifier.size(32.dp), size = 20.dp) { text = "" } } })
+        })
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Chats", "Messages", "Files").forEachIndexed { i, x -> Chip(x, part == i) { part = i } }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            if (part in 0..1 && people.isNotEmpty()) {
+                item { Section("Chats") }
+                items(people, { "c" + it.chat.id }) { x -> ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
+            }
+            if (part == 0 || part == 2) hits?.takeIf { it.isNotEmpty() }?.let { found ->
+                item { Section("Messages") }
+                items(found, { "m" + it.message.id }) { h -> HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } }
+            }
+            if ((part == 0 || part == 3) && files.isNotEmpty()) {
+                item { Section("Files") }
+                items(files, { "f" + it.file.id }) { f -> FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } }
+            }
+            if (text.isNotBlank() && people.isEmpty() && hits?.isEmpty() == true && files.isEmpty()) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
+            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The server cannot search them.", Modifier.heightIn(max = 360.dp)) }
+        }
+    }
+}
+
+@Composable
+fun HitRow(h: Hit, words: String, withChat: Boolean, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp),
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
+        Say(if (withChat) h.title.ifEmpty { "My notes" } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
+        Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
+    }
+    val body = remember(h.message.body, words) { around(h.message.body, words) }
+    Text(marked(body, words), color = Ui.c.text2, style = Type.bodySmall.forText(body), maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+/** The part of a long text that holds the first word found. */
+private fun around(text: String, words: String): String {
+    val at = words.trim().split(Regex("\\s+")).map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: 0
+    val from = if (at < 60) 0 else text.lastIndexOf(' ', at - 30).coerceAtLeast(0)
+    return (if (from > 0) "…" else "") + text.substring(from).trim().replace('\n', ' ')
+}
+
+@Composable
+private fun marked(text: String, words: String): AnnotatedString {
+    val style = SpanStyle(Ui.c.primary, fontWeight = FontWeight.Bold)
+    return buildAnnotatedString {
+        append(text)
+        words.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { w -> var i = text.indexOf(w, ignoreCase = true); while (i >= 0) { addStyle(style, i, i + w.length); i = text.indexOf(w, i + w.length, true) } }
+    }
+}
+
+@Composable
+fun FileLine(f: FileItem, onClick: () -> Unit) {
+    val c = LocalContext.current
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        val small = remember(f.file.id) { f.file.thumb?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        Box(Modifier.size(44.dp).clip(Shape.s).background(Ui.c.surface2), Alignment.Center) {
+            if (small != null) Image(small, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Glyph(when (f.file.kind) { FileKind.VOICE -> R.drawable.ic_mic; FileKind.AUDIO -> R.drawable.ic_music_note; FileKind.IMAGE -> R.drawable.ic_image; FileKind.VIDEO -> R.drawable.ic_videocam; else -> R.drawable.ic_description }, tint = Ui.c.text2)
+        }
+        Column(Modifier.weight(1f)) {
+            Say(f.file.name.ifEmpty { when (f.file.kind) { FileKind.VOICE -> "Voice message"; FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; else -> "File" } }, Type.titleSmall, lines = 1)
+            Say(listOfNotNull(if (f.file.millis > 0) length(f.file.millis) else null, size(c, f.file.size), moment(c, f.at)).joinToString(" · "), Type.bodySmall, color = Ui.c.text2)
+        }
+    }
+}

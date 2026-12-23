@@ -1,0 +1,147 @@
+package app.relay.games
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.core.GameInvite
+import app.relay.core.Message
+import app.relay.ui.Btn
+import app.relay.ui.Button
+import app.relay.ui.LocalActs
+import app.relay.ui.LocalNav
+import app.relay.ui.Page
+import app.relay.ui.Say
+import app.relay.ui.Section
+import app.relay.ui.Shape
+import app.relay.ui.TopBar
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import app.relay.ui.gameName
+import app.relay.core.Room as Table
+
+private fun tagline(kind: String) = when (kind) {
+    "ludo" -> "A race around the ring for 2 to 4."
+    "vannam" -> "Match colours and empty your hand. 2 to 6."
+    else -> "Buy, build and trade in a market town. 2 to 6."
+}
+
+@Composable
+fun PlayTab() {
+    val acts = LocalActs.current
+    val nav = LocalNav.current
+    val all by acts.graph.tables.rooms.collectAsStateWithLifecycle()
+    val chats by remember { acts.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
+    val homes by produceState(emptyMap<String, String>(), all.keys) {
+        value = acts.engine.tx { all.keys.mapNotNull { id -> gameMessage(id)?.let { id to it.chat } }.toMap() }
+    }
+    fun place(t: Table) = chats.firstOrNull { it.chat.id == homes[t.id] }?.title
+        ?: if (t.seats.orEmpty().any { it.bot }) "Against the app" else "Table"
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Play")
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                val tables = all.values.sortedBy { it.id }
+                if (tables.isEmpty()) Say("No games yet: start one here or from any chat.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
+                val groups = listOf(
+                    "Your turn" to tables.filter { it.myTurn() },
+                    "Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() },
+                    "Waiting to start" to tables.filter { it.status == "lobby" },
+                )
+                groups.forEach { (title, list) ->
+                    if (list.isNotEmpty()) Section(title)
+                    list.forEach { t ->
+                        val note = when {
+                            t.status == "lobby" -> "${t.seats.orEmpty().size} of ${t.maxSeats} players"
+                            t.myTurn() -> "Your turn"
+                            else -> "In play"
+                        }
+                        TableRow(t, place(t), note) { nav.go(Page.Game(t.id)) }
+                    }
+                }
+                Section("Start a game")
+                listOf("ludo", "vannam", "santhai").forEach { kind ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).aspectRatio(2f).clip(Shape.l).background(Ui.c.surface)
+                            .border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button) { nav.go(Page.NewGame(kind)) }.padding(20.dp),
+                        Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
+                    ) {
+                        Emblem(kind, 96.dp, Ui.c.primary)
+                        Column {
+                            Say(gameName(kind), Type.title)
+                            Say(tagline(kind), Type.bodySmall, color = Ui.c.text2)
+                        }
+                    }
+                }
+                val done = tables.filter { it.status == "done" }
+                if (done.isNotEmpty()) Section("Finished")
+                done.forEach { t ->
+                    val names = seatNames(t)
+                    val winner = t.game?.obj("result")?.int("winner") ?: -1
+                    val result = if (winner < 0) "Finished" else "${nameAt(names, winner)} won"
+                    TableRow(t, place(t), result, { acts.run { graph.tables.leave(t.id) } }) { nav.go(Page.Game(t.id)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TableRow(t: Table, place: String, note: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 72.dp).clip(Shape.l).background(Ui.c.surface)
+        .border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Emblem(t.kind, 40.dp, Ui.c.primary)
+    Column(Modifier.weight(1f)) {
+        Say("${gameName(t.kind)} · $place", Type.titleSmall, lines = 1)
+        Say(note, Type.bodySmall, color = Ui.c.text2)
+    }
+    if (onRemove != null) Button("Remove", kind = Btn.TEXT, small = true, onClick = onRemove)
+}
+
+/** The inside of an invitation bubble. */
+@Composable
+fun InviteCard(message: Message, invite: GameInvite) {
+    val nav = LocalNav.current
+    val all by LocalActs.current.graph.tables.rooms.collectAsStateWithLifecycle()
+    val t = all[invite.room]
+    val state = when {
+        t == null -> if (message.mine) "Your invitation" else "Invitation to play"
+        t.status == "lobby" -> "${t.seats.orEmpty().size} of ${t.maxSeats} players"
+        t.status == "done" -> "Finished"
+        t.myTurn() -> "Your turn"
+        else -> "Playing"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Emblem(invite.game, 40.dp, androidx.compose.material3.LocalContentColor.current)
+            Column {
+                Say(gameName(invite.game), Type.titleSmall)
+                Say(state, Type.bodySmall)
+            }
+        }
+        Button(if (t == null) "Join" else "Open", kind = Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) }
+    }
+}

@@ -1,0 +1,141 @@
+package app.relay.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.security.SecureRandom
+import java.util.Base64
+
+/**
+ * What travels inside the encryption. The server never sees any of this.
+ * Unknown fields are ignored and unknown kinds are skipped, so newer and older
+ * versions of the app can talk to each other.
+ */
+@Serializable
+data class Packet(
+    val id: String,
+    val at: Long,
+    val body: Content,
+    /** Set for group conversations. */
+    val group: String? = null,
+    /** Set only on copies for the sender's own other devices: the conversation it belongs to. */
+    val chat: String? = null,
+)
+
+@Serializable
+sealed interface Content
+
+@Serializable @SerialName("text")
+data class Text(
+    val text: String = "",
+    val files: List<FileRef> = emptyList(),
+    val reply: Quote? = null,
+    val mentions: List<Mention> = emptyList(),
+    val link: LinkCard? = null,
+    val forwarded: Int = 0,
+    val timer: Int = 0,
+) : Content
+
+@Serializable
+data class FileRef(
+    val kind: Int, val mime: String, val size: Long, val blob: String, val key: String, val hash: String,
+    val name: String = "", val width: Int = 0, val height: Int = 0, val millis: Long = 0,
+    val wave: String = "", val thumb: String = "", val once: Boolean = false,
+)
+
+@Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1)
+@Serializable data class Mention(val who: String, val from: Int, val to: Int)
+@Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
+
+@Serializable @SerialName("edit") data class EditText(val target: String, val text: String, val mentions: List<Mention> = emptyList()) : Content
+@Serializable @SerialName("delete") data class Delete(val target: String) : Content
+/** A null emoji takes the reaction back. */
+/** Pinned for everybody in the chat. */
+@Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean) : Content
+@Serializable @SerialName("react") data class React(val target: String, val emoji: String? = null) : Content
+@Serializable @SerialName("receipt") data class Receipts(val read: Boolean, val ids: List<String>) : Content
+@Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false) : Content
+@Serializable @SerialName("presence") data class Presence(val online: Boolean, val seen: Long = 0) : Content
+@Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null) : Content
+
+/** Starts or accepts a contact. [secret] comes from the other person's code and lets their app accept at once. */
+@Serializable @SerialName("hello") data class Hello(val me: ProfileCard, val accept: Boolean = false, val secret: String? = null, val note: String = "") : Content
+@Serializable @SerialName("bye") data object Bye : Content
+
+@Serializable
+data class Person(val id: String, val name: String, val handle: String, val key: String, val admin: Boolean = false)
+
+/** The whole group, sent by an administrator at every change. The highest revision wins. */
+@Serializable @SerialName("group")
+data class GroupState(
+    val rev: Long, val title: String, val people: List<Person>, val about: String = "", val avatar: FileRef? = null,
+    val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0,
+) : Content
+
+@Serializable @SerialName("leave") data object Leave : Content
+@Serializable @SerialName("timer") data class Timer(val seconds: Int) : Content
+
+@Serializable @SerialName("call")
+data class CallSignal(
+    val call: String, val what: String, // ring, offer, answer, ice, accept, reject, busy, hangup, state
+    val video: Boolean = false, val sdp: String = "", val ice: List<Ice> = emptyList(), val people: List<String> = emptyList(),
+    /** Addresses one device, because every pair of phones in a call has its own connection. */
+    val device: Long = 0, val muted: Boolean = false, val camera: Boolean = false,
+) : Content
+
+@Serializable data class Ice(val mid: String, val line: Int, val sdp: String)
+
+@Serializable @SerialName("story") data class StoryPost(val text: String = "", val style: Int = 0, val file: FileRef? = null, val hours: Int = 24) : Content
+@Serializable @SerialName("storySeen") data class StorySeen(val target: String) : Content
+
+@Serializable @SerialName("place")
+data class Place(val lat: Double, val lon: Double, val accuracy: Float = 0f, val label: String = "", /** Live sharing ends at this time. */ val until: Long = 0) : Content
+@Serializable @SerialName("placeMove") data class PlaceMove(val target: String, val lat: Double, val lon: Double, val accuracy: Float, val until: Long) : Content
+
+@Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String) : Content
+@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false) : Content
+@Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
+
+/** Shared lists: every item carries its own time and the newest change wins, so phones agree without a server. */
+@Serializable @SerialName("list") data class ListState(val list: String, val title: String, val at: Long, val gone: Boolean = false) : Content
+@Serializable @SerialName("item")
+data class ListEntry(val list: String, val item: String, val text: String, val done: Boolean, val order: Double, val at: Long, val gone: Boolean = false) : Content
+
+/** Asks the sender to send messages again that could not be opened. */
+@Serializable @SerialName("resend") data class Resend(val ids: List<String>) : Content
+
+/** Between the devices of one person. */
+@Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
+@Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
+@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null) : Content
+
+object FileKind { const val IMAGE = 0; const val VIDEO = 1; const val VOICE = 2; const val AUDIO = 3; const val FILE = 4; const val STICKER = 5 }
+
+val json = Json { ignoreUnknownKeys = true; classDiscriminator = "t"; explicitNulls = false; encodeDefaults = false }
+
+private const val BLOCK = 160
+
+/** Hides the exact length: every message is filled up to a multiple of 160 bytes. */
+fun Packet.toBytes(): ByteArray {
+    val raw = json.encodeToString(Packet.serializer(), this).encodeToByteArray()
+    return raw.copyOf((raw.size / BLOCK + 1) * BLOCK).also { it[raw.size] = 0x80.toByte() }
+}
+
+/** Null when a newer app sent something this version does not know. Broken data throws. */
+fun packetOf(bytes: ByteArray): Packet? {
+    val end = bytes.indexOfLast { it != 0.toByte() }
+    require(end >= 0 && bytes[end] == 0x80.toByte()) { "bad padding" }
+    val text = bytes.decodeToString(0, end)
+    return runCatching { json.decodeFromString(Packet.serializer(), text) }.getOrElse {
+        json.parseToJsonElement(text) // not even JSON: throw
+        null
+    }
+}
+
+private val random = SecureRandom()
+fun randomBytes(n: Int) = ByteArray(n).also(random::nextBytes)
+fun newId(): String = randomBytes(16).b64()
+
+/** URL-safe Base64 without padding, for ids, keys and links. */
+fun ByteArray.b64(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(this)
+fun String.unb64(): ByteArray = Base64.getUrlDecoder().decode(this)
