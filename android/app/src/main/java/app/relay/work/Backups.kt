@@ -23,6 +23,9 @@ import java.util.concurrent.TimeUnit
 object Backups {
     private const val KEEP = 3
 
+    /** Where the folder chooser opens: Android refuses the top folder itself, and offers it first. */
+    val start: Uri = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
+
     fun plan(c: Context) = WorkManager.getInstance(c).enqueueUniquePeriodicWork("backup", ExistingPeriodicWorkPolicy.KEEP,
         PeriodicWorkRequestBuilder<Daily>(1, TimeUnit.DAYS).setConstraints(Constraints(requiresBatteryNotLow = true, requiresStorageNotLow = true)).build())
 

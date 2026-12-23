@@ -1,5 +1,9 @@
 package app.relay
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTouchInput
 import app.relay.ui.LocalHaptics
 import app.relay.ui.LocalActs
 import app.relay.ui.AppTheme
@@ -11,6 +15,7 @@ import app.relay.calls.CallScreen
 import app.relay.calls.Call
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.setContent
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallEnd
@@ -107,6 +112,32 @@ class TourTest {
         rule.tap("Back")
         rule.see("Chats")
         rule.shot("11-home")
+    }
+
+    /** A search hit or a pinned message opens at its place, not at the end; and a long press on what lies inside a message is meant for the message. */
+    @Test fun opensAtAMessageAndHoldsAnywhere() {
+        begin()
+        val (early, late) = runBlocking {
+            befriend(app.phone, other)
+            for (i in 1..45) other.e.chats.send(me, "Line number $i")
+            until("all lines") { e.dao.latest(other.id, 100).count { it.message.body.startsWith("Line") } == 45 }
+            val lines = e.dao.latest(other.id, 100).map { it.message }
+            lines.first { it.body == "Line number 7" } to lines.first { it.body == "Line number 44" }
+        }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Talk(other.id, early.guid)) }
+        rule.see("Line number 7"); rule.shot("16-jump")
+        rule.onNode(hasContentDescription("Line number 7,", substring = true)).assertIsDisplayed()
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
+        rule.see("Line number 45")
+        runBlocking { e.chats.send(other.id, "This one has a quote", reply = late) }
+        rule.see("This one has a quote")
+        // Only the quote shows its words as a text of its own; what a message says is in its description.
+        val quote = rule.onAllNodesWithText("Line number 44", useUnmergedTree = true)
+        fun lowest() = quote.fetchSemanticsNodes(false).withIndex().filter { it.value.size.height > 0 }.maxByOrNull { it.value.positionInRoot.y }?.index
+        rule.waitUntil(10_000) { lowest() != null }
+        quote[lowest()!!].performTouchInput { longClick() }
+        rule.see("Remind me")
+        rule.shot("17-hold")
     }
 
     private val me get() = e.me.value!!.id

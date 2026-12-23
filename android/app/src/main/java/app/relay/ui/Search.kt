@@ -82,7 +82,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 item { Section("Files") }
                 items(files, { "f" + it.file.id }) { f -> FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } }
             }
-            if (text.isNotBlank() && people.isEmpty() && hits?.isEmpty() == true && files.isEmpty()) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
+            val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits?.isEmpty() == true) && (part == 1 || part == 2 || files.isEmpty())
+            if (text.isNotBlank() && none) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
             if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp)) }
         }
     }

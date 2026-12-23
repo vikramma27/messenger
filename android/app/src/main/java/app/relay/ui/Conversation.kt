@@ -45,8 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -85,7 +87,9 @@ import app.relay.core.MessageKind
 import app.relay.work.Notifier
 import app.relay.work.ShareProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the list starts: how many messages are new, and the position to show first. */
 private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?)
@@ -125,7 +129,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val names by rememberUpdatedState(who)
     fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
     val items = remember { Pager(PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }.flow }.collectAsLazyPagingItems()
-    val list = rememberLazyListState(if (start.index > 0) start.index + 1 else 0)
+    val list = rememberLazyListState()
+    var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
     val w = remember { Writing(start.draft) }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
@@ -152,18 +157,25 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val newest = if (items.itemCount > 0) items.peek(0) else null
     val low by rememberUpdatedState(ahead)
     val away by remember { derivedStateOf { list.firstVisibleItemIndex > 3 + low } }
-    LaunchedEffect(ahead) { if (list.firstVisibleItemIndex <= ahead + 1) list.scrollToItem(0) }
+    LaunchedEffect(ahead) { if (placed && list.firstVisibleItemIndex <= ahead + 1) list.scrollToItem(0) }
+    /** Shows a message with some of what came after it below. */
+    suspend fun show(index: Int, part: Float) = list.scrollToItem(index + 1 + low, -(list.layoutInfo.viewportSize.height * part).toInt())
+    LaunchedEffect(Unit) {
+        if (placed) return@LaunchedEffect
+        withTimeoutOrNull(4_000) { snapshotFlow { items.itemCount }.first { it > start.index }; show(start.index, if (jump != null) 0.4f else 0.7f) }
+        placed = true
+    }
     var below by remember { mutableIntStateOf(0) }
     LaunchedEffect(newest?.message?.guid) {
         val m = newest?.message ?: return@LaunchedEffect
-        if (m.mine && m.at > e.now() - 5_000 || !away && lit == null) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
+        if (!placed) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
         if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
     }
     LaunchedEffect(away) { if (!away) below = 0 }
     fun jumpTo(guid: String) = scope.launch {
         val i = e.tx { message(guid)?.let { newerThan(chat, it.at, it.id) } }
-        if (i == null) a.say("That message is no longer here.") else { list.scrollToItem(i + 1 + low); lit = null; delay(30); lit = guid }
+        if (i == null) a.say("That message is no longer here.") else { show(i, 0.4f); lit = null; delay(30); lit = guid }
     }
     fun openFile(m: MessageItem, f: FileRow) {
         when {
@@ -213,7 +225,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                 if (items.itemCount > 0 && end > oldest) thread(Offset(x, oldest.coerceAtLeast(0f)), Offset(x, end), dye.solid, 4.dp.toPx(), pluck, SWING.dp.toPx())
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
-            LazyColumn(Modifier.fillMaxSize().semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+            LazyColumn(Modifier.fillMaxSize().alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
                 if (next.isNotEmpty()) {
                     if (later.size > next.size) item("more") { MoreLater(later.size - next.size) { nav.go(Page.Waiting(chat)) } }
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
@@ -398,12 +410,16 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             }
             IconBtn(R.drawable.ic_add, "More reactions") { part = "emoji" }
         }
+        val alive = !m.deleted && m.kind != MessageKind.LOST
+        Beads(listOfNotNull(
+            Way("Reply", R.drawable.ic_reply) { onClose(); t.onReply(m) }.takeIf { alive && open && m.kind != MessageKind.CALL },
+            Way("Copy", R.drawable.ic_content_copy) { copy(c, m.body); onClose(); if (android.os.Build.VERSION.SDK_INT < 33) a.say("Copied") }.takeIf { alive && m.body.isNotBlank() },
+            Way("Forward", R.drawable.ic_forward) { onClose(); nav.go(Page.Forward(listOf(m.guid))) }.takeIf { alive && forwards(m) && x.files.none { it.once } },
+            Way("Delete", R.drawable.ic_delete, true) { part = "delete" },
+        ), Modifier.padding(top = 8.dp, bottom = 8.dp), 52.dp)
         Column(Modifier.verticalScrollable()) {
-            if (!m.deleted && m.kind != MessageKind.LOST) {
-                if (open && m.kind != MessageKind.CALL) Item("Reply", icon = R.drawable.ic_reply) { onClose(); t.onReply(m) }
-                if (m.body.isNotBlank()) Item("Copy", icon = R.drawable.ic_content_copy) { copy(c, m.body); onClose(); if (android.os.Build.VERSION.SDK_INT < 33) a.say("Copied") }
+            if (alive) {
                 x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
-                if (forwards(m) && x.files.none { it.once }) Item("Forward", icon = R.drawable.ic_forward) { onClose(); nav.go(Page.Forward(listOf(m.guid))) }
                 if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { act { chats.pin(m, m.pinned == 0L) } }
                 if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < 15 * 60_000) Item("Edit", "Possible for 15 minutes", R.drawable.ic_edit) { onClose(); onEdit(m) }
                 Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
@@ -417,7 +433,6 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (m.mine && m.kind != MessageKind.CALL) Item("Details", "Who has received and read it", R.drawable.ic_info) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
             else if (m.edited > 0 && !m.deleted) Item("Earlier versions", icon = R.drawable.ic_history) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
             Item("Select", icon = R.drawable.ic_check_circle) { onClose(); onPick(x) }
-            Item("Delete", icon = R.drawable.ic_delete, danger = true) { part = "delete" }
         }
     }
 }

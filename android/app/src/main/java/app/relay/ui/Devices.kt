@@ -152,7 +152,7 @@ fun BackupPage() {
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
     }
-    if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(null) }
+    if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }
     val on = key != null && s.backupFolder.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
@@ -164,11 +164,11 @@ fun BackupPage() {
                 return@Column
             }
             if (s.backupError.isNotEmpty()) NoticeCard(if (s.backupError == "folder") "The folder for backups can no longer be opened." else "The last backup could not be written. Check the free space in the folder.", if (s.backupError == "folder") "Choose again" else "Try again") {
-                if (s.backupError == "folder") folder.launch(null) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
+                if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
             Card(out = 0.dp) {
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
-                Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(null) }; Line()
+                Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
             }
             if (on) Button("Back up now", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Backup finished") }) { try { Backups.run(c, engine) } finally { busy = false } } }

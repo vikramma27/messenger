@@ -383,7 +383,6 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
         Item("Bazaar", "Buy streets, build, trade. 2 to 6 people", R.drawable.ic_storefront) { open("santhai") }
     }
     Sheet(onClose) {
-        class Way(val name: String, val icon: Int, val go: () -> Unit)
         val all = listOf(
             Way("Gallery", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             Way("Camera", R.drawable.ic_photo_camera) { onClose(); nav.go(Page.Camera(chat)) },
@@ -393,7 +392,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
             Way("Audio", R.drawable.ic_music_note) { sound.launch(arrayOf("audio/*")) },
             Way("Poll", R.drawable.ic_ballot) { part = "poll" },
             Way("Event", R.drawable.ic_event) { onClose(); nav.go(Page.Meeting(chat)) },
-            Way("Sticker", R.drawable.ic_sticker, onShelf),
+            Way("Sticker", R.drawable.ic_sticker, go = onShelf),
             Way("Drawing", R.drawable.ic_gesture) { onClose(); nav.go(Page.Sketch(chat)) },
             Way("List", R.drawable.ic_checklist) { part = "list" },
             Way("Game", R.drawable.ic_game) { part = "game" },
@@ -402,18 +401,25 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
         // Beads on three strings. A string answers when one of its beads is touched.
         val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.45f) 3 else 4
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-            all.chunked(across).forEach { row ->
-                val pluck = rememberPluck()
-                val scope = rememberCoroutineScope()
-                val line = Ui.c.lineStrong; val bg = Ui.c.bg
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp).drawBehind { val y = 32.dp.toPx(); thread(Offset(0f, y), Offset(size.width, y), line, 2.dp.toPx(), pluck, 5.dp.toPx(), 2f) }.padding(horizontal = 8.dp)) {
-                    row.forEachIndexed { i, x ->
-                        Column(Modifier.weight(1f).clickable(quiet(), null, role = androidx.compose.ui.semantics.Role.Button) { scope.launch { pluck.go() }; x.go() }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                            Box(Modifier.offset { IntOffset(0, (5.dp.toPx() * pluck.at((i + 0.5f) / row.size, 2f)).roundToInt()) }.size(64.dp).clip(Shape.full).background(bg).border(1.5.dp, line, Shape.full), Alignment.Center) { Glyph(x.icon, size = 26.dp, tint = Ui.c.text) }
-                            Say(x.name, Type.caption, color = Ui.c.text, align = androidx.compose.ui.text.style.TextAlign.Center)
-                        }
-                    }
-                }
+            all.chunked(across).forEach { Beads(it, Modifier.padding(top = 14.dp)) }
+        }
+    }
+}
+
+internal class Way(val name: String, val icon: Int, val danger: Boolean = false, val go: () -> Unit)
+
+/** Beads on one string. The string answers when a bead is touched. */
+@Composable
+internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx.compose.ui.unit.Dp = 64.dp) {
+    val pluck = rememberPluck()
+    val scope = rememberCoroutineScope()
+    val line = Ui.c.lineStrong; val bg = Ui.c.bg
+    Row(modifier.fillMaxWidth().drawBehind { val y = bead.toPx() / 2; thread(Offset(0f, y), Offset(size.width, y), line, 2.dp.toPx(), pluck, 5.dp.toPx(), 2f) }.padding(horizontal = 8.dp)) {
+        row.forEachIndexed { i, x ->
+            val color = if (x.danger) Ui.c.danger else Ui.c.text
+            Column(Modifier.weight(1f).clickable(quiet(), null, role = androidx.compose.ui.semantics.Role.Button) { scope.launch { pluck.go() }; x.go() }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.offset { IntOffset(0, (5.dp.toPx() * pluck.at((i + 0.5f) / row.size, 2f)).roundToInt()) }.size(bead).clip(Shape.full).background(bg).border(1.5.dp, line, Shape.full), Alignment.Center) { Glyph(x.icon, size = if (bead > 60.dp) 26.dp else 24.dp, tint = color) }
+                Say(x.name, Type.caption, color = color, align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }

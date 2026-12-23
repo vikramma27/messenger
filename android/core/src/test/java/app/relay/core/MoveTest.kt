@@ -33,7 +33,7 @@ class MoveTest {
         val photo = a.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(200_000) { 5 }) }
         val g = a.e.chats.send(b.id, "remember", listOf(photo))
         a.e.chats.createGroup("Family group", listOf(b.id))
-        a.e.save { it.copy(theme = Theme.DARK) }
+        a.e.save { it.copy(theme = Theme.DARK, introDone = true, backupFolder = "content://the/old/phone", backupLast = 5) }
         until("sent") { a.e.dao.message(g)!!.state == SendState.DELIVERED && a.e.dao.outboxFlow().first() == 0 }
         val digits = a.e.tx { a.e.crypto.safety(a.id, b.id)!!.digits }
         val key = a.e.account.newRecoveryKey()
@@ -56,6 +56,7 @@ class MoveTest {
         assertEquals(lost, n.id)
         assertEquals("remember", n.text(b.id).single().body)
         assertEquals(Theme.DARK, n.e.settings.value.theme)
+        n.e.settings.value.let { assertFalse("the new phone asks for its own permissions", it.introDone); assertEquals("", it.backupFolder); assertEquals(0, it.backupLast) }
         assertEquals(1, n.e.chats.search("remember").size)
         assertArrayEquals(ByteArray(200_000) { 5 }, n.e.media.open(n.e.dao.files(g).single()).use { it.readBytes() })
         assertEquals("same safety number: friends see no change", digits, n.e.tx { n.e.crypto.safety(n.id, b.id)!!.digits })

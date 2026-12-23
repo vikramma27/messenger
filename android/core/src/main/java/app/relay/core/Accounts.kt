@@ -207,7 +207,9 @@ class Accounts internal constructor(private val e: Engine) {
             val s = a.recover(old.id, nonce, e.tx { e.crypto.signRecovery("relay-auth-v1|recover|$nonce|${old.id}|0") }, replace, device)
             e.setServerTime(s.serverTime)
             val m = old.copy(device = s.deviceId, handle = s.handle)
-            e.tx { kv(Engine.SETTINGS) }?.let { e.settings.value = json.decodeFromString(Settings.serializer(), it.decodeToString()) }
+            // The choices of the person come along; what belongs to the old phone does not: its permissions and its folder for backups.
+            val kept = e.tx { kv(Engine.SETTINGS) }?.let { json.decodeFromString(Settings.serializer(), it.decodeToString()) } ?: Settings()
+            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
             e.tx { settle(m) }
             return m
         } catch (x: Exception) {

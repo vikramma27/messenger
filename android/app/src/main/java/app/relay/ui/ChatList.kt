@@ -138,6 +138,7 @@ fun ChatList() {
         when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> x.chat.folder == f.folder }
     }
     val unread = open.count { it.chat.unread > 0 || it.chat.markedUnread }
+    val keyed by produceState(false) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
     LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
@@ -166,7 +167,7 @@ fun ChatList() {
                     }
                     if (asked.isNotEmpty()) item("asked") { Nudge(R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) } }
                     if (!s.backupNoted && s.backupFolder.isEmpty() && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
-                        Nudge(R.drawable.ic_key, "Make a recovery key", "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
+                        Nudge(R.drawable.ic_key, if (keyed) "Backups are not running" else "Make a recovery key", if (keyed) "Choose a folder on this phone for them. Your recovery key stays the same." else "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
                     if (s.missedLocked && !access.first.fullScreen) item("screen") {
                         Nudge(R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }
@@ -183,7 +184,7 @@ fun ChatList() {
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) }
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = 460.dp)) else Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = 460.dp))
                                 Filter.Later -> Unit
                                 Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = 520.dp), "New group") { nav.go(Page.NewGroup()) }

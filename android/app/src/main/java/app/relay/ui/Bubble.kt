@@ -15,6 +15,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -47,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -67,6 +71,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -211,8 +216,8 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
-                                Modifier.widthIn(max = room).then(base).combinedClickable(onLongClickLabel = "More", onLongClick = { tap.play(Tap.LONG); if (picking) t.onPick(x) else t.onLong(x) }, onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
-                                    .semantics(mergeDescendants = false) { contentDescription = said; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
+                                Modifier.widthIn(max = room).then(base).onHold { tap.play(Tap.LONG); if (picking) t.onPick(x) else t.onLong(x) }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                    .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 Inside(x, t)
                             }
@@ -367,6 +372,27 @@ private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over:
         if (m.edited > 0 && !m.deleted) Text("edited", color = color, style = Type.meta)
         Text(clock(LocalContext.current, m.at), color = color, style = Type.meta, softWrap = false)
         if (m.mine && !m.deleted && !t.self) StateMark(m.state, color)
+    }
+}
+
+/** A long press anywhere on the message, also on a photo, a quote or a card inside it: seen before the parts see it, and kept from them. */
+@Composable
+private fun Modifier.onHold(go: () -> Unit): Modifier {
+    val now by rememberUpdatedState(go)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val short = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                do {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    val still = e.changes.singleOrNull()?.let { it.pressed && (it.position - down.position).getDistance() < viewConfiguration.touchSlop } == true
+                } while (still)
+            }
+            if (short == null) {
+                now()
+                do { val e = awaitPointerEvent(PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+            }
+        }
     }
 }
 
