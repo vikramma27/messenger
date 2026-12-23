@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'">
+<title>Page not found · {{name}}</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{base}}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{base}}style.css">
+</head>
+<body class="lost">
+<main id="main" class="lost-main wrap">
+  <svg class="lost-mark" viewBox="-300 -300 600 600" aria-hidden="true">
+    <circle r="100" class="r1"/><circle r="160" class="r2"/><circle r="230" class="r3"/>
+    <path class="m-ring" d="M-48.3 12.95A50 50 0 1 1 -12.95 48.3"/>
+    <circle class="m-dot" r="18.75"/>
+  </svg>
+  <h1>Nothing arrived here.</h1>
+  <p>This page does not exist, or it has moved.</p>
+  <p class="actions"><a class="btn btn-fill" href="{{base}}">Go to the {{name}} home page</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'">
+<title>{{name}}: a private messenger for the people you know</title>
+<meta name="description" content="{{name}} is a free, invitation-only messenger for Android. Messages, files, groups and calls are end-to-end encrypted, on a server you run yourself.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3F1EB" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0D0F14" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{name}}">
+<meta property="og:description" content="A private messenger for the people you know. On a server you trust.">
+<meta property="og:image" content="{{pages}}card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two sets of rings meeting on deep indigo, with the words: a private messenger for the people you know.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="{{name}}, home">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.24 13.81A7 7 0 1 1 10.19 18.76" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>
+    <span>{{name}}</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#server">Privacy</a>
+    <a href="#inside">Inside</a>
+    <a href="#host">Host</a>
+    <a href="#faq">Questions</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="stage">
+    <canvas class="field" aria-hidden="true"></canvas>
+    <svg class="still" viewBox="-300 -300 600 600" aria-hidden="true">
+      <circle r="100" class="r1"/><circle r="160" class="r2"/><circle r="230" class="r3"/>
+      <path class="m-ring" d="M-48.3 12.95A50 50 0 1 1 -12.95 48.3"/>
+      <path class="m-arc" d="M20.05 -74.85A77.5 77.5 0 0 1 77.2 -6.75"/>
+      <circle class="m-dot" r="18.75"/>
+    </svg>
+    <div class="hero-copy">
+      <h1 id="hero-title" class="wordmark">{{name}}</h1>
+      <p class="lede">A private messenger for the people you know. On a server you trust.</p>
+      <div class="actions">
+        <a class="btn btn-fill" href="#join">How to join</a>
+        <a class="btn btn-line" href="#host">Host your circle</a>
+      </div>
+      <ul class="facts"><li>Android 8 or newer</li><li>Free</li><li>No adverts, no trackers</li><li>No phone number or email</li></ul>
+    </div>
+  </div>
+</section>
+
+<section id="join" class="ways wrap" aria-labelledby="ways-title" data-arrive>
+  <header class="sec-head">
+    <span class="arrive" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h2 id="ways-title">You come in by invitation.</h2>
+    <p class="sec-lede">There is no sign-up form, and nobody asks for a phone number or an email. Someone in the circle invites you, and that is how you join.</p>
+  </header>
+  <ol class="track">
+    <li>
+      <svg class="draw" viewBox="0 0 120 120" aria-hidden="true">
+        <path pathLength="1" d="M20 40V26a6 6 0 0 1 6-6h14M80 20h14a6 6 0 0 1 6 6v14M100 80v14a6 6 0 0 1-6 6H80M40 100H26a6 6 0 0 1-6-6V80"/>
+        <path pathLength="1" d="M36 36h16v16H36zM68 36h16v16H68zM36 68h16v16H36z"/>
+        <path pathLength="1" d="M68 68h6v6h-6zM78 78h6v6h-6zM68 82h4M80 68h4"/>
+      </svg>
+      <h3>Scan an invitation</h3>
+      <p>Point the camera at the invitation code someone in the circle shows you.</p>
+    </li>
+    <li>
+      <svg class="draw" viewBox="0 0 120 120" aria-hidden="true">
+        <path pathLength="1" d="M30 18h36l18 18v62a4 4 0 0 1-4 4H30a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4z"/>
+        <path pathLength="1" d="M66 18v18h18M38 50h30M38 60h22"/>
+        <path pathLength="1" d="M74 84a10 10 0 1 1 20 0a10 10 0 1 1-20 0zM84 94v14M84 102h6M84 108h4"/>
+      </svg>
+      <h3>Restore a backup</h3>
+      <p>Your backup is encrypted. Your recovery key opens it on the new phone.</p>
+    </li>
+    <li>
+      <svg class="draw" viewBox="0 0 120 120" aria-hidden="true">
+        <path pathLength="1" d="M18 30a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v62a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6z"/>
+        <path pathLength="1" d="M66 30a6 6 0 0 1 6-6h24a6 6 0 0 1 6 6v62a6 6 0 0 1-6 6H72a6 6 0 0 1-6-6z"/>
+        <path pathLength="1" d="M48 50a16 16 0 0 1 24 0M44 42a24 24 0 0 1 32 0"/>
+      </svg>
+      <h3>Add another phone</h3>
+      <p>One account works on up to five phones.</p>
+    </li>
+  </ol>
+</section>
+
+<section id="server" class="server" aria-labelledby="server-title" data-arrive>
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="arrive" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 id="server-title">What your server can see, and what it cannot.</h2>
+      <p class="sec-lede">Messages, files, groups and calls are end-to-end encrypted with the Signal protocol, with post-quantum key agreement.</p>
+    </header>
+    <figure class="route" data-live>
+      <svg viewBox="0 0 800 140" aria-hidden="true">
+        <line class="wire" x1="104" y1="70" x2="330" y2="70"/>
+        <line class="wire" x1="470" y1="70" x2="696" y2="70"/>
+        <circle class="end" cx="70" cy="70" r="34"/>
+        <circle class="end" cx="730" cy="70" r="34"/>
+        <rect class="box" x="330" y="36" width="140" height="68" rx="10"/>
+        <path class="box-l" d="M350 58h40M350 70h56M350 82h28"/>
+        <g class="packet"><circle class="p-ring" cx="118" cy="70" r="11"/><circle class="p-dot" cx="118" cy="70" r="4.5"/></g>
+      </svg>
+      <figcaption class="ends"><span>You</span><span>Your server</span><span>Contact</span></figcaption>
+    </figure>
+    <div class="ledger">
+      <div class="sees">
+        <h3>It sees</h3>
+        <ul>
+          <li>which accounts exchange data</li>
+          <li>when</li>
+          <li>how much</li>
+          <li>from which internet address</li>
+          <li>the moves in games, because it is the referee</li>
+        </ul>
+      </div>
+      <div class="cannot">
+        <h3>It cannot read</h3>
+        <ul>
+          <li>Messages</li>
+          <li>Files</li>
+          <li>Group names</li>
+          <li>Calls</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="inside" class="chapters">
+
+<section class="chapter wrap" aria-labelledby="talk-title" data-arrive>
+  <div class="shots two">
+    <span class="halo" aria-hidden="true"><i></i><i></i><i></i></span>
+    <picture class="phone back"><source srcset="shots/home-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/home.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of the chat list in {{name}}."></picture>
+    <picture class="phone"><source srcset="shots/talk-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/talk.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of a conversation in {{name}}."></picture>
+  </div>
+  <div class="words">
+    <p class="kicker">Arrive</p>
+    <h2 id="talk-title">Talk the way you already do.</h2>
+    <p>Messages, files, groups and voice messages. Disappearing messages and view-once photos for the things that should not stay.</p>
+    <ul class="also" aria-label="Also in the app">
+      <li>Polls</li><li>Shared lists</li><li>Places</li><li>Status</li><li>Reminders</li>
+    </ul>
+  </div>
+</section>
+
+<section class="duo wrap" aria-labelledby="duo-title" data-arrive>
+  <header class="duo-head">
+    <p class="kicker">Listen, play</p>
+    <h2 id="duo-title">Call, and play while you talk.</h2>
+  </header>
+  <div class="duo-shots">
+    <svg class="meet" viewBox="0 0 600 300" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+      <circle cx="200" cy="150" r="60"/><circle cx="200" cy="150" r="100"/><circle cx="200" cy="150" r="140"/>
+      <circle cx="400" cy="150" r="60"/><circle cx="400" cy="150" r="100"/><circle cx="400" cy="150" r="140"/>
+    </svg>
+    <picture class="phone"><source srcset="shots/call-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/call.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of a call in {{name}}."></picture>
+    <picture class="phone"><source srcset="shots/game-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/game.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of a game of Homeward in {{name}}."></picture>
+  </div>
+  <div class="duo-words">
+    <div>
+      <h3>Calls take the shortest way.</h3>
+      <p>Calls are end-to-end encrypted. They go straight from phone to phone, or through your server when there is no direct way. Start a game in the middle of one and keep talking.</p>
+    </div>
+    <div>
+      <h3>Three games for the same table.</h3>
+      <p class="seats"><svg viewBox="0 0 88 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><rect x="26" y="2" width="12" height="12" rx="1.5"/><path d="M57 2l7 12H50z"/><path d="M80 1.5l6.5 6.5-6.5 6.5-6.5-6.5z"/></svg> For 2 to 4 people, with computer players when you are short of people.</p>
+      <dl class="games">
+        <div><dt>Homeward</dt><dd>A race home, like Ludo.</dd></div>
+        <div><dt>Shades</dt><dd>A card-shedding game.</dd></div>
+        <div><dt>Bazaar</dt><dd>A trading board game.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="chapter wrap flip" aria-labelledby="assistant-title" data-arrive>
+  <div class="shots">
+    <span class="halo" aria-hidden="true"><i></i><i></i><i></i></span>
+    <picture class="phone"><source srcset="shots/assistant-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/assistant.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of the assistant in {{name}}."></picture>
+  </div>
+  <div class="words">
+    <p class="kicker">Assistant</p>
+    <h2 id="assistant-title">An assistant that runs on your phone.</h2>
+    <p>It summarises, rewrites, suggests replies and translates between English, Tamil and Tanglish.</p>
+    <figure class="tongues">
+      <p><span class="tag">English</span><span lang="en">Come a little early tomorrow, all right?</span></p>
+      <p><span class="tag" lang="ta">தமிழ்</span><span lang="ta">நாளைக்கு கொஞ்சம் சீக்கிரம் வா, சரியா?</span></p>
+      <p><span class="tag">Tanglish</span><span lang="ta-Latn">Naalaikku konjam seekiram vaa, sariyaa?</span></p>
+      <figcaption>One line, three ways.</figcaption>
+    </figure>
+    <p class="note">It needs a phone with a built-in model, or a one-time model download of 343 MB or 2.5 GB. Without either, only the simple helpers are there.</p>
+  </div>
+</section>
+
+<section class="chapter wrap" aria-labelledby="vault-title" data-arrive>
+  <div class="shots">
+    <span class="halo" aria-hidden="true"><i></i><i></i><i></i></span>
+    <picture class="phone"><source srcset="shots/vault-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/vault.webp" width="412" height="892" loading="lazy" decoding="async" alt="Screenshot of the vault PIN screen in {{name}}."></picture>
+  </div>
+  <div class="words">
+    <p class="kicker">Keep</p>
+    <h2 id="vault-title">A vault with its own PIN.</h2>
+    <p>Photos, videos, documents and notes behind a PIN of their own, inside the app. Backups are encrypted and come with a recovery key.</p>
+  </div>
+</section>
+
+</div>
+
+<section id="host" class="host" aria-labelledby="host-title" data-arrive>
+  <svg class="host-rings" viewBox="-400 -400 800 800" aria-hidden="true"><circle r="120"/><circle r="200"/><circle r="290"/><circle r="390"/></svg>
+  <div class="wrap">
+    <header class="sec-head">
+      <span class="arrive" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 id="host-title">Host your circle.</h2>
+      <p class="sec-lede">The server is one small program. It runs on a Windows or Linux computer, or on a Raspberry Pi.</p>
+    </header>
+    <ol class="steps">
+      <li><span class="n" aria-hidden="true">1</span><h3>Get the server file</h3><p>There is one for Windows, for Linux and for the Raspberry Pi. It comes with the app.</p></li>
+      <li><span class="n" aria-hidden="true">2</span><h3>Run the installer</h3><p>Run it on the computer that will host your circle.</p></li>
+      <li><span class="n" aria-hidden="true">3</span><h3>Scan the invitation</h3><p>Scan the invitation with the app on your phone. You are the first one in.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq" class="faq wrap" aria-labelledby="faq-title" data-arrive>
+  <header class="sec-head">
+    <span class="arrive" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h2 id="faq-title">Questions, answered plainly.</h2>
+  </header>
+  <div class="qs">
+    <details>
+      <summary>Has an outside security firm audited it?</summary>
+      <p>No. No outside security firm has audited the app. The encryption uses the Signal protocol with post-quantum key agreement, but nobody from outside has checked how the app puts it together.</p>
+    </details>
+    <details>
+      <summary>What does it cost?</summary>
+      <p>Nothing. There are no adverts and no trackers.</p>
+    </details>
+    <details>
+      <summary>Which phones does it run on?</summary>
+      <p>Android 8 or newer.</p>
+    </details>
+    <details>
+      <summary>Why do I need an invitation?</summary>
+      <p>Every circle is invitation only. You never give a phone number or an email: an invitation from someone in the circle is how you join.</p>
+    </details>
+    <details>
+      <summary>What can the person who runs the server see?</summary>
+      <p>Which accounts exchange data, when, how much, and from which internet address. It also sees the moves in games, because it rolls the dice and shuffles the cards. The server cannot read messages, files, group names or calls.</p>
+    </details>
+    <details>
+      <summary>Can I use more than one phone?</summary>
+      <p>Yes. One account works on up to five phones.</p>
+    </details>
+    <details>
+      <summary>What if I change phones?</summary>
+      <p>Make an encrypted backup. Your recovery key opens it on the new phone, so keep the key somewhere safe.</p>
+    </details>
+    <details>
+      <summary>Where does the assistant run?</summary>
+      <p>On your phone. It needs a phone with a built-in model, or a one-time model download of 343 MB or 2.5 GB. Without either, only the simple helpers are there.</p>
+    </details>
+    <details>
+      <summary>What else is in the app?</summary>
+      <p>Disappearing messages, view-once photos, voice messages, polls, shared lists, places, status and reminders, plus three games and a vault with its own PIN.</p>
+    </details>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p class="foot-brand"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.24 13.81A7 7 0 1 1 10.19 18.76" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>{{name}} <span class="ver">{{version}}</span></p>
+    <ul>
+      <li>Licence: AGPL-3.0. Ask whoever gave you the app for its source.</li>
+      <li>Font: Anek Tamil, SIL Open Font License 1.1</li>
+      <li>No trackers on this page: no analytics and no requests to anyone else.</li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
