@@ -193,13 +193,13 @@
 | com.google.code.gson:gson | 2.14.0 | Apache-2.0 |
 | com.google.crypto.tink:tink-android | 1.24.0 | Apache-2.0 |
 | com.google.dagger:dagger | 2.59 | Apache-2.0 |
-| com.google.errorprone:error_prone_annotations | 2.48.0 | Apache-2.0 |
+| com.google.errorprone:error_prone_annotations | 2.50.0 | Apache-2.0 |
 | com.google.firebase:firebase-annotations | 16.0.0 | Apache-2.0 |
 | com.google.firebase:firebase-components | 16.1.0 | Apache-2.0 |
 | com.google.firebase:firebase-encoders | 16.1.0 | Apache-2.0 |
 | com.google.firebase:firebase-encoders-json | 17.1.0 | Apache-2.0 |
 | com.google.guava:failureaccess | 1.0.3 | Apache-2.0 |
-| com.google.guava:guava | 33.5.0-android | Apache-2.0 |
+| com.google.guava:guava | 33.7.2-android | Apache-2.0 |
 | com.google.guava:listenablefuture | 9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 |
 | com.google.j2objc:j2objc-annotations | 3.1 | Apache-2.0 |
 | com.google.mlkit:common | 18.11.1 | ML Kit Terms of Service |
@@ -230,32 +230,10 @@
 | org.jetbrains.kotlinx:kotlinx-serialization-core-jvm | 1.13.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-serialization-json | 1.13.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-serialization-json-jvm | 1.13.0 | Apache-2.0 |
-| org.jspecify:jspecify | 1.0.0 | Apache-2.0 |
+| org.jspecify:jspecify | 1.0.1 | Apache-2.0 |
 | org.signal:libsignal-android | 0.110.0 | AGPL-3.0 |
 | org.signal:libsignal-client | 0.110.0 | AGPL-3.0 |
 
-## Server: every module in the program
+## Service
 
-| Module | Version | Licence |
-| --- | --- | --- |
-| github.com/coder/websocket | v1.8.17 | ISC |
-| github.com/dustin/go-humanize | v1.1.0 | MIT |
-| github.com/mattn/go-isatty | v0.0.24 | MIT |
-| github.com/ncruces/go-strftime | v1.1.0 | MIT |
-| github.com/pion/dtls/v3 | v3.1.9 | MIT |
-| github.com/pion/logging | v0.2.4 | MIT |
-| github.com/pion/randutil | v0.1.0 | MIT |
-| github.com/pion/stun/v4 | v4.0.1 | MIT |
-| github.com/pion/transport/v5 | v5.1.6 | MIT |
-| github.com/pion/turn/v5 | v5.1.4 | MIT |
-| github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause |
-| github.com/wlynxg/anet | v0.0.5 | BSD-3-Clause |
-| golang.org/x/crypto | v0.62.0 | BSD-3-Clause |
-| golang.org/x/net | v0.65.0 | BSD-3-Clause |
-| golang.org/x/sys | v0.51.0 | BSD-3-Clause |
-| golang.org/x/text | v0.45.0 | BSD-3-Clause |
-| modernc.org/libc | v1.80.1 | BSD-3-Clause |
-| modernc.org/mathutil | v1.7.1 | BSD-3-Clause |
-| modernc.org/memory | v1.12.1 | BSD-3-Clause |
-| modernc.org/sqlite | v1.64.0 | BSD-3-Clause |
-| rsc.io/qr | v0.2.0 | BSD-3-Clause |
+The program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only.

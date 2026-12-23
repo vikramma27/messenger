@@ -102,6 +102,7 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 configurations.matching { it.name == "releaseRuntimeClasspath" }.configureEach { resolutionStrategy.activateDependencyLocking() }
 
 dependencies {
+    constraints { implementation("com.google.guava:guava:33.7.2-android") { because("33.5.0, which other parts ask for, has the known weakness GHSA-xxph-c9ww-hj94") } }
     implementation(project(":core"))
     coreLibraryDesugaring(libs.desugar)
     implementation(platform(libs.compose.bom))

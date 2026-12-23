@@ -112,3 +112,7 @@ This font is licensed under the SIL Open Font License, Version 1.1: https://open
 
 Material Symbols by Google are used under the Apache License, Version 2.0.
 App icon, sounds, game boards and cards are original work of this project.
+
+MAP DATA
+
+Map pictures and place search, when "Maps" is switched on in the app: (c) OpenStreetMap contributors. The data is available under the Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright. The app loads single pictures when a person looks at a place; it neither contains nor redistributes the data.
