@@ -131,7 +131,8 @@ fun ListPage(id: String) {
     val nav = LocalNav.current
     val l by remember { a.dao.listFlow(id) }.collectAsStateWithLifecycle(null)
     val all by remember { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(null)
-    val me = a.engine.me.value?.id.orEmpty()
+    val self by a.engine.me.collectAsStateWithLifecycle()
+    val me = self?.id.orEmpty()
     val names = titles()
     var text by rememberSaveable { mutableStateOf("") }
     var edit by remember { mutableStateOf<ListItem?>(null) }

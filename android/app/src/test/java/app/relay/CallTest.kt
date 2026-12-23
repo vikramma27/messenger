@@ -148,6 +148,23 @@ class CallTest {
         wait("told") { "missed" in b.log }
     }
 
+    /** The service of the tests has no relay. Who hides the address must then not call at all, in both directions, and be told why. */
+    @Test fun aHiddenAddressNeverCallsWithoutARelay() {
+        kotlinx.coroutines.runBlocking { a.phone.e.save { it.copy(relayCalls = true) } }
+        a.ring(b.phone.id, false)
+        wait("told") { a.call?.stage == Stage.OVER && "no relay" in a.call!!.note }
+        wait("history") { a.rows().size == 1 }
+        assertEquals(CallEnd.FAILED, a.rows()[0].end)
+        Thread.sleep(500)
+        assertTrue("the other phone never rang", b.call == null && b.rows().isEmpty())
+        b.ring(a.phone.id, false)
+        wait("ringing") { a.call?.stage == Stage.ASKING }
+        a.calls.answer(false)
+        wait("told again") { a.call?.stage == Stage.OVER && "no relay" in a.call!!.note }
+        wait("the caller does not wait on") { b.call == null || b.call!!.stage == Stage.OVER }
+        assertTrue(a.studio.wires.isEmpty() && b.studio.wires.isEmpty())
+    }
+
     @Test fun offlineContactHearsAboutItLater() {
         b.phone.e.wanted.value = false
         wait("offline") { b.phone.e.online.value == app.relay.core.Online.OFF }

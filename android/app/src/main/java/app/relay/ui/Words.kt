@@ -30,6 +30,7 @@ fun explain(x: Throwable): String = when (x) {
         "handle_invalid" -> "Use 3 to 24 letters, digits or underscores, starting with a letter."
         "not_found" -> "Nobody was found."
         "too_many_devices" -> "Five devices are linked already. Remove one first."
+        "signup_today" -> "Too many accounts were opened from this internet connection today. Try again tomorrow, or over mobile data."
         "rate_limited" -> "Too many tries. Wait a minute and try again."
         "quota_exceeded" -> "The free service has reached its limit for now. Try again later."
         "too_large" -> "This file is larger than the service allows."

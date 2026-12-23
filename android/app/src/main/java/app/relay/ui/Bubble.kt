@@ -413,7 +413,7 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
     val big by produceState(drawn.get(key), key, f.state) {
         if (f.state == FileState.READY && value == null) value = withContext(Dispatchers.IO) {
             runCatching {
-                if (f.kind == FileKind.VIDEO) android.media.MediaMetadataRetriever().use { r -> r.setDataSource(ChannelSource { e.media.seek(f) }); if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(0, 0, side, side) else r.getFrameAtTime(0) }
+                if (f.kind == FileKind.VIDEO) android.media.MediaMetadataRetriever().use { r -> r.setDataSource(ChannelSource { e.media.seek(f) }); if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_PREVIOUS_SYNC, side, side) else r.getFrameAtTime(0) }
                 else decode({ e.media.open(f) }, side)
             }.getOrNull()?.asImageBitmap()
         }?.also { drawn.put(key, it) }

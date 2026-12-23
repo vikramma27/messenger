@@ -39,7 +39,7 @@ export default {
     const h = new Headers(req.headers);
     for (const k of [...h.keys()]) if (k.startsWith("x-relay-")) h.delete(k);
     const test = env.TEST_HOOKS === "true" || env.TEST_HOOKS === "1";
-    h.set("x-relay-ip", req.headers.get("cf-connecting-ip") ?? (test ? (req.headers.get("x-test-ip") ?? "") : ""));
+    h.set("x-relay-ip", (test ? req.headers.get("x-test-ip") : null) ?? req.headers.get("cf-connecting-ip") ?? "");
 
     if (url.pathname.startsWith("/admin/")) {
       if (!env.ADMIN_TOKEN) return reply(404, { error: "not_found" }); // no secret: no admin

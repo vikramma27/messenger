@@ -61,7 +61,7 @@ describe("sign-up protection", () => {
       assert.equal(await phoneAt(s, ip).register("guest_one"), 200);
       assert.equal(await phoneAt(s, ip).register("guest_two"), 200);
       const third = phoneAt(s, ip);
-      await third.fails(429, "rate_limited", "POST", "/v1/accounts", signupBody(third, "guest_three"));
+      await third.fails(429, "signup_today", "POST", "/v1/accounts", signupBody(third, "guest_three"));
       assert.equal(third.header.get("Retry-After"), "30");
       await s.admin("POST", "/admin/test/forget"); // as if evicted: the count lives in storage
       assert.equal(await phoneAt(s, ip).register("guest_three"), 429);
@@ -258,6 +258,7 @@ describe("TURN", () => {
   it("falls back to STUN when Cloudflare fails", async () => {
     const s = await Server.start({ secrets: { TURN_KEY_ID: "k", TURN_KEY_TOKEN: "t" }, outbound: () => new Response("no", { status: 500 }) });
     try {
+      assert.equal((await (await fetch(s.url + "/v1/server")).json() as { turn: boolean }).turn, true);
       const t = (await (await joined(s, "guest_one")).do("GET", "/v1/turn")).json;
       assert.equal(t.username, "");
       assert.equal(t.urls.length, 1);

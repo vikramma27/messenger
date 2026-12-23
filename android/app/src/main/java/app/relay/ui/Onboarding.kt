@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.BuildConfig
 import app.relay.Graph
 import app.relay.R
@@ -115,7 +116,8 @@ private enum class Step { OPENING, SCAN, MARK, RESTORE, LINK, READY }
 @Composable
 fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     val e = graph.engine
-    val joined = e.me.value != null
+    val self by e.me.collectAsStateWithLifecycle()
+    val joined = self != null
     var step by rememberSaveable { mutableStateOf(if (joined) Step.READY else Step.OPENING) }
     var invited by rememberSaveable { mutableStateOf<String?>(null) }
     val invite = remember(invited) { invited?.let { Invite.parse(it, BuildConfig.SCHEME) } }

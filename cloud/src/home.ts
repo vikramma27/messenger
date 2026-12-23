@@ -359,7 +359,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private info(): Response {
     return json(200, {
       name: this.cfg.name, version: this.cfg.version, protocol: 1, openSignup: this.openSignupNow(),
-      maxBlob: this.cfg.maxBlob, blobDays: Math.floor(this.cfg.blobLifeMs / 86400000), turn: true,
+      maxBlob: this.cfg.maxBlob, blobDays: Math.floor(this.cfg.blobLifeMs / 86400000), turn: Boolean(this.env.TURN_KEY_ID && this.env.TURN_KEY_TOKEN),
       powDifficulty: this.cfg.powDifficulty,
     });
   }
@@ -437,7 +437,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         if (!(await powOk(powNonce, handle, pow.str("solution"), n.difficulty)) || this.store.nonceUsed(`s:${powNonce}`)) throw new Fail(403, "pow_invalid");
       }
       if (this.store.countAccounts() >= this.cfg.accountCeiling) throw new Fail(403, "signup_full");
-      if (!this.cfg.noLimits && this.store.signupsToday(addr) >= this.cfg.signupPerAddressPerDay) throw errLimited();
+      if (!this.cfg.noLimits && this.store.signupsToday(addr) >= this.cfg.signupPerAddressPerDay) throw new Fail(429, "signup_today");
     }
     const t = await this.newSecret();
     const id = this.store.createAccount({

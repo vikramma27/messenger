@@ -152,9 +152,20 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.camera = video && people.size < VIDEO_PEOPLE
         begin(c)
         outside.outgoing(c)
+        if (!hidden(c)) return true
         if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000)) { end(c, CallEnd.FAILED, "No connection to the service"); return true }
         alarm = scope.launch { delay(RING); if (c.stage == Stage.CALLING) { missed(c); end(c, CallEnd.UNANSWERED, "No answer") } else giveUpRinging(c) }
         return true
+    }
+
+    /** Somebody who hides the internet address gets no call at all when the service has no relay, rather than one that gives it away or never connects. */
+    private suspend fun hidden(c: Call): Boolean {
+        if (!e.settings.value.relayCalls) return true
+        opening?.join()
+        if (c.stage == Stage.OVER) return false
+        if (!turn?.username.isNullOrEmpty()) return true
+        end(c, CallEnd.FAILED, "The service has no relay at the moment, and you chose to hide your internet address")
+        return false
     }
 
     /** Rings the people of a group who are not in the call. */
@@ -175,6 +186,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         begin(c)
         outside.answered(c)
         scope.launch {
+            if (!hidden(c)) return@launch send(c, c.others.map { it.who }, signal(c, "hangup")).let {}
             if (!send(c, c.seats.map { it.who }, signal(c, "accept"), sync = true)) return@launch end(c, CallEnd.FAILED, "No connection to the service")
             delay(30_000)
             if (c.stage == Stage.JOINING) { send(c, c.others.map { it.who }, signal(c, "hangup")); end(c, CallEnd.FAILED, "The phones could not reach each other") }

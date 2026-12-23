@@ -98,7 +98,8 @@ class Notifier(private val graph: Graph) {
         if (chat == null || who == null) return
         if (chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return
         if (chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention) return
-        manager.notify(chat.id, MESSAGE, withContext(Dispatchers.IO) { talk(e, chat, who, list) })
+        val note = withContext(Dispatchers.IO) { talk(e, chat, who, list) }
+        try { manager.notify(chat.id, MESSAGE, note) } catch (_: SecurityException) {} // not allowed: the chat list still shows it
     }
 
     private fun talk(e: Engine, chat: Chat, who: Contact, list: List<Triple<Message, Contact?, Int?>>): Notification {

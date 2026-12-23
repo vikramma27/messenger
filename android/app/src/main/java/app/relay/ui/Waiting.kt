@@ -178,7 +178,7 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
     }
 }
 
-const val WAITS_HERE = "It goes from this phone. If the phone is off at that time, it goes as soon as it is back on."
+const val WAITS_HERE = "It goes from this phone. If the phone is off then, it goes once the phone is back on; after 12 hours it waits for your word."
 
 /** Where the conversation stands: above it what was said, below it what will be. */
 @Composable
@@ -277,7 +277,7 @@ fun WaitingPage(chat: String?) {
         if (list == null) Skeleton()
         else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.")
         else {
-            Say("${list.size} waiting. They go from this phone; if it is off at the time, they go as soon as it is back on.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
+            Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
             if (!Timers.exact(c)) Box(Modifier.padding(horizontal = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
             val ink = Ui.c.ink
             LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {

@@ -6,7 +6,7 @@
 // carry the key pin of that certificate, A deployed Worker has
 // normal certificates and needs no pin.
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign as dsaSign } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
@@ -187,8 +187,8 @@ async function serve(dir) {
   const adminToken = randomBytes(24).toString("base64url");
   const bind = splitHost(cfg.listen);
 
-  const mf = new Miniflare({
-    host: "127.0.0.1", port: 0, defaultPersistRoot: join(dir, "state"), verbose: false,
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    host: "127.0.0.1", port: 0, resourcePersistencePath: join(dir, "state"), verbose: false,
     workers: [{
       modules: true, script: await bundle(), scriptPath: join(here, "worker.js"), compatibilityDate: "2026-08-01",
       durableObjects: { HOME: { className: "Home", useSQLite: true }, FILES: { className: "Files", useSQLite: true } },
@@ -199,7 +199,7 @@ async function serve(dir) {
         NO_LIMITS: "true", ADMIN_TOKEN: adminToken,
       },
     }],
-  });
+  }));
   let inner;
   try {
     inner = (await mf.ready).port;

@@ -2,7 +2,7 @@
 // WebSocket as a phone does. Nothing is sent to Cloudflare. Data lives in a folder, so a restart
 // keeps it.
 import { build } from "esbuild";
-import { Miniflare, type MiniflareOptions } from "miniflare";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign as edSign, type KeyObject } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -55,7 +55,7 @@ export class Server {
 
   private async up(): Promise<void> {
     const o = {
-      host: "127.0.0.1", port: 0, defaultPersistRoot: this.dir, verbose: false,
+      host: "127.0.0.1", port: 0, resourcePersistencePath: this.dir, verbose: false,
       workers: [{
         modules: true, script: await bundle(), scriptPath: join(here, "worker.js"),
         compatibilityDate: "2026-08-01",
@@ -63,8 +63,8 @@ export class Server {
         bindings: { ...defaultVars, ADMIN_TOKEN: ADMIN, ...this.opts.vars, ...this.opts.secrets },
         ...(this.opts.outbound ? { outboundService: (r: Request) => this.opts.outbound!(r) } : {}),
       }],
-    } as unknown as MiniflareOptions;
-    this.mf = new Miniflare(o);
+    };
+    this.mf = new Miniflare(convertV4MiniflareOptions(o as unknown as Parameters<typeof convertV4MiniflareOptions>[0]));
     this.url = (await this.mf.ready).origin;
   }
 

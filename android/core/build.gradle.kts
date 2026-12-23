@@ -24,7 +24,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
-                // The engine tests start the real server; scripts/test.* builds it first.
+                // The engine tests start the real service on this computer (npm ci in cloud/ first).
                 it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)
             }
         }
