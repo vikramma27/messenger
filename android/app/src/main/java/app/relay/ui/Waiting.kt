@@ -132,7 +132,7 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(android.text.format.DateFormat.format(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), at(chosen)).toString().uppercase(), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.4.sp))
+                Text(worded(at(chosen), "EEEEdMMMM").uppercase(), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.4.sp))
                 val big = time.takeWhile { it.isDigit() || it in ":." }
                 Row(Modifier.clip(Shape.m).clickable(onClickLabel = "Type a time") { type() }.semantics(mergeDescendants = true) { contentDescription = time }, Arrangement.spacedBy(6.dp)) {
                     Text(big, Modifier.alignByBaseline().clearAndSetSemantics { }, style = Type.numeral, maxLines = 1, softWrap = false)

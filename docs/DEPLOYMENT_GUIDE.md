@@ -45,7 +45,7 @@ Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The fu
 |---|---|---|
 | `OPEN_SIGNUP` | `true` | `false`: joining needs an administrator invitation from `POST /admin/invite` |
 | `ACCOUNT_CEILING` | 500 | open sign-up stops at this many accounts (`403 signup_full`) |
-| `POW_DIFFICULTY` | 18 | bits of proof of work at sign-up; 0 turns it off |
+| `POW_DIFFICULTY` | 16 | bits of proof of work at sign-up; 0 turns it off |
 | `SIGNUP_PER_ADDRESS_PER_DAY` | 5 | accounts per internet address and UTC day |
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 25, 30 | largest file, days a file or message waits |
 | `SENDER_PER_DAY` | 6000 | stored messages per account and UTC day |

@@ -16,7 +16,7 @@
     "NAME": "Private relay",
     "OPEN_SIGNUP": "true",
     "ACCOUNT_CEILING": "500",
-    "POW_DIFFICULTY": "18",
+    "POW_DIFFICULTY": "16",
     "SIGNUP_PER_ADDRESS_PER_DAY": "5",
     "MAX_BLOB_MB": "25",
     "BLOB_DAYS": "30",

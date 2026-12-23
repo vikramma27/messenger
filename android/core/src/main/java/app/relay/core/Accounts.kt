@@ -3,8 +3,12 @@ package app.relay.core
 import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -39,12 +43,15 @@ class Accounts internal constructor(private val e: Engine) {
         check(e.me.value == null) { "already_joined" }
         val a = api(server)
         val info = a.info()
-        val pow = if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) }
-        e.secrets.newAuthKey()
-        val device = e.tx {
-            forgetAccount()
-            e.crypto.createIdentity()
-            e.crypto.newDevice(e.deviceName, e.secrets.authKey())
+        val (pow, device) = coroutineScope { // the riddle is solved while the keys are made
+            val riddle = async { if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) } }
+            e.secrets.newAuthKey()
+            val d = e.tx {
+                forgetAccount()
+                e.crypto.createIdentity()
+                e.crypto.newDevice(e.deviceName, e.secrets.authKey())
+            }
+            riddle.await() to d
         }
         val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
         val s = a.register(handle, key, recovery, invite?.code.orEmpty(), device, pow)
@@ -58,7 +65,12 @@ class Accounts internal constructor(private val e: Engine) {
 
     private suspend fun solve(r: Riddle, handle: String): String {
         require(r.difficulty <= 26) { "bad_riddle" } // more would keep a phone busy for minutes
-        return withContext(Dispatchers.Default) { Pow.solve(r.nonce, handle, r.difficulty) { ensureActive() } }
+        val lanes = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+        return coroutineScope {
+            val found = CompletableDeferred<String>()
+            val work = List(lanes) { i -> launch(Dispatchers.Default) { found.complete(Pow.solve(r.nonce, handle, r.difficulty, i, lanes) { ensureActive() }) } }
+            found.await().also { work.forEach { it.cancel() } }
+        }
     }
 
     private fun Tx.settle(m: Me) {

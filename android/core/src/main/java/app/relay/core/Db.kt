@@ -313,6 +313,7 @@ interface Dao {
     @Query("DELETE FROM KeyRow") fun dropAllKeys()
     @Query("DELETE FROM PeerDevice") fun dropAllPeers()
     @Upsert fun put(x: KeyRow)
+    @Upsert fun putKeys(x: List<KeyRow>)
     @Query("SELECT * FROM KeyRow WHERE type=:type AND id=:id") fun key(type: Int, id: Int): KeyRow?
     @Query("SELECT * FROM KeyRow WHERE type=:type") fun keys(type: Int): List<KeyRow>
     @Query("DELETE FROM KeyRow WHERE type=:type AND id=:id") fun dropKey(type: Int, id: Int)

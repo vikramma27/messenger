@@ -81,7 +81,7 @@ export function loadConfig(env: Env): Config {
     publicHost: env.PUBLIC_HOST ?? "",
     openSignup: flag(env.OPEN_SIGNUP, true),
     accountCeiling: Math.floor(num(env.ACCOUNT_CEILING, 500, 1)),
-    powDifficulty: Math.min(40, Math.floor(num(env.POW_DIFFICULTY, 18))),
+    powDifficulty: Math.min(40, Math.floor(num(env.POW_DIFFICULTY, 16))),
     signupPerAddressPerDay: Math.floor(num(env.SIGNUP_PER_ADDRESS_PER_DAY, 5, 1)),
     maxBlob,
     dailyBlobs: 20 * maxBlob,

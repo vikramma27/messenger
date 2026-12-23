@@ -69,7 +69,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
     fun newDevice(name: String, authKey: ByteArray): NewDevice {
         val reg = KeyHelper.generateRegistrationId(false)
         dao.put(Kv(REGISTRATION, reg.toString().encodeToByteArray()))
-        return NewDevice(name, authKey.std(), reg, signed(), kyber(true), List(ONE_TIME_KEYS) { oneTime() }, List(ONE_TIME_KEYS) { kyber(false) })
+        return batch { NewDevice(name, authKey.std(), reg, signed(), kyber(true), List(ONE_TIME_KEYS) { oneTime() }, List(ONE_TIME_KEYS) { kyber(false) }) }
     }
 
     /** Keys the server is running out of, and new medium-term keys once a week. */
@@ -78,37 +78,48 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         val rotate = now() - old > ROTATE
         if (rotate) for (t in listOf(Type.SIGNED, Type.KYBER_LAST)) dao.keys(t).filter { now() - it.at > KEEP }.forEach { dao.dropKey(t, it.id) }
         fun need(have: Int) = if (have < ONE_TIME_KEYS / 3) ONE_TIME_KEYS - have else 0
-        val up = KeyUpload(if (rotate) signed() else null, if (rotate) kyber(true) else null, List(need(counts.preKeys)) { oneTime() }, List(need(counts.kyberPreKeys)) { kyber(false) })
+        val up = batch { KeyUpload(if (rotate) signed() else null, if (rotate) kyber(true) else null, List(need(counts.preKeys)) { oneTime() }, List(need(counts.kyberPreKeys)) { kyber(false) }) }
         return up.takeIf { rotate || it.preKeys.isNotEmpty() || it.kyberPreKeys.isNotEmpty() }
     }
 
-    private fun nextId(): Int {
-        val id = (dao.kv(COUNTER)?.decodeToString()?.toInt() ?: 0) % 0xFFFFFE + 1
-        dao.put(Kv(COUNTER, id.toString().encodeToByteArray()))
-        return id
+    /** Makes keys and writes them at the end in one go: one by one, two hundred of them kept a slow phone busy for ten seconds. */
+    private inner class Batch {
+        private val me = identity.privateKey
+        private val rows = ArrayList<KeyRow>()
+        private var id = dao.kv(COUNTER)?.decodeToString()?.toInt() ?: 0
+
+        private fun nextId(): Int { id = id % 0xFFFFFE + 1; return id }
+
+        fun oneTime(): WireKey {
+            val r = PreKeyRecord(nextId(), ECKeyPair.generate())
+            rows += KeyRow(Type.ONE_TIME, r.id, r.serialize(), now())
+            return WireKey(r.id, r.keyPair.publicKey.serialize().std())
+        }
+
+        fun signed(): WireKey {
+            val pair = ECKeyPair.generate()
+            val sig = me.calculateSignature(pair.publicKey.serialize())
+            val r = SignedPreKeyRecord(nextId(), now(), pair, sig)
+            rows += KeyRow(Type.SIGNED, r.id, r.serialize(), now())
+            return WireKey(r.id, pair.publicKey.serialize().std(), sig.std())
+        }
+
+        fun kyber(last: Boolean): WireKey {
+            val pair = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
+            val sig = me.calculateSignature(pair.publicKey.serialize())
+            val r = KyberPreKeyRecord(nextId(), now(), pair, sig)
+            rows += KeyRow(if (last) Type.KYBER_LAST else Type.KYBER_ONCE, r.id, r.serialize(), now(), last)
+            return WireKey(r.id, pair.publicKey.serialize().std(), sig.std())
+        }
+
+        fun save() {
+            if (rows.isEmpty()) return
+            dao.put(Kv(COUNTER, id.toString().encodeToByteArray()))
+            dao.putKeys(rows)
+        }
     }
 
-    private fun oneTime(): WireKey {
-        val r = PreKeyRecord(nextId(), ECKeyPair.generate())
-        dao.put(KeyRow(Type.ONE_TIME, r.id, r.serialize(), now()))
-        return WireKey(r.id, r.keyPair.publicKey.serialize().std())
-    }
-
-    private fun signed(): WireKey {
-        val pair = ECKeyPair.generate()
-        val sig = identity.privateKey.calculateSignature(pair.publicKey.serialize())
-        val r = SignedPreKeyRecord(nextId(), now(), pair, sig)
-        dao.put(KeyRow(Type.SIGNED, r.id, r.serialize(), now()))
-        return WireKey(r.id, pair.publicKey.serialize().std(), sig.std())
-    }
-
-    private fun kyber(last: Boolean): WireKey {
-        val pair = KEMKeyPair.generate(KEMKeyType.KYBER_1024)
-        val sig = identity.privateKey.calculateSignature(pair.publicKey.serialize())
-        val r = KyberPreKeyRecord(nextId(), now(), pair, sig)
-        dao.put(KeyRow(if (last) Type.KYBER_LAST else Type.KYBER_ONCE, r.id, r.serialize(), now(), last))
-        return WireKey(r.id, pair.publicKey.serialize().std(), sig.std())
-    }
+    private fun <T> batch(work: Batch.() -> T): T = Batch().run { work().also { save() } }
 
     // ---- other people
 

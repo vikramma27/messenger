@@ -2,18 +2,18 @@ package app.relay.core
 
 import java.security.MessageDigest
 
-/** Finds a word whose hash begins with [difficulty] zero bits. The server checks it with a single hash. */
+/** Finds a word whose hash begins with [difficulty] zero bits. The service checks it with a single hash. Several lanes share the search. */
 object Pow {
-    fun solve(nonce: String, handle: String, difficulty: Int, beat: () -> Unit = {}): String {
+    fun solve(nonce: String, handle: String, difficulty: Int, lane: Int = 0, lanes: Int = 1, beat: () -> Unit = {}): String {
         val sha = MessageDigest.getInstance("SHA-256")
         val head = "relay-signup-v1|$nonce|$handle|".toByteArray()
-        var n = 0L
+        var n = lane.toLong()
+        var tries = 0
         while (true) {
-            if (n and 0xFFF == 0L) beat()
+            if (tries++ and 0xFFF == 0) beat()
             val word = n.toString(36)
-            sha.update(head)
-            if (zeros(sha.digest(word.toByteArray())) >= difficulty) return word
-            n++
+            if (zeros(sha.digest(head + word.toByteArray())) >= difficulty) return word
+            n += lanes
         }
     }
 

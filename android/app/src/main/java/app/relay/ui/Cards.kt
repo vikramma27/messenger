@@ -62,10 +62,7 @@ import app.relay.work.Timers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 // ---- somebody to write or call
 
@@ -236,8 +233,8 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     Column(Modifier.width(284.dp).padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.clip(Shape.s).background(strong.copy(alpha = 0.14f)).width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Say(SimpleDateFormat("d", Locale.getDefault()).format(Date(m.from)), Type.headline, color = strong)
-                Say(SimpleDateFormat("MMM", Locale.getDefault()).format(Date(m.from)), Type.captionBold, color = strong)
+                Say(worded(m.from, "d"), Type.headline, color = strong)
+                Say(worded(m.from, "MMM"), Type.captionBold, color = strong)
             }
             Column(Modifier.weight(1f)) {
                 Text(m.title, style = Type.titleSmall.copy(textDecoration = if (m.off) TextDecoration.LineThrough else null))

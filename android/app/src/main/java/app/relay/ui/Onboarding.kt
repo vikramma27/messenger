@@ -67,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -269,7 +270,7 @@ private fun MarkStep(graph: Graph, invite: Invite?, onBack: () -> Unit, onDone: 
             Say("Draw anything. It is your picture until you choose a photo.", Type.body, Modifier.padding(bottom = 14.dp), Ui.c.text2)
             MarkPad(drawn, dye) { drawn = it }
             Swatches(dye) { dye = it }
-            Field(name, { name = it.take(40) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words))
+            Field(name, { name = it.take(40) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Next))
             Spacer(Modifier.height(14.dp))
             Field(handle, { own = true; handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(24); if (taken) bad = null }, "Handle", start = { Say("@", color = Ui.c.text2) }, keyboard = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii),
                 bad = taken, note = if (taken) "That handle is taken. Try another." else "Friends can find you by it. 3 to 24 letters, digits or underscores.")

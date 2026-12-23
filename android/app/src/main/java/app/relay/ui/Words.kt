@@ -136,6 +136,8 @@ fun span(seconds: Int): String = when {
 
 fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
+/** A date with exactly these parts, in the order and words of the phone's language. */
+fun worded(at: Long, parts: String): String = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), parts), at).toString()
 fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at))
 fun day(at: Long, now: Long = System.currentTimeMillis()): String {
     val ago = daysAgo(at, now)
