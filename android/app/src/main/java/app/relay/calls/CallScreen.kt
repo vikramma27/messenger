@@ -57,6 +57,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.Graph
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import app.relay.ui.Dyed
+import app.relay.ui.cloth
 import app.relay.R
 import app.relay.ui.Access
 import app.relay.ui.Ask
@@ -69,7 +77,6 @@ import app.relay.ui.Item
 import app.relay.ui.KeepScreenOn
 import app.relay.ui.LocalActs
 import app.relay.ui.Motion
-import app.relay.ui.Rings
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Sheet
@@ -140,39 +147,59 @@ fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) ->
     if (c.stage != Stage.OVER && (filmed || c.stage == Stage.ASKING)) KeepScreenOn()
     BackHandler(c.stage != Stage.OVER) { if (c.stage != Stage.ASKING) onShrink() }
     if (small) return Small(c)
-    Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
+    Dyed(if (c.group) c.chat else c.others.firstOrNull()?.who ?: c.chat) { Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
         when {
             c.stage == Stage.ASKING -> Incoming(c, onAnswer)
             c.stage == Stage.OVER -> Over(c)
             else -> Talking(c, filmed, onCamera, onShrink)
         }
         if (refused) Say("Android is not allowing the microphone. Open the app's settings to change that.", Type.body, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp).clip(Shape.m).background(Ui.c.surface2).padding(14.dp), Ui.c.danger)
+    } }
+}
+
+/** The call while nobody is filmed: cloth in the other person's colour, their name in the largest letters, their face, and two cords. */
+@Composable
+private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val dye = Ui.dye
+    val still = Ui.still
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(ringing) { if (ringing && !still) { val t0 = withFrameNanos { it }; while (true) phase.floatValue = (withFrameNanos { it } - t0) / 1e9f * 2.4f } }
+    val space = maxHeight - low // what is left above the panel
+    val flat = maxWidth > maxHeight
+    val face = if (space < 420.dp) 88.dp else 140.dp
+    val centre = if (flat) space / 2 + 10.dp else maxOf(space * 0.6f, 250.dp).coerceAtMost(space - face / 2 - 24.dp)
+    val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
+    Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
+        Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
+            Cords(ringing, together, level, centre, face)
+            Avatar(c.chat, c.title, c.avatar, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2), group = c.group)
+        }
+        Column((if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart) else Modifier.fillMaxWidth()).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (flat) 0.dp else 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Say(line, Type.label.copy(letterSpacing = 0.6.sp), Modifier.semantics { if (!together) liveRegion = LiveRegionMode.Polite }, dye.onCloth, align = TextAlign.Center)
+            Say(c.title, if (c.title.length > 14) Type.display else Type.callName, Modifier.padding(top = 4.dp).semantics { heading() }, dye.onCloth, 2, TextAlign.Center)
+            Say(note, Type.bodySmall, Modifier.padding(top = 4.dp), dye.onCloth, 2, TextAlign.Center)
+            extra()
+        }
     }
 }
 
 @Composable
-private fun Face(c: Call, size: Dp, level: Float, moving: Boolean, modifier: Modifier = Modifier) = Box(modifier, Alignment.Center) {
-    Rings(Modifier.fillMaxSize(), inner = size / 2, moving = moving, level = level)
-    Avatar(c.chat, c.title, c.avatar, size, group = c.group)
-}
-
-@Composable
-private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMaxSize()) {
     val a = LocalActs.current
     var words by remember { mutableStateOf(false) }
-    Say(status(c), Type.caption, Modifier.padding(top = 20.dp), Ui.c.text2)
-    Face(c, 120.dp, 0f, true, Modifier.weight(1f).fillMaxWidth())
-    Say(c.title, Type.callName, Modifier.padding(horizontal = 24.dp), align = TextAlign.Center, lines = 2)
-    Say(if (c.group) "${c.seats.find { it.who == c.caller }?.name ?: "Somebody"} is calling" else "is calling", Type.body, color = Ui.c.text2)
-    Say("via ${a.engine.me.value?.server?.name.orEmpty().ifEmpty { a.engine.me.value?.server?.host.orEmpty() }}", Type.caption, Modifier.padding(top = 4.dp), Ui.c.text3)
-    Spacer(Modifier.height(36.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceEvenly, Alignment.Bottom) {
-        Round(R.drawable.ic_call_end, "Decline", 72.dp, Ui.c.danger, Ui.c.onDanger) { a.graph.calls.decline() }
-        if (!c.group) Round(R.drawable.ic_chat_bubble, "Message", 56.dp, Ui.c.surface2, Ui.c.text) { words = true }
-        if (c.video) Round(R.drawable.ic_call, "Voice only", 56.dp, Ui.c.surface2, Ui.c.text) { onAnswer(false) }
-        Round(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, "Answer", 72.dp, Ui.c.success, Ui.c.onSuccess) { onAnswer(c.video) }
+    var low by remember { mutableStateOf(270.dp) }
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    Stage2(c, if (c.video) "Video call" else "Voice call", if (c.group) "${c.seats.find { it.who == c.caller }?.name ?: "Somebody"} is calling \u00b7 Encrypted" else "Encrypted \u00b7 " + androidx.compose.ui.res.stringResource(R.string.app_name), low, true, false, 0f)
+    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { low = with(d) { it.height.toDp() } }.clip(Shape.sheet).background(Ui.c.bg).navigationBarsPadding().padding(top = 26.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Round(R.drawable.ic_call_end, "Decline", 76.dp, Ui.c.danger, Ui.c.onDanger) { a.graph.calls.decline() }
+            if (!c.group) Round(R.drawable.ic_chat_bubble, "Message", 56.dp, Ui.c.surface2, Ui.c.text) { words = true }
+            if (c.video) Round(R.drawable.ic_call, "Voice only", 56.dp, Ui.c.surface2, Ui.c.text) { onAnswer(false) }
+            Round(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, "Accept", 76.dp, Ui.c.success, Ui.c.onSuccess) { onAnswer(c.video) }
+        }
+        KnotSlide({ a.graph.calls.decline() }, { onAnswer(c.video) }, Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 6.dp))
+        Say("Or slide the knot left or right", Type.caption, color = Ui.c.text2)
     }
-    Spacer(Modifier.height(36.dp))
     if (words) Sheet({ words = false }) {
         Say("Decline with a message", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         listOf("I will call you back soon.", "Can you write to me instead?", "I am on my way.", "Not now, sorry.").forEach { t -> Item(t) { words = false; a.graph.calls.decline(); a.run { chats.send(c.chat, t) } } }
@@ -193,18 +220,13 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onShr
     val reader = (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     LaunchedEffect(bars, filmed) { if (filmed && bars && !reader) { delay(4_000); bars = false } else if (!filmed) bars = true }
     val live = c.others
-    val ink = if (filmed) Color.White else Ui.c.text
+    val ink = if (filmed) Color.White else Ui.dye.onCloth
+    var low by remember { mutableStateOf(150.dp) }
+    val d = androidx.compose.ui.platform.LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(filmed) { detectTapGestures { if (filmed) bars = !bars } }) {
         val wide = maxWidth > maxHeight
         if (filmed) Films(c, live, wide)
-        else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 190.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(56.dp))
-            Face(c, 120.dp, live.maxOfOrNull { it.level } ?: 0f, c.stage != Stage.LOST, Modifier.weight(1f).fillMaxWidth())
-            Say(c.title, Type.callName, Modifier.padding(horizontal = 24.dp), align = TextAlign.Center, lines = 2)
-            Say(status(c), Type.body, Modifier.padding(top = 4.dp).semantics { if (c.stage != Stage.ON) liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
-            Say(quality(c), Type.caption, Modifier.padding(top = 4.dp), if (c.weak) Ui.c.warn else Ui.c.text3)
-            if (c.group) People(c)
-        }
+        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f) { if (c.group) People(c) }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
             Row(Modifier.fillMaxWidth().background(if (filmed) Color.Black.copy(alpha = 0.35f) else Color.Transparent).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 app.relay.ui.IconBtn(R.drawable.ic_keyboard_arrow_down, "Make the call small", tint = ink, onClick = onShrink)
@@ -212,19 +234,19 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onShr
                 if (c.camera) app.relay.ui.IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = ink) { a.graph.calls.flip() }
             }
         }
-        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Controls(c, onCamera) }
+        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera) } }
     }
 }
 
 private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> "Another call is active"; c.others.isEmpty() -> "Waiting for the others"; c.weak -> "Weak connection"; else -> "Good connection · Encrypted" }
 
 @Composable
-private fun People(c: Call) = Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
+    val ink = Ui.dye.onCloth
     c.seats.forEach { s ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Avatar(s.who, s.name, s.avatar, 24.dp)
-            Say(s.name, Type.bodySmall, lines = 1)
-            Say(when (s.place) { Place.ASKED -> "calling"; Place.RINGING -> "ringing"; Place.JOINING -> "connecting"; Place.ON -> if (s.muted) "muted" else "in the call"; Place.LOST -> "reconnecting"; Place.GONE -> "not in the call" }, Type.caption, color = if (s.place == Place.ON) Ui.c.success else Ui.c.text3)
+        Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Avatar(s.who, s.name, s.avatar, 22.dp)
+            Say(s.name.substringBefore(' ') + when (s.place) { Place.ASKED -> ", calling"; Place.RINGING -> ", ringing"; Place.JOINING -> ", connecting"; Place.ON -> if (s.muted) ", muted" else ""; Place.LOST -> ", reconnecting"; Place.GONE -> ", not in the call" }, Type.caption, color = ink, lines = 1)
         }
     }
 }
@@ -278,17 +300,17 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit) {
     var more by remember { mutableStateOf(false) }
     val p = Ui.c
     fun home(target: String) { context.startActivity(a.graph.notifier.intent(target)) }
-    Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.surface).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp), p.warn)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceEvenly) {
-            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.text else p.surface2, if (on) p.bg else p.text, onClick = act)
+            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
             flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", c.muted) { calls.mute(!c.muted) }
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
             flat(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", c.camera) { onCamera(!c.camera) }
             flat(R.drawable.ic_more_vert, "More", false) { more = true }
-            Round(R.drawable.ic_call_end, "End", 56.dp, p.danger, p.onDanger) { calls.hangUp() }
+            Round(R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger) { calls.hangUp() }
         }
         Spacer(Modifier.height(18.dp))
     }
@@ -305,11 +327,11 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit) {
 private fun Over(c: Call) {
     val calls = LocalActs.current.graph.calls
     val again = rememberCaller()
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Avatar(c.chat, c.title, c.avatar, 96.dp, group = c.group)
-        Say(c.title, Type.headline, Modifier.padding(top = 20.dp), align = TextAlign.Center)
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Avatar(c.chat, c.title, c.avatar, 112.dp, group = c.group)
+        Say(c.title, Type.display, Modifier.padding(top = 20.dp), align = TextAlign.Center, lines = 2)
         Say(c.note.ifEmpty { "Call ended" }, Type.body, Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
-        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", icon = R.drawable.ic_call) { calls.close(); again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
+        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.widthIn(max = 420.dp), icon = R.drawable.ic_call) { calls.close(); again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
     }
 }
 

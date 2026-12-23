@@ -1,11 +1,21 @@
 package app.relay.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,14 +95,29 @@ private fun counts(): List<Int> {
     return listOf(chats.count { (it.chat.unread > 0 || it.chat.markedUnread) && !it.chat.archived && it.chat.mutedUntil < now }, missed, if (turn) -1 else 0, 0)
 }
 
+/** A thread runs along the top of the bar and sags at the place where you are; a bead lies in the dip. */
 @Composable
 private fun BottomBar(nav: Nav) {
     val c = Ui.c
     val n = counts()
+    val still = Ui.still
+    val at by animateFloatAsState(nav.tab.toFloat(), Motion.sag(still), label = "sag")
+    val pluck = rememberPluck()
+    LaunchedEffect(nav.tab) { if (!still) { delay(200); pluck.go() } }
     Row(
-        Modifier.fillMaxWidth().background(c.surface).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.navigationBarsPadding().heightIn(min = 80.dp).selectableGroup(),
+        Modifier.fillMaxWidth().background(c.bg).drawBehind {
+            val x = size.width * (2 * at + 1) / 8
+            fun f(v: Float) = v.dp.toPx()
+            val swing = f(2.5f)
+            drawPath(Path().apply {
+                moveTo(0f, f(1f)); quadraticTo((x - f(58f)) / 2, f(1f) + swing * 2 * pluck.at(0.3f, 1f), (x - f(58f)), f(1f))
+                cubicTo(x - f(30f), f(1f), x - f(26f), f(9f), x, f(9f)); cubicTo(x + f(26f), f(9f), x + f(30f), f(1f), x + f(58f), f(1f))
+                quadraticTo((x + f(58f) + size.width) / 2, f(1f) - swing * 2 * pluck.at(0.3f, 1f), size.width, f(1f))
+            }, c.ink, style = Stroke(f(1.5f), cap = StrokeCap.Round))
+            drawCircle(c.ink, f(3.5f), Offset(x, f(9.5f)))
+        }.navigationBarsPadding().height(80.dp).selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
-    ) { DESTS.forEachIndexed { i, d -> Place(d, nav.tab == i, n[i], Modifier.weight(1f)) { nav.tab = i } } }
+    ) { DESTS.forEachIndexed { i, d -> Place(d, nav.tab == i, n[i], Modifier.weight(1f).fillMaxHeight()) { nav.tab = i } } }
 }
 
 @Composable
@@ -100,15 +125,21 @@ fun Rail(nav: Nav) {
     val c = Ui.c
     val n = counts()
     var you by remember { mutableStateOf(false) }
+    val tops = remember { mutableStateMapOf<Int, Float>() }
+    val y by animateFloatAsState(tops[nav.tab] ?: 0f, Motion.sag(Ui.still), label = "sag")
     Column(
-        Modifier.width(80.dp).fillMaxHeight().background(c.surface).drawBehind { drawLine(c.line, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }.systemBarsPadding().padding(vertical = 12.dp).selectableGroup(),
-        Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+        Modifier.width(88.dp).fillMaxHeight().background(c.bg).drawBehind {
+            val w = size.width - 1.dp.toPx(); fun f(v: Float) = v.dp.toPx()
+            drawPath(Path().apply { moveTo(w, 0f); lineTo(w, y - f(58f)); cubicTo(w, y - f(30f), w - f(8f), y - f(26f), w - f(8f), y); cubicTo(w - f(8f), y + f(26f), w, y + f(30f), w, y + f(58f)); lineTo(w, size.height) }, c.ink, style = Stroke(f(1.5f)))
+            drawCircle(c.ink, f(3.5f), Offset(w - f(8.5f), y))
+        }.systemBarsPadding().padding(vertical = 12.dp).selectableGroup(),
+        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
         Fab(R.drawable.ic_edit, "New chat") { nav.tab = 0; nav.go(Page.NewChat) }
         Spacer(Modifier.height(8.dp))
-        DESTS.forEachIndexed { i, d -> Place(d, nav.tab == i, n[i], Modifier.fillMaxWidth()) { nav.tab = i } }
+        DESTS.forEachIndexed { i, d -> Place(d, nav.tab == i, n[i], Modifier.width(80.dp).height(72.dp).onGloballyPositioned { tops[i] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = i } }
         Spacer(Modifier.weight(1f))
-        MyFace(40) { you = true }
+        MyFace(44) { you = true }
     }
     if (you) YouSheet { you = false }
 }
@@ -116,16 +147,16 @@ fun Rail(nav: Nav) {
 @Composable
 private fun Place(d: Dest, on: Boolean, n: Int, modifier: Modifier, onClick: () -> Unit) {
     val c = Ui.c
-    val wide by animateDpAsState(if (on) 64.dp else 32.dp, if (Ui.still) snap() else tween(200), label = "pill")
     val said = d.label + when { n > 0 -> ", $n new"; n < 0 -> ", your turn"; else -> "" }
-    Column(modifier.clickable(quiet(), null, role = Role.Tab, onClick = onClick).semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(vertical = 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp, 32.dp), Alignment.Center) {
-            if (on) Box(Modifier.size(wide, 32.dp).clip(Shape.m).background(c.container))
-            Glyph(if (on) d.on else d.icon, tint = if (on) c.onContainer else c.text2)
-            if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp).border(2.dp, c.surface, Shape.full).padding(2.dp).heightIn(min = 18.dp).clip(Shape.full).background(c.fill).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", color = c.onFill, style = Type.captionBold) }
-            if (n < 0) Box(Modifier.align(Alignment.TopEnd).offset((-14).dp, 2.dp).size(8.dp).clip(Shape.full).background(c.primary))
+    val tap = haptics()
+    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 17.dp.toPx()).toSp() } // the bar keeps its height at every text size
+    Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp, 30.dp), Alignment.Center) {
+            Glyph(if (on) d.on else d.icon, tint = if (on) c.text else c.text2)
+            if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(0.dp, (-4).dp).clip(Shape.full).background(c.bg).padding(2.dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Shape.full).background(c.ink).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics { }, color = c.onInk, style = Type.meta.copy(fontSize = px * 0.88f, fontWeight = FontWeight(650))) }
+            if (n < 0) Box(Modifier.align(Alignment.TopEnd).offset((-12).dp, 1.dp).size(9.dp).clip(Shape.full).background(c.dyes[0].solid))
         }
-        Text(d.label, color = if (on) c.text else c.text2, style = Type.labelSmall, textAlign = TextAlign.Center)
+        Text(d.label, Modifier.clearAndSetSemantics { }, color = if (on) c.text else c.text2, style = Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500)), maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 

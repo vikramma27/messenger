@@ -52,12 +52,18 @@ object Attach {
     /** What the person drew, wrote and cut on a photo before sending it. */
     class Edits(val turns: Int = 0, val crop: androidx.compose.ui.geometry.Rect? = null, val draw: ((android.graphics.Canvas, Int, Int) -> Unit)? = null)
 
-    suspend fun image(e: Engine, source: Bitmap, s: Settings, once: Boolean = false, edits: Edits = Edits()): FileRow = withContext(Dispatchers.Default) {
+    /** The picture with every change drawn into it. */
+    suspend fun flat(source: Bitmap, edits: Edits): Bitmap = withContext(Dispatchers.Default) {
         var b = source
         if (edits.turns % 4 != 0) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(90f * edits.turns) }, true)
         edits.crop?.let { r -> val x = (r.left * b.width).toInt().coerceIn(0, b.width - 1); val y = (r.top * b.height).toInt().coerceIn(0, b.height - 1); b = Bitmap.createBitmap(b, x, y, (r.width * b.width).toInt().coerceIn(1, b.width - x), (r.height * b.height).toInt().coerceIn(1, b.height - y)) }
         val flat = createBitmap(b.width, b.height)
         android.graphics.Canvas(flat).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(b, 0f, 0f, null); edits.draw?.invoke(this, b.width, b.height) }
+        flat
+    }
+
+    suspend fun image(e: Engine, source: Bitmap, s: Settings, once: Boolean = false, edits: Edits = Edits()): FileRow = withContext(Dispatchers.Default) {
+        val flat = flat(source, edits)
         e.media.prepare(FileKind.IMAGE, "image/jpeg", width = flat.width, height = flat.height, thumb = thumb(flat), once = once) { flat.compress(Bitmap.CompressFormat.JPEG, if (s.bestQuality) 92 else 82, it) }
     }
 

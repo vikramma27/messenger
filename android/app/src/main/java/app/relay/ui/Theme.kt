@@ -20,6 +20,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -39,37 +44,28 @@ import androidx.compose.ui.unit.sp
 import app.relay.R
 import app.relay.core.Theme
 
-// "Still water": every value comes from docs/design/DESIGN.md. Screens use these names, never raw colours.
+// "Loom": every value comes from docs/design/v2. Screens use these names, never raw colours.
+
+/** A colour that belongs to a person or a chat. [tint] is their bubble, [ground] the page, [cloth] a whole screen. */
+@Immutable
+class Dye(val name: String, val solid: Color, val onSolid: Color, val tint: Color, val ground: Color, val cloth: Color, val onCloth: Color)
 
 @Immutable
 class Palette(
     val dark: Boolean, val bg: Color, val surface: Color, val surface2: Color, val surface3: Color, val line: Color, val lineStrong: Color,
-    val text: Color, val text2: Color, val text3: Color, val primary: Color, val onPrimary: Color, val fill: Color, val container: Color, val onContainer: Color,
-    val outMeta: Color, val bubbleIn: Color, val danger: Color, val onDanger: Color, val success: Color, val onSuccess: Color, val warn: Color, val scrim: Color,
-    val players: List<Color>, val avatars: List<Pair<Color, Color>>,
+    val text: Color, val text2: Color, val text3: Color, val ink: Color, val onInk: Color, val bubbleOut: Color, val onBubbleOut: Color, val bubbleOutMeta: Color,
+    val danger: Color, val onDanger: Color, val success: Color, val warn: Color, val scrim: Color, val vault: Color, val dyes: List<Dye>,
 ) {
-    val onFill = Color.White
-    val ring get() = primary
+    val onSuccess get() = if (dark) bg else Color.White
+    /** The four seats of a game, and the four suits: always shown with a shape as well. */
+    val players = listOf(dyes[5].solid, dyes[1].solid, dyes[2].solid, dyes[7].solid)
 }
 
-private val Day = Palette(
-    false, Color(0xFFF3F1EB), Color(0xFFFBFAF7), Color(0xFFE9E6DE), Color(0xFFDEDAD0), Color(0xFFD8D4C9), Color(0xFF86847C),
-    Color(0xFF16171B), Color(0xFF464953), Color(0xFF5E616B), Color(0xFF2B3A9E), Color.White, Color(0xFF2B3A9E), Color(0xFFDFE3F8), Color(0xFF1B2470),
-    Color(0xFFCDD2F4), Color.White, Color(0xFFB3261E), Color.White, Color(0xFF22703F), Color.White, Color(0xFF8A5600), Color(0x6616171B),
-    listOf(Color(0xFF2B3A9E), Color(0xFF9A5B00), Color(0xFF22703F), Color(0xFFA8326A)),
-    listOf(Color(0xFFDFE3F8) to Color(0xFF1B2470), Color(0xFFF1E2C6) to Color(0xFF5A3600), Color(0xFFD5EADB) to Color(0xFF14502C), Color(0xFFF3DAE6) to Color(0xFF6B1E44), Color(0xFFE3E0D8) to Color(0xFF2F3036)),
-)
-
-private val Night = Palette(
-    true, Color(0xFF0D0F14), Color(0xFF151821), Color(0xFF1C202B), Color(0xFF252A37), Color(0xFF2A2F3C), Color(0xFF717788),
-    Color(0xFFECEDF1), Color(0xFFAEB2BE), Color(0xFF9095A4), Color(0xFFAAB4FF), Color(0xFF10164A), Color(0xFF3443B8), Color(0xFF242C66), Color(0xFFDDE1FF),
-    Color(0xFFD2D7FF), Color(0xFF1C202B), Color(0xFFFF8A7A), Color(0xFF3A0A05), Color(0xFF6FD39A), Color(0xFF04210F), Color(0xFFE8B858), Color(0x99000000),
-    listOf(Color(0xFFAAB4FF), Color(0xFFF0B14A), Color(0xFF6FD39A), Color(0xFFF28DBB)),
-    listOf(Color(0xFF242C66) to Color(0xFFDDE1FF), Color(0xFF3D2E14) to Color(0xFFF5D9A8), Color(0xFF173826) to Color(0xFFBDEBCD), Color(0xFF46203A) to Color(0xFFF8CFE2), Color(0xFF2A2E38) to Color(0xFFD9DBE2)),
-)
-
 /** The same night on screens that switch black pixels off. */
-private val Black = Night.run { Palette(true, Color.Black, Color(0xFF0D0F14), Color(0xFF151821), surface3, line, lineStrong, text, text2, text3, primary, onPrimary, fill, container, onContainer, outMeta, Color(0xFF151821), danger, onDanger, success, onSuccess, warn, scrim, players, avatars) }
+private val Black = Night.run {
+    Palette(true, Color.Black, Color(0xFF141312), Color(0xFF1B1A18), surface3, line, lineStrong, text, text2, text3, ink, Color.Black, bubbleOut, onBubbleOut, bubbleOutMeta, danger, onDanger, success, warn, scrim, Color.Black,
+        dyes.map { Dye(it.name, it.solid, it.onSolid, it.tint, Color.Black, it.cloth, it.onCloth) })
+}
 
 @OptIn(ExperimentalTextApi::class)
 private fun family(weight: Int, width: Float) = FontFamily(Font(R.font.anek_tamil, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width))))
@@ -80,44 +76,64 @@ private fun style(size: Int, line: Int, weight: Int, width: Float = 100f, spacin
 )
 
 object Type {
-    val display = style(40, 46, 620, 112f, (-0.5).sp)
-    val callName = style(32, 38, 620, 112f, (-0.5).sp)
-    val wordmark = style(24, 30, 650, 114f)
-    val headline = style(28, 34, 600, 108f)
-    val title = style(20, 26, 600, 104f)
-    val titleSmall = style(16, 22, 600)
-    val body = style(16, 24, 400)
-    val bubble = style(16, 22, 400)
-    val bodySmall = style(14, 20, 400)
-    val label = style(15, 20, 600, spacing = 0.1.sp)
-    val labelSmall = style(12, 16, 600, spacing = 0.1.sp)
-    val caption = style(12, 16, 500)
-    val captionBold = style(12, 16, 700)
-    val meta = style(12, 16, 500, tabular = true)
-    val keypad = style(30, 36, 500, 104f, tabular = true)
-    val number = style(40, 46, 620, 104f, tabular = true)
+    /** Wide letters are for normal sizes only: with large text they would push words off the screen. */
+    var tight by mutableStateOf(false)
+        internal set
+
+    private class Two(val wide: TextStyle, val narrow: TextStyle)
+    private fun two(size: Int, line: Int, weight: Int, width: Float, spacing: TextUnit = 0.sp, tabular: Boolean = false, small: Int = size) =
+        Two(style(size, line, weight, width, spacing, tabular), style(small, line * small / size, weight, 100f, 0.sp, tabular))
+
+    private val welcome2 = two(50, 52, 640, 125f, (-1.2).sp, small = 40)
+    private val callName2 = two(48, 52, 620, 125f, (-1).sp, small = 38)
+    private val display2 = two(40, 44, 620, 122f, (-0.5).sp, small = 34)
+    private val tab2 = two(30, 34, 600, 118f, (-0.25).sp)
+    private val headline2 = two(28, 34, 600, 112f, (-0.25).sp)
+    private val title2 = two(21, 27, 600, 108f)
+    private val numeral2 = two(76, 80, 300, 125f, (-1).sp, true, small = 52)
+    private val number2 = two(40, 46, 620, 112f, tabular = true)
+    private val day2 = two(28, 32, 600, 118f, tabular = true)
+    private val keypad2 = two(30, 36, 500, 112f, tabular = true)
+    private fun Two.now() = if (tight) narrow else wide
+
+    val welcome get() = welcome2.now()
+    val callName get() = callName2.now()
+    val display get() = display2.now()
+    val tab get() = tab2.now()
+    val headline get() = headline2.now()
+    val title get() = title2.now()
+    val numeral get() = numeral2.now()
+    val number get() = number2.now()
+    val day get() = day2.now()
+    val keypad get() = keypad2.now()
+    val titleSmall = style(17, 23, 600)
+    val body = style(17, 25, 420)
+    val bubble = style(17, 24, 420)
+    val bodySmall = style(15, 21, 420)
+    val label = style(15, 20, 560, spacing = 0.1.sp)
+    val button = style(17, 22, 620, 104f)
+    val labelSmall = style(13, 17, 600, spacing = 0.1.sp)
+    val caption = style(14, 19, 460, spacing = 0.1.sp)
+    val captionBold = style(14, 19, 650, spacing = 0.1.sp)
+    val meta = style(12, 16, 520, 96f, 0.2.sp, tabular = true)
 }
 
 /** Tamil letters are taller: the same text size needs a taller line. Any Tamil letter makes the whole text count as Tamil. */
-fun TextStyle.forText(text: CharSequence): TextStyle = if (text.none { it in '\u0B80'..'\u0BFF' }) this else when (fontSize.value) {
-    40f -> copy(lineHeight = 52.sp, letterSpacing = 0.sp)
-    32f -> copy(lineHeight = 42.sp, letterSpacing = 0.sp)
-    28f -> copy(lineHeight = 40.sp, letterSpacing = 0.sp)
-    24f -> copy(lineHeight = 34.sp, letterSpacing = 0.sp)
-    20f -> copy(lineHeight = 30.sp, letterSpacing = 0.sp)
-    16f -> copy(lineHeight = if (lineHeight.value == 22f && fontWeight == FontWeight(400)) 24.sp else 26.sp, letterSpacing = 0.sp)
-    else -> copy(lineHeight = (lineHeight.value + 2).sp, letterSpacing = 0.sp)
-}
+fun TextStyle.forText(text: CharSequence): TextStyle = if (text.none { it in '\u0B80'..'\u0BFF' }) this else copy(
+    lineHeight = when (fontSize.value) { 17f -> 28.sp; 15f -> 24.sp; 14f -> 22.sp; else -> (fontSize.value * if (fontSize.value > 20) 1.4f else 1.55f).sp }, letterSpacing = 0.sp,
+)
 
 object Shape {
+    val tie = 6.dp
     val xs = RoundedCornerShape(6.dp)
-    val quote = RoundedCornerShape(8.dp)
+    val quote = RoundedCornerShape(12.dp)
     val s = RoundedCornerShape(12.dp)
     val m = RoundedCornerShape(16.dp)
-    val fab = RoundedCornerShape(18.dp)
-    val l = RoundedCornerShape(20.dp)
+    val button = RoundedCornerShape(18.dp)
+    val fab = RoundedCornerShape(20.dp)
+    val l = RoundedCornerShape(24.dp)
     val xl = RoundedCornerShape(28.dp)
-    val sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     val full = CircleShape
 }
 
@@ -125,21 +141,28 @@ object Motion {
     private val enter = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
     private val leave = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     fun <T> fast() = tween<T>(120, easing = FastOutSlowInEasing)
-    fun <T> medium() = tween<T>(220, easing = enter)
-    fun <T> exit() = tween<T>(160, easing = leave)
-    fun <T> page() = tween<T>(300, easing = enter)
+    fun <T> medium() = tween<T>(200, easing = enter)
+    fun <T> exit() = tween<T>(180, easing = leave)
+    fun <T> page() = tween<T>(280, easing = enter)
+    fun <T> slow() = tween<T>(600, easing = enter)
+    /** For things that hang and swing. */
+    fun <T> tie(still: Boolean = false) = spring<T>(if (still) 1f else 0.62f, 520f)
     fun <T> soft(still: Boolean = false) = spring<T>(if (still) 1f else 0.85f, 380f)
+    fun <T> sag(still: Boolean = false) = spring<T>(if (still) 1f else 0.48f, 300f)
     fun <T> snappy(still: Boolean = false) = spring<T>(if (still) 1f else 0.7f, 700f)
 }
 
 private val LocalPalette = staticCompositionLocalOf { Day }
 private val LocalStill = staticCompositionLocalOf { false }
+val LocalDye = compositionLocalOf<Dye?> { null }
 
 /** `Ui.c.text`, `Ui.still`: what a screen asks for most often. */
 object Ui {
     val c: Palette @Composable @ReadOnlyComposable get() = LocalPalette.current
     /** The person wants no movement: show the end state at once. */
     val still: Boolean @Composable @ReadOnlyComposable get() = LocalStill.current
+    /** The colour of the chat or person in front of you; the app's own where there is none. */
+    val dye: Dye @Composable @ReadOnlyComposable get() = LocalDye.current ?: LocalPalette.current.dyes[0]
 }
 
 @Composable
@@ -153,18 +176,20 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     val context = LocalContext.current
     val still = reduceMotion || remember { Global.getFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val d = LocalDensity.current
+    val large = d.fontScale * textScale >= 1.3f
+    if (Type.tight != large) SideEffect { Type.tight = large }
     val scheme = if (c.dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = scheme.copy(
-            primary = c.primary, onPrimary = c.onPrimary, primaryContainer = c.container, onPrimaryContainer = c.onContainer, inversePrimary = c.primary,
-            secondary = c.text2, onSecondary = c.bg, secondaryContainer = c.container, onSecondaryContainer = c.onContainer,
-            tertiary = c.primary, onTertiary = c.onPrimary, tertiaryContainer = c.container, onTertiaryContainer = c.onContainer,
+            primary = c.ink, onPrimary = c.onInk, primaryContainer = c.surface2, onPrimaryContainer = c.text, inversePrimary = c.onInk,
+            secondary = c.text2, onSecondary = c.bg, secondaryContainer = c.surface2, onSecondaryContainer = c.text,
+            tertiary = c.ink, onTertiary = c.onInk, tertiaryContainer = c.surface2, onTertiaryContainer = c.text,
             background = c.bg, onBackground = c.text, surface = c.bg, onSurface = c.text, surfaceVariant = c.surface2, onSurfaceVariant = c.text2, surfaceTint = c.surface,
             surfaceBright = c.surface, surfaceDim = c.surface2, surfaceContainerLowest = c.bg, surfaceContainerLow = c.surface, surfaceContainer = c.surface, surfaceContainerHigh = c.surface2, surfaceContainerHighest = c.surface3,
-            inverseSurface = c.text, inverseOnSurface = c.bg, outline = c.lineStrong, outlineVariant = c.line, error = c.danger, onError = c.onDanger, errorContainer = c.surface2, onErrorContainer = c.danger, scrim = c.scrim.copy(alpha = 1f),
+            inverseSurface = c.ink, inverseOnSurface = c.onInk, outline = c.lineStrong, outlineVariant = c.line, error = c.danger, onError = c.onDanger, errorContainer = c.surface2, onErrorContainer = c.danger, scrim = c.scrim,
         ),
         shapes = Shapes(Shape.xs, Shape.s, Shape.m, Shape.l, Shape.xl),
-        typography = Typography(Type.display, Type.display, Type.callName, Type.headline, Type.headline, Type.wordmark, Type.title, Type.titleSmall, Type.label, Type.body, Type.bodySmall, Type.caption, Type.label, Type.labelSmall, Type.labelSmall),
+        typography = Typography(Type.display, Type.display, Type.callName, Type.headline, Type.headline, Type.headline, Type.title, Type.titleSmall, Type.label, Type.body, Type.bodySmall, Type.caption, Type.label, Type.labelSmall, Type.labelSmall),
     ) {
         CompositionLocalProvider(
             LocalPalette provides c, LocalStill provides still, LocalContentColor provides c.text, LocalTextStyle provides Type.body,

@@ -1,5 +1,6 @@
 package app.relay
 
+import kotlinx.coroutines.async
 import android.app.Application
 import android.provider.Settings.Global
 import androidx.compose.ui.semantics.SemanticsActions
@@ -49,6 +50,13 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
 }
 
 typealias Rule = AndroidComposeTestRule<*, MainActivity>
+
+/** Other phones work while this one keeps drawing, as in life. A blocked main thread would stop the app's own part of the talk. */
+fun <T> Rule.work(block: suspend () -> T): T {
+    val d = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { block() }
+    while (!d.isCompleted) { waitForIdle(); Thread.sleep(20) }
+    return kotlinx.coroutines.runBlocking { d.await() }
+}
 
 private val touchable = SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }
 

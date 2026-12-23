@@ -56,11 +56,24 @@ data class FileRef(
 @Serializable @SerialName("receipt") data class Receipts(val read: Boolean, val ids: List<String>) : Content
 @Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false) : Content
 @Serializable @SerialName("presence") data class Presence(val online: Boolean, val seen: Long = 0) : Content
-@Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null) : Content
+@Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null, val mark: String = "") : Content
 
 /** Starts or accepts a contact. [secret] comes from the other person's code and lets their app accept at once. */
 @Serializable @SerialName("hello") data class Hello(val me: ProfileCard, val accept: Boolean = false, val secret: String? = null, val note: String = "") : Content
 @Serializable @SerialName("bye") data object Bye : Content
+
+/**
+ * What a person drew when they signed up, and their colour: "3|12,40 14,38 20,35;60,60 61,62".
+ * Up to six lines on a sheet of 100 by 100. Everything else is refused, so nobody can send a broken one.
+ */
+object Mark {
+    private val FORM = Regex("[0-7](\\|\\d{1,3},\\d{1,3}( \\d{1,3},\\d{1,3})*(;\\d{1,3},\\d{1,3}( \\d{1,3},\\d{1,3})*){0,5})?")
+    const val LONGEST = 1_200
+    fun checked(s: String) = s.takeIf { it.length <= LONGEST && FORM.matches(it) }.orEmpty()
+    fun of(dye: Int, lines: List<List<Pair<Int, Int>>>) = checked("$dye" + if (lines.isEmpty()) "" else "|" + lines.take(6).joinToString(";") { l -> l.joinToString(" ") { "${it.first},${it.second}" } })
+    fun dye(s: String): Int? = s.firstOrNull()?.digitToIntOrNull()
+    fun lines(s: String): List<List<Pair<Int, Int>>> = s.substringAfter('|', "").split(';').filter { it.isNotEmpty() }.map { l -> l.split(' ').map { p -> p.substringBefore(',').toInt().coerceAtMost(100) to p.substringAfter(',').toInt().coerceAtMost(100) } }
+}
 
 @Serializable
 data class Person(val id: String, val name: String, val handle: String, val key: String, val admin: Boolean = false)
@@ -69,7 +82,7 @@ data class Person(val id: String, val name: String, val handle: String, val key:
 @Serializable @SerialName("group")
 data class GroupState(
     val rev: Long, val title: String, val people: List<Person>, val about: String = "", val avatar: FileRef? = null,
-    val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0,
+    val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, val dye: Int = -1,
 ) : Content
 
 @Serializable @SerialName("leave") data object Leave : Content
@@ -89,8 +102,19 @@ data class CallSignal(
 @Serializable @SerialName("storySeen") data class StorySeen(val target: String) : Content
 
 @Serializable @SerialName("place")
-data class Place(val lat: Double, val lon: Double, val accuracy: Float = 0f, val label: String = "", /** Live sharing ends at this time. */ val until: Long = 0) : Content
+data class Place(val lat: Double, val lon: Double, val accuracy: Float = 0f, val label: String = "", /** Live sharing ends at this time. */ val until: Long = 0,
+    /** A small map picture made by the sender's phone, so that the receiver asks no map server. */ val map: String = "",
+    /** The middle of that picture; a shared position may have moved on since. */ val mapLat: Double = 0.0, val mapLon: Double = 0.0) : Content
 @Serializable @SerialName("placeMove") data class PlaceMove(val target: String, val lat: Double, val lon: Double, val accuracy: Float, val until: Long) : Content
+
+/** Somebody to write or call: from the phone's address book, from the circle, or both. With [person] the other side can connect right away. */
+@Serializable @SerialName("card")
+data class PersonCard(val name: String, val phones: List<String> = emptyList(), val mails: List<String> = emptyList(), val person: Person? = null) : Content
+
+/** Something to meet for. The answers are votes: 0 comes, 1 perhaps, 2 cannot. */
+@Serializable @SerialName("meet")
+data class Meet(val title: String, val from: Long, val to: Long = 0, val where: String = "", val note: String = "", val place: Place? = null, val off: Boolean = false) : Content
+@Serializable @SerialName("meetMove") data class MeetMove(val target: String, val meet: Meet) : Content
 
 @Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String) : Content
 @Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false) : Content
@@ -107,7 +131,7 @@ data class ListEntry(val list: String, val item: String, val text: String, val d
 /** Between the devices of one person. */
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
 @Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
-@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null) : Content
+@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, val mark: String = "") : Content
 
 object FileKind { const val IMAGE = 0; const val VIDEO = 1; const val VOICE = 2; const val AUDIO = 3; const val FILE = 4; const val STICKER = 5 }
 

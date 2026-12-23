@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -37,14 +36,12 @@ import app.relay.ui.Shape
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Dyed
+import app.relay.ui.cloth
 import app.relay.ui.gameName
 import app.relay.core.Room as Table
 
-private fun tagline(kind: String) = when (kind) {
-    "ludo" -> "A race around the ring for 2 to 4."
-    "vannam" -> "Match colours and empty your hand. 2 to 6."
-    else -> "Buy, build and trade in a market town. 2 to 6."
-}
+private fun crowd(kind: String) = if (kind == "ludo") "2 to 4 people" else "2 to 6 people"
 
 @Composable
 fun PlayTab() {
@@ -63,37 +60,25 @@ fun PlayTab() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }
-                if (tables.isEmpty()) Say("No games yet: start one here or from any chat.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
-                val groups = listOf(
-                    "Your turn" to tables.filter { it.myTurn() },
-                    "Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() },
-                    "Waiting to start" to tables.filter { it.status == "lobby" },
-                )
-                groups.forEach { (title, list) ->
+                val mine = tables.filter { it.myTurn() }
+                if (mine.isNotEmpty()) Section("Your turn")
+                mine.forEach { t -> Dyed(homes[t.id] ?: t.id) { TurnCard(t, place(t)) { nav.go(Page.Game(t.id)) } } }
+                listOf("Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() }, "Waiting to start" to tables.filter { it.status == "lobby" }).forEach { (title, list) ->
                     if (list.isNotEmpty()) Section(title)
-                    list.forEach { t ->
-                        val note = when {
-                            t.status == "lobby" -> "${t.seats.orEmpty().size} of ${t.maxSeats} players"
-                            t.myTurn() -> "Your turn"
-                            else -> "In play"
-                        }
-                        TableRow(t, place(t), note) { nav.go(Page.Game(t.id)) }
-                    }
+                    list.forEach { t -> TableRow(t, place(t), if (t.status == "lobby") "${t.seats.orEmpty().size} of ${t.maxSeats} players" else "${turnWords(seatNames(t), t.game?.int("turn") ?: -1)}") { nav.go(Page.Game(t.id)) } }
                 }
-                Section("Start a game")
-                listOf("ludo", "vannam", "santhai").forEach { kind ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).aspectRatio(2f).clip(Shape.l).background(Ui.c.surface)
-                            .border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button) { nav.go(Page.NewGame(kind)) }.padding(20.dp),
-                        Arrangement.spacedBy(20.dp), Alignment.CenterVertically,
-                    ) {
-                        Emblem(kind, 96.dp, Ui.c.primary)
-                        Column {
-                            Say(gameName(kind), Type.title)
-                            Say(tagline(kind), Type.bodySmall, color = Ui.c.text2)
-                        }
-                    }
+                Section(if (tables.isEmpty()) "Start a game with people you know" else "Start a game")
+                val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                val kinds = listOf("ludo" to 0, "vannam" to 4, "santhai" to 2)
+                @Composable fun tile(kind: String, dye: Int, modifier: Modifier) = Dyed(Ui.c.dyes[dye]) {
+                    val ink = Ui.dye.onCloth
+                    val make = Modifier.clip(Shape.l).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Start ${gameName(kind)}") { nav.go(Page.NewGame(kind)) }
+                    if (large) Row(modifier.then(make).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Emblem(kind, 64.dp, ink); Column { Say(gameName(kind), Type.title, color = ink); Say(crowd(kind), Type.caption, color = ink) } }
+                    else Column(modifier.then(make).padding(horizontal = 8.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) { Emblem(kind, 76.dp, ink); Say(gameName(kind), Type.titleSmall, Modifier.padding(top = 14.dp), ink, 1); Say(crowd(kind), Type.caption, color = ink, lines = 1) }
                 }
+                if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { (k, d) -> tile(k, d, Modifier) } }
+                else Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { (k, d) -> tile(k, d, Modifier.weight(1f)) } }
+                if (tables.isEmpty()) Say("Everybody plays on their own phone and in their own time. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 if (done.isNotEmpty()) Section("Finished")
                 done.forEach { t ->
@@ -107,13 +92,28 @@ fun PlayTab() {
     }
 }
 
+/** A game that waits for this person. */
+@Composable
+private fun TurnCard(t: Table, place: String, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(Shape.l).background(Ui.dye.tint).clickable(role = Role.Button, onClick = onClick).padding(18.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Say(gameName(t.kind), Type.title)
+        Say("$place \u00b7 ${t.seats.orEmpty().size} players", Type.bodySmall, color = Ui.c.text2, lines = 2)
+        Row(Modifier.padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Mark(t.you); Say("You are the ${shapeNames[t.you.coerceIn(0, 5)]}", Type.label) }
+        Button("Play", small = true, onClick = onClick)
+    }
+    Emblem(t.kind, 96.dp, Ui.dye.solid)
+}
+
 @Composable
 private fun TableRow(t: Table, place: String, note: String, onRemove: (() -> Unit)? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 72.dp).clip(Shape.l).background(Ui.c.surface)
         .border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
-    Emblem(t.kind, 40.dp, Ui.c.primary)
+    Emblem(t.kind, 40.dp, Ui.c.ink)
     Column(Modifier.weight(1f)) {
         Say("${gameName(t.kind)} · $place", Type.titleSmall, lines = 1)
         Say(note, Type.bodySmall, color = Ui.c.text2)

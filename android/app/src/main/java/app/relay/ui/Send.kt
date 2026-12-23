@@ -105,18 +105,28 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     val picked by produceState<List<Draft>?>(null, uris) { value = withContext(Dispatchers.IO) { uris.mapNotNull { u -> runCatching { Draft(Attach.look(c, u)) }.getOrNull() } } }
     var words by remember { mutableStateOf(text) }
     var once by remember { mutableStateOf(false) }
+    var later by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
     var tool by remember { mutableStateOf(Tool.NONE) }
     var ink by remember { mutableStateOf(INKS[2]) }
     val all = picked
     BackHandler { if (tool != Tool.NONE) tool = Tool.NONE else if (busy.isEmpty()) onClose() }
 
-    fun send() {
+    fun send(at: Long? = null, sticker: Boolean = false) {
         val list = all ?: return
         if (list.isEmpty()) return onClose()
         busy = if (list.any { it.p.kind == FileKind.VIDEO } && !asDocs) "Making the video smaller…" else "Preparing…"
         a.run({ onSent() }) {
-            try { chats.send(chat, words.trim(), list.map { Attach.file(c, engine, it.p, asDocs, once, it.edits()) }, reply) } finally { busy = "" }
+            try {
+                if (sticker) {
+                    val b = Attach.flat(Attach.bitmap(c, list[0].p.uri, 1024), list[0].edits())
+                    val f = Cut.sticker(engine, Cut.rounded(b)) ?: return@run
+                    chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f), reply)
+                } else {
+                    val files = list.map { Attach.file(c, engine, it.p, asDocs, once, it.edits()) }
+                    if (at == null) chats.send(chat, words.trim(), files, reply) else { chats.schedule(chat, due(at), words.trim(), files, reply); say("It goes out ${dayAndTime(c, at)}.") }
+                }
+            } finally { busy = "" }
         }
     }
 
@@ -133,8 +143,8 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             if (photo && now != null && busy.isEmpty()) {
                 if (tool == Tool.DRAW && now.lines.isNotEmpty()) IconBtn(R.drawable.ic_undo, "Take the last line back", tint = tint) { now.lines.removeAt(now.lines.lastIndex) }
                 IconBtn(R.drawable.ic_rotate_right, "Turn", tint = tint) { now.turns = (now.turns + 1) % 4; now.crop = null; now.lines.clear() }
-                IconBtn(R.drawable.ic_crop, "Cut", tint = if (tool == Tool.CROP) Ui.c.primary else tint) { tool = if (tool == Tool.CROP) Tool.NONE else { now.lines.clear(); Tool.CROP } }
-                IconBtn(R.drawable.ic_draw, "Draw", tint = if (tool == Tool.DRAW) Ui.c.primary else tint) { tool = if (tool == Tool.DRAW) Tool.NONE else Tool.DRAW }
+                IconBtn(R.drawable.ic_crop, "Cut", tint = if (tool == Tool.CROP) Ui.c.ink else tint) { tool = if (tool == Tool.CROP) Tool.NONE else { now.lines.clear(); Tool.CROP } }
+                IconBtn(R.drawable.ic_draw, "Draw", tint = if (tool == Tool.DRAW) Ui.c.ink else tint) { tool = if (tool == Tool.DRAW) Tool.NONE else Tool.DRAW }
             }
         }
         if (visual) HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = tool == Tool.NONE) { i -> Easel(all[i], if (i == pager.currentPage) tool else Tool.NONE, ink) }
@@ -145,20 +155,23 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         } else if (tool == Tool.NONE) {
             if (visual && all.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp)) {
                 val scope = rememberCoroutineScope()
-                all.forEachIndexed { i, d -> Box(Modifier.size(48.dp).clip(Shape.s).background(Color(0xFF2A2930)).border(2.dp, if (i == pager.currentPage) Ui.c.primary else Color.Transparent, Shape.s).clickable(onClickLabel = "Show ${i + 1}") { scope.launch { pager.animateScrollToPage(i) } }, Alignment.Center) {
+                all.forEachIndexed { i, d -> Box(Modifier.size(48.dp).clip(Shape.s).background(Color(0xFF2A2930)).border(2.dp, if (i == pager.currentPage) Ui.c.ink else Color.Transparent, Shape.s).clickable(onClickLabel = "Show ${i + 1}") { scope.launch { pager.animateScrollToPage(i) } }, Alignment.Center) {
                     d.source?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                     if (d.p.kind == FileKind.VIDEO) Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 20.dp)
                 } }
             }
-            if (visual) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (visual) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
                 if (all.size == 1) Chip("View once", once, R.drawable.ic_looks_one) { once = !once }
+                if (all.size == 1 && photo && busy.isEmpty()) Chip("Send as sticker", false, R.drawable.ic_mood) { send(sticker = true) }
                 Chip("Best quality", s.bestQuality, R.drawable.ic_hd) { val on = !s.bestQuality; a.run { engine.save { it.copy(bestQuality = on) } } }
             }
+            if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
             if (once) Say("It disappears after they close it. They could still photograph their screen.", Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Color.White.copy(alpha = 0.8f))
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                 Field(words, { words = it.take(4000) }, if (all.size > 1) "Words for all of them" else "Add words", Modifier.weight(1f).clip(Shape.m).background(Ui.c.surface), single = false, lines = 4)
+                if (busy.isEmpty() && !once) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                 if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
-                else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.primary).clickable(onClickLabel = "Send", onClick = ::send).semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onPrimary) }
+                else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send", onClick = { send() }).semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
             }
             if (busy.isNotEmpty()) Say(busy, Type.caption, Modifier.padding(start = 16.dp, bottom = 10.dp), tint)
         }

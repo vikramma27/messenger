@@ -159,7 +159,7 @@ fun BackupPage() {
         TopBar("Backup", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             if (key == null) {
-                Say("There is no copy of your chats anywhere else: the server deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
                 return@Column
             }

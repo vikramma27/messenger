@@ -26,7 +26,7 @@ class VaultTest {
 
     @Before fun setUp() {
         relay = Relay()
-        runBlocking { until("engine") { app.phone.e.ready.value }; app.phone.e.account.join(relay.invite(), "local_user", "Local User"); app.phone.e.save { it.copy(introDone = true) } }
+        runBlocking { until("engine") { app.phone.e.ready.value }; app.phone.e.account.join(relay.door(), "local_user", "Local User"); app.phone.e.save { it.copy(introDone = true) } }
         rule.see("Chats")
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Vault) }
     }

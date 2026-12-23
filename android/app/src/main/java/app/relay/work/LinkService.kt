@@ -75,7 +75,8 @@ class BootReceiver : BroadcastReceiver() {
             withTimeoutOrNull(8_000) {
                 val e = c.graph.ready()
                 if (e.me.value != null && e.settings.value.stayConnected) LinkService.start(c)
-                Reminders.plan(c, e)
+                Timers.remind(c, e)
+                Timers.plan(c, e)
             }
             done.finish()
         }

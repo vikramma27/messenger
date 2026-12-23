@@ -170,7 +170,7 @@ private fun Look(f: FileRow, front: Boolean, bars: Boolean, pull: (Float) -> Uni
         f.state != FileState.READY -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             Picture(f, Modifier.fillMaxSize(), ContentScale.Fit)
             val all by e.media.progress.collectAsStateWithLifecycle()
-            if (f.state == FileState.GONE) Say("No longer on the server", color = Color.White) else all[f.id]?.let { ProgressRing(it, 48.dp, Color.White) } ?: if (f.state == FileState.FAILED) Say("Could not be loaded", color = Color.White) else Spinner(48.dp, Color.White)
+            if (f.state == FileState.GONE) Say("No longer on the service", color = Color.White) else all[f.id]?.let { ProgressRing(it, 48.dp, Color.White) } ?: if (f.state == FileState.FAILED) Say("Could not be loaded", color = Color.White) else Spinner(48.dp, Color.White)
         }
         f.kind == FileKind.VIDEO -> VideoPlayer({ e.media.seek(f) }, f.width, f.height, front, bars, onTap, pull)
         else -> ZoomPicture(f.path + f.state, { e.media.open(f) }, f.mime, pull, onTap)
@@ -271,7 +271,7 @@ fun VideoPlayer(open: () -> SeekableByteChannel, w: Int, h: Int, front: Boolean,
             Box(Modifier.size(64.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).clickable(onClickLabel = if (on) "Pause" else "Play") { play(!on) }, Alignment.Center) { Glyph(if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow, size = 32.dp, tint = Color.White, label = if (on) "Pause" else "Play") }
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.4f)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(length(at.toLong()), color = Color.White, style = Type.meta)
-                Slider(at.toFloat().coerceIn(0f, length.toFloat().coerceAtLeast(1f)), { at = it.toInt(); p.seekTo(it.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }, Modifier.weight(1f).semantics { contentDescription = "Position" }, valueRange = 0f..length.toFloat().coerceAtLeast(1f), colors = SliderDefaults.colors(Ui.c.primary, Ui.c.primary, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
+                Slider(at.toFloat().coerceIn(0f, length.toFloat().coerceAtLeast(1f)), { at = it.toInt(); p.seekTo(it.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }, Modifier.weight(1f).semantics { contentDescription = "Position" }, valueRange = 0f..length.toFloat().coerceAtLeast(1f), colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Color.White.copy(alpha = 0.3f)))
                 Text(length(length.toLong()), color = Color.White, style = Type.meta)
                 Text(if (fast == 1f) "1×" else if (fast == 1.5f) "1.5×" else "2×", Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { fast = if (fast == 1f) 1.5f else if (fast == 1.5f) 2f else 1f; val was = on; runCatching { p.playbackParams = p.playbackParams.setSpeed(fast) }; if (!was) p.pause() }.padding(12.dp), color = Color.White, style = Type.captionBold)
             }

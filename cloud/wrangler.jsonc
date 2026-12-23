@@ -1,0 +1,30 @@
+{
+  // Free plan only: SQLite-backed Durable Objects, no R2, no paid feature.
+  "name": "private-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-08-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "HOME", "class_name": "Home" },
+      { "name": "FILES", "class_name": "Files" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Home", "Files"] }
+  ],
+  "vars": {
+    "NAME": "Private relay",
+    "OPEN_SIGNUP": "true",
+    "ACCOUNT_CEILING": "500",
+    "POW_DIFFICULTY": "18",
+    "SIGNUP_PER_ADDRESS_PER_DAY": "5",
+    "MAX_BLOB_MB": "25",
+    "BLOB_DAYS": "30",
+    "BLOB_QUOTA_BYTES": "4500000000",
+    "FILE_SHARDS": "16",
+    "TURN_MONTHLY_GRANTS": "300",
+    "TURN_TTL_SECONDS": "3600"
+  },
+  "observability": { "enabled": false }
+  // Secrets, set with `wrangler secret put`: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN (all optional)
+}

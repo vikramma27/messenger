@@ -90,7 +90,7 @@ private fun Face(id: String, name: String, ref: String?, under: String, group: B
 
 @Composable
 private fun Quick(icon: Int, name: String, onClick: () -> Unit) = Column(Modifier.clip(Shape.m).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-    Box(Modifier.size(48.dp).clip(Shape.full).background(Ui.c.container), Alignment.Center) { Glyph(icon, tint = Ui.c.onContainer) }
+    Box(Modifier.size(48.dp).clip(Shape.full).background(Ui.c.surface2), Alignment.Center) { Glyph(icon, tint = Ui.c.text) }
     Say(name, Type.caption, color = Ui.c.text2)
 }
 
@@ -199,7 +199,7 @@ private fun GroupInfo(x: ChatItem) {
             Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) who = p }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
                 Column(Modifier.weight(1f)) { Say(if (p.contact.id == me?.id) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-                if (p.admin) Say("Admin", Type.caption, color = Ui.c.primary)
+                if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
             }
         }
     }
@@ -266,6 +266,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     var mute by remember { mutableStateOf(false) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
+    Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on this phone") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
     Card {
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()

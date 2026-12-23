@@ -51,7 +51,9 @@ class Refused(val status: Int, val code: String, val detail: JsonElement? = null
 data class NewDevice(val name: String, val authKey: String, val registrationId: Int, val signedPreKey: WireKey, val kyberPreKey: WireKey, val preKeys: List<WireKey>, val kyberPreKeys: List<WireKey>)
 
 @Serializable data class Session(val accountId: String, val deviceId: Int, val handle: String, val token: String, val expiresAt: Long, val serverTime: Long)
-@Serializable data class ServerInfo(val name: String, val version: String, val protocol: Int, val openSignup: Boolean, val maxBlob: Long, val blobDays: Int, val turn: Boolean)
+@Serializable data class ServerInfo(val name: String, val version: String, val protocol: Int, val openSignup: Boolean, val maxBlob: Long, val blobDays: Int, val turn: Boolean, val powDifficulty: Int = 0)
+/** Work the phone does once before it may open an account, so that nobody can open thousands. */
+@Serializable data class Riddle(val nonce: String, val difficulty: Int)
 @Serializable data class AccountInfo(val accountId: String, val handle: String, val discoverable: Boolean, val admin: Boolean)
 @Serializable data class DeviceInfo(val id: Int, val name: String, val created: Long, val seenDay: Long)
 @Serializable data class DeviceList(val devices: List<DeviceInfo>, val current: Int)
@@ -94,12 +96,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     @Volatile var token: String? = null
 
     suspend fun info(): ServerInfo = get<ServerInfo>("/v1/server", false).also { if (it.protocol > PROTOCOL) throw Refused(426, "old_app") }
-    suspend fun register(handle: String, identityKey: ByteArray, recoveryKey: ByteArray, invite: String, device: NewDevice): Session =
+    suspend fun register(handle: String, identityKey: ByteArray, recoveryKey: ByteArray, invite: String, device: NewDevice, pow: Pair<String, String>? = null): Session =
         ask("POST", "/v1/accounts", buildJsonObject {
             put("handle", handle); put("identityKey", identityKey.std()); put("recoveryKey", recoveryKey.std()); put("invite", invite)
+            if (pow != null) put("pow", buildJsonObject { put("nonce", pow.first); put("solution", pow.second) })
             put("device", json.encodeToJsonElement(NewDevice.serializer(), device))
         }, false)
 
+    suspend fun riddle(): Riddle = get("/v1/accounts/challenge", false)
     suspend fun nonce(): String = ask<JsonObject>("POST", "/v1/auth/challenge", null, false).getValue("nonce").jsonPrimitive.content
     suspend fun token(account: String, device: Int, nonce: String, signature: ByteArray): Session =
         ask("POST", "/v1/auth/token", buildJsonObject { put("accountId", account); put("deviceId", device); put("nonce", nonce); put("signature", signature.std()) }, false)

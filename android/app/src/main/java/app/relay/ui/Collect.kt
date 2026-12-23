@@ -75,7 +75,7 @@ fun StarredPage() {
                         Say(listOf(names[m.chat] ?: "Chat", moment(c, m.at)).joinToString(" · "), Type.caption, color = Ui.c.text3, lines = 1)
                         Say(preview(m, x.files.firstOrNull()?.kind ?: -1), Type.body, lines = 4)
                     }
-                    IconBtn(R.drawable.ic_star_fill, "Take the star away", tint = Ui.c.primary) { a.run { chats.star(listOf(m), false) } }
+                    IconBtn(R.drawable.ic_star_fill, "Take the star away", tint = Ui.c.ink) { a.run { chats.star(listOf(m), false) } }
                 }
                 Line()
             }
@@ -85,7 +85,7 @@ fun StarredPage() {
 
 /** What every chat is called here. */
 @Composable
-private fun titles(): Map<String, String> {
+internal fun titles(): Map<String, String> {
     val a = LocalActs.current
     val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
     return remember(all) { all.associate { it.chat.id to it.shown } }
@@ -156,7 +156,7 @@ fun ListPage(id: String) {
         else LazyColumn(Modifier.weight(1f)) {
             items(items, { it.id }) { x ->
                 Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x.copy(done = !x.done)) } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.primary, Ui.c.lineStrong, Ui.c.onPrimary))
+                    Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.ink, Ui.c.lineStrong, Ui.c.onInk))
                     Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
                     IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { edit = x }
                 }
@@ -164,7 +164,7 @@ fun ListPage(id: String) {
         }
         Row(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Field(text, { text = it }, "Add something", Modifier.weight(1f), keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
-            Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.primary).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onPrimary) }
+            Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
         }
     }
     edit?.let { x ->
@@ -206,7 +206,7 @@ fun RemindersPage() {
     val all by remember { a.dao.remindersFlow() }.collectAsStateWithLifecycle(null)
     val names = titles()
     var new by remember { mutableStateOf(false) }
-    fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Reminders.plan(c, engine) }
+    fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Timers.plan(c, engine) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar("Reminders", { nav.back() })
@@ -216,7 +216,7 @@ fun RemindersPage() {
                 items(list, { it.id }) { r ->
                     Item(r.text, listOfNotNull(dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
                         IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it)) } }
-                        IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.primary) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Reminders.plan(c, engine) } }
+                        IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.ink) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }
                     }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } }
                 }
             }
@@ -245,7 +245,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
         @Composable fun row(id: String, name: String, picture: String?, group: Boolean) = Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { turn(id) }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Avatar(id, name, picture, 44.dp, group = group)
             Say(name, Type.titleSmall, Modifier.weight(1f), lines = 1)
-            if (id in picked) Glyph(R.drawable.ic_check_circle, tint = Ui.c.primary, label = "Chosen")
+            if (id in picked) Glyph(R.drawable.ic_check_circle, tint = Ui.c.ink, label = "Chosen")
         }
         if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false)) {
             val self = me?.id.orEmpty()

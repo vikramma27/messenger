@@ -1,0 +1,335 @@
+package app.relay.ui
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import app.relay.R
+import app.relay.core.FileKind
+import app.relay.core.LaterItem
+import app.relay.work.Timers
+import java.util.Calendar
+
+private const val DAYS = 30
+
+/**
+ * Chooses a time by pulling a thread through a knot: one step is a quarter of an hour, and the next day follows the last hour.
+ * The exact minute can be typed. Times are the phone's own clock.
+ */
+@Composable
+fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClose: () -> Unit, onTime: (Long) -> Unit) = Sheet(onClose) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val tap = haptics()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val today = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
+    fun at(minutes: Int) = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, Math.floorDiv(minutes, 1440)); set(Calendar.HOUR_OF_DAY, Math.floorMod(minutes, 1440) / 60); set(Calendar.MINUTE, Math.floorMod(minutes, 60)) }.timeInMillis
+    val clockNow = remember { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
+    val first = (clockNow + 5 + 14) / 15 * 15
+    val last = first + DAYS * 1440
+    val reel = remember { Animatable(1440f + 8 * 60) }
+    LaunchedEffect(Unit) { reel.updateBounds(first.toFloat(), last.toFloat()) }
+    val chosen = Math.round(reel.value / 15) * 15
+    val dayOf = Math.floorDiv(chosen, 1440)
+    LaunchedEffect(chosen) { if (reel.isRunning || reel.value != 1440f + 8 * 60) tap.play(Tap.PICK) }
+    fun go(minutes: Int) { scope.launch { reel.animateTo(minutes.toFloat().coerceIn(first.toFloat(), last.toFloat()), Motion.page()) } }
+    fun take(t: Long) { if (t <= System.currentTimeMillis()) a.say("Choose a time that is still to come.") else { onClose(); onTime(t) } }
+    fun type() = askTime(c, at(chosen)) { take(it) }
+    val time = clock(c, at(chosen))
+
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.headline, Modifier.weight(1f).semantics { heading() }); IconBtn(R.drawable.ic_close, "Close", onClick = onClose) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
+            Chip("In 1 hour") { take(System.currentTimeMillis() + 3_600_000) }
+            if (clockNow < 19 * 60) Chip("This evening", chosen == 20 * 60) { go(20 * 60) }
+            Chip("Tomorrow ${clock(c, at(1440 + 480))}", chosen == 1440 + 480) { go(1440 + 480) }
+            val saturday = Math.floorMod(Calendar.SATURDAY - today.get(Calendar.DAY_OF_WEEK), 7).let { if (it < 2) it + 7 else it } * 1440 + 540
+            Chip("${android.text.format.DateFormat.format("EEE", at(saturday))} ${clock(c, at(saturday))}", chosen == saturday) { go(saturday) }
+            Chip("Type a time", icon = R.drawable.ic_edit) { type() }
+        }
+        val days = rememberLazyListState()
+        LaunchedEffect(dayOf) { if (days.layoutInfo.visibleItemsInfo.none { it.index == dayOf && it.offset >= 0 && it.offset + it.size <= days.layoutInfo.viewportEndOffset }) days.animateScrollToItem((dayOf - 1).coerceAtLeast(0)) }
+        LazyRow(Modifier.fillMaxWidth().padding(top = 6.dp).selectableGroup(), days, PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(DAYS + 1) { d ->
+                val on = d == dayOf
+                val name = if (d == 0) "Today" else android.text.format.DateFormat.format("EEE", at(d * 1440)).toString()
+                Column(
+                    Modifier.widthIn(min = 58.dp).clip(Shape.m).background(if (on) Ui.c.ink else Ui.c.surface2).selectable(on, role = Role.RadioButton) { go(d * 1440 + Math.floorMod(chosen, 1440)) }.semantics(mergeDescendants = true) { contentDescription = day(at(d * 1440)) }.padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(name, Modifier.clearAndSetSemantics { }, color = if (on) Ui.c.onInk else Ui.c.text2, style = Type.labelSmall)
+                    Text(android.text.format.DateFormat.format("d", at(d * 1440)).toString(), Modifier.clearAndSetSemantics { }, color = if (on) Ui.c.onInk else Ui.c.text, style = Type.day.copy(fontSize = 21.sp, lineHeight = 26.sp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(android.text.format.DateFormat.format(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM"), at(chosen)).toString().uppercase(), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.4.sp))
+                val big = time.takeWhile { it.isDigit() || it in ":." }
+                Row(Modifier.clip(Shape.m).clickable(onClickLabel = "Type a time") { type() }.semantics(mergeDescendants = true) { contentDescription = time }, Arrangement.spacedBy(6.dp)) {
+                    Text(big, Modifier.alignByBaseline().clearAndSetSemantics { }, style = Type.numeral, maxLines = 1, softWrap = false)
+                    if (time.length > big.length) Text(time.removePrefix(big).trim(), Modifier.alignByBaseline().clearAndSetSemantics { }, color = Ui.c.text2, style = Type.titleSmall)
+                }
+                Say("Pull the thread, or type a time.", Type.caption, color = Ui.c.text2)
+            }
+            val step = with(density) { 1.dp.toPx() } // one minute for each dp
+            val decay = remember(density) { splineBasedDecay<Float>(density) }
+            val c2 = Ui.c
+            val measure = rememberTextMeasurer()
+            val label = Type.meta
+            Canvas(
+                Modifier.size(118.dp, 220.dp).draggable(rememberDraggableState { d -> scope.launch { reel.snapTo(reel.value - d / step) } }, Orientation.Vertical, onDragStopped = { v -> scope.launch { reel.animateDecay(-v / step, decay); reel.animateTo(Math.round(reel.value / 15) * 15f, Motion.soft()) } })
+                    .semantics {
+                        contentDescription = "Time"; stateDescription = "${day(at(chosen))}, $time"
+                        progressBarRangeInfo = ProgressBarRangeInfo(chosen.toFloat(), first.toFloat()..last.toFloat())
+                        setProgress { go(Math.round(it)); true }
+                        customActions = listOf(CustomAccessibilityAction("A quarter of an hour later") { go(chosen + 15); true }, CustomAccessibilityAction("A quarter of an hour earlier") { go(chosen - 15); true })
+                    },
+            ) {
+                val x = 54.dp.toPx(); val mid = size.height / 2
+                fun fade(y: Float) = (1f - kotlin.math.abs(y - mid) / mid * 0.9f).coerceIn(0f, 1f)
+                drawLine(Brush.verticalGradient(0f to Color.Transparent, 0.2f to c2.ink, 0.8f to c2.ink, 1f to Color.Transparent), Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                val from = Math.floorDiv((reel.value - mid / step).toInt(), 15) * 15
+                var m = from
+                while (m <= reel.value + mid / step) {
+                    val y = mid + (m - reel.value) * step
+                    if (m in first..last) {
+                        val hour = m % 60 == 0
+                        drawLine((if (hour) c2.text else c2.lineStrong).copy(alpha = fade(y)), Offset(x - (if (hour) 18 else 10).dp.toPx(), y), Offset(x, y), 1.4.dp.toPx(), StrokeCap.Round)
+                        if (hour && kotlin.math.abs(y - mid) > 16.dp.toPx()) { val t = measure.measure(clock(c, at(m)), label); drawText(t, c2.text2.copy(alpha = fade(y)), Offset(x + 10.dp.toPx(), y - t.size.height / 2)) }
+                    }
+                    m += 15
+                }
+                knot(Offset(x, mid), c2.ink, c2.surface, 12.dp.toPx(), ring = 4.dp.toPx())
+                drawCircle(c2.onInk, 3.dp.toPx(), Offset(x, mid))
+            }
+        }
+        if (note != null) Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).padding(14.dp), Arrangement.spacedBy(12.dp)) { Glyph(R.drawable.ic_phone, size = 20.dp, tint = Ui.c.text2); Say(note, Type.bodySmall, color = Ui.c.text2) }
+        val spoken = when (dayOf) { 0 -> "today"; 1 -> "tomorrow"; else -> day(at(chosen)) }
+        Button("$verb $spoken at $time", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), icon = R.drawable.ic_schedule) { take(at(chosen)) }
+    }
+}
+
+const val WAITS_HERE = "It goes from this phone. If the phone is off at that time, it goes as soon as it is back on."
+
+/** Where the conversation stands: above it what was said, below it what will be. */
+@Composable
+fun NowLine() {
+    val c = LocalContext.current
+    val now = rememberNow(20_000)
+    val dye = Ui.dye; val line = Ui.c.lineStrong
+    Box(Modifier.fillMaxWidth().height(34.dp).drawBehind {
+        val y = size.height / 2; val x = 10.dp.toPx()
+        drawLine(line, Offset(x, y), Offset(size.width - 14.dp.toPx(), y), 1.dp.toPx())
+        drawCircle(dye.ground, 8.dp.toPx(), Offset(x, y)); drawCircle(dye.solid, 6.75.dp.toPx(), Offset(x, y), style = Stroke(2.5.dp.toPx())); drawCircle(dye.solid, 3.dp.toPx(), Offset(x, y))
+    }, Alignment.Center) { Text("NOW \u00b7 ${clock(c, LocalActs.current.wall(now))}", Modifier.background(dye.ground).padding(horizontal = 10.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.4.sp)) }
+}
+
+/** A message that is written but not sent: only an outline, on the thread that is still to come. */
+@Composable
+fun LaterBubble(x: LaterItem, onClick: () -> Unit) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val dye = Ui.dye; val line = Ui.c.lineStrong
+    val bad = x.later.failed.isNotEmpty()
+    val color = if (bad) Ui.c.danger else Ui.c.text2
+    Column(Modifier.fillMaxWidth().drawBehind {
+        val o = Offset(10.dp.toPx(), 18.dp.toPx())
+        drawCircle(dye.ground, 9.dp.toPx(), o); drawCircle(dye.solid, 7.dp.toPx(), o, style = Stroke(1.8.dp.toPx()))
+        drawLine(dye.solid, o, Offset(o.x, o.y - 4.dp.toPx()), 1.6.dp.toPx(), StrokeCap.Round); drawLine(dye.solid, o, Offset(o.x + 3.dp.toPx(), o.y), 1.6.dp.toPx(), StrokeCap.Round)
+    }.padding(start = 48.dp, end = 14.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(if (bad) R.drawable.ic_error else R.drawable.ic_schedule, size = 14.dp, tint = color)
+            Say(if (bad) "Did not go out" else "Sends ${dayAndTime(c, a.wall(x.later.at))}", Type.labelSmall, color = color)
+        }
+        val shape = RoundedCornerShape(20.dp, Shape.tie, 20.dp, 20.dp)
+        Row(Modifier.widthIn(max = 480.dp).clip(shape).clickable(onClickLabel = "Change or send now", onClick = onClick).dashed(if (bad) Ui.c.danger else line, 20.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            x.files.firstOrNull()?.let { f -> Glyph(when (f.kind) { FileKind.IMAGE, FileKind.VIDEO, FileKind.STICKER -> R.drawable.ic_image; FileKind.VOICE, FileKind.AUDIO -> R.drawable.ic_mic; else -> R.drawable.ic_description }, size = 18.dp, tint = Ui.c.text2) }
+            Say(waits(x), Type.bubble, lines = 6)
+        }
+    }
+}
+
+fun Modifier.dashed(color: Color, round: androidx.compose.ui.unit.Dp) = drawBehind {
+    val w = 1.6.dp.toPx()
+    drawRoundRect(color, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(round.toPx()), Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+}
+
+@Composable
+fun MoreLater(n: Int, onClick: () -> Unit) = Box(Modifier.fillMaxWidth().padding(end = 14.dp), Alignment.CenterEnd) { Button("$n more to send later", kind = Btn.TEXT, small = true, onClick = onClick) }
+
+/** What waits, in one line. */
+fun waits(x: LaterItem): String = x.later.body.replace('\n', ' ').ifBlank {
+    val n = x.files.size
+    when (x.files.firstOrNull()?.kind) { FileKind.IMAGE -> if (n == 1) "Photo" else "$n photos"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; else -> if (n < 2) "Document" else "$n files" }
+}
+
+private fun trouble(why: String) = when (why) {
+    "late" -> "The phone was off or offline at that time. Nothing was sent."
+    "not_connected" -> "You are not connected with this person any more."
+    "left" -> "You are no longer in this group."
+    else -> "It could not be sent."
+}
+
+/** Shown above the keyboard while something in this chat waits for its time. */
+@Composable
+fun WaitingStrip(chat: String) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val all by remember(chat) { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(emptyList())
+    if (all.isEmpty()) return
+    val stuck = all.count { it.later.failed.isNotEmpty() }
+    val next = all.filter { it.later.failed.isEmpty() }.minOfOrNull { it.later.at }
+    Row(
+        Modifier.fillMaxWidth().background(Ui.c.surface2).clickable(onClickLabel = "Show") { nav.go(Page.Waiting(chat)) }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Glyph(if (stuck > 0) R.drawable.ic_error else R.drawable.ic_schedule, size = 20.dp, tint = if (stuck > 0) Ui.c.danger else Ui.c.text2)
+        Say(if (stuck > 0) "${plural(stuck, "scheduled message")} did not go out" else "${plural(all.size, "message")} scheduled, next ${dayAndTime(c, a.wall(next ?: 0))}", Type.bodySmall, Modifier.weight(1f), if (stuck > 0) Ui.c.danger else Ui.c.text2, 1)
+        Glyph(R.drawable.ic_chevron_right, size = 20.dp, tint = Ui.c.text3)
+    }
+}
+
+/** Everything that waits for its time: in one chat, or in all of them. */
+@Composable
+fun WaitingPage(chat: String?) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val (access, _) = rememberAccess()
+    val all by remember(chat) { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(null)
+    val names = titles()
+    var open by remember { mutableStateOf<LaterItem?>(null) }
+    var part by remember { mutableStateOf("") }
+    fun close() { open = null; part = "" }
+    Column(Modifier.fillMaxSize()) {
+        val list = all
+        TopBar("Sends later", { nav.back() })
+        if (list == null) Skeleton()
+        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.")
+        else {
+            Say("${list.size} waiting. They go from this phone; if it is off at the time, they go as soon as it is back on.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
+            val ink = Ui.c.ink
+            LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (!Timers.exact(c)) item { Box(Modifier.background(Ui.c.bg)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } } }
+                list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
+                    item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { open = x; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { open = x; part = what } } } }
+                }
+                item("end") { Text("NOTHING AFTER THIS", Modifier.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+            }
+        }
+    }
+    val x = open ?: return
+    val guid = x.later.guid
+    when (part) {
+        "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTime(c, t)}.") } }
+        "text" -> RewriteSheet(x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
+        "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); a.run { chats.cancelLater(guid) } }
+        else -> close()
+    }
+}
+
+/** One waiting message, tied to the thread at its time. */
+@Composable
+private fun Tied(x: LaterItem, name: String, onNow: () -> Unit, onTime: () -> Unit, onMore: (String) -> Unit) = Dyed(x.later.chat) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val ink = Ui.c.ink; val bg = Ui.c.bg
+    val bad = x.later.failed.isNotEmpty()
+    Column(
+        Modifier.fillMaxWidth().drawBehind {
+            val y = 44.dp.toPx(); val at = Offset(22.dp.toPx(), y)
+            drawLine(ink, at, Offset(45.dp.toPx(), y), 2.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
+            knot(at, ink, bg, 5.dp.toPx(), open = true)
+        }.padding(start = 44.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+        Arrangement.spacedBy(10.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(x.later.chat, name, null, 40.dp)
+            Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 1); Say(if (bad) trouble(x.later.failed) else clock(c, a.wall(x.later.at)), Type.bodySmall, color = if (bad) Ui.c.danger else Ui.c.text2) }
+            Menu(listOf(MenuItem("Change the words", R.drawable.ic_edit) { onMore("text") }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { onMore("chat") }, MenuItem("Delete", R.drawable.ic_delete, true) { onMore("drop") }))
+        }
+        Say(waits(x), Type.body, Modifier.padding(end = 8.dp).fillMaxWidth().dashed(Ui.c.lineStrong, 16.dp).padding(horizontal = 14.dp, vertical = 10.dp), lines = 6)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button("Send now", kind = Btn.TONAL, small = true, onClick = onNow); Button("Change time", kind = Btn.TONAL, small = true, onClick = onTime) }
+    }
+}
+
+@Composable
+private fun RewriteSheet(start: String, needed: Boolean, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(onClose) {
+    var t by remember { mutableStateOf(start) }
+    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+        Say("Change the words", Type.title)
+        Field(t, { t = it }, "", hint = "Message", single = false, lines = 8)
+        Button("Save", enabled = !needed || t.isNotBlank()) { onDone(t.trim()) }
+    }
+}

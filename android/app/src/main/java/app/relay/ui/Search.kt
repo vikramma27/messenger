@@ -83,7 +83,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 items(files, { "f" + it.file.id }) { f -> FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } }
             }
             if (text.isNotBlank() && people.isEmpty() && hits?.isEmpty() == true && files.isEmpty()) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
-            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The server cannot search them.", Modifier.heightIn(max = 360.dp)) }
+            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp)) }
         }
     }
 }
@@ -110,7 +110,7 @@ private fun around(text: String, words: String): String {
 
 @Composable
 private fun marked(text: String, words: String): AnnotatedString {
-    val style = SpanStyle(Ui.c.primary, fontWeight = FontWeight.Bold)
+    val style = SpanStyle(Ui.c.ink, fontWeight = FontWeight.Bold)
     return buildAnnotatedString {
         append(text)
         words.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { w -> var i = text.indexOf(w, ignoreCase = true); while (i >= 0) { addStyle(style, i, i + w.length); i = text.indexOf(w, i + w.length, true) } }

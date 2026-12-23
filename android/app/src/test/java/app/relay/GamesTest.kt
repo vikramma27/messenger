@@ -43,7 +43,7 @@ class GamesTest {
         runBlocking {
             until("engine") { e.ready.value }
             e.wanted.value = true
-            e.account.join(relay.invite(), "local_user", "Local User")
+            e.account.join(relay.door(), "local_user", "Local User")
             app.phone.online()
             befriend(app.phone, other)
             e.save { it.copy(introDone = true) }

@@ -32,8 +32,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import app.relay.R
 import app.relay.core.FileRow
+import app.relay.core.Mark
 
 /** Copies text. Anything private is marked so that Android does not show or sync it. */
 fun copy(c: Context, text: String, private: Boolean = false) {
@@ -52,14 +55,15 @@ fun YouSheet(onClose: () -> Unit) = Sheet(onClose) {
     me?.let { m ->
         Row(Modifier.fillMaxWidth().clickable { go(Page.Profile) }.padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, lines = 1); Say("@${m.handle}", Type.bodySmall, color = Ui.c.text2) }
-            Say("Edit", Type.label, color = Ui.c.primary)
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, lines = 1); Say("@${m.handle} \u00b7 ${dyeOf(m.id).name} thread", Type.bodySmall, color = Ui.c.text2) }
+            Glyph(R.drawable.ic_edit, tint = Ui.c.text2)
         }
     }
     Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { go(Page.Invite()) }
     if (!hidden) Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { go(Page.Vault) }
     Item("Lists", "Shopping, plans and tasks, shared with a chat", R.drawable.ic_checklist) { go(Page.Lists) }
     Item("Starred messages", null, R.drawable.ic_star) { go(Page.Starred) }
+    Item("Scheduled messages", null, R.drawable.ic_schedule) { go(Page.Waiting(null)) }
     Item("Reminders", null, R.drawable.ic_alarm) { go(Page.Reminders) }
     Item("Devices", null, R.drawable.ic_devices) { go(Page.Devices) }
     Item("Backup", null, R.drawable.ic_backup) { go(Page.Backup) }
@@ -77,9 +81,14 @@ fun ProfilePage() {
     var handle by rememberSaveable { mutableStateOf(m.handle) }
     var found by rememberSaveable { mutableStateOf(m.discoverable) }
     var picture by remember { mutableStateOf<FileRow?>(null) }
+    val own = LocalLooks.current.dye(m.id)
+    var dye by rememberSaveable { mutableIntStateOf(Mark.dye(m.mark) ?: own) }
+    var drawn by rememberSaveable { mutableStateOf(m.mark.substringAfter('|', "")) }
+    val mark = Mark.of(dye, Mark.lines("$dye|$drawn"))
+    val redrawn = mark != m.mark && (m.mark.isNotEmpty() || dye != own || drawn.isNotEmpty())
     var drop by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val changed = name.trim() != m.name || about.trim() != m.about || picture != null || drop || handle != m.handle || found != m.discoverable
+    val changed = name.trim() != m.name || about.trim() != m.about || picture != null || drop || handle != m.handle || found != m.discoverable || redrawn
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Profile", { nav.back() }) {
             Button("Save", small = true, enabled = changed && name.isNotBlank() && handle.length >= 3, busy = busy, modifier = Modifier.padding(end = 12.dp)) {
@@ -87,22 +96,28 @@ fun ProfilePage() {
                 a.run {
                     try {
                         if (handle != m.handle || found != m.discoverable) engine.account.setHandle(handle, found)
-                        if (name.trim() != m.name || about.trim() != m.about || picture != null || drop) engine.account.setProfile(name.trim(), about.trim(), picture, drop)
+                        if (name.trim() != m.name || about.trim() != m.about || picture != null || drop || redrawn) engine.account.setProfile(name.trim(), about.trim(), picture, drop, if (redrawn) mark else null)
                         nav.back()
                     } finally { busy = false }
                 }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom()) {
+            CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { Dyed(m.id) {
             PicturePick(m.id, name, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else m.picture, onPick = { picture = it; drop = false }, onDrop = { picture = null; drop = true })
+            Say("Your mark", Type.label, Modifier.padding(bottom = 8.dp), Ui.c.text2)
+            MarkPad(drawn, dye) { drawn = it }
+            Swatches(dye) { dye = it }
+            Say(if (picture != null || m.picture != null && !drop) "Your picture is shown instead of the drawing. Your colour stays." else "Your drawing is shown wherever you have no picture.", Type.bodySmall, Modifier.padding(bottom = 16.dp), Ui.c.text2)
+            } }
             Field(name, { name = it.take(60) }, "Your name", keyboard = KeyboardOptions(KeyboardCapitalization.Words))
             Spacer(Modifier.height(16.dp))
-            Field(about, { about = it.take(200) }, "About", hint = "A line for the people in your circle", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            Field(about, { about = it.take(200) }, "About", hint = "A line for the people you know", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             Spacer(Modifier.height(16.dp))
             Field(handle, { handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(24) }, "Handle", start = { Say("@", color = Ui.c.text3) }, keyboard = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Ascii),
                 note = "3 to 24 letters, digits or underscores, starting with a letter.")
-            Box(Modifier.padding(top = 12.dp).clip(Shape.m)) { Toggle("Let people find me by handle", "Anybody on this server who types your exact handle can ask to connect. Off: only your invitation works.", found) { found = it } }
-            Say("Your name, picture and this line go only to your contacts and groups, encrypted. The server knows your handle.", Type.bodySmall, Modifier.padding(vertical = 16.dp), Ui.c.text2)
+            Box(Modifier.padding(top = 12.dp).clip(Shape.m)) { Toggle("Let people find me by handle", "Anybody on the service who types your exact handle can ask to connect. Off: only your invitation works.", found) { found = it } }
+            Say("Your name, picture and this line go only to your contacts and groups, encrypted. The service knows your handle.", Type.bodySmall, Modifier.padding(vertical = 16.dp), Ui.c.text2)
         }
     }
 }

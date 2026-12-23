@@ -31,6 +31,7 @@ import kotlin.random.Random
 data class Me(
     val id: String, val device: Int, val server: ServerRef, val handle: String, val name: String,
     val about: String = "", val avatar: FileRef? = null, val picture: String? = null, val discoverable: Boolean = false, val admin: Boolean = false,
+    val mark: String = "",
 )
 
 sealed interface Event {
@@ -43,6 +44,10 @@ sealed interface Event {
     data class Table(val room: Room) : Event
     /** Read on another device, or erased: take the notification away. */
     data class Quiet(val chat: String) : Event
+    /** The next scheduled message changed. */
+    data object Planned : Event
+    /** A scheduled message could not go out; the reason is in it. */
+    data class Stuck(val later: Later) : Event
     /** This phone was removed from the account. */
     data object Removed : Event
 }
@@ -396,7 +401,7 @@ class Engine(
 
     // ---- things that end by themselves
 
-    internal fun upkeep() { upkeepWake.trySend(Unit) }
+    fun upkeep() { upkeepWake.trySend(Unit) }
 
     private suspend fun upkeepLoop() {
         while (true) {
@@ -407,9 +412,10 @@ class Engine(
                     expired(t).groupBy { it.chat }.forEach { (chat, all) -> all.forEach { with(chats) { erase(it.guid) } }; refresh(chat); after { emit(Event.Quiet(chat)) } }
                     oldStories(t).forEach { with(chats) { eraseStory(it.guid) } }
                     chats().filter { it.until in 1..t }.forEach { with(chats) { eraseChat(it.id, true) } }
+                    if (me.value != null) with(chats) { releaseDue(t) }
                     dropOldSent(t - 3 * DAY)
                     dropOldParked(t - DAY)
-                    listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd()).minOrNull() ?: Long.MAX_VALUE
+                    listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
                 })
                 media.sweep()
             } catch (e: CancellationException) {

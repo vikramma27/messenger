@@ -49,6 +49,7 @@ import app.relay.Door
 import app.relay.Graph
 import app.relay.MainActivity
 import app.relay.R
+import kotlinx.coroutines.flow.map
 import app.relay.calls.CallStrip
 import app.relay.core.Invite
 import app.relay.graph
@@ -78,7 +79,8 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val locked by host.graph.lock.shown.collectAsStateWithLifecycle()
                 val door by host.door.collectAsStateWithLifecycle()
                 val acts = remember { Acts(host.graph, host.graph.scope) }
-                CompositionLocalProvider(LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
+                val looks by remember(e) { e.dao.looksFlow().map { all -> Looks(all.filter { it.mark.isNotEmpty() }.associate { it.id to it.mark }, all.filter { it.dye >= 0 }.associate { it.id to it.dye }) } }.collectAsStateWithLifecycle(Looks())
+                CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     when {
                         locked -> LockScreen(host)
                         me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
@@ -105,7 +107,7 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
         SnackbarHost(host) { d ->
             // Only a message with a button takes touches; a plain one must not block what lies under it.
             if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
-            else Snackbar(d, shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.fill else Ui.c.outMeta)
+            else Snackbar(d, shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
         }
     }
 }
@@ -125,6 +127,7 @@ private fun Pages(host: MainActivity, door: Door?) {
                     "chat" -> if (acts.engine.tx { chat(t[1]) } != null) nav.talk(t[1])
                     "game" -> { nav.home(); nav.tab = 2; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
+                    "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
                     "calls" -> { nav.home(); nav.tab = 1 }
                     "play" -> { nav.home(); nav.tab = 2 }
                     else -> nav.home()
@@ -180,6 +183,12 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.Lists> { ListsPage() }
             entry<Page.OneList> { ListPage(it.id) }
             entry<Page.Reminders> { RemindersPage() }
+            entry<Page.Waiting> { WaitingPage(it.chat) }
+            entry<Page.PickPlace> { PickPlacePage(it.chat) }
+            entry<Page.SeePlace> { SeePlacePage(it.guid) }
+            entry<Page.GiveCard> { GiveCardPage(it.chat) }
+            entry<Page.Meeting> { MeetingPage(it.chat, it.guid) }
+            entry<Page.Sketch> { SketchPage(it.chat) }
             entry<Page.Status> { StatusPage(it.who) }
             entry<Page.NewStatus> { NewStatusPage(it.camera) }
             entry<Page.Camera> { CameraPage(it.chat) }
@@ -208,7 +217,7 @@ private fun LockScreen(host: MainActivity) = Column(
     Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Final) } },
     androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally,
 ) {
-    Box(Modifier.padding(bottom = 24.dp), Alignment.Center) { Glyph(R.drawable.mark, size = 56.dp, tint = Ui.c.primary) }
+    Box(Modifier.padding(bottom = 24.dp), Alignment.Center) { Glyph(R.drawable.mark, size = 56.dp, tint = Ui.c.ink) }
     Say("Locked", Type.headline)
     Say("Your messages stay hidden until you unlock.", Type.body, Modifier.padding(top = 8.dp, bottom = 28.dp), Ui.c.text2)
     Button("Unlock", Modifier.widthIn(max = 280.dp), icon = R.drawable.ic_fingerprint) { host.askUnlock() }

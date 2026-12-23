@@ -1,0 +1,73 @@
+package app.relay.ui
+
+import androidx.compose.ui.graphics.Color
+
+// Written by scripts/tokens.py from docs/design/v2/tokens.json. Change the colours there.
+
+internal val Day = Palette(
+    dark = false,
+    bg = Color(0xFFF8F6F1),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFEFECE5),
+    surface3 = Color(0xFFE4E0D7),
+    line = Color(0xFFE2DED5),
+    lineStrong = Color(0xFF7C776D),
+    text = Color(0xFF17150F),
+    text2 = Color(0xFF55514A),
+    text3 = Color(0xFF6B665D),
+    ink = Color(0xFF17150F),
+    onInk = Color(0xFFF8F6F1),
+    bubbleOut = Color(0xFF1E1C17),
+    onBubbleOut = Color(0xFFF8F6F1),
+    bubbleOutMeta = Color(0xFFC9C4B9),
+    danger = Color(0xFFB3261E),
+    onDanger = Color(0xFFFFFFFF),
+    success = Color(0xFF1F6B3A),
+    warn = Color(0xFF8A5600),
+    scrim = Color(0xFF17150F),
+    vault = Color(0xFF0E0D0C),
+    dyes = listOf(
+        Dye("Madder", Color(0xFFBF3D24), Color(0xFFFFFFFF), Color(0xFFF2E4DC), Color(0xFFF6F0EA), Color(0xFFBF3D24), Color(0xFFFFFFFF)),
+        Dye("Marigold", Color(0xFF975D02), Color(0xFFFFFFFF), Color(0xFFEEE7D9), Color(0xFFF5F1E9), Color(0xFF975D02), Color(0xFFFFFFFF)),
+        Dye("Moss", Color(0xFF4A7619), Color(0xFFFFFFFF), Color(0xFFE7E9DB), Color(0xFFF2F2E9), Color(0xFF4A7619), Color(0xFFFFFFFF)),
+        Dye("Spruce", Color(0xFF027867), Color(0xFFFFFFFF), Color(0xFFDFE9E3), Color(0xFFEFF2EC), Color(0xFF027867), Color(0xFFFFFFFF)),
+        Dye("Woad", Color(0xFF066FB0), Color(0xFFFFFFFF), Color(0xFFE0E9EA), Color(0xFFF0F1EF), Color(0xFF066FB0), Color(0xFFFFFFFF)),
+        Dye("Indigo", Color(0xFF5F5EC8), Color(0xFFFFFFFF), Color(0xFFE9E7ED), Color(0xFFF3F1F0), Color(0xFF5F5EC8), Color(0xFFFFFFFF)),
+        Dye("Plum", Color(0xFF94509F), Color(0xFFFFFFFF), Color(0xFFEEE5E9), Color(0xFFF4F0EE), Color(0xFF94509F), Color(0xFFFFFFFF)),
+        Dye("Rose", Color(0xFFB73E69), Color(0xFFFFFFFF), Color(0xFFF2E4E3), Color(0xFFF6F0EC), Color(0xFFB73E69), Color(0xFFFFFFFF)),
+    ),
+)
+
+internal val Night = Palette(
+    dark = true,
+    bg = Color(0xFF121110),
+    surface = Color(0xFF1B1A18),
+    surface2 = Color(0xFF242220),
+    surface3 = Color(0xFF2E2C29),
+    line = Color(0xFF2F2C29),
+    lineStrong = Color(0xFF8A847A),
+    text = Color(0xFFF1EEE7),
+    text2 = Color(0xFFBAB4A9),
+    text3 = Color(0xFFA29C91),
+    ink = Color(0xFFF1EEE7),
+    onInk = Color(0xFF121110),
+    bubbleOut = Color(0xFFEAE6DD),
+    onBubbleOut = Color(0xFF17150F),
+    bubbleOutMeta = Color(0xFF5A564E),
+    danger = Color(0xFFFF8A7A),
+    onDanger = Color(0xFF3A0A05),
+    success = Color(0xFF7BD69C),
+    warn = Color(0xFFE8B858),
+    scrim = Color(0xFF000000),
+    vault = Color(0xFF0B0A09),
+    dyes = listOf(
+        Dye("Madder", Color(0xFFE1715A), Color(0xFF121110), Color(0xFF33201C), Color(0xFF1C1614), Color(0xFF96250E), Color(0xFFF1EEE7)),
+        Dye("Marigold", Color(0xFFC6832D), Color(0xFF121110), Color(0xFF2F2315), Color(0xFF1B1711), Color(0xFF724500), Color(0xFFF1EEE7)),
+        Dye("Moss", Color(0xFF759D53), Color(0xFF121110), Color(0xFF22271B), Color(0xFF171813), Color(0xFF345902), Color(0xFFF1EEE7)),
+        Dye("Spruce", Color(0xFF4DA08E), Color(0xFF121110), Color(0xFF1B2824), Color(0xFF151816), Color(0xFF045A4D), Color(0xFFF1EEE7)),
+        Dye("Woad", Color(0xFF5197D0), Color(0xFF121110), Color(0xFF1C262F), Color(0xFF15181A), Color(0xFF015385), Color(0xFFF1EEE7)),
+        Dye("Indigo", Color(0xFF8589E5), Color(0xFF121110), Color(0xFF242432), Color(0xFF18171B), Color(0xFF46439F), Color(0xFFF1EEE7)),
+        Dye("Plum", Color(0xFFB87CC1), Color(0xFF121110), Color(0xFF2D222C), Color(0xFF1A1619), Color(0xFF73377C), Color(0xFFF1EEE7)),
+        Dye("Rose", Color(0xFFDA7090), Color(0xFF121110), Color(0xFF322024), Color(0xFF1C1616), Color(0xFF90264E), Color(0xFFF1EEE7)),
+    ),
+)

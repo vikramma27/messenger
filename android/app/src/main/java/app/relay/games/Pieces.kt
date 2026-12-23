@@ -144,7 +144,7 @@ fun SeatChips(list: List<SeatChip>) = Column(Modifier.fillMaxWidth(), Arrangemen
             pair.forEach { p ->
                 Row(
                     Modifier.weight(1f).heightIn(min = 40.dp).clip(Shape.s).background(Ui.c.surface)
-                        .border(if (p.active) 2.dp else 1.dp, if (p.active) Ui.c.primary else Ui.c.line, Shape.s).padding(horizontal = 10.dp, vertical = 4.dp)
+                        .border(if (p.active) 2.dp else 1.dp, if (p.active) Ui.c.ink else Ui.c.line, Shape.s).padding(horizontal = 10.dp, vertical = 4.dp)
                         .semantics(mergeDescendants = true) { contentDescription = "${p.name}, ${shapeNames[p.seat % 6]}, ${p.note}" + if (p.active) ", playing now" else "" },
                     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                 ) {
@@ -170,13 +170,11 @@ fun Die(value: Int, roll: Long?, side: Dp = 52.dp) {
         if (!still && roll != null) repeat(3) { face = Random.nextInt(1, 7); delay(150) }
         face = value
     }
-    val paper = Ui.c.surface
-    val edge = Ui.c.lineStrong
-    val ink = Ui.c.text
+    val body = Ui.c.ink
+    val ink = Ui.c.onInk
     Canvas(Modifier.size(side).semantics { contentDescription = if (value in 1..6) "Die shows $value" else "Die not rolled yet" }) {
         val w = size.minDimension
-        drawRoundRect(paper, cornerRadius = CornerRadius(w * 0.2f))
-        drawRoundRect(edge, cornerRadius = CornerRadius(w * 0.2f), style = Stroke(1.dp.toPx()))
+        drawRoundRect(body, cornerRadius = CornerRadius(w * 0.26f))
         val pips = when (face) {
             1 -> listOf(1 to 1)
             2 -> listOf(0 to 0, 2 to 2)
@@ -215,9 +213,12 @@ fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
     val line = Stroke(w * 0.06f)
     when (kind) {
         "ludo" -> {
-            drawCircle(color, w * 0.32f, style = line)
-            drawCircle(color, w * 0.08f)
-            listOf(0.14f to 0.14f, 0.86f to 0.14f, 0.86f to 0.86f, 0.14f to 0.86f).forEachIndexed { i, (x, y) -> seatShape(i, Offset(w * x, w * y), w * 0.1f, color) }
+            // A loop of thread with twenty knots, and four lanes to the middle.
+            val r = w * 0.36f
+            drawCircle(color, r, style = Stroke(w * 0.025f))
+            for (i in 0 until 20) { val a = (i * 18f - 45f) * (Math.PI.toFloat() / 180f); drawCircle(color, w * if (i % 5 == 0) 0.05f else 0.024f, center + Offset(r * kotlin.math.cos(a), r * kotlin.math.sin(a))) }
+            for (k in 0 until 4) { val a = (k * 90f - 45f) * (Math.PI.toFloat() / 180f); for (j in 1..3) drawCircle(color, w * 0.022f, center + Offset(r * (1 - j * 0.2f) * kotlin.math.cos(a), r * (1 - j * 0.2f) * kotlin.math.sin(a))) }
+            drawCircle(color, w * 0.075f, style = Stroke(w * 0.035f))
         }
         "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
             rotate(turn, Offset(w / 2, w)) {

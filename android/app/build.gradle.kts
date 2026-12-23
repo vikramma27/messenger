@@ -33,6 +33,9 @@ android {
         versionName = brand("version")
         resValue("string", "app_name", brand("name"))
         buildConfigField("String", "SCHEME", "\"${brand("scheme")}\"")
+        // The one service the app speaks to. A test build may name another one: -Pserver=host:port -PserverPin=<key>.
+        buildConfigField("String", "SERVER", "\"${providers.gradleProperty("server").getOrElse(brand("server"))}\"")
+        buildConfigField("String", "SERVER_PIN", "\"${providers.gradleProperty("serverPin").getOrElse("")}\"")
         manifestPlaceholders["scheme"] = brand("scheme")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -64,7 +67,7 @@ android {
             useLegacyPackaging = true // compressed inside the APK: a much smaller download
             excludes += "**/libsignal_jni_testing.so"
         }
-        resources.excludes += listOf("*.dylib", "*.dll", "libsignal_jni*.so", "META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES}", "META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin", "**/*.proto")
+        resources.excludes += listOf("**/*.dylib", "**/*.dll", "**/libsignal_jni*.so", "META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES}", "META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin", "**/*.proto")
     }
     buildFeatures {
         compose = true
@@ -80,7 +83,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "2g"
-            it.systemProperty("relay.server", rootDir.resolve("../server/build/relay-test" + if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "").path)
+            it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
         }
     }

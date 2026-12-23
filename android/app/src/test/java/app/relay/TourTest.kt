@@ -41,24 +41,27 @@ class TourTest {
 
     /** The first start, as a person does it. */
     private fun begin() {
-        rule.see("Join with an invitation")
+        app.graph.home = relay.door()
+        rule.see("Begin")
         rule.shot("01-welcome")
-        rule.tap("Join with an invitation")
+        rule.tap("I have an invitation")
         rule.tap("Paste the link")
-        rule.write("Invitation link", runBlocking { relay.invite() }.link(BuildConfig.SCHEME))
+        rule.write("Invitation link", "https://example.com/")
         rule.tap("Continue")
-        rule.see("Invitation found")
+        rule.see("not an invitation")
         rule.shot("02-invitation")
-        rule.tap("Continue")
+        rule.tap("Back")
+        rule.tap("Back")
+        rule.tap("Begin")
+        rule.see("Make your mark")
         rule.write("Your name", "Local User")
         rule.write("Handle", "local_user")
-        rule.see("Your circle sees this")
-        rule.shot("03-profile")
+        rule.shot("03-mark")
         rule.tap("Continue")
-        rule.see("Each permission is asked once")
+        rule.see("Let it reach you")
         rule.shot("04-permissions")
-        rule.tap("Continue")
-        rule.see("Chats")
+        rule.tap("Start")
+        rule.see("No threads yet")
         rule.shot("05-home-empty")
     }
 
@@ -82,7 +85,7 @@ class TourTest {
     /** Opens every page with real data in it, in the light and the dark theme. A page that fails does not hide the next one. */
     private fun sweep(theme: Int, prefix: String) {
         runBlocking { until("engine") { e.ready.value } }
-        val group = runBlocking { settle(theme) }
+        val group = try { rule.work { settle(theme) } } catch (x: Throwable) { throw AssertionError("online ${e.online.value}, wanted ${e.wanted.value}, other ${other.e.online.value}, waiting ${runBlocking { other.e.dao.outboxFlow().first() }}", x) }
         val talk = e.dao.latest(other.id, 100)
         val photo = talk.flatMap { it.files }.first { it.kind == FileKind.IMAGE }
         val text = talk.first { it.message.mine && it.message.body.isNotEmpty() }.message
@@ -90,7 +93,7 @@ class TourTest {
         val pages = linkedMapOf<String, Page?>(
             "talk" to Page.Talk(other.id), "group" to Page.Talk(group), "info" to Page.Info(other.id), "group-info" to Page.Info(group), "gallery" to Page.Gallery(other.id), "gallery-all" to Page.Gallery(null),
             "safety" to Page.Safety(other.id), "viewer" to Page.Viewer(photo.id, other.id), "message-info" to Page.MessageInfo(text.guid), "new-chat" to Page.NewChat, "new-group" to Page.NewGroup(), "edit-group" to Page.EditGroup(group),
-            "invite" to Page.Invite(), "asked" to Page.Asked, "starred" to Page.Starred, "archive" to Page.Archive(), "lists" to Page.Lists, "list" to Page.OneList(list.id), "reminders" to Page.Reminders,
+            "invite" to Page.Invite(), "asked" to Page.Asked, "starred" to Page.Starred, "archive" to Page.Archive(), "waiting" to Page.Waiting(null), "give-card" to Page.GiveCard(other.id), "meeting" to Page.Meeting(other.id), "sketch" to Page.Sketch(other.id), "lists" to Page.Lists, "list" to Page.OneList(list.id), "reminders" to Page.Reminders,
             "status" to Page.Status(other.id), "new-status" to Page.NewStatus(false), "profile" to Page.Profile, "devices" to Page.Devices, "backup" to Page.Backup, "vault" to Page.Vault, "settings" to Page.Settings(),
         )
         listOf("privacy", "chats", "notifications", "calls", "delivery", "assistant", "look", "storage", "about").forEach { pages["settings-$it"] = Page.Settings(it) }
@@ -105,7 +108,7 @@ class TourTest {
     /** An account with a bit of everything. Returns the group. */
     private suspend fun settle(theme: Int): String {
         e.wanted.value = true
-        e.account.join(relay.invite(), "local_user", "Local User")
+        e.account.join(relay.door(), "local_user", "Local User")
         app.phone.online()
         befriend(app.phone, other)
         e.save { it.copy(introDone = true, theme = theme, ai = true) }
@@ -124,6 +127,9 @@ class TourTest {
         until("group there") { other.e.dao.chat(group) != null }
         e.chats.sendPoll(group, Poll("Where do we go?", listOf("The hills", "The beach", "Stay at home")))
         e.chats.sendPlace(group, Place(13.0827, 80.2707, 12f, "The station"))
+        other.e.chats.send(group, "I can bring the food.")
+        e.chats.schedule(other.id, e.now() + 50 * 3_600_000L, "Happy birthday! Lunch at twelve.")
+        e.chats.schedule(other.id, e.now() + 9 * 3_600_000L, "Are you awake?")
         val list = e.chats.createList(group, "Things to bring")
         listOf("Water", "Fruit", "A map").forEachIndexed { i, t -> e.chats.putItem(e.dao.listsFlow(null).first().first { it.id == list }, ListItem(newId(), list, t, i == 0, i.toDouble(), e.now(), me)) }
         other.e.chats.postStory("A good morning to all", 1, null, 24, emptySet())

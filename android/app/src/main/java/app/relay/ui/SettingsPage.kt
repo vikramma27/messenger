@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.FileKind
@@ -52,10 +53,10 @@ fun SettingsPage(section: String) {
     val a = LocalActs.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
     fun set(f: (Settings) -> Settings) { a.run { engine.save(f) } }
-    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Delivery"; "assistant" -> "Assistant"; "look" -> "Look and accessibility"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
+    val title = when (section) { "privacy" -> "Privacy"; "chats" -> "Chats"; "notifications" -> "Notifications"; "calls" -> "Calls"; "delivery" -> "Connection"; "assistant" -> "Assistant"; "look" -> "Look and accessibility"; "storage" -> "Storage and data"; "about" -> "About"; else -> "Settings" }
     Column(Modifier.fillMaxSize()) {
         TopBar(title, { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 32.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             when (section) {
                 "privacy" -> PrivacyPart(s, ::set)
                 "chats" -> ChatsPart(s, ::set)
@@ -66,35 +67,49 @@ fun SettingsPage(section: String) {
                 "look" -> LookPart(s, ::set)
                 "storage" -> StoragePart(s, ::set)
                 "about" -> AboutPart()
-                else -> Overview(s)
+                else -> Overview(s, ::set)
             }
         }
     }
 }
 
 @Composable
-private fun Overview(s: Settings) {
+private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val nav = LocalNav.current
     val a = LocalActs.current
+    val c = LocalContext.current
     val online by a.engine.online.collectAsStateWithLifecycle()
+    val me by a.engine.me.collectAsStateWithLifecycle()
+    val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
     fun go(x: String): () -> Unit = { nav.go(Page.Settings(x)) }
+    me?.let { m -> Dyed(m.id) {
+        val ink = Ui.dye.onCloth
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Avatar(m.id, m.name, m.picture, 64.dp)
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle} \u00b7 ${Ui.dye.name} thread", Type.bodySmall, color = ink) }
+            Glyph(R.drawable.ic_edit, tint = ink)
+        }
+    } }
+    Segment(listOf("Day", "Night", "Device"), when (s.theme) { Theme.LIGHT -> 0; Theme.SYSTEM -> 2; else -> 1 }, Modifier.padding(horizontal = 16.dp)) { i -> set { it.copy(theme = listOf(Theme.LIGHT, Theme.DARK, Theme.SYSTEM)[i]) } }
     Card {
-        Item("Privacy", "Receipts, last seen, app lock, screenshots", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
-        Item("Notifications", if (!s.notify) "Off" else when (s.preview) { Preview.ALL -> "Show who and what"; Preview.NAME -> "Show who, not what"; else -> "Show nothing" }, R.drawable.ic_notifications, onClick = go("notifications")); Line()
+        Item("Text size and look", if (s.textScale == 1f) "Movement, black screen, vibration" else "${(s.textScale * 100).toInt()} % text size", R.drawable.ic_access, onClick = go("look")); Line()
         Item("Chats", "Typing, stickers, disappearing messages", R.drawable.ic_chat_bubble, onClick = go("chats")); Line()
-        Item("Calls", if (s.relayCalls) "Through your server" else "Straight from phone to phone", R.drawable.ic_call, onClick = go("calls"))
+        Item("Notifications and sounds", if (!s.notify) "Off" else when (s.preview) { Preview.ALL -> "Show who and what"; Preview.NAME -> "Show who, not what"; else -> "Show nothing" }, R.drawable.ic_notifications, onClick = go("notifications")); Line()
+        Item("Calls", if (s.relayCalls) "Your internet address stays hidden" else "Straight from phone to phone", R.drawable.ic_call, onClick = go("calls"))
     }
     Card {
-        Item("Look and accessibility", when (s.theme) { Theme.LIGHT -> "Day"; Theme.DARK -> "Night"; Theme.BLACK -> "Black"; else -> "Follows the phone" }, R.drawable.ic_palette, onClick = go("look")); Line()
-        Item("Assistant", if (s.ai) "On, runs on this phone" else "Off", R.drawable.ic_assist, onClick = go("assistant"))
+        Item("Privacy", "Receipts, last seen, app lock, maps, links", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
+        if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
+        Item("Backup and recovery", if (s.backupLast > 0) "Last one ${moment(c, s.backupLast)}" else "None yet", R.drawable.ic_backup) { nav.go(Page.Backup) }; Line()
+        Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
     }
     Card {
-        Item("Delivery", if (online == Online.ON) "Connected" else "Not connected", R.drawable.ic_sync, onClick = go("delivery")); Line()
+        Item("Scheduled messages", if (later.isEmpty()) "Nothing waits" else if (later.size == 1) "1 waits to be sent" else "${later.size} wait to be sent", R.drawable.ic_later) { nav.go(Page.Waiting(null)) }; Line()
+        Item("Assistant", if (s.ai) "On, runs on this phone" else "Off", R.drawable.ic_assist, onClick = go("assistant")); Line()
         Item("Storage and data", null, R.drawable.ic_storage, onClick = go("storage")); Line()
-        Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
-        Item("Backup", if (s.backupLast > 0) "Last one ${moment(LocalContext.current, s.backupLast)}" else "None yet", R.drawable.ic_backup) { nav.go(Page.Backup) }
+        Item("Connection", if (online == Online.ON) "Connected" else "Not connected", R.drawable.ic_sync, onClick = go("delivery")); Line()
+        Item("About", null, R.drawable.ic_info, onClick = go("about"))
     }
-    Card { Item("About", null, R.drawable.ic_info, onClick = go("about")) }
 }
 
 @Composable
@@ -123,8 +138,8 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Hide from screenshots", "Blocks screenshots and hides the app in the list of recent apps. The vault and keys are always hidden.", s.hideScreen, icon = R.drawable.ic_visibility_off) { on -> set { it.copy(hideScreen = on) } }; Line()
         Toggle("Private keyboard", "Asks the keyboard not to learn from what you type here. Not every keyboard listens.", s.privateKeyboard, icon = R.drawable.ic_keyboard) { on -> set { it.copy(privateKeyboard = on) } }
     }
-    Section("Links")
-    Card { Toggle("Link previews", "Your phone opens the page when you write a link, so its owner sees your internet address. People who receive it never connect to it by themselves.", s.linkPreviews, icon = R.drawable.ic_link) { on -> set { it.copy(linkPreviews = on) } } }
+    Section("What asks the internet")
+    Card { Toggle("Maps", "Pictures of streets and the search for places come from OpenStreetMap. It sees which area you look at and your internet address, not who you are or whom you write to. Off: you can still send your position, as numbers.", s.maps, icon = R.drawable.ic_location_on) { on -> set { it.copy(maps = on) } }; Line(); Toggle("Link previews", "Your phone opens the page when you write a link, so its owner sees your internet address. People who receive it never connect to it by themselves.", s.linkPreviews, icon = R.drawable.ic_link) { on -> set { it.copy(linkPreviews = on) } } }
     Section("Vault")
     Card {
         Item("Open the vault", null, R.drawable.ic_key) { nav.go(Page.Vault) }; Line()
@@ -132,7 +147,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Section("People")
     Card { Item("Blocked", if (blocked.isEmpty()) "Nobody" else "${blocked.size}", R.drawable.ic_block, enabled = blocked.isNotEmpty()) { list = true } }
-    Card { Item("Delete my account", "Removes it from the server and everything from this phone.", R.drawable.ic_delete, danger = true) { end = true } }
+    Card { Item("Delete my account", "Removes it from the service and everything from this phone.", R.drawable.ic_delete, danger = true) { end = true } }
 
     if (after) Sheet({ after = false }) { Say("Lock after", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); LOCKS.forEach { (t, n) -> Choice(n, null, s.lockAfter == t) { after = false; set { it.copy(lockAfter = t) } } } }
     if (list) Sheet({ list = false }) {
@@ -155,7 +170,7 @@ private fun DeleteAccount(onClose: () -> Unit) {
     Sheet({ if (!busy) onClose() }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Delete your account?", Type.title)
-            Say("Your name, devices and waiting messages are deleted from the server. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. Nobody can undo this, not even with a backup file on this server's old account.", Type.body, color = Ui.c.text2)
+            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
             Field(typed, { typed = it }, "Type DELETE", single = true)
             Button("Delete everything", Modifier.fillMaxWidth(), Btn.DANGER, enabled = typed.trim().equals("DELETE", true), busy = busy) {
                 fun go() { busy = true; a.run { try { engine.account.deleteAccount(); graph.reset() } finally { busy = false } } }
@@ -217,9 +232,9 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
 private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val (access, seen) = rememberAccess()
     val full = remember(seen) { access.fullScreen }
-    Card { Toggle("Send calls through the server", "Hides your internet address from the person you call. Calls stay encrypted; they may sound a little later.", s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
+    Card { Toggle("Send calls through the service", "Hides your internet address from the person you call. Calls stay encrypted; they may sound a little later.", s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
-    Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+    Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable
@@ -234,7 +249,7 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     Card {
-        Item(when (online) { Online.ON -> "Connected"; Online.CONNECTING -> "Connecting…"; Online.OFF -> "Not connected" }, me?.server?.let { "${it.name.ifEmpty { "Server" }} · ${it.host}" }, if (online == Online.ON) R.drawable.ic_check_circle else R.drawable.ic_wifi_off)
+        Item(when (online) { Online.ON -> "Connected"; Online.CONNECTING -> "Connecting…"; Online.OFF -> "Not connected" }, me?.server?.host, if (online == Online.ON) R.drawable.ic_check_circle else R.drawable.ic_wifi_off)
         if (waiting > 0) { Line(); Item(if (waiting == 1) "1 message is waiting" else "$waiting messages are waiting", "They leave by themselves as soon as there is a connection.", R.drawable.ic_schedule) }
     }
     Card {
@@ -242,25 +257,25 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Item("Battery saving", if (battery) "Android lets the connection stay open." else "Android may cut the connection when the phone rests.", R.drawable.ic_battery_full, end = { if (!battery) Button("Allow", kind = Btn.TEXT, small = true) { access.askBattery() } }) { if (!battery) access.askBattery() else access.openDetails() }
     }
     Card {
-        Item("Test the connection", result ?: "Asks the server for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
+        Item("Test the connection", result ?: "Asks the service for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {
             busy = true
             a.run { try { val t = System.nanoTime(); val i = engine.net().info(); result = "${i.name} answered in ${(System.nanoTime() - t) / 1_000_000} ms" + if (engine.online.value == Online.ON) ". Messages arrive at once." else ". Waiting for the message line." } catch (x: Exception) { result = explain(x) } finally { busy = false } }
         }
     }
-    Say("This app uses no push service of any company. That keeps who writes to whom, and when, between you and your server.", Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+    Say("This app uses no push service of any company. That keeps who writes to whom, and when, between you and the service.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable
 private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var size by remember { mutableFloatStateOf(s.textScale) }
     Section("Colours")
-    Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, for OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { set { it.copy(theme = t) } } } }
+    Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, saves power on OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { set { it.copy(theme = t) } } } }
     Section("Text size in this app")
     Card {
         Column(Modifier.padding(16.dp)) {
-            Box(Modifier.clip(Shape.m).background(Ui.c.container).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.onContainer) }
+            Box(Modifier.clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp)) { Say("Shall we meet at six? ஆறு மணிக்கு?", Type.body.copy(fontSize = Type.body.fontSize * (size / s.textScale), lineHeight = Type.body.lineHeight * (size / s.textScale)), color = Ui.c.text) }
             Spacer(Modifier.height(8.dp))
-            Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.primary, Ui.c.primary, inactiveTrackColor = Ui.c.surface2))
+            Slider(size, { size = it }, Modifier.semantics { contentDescription = "Text size" }, valueRange = 0.85f..1.5f, steps = 12, onValueChangeFinished = { val x = Math.round(size * 20) / 20f; set { it.copy(textScale = x) } }, colors = SliderDefaults.colors(Ui.c.ink, Ui.c.ink, inactiveTrackColor = Ui.c.surface2))
         }
     }
     Section("Accessibility")
@@ -295,7 +310,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             KINDS.forEach { (n, kinds) -> Toggle(n, null, kinds.any(now::contains)) { on -> val next = if (on) now + kinds else now - kinds.toSet(); set { if (wifi) it.copy(autoWifi = next) else it.copy(autoMobile = next) } } }
         }
     }
-    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The server keeps files only for a while, so most of them cannot be loaded again.", "Free up space", onNo = { free = false }) {
+    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The service keeps files only for a while, so most of them cannot be loaded again.", "Free up space", onNo = { free = false }) {
         free = false
         a.run {
             val before = engine.now() - 30 * 86_400_000L
@@ -314,16 +329,14 @@ private fun AboutPart() {
     val c = LocalContext.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
-    var move by remember { mutableStateOf(false) }
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)} for ${it.blobDays} days" } }.getOrNull() }
     Card {
         Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }}", R.drawable.mark); Line()
-        Item("Server", listOfNotNull(me?.server?.host, info).joinToString("\n"), R.drawable.ic_dns) { move = true }; Line()
+        Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }
     }
-    Say("The server sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
-    if (move) Words2("New address of the server", me?.server?.host.orEmpty(), 260, { move = false }) { t -> a.run({ move = false; a.say("The new address works") }) { engine.account.moveServer(t) } }
+    Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     if (parts) Sheet({ parts = false }, full = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val text = remember { c.assets.open("licences.txt").use { it.readBytes().decodeToString() } }

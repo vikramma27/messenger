@@ -40,6 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.BuildConfig
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.Contact
@@ -79,7 +82,7 @@ fun NewChatPage() {
             rest.groupBy { it.shown.firstOrNull()?.uppercaseChar()?.takeIf(Char::isLetter)?.toString() ?: "#" }.forEach { (k, v) -> item(k) { Section(k) }; items(v, { it.id }) { PersonRow(it) { a.run { chats.change(it.id) { x -> x }; nav.talk(it.id) } } } }
             if (text.trim().removePrefix("@").length >= 3 && all.orEmpty().none { it.handle.equals(text.trim().removePrefix("@"), true) }) item {
                 Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                    Button("Look for @${text.trim().removePrefix("@").lowercase()} on this server", kind = Btn.TONAL, busy = busy) { find() }
+                    Button("Look for @${text.trim().removePrefix("@").lowercase()} on the service", kind = Btn.TONAL, busy = busy) { find() }
                     if (none) Say("Nobody with this handle can be found. They may not have allowed it; ask for their invitation instead.", Type.bodySmall, color = Ui.c.text2)
                 }
             }
@@ -105,7 +108,7 @@ fun PersonRow(p: Contact, end: @Composable () -> Unit = {}, onClick: () -> Unit)
 }
 
 @Composable
-private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.fill) else Modifier.background(Ui.c.surface3)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onFill) }
+private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.background(Ui.c.surface3)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
 
 /** Contacts to tick, in a sheet. */
 @Composable
@@ -139,16 +142,18 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
     var title by rememberSaveable { mutableStateOf("") }
     var picture by remember { mutableStateOf<FileRow?>(null) }
     var hours by rememberSaveable { mutableStateOf(if (temporary) 24 else 0) }
+    var dye by rememberSaveable { androidx.compose.runtime.mutableIntStateOf((System.nanoTime() / 1000 % 8).toInt()) }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (temporary) "Temporary group" else "New group", { nav.back() }) {
             Button("Create", small = true, enabled = title.isNotBlank() && picked.isNotEmpty(), busy = busy, modifier = Modifier.padding(end = 12.dp)) {
                 busy = true
-                a.run { try { nav.talk(chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0)) } finally { busy = false } }
+                a.run { try { nav.talk(chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0, dye = dye)) } finally { busy = false } }
             }
         }
         LazyColumn(Modifier.weight(1f)) {
-            item { PicturePick("new", title.ifBlank { "G" }, picture?.let { "${it.path}:${it.key}" }, true, { picture = it }, { picture = null }) }
+            item { androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides Looks(emptyMap(), mapOf("new" to dye))) { PicturePick("new", title.ifBlank { "G" }, picture?.let { "${it.path}:${it.key}" }, true, { picture = it }, { picture = null }) } }
+            item { Column(Modifier.padding(horizontal = 16.dp)) { Swatches(dye) { dye = it } } }
             item { Field(title, { title = it.take(80) }, "Name", Modifier.padding(horizontal = 16.dp), "Weekend trip", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
             if (temporary) item {
                 Section("Ends after")
@@ -171,47 +176,68 @@ fun EditGroupPage(chat: String) {
     var about by rememberSaveable { mutableStateOf(g.about) }
     var picture by remember { mutableStateOf<FileRow?>(null) }
     var drop by remember { mutableStateOf(false) }
+    val natural = LocalLooks.current.dye(chat)
+    var dye by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(if (g.hue >= 0) g.hue else natural) }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), modifier = Modifier.padding(end = 12.dp)) { a.run { chats.editGroup(chat, title.trim(), about.trim(), picture, drop); nav.back() } } }
+        TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), modifier = Modifier.padding(end = 12.dp)) { a.run { chats.editGroup(chat, title.trim(), about.trim(), picture, drop, if (g.hue < 0 && dye == natural) -1 else dye); nav.back() } } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             PicturePick(chat, title, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else g.avatar, true, { picture = it; drop = false }, { picture = null; drop = true })
             Field(title, { title = it.take(80) }, "Name", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            Swatches(dye) { dye = it }
             Field(about, { about = it.take(500) }, "About", hint = "What this group is for", single = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
         }
     }
 }
 
-/** A code that connects one person. Made fresh each time, so that an old picture of it is worthless. */
+/** A code that connects one person: a tag on a string. Made fresh each time, so that an old picture of it is worthless. */
 @Composable
 fun InvitePage() {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    var door by rememberSaveable { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var again by remember { mutableStateOf(0) }
     val me by a.engine.me.collectAsStateWithLifecycle()
-    val code by produceState<Invite?>(null, door, again) { value = null; error = null; try { value = a.engine.account.friendCode(door) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { error = explain(x) } }
+    val code by produceState<Invite?>(null, again) { value = null; error = null; try { value = a.engine.account.friendCode(false) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { error = explain(x) } }
+    val x = code
+    val still = Ui.still
+    val swing = remember { androidx.compose.animation.core.Animatable(if (still) 0f else -5f) }
+    androidx.compose.runtime.LaunchedEffect(again) { if (!still) { swing.snapTo(-5f); swing.animateTo(0f, androidx.compose.animation.core.spring(0.22f, 60f)) } }
     Private()
-    Column(Modifier.fillMaxSize()) {
+    Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
         TopBar("Your invitation", { nav.back() }) { IconBtn(R.drawable.ic_qr_code_scanner, "Scan a code") { nav.go(Page.Scan(Scan.INVITE)) } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) { Chip("Somebody new", door) { door = true }; Chip("Already on this server", !door) { door = false } }
-            Say(if (door) "Good for one person who does not have the app's server yet. It works for 7 days." else "Connects you with one person who already uses ${me?.server?.name.orEmpty().ifEmpty { "this server" }}.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
-            val x = code
-            Box(Modifier.size(272.dp).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
-                if (x != null) Qr(x.link(BuildConfig.SCHEME), Modifier.fillMaxSize(), "Invitation code")
-                else if (error != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Say(error!!, Type.body, align = TextAlign.Center); Button("Try again", kind = Btn.TONAL, small = true) { again++ } }
-                else Spinner(36.dp)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().cloth(Ui.dye.cloth).padding(bottom = 32.dp), Alignment.TopCenter) {
+                Column(Modifier.graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); rotationZ = swing.value }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    val paper = Ui.c.surface; val hole = Ui.dye.cloth
+                    androidx.compose.foundation.Canvas(Modifier.size(300.dp, 76.dp)) {
+                        cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x - 9.dp.toPx(), 0f); quadraticTo(center.x - 7.dp.toPx(), 40.dp.toPx(), center.x, 64.dp.toPx()) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
+                        // The top of the tag, with its corners cut and a hole for the string.
+                        val y = 46.dp.toPx(); val cut = 26.dp.toPx()
+                        drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, size.height); lineTo(0f, y + cut); lineTo(cut, y); lineTo(size.width - cut, y); lineTo(size.width, y + cut); lineTo(size.width, size.height); close() }, paper)
+                        drawCircle(hole, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(center.x, 64.dp.toPx()))
+                        cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x, 64.dp.toPx()); quadraticTo(center.x + 8.dp.toPx(), 40.dp.toPx(), center.x + 9.dp.toPx(), 0f) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
+                    }
+                    Column(Modifier.width(300.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Ui.c.surface).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(248.dp).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
+                            if (x != null) Qr(x.link(BuildConfig.SCHEME), Modifier.fillMaxSize(), "Invitation code")
+                            else if (error != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Say(error!!, Type.body, align = TextAlign.Center); Button("Try again", kind = Btn.TONAL, small = true) { again++ } }
+                            else Spinner(36.dp)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                            me?.let { m -> Avatar(m.id, m.name, m.picture, 44.dp); Column(Modifier.weight(1f)) { Say(m.name, Type.titleSmall, lines = 1); Say("@${m.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) } }
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(20.dp))
-            Say(me?.name.orEmpty(), Type.title); Say("@${me?.handle}", Type.bodySmall, color = Ui.c.text2)
-            Spacer(Modifier.height(20.dp))
-            Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.link(BuildConfig.SCHEME)), null)) } }
-            Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.link(BuildConfig.SCHEME), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
-            Say("Whoever has the code can connect with you, so give it only to the person it is for. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 12.dp), Ui.c.text2, align = TextAlign.Center)
+            Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Say("Good for one person, for 7 days. They install the app, scan this or open the link, and you are connected.", Type.body, Modifier.padding(bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
+                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.link(BuildConfig.SCHEME)), null)) } }
+                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.link(BuildConfig.SCHEME), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
+                Say("Whoever has the code can connect with you. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
+            }
         }
-    }
+    } }
 }
 
 @Composable
@@ -243,7 +269,7 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
         val who = invite.user
         if (who == null) { Say("This invitation is for a new account", Type.title, align = TextAlign.Center); Say("You already have one on this phone. Pass the invitation on to the person it is for.", color = Ui.c.text2, align = TextAlign.Center) }
         else if (who == me?.id) Say("This is your own invitation. Somebody else has to scan it.", Type.title, align = TextAlign.Center)
-        else if (!same) { Say("${invite.who} uses another server", Type.title, align = TextAlign.Center); Say("${invite.server.host} is not the server of your account, and accounts on different servers cannot talk to each other. Ask for an invitation to ${me?.server?.host}, or send yours.", color = Ui.c.text2, align = TextAlign.Center); Button("Show my invitation") { onClose(); nav.go(Page.Invite()) } }
+        else if (!same) { Say("This invitation is for another version of the app", Type.title, align = TextAlign.Center); Say("${invite.who.ifEmpty { "This person" }} uses a different service, so you cannot reach each other. Install the same app on both phones.", color = Ui.c.text2, align = TextAlign.Center); Button("Show my invitation") { onClose(); nav.go(Page.Invite()) } }
         else {
             Avatar(who, invite.who, null, 72.dp)
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline)

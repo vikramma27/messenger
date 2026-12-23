@@ -1,0 +1,94 @@
+// The Worker is stateless and only routes: it has 10 ms of CPU per request. Everything with
+// state is in the Home object; file bytes are in the Files objects, chosen by the file id.
+import { shardOf, loadConfig, type Env } from "./config.ts";
+import { drain } from "./body.ts";
+import { failBody, Fail } from "./errors.ts";
+import type { GateResult } from "./home.ts";
+import { secretEquals } from "./util.ts";
+
+export { Home } from "./home.ts";
+export { Files } from "./files.ts";
+
+const SECURITY: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Cache-Control": "no-store",
+  "Strict-Transport-Security": "max-age=31536000",
+};
+
+const reply = (status: number, v: unknown, extra?: Record<string, string>): Response =>
+  new Response(JSON.stringify(v), { status, headers: { ...SECURITY, "Content-Type": "application/json", ...extra } });
+
+const BLOB_PATH = /^\/v1\/blobs\/([^/]+)$/;
+
+function homeStub(env: Env): DurableObjectStub<import("./home.ts").Home> {
+  return env.HOME.get(env.HOME.idFromName("home"), { locationHint: "apac" });
+}
+
+function filesStub(env: Env, id: string): DurableObjectStub<import("./files.ts").Files> {
+  const shard = shardOf(id, loadConfig(env).fileShards);
+  return env.FILES.get(env.FILES.idFromName(`f${shard}`), { locationHint: "apac" });
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === "/healthz" && (req.method === "GET" || req.method === "HEAD")) return reply(200, { status: "ok" });
+
+    // Headers that start with x-relay- are ours alone: whatever the caller sent is dropped.
+    const h = new Headers(req.headers);
+    for (const k of [...h.keys()]) if (k.startsWith("x-relay-")) h.delete(k);
+    const test = env.TEST_HOOKS === "true" || env.TEST_HOOKS === "1";
+    h.set("x-relay-ip", req.headers.get("cf-connecting-ip") ?? (test ? (req.headers.get("x-test-ip") ?? "") : ""));
+
+    if (url.pathname.startsWith("/admin/")) {
+      if (!env.ADMIN_TOKEN) return reply(404, { error: "not_found" }); // no secret: no admin
+      const given = /^Bearer (.+)$/.exec(req.headers.get("Authorization") ?? "")?.[1] ?? "";
+      if (!(await secretEquals(given, env.ADMIN_TOKEN))) return reply(401, { error: "unauthorized" });
+      h.set("x-relay-admin", "1");
+      if (url.pathname === "/admin/files" && req.method === "GET") {
+        const shards = loadConfig(env).fileShards;
+        const all = await Promise.all(Array.from({ length: shards }, (_, i) => env.FILES.get(env.FILES.idFromName(`f${i}`), { locationHint: "apac" }).meter()));
+        return reply(200, { shards: all });
+      }
+    }
+
+    const blob = BLOB_PATH.exec(url.pathname);
+    if (blob && ["HEAD", "PATCH", "GET", "DELETE"].includes(req.method)) return blobRequest(req, env, ctx, blob[1]!, h);
+
+    return homeStub(env).fetch(new Request(req, { headers: h }));
+  },
+} satisfies ExportedHandler<Env>;
+
+/** A file request: Home checks the token and the owner (one call), then the Files object does the bytes. */
+async function blobRequest(req: Request, env: Env, ctx: ExecutionContext, id: string, h: Headers): Promise<Response> {
+  const home = homeStub(env);
+  let gate: GateResult;
+  try {
+    gate = await home.gateBlob({ method: req.method, id, authorization: req.headers.get("Authorization") ?? "", ip: h.get("x-relay-ip") ?? "" });
+  } catch (e) {
+    console.error("gate", e instanceof Error ? e.message : "error");
+    return reply(500, JSON.parse(failBody(new Fail(500, "internal"))));
+  }
+  if (!gate.ok) {
+    await drain(req.body);
+    return new Response(gate.body, { status: gate.status, headers: { ...SECURITY, "Content-Type": "application/json", ...(gate.retryAfter ? { "Retry-After": "30" } : {}) } });
+  }
+  const fh = new Headers();
+  fh.set("x-blob-size", String(gate.size));
+  fh.set("x-blob-created", String(gate.created));
+  for (const k of ["upload-offset", "range", "content-length", "content-type"]) {
+    const v = req.headers.get(k);
+    if (v !== null) fh.set(k, v);
+  }
+  const init: RequestInit = { method: req.method, headers: fh };
+  if (req.method === "PATCH") init.body = req.body;
+  const res = await filesStub(env, id).fetch(new Request(`https://files.invalid/${id}`, init));
+  if (res.headers.get("X-Blob-Complete") === "1") {
+    ctx.waitUntil(home.blobDone(id).catch((e: unknown) => console.error("blob done", String(e))));
+    const out = new Response(res.body, res);
+    out.headers.delete("X-Blob-Complete");
+    return out;
+  }
+  return res;
+}

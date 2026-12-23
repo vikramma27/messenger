@@ -35,6 +35,12 @@ sealed interface Page : NavKey {
     @Serializable data object Lists : Page
     @Serializable data class OneList(val id: String) : Page
     @Serializable data object Reminders : Page
+    @Serializable data class Waiting(val chat: String?) : Page
+    @Serializable data class PickPlace(val chat: String) : Page
+    @Serializable data class SeePlace(val guid: String) : Page
+    @Serializable data class GiveCard(val chat: String) : Page
+    @Serializable data class Meeting(val chat: String, val guid: String? = null) : Page
+    @Serializable data class Sketch(val chat: String) : Page
     @Serializable data class Status(val who: String) : Page
     @Serializable data class NewStatus(val camera: Boolean) : Page
     @Serializable data class Camera(val chat: String) : Page
@@ -72,6 +78,10 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     val dao get() = engine.dao
 
     class Note(val text: String, val action: String? = null, val onAction: () -> Unit = {})
+    /** People choose times by this phone's clock; messages are timed by the common one. */
+    fun due(wall: Long) = wall + engine.now() - System.currentTimeMillis()
+    fun wall(due: Long) = due - engine.now() + System.currentTimeMillis()
+
     var note by mutableStateOf<Note?>(null)
         private set
 

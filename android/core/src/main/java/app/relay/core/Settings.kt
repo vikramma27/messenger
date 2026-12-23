@@ -10,6 +10,7 @@ data class Settings(
     val typing: Boolean = true,
     val presence: Boolean = true,
     val linkPreviews: Boolean = false, // fetching a page shows its owner this phone's address
+    val maps: Boolean = true, // map pictures come from OpenStreetMap, only on pages with a map
     val relayCalls: Boolean = false, // hides the phone's address from the other person
     val hideScreen: Boolean = false,
     val privateKeyboard: Boolean = true,

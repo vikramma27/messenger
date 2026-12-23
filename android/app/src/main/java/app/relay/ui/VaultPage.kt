@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.heightIn
 import app.relay.R
 import app.relay.core.Vault
 import app.relay.core.VaultFolder
@@ -179,7 +180,7 @@ private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
     var has by remember { mutableStateOf(finger.on && finger.possible) }
     fun scan() { if (host != null && !finger.open(host) { slot, key -> a.run { v.unlock(slot, key) } }) { has = false; a.say("Your fingerprints changed. Use the PIN, then turn the fingerprint on again.") } }
     LaunchedEffect(Unit) { if (auto && has) scan() }
-    PinPad("Vault", "Enter your vault PIN", busy, onBack, 4, if (has) ::scan else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
+    PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) ::scan else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
         busy = true
         a.run { try { val r = v.unlock(pin); if (r is Vault.Answer.Wrong) wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong PIN") } finally { busy = false } }
     }
@@ -205,27 +206,42 @@ private fun PinPad(title: String, line: String, busy: Boolean, onBack: () -> Uni
         if (!still) scope.launch { repeat(3) { shake.animateTo(8f, tween(50)); shake.animateTo(-8f, tween(50)) }; shake.animateTo(0f, tween(40)) }
     }
     val wait = until > 0 && left > 0
-    Column(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_close, "Close", onClick = onBack); Spacer(Modifier.weight(1f)); Say("Hidden from recent apps", Type.caption, Modifier.padding(end = 16.dp), Ui.c.text3) }
-        Spacer(Modifier.weight(0.6f))
-        Glyph(R.drawable.mark, size = 44.dp, tint = Ui.c.primary)
-        Say(title, Type.headline, Modifier.padding(top = 14.dp))
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
+    val knot = (maxHeight - 620.dp).coerceIn(0.dp, 210.dp)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_close, "Close", onClick = onBack); Spacer(Modifier.weight(1f)); Say("Hidden from recent apps", Type.caption, Modifier.padding(end = 16.dp), Ui.c.text2) }
+        if (knot > 90.dp) TiedKnot(pin.length, bad != null, Modifier.size(knot)) else Spacer(Modifier.height(12.dp))
+        Say(title, Type.headline, Modifier.padding(top = 8.dp))
         Say(if (wait) "Try again in ${length(left + 999)}" else bad ?: line, Type.bodySmall, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (bad != null || wait) Ui.c.danger else Ui.c.text2, align = TextAlign.Center)
         Row(Modifier.height(56.dp).offset(x = shake.value.dp).semantics(mergeDescendants = true) { contentDescription = "${pin.length} digits entered" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            if (busy) Spinner() else if (pin.isEmpty()) repeat(4) { Box(Modifier.size(14.dp).border(1.5.dp, Ui.c.lineStrong, Shape.full)) } else repeat(pin.length.coerceAtMost(16)) { Box(Modifier.size(14.dp).clip(Shape.full).background(Ui.c.primary)) }
+            if (busy) Spinner() else repeat(maxOf(6, pin.length).coerceAtMost(16)) { i -> Box(Modifier.size(12.dp).clip(Shape.full).then(if (i < pin.length) Modifier.background(Ui.c.ink) else Modifier.border(1.5.dp, Ui.c.lineStrong, Shape.full))) }
         }
-        Spacer(Modifier.weight(0.4f))
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "finger", "0", "back")
         keys.chunked(3).forEach { row -> Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(28.dp)) { row.forEach { k ->
             when (k) {
-                "finger" -> Box(Modifier.size(76.dp), Alignment.Center) { if (onFinger != null) IconBtn(R.drawable.ic_fingerprint, "Fingerprint", size = 32.dp, tint = Ui.c.primary, onClick = onFinger) }
+                "finger" -> Box(Modifier.size(76.dp), Alignment.Center) { if (onFinger != null) IconBtn(R.drawable.ic_fingerprint, "Fingerprint", size = 32.dp, tint = Ui.c.ink, onClick = onFinger) }
                 "back" -> Box(Modifier.size(76.dp), Alignment.Center) { if (pin.isNotEmpty()) IconBtn(R.drawable.ic_backspace, "Delete the last digit", size = 26.dp) { pin = pin.dropLast(1) } }
-                else -> Box(Modifier.size(76.dp).clip(Shape.full).background(Ui.c.surface).clickable(enabled = !busy && !wait) { if (pin.length < 16) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
+                else -> Box(Modifier.size(76.dp).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < 16) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
             }
         } } }
         Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }
-        if (foot != null) Say(foot, Type.caption, Modifier.padding(horizontal = 32.dp, vertical = 12.dp), Ui.c.text3, align = TextAlign.Center)
-        Spacer(Modifier.weight(0.3f))
+        if (foot != null) Say(foot, Type.caption, Modifier.padding(horizontal = 32.dp, vertical = 12.dp), Ui.c.text2, align = TextAlign.Center)
+    } }
+}
+
+/** Every digit ties one sixth of the knot. A wrong PIN lets it fall open again. */
+@Composable
+private fun TiedKnot(digits: Int, wrong: Boolean, modifier: Modifier) {
+    val c = Ui.c
+    val far by androidx.compose.animation.core.animateFloatAsState(digits.coerceAtMost(6).toFloat(), Motion.soft(), label = "knot")
+    val color = if (wrong && digits == 0) c.danger else c.dyes[0].solid
+    androidx.compose.foundation.Canvas(modifier) {
+        val s = size.minDimension / 7.2f; val w = 7.dp.toPx()
+        val parts = Knot.closed(center.x, center.y + 0.3f * s, s, w, 48)
+        parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else c.lineStrong, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))) }
+        val n = (far * 8).toInt()
+        parts.take(n).flatten().forEach { cord(it, color, w, false) }
+        if (n in 1..47) parts[n - 1].lastOrNull()?.let { p -> val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }; if (m.length > 0f) drawCircle(color, w, m.getPosition(m.length)) }
     }
 }
 
@@ -388,8 +404,8 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar("Note", ::leave)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
-                Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.primary)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
-                Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.primary)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
+                Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.ink)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
+                Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.ink)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
             }
         }
     }

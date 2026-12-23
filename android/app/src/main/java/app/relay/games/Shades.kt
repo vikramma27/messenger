@@ -144,9 +144,9 @@ private fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier) {
 @Composable
 private fun CardBack(width: Dp, label: String, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(10.dp)
-    val on = Ui.c.onFill.copy(alpha = 0.15f)
+    val on = Ui.c.onInk.copy(alpha = 0.15f)
     Canvas(
-        Modifier.size(width, width * 1.5f).clip(shape).background(Ui.c.fill)
+        Modifier.size(width, width * 1.5f).clip(shape).background(Ui.c.ink)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Draw a card", onClick = onClick) else Modifier)
             .semantics { contentDescription = label },
     ) { for (i in 1..4) drawCircle(on, size.width * 0.14f * i, style = Stroke(2.dp.toPx())) }

@@ -18,6 +18,7 @@ data class Contact(
     val alias: String? = null, val note: String = "", val favourite: Boolean = false, val labels: String = "",
     val bond: Int = Bond.STRANGER, val verified: Boolean = false, val changedAt: Long = 0, val profileAt: Long = 0, val seenAt: Long = 0,
     val hello: String = "", val hideStory: Boolean = false,
+    /** Their colour and hand-drawn sign, see [Mark]. Empty: both follow from the id. */ val mark: String = "",
 ) {
     val shown: String get() = alias?.ifBlank { null } ?: name.ifBlank { handle.ifBlank { "Unknown contact" } }
 }
@@ -31,13 +32,13 @@ data class Chat(
     val pinned: Long = 0, val mutedUntil: Long = 0, val archived: Boolean = false, val locked: Boolean = false, val markedUnread: Boolean = false,
     val unread: Int = 0, val mentions: Int = 0, val lastAt: Long = 0, val lastId: Long? = null,
     val draft: String = "", val timer: Int = 0, val until: Long = 0, val rev: Long = 0, val left: Boolean = false,
-    val folder: Long = 0, val wallpaper: Int = 0,
+    val folder: Long = 0, /** Colour chosen on this phone, or -1. */ val dye: Int = -1, /** The group's own colour, the same for everybody in it, or -1. */ val hue: Int = -1,
 )
 
 @Entity(primaryKeys = ["chat", "who"], indices = [Index("who")])
 data class Member(val chat: String, val who: String, val admin: Boolean)
 
-object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7 }
+object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9 }
 object SendState { const val WAITING = 0; const val SENT = 1; const val DELIVERED = 2; const val READ = 3; const val FAILED = 4 }
 
 @Entity(indices = [Index("guid", unique = true), Index("chat", "at", "id"), Index("chat", "read"), Index("expiresAt")])
@@ -54,6 +55,17 @@ data class Message(
     tokenizerArgs = ["tokenchars=\u0B82\u0BBE\u0BBF\u0BC0\u0BC1\u0BC2\u0BC6\u0BC7\u0BC8\u0BCA\u0BCB\u0BCC\u0BCD\u0BD7"])
 @Entity
 class MessageText(val body: String)
+
+/** A message that waits for its time. Its attachments already hang on [guid]. [failed] says why it could not go out. */
+@Entity(indices = [Index("chat"), Index("at")])
+data class Later(
+    @PrimaryKey val guid: String, val chat: String, val at: Long, val body: String = "", val extra: String = "", val reply: String = "",
+    val made: Long = 0, val failed: String = "",
+)
+class LaterItem(@Embedded val later: Later, @Relation(parentColumn = "guid", entityColumn = "message") val files: List<FileRow>)
+
+/** Files under this name are the stickers a person kept; they belong to no message. */
+const val SHELF = "shelf"
 
 object FileState { const val REMOTE = 0; const val LOADING = 1; const val READY = 2; const val FAILED = 3; const val GONE = 4 }
 
@@ -123,6 +135,9 @@ data class ListItem(@PrimaryKey val id: String, val list: String, val text: Stri
 
 // ---- what screens read
 
+/** A colour or a sign that differs from the one that follows from the id. */
+data class Look(val id: String, val mark: String, val dye: Int)
+
 data class ChatItem(
     @Embedded val chat: Chat,
     @Embedded(prefix = "c_") val contact: Contact?,
@@ -175,7 +190,7 @@ interface Dao {
     @Query("SELECT MIN(`until`) FROM Chat WHERE `until`>0") fun nextRoomEnd(): Long?
     @Query("SELECT avatar FROM Contact WHERE avatar IS NOT NULL UNION SELECT avatar FROM Chat WHERE avatar IS NOT NULL") fun pictures(): List<String>
     @Query("""SELECT Chat.*, c.id c_id,c.name c_name,c.handle c_handle,c.about c_about,c.avatar c_avatar,c.alias c_alias,c.note c_note,c.favourite c_favourite,
-        c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,
+        c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,c.mark c_mark,
         m.id m_id,m.guid m_guid,m.chat m_chat,m.sender m_sender,m.mine m_mine,m.at m_at,m.kind m_kind,m.body m_body,m.extra m_extra,m.reply m_reply,m.state m_state,m.read m_read,
         m.edited m_edited,m.deleted m_deleted,m.starred m_starred,m.forwarded m_forwarded,m.timer m_timer,m.expiresAt m_expiresAt,m.pinned m_pinned,
         (SELECT kind FROM FileRow WHERE message=m.guid LIMIT 1) lastFile, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=m.sender) lastName
@@ -183,7 +198,7 @@ interface Dao {
         WHERE (Chat.kind!=0 OR c.bond!=4) ORDER BY Chat.pinned DESC, Chat.lastAt DESC""")
     fun chatListFlow(): Flow<List<ChatItem>>
     @Query("""SELECT Chat.*, c.id c_id,c.name c_name,c.handle c_handle,c.about c_about,c.avatar c_avatar,c.alias c_alias,c.note c_note,c.favourite c_favourite,
-        c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,
+        c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,c.mark c_mark,
         NULL m_id,NULL m_guid,NULL m_chat,NULL m_sender,NULL m_mine,NULL m_at,NULL m_kind,NULL m_body,NULL m_extra,NULL m_reply,NULL m_state,NULL m_read,
         NULL m_edited,NULL m_deleted,NULL m_starred,NULL m_forwarded,NULL m_timer,NULL m_expiresAt,NULL m_pinned, NULL lastFile, NULL lastName
         FROM Chat LEFT JOIN Contact c ON c.id=Chat.id AND Chat.kind=0 WHERE Chat.id=:id""")
@@ -211,6 +226,7 @@ interface Dao {
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>
     /** The invitation that brought a game table into a chat. */
+    @Query("SELECT * FROM Message WHERE chat=:chat AND kind=${MessageKind.PLACE} AND deleted=0 ORDER BY at DESC LIMIT 50") fun placesFlow(chat: String): Flow<List<Message>>
     @Query("SELECT * FROM Message WHERE kind=4 AND deleted=0 AND extra LIKE '%' || :room || '%' LIMIT 1") fun gameMessage(room: String): Message?
     @Query("SELECT COUNT(*) FROM Message WHERE chat=:chat AND (at>:at OR (at=:at AND id>:id))") fun newerThan(chat: String, at: Long, id: Long): Int
     @Query("SELECT * FROM Message WHERE chat=:chat AND read=0 ORDER BY at") fun unread(chat: String): List<Message>
@@ -326,6 +342,7 @@ interface Dao {
     @Query("SELECT c.*, 0 admin FROM StoryViewer v JOIN Contact c ON c.id=v.who WHERE v.story=:g ORDER BY v.at DESC") fun viewersFlow(g: String): Flow<List<Person2>>
 
     @Upsert fun put(x: Folder): Long
+    @Query("SELECT id, mark, -1 dye FROM Contact WHERE mark!='' UNION ALL SELECT id, '' mark, CASE WHEN dye>=0 THEN dye ELSE hue END dye FROM Chat WHERE dye>=0 OR hue>=0") fun looksFlow(): Flow<List<Look>>
     @Query("SELECT * FROM Folder ORDER BY position, id") fun foldersFlow(): Flow<List<Folder>>
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: Long)
     @Query("UPDATE Chat SET folder=0 WHERE folder=:id") fun emptyFolder(id: Long)
@@ -344,6 +361,16 @@ interface Dao {
     @Query("SELECT MIN(at) FROM Reminder WHERE done=0") fun nextReminder(): Long?
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
+    @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelfFlow(): Flow<List<FileRow>>
+    @Query("DELETE FROM FileRow WHERE id=:id") fun dropFile(id: Long)
+    @Upsert fun put(x: Later)
+    @Query("SELECT * FROM Later WHERE guid=:guid") fun later(guid: String): Later?
+    @Query("SELECT * FROM Later WHERE at<=:now AND failed='' ORDER BY at, made") fun dueLater(now: Long): List<Later>
+    @Query("SELECT MIN(at) FROM Later WHERE failed=''") fun nextLater(): Long?
+    @Query("SELECT * FROM Later WHERE chat=:chat") fun laterOf(chat: String): List<Later>
+    @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
+    @Query("DELETE FROM Later WHERE guid=:guid") fun dropLater(guid: String)
+
     // erasing what belongs to a message
     @Query("DELETE FROM Reaction WHERE message=:m") fun dropReactions(m: String)
     @Query("DELETE FROM Receipt WHERE message=:m") fun dropReceipts(m: String)
@@ -361,7 +388,7 @@ interface Dao {
     version = 1, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
-        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class],
+        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao

@@ -1,0 +1,390 @@
+package app.relay.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.relay.BuildConfig
+import app.relay.R
+import app.relay.core.Content
+import app.relay.core.MessageKind
+import app.relay.core.Place
+import app.relay.core.b64
+import app.relay.core.json
+import app.relay.core.unb64
+import app.relay.work.PlaceService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Cache
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.asinh
+import kotlin.math.atan
+import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sinh
+import kotlin.math.tan
+
+/**
+ * Map pictures and place names from OpenStreetMap, whose servers see the area on the screen and this
+ * phone's address, but neither the person nor the chat. A shared place carries its own small picture,
+ * so the receiver asks nobody.
+ */
+object Atlas {
+    const val SIDE = 256
+    private const val AGENT = BuildConfig.APPLICATION_ID + "/" + BuildConfig.VERSION_NAME
+    private var http: OkHttpClient? = null
+    private val two = Semaphore(2) // their rule for apps: two at a time, and keep what was loaded
+
+    private fun http(c: Context) = synchronized(this) {
+        http ?: OkHttpClient.Builder().cache(Cache(File(c.cacheDir, "map"), 40L shl 20)).callTimeout(15, TimeUnit.SECONDS).build().also { http = it }
+    }
+
+    private suspend fun load(c: Context, url: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching { http(c).newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
+    }
+
+    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "https://tile.openstreetmap.org/$z/$x/$y.png") }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+
+    class Found(val name: String, val more: String, val lat: Double, val lon: Double)
+
+    /** Asked only when the person presses search, never while typing. */
+    suspend fun find(c: Context, words: String): List<Found>? {
+        val b = load(c, "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=8&q=${Uri.encode(words)}") ?: return null
+        return runCatching {
+            json.parseToJsonElement(b.decodeToString()).jsonArray.map { it as JsonObject }.map { o ->
+                val full = o["display_name"]?.jsonPrimitive?.content.orEmpty()
+                val name = o["name"]?.jsonPrimitive?.content.orEmpty().ifEmpty { full.substringBefore(',') }
+                Found(name.take(80), full.removePrefix(name).trimStart(',', ' ').take(140), o["lat"]!!.jsonPrimitive.content.toDouble(), o["lon"]!!.jsonPrimitive.content.toDouble())
+            }
+        }.getOrNull()
+    }
+
+    fun x(lon: Double) = (lon + 180) / 360
+    fun y(lat: Double) = (1 - asinh(tan(lat.coerceIn(-85.05, 85.05) * PI / 180)) / PI) / 2
+    fun lon(x: Double) = x * 360 - 180
+    fun lat(y: Double) = atan(sinh(PI * (1 - 2 * y))) * 180 / PI
+
+    const val SHOT_W = 480
+    const val SHOT_H = 240
+    const val SHOT_Z = 16
+
+    /** Where [p] lies on the small picture around ([lat], [lon]), in shares of its width and height. */
+    fun onShot(p: Place): Offset {
+        val world = SIDE * 2.0.pow(SHOT_Z)
+        return Offset((0.5 + (x(p.lon) - x(p.mapLon)) * world / SHOT_W).toFloat(), (0.5 + (y(p.lat) - y(p.mapLat)) * world / SHOT_H).toFloat())
+    }
+
+    /** The small picture that travels inside the encrypted message. Without network there is none. */
+    suspend fun shot(c: Context, lat: Double, lon: Double): String = coroutineScope {
+        val world = SIDE * 2.0.pow(SHOT_Z)
+        val left = x(lon) * world - SHOT_W / 2; val top = y(lat) * world - SHOT_H / 2
+        val n = 1 shl SHOT_Z
+        val all = (floor(left / SIDE).toInt()..floor((left + SHOT_W) / SIDE).toInt()).flatMap { i -> (floor(top / SIDE).toInt()..floor((top + SHOT_H) / SIDE).toInt()).map { i to it } }.filter { it.second in 0 until n }
+        val got = all.map { (i, j) -> async { Triple(i, j, tile(c, SHOT_Z, Math.floorMod(i, n), j)) } }.awaitAll()
+        if (got.isEmpty() || got.any { it.third == null }) return@coroutineScope ""
+        withContext(Dispatchers.Default) {
+            val b = Bitmap.createBitmap(SHOT_W, SHOT_H, Bitmap.Config.ARGB_8888)
+            val k = android.graphics.Canvas(b)
+            got.forEach { (i, j, t) -> k.drawBitmap(t!!, (i * SIDE - left).toFloat(), (j * SIDE - top).toFloat(), null) }
+            for (q in listOf(70, 50, 35)) { val o = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, q, o); val s = o.toByteArray().b64(); if (s.length < 48_000) return@withContext s }
+            ""
+        }
+    }
+
+    suspend fun with(c: Context, p: Place, on: Boolean) = if (!on) p else shot(c, p.lat, p.lon).let { if (it.isEmpty()) p else p.copy(map = it, mapLat = p.lat, mapLon = p.lon) }
+}
+
+/** The map in the app's own colours: calmer by day, turned to night in the dark. */
+@Composable
+private fun mapInk(): ColorFilter {
+    val dark = Ui.c.dark
+    return remember(dark) {
+        val calm = ColorMatrix().apply { setToSaturation(if (dark) 0.35f else 0.45f) }
+        if (dark) calm.timesAssign(ColorMatrix(floatArrayOf(-0.78f, 0f, 0f, 0f, 218f, 0f, -0.78f, 0f, 0f, 216f, 0f, 0f, -0.76f, 0f, 212f, 0f, 0f, 0f, 1f, 0f)))
+        ColorFilter.colorMatrix(calm)
+    }
+}
+
+@Stable
+class Sight(lat: Double, lon: Double, zoom: Float) {
+    var x by mutableDoubleStateOf(Atlas.x(lon)); var y by mutableDoubleStateOf(Atlas.y(lat)); var zoom by mutableFloatStateOf(zoom)
+    var moved by mutableStateOf(false)
+    val lat get() = Atlas.lat(y)
+    val lon get() = Atlas.lon(x)
+    fun look(lat: Double, lon: Double, z: Float = maxOf(zoom, 15.5f)) { x = Atlas.x(lon); y = Atlas.y(lat); zoom = z }
+    /** Keeps the point under the fingers where it is. */
+    internal fun shift(pan: Offset, by: Float, at: Offset, size: IntSize, unit: Float) {
+        val before = unit * 2.0.pow(zoom.toDouble())
+        zoom = (zoom + log2(by)).coerceIn(2f, 19f)
+        val after = unit * 2.0.pow(zoom.toDouble())
+        val dx = at.x - size.width / 2f; val dy = at.y - size.height / 2f
+        x = (x + dx / before - dx / after - pan.x / after).let { it - floor(it) }
+        y = (y + dy / before - dy / after - pan.y / after).coerceIn(0.0, 1.0)
+        moved = true
+    }
+}
+
+class Pin(val lat: Double, val lon: Double, val name: String, val color: Color, val live: Boolean = false, val reach: Float = 0f)
+
+@Composable
+fun MapView(s: Sight, pins: List<Pin>, modifier: Modifier = Modifier) {
+    val c = LocalContext.current
+    val unit = with(LocalDensity.current) { 256.dp.toPx() } // one tile's side on the screen at a whole zoom
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val tiles = remember { mutableStateMapOf<Triple<Int, Int, Int>, ImageBitmap>() }
+    val ink = mapInk()
+    val paper = Ui.c.surface2
+    val z = (s.zoom + 0.4f).roundToInt().coerceIn(2, 19)
+    val n = 1 shl z
+    val world = unit * 2.0.pow(s.zoom.toDouble()) // the whole earth in pixels
+    val side = (world / n).toFloat()
+    val left = s.x * world - size.width / 2.0; val top = s.y * world - size.height / 2.0
+    val cols = floor(left / side).toInt()..floor((left + size.width) / side).toInt()
+    val rows = floor(top / side).toInt().coerceAtLeast(0)..floor((top + size.height) / side).toInt().coerceAtMost(n - 1)
+    LaunchedEffect(z, cols, rows, size) {
+        if (size == IntSize.Zero) return@LaunchedEffect
+        kotlinx.coroutines.delay(120) // not for every step of a movement
+        val mid = Offset((cols.first + cols.last) / 2f, (rows.first + rows.last) / 2f)
+        cols.flatMap { i -> rows.map { i to it } }.sortedBy { (i, j) -> (Offset(i.toFloat(), j.toFloat()) - mid).getDistance() }.map { (i, j) -> Triple(z, Math.floorMod(i, n), j) }.distinct().filter { it !in tiles }
+            .forEach { k -> launch { Atlas.tile(c, k.first, k.second, k.third)?.let { tiles[k] = it.asImageBitmap() } } }
+        if (tiles.size > 120) tiles.keys.filter { it.first != z }.take(tiles.size - 80).forEach { tiles.remove(it) }
+    }
+    Canvas(
+        modifier.clipToBounds().background(paper).onSizeChanged { size = it }.semantics { contentDescription = "Map" }
+            .pointerInput(unit) { detectTransformGestures { at, pan, by, _ -> s.shift(pan, by, at, size, unit) } }
+            .pointerInput(unit) { detectTapGestures(onDoubleTap = { s.shift(Offset.Zero, 2f, it, size, unit) }) },
+    ) {
+        fun put(im: ImageBitmap, x: Float, y: Float, w: Float) { val a = IntOffset(floor(x).toInt(), floor(y).toInt()); drawImage(im, dstOffset = a, dstSize = IntSize((x + w).roundToInt() - a.x + 1, (y + w).roundToInt() - a.y + 1), colorFilter = ink, filterQuality = FilterQuality.Medium) }
+        // Coarser pictures stay below until the sharp ones are there.
+        tiles.keys.filter { it.first in z - 4 until z }.sortedBy { it.first }.forEach { k ->
+            val w = (world / (1 shl k.first)).toFloat()
+            put(tiles[k] ?: return@forEach, (k.second * w.toDouble() - left).toFloat(), (k.third * w.toDouble() - top).toFloat(), w)
+        }
+        for (i in cols) for (j in rows) tiles[Triple(z, Math.floorMod(i, n), j)]?.let { put(it, (i * side.toDouble() - left).toFloat(), (j * side.toDouble() - top).toFloat(), side) }
+        pins.forEach { p ->
+            val at = Offset((Atlas.x(p.lon) * world - left).toFloat(), (Atlas.y(p.lat) * world - top).toFloat())
+            if (p.reach > 0) { val r = (p.reach / (40_075_017 * kotlin.math.cos(p.lat * PI / 180)) * world).toFloat(); if (r > 14.dp.toPx()) drawCircle(p.color.copy(alpha = 0.16f), r, at) }
+            if (p.live) { drawCircle(Color.White, 11.dp.toPx(), at); drawCircle(p.color, 8.dp.toPx(), at) } else pin(at, p.color)
+        }
+    }
+}
+
+/** A drop that stands on its point. */
+fun DrawScope.pin(at: Offset, color: Color, lift: Float = 0f) {
+    val r = 13.dp.toPx(); val h = 34.dp.toPx(); val y = at.y - lift
+    drawOval(Color.Black.copy(alpha = 0.25f), Offset(at.x - 6.dp.toPx(), at.y - 2.dp.toPx()), androidx.compose.ui.geometry.Size(12.dp.toPx(), 5.dp.toPx()))
+    val p = Path().apply { moveTo(at.x, y); cubicTo(at.x - r * 0.4f, y - h * 0.35f, at.x - r, y - h * 0.4f, at.x - r, y - h + r); arcTo(androidx.compose.ui.geometry.Rect(Offset(at.x, y - h + r), r), 180f, 180f, false); cubicTo(at.x + r, y - h * 0.4f, at.x + r * 0.4f, y - h * 0.35f, at.x, y); close() }
+    drawPath(p, color); drawCircle(Color.White, 5.dp.toPx(), Offset(at.x, y - h + r))
+}
+
+/** The picture inside a message. A shared position glides over it while it moves. */
+@Composable
+internal fun MapPicture(p: Place, modifier: Modifier, live: Boolean = false, onClick: () -> Unit) {
+    val im = remember(p.map) { runCatching { p.map.unb64().let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() } ?: return
+    val at = Atlas.onShot(p)
+    val x by animateFloatAsState(at.x, Motion.slow(), label = "x"); val y by animateFloatAsState(at.y, Motion.slow(), label = "y")
+    val ink = mapInk(); val color = Ui.c.ink
+    Canvas(modifier.clickable(onClickLabel = "Open the map", onClick = onClick).semantics { contentDescription = "Map of this place" }) {
+        val k = maxOf(size.width / im.width, size.height / im.height)
+        val w = im.width * k; val h = im.height * k; val l = (size.width - w) / 2; val t = (size.height - h) / 2
+        drawImage(im, dstOffset = IntOffset(l.roundToInt(), t.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), colorFilter = ink)
+        val o = Offset((l + x * w).coerceIn(10.dp.toPx(), size.width - 10.dp.toPx()), (t + y * h).coerceIn(10.dp.toPx(), size.height - 6.dp.toPx()))
+        if (live) { drawCircle(Color.White, 11.dp.toPx(), o); drawCircle(color, 8.dp.toPx(), o) } else pin(o, color)
+    }
+}
+
+@Composable
+private fun Credit(modifier: Modifier) = Say("\u00a9 OpenStreetMap contributors", Type.caption, modifier.clip(Shape.xs).background(Ui.c.surface.copy(alpha = 0.85f)).padding(horizontal = 6.dp, vertical = 2.dp), Ui.c.text2)
+
+@Composable
+private fun Steps(s: Sight, modifier: Modifier, onHere: (() -> Unit)?) = Column(modifier, Arrangement.spacedBy(8.dp)) {
+    @Composable fun b(icon: Int, label: String, go: () -> Unit) = Box(Modifier.clip(Shape.full).background(Ui.c.surface)) { IconBtn(icon, label, onClick = go) }
+    if (onHere != null) b(R.drawable.ic_navigation, "Where I am", onHere)
+    b(R.drawable.ic_add, "Closer") { s.zoom = (s.zoom + 1).coerceAtMost(19f) }
+    b(R.drawable.ic_remove, "Farther") { s.zoom = (s.zoom - 1).coerceAtLeast(2f) }
+}
+
+/** Choose a point: move the map under the pin, search for a name, or take the phone's own place. */
+@Composable
+fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Composable (go: ((android.location.Location) -> Unit) -> Unit, busy: Boolean) -> Unit)? = null, onPick: (Place) -> Unit) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
+    val sight = remember { Sight(start?.lat ?: 20.0, start?.lon ?: 40.0, if (start == null) 2f else 16f) }
+    var words by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf(start?.label.orEmpty()) }
+    var found by remember { mutableStateOf<List<Atlas.Found>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var refused by remember { mutableStateOf(false) }
+    var here by remember { mutableStateOf<Pin?>(null) }
+    var then by remember { mutableStateOf<((android.location.Location) -> Unit)?>(null) }
+    val color = Ui.c.ink
+    fun locate(go: (android.location.Location) -> Unit) = scope.launch {
+        busy = true
+        val l = try { PlaceService.once(c) } finally { busy = false }
+        if (l == null) return@launch a.say("This phone cannot tell where it is. Turn on location and try again.")
+        here = Pin(l.latitude, l.longitude, "", color, true, l.accuracy); go(l)
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) then?.let(::locate) else refused = true; then = null }
+    fun go(what: (android.location.Location) -> Unit) { if (PlaceService.allowed(c)) locate(what) else { then = what; ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }
+    LaunchedEffect(Unit) { if (start == null && on && PlaceService.allowed(c)) locate { if (!sight.moved) sight.look(it.latitude, it.longitude, 16f) } }
+    fun seek() { if (words.isBlank()) return; scope.launch { busy = true; val r = Atlas.find(c, words.trim()); busy = false; found = r; if (r == null) a.say("The place search did not answer. Try again.") else if (r.isEmpty()) a.say("Nothing found. Try the name of the town as well.") } }
+    BackHandler { if (found != null) found = null else onClose() }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(title, onClose)
+        if (on) {
+            Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Spinner(20.dp) else IconBtn(R.drawable.ic_search, "Search") { seek() } })
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
+                Canvas(Modifier.fillMaxSize()) { pin(Offset(size.width / 2, size.height / 2), color, 0f) }
+                Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp)) { go { sight.look(it.latitude, it.longitude, 16f) } }
+                Credit(Modifier.align(Alignment.BottomStart).padding(8.dp))
+                found?.takeIf { it.isNotEmpty() }?.let { all -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.m).background(Ui.c.surface)) { all.take(5).forEach { f -> Item(f.name, f.more, R.drawable.ic_location_on) { sight.look(f.lat, f.lon, 16f); sight.moved = true; label = f.name; found = null } } } }
+            }
+        } else Box(Modifier.weight(1f)) { Empty("Maps are off", "Turn them on in Settings, under Privacy, to choose a point on a map. You can still send where you are.", action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
+        Column(Modifier.fillMaxWidth().background(Ui.c.bg).padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
+            if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
+            Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
+            if (on) Button("Send this point", Modifier.fillMaxWidth(), enabled = sight.moved || start != null || here != null, busy = busy) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
+            more?.invoke({ f -> go(f) }, busy)
+        }
+    }
+}
+
+@Composable
+fun PickPlacePage(chat: String) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
+    var sending by remember { mutableStateOf(false) }
+    fun send(p: Place, share: Long = 0) {
+        if (sending) return
+        sending = true
+        a.run({ nav.back() }) {
+            try {
+                val until = if (share > 0) engine.now() + share else 0
+                val guid = chats.sendPlace(chat, Atlas.with(c, p.copy(until = until), on))
+                if (share > 0) PlaceService.start(c, guid, until)
+            } finally { sending = false }
+        }
+    }
+    PlacePicker("Location", null, { nav.back() }, more = { go, busy ->
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Button("Where I am", kind = Btn.TONAL, small = true, enabled = !busy && !sending, icon = R.drawable.ic_navigation) { go { send(Place(it.latitude, it.longitude, it.accuracy)) } }
+            listOf("Live 15 min" to 15L, "Live 1 h" to 60L, "Live 8 h" to 480L).forEach { (n, m) -> Button(n, kind = Btn.TONAL, small = true, enabled = !busy && !sending) { go { send(Place(it.latitude, it.longitude, it.accuracy), m * 60_000) } } }
+        }
+    }) { send(it) }
+}
+
+/** One place, and with it everybody who shares theirs live in the same chat. */
+@Composable
+fun SeePlacePage(guid: String) {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
+    val x = remember(guid) { a.dao.messageFlow(guid) }.collectAsStateWithLifecycle(null).value?.message
+    val p = remember(x?.extra) { x?.let { json.decodeFromString(Content.serializer(), it.extra) }?.let { it as? Place ?: (it as? app.relay.core.Meet)?.place } }
+    if (x == null || p == null) return Column(Modifier.fillMaxSize()) { TopBar("Location", { nav.back() }) }
+    val now = rememberNow(10_000)
+    val people by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
+    val others by remember(x.chat) { a.dao.placesFlow(x.chat) }.collectAsStateWithLifecycle(emptyList())
+    val me = a.engine.me.collectAsStateWithLifecycle().value?.id
+    fun name(id: String) = if (id == me) "You" else people.find { it.id == id }?.shown ?: "Somebody"
+    val live = others.mapNotNull { o -> (json.decodeFromString(Content.serializer(), o.extra) as? Place)?.takeIf { it.until > now }?.let { o to it } }.filter { it.first.guid != guid }
+    val sight = remember { Sight(p.lat, p.lon, 16f) }
+    LaunchedEffect(p.lat, p.lon) { if (!sight.moved) sight.look(p.lat, p.lon) }
+    val main = p.until > now
+    val pins = listOf(Pin(p.lat, p.lon, name(x.sender), if (main) senderColor(x.sender) else Ui.c.ink, main, p.accuracy)) + live.map { (o, q) -> Pin(q.lat, q.lon, name(o.sender), senderColor(o.sender), true) }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(p.label.ifEmpty { if (x.kind == MessageKind.MEET) x.body else if (p.until > 0) "Live location" else "Location" }, { nav.back() }, note = if (main) "${name(x.sender)}, until ${clock(c, p.until)}" else name(x.sender))
+        if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
+        else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
+        Column(Modifier.fillMaxWidth().safeBottom().padding(vertical = 8.dp)) {
+            pins.filter { it.live }.forEach { q -> Item(q.name, "Live now", end = { Box(Modifier.size(14.dp).clip(Shape.full).background(q.color)) }) { sight.look(q.lat, q.lon) } }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                Button("Get directions", Modifier.weight(1f), icon = R.drawable.ic_open_in_new) { if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}"))) }.isFailure) { copy(c, "${p.lat}, ${p.lon}"); a.say("There is no map app. The position was copied.") } }
+                Button("Copy", kind = Btn.TONAL) { copy(c, "${p.lat}, ${p.lon}"); a.say("Position copied.") }
+            }
+        }
+    }
+}

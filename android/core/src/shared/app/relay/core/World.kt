@@ -32,7 +32,7 @@ class SoftSecrets : Secrets {
     override fun wipe() { pair = null }
 }
 
-/** The real server program on a free port, with its own folder. */
+/** The real cloud service on a free port of this computer, with its own folder. */
 class Relay : AutoCloseable {
     private val exe = System.getProperty("relay.server")!!
     val dir: File = JFiles.createTempDirectory("relay").toFile()
@@ -41,7 +41,7 @@ class Relay : AutoCloseable {
     private var process: Process? = null
 
     init {
-        check(File(exe).exists()) { "build the server first: $exe" }
+        check(File(exe).exists()) { "the service is missing: $exe" }
         move()
         up()
     }
@@ -49,12 +49,12 @@ class Relay : AutoCloseable {
     /** Takes a new address, for the next start. */
     fun move() {
         port = ServerSocket(0).use { it.localPort }
-        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","turnPort":0,"maxAttachmentMB":100,"attachmentDays":30}""")
+        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","maxAttachmentMB":25,"attachmentDays":30}""")
     }
 
     fun up() {
-        process = ProcessBuilder(exe, "-data", dir.path).redirectErrorStream(true).redirectOutput(File(dir, "log.txt")).start()
-        val end = System.currentTimeMillis() + 20_000
+        process = ProcessBuilder("node", exe, "serve", "--data", dir.path).redirectErrorStream(true).redirectOutput(File(dir, "log.txt")).start()
+        val end = System.currentTimeMillis() + 60_000
         while (true) {
             if (runCatching { java.net.Socket("127.0.0.1", port).close() }.isSuccess) return
             check(process!!.isAlive && System.currentTimeMillis() < end) { "server did not start: " + File(dir, "log.txt").readText() }
@@ -64,8 +64,12 @@ class Relay : AutoCloseable {
 
     fun down() { process?.destroy(); check(process?.waitFor(15, TimeUnit.SECONDS) != false); process = null }
 
+    /** Where the app is told to go, as the built-in address does it on a phone. */
+    fun door(): ServerRef = ServerRef(host, pin)
+    private val pin by lazy { invite().server.pin }
+
     fun invite(): Invite {
-        val p = ProcessBuilder(exe, "invite", "-data", dir.path).redirectErrorStream(true).start()
+        val p = ProcessBuilder("node", exe, "invite", "--data", dir.path).redirectErrorStream(true).start()
         val out = p.inputStream.bufferedReader().readText()
         p.waitFor()
         return Invite.parse(Regex("""\w+://join\?\S+""").find(out)?.value ?: error(out), "relayapp") ?: error("bad link in $out")
@@ -105,7 +109,7 @@ suspend fun until(what: String, seconds: Int = 20, ok: suspend () -> Boolean) = 
 
 suspend fun Phone.online() = withTimeout(20_000) { e.online.first { it == Online.ON } }
 
-suspend fun Relay.join(name: String, handle: String): Phone = Phone("$name phone").also { it.e.account.join(invite(), handle, name); it.online() }
+suspend fun Relay.join(name: String, handle: String): Phone = Phone("$name phone").also { it.e.account.join(door(), handle, name); it.online() }
 
 /** Connects two people with a friend code, as scanning it does. */
 suspend fun befriend(a: Phone, b: Phone) {

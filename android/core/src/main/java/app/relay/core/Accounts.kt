@@ -4,6 +4,7 @@ import com.google.crypto.tink.subtle.AesGcmJce
 import com.google.crypto.tink.subtle.Hkdf
 import com.google.crypto.tink.subtle.X25519
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -31,10 +32,14 @@ class Accounts internal constructor(private val e: Engine) {
 
     // ---- join
 
-    suspend fun join(invite: Invite, handle: String, name: String): Me {
+    /** Opens an account. An invitation is not needed for that; it only says who becomes the first contact. */
+    suspend fun join(invite: Invite, handle: String, name: String, mark: String = ""): Me = join(invite.server, handle, name, mark, invite)
+
+    suspend fun join(server: ServerRef, handle: String, name: String, mark: String = "", invite: Invite? = null): Me {
         check(e.me.value == null) { "already_joined" }
-        val a = api(invite.server)
+        val a = api(server)
         val info = a.info()
+        val pow = if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) }
         e.secrets.newAuthKey()
         val device = e.tx {
             forgetAccount()
@@ -42,17 +47,22 @@ class Accounts internal constructor(private val e: Engine) {
             e.crypto.newDevice(e.deviceName, e.secrets.authKey())
         }
         val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
-        val s = a.register(handle, key, recovery, invite.code.orEmpty(), device)
+        val s = a.register(handle, key, recovery, invite?.code.orEmpty(), device, pow)
         e.setServerTime(s.serverTime)
-        val m = Me(s.accountId, s.deviceId, invite.server.copy(name = info.name), s.handle, name.trim().take(60))
+        val m = Me(s.accountId, s.deviceId, server.copy(name = info.name), s.handle, name.trim().take(60), mark = Mark.checked(mark))
         e.tx { settle(m) }
         // The person who sent the link becomes the first contact. If that fails now, the link still works later.
-        if (invite.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
+        if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
         return m
     }
 
+    private suspend fun solve(r: Riddle, handle: String): String {
+        require(r.difficulty <= 26) { "bad_riddle" } // more would keep a phone busy for minutes
+        return withContext(Dispatchers.Default) { Pow.solve(r.nonce, handle, r.difficulty) { ensureActive() } }
+    }
+
     private fun Tx.settle(m: Me) {
-        put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME))
+        put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME, mark = m.mark))
         with(e) { saveMe(m) }
     }
 
@@ -89,14 +99,14 @@ class Accounts internal constructor(private val e: Engine) {
 
     // ---- profile and account
 
-    suspend fun setProfile(name: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false) = e.tx {
+    suspend fun setProfile(name: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false, mark: String? = null) = e.tx {
         val m = e.need()
-        val next = m.copy(name = name.trim().take(60), about = about.trim().take(200),
+        val next = m.copy(mark = mark?.let(Mark::checked) ?: m.mark, name = name.trim().take(60), about = about.trim().take(200),
             avatar = if (dropPicture) null else m.avatar, picture = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else m.picture)
         with(e) { saveMe(next) }
-        contact(m.id)?.let { put(it.copy(name = next.name, about = next.about, avatar = next.picture)) }
+        contact(m.id)?.let { put(it.copy(name = next.name, about = next.about, avatar = next.picture, mark = next.mark)) }
         val guid = newId()
-        val card = ProfileCard(next.name, next.handle, next.about, picture?.ref() ?: next.avatar)
+        val card = ProfileCard(next.name, next.handle, next.about, picture?.ref() ?: next.avatar, next.mark)
         with(e) { post(card, friends().map { it.id }, guid, ready = picture == null) }
         if (picture != null) add(picture.copy(id = 0, message = guid, state = FileState.READY))
         with(e.chats) { if (picture == null) sync(card) }

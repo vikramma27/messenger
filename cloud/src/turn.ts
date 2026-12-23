@@ -1,0 +1,78 @@
+// Call relay credentials. STUN is always offered. TURN comes from Cloudflare Realtime when
+// the secrets TURN_KEY_ID and TURN_KEY_TOKEN are set, and never more often than the monthly
+// ceiling allows, so the free 1,000 GB of relay traffic cannot be passed.
+import type { Config, Env } from "./config.ts";
+import type { Store } from "./store.ts";
+import { utf8 } from "./util.ts";
+
+export interface TurnAnswer {
+  urls: string[];
+  username: string;
+  credential: string;
+  ttl: number;
+}
+
+interface Cached {
+  at: number;
+  answer: TurnAnswer;
+}
+
+const month = (): string => new Date().toISOString().slice(0, 7);
+
+/** How many grants this month, kept in storage: "YYYY-MM:count". */
+export function turnGrants(store: Store): { month: string; count: number } {
+  const v = store.setting("turn_grants");
+  const [m, n] = v ? new TextDecoder().decode(v).split(":") : ["", "0"];
+  return m === month() ? { month: m, count: Number(n) || 0 } : { month: month(), count: 0 };
+}
+
+export class TurnSource {
+  private cache = new Map<string, Cached>();
+
+  constructor(
+    private readonly env: Env,
+    private readonly cfg: Config,
+    private readonly store: Store,
+  ) {}
+
+  forget(): void {
+    this.cache.clear();
+  }
+
+  async credentials(account: string): Promise<TurnAnswer> {
+    const stun: TurnAnswer = { urls: [...this.cfg.stunUrls], username: "", credential: "", ttl: 0 };
+    if (!this.env.TURN_KEY_ID || !this.env.TURN_KEY_TOKEN) return stun;
+    const ttl = this.cfg.turnTtlSeconds;
+    const hit = this.cache.get(account);
+    if (hit && Date.now() - hit.at < (ttl * 1000) / 2) return hit.answer; // the same credential serves several calls
+    const g = turnGrants(this.store);
+    if (g.count >= this.cfg.turnMonthlyGrants) return stun;
+    // Counted before the call, so a failing call or a crash can only make the ceiling stricter.
+    this.store.setSetting("turn_grants", utf8(`${g.month}:${g.count + 1}`));
+    try {
+      const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(this.env.TURN_KEY_ID)}/credentials/generate-ice-servers`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ttl }),
+      });
+      if (!res.ok) return stun;
+      const j = (await res.json()) as { iceServers?: { urls?: string | string[]; username?: string; credential?: string }[] };
+      const urls = [...stun.urls];
+      let username = "";
+      let credential = "";
+      for (const s of j.iceServers ?? []) {
+        for (const u of Array.isArray(s.urls) ? s.urls : s.urls ? [s.urls] : []) if (!urls.includes(u)) urls.push(u);
+        if (s.username && s.credential) {
+          username = s.username;
+          credential = s.credential;
+        }
+      }
+      if (!username) return stun;
+      const answer: TurnAnswer = { urls, username, credential, ttl };
+      this.cache.set(account, { at: Date.now(), answer });
+      return answer;
+    } catch {
+      return stun;
+    }
+  }
+}

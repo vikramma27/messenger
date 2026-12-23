@@ -152,7 +152,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.camera = video && people.size < VIDEO_PEOPLE
         begin(c)
         outside.outgoing(c)
-        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000)) { end(c, CallEnd.FAILED, "No connection to the server"); return true }
+        if (!send(c, people.map { it.first }, signal(c, "ring", people = people.map { it.first } + me.id), RING / 1000)) { end(c, CallEnd.FAILED, "No connection to the service"); return true }
         alarm = scope.launch { delay(RING); if (c.stage == Stage.CALLING) { missed(c); end(c, CallEnd.UNANSWERED, "No answer") } else giveUpRinging(c) }
         return true
     }
@@ -175,7 +175,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         begin(c)
         outside.answered(c)
         scope.launch {
-            if (!send(c, c.seats.map { it.who }, signal(c, "accept"), sync = true)) return@launch end(c, CallEnd.FAILED, "No connection to the server")
+            if (!send(c, c.seats.map { it.who }, signal(c, "accept"), sync = true)) return@launch end(c, CallEnd.FAILED, "No connection to the service")
             delay(30_000)
             if (c.stage == Stage.JOINING) { send(c, c.others.map { it.who }, signal(c, "hangup")); end(c, CallEnd.FAILED, "The phones could not reach each other") }
         }

@@ -81,6 +81,8 @@ class Notifier(private val graph: Graph) {
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked"))
             is Event.Friends -> if (s.notify && !graph.visible.value) show("a-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id))
             is Event.Quiet -> clear(x.chat)
+            is Event.Planned -> Timers.plan(app, e)
+            is Event.Stuck -> show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL) x.later.body.take(120) else "Open the app to see why", open = "waiting"))
             is Event.Table -> table(e, x)
             Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here."))
             else -> Unit

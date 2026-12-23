@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.animateFloat
 import app.relay.R
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
@@ -118,7 +119,7 @@ fun AssistantTab() {
             Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem("Settings", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
-        Say("Runs on this phone · nothing leaves it", Type.caption, Modifier.padding(horizontal = 16.dp), Ui.c.success)
+        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } }
         LazyColumn(Modifier.weight(1f), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
@@ -140,8 +141,8 @@ fun AssistantTab() {
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(text, { text = it.take(4_000) }, when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask something" }, Modifier.weight(1f), single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage) { text = it } }) else null)
                 val last = turns.lastOrNull()
-                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.primary) { last.job?.cancel() }
-                else IconBtn(R.drawable.ic_arrow_upward, "Send", tint = Ui.c.primary, enabled = text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }
+                if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
+                else IconBtn(R.drawable.ic_arrow_upward, "Send", tint = Ui.c.ink, enabled = text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }
             }
         }
     }
@@ -150,7 +151,7 @@ fun AssistantTab() {
 
 @Composable
 private fun Quick(text: String, icon: Int, onClick: () -> Unit) = Column(Modifier.widthIn(min = 120.dp).fillMaxWidth(if (icon == R.drawable.ic_summarize || icon == R.drawable.ic_edit_note) 0.5f else 1f).fillMaxHeight().heightIn(min = 88.dp).clip(Shape.l).background(Ui.c.surface).clickable(onClick = onClick).padding(14.dp), Arrangement.SpaceBetween) {
-    Glyph(icon, tint = Ui.c.primary)
+    Glyph(icon, tint = Ui.c.ink)
     Say(text, Type.label)
 }
 
@@ -175,7 +176,7 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
 
 @Composable
 private fun TurnView(t: Turn, ready: Boolean, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-    Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.m).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 10.dp))
+    Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
     Answer(t.text, t.busy, t.bad, t.chat, if (ready && !t.bad) onMore else null)
 }
 
@@ -185,10 +186,19 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onM
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shape.s).background(Ui.c.surface)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(if (bad) Ui.c.warn else Ui.c.primary))
-        Column(Modifier.weight(1f).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(R.drawable.mark, size = 16.dp, tint = Ui.c.primary); Say(if (busy) "Thinking on this phone…" else "Assistant", Type.caption, color = Ui.c.text3) }
+    val p = Ui.c
+    val pull = if (busy && !Ui.still) androidx.compose.animation.core.rememberInfiniteTransition(label = "sewing").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing)), label = "pull").value else 0f
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        // The answer hangs from a needle: a dotted thread, because a machine wrote it and nobody has tied it yet.
+        androidx.compose.foundation.Canvas(Modifier.width(32.dp).fillMaxHeight()) {
+            val x = 10.dp.toPx(); val tip = 30.dp.toPx(); val color = if (bad) p.warn else p.text; val gap = 9.dp.toPx()
+            drawLine(if (bad) p.warn else p.lineStrong, androidx.compose.ui.geometry.Offset(x, tip), androidx.compose.ui.geometry.Offset(x, size.height), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()), pull * gap))
+            val w = 3.4.dp.toPx()
+            drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, 0f); quadraticTo(x + w, tip * 0.55f, x + w * 0.8f, tip * 0.8f); quadraticTo(x, tip * 1.12f, x - w * 0.8f, tip * 0.8f); quadraticTo(x - w, tip * 0.55f, x, 0f); close() }, color)
+            drawOval(p.bg, androidx.compose.ui.geometry.Offset(x - 1.1.dp.toPx(), tip * 0.66f), androidx.compose.ui.geometry.Size(2.2.dp.toPx(), 6.dp.toPx()))
+        }
+        Column(Modifier.weight(1f).padding(top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+            Say(if (busy) "Thinking on this phone\u2026" else "Assistant", Type.captionBold, color = p.text2)
             if (text.isNotEmpty()) SelectionContainer { Say(text, Type.body, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
             if (!busy && text.isNotEmpty() && !bad) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, text) }
@@ -264,7 +274,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val has = remember(mind) { brain.models.has(m) }
         val fits = brain.memory >= m.memory
         Item("${m.name} · ${size(c, m.size)}", if (fits) m.about else "${m.about} This phone has ${brain.memory} GB, so it may be slow or stop.", R.drawable.ic_download, enabled = mind !is Mind.Loading, end = {
-            if (has) { if (s.aiEngine == m.id) Glyph(R.drawable.ic_check, tint = Ui.c.primary, label = "In use"); IconBtn(R.drawable.ic_delete, "Remove ${m.name}") { drop = m } }
+            if (has) { if (s.aiEngine == m.id) Glyph(R.drawable.ic_check, tint = Ui.c.ink, label = "In use"); IconBtn(R.drawable.ic_delete, "Remove ${m.name}") { drop = m } }
         }) { if (has) a.run { brain.choose(m.id) } else load = m }
     }
     load?.let { m ->

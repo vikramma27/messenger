@@ -25,7 +25,7 @@ android {
             all {
                 it.maxHeapSize = "2g"
                 // The engine tests start the real server; scripts/test.* builds it first.
-                it.systemProperty("relay.server", rootDir.resolve("../server/build/relay-test" + if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "").path)
+                it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)
             }
         }
     }

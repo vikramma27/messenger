@@ -4,6 +4,14 @@ import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -95,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectableGroup
 import app.relay.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -114,40 +123,49 @@ fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.d
 fun IconBtn(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, tint: Color = Ui.c.text, enabled: Boolean = true, size: Dp = 24.dp, onClick: () -> Unit) =
     Box(modifier.size(48.dp).clip(Shape.full).clickable(enabled, onClickLabel = label, role = Role.Button, onClick = onClick).alpha(if (enabled) 1f else 0.38f), Alignment.Center) { Glyph(icon, size = size, tint = tint, label = label) }
 
-enum class Btn { PRIMARY, TONAL, TEXT, DANGER }
+/** PRIMARY is the one thing to do here; OUTLINE the other way; TONAL a small quiet one; TEXT a side path. */
+enum class Btn { PRIMARY, OUTLINE, TONAL, TEXT, DANGER }
 
 @Composable
 fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY, small: Boolean = false, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false, onClick: () -> Unit) {
     val c = Ui.c
-    val (bg, fg) = when (kind) { Btn.PRIMARY -> c.fill to c.onFill; Btn.TONAL -> c.container to c.onContainer; Btn.TEXT -> Color.Transparent to c.primary; Btn.DANGER -> c.danger to c.onDanger }
+    val (bg, fg) = when (kind) { Btn.PRIMARY -> c.ink to c.onInk; Btn.OUTLINE -> Color.Transparent to c.text; Btn.TONAL -> (if (small) c.surface else c.surface2) to c.text; Btn.TEXT -> Color.Transparent to c.text; Btn.DANGER -> c.danger to c.onDanger }
+    val shape = if (small) Shape.s else Shape.button
+    val touch = remember { MutableInteractionSource() }
+    val down by touch.collectIsPressedAsState()
+    val press by animateFloatAsState(if (down && !Ui.still) 0.97f else 1f, Motion.soft(), label = "press")
     Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
-            Modifier.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 36.dp else if (kind == Btn.TEXT) 44.dp else 52.dp).alpha(if (enabled) 1f else 0.38f).clip(Shape.full).background(bg)
-                .clickable(enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 16.dp else 20.dp, vertical = 6.dp),
+            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).alpha(if (enabled) 1f else 0.38f).clip(shape).background(bg)
+                .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, c.lineStrong, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
+                .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,
         ) {
-            if (busy) { Spinner(18.dp, fg); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = 20.dp, tint = fg); Spacer(Modifier.size(8.dp)) }
-            Say(text, Type.label, color = fg, align = TextAlign.Center)
+            if (busy) { Spinner(18.dp, fg); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = if (small) 18.dp else 22.dp, tint = fg); Spacer(Modifier.size(8.dp)) }
+            Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = fg, align = TextAlign.Center)
         }
     }
 }
 
-/** The app's own waiting sign: a ring that opens and closes, like one drop. */
+/** The app's own waiting sign: a loop of thread that runs around itself. */
 @Composable
-fun Spinner(size: Dp = 24.dp, color: Color = Ui.c.primary) {
+fun Spinner(size: Dp = 24.dp, color: Color = Ui.dye.solid) {
     val still = Ui.still
     val t = rememberInfiniteTransition(label = "wait")
-    val turn by t.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "turn")
+    val turn by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "turn")
     Canvas(Modifier.size(size).semantics { contentDescription = "Please wait" }) {
-        val w = this.size.minDimension / 9
-        drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, Offset(w, w), androidx.compose.ui.geometry.Size(this.size.width - 2 * w, this.size.height - 2 * w), style = Stroke(w))
-        drawArc(color, if (still) -90f else turn, 100f, false, Offset(w, w), androidx.compose.ui.geometry.Size(this.size.width - 2 * w, this.size.height - 2 * w), style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        val w = this.size.minDimension / 9; val r = this.size.minDimension / 2 - w; val m = center
+        // A lying eight, drawn as one line of a third of its length.
+        fun at(u: Float): Offset { val a = u * 2 * Math.PI; val d = 1 + kotlin.math.sin(a) * kotlin.math.sin(a); return Offset((m.x + r * kotlin.math.cos(a) / d).toFloat(), (m.y + 1.5 * r * kotlin.math.sin(a) * kotlin.math.cos(a) / d).toFloat()) }
+        fun line(from: Float, share: Float) = androidx.compose.ui.graphics.Path().apply { for (i in 0..40) { val o = at(from + share * i / 40); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
+        drawPath(line(0f, 1f), color.copy(alpha = 0.22f), style = Stroke(w))
+        drawPath(line(if (still) 0f else turn, 0.36f), color, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
 
 /** How much of something is done: the same ring, filled. */
 @Composable
-fun ProgressRing(share: Float, size: Dp, color: Color = Ui.c.primary, track: Color = color.copy(alpha = 0.25f)) = Canvas(Modifier.size(size)) {
+fun ProgressRing(share: Float, size: Dp, color: Color = Ui.dye.solid, track: Color = color.copy(alpha = 0.25f)) = Canvas(Modifier.size(size)) {
     val w = this.size.minDimension / 12
     val s = androidx.compose.ui.geometry.Size(this.size.width - 2 * w, this.size.height - 2 * w)
     drawArc(track, 0f, 360f, false, Offset(w, w), s, style = Stroke(w))
@@ -179,23 +197,30 @@ fun picture(ref: String?, side: Int = 256): ImageBitmap? {
     }.value
 }
 
-/** The person's picture, or their first letter on a quiet colour that belongs to them. */
+/** The person's picture, or the sign they drew, in their colour. A group is a few threads that hang side by side. */
 @Composable
 fun Avatar(id: String, name: String, ref: String?, size: Dp, modifier: Modifier = Modifier, group: Boolean = false) {
     val image = picture(ref)
-    val (bg, fg) = Ui.c.avatars[Math.floorMod(id.hashCode(), 5)]
-    Box(modifier.size(size).clip(Shape.full).background(bg).clearAndSetSemantics { }, Alignment.Center) {
+    val dye = dyeOf(id)
+    val looks = LocalLooks.current
+    Box(modifier.size(size).clip(Shape.full).background(dye.tint).clearAndSetSemantics { }, Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else if (group) Glyph(R.drawable.ic_groups, size = size * 0.5f, tint = fg)
-        else {
-            val first = remember(name) { name.trim().let { if (it.isEmpty()) "" else android.icu.text.BreakIterator.getCharacterInstance().run { setText(it); it.substring(0, next()) } }.uppercase() }
-            val px = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.42f).toSp() } // stays inside its circle at any text size
-            Text(first, color = fg, style = Type.titleSmall.copy(fontSize = px, lineHeight = px * 1.3f))
-        }
+        else if (group) { val dyes = Ui.c.dyes; Canvas(Modifier.fillMaxSize()) { hangings(id, dye, dyes) } }
+        else { val lines = remember(looks, id) { looks.lines(id) }; Canvas(Modifier.fillMaxSize(0.82f)) { sign(lines, dye.solid, this.size.minDimension * 0.105f) } }
     }
 }
 
-@Composable fun senderColor(id: String): Color = Ui.c.avatars[Math.floorMod(id.hashCode(), 5)].second
+private fun DrawScope.hangings(id: String, own: Dye, dyes: List<Dye>) {
+    val h = id.hashCode(); val w = size.width; val top = w * 0.3f
+    drawLine(own.solid, Offset(w * 0.2f, top), Offset(w * 0.8f, top), w * 0.045f, androidx.compose.ui.graphics.StrokeCap.Round)
+    for (i in 0..2) {
+        val x = w * (0.3f + 0.2f * i); val y = top + w * (0.16f + Math.floorMod(h ushr (i * 5), 5) * 0.055f + if (i == 1) 0.1f else 0f)
+        val color = dyes[Math.floorMod((h ushr (i * 3 + 4)) + i * 3, dyes.size)].solid
+        drawLine(color, Offset(x, top), Offset(x, y), w * 0.05f, androidx.compose.ui.graphics.StrokeCap.Round); drawCircle(color, w * 0.068f, Offset(x, y))
+    }
+}
+
+@Composable fun senderColor(id: String): Color = dyeOf(id).solid
 
 // ---- rings: something arrived
 
@@ -205,7 +230,7 @@ fun Arrival(pulse: Any?, modifier: Modifier = Modifier, content: @Composable Box
     val a = remember { Animatable(1f) }
     val b = remember { Animatable(1f) }
     val still = Ui.still
-    val c = Ui.c.ring
+    val c = Ui.dye.solid
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(pulse) { if (first) first = false else if (!still) { a.snapTo(0f); a.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) } }
     LaunchedEffect(pulse) { if (!first && !still) { b.snapTo(0f); b.animateTo(1f, tween(900, 180, LinearOutSlowInEasing)) } }
@@ -216,7 +241,7 @@ fun Arrival(pulse: Any?, modifier: Modifier = Modifier, content: @Composable Box
 
 /** Rings on still water. [level] (0..1) makes them answer to a voice; frozen when the person wants no movement. */
 @Composable
-fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, period: Int = 1600, moving: Boolean = true, level: Float = 0f, color: Color = Ui.c.ring) {
+fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, period: Int = 1600, moving: Boolean = true, level: Float = 0f, color: Color = Ui.dye.solid) {
     val go = moving && !Ui.still
     val t = rememberInfiniteTransition(label = "rings")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(period * count, easing = LinearEasing), RepeatMode.Restart), label = "phase")
@@ -241,8 +266,8 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).heightIn(min = 64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = onBack) else Spacer(Modifier.size(12.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, Type.title, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
+        if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = onBack) else Spacer(Modifier.size(14.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, if (onBack == null) Type.tab else Type.headline.let { if (title.length > 17) Type.title else it }, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
         actions()
     }
 }
@@ -250,7 +275,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
 @Composable
 fun Section(text: String, modifier: Modifier = Modifier) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
-    modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
+    modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
 
 /** A group of rows on one quiet card. */
@@ -283,9 +308,18 @@ fun Item(
 fun Toggle(title: String, note: String? = null, on: Boolean, enabled: Boolean = true, @DrawableRes icon: Int? = null, onChange: (Boolean) -> Unit) = Item(
     title, note, icon, Modifier.toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange), enabled = enabled,
     end = {
-        Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = Ui.c.onFill, checkedTrackColor = Ui.c.fill, checkedBorderColor = Ui.c.fill, uncheckedThumbColor = Ui.c.lineStrong, uncheckedTrackColor = Ui.c.surface2, uncheckedBorderColor = Ui.c.lineStrong))
+        Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedThumbColor = Ui.c.onInk, checkedTrackColor = Ui.c.ink, checkedBorderColor = Ui.c.ink, uncheckedThumbColor = Ui.c.lineStrong, uncheckedTrackColor = Ui.c.surface2, uncheckedBorderColor = Ui.c.lineStrong))
     },
 )
+
+/** Two to four choices side by side; the chosen one is a piece of ink. */
+@Composable
+fun Segment(names: List<String>, at: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) = Row(modifier.fillMaxWidth().clip(Shape.full).background(Ui.c.surface2).padding(4.dp).selectableGroup()) {
+    names.forEachIndexed { i, n ->
+        val on = i == at
+        Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(Shape.full).background(if (on) Ui.c.ink else Color.Transparent).selectable(on, role = Role.RadioButton) { onPick(i) }.padding(horizontal = 6.dp, vertical = 8.dp), Alignment.Center) { Say(n, Type.label, color = if (on) Ui.c.onInk else Ui.c.text, lines = 1) }
+    }
+}
 
 @Composable
 fun Choice(title: String, note: String? = null, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
@@ -296,20 +330,20 @@ fun Chip(text: String, on: Boolean = false, @DrawableRes icon: Int? = null, coun
     val c = Ui.c
     Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 32.dp).clip(Shape.full).background(if (on) c.container else Color.Transparent).then(if (on) Modifier else Modifier.border(1.dp, c.lineStrong, Shape.full))
-                .combinedClickable(role = Role.Tab, onLongClick = onLong, onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp, vertical = 5.dp),
+            Modifier.heightIn(min = 38.dp).clip(Shape.s).background(if (on) c.ink else c.surface).then(if (on) Modifier else Modifier.border(1.2.dp, c.line, Shape.s))
+                .combinedClickable(role = Role.Tab, onLongClick = onLong, onClick = onClick).semantics { selected = on }.padding(horizontal = 13.dp, vertical = 6.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (icon != null) Glyph(icon, size = 16.dp, tint = if (on) c.onContainer else c.text2)
-            Say(text, Type.label.copy(fontSize = Type.bodySmall.fontSize), color = if (on) c.onContainer else c.text, lines = 1)
-            if (count > 0) Text("$count", color = if (on) c.onContainer else c.primary, style = Type.meta)
+            if (icon != null) Glyph(icon, size = 17.dp, tint = if (on) c.onInk else c.text)
+            Say(text, Type.label, color = if (on) c.onInk else c.text, lines = 1)
+            if (count > 0) Text("$count", color = (if (on) c.onInk else c.text).copy(alpha = 0.75f), style = Type.label.copy(fontFeatureSettings = "tnum"))
         }
     }
 }
 
 @Composable
-fun Badge(n: Int, modifier: Modifier = Modifier) = Box(modifier.defaultMinSize(22.dp, 22.dp).clip(Shape.full).background(Ui.c.fill).padding(horizontal = 6.dp), Alignment.Center) {
-    Text(if (n > 999) "999+" else "$n", color = Ui.c.onFill, style = Type.meta.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(650)))
+fun Badge(n: Int, modifier: Modifier = Modifier) = Box(modifier.defaultMinSize(24.dp, 24.dp).clip(Shape.full).background(Ui.c.ink).padding(horizontal = 6.dp), Alignment.Center) {
+    Text(if (n > 999) "999+" else "$n", color = Ui.c.onInk, style = Type.meta.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(650)))
 }
 
 /** One field for all typing: name, search, notes. */
@@ -324,9 +358,9 @@ fun Field(
     if (label.isNotEmpty()) Say(label, Type.label, Modifier.padding(bottom = 6.dp), c.text2)
     BasicTextField(
         value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
-        cursorBrush = SolidColor(c.primary), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
+        cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
-            Row(Modifier.heightIn(min = 52.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.dp, if (bad) c.danger else if (focused) c.primary else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),
+            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 start?.invoke()
                 Box(Modifier.weight(1f), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
@@ -341,8 +375,8 @@ fun Field(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(onClose: () -> Unit, full: Boolean = true, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
-    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim,
-    dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp).clip(Shape.full).background(Ui.c.lineStrong)) },
+    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
+    dragHandle = { val c = Ui.c.lineStrong; Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx(); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) } },
 ) { Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp), content = content) }
 
 /** Only for things that cannot be undone, and for short questions. */
@@ -367,15 +401,20 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     }
 }
 
-/** An empty place says what belongs here and how to begin. */
+/** What an empty page says: what belongs here and how to begin. A loose thread waits to be tied. */
 @Composable
-fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, onClick: () -> Unit = {}) = Column(modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-    Box(Modifier.size(120.dp), Alignment.Center) { Rings(Modifier.fillMaxSize(), inner = 14.dp, count = 3, moving = false); Glyph(R.drawable.mark, size = 28.dp, tint = Ui.c.primary) }
-    Spacer(Modifier.height(20.dp))
-    Say(title, Type.title, align = TextAlign.Center)
-    Spacer(Modifier.height(8.dp))
-    Say(body, Type.body, Modifier.widthIn(max = 360.dp), Ui.c.text2, align = TextAlign.Center)
-    if (action != null) { Spacer(Modifier.height(20.dp)); Button(action, Modifier.widthIn(max = 320.dp), onClick = onClick) }
+fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {}, onClick: () -> Unit = {}) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
+    val dye = Ui.dye.solid
+    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+        val w = size.width; val k = size.height / 190
+        cord(androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f, 184 * k, w * 0.44f, 166 * k); cubicTo(w * 0.4f, 152 * k, w * 0.47f, 128 * k, w * 0.55f, 138 * k) }, dye, 7.dp.toPx())
+    }
+    Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(10.dp)) {
+        Say(title, Type.headline, Modifier.semantics { heading() })
+        Say(body, Type.body, Modifier.widthIn(max = 420.dp), Ui.c.text2)
+        if (action != null) Button(action, Modifier.padding(top = 10.dp).widthIn(max = 420.dp), onClick = onClick)
+        if (second != null) Button(second, Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onSecond)
+    }
 }
 
 /** Grey rows in the shape of what is coming. */
@@ -396,8 +435,8 @@ fun Skeleton(rows: Int = 8) = Column(Modifier.fillMaxWidth()) {
 
 @Composable
 fun Fab(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = androidx.compose.material3.FloatingActionButton(
-    onClick, modifier.size(56.dp), Shape.fab, Ui.c.container, Ui.c.onContainer,
-) { Glyph(icon, label = label) }
+    onClick, modifier.size(60.dp), Shape.fab, Ui.c.ink, Ui.c.onInk,
+) { Glyph(icon, size = 26.dp, label = label) }
 
 @Composable
 fun Tint(color: Color, content: @Composable () -> Unit) = CompositionLocalProvider(LocalContentColor provides color, content = content)

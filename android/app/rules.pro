@@ -1,6 +1,7 @@
 # Native code calls these by name.
 -keep class org.signal.libsignal.** { *; }
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; } # the call library looks this up while it loads; without it every call ends the app
 -keep class net.zetetic.database.** { *; }
 -keep class com.google.ai.edge.litertlm.** { *; }
 -keepclasseswithmembernames,includedescriptorclasses class * { native <methods>; }

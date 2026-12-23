@@ -70,7 +70,7 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
             Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "", time).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)
         }
     }
-    IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.primary, onClick = onCall)
+    IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.ink, onClick = onCall)
 }
 
 /** Friends and groups with a voice and a video button. */
@@ -80,7 +80,7 @@ private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = S
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
     val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
     val groups = chats.filter { it.chat.kind == app.relay.core.ChatKind.GROUP && !it.chat.left }
-    @Composable fun both(id: String) = Row { IconBtn(R.drawable.ic_videocam, "Video call", tint = Ui.c.primary) { onCall(id, true) }; IconBtn(R.drawable.ic_call, "Voice call", tint = Ui.c.primary) { onCall(id, false) } }
+    @Composable fun both(id: String) = Row { IconBtn(R.drawable.ic_videocam, "Video call", tint = Ui.c.ink) { onCall(id, true) }; IconBtn(R.drawable.ic_call, "Voice call", tint = Ui.c.ink) { onCall(id, false) } }
     Say("New call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     LazyColumn(Modifier.weight(1f, false)) {
         items(friends, { it.id }) { p -> PersonRow(p, { both(p.id) }) { onCall(p.id, false) } }

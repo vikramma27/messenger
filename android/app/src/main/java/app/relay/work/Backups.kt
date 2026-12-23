@@ -67,28 +67,3 @@ object Backups {
         }
     }
 }
-
-/** "Remind me about this message." Kept in the encrypted database; the alarm itself knows nothing. */
-object Reminders {
-    suspend fun plan(c: Context, e: Engine) {
-        val next = e.tx { nextReminder() }
-        val w = WorkManager.getInstance(c)
-        if (next == null) w.cancelUniqueWork("remind")
-        else w.enqueueUniqueWork("remind", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Due>().setInitialDelay((next - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS).build())
-    }
-
-    class Due(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
-        override suspend fun doWork(): Result {
-            val g = applicationContext.graph
-            val e = g.ready()
-            val hide = e.settings.value.preview == app.relay.core.Preview.NOTHING
-            val due = e.tx { dueReminders(System.currentTimeMillis()).onEach { put(it.copy(done = true)) } }
-            due.forEach { r -> g.notifier.show("m-${r.id}", g.notifier.base(Notifier.REMIND, "Reminder", if (hide) "" else r.text, r.chat)) }
-            // Planned again from outside this job, which would otherwise replace itself.
-            e.tx { nextReminder() }?.let { next ->
-                WorkManager.getInstance(applicationContext).enqueueUniqueWork("remind", ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<Due>().setInitialDelay((next - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS).build())
-            }
-            return Result.success()
-        }
-    }
-}

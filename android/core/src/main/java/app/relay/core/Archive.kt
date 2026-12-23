@@ -166,7 +166,7 @@ internal class Archive(private val e: Engine) {
         val MAGIC = "RELAYBK1".encodeToByteArray()
         const val MAX_VALUE = 8 shl 20
         val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes")
-        val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "ListRow", "ListItem", "Reminder", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
+        val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "ListRow", "ListItem", "Reminder", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         /** Left out when only the account, the people and the groups move to a second phone. */
         val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow")

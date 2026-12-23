@@ -21,6 +21,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.consume
@@ -40,8 +41,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -92,6 +91,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.heading
 import app.relay.R
 import app.relay.core.Contact
 import app.relay.core.FileRow
@@ -105,6 +108,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private val FIELD = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
 
 /** What is being written: the text, what it answers or changes, and who it names. */
 @Stable
@@ -136,6 +141,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     val s by a.engine.settings.collectAsStateWithLifecycle()
     var attach by remember { mutableStateOf(false) }
     var emoji by remember { mutableStateOf(false) }
+    var later by remember { mutableStateOf(false) }
+    var shelf by remember { mutableStateOf(false) }
+    val here = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
     val rec = rememberRecording(onVoice)
     val text = w.text.text.toString()
@@ -147,7 +155,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     } }
     DisposableEffect(chat) { onDispose { val t = if (w.edit == null) w.text.text.toString() else ""; a.run { if (engine.tx { chat(chat) } != null) chats.change(chat) { it.copy(draft = t) } }; a.chats.typing(chat, false) } }
 
-    fun send() {
+    fun send(at: Long? = null) {
         val t = w.text.text.toString().trim()
         if (t.isEmpty()) return
         val m = w.mentions(t)
@@ -158,13 +166,13 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
         a.run {
-            try { if (edit != null) chats.edit(edit, t, m) else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
+            try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTime(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
             catch (x: Exception) { if (w.text.text.isEmpty()) w.set(t); throw x } // nothing typed is ever lost
         }
         onSent()
     }
 
-    Column(Modifier.fillMaxWidth().background(c.bg)) {
+    Column(Modifier.fillMaxWidth().background(Ui.dye.ground)) {
         val at = remember(text, w.text.selection) { mentionAt(text, w.text.selection) }
         if (at != null && people.isNotEmpty()) {
             val fit = people.filter { it.shown.contains(at.second, true) || it.handle.startsWith(at.second, true) }.take(20)
@@ -181,28 +189,34 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         if (card != null) Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), c.text2, 1)
         if (rec.active && rec.locked) RecordingBar(rec)
         else Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
+            if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text, size = 26.dp) { keys?.hide(); attach = true }
             if (rec.active) RecordingHint(rec, Modifier.weight(1f))
-            else Row(Modifier.weight(1f).heightIn(min = 52.dp).clip(Shape.xl).background(c.surface).border(1.dp, c.line, Shape.xl), verticalAlignment = Alignment.Bottom) {
-                if (!embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); attach = true } else Box(Modifier.size(16.dp))
+            else Row(Modifier.weight(1f).heightIn(min = 52.dp).clip(FIELD).background(c.surface).border(1.dp, c.line, FIELD), verticalAlignment = Alignment.Bottom) {
+                Box(Modifier.size(18.dp))
                 PrivateKeys(s.privateKeyboard) {
                     BasicTextField(
                         w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).semantics { contentDescription = "Message" }
                             .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: androidx.compose.foundation.content.TransferableContent) = transferableContent.let { t -> if (!t.hasMediaType(MediaType.Image)) t else t.consume { item -> item.uri?.let { onFiles(listOf(it), true); true } ?: false } } }),
-                        textStyle = Type.body.forText(text).copy(color = c.text), cursorBrush = SolidColor(c.primary), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+                        textStyle = Type.body.forText(text).copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
-                        decorator = { inner -> Box { if (text.isEmpty()) Say("Message", Type.body, color = c.text3, lines = 1); inner() } },
+                        decorator = { inner -> Box { if (text.isEmpty()) Say("Message", Type.body, color = c.text2, lines = 1); inner() } },
                     )
                 }
                 IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
                 val nav = LocalNav.current
                 if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { nav.go(Page.Camera(chat)) }
+                else if (text.isNotBlank() && !embedded && w.edit == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); later = true }
             }
             val writes = text.isNotBlank() || w.edit != null
-            MainButton(writes, w.edit != null, rec, ::send)
+            MainButton(writes, w.edit != null, rec, if (w.edit == null && !embedded) { { keys?.hide(); later = true } } else null) { send() }
         }
-        if (emoji) EmojiPad(Modifier.fillMaxWidth().height(280.dp)) { e -> w.text.edit { insert(selection.end, e) } }
+        if (emoji) {
+            if (!embedded) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) { Chip("Emoji", !shelf) { shelf = false }; Chip("Stickers", shelf) { shelf = true } }
+            if (shelf && !embedded) StickerShelf(chat, { w.reply.also { w.reply = null } }, Modifier.fillMaxWidth().height(280.dp), onSent) else EmojiPad(Modifier.fillMaxWidth().height(280.dp)) { e -> w.text.edit { insert(selection.end, e) } }
+        }
     }
-    if (attach) AttachSheet(chat, { attach = false }, onFiles)
+    if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
+    if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles)
     rec.Permission()
 }
 
@@ -225,13 +239,19 @@ private fun linkCard(text: String, on: Boolean): LinkCard? {
 // ---- the round button: send, or hold to talk
 
 @Composable
-private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onSend: () -> Unit) {
+private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater: (() -> Unit)?, onSend: () -> Unit) {
     val c = Ui.c
+    // Pulled down, the button hangs on the thread of what is still to come: let go, and choose the time.
+    val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val tap = haptics()
+    val far = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
     val grow = if (rec.active) 20.dp * rec.level else 0.dp
-    Box(Modifier.size(52.dp).then(if (writes) Modifier.clip(Shape.full).clickable(onClickLabel = if (edits) "Save" else "Send", onClick = onSend) else Modifier.recordOnHold(rec)).semantics { contentDescription = if (writes) (if (edits) "Save" else "Send") else "Hold to record a voice message" }, Alignment.Center) {
-        if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.primary, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.fill, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
-        Box(Modifier.size(52.dp).clip(Shape.full).background(c.fill), Alignment.Center) {
-            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> Glyph(if (!w) R.drawable.ic_mic else if (e) R.drawable.ic_check else R.drawable.ic_arrow_upward, tint = c.onFill) }
+    Box(Modifier.size(52.dp).then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = onSend).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) })) else Modifier.recordOnHold(rec)).semantics { contentDescription = if (writes) (if (edits) "Save" else "Send") else "Hold to record a voice message" }, Alignment.Center) {
+        if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
+        if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }
+        Box(Modifier.offset { IntOffset(0, pull.value.roundToInt()) }.size(52.dp).clip(Shape.full).background(c.ink), Alignment.Center) {
+            AnimatedContent(writes to edits, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "send") { (w, e) -> Glyph(if (!w) R.drawable.ic_mic else if (e) R.drawable.ic_check else R.drawable.ic_arrow_upward, tint = c.onInk) }
         }
     }
 }
@@ -330,9 +350,9 @@ private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().padding(sta
     val c = Ui.c
     IconBtn(R.drawable.ic_delete, "Delete the recording", tint = c.danger) { r.cancel() }
     Text(length(r.millis), color = c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
-    Canvas(Modifier.weight(1f).height(32.dp).padding(horizontal = 6.dp)) { val step = size.width / 48; r.loud.forEachIndexed { i, v -> val h = (size.height * v).coerceAtLeast(3.dp.toPx()); drawRoundRect(c.primary, Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h), CornerRadius(step * 0.3f)) } }
+    Canvas(Modifier.weight(1f).height(32.dp).padding(horizontal = 6.dp)) { val step = size.width / 48; r.loud.forEachIndexed { i, v -> val h = (size.height * v).coerceAtLeast(3.dp.toPx()); drawRoundRect(c.ink, Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h), CornerRadius(step * 0.3f)) } }
     IconBtn(if (r.paused) R.drawable.ic_mic else R.drawable.ic_pause, if (r.paused) "Go on recording" else "Pause") { r.hold() }
-    Box(Modifier.size(52.dp).clip(Shape.full).background(c.fill).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onFill) }
+    Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
 }
 
 @Composable
@@ -345,70 +365,57 @@ fun EmojiPad(modifier: Modifier, onPick: (String) -> Unit) {
 // ---- attach
 
 @Composable
-private fun AttachSheet(chat: String, onClose: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit) {
+private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit) {
     val nav = LocalNav.current
     var part by remember { mutableStateOf("") }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { onClose(); if (it.isNotEmpty()) onFiles(it, false) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), true) }
+    val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), false) }
     when (part) {
-        "place" -> return PlaceSheet(chat, onClose)
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewListSheet(chat, onClose)
+    }
+    if (part == "game") return Sheet(onClose) {
+        Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+        fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
+        Item("Homeward", "Bring your four pieces home. 2 to 4 people", R.drawable.ic_casino) { open("ludo") }
+        Item("Shades", "Play your cards by colour. 2 to 6 people", R.drawable.ic_palette) { open("vannam") }
+        Item("Bazaar", "Buy streets, build, trade. 2 to 6 people", R.drawable.ic_storefront) { open("santhai") }
     }
     Sheet(onClose) {
         class Way(val name: String, val icon: Int, val go: () -> Unit)
         val all = listOf(
-            Way("Photos and videos", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            Way("Gallery", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             Way("Camera", R.drawable.ic_photo_camera) { onClose(); nav.go(Page.Camera(chat)) },
             Way("Document", R.drawable.ic_description) { docs.launch(arrayOf("*/*")) },
-            Way("Location", R.drawable.ic_location_on) { part = "place" },
+            Way("Location", R.drawable.ic_location_on) { onClose(); nav.go(Page.PickPlace(chat)) },
+            Way("Contact", R.drawable.ic_contact) { onClose(); nav.go(Page.GiveCard(chat)) },
+            Way("Audio", R.drawable.ic_music_note) { sound.launch(arrayOf("audio/*")) },
             Way("Poll", R.drawable.ic_ballot) { part = "poll" },
+            Way("Event", R.drawable.ic_event) { onClose(); nav.go(Page.Meeting(chat)) },
+            Way("Sticker", R.drawable.ic_sticker, onShelf),
+            Way("Drawing", R.drawable.ic_gesture) { onClose(); nav.go(Page.Sketch(chat)) },
             Way("List", R.drawable.ic_checklist) { part = "list" },
-            Way("Homeward", R.drawable.ic_casino) { onClose(); nav.go(Page.NewGame("ludo", chat)) },
-            Way("Shades", R.drawable.ic_palette) { onClose(); nav.go(Page.NewGame("vannam", chat)) },
-            Way("Bazaar", R.drawable.ic_payments) { onClose(); nav.go(Page.NewGame("santhai", chat)) },
+            Way("Game", R.drawable.ic_game) { part = "game" },
         )
-        LazyVerticalGrid(GridCells.Adaptive(100.dp), Modifier.padding(horizontal = 12.dp)) {
-            items(all.size) { i ->
-                Column(Modifier.clip(Shape.l).clickable(onClick = all[i].go).padding(vertical = 14.dp, horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                    Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.container), Alignment.Center) { Glyph(all[i].icon, tint = Ui.c.onContainer) }
-                    Say(all[i].name, Type.caption, color = Ui.c.text, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Say("Send something", Type.headline, Modifier.padding(horizontal = 20.dp).semantics { heading() })
+        // Beads on three strings. A string answers when one of its beads is touched.
+        val across = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.45f) 3 else 4
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            all.chunked(across).forEach { row ->
+                val pluck = rememberPluck()
+                val scope = rememberCoroutineScope()
+                val line = Ui.c.lineStrong; val bg = Ui.c.bg
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp).drawBehind { val y = 32.dp.toPx(); thread(Offset(0f, y), Offset(size.width, y), line, 2.dp.toPx(), pluck, 5.dp.toPx(), 2f) }.padding(horizontal = 8.dp)) {
+                    row.forEachIndexed { i, x ->
+                        Column(Modifier.weight(1f).clickable(quiet(), null, role = androidx.compose.ui.semantics.Role.Button) { scope.launch { pluck.go() }; x.go() }, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                            Box(Modifier.offset { IntOffset(0, (5.dp.toPx() * pluck.at((i + 0.5f) / row.size, 2f)).roundToInt()) }.size(64.dp).clip(Shape.full).background(bg).border(1.5.dp, line, Shape.full), Alignment.Center) { Glyph(x.icon, size = 26.dp, tint = Ui.c.text) }
+                            Say(x.name, Type.caption, color = Ui.c.text, align = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PlaceSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    var label by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var refused by remember { mutableStateOf(false) }
-    var then by remember { mutableStateOf<Long?>(null) }
-    fun send(share: Long) {
-        busy = true
-        a.run {
-            try {
-                val l = app.relay.work.PlaceService.once(c) ?: return@run say("This phone cannot tell where it is. Turn on location and try again.")
-                val until = if (share > 0) engine.now() + share else 0
-                val guid = chats.sendPlace(chat, app.relay.core.Place(l.latitude, l.longitude, l.accuracy, label.trim(), until))
-                if (share > 0) app.relay.work.PlaceService.start(c, guid, until)
-                onClose()
-            } finally { busy = false }
-        }
-    }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) then?.let(::send) else refused = true }
-    fun go(share: Long) { if (app.relay.work.PlaceService.allowed(c)) send(share) else { then = share; ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }
-    Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
-        Say("Location", Type.title)
-        Say(if (refused) "Android is not allowing the app to know where you are. You can change that in the app's settings." else "Sent only to this chat, encrypted, and only when you tap a button below.", Type.bodySmall, color = Ui.c.text2)
-        if (refused) Button("Open settings", kind = Btn.TONAL) { Access(c).openDetails() }
-        Field(label, { label = it.take(60) }, "", hint = "Add a note, like \u201cat the gate\u201d")
-        Button("Send where I am now", busy = busy) { go(0) }
-        Say("Or share live, and stop any time:", Type.label, color = Ui.c.text2)
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { listOf("15 minutes" to 15L, "1 hour" to 60L, "8 hours" to 480L).forEach { (n, m) -> Button(n, kind = Btn.TONAL, small = true, enabled = !busy) { go(m * 60_000) } } }
     }
 }
 

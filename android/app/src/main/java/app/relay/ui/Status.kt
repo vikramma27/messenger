@@ -57,9 +57,10 @@ import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.Story
 
-/** Backgrounds for words; every one keeps white text readable (at least 4.5 to 1). */
-private val PAPERS = listOf(Color(0xFF2B3A9E), Color(0xFF8A4B08), Color(0xFF1D6B45), Color(0xFF8C2F5B), Color(0xFF3B3A45), Color(0xFF0E6377))
-private fun paper(n: Int) = PAPERS[n.coerceIn(0, PAPERS.lastIndex)]
+/** Words are printed on cloth; every colour keeps white text readable (at least 4.5 to 1). */
+private fun paper(n: Int) = Day.dyes[n.coerceIn(0, Day.dyes.lastIndex)].cloth
+@Composable
+private fun Modifier.behind(style: Int?): Modifier = if (style == null) background(Color.Black) else cloth(paper(style))
 private fun wordsSize(n: Int) = if (n < 60) 34 else if (n < 160) 26 else if (n < 350) 20 else 16
 
 @Composable
@@ -89,11 +90,11 @@ fun NewStatusPage(camera: Boolean) {
         }
     }
     val u = file
-    Column(Modifier.fillMaxSize().background(if (u == null) paper(style) else Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().behind(style.takeIf { u == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_close, "Close", tint = Color.White, onClick = ::leave)
             Say("New status", Type.titleSmall, Modifier.weight(1f), Color.White)
-            if (u == null) IconBtn(R.drawable.ic_palette, "Another colour", tint = Color.White) { style = (style + 1) % PAPERS.size } else IconBtn(R.drawable.ic_delete, "Take the picture away", tint = Color.White) { drop(u); file = null }
+            if (u == null) IconBtn(R.drawable.ic_palette, "Another colour", tint = Color.White) { style = (style + 1) % Day.dyes.size } else IconBtn(R.drawable.ic_delete, "Take the picture away", tint = Color.White) { drop(u); file = null }
             IconBtn(R.drawable.ic_photo_library, "Choose a photo or video", tint = Color.White) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
             IconBtn(R.drawable.ic_photo_camera, "Camera", tint = Color.White) { shoot = true }
         }
@@ -168,13 +169,18 @@ fun StatusPage(who: String) {
         move(1)
     }
 
-    Column(Modifier.fillMaxSize().background(if (f == null && s != null) paper(s.style) else Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().behind(s?.style.takeIf { f == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
-            all.orEmpty().forEachIndexed { i, _ -> Box(Modifier.weight(1f).height(3.dp).clip(Shape.full).background(Color.White.copy(alpha = 0.35f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (i < at) 1f else if (i == at) share.value else 0f).background(Color.White)) } }
+            all.orEmpty().forEachIndexed { i, _ -> androidx.compose.foundation.Canvas(Modifier.weight(1f).height(10.dp).padding(horizontal = 4.dp)) {
+                val y = center.y; val w = 2.4.dp.toPx(); val to = size.width * if (i < at) 1f else if (i == at) share.value else 0f
+                drawLine(Color.White.copy(alpha = 0.4f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                if (to > 0f) drawLine(Color.White, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(to, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                if (i == at) drawCircle(Color.White, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(to, y))
+            } }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_arrow_back, "Back", tint = Color.White) { nav.back() }
-            Avatar(now, if (mine) me?.name.orEmpty() else person?.shown.orEmpty(), if (mine) me?.picture else person?.avatar, 36.dp)
+            Avatar(now, if (mine) me?.name.orEmpty() else person?.shown.orEmpty(), if (mine) me?.picture else person?.avatar, 40.dp)
             Column(Modifier.weight(1f)) { Say(if (mine) "My status" else person?.shown.orEmpty(), Type.titleSmall, color = Color.White, lines = 1); s?.let { Say(moment(c, it.at), Type.caption, color = Color.White.copy(alpha = 0.85f)) } }
             if (mine) IconBtn(R.drawable.ic_add, "Add to my status", tint = Color.White) { nav.go(Page.NewStatus(false)) }
         }
@@ -190,10 +196,10 @@ fun StatusPage(who: String) {
             if (sheet) Sheet({ sheet = false }) { Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p -> PersonRow(p.contact) { sheet = false; nav.talk(p.contact.id) } } } }
         } else if (s != null && person != null) Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Field(words, { words = it.take(2000) }, "Reply to ${person.shown}", Modifier.weight(1f).clip(Shape.m).background(Ui.c.surface))
-            Box(Modifier.size(52.dp).clip(Shape.full).background(if (words.isBlank()) Color.White.copy(alpha = 0.2f) else Ui.c.primary).clickable(enabled = words.isNotBlank(), onClickLabel = "Send") {
+            Box(Modifier.size(52.dp).clip(Shape.full).background(if (words.isBlank()) Color.White.copy(alpha = 0.2f) else Ui.c.ink).clickable(enabled = words.isNotBlank(), onClickLabel = "Send") {
                 val t = words.trim(); words = ""
                 a.run({ a.say("Sent to ${person.shown}") }) { chats.send(person.id, "> ${s.text.ifBlank { if (f?.kind == FileKind.VIDEO) "Video" else "Photo" }.take(120).replace("\n", " ")}\n$t") }
-            }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onPrimary) }
+            }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
         }
     }
 }
@@ -208,6 +214,6 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean) {
             f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
             else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600)
         }
-        if (s.text.isNotBlank()) Say(s.text, Type.body, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.55f)).padding(16.dp), Color.White, align = TextAlign.Center)
+        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
 }

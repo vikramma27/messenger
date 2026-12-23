@@ -61,6 +61,7 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.eraseChat(id: String, whole: Boolean) {
         guids(id).forEach { erase(it) }
+        laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
             dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id)
             dropChat(id)
@@ -79,18 +80,97 @@ class Chats internal constructor(private val e: Engine) {
         chat: String, text: String, files: List<FileRow> = emptyList(), reply: Message? = null, mentions: List<Mention> = emptyList(),
         link: LinkCard? = null, forwarded: Int = 0,
     ): String = e.tx {
-        require(text.isNotBlank() || files.isNotEmpty()) { "empty" }
-        require(text.length <= MAX_TEXT) { "too_long" }
+        fits(text, files)
         val c = writable(chat)
         val guid = newId()
-        val quote = reply?.let { Quote(it.guid, it.sender, it.body.take(140), files(it.guid).firstOrNull()?.kind ?: -1) }
-        val extra = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(mentions, link))
-        show(c, guid, MessageKind.TEXT, text, extra, quote?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), forwarded)
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
-        val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
-        say(c, Text(text, files.map { it.ref() }, quote, mentions, link, forwarded, c.timer), guid, shows = true, ready = files.isEmpty() || local)
-        if (files.isNotEmpty()) after { e.media.resume() }
+        deliver(c, guid, text, files, quote(reply), Extra(mentions, link), forwarded)
         guid
+    }
+
+    private fun fits(text: String, files: List<FileRow>) {
+        require(text.isNotBlank() || files.isNotEmpty()) { "empty" }
+        require(text.length <= MAX_TEXT) { "too_long" }
+    }
+
+    private fun Tx.quote(m: Message?) = m?.let { Quote(it.guid, it.sender, it.body.take(140), files(it.guid).firstOrNull()?.kind ?: -1) }
+    private fun Extra.text() = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), this)
+    private fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
+
+    /** The attachments are in the database already. */
+    private fun Tx.deliver(c: Chat, guid: String, text: String, files: List<FileRow>, quote: Quote?, extra: Extra, forwarded: Int = 0) {
+        show(c, guid, MessageKind.TEXT, text, extra.text(), quote.text(), forwarded)
+        val local = c.kind == ChatKind.SELF && devices(e.need().id).isEmpty() // a note to oneself on the only phone goes nowhere
+        say(c, Text(text, files.map { it.ref() }, quote, extra.mentions, extra.link, forwarded, c.timer), guid, shows = true, ready = files.isEmpty() || local)
+        if (files.isNotEmpty()) after { e.media.resume() }
+    }
+
+    // ---- stickers
+
+    /** Keeps a copy of a sticker, so it stays when the message goes. */
+    suspend fun keepSticker(f: FileRow) {
+        val own = if (f.message.isEmpty()) f else e.media.copy(f)
+        e.tx { add(own.copy(id = 0, message = SHELF, name = f.hash.ifEmpty { f.name }, state = FileState.READY)) }
+    }
+
+    suspend fun dropSticker(f: FileRow) = e.tx { dropFile(f.id); after { e.files.drop(f.path) } }
+
+    suspend fun sendSticker(chat: String, f: FileRow, reply: Message? = null) = send(chat, "", listOf(e.media.copy(f)), reply)
+
+    // ---- messages that wait for their time
+
+    suspend fun schedule(chat: String, at: Long, text: String, files: List<FileRow> = emptyList(), reply: Message? = null, mentions: List<Mention> = emptyList(), link: LinkCard? = null): String = e.tx {
+        fits(text, files)
+        require(at > e.now()) { "past" }
+        val c = writable(chat)
+        val guid = newId()
+        files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
+        put(Later(guid, chat, at, text, Extra(mentions, link).text(), quote(reply).text(), e.now()))
+        if (c.draft.isNotEmpty()) put(c.copy(draft = ""))
+        planned()
+        guid
+    }
+
+    private fun Tx.planned() = after { e.upkeep(); e.emit(Event.Planned) }
+
+    suspend fun reschedule(guid: String, at: Long) = e.tx {
+        require(at > e.now()) { "past" }
+        later(guid)?.let { put(it.copy(at = at, failed = "")) }
+        planned()
+    }
+
+    suspend fun rewriteLater(guid: String, text: String) = e.tx {
+        val l = later(guid) ?: return@tx
+        fits(text, files(guid))
+        put(l.copy(body = text, extra = if (l.extra.isEmpty()) "" else json.decodeFromString(Extra.serializer(), l.extra).copy(mentions = emptyList()).text()))
+        planned()
+    }
+
+    suspend fun sendLaterNow(guid: String) = e.tx { later(guid)?.let { release(it) }; planned() }
+
+    suspend fun cancelLater(guid: String) = e.tx {
+        later(guid) ?: return@tx
+        dropLater(guid)
+        erase(guid)
+        planned()
+    }
+
+    private fun Tx.release(l: Later) {
+        val c = writable(l.chat)
+        dropLater(l.guid)
+        val extra = if (l.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), l.extra)
+        deliver(c, l.guid, l.body, files(l.guid), if (l.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), l.reply), extra)
+    }
+
+    /** Sends what is due. One that cannot go, because the person left meanwhile, stays with the reason and does not stop the others. */
+    internal fun Tx.releaseDue(now: Long) {
+        val due = dueLater(now)
+        fun stop(l: Later, why: String) { val x = l.copy(failed = why); put(x); after { e.emit(Event.Stuck(x)) } }
+        due.forEach { l ->
+            if (now - l.at > TOO_LATE) stop(l, "late") // the phone was off; "good morning" two days later is for the person to decide
+            else try { release(l) } catch (x: IllegalStateException) { stop(l, x.message ?: "failed") }
+        }
+        if (due.isNotEmpty()) after { e.emit(Event.Planned) }
     }
 
     suspend fun retry(guid: String) = e.tx {
@@ -146,7 +226,10 @@ class Chats internal constructor(private val e: Engine) {
     /** Forwards messages, with their files, to several chats. */
     suspend fun forward(all: List<Message>, to: List<String>) {
         for (chat in to) for (m in all.sortedBy { it.at }) {
-            if (m.deleted || m.kind != MessageKind.TEXT) continue
+            if (m.deleted) continue
+            if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); continue } // where it was, not a live share
+            if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); continue }
+            if (m.kind != MessageKind.TEXT) continue
             val files = e.tx { files(m.guid) }.filter { it.state == FileState.READY && !it.once }.map { e.media.copy(it) }
             if (m.body.isBlank() && files.isEmpty()) continue
             val link = m.extra.ifEmpty { null }?.let { json.decodeFromString(Extra.serializer(), it).link }
@@ -256,10 +339,10 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- people
 
-    internal fun card() = e.need().let { ProfileCard(it.name, it.handle, it.about, it.avatar?.takeIf { a -> a.blob.isNotEmpty() }) }
+    internal fun card() = e.need().let { ProfileCard(it.name, it.handle, it.about, it.avatar?.takeIf { a -> a.blob.isNotEmpty() }, it.mark) }
 
     internal fun Tx.syncContact(c: Contact) =
-        sync(SyncContact(Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()), c.about, c.bond, c.alias))
+        sync(SyncContact(Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()), c.about, c.bond, c.alias, c.mark))
 
     /**
      * Asks to connect. [key] is the fingerprint from a friend code; when it does not match, somebody
@@ -318,11 +401,11 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- groups
 
-    suspend fun createGroup(title: String, people: List<String>, about: String = "", picture: FileRow? = null, until: Long = 0): String = e.tx {
+    suspend fun createGroup(title: String, people: List<String>, about: String = "", picture: FileRow? = null, until: Long = 0, dye: Int = -1): String = e.tx {
         require(title.isNotBlank()) { "empty" }
         require(people.size < Engine.MAX_GROUP) { "too_many" }
         val id = newId()
-        val c = Chat(id, ChatKind.GROUP, title.trim().take(80), about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" }, lastAt = e.now(), timer = e.settings.value.timer, until = until)
+        val c = Chat(id, ChatKind.GROUP, title.trim().take(80), about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" }, lastAt = e.now(), timer = e.settings.value.timer, until = until, hue = dye.takeIf { it in 0..7 } ?: -1)
         put(c)
         put(Member(id, e.need().id, true))
         people.distinct().filter { contact(it)?.bond == Bond.FRIEND }.forEach { put(Member(id, it, false)) }
@@ -345,7 +428,7 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
-        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until)
+        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue)
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
         if (picture != null) { // the picture has to be on the server before the news about it
@@ -354,11 +437,11 @@ class Chats internal constructor(private val e: Engine) {
         }
     }
 
-    suspend fun editGroup(id: String, title: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false) = e.tx {
+    suspend fun editGroup(id: String, title: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false, hue: Int? = null) = e.tx {
         require(title.isNotBlank()) { "empty" }
         val c = writable(id)
         if (dropPicture) dropKv("picture/$id")
-        val next = c.copy(title = title.trim().take(80), about = about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else c.avatar)
+        val next = c.copy(title = title.trim().take(80), about = about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else c.avatar, hue = hue?.coerceIn(-1, 7) ?: c.hue)
         if (c.title != next.title) notice(id, Notice("title", listOf(e.need().id), next.title))
         if (c.about != next.about) notice(id, Notice("about", listOf(e.need().id)))
         publish(next, picture)
@@ -465,6 +548,43 @@ class Chats internal constructor(private val e: Engine) {
         say(c, p, guid, shows = true)
     }
 
+    suspend fun sendCard(chat: String, k: PersonCard) = e.tx {
+        require(k.name.isNotBlank() && (k.phones.isNotEmpty() || k.mails.isNotEmpty() || k.person != null)) { "empty" }
+        val c = writable(chat)
+        val guid = newId()
+        show(c, guid, MessageKind.CARD, k.name, json.encodeToString(Content.serializer(), k))
+        say(c, k, guid, shows = true)
+    }
+
+    /** A card of somebody in the circle. The other side still has to ask that person. */
+    suspend fun cardOf(id: String): PersonCard = e.tx {
+        val c = contact(id) ?: error("gone")
+        PersonCard(c.name.ifBlank { c.handle }, person = Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()))
+    }
+
+    suspend fun sendMeet(chat: String, x: Meet): String = e.tx {
+        require(x.title.isNotBlank() && x.from > 0 && (x.to == 0L || x.to >= x.from)) { "empty" }
+        val c = writable(chat)
+        val guid = newId()
+        show(c, guid, MessageKind.MEET, x.title, json.encodeToString(Content.serializer(), x))
+        put(Ballot(guid, e.need().id, "0")) // who calls a meeting comes to it
+        say(c, x, guid, shows = true)
+        guid
+    }
+
+    /** Moves or calls off a meeting. Answers given for another time no longer count. */
+    suspend fun changeMeet(m: Message, x: Meet) = e.tx {
+        val now = message(m.guid)?.takeIf { it.mine && it.kind == MessageKind.MEET && !it.deleted } ?: return@tx
+        moveMeet(now, x)
+        say(writable(now.chat), MeetMove(now.guid, x))
+    }
+
+    internal fun Tx.moveMeet(m: Message, x: Meet) {
+        val old = json.decodeFromString(Content.serializer(), m.extra) as Meet
+        if (old.from != x.from) { dropBallots(m.guid); put(Ballot(m.guid, m.sender, "0")) }
+        update(m.copy(body = x.title, edited = e.now(), extra = json.encodeToString(Content.serializer(), x)))
+    }
+
     suspend fun vote(m: Message, picks: List<Int>) = e.tx {
         put(Ballot(m.guid, e.need().id, picks.joinToString(",")))
         say(writable(m.chat), Vote(m.guid, picks))
@@ -515,7 +635,10 @@ class Chats internal constructor(private val e: Engine) {
         }
     }
 
-    companion object { const val MAX_TEXT = 20_000 }
+    companion object {
+        const val MAX_TEXT = 20_000
+        private const val TOO_LATE = 12 * 3_600_000L
+    }
 }
 
 @kotlinx.serialization.Serializable data class CallNote(val video: Boolean, val end: Int, val millis: Long)

@@ -26,15 +26,15 @@ import javax.net.ssl.SSLException
 fun explain(x: Throwable): String = when (x) {
     is Refused -> when (x.code) {
         "invite_invalid" -> "This invitation has expired or was already used. Ask for a new one."
-        "handle_taken" -> "That handle is taken on this server."
+        "handle_taken" -> "That handle is taken on the service."
         "handle_invalid" -> "Use 3 to 24 letters, digits or underscores, starting with a letter."
         "not_found" -> "Nobody was found."
         "too_many_devices" -> "Five devices are linked already. Remove one first."
         "rate_limited" -> "Too many tries. Wait a minute and try again."
-        "quota_exceeded" -> "The storage limit of the server is reached. Ask its host to make room."
-        "too_large" -> "This file is larger than the server allows."
-        "old_app" -> "This server needs a newer version of the app. Update the app first."
-        "device_removed", "unauthorized", "auth_failed" -> "The server did not recognise this phone."
+        "quota_exceeded" -> "The storage limit of the service is reached. Ask its host to make room."
+        "too_large" -> "This file is larger than the service allows."
+        "old_app" -> "The service needs a newer version of the app. Update the app first."
+        "device_removed", "unauthorized", "auth_failed" -> "The service did not recognise this phone."
         "room_full" -> "This table is full."
         "game_started" -> "This game has already started."
         "need_players" -> "More players are needed to start."
@@ -44,10 +44,10 @@ fun explain(x: Throwable): String = when (x) {
         "illegal_action", "bad_action" -> "That move is not possible any more. The table has just changed."
         "game_over", "not_playing" -> "This game is over."
         "already_used" -> "This code was already used. Show a new one."
-        else -> when (x.status) { 404 -> "The server does not have this any more."; 413 -> "This is larger than the server allows."; 507 -> "The server's storage is full. Ask its host to make room."; in 500..599 -> "The server has a problem. Try again in a moment."; else -> "The server said no (${x.code})." }
+        else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The service's storage is full. Ask its host to make room."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
     }
-    is SSLException -> "This server is not the one named in the invitation. Do not continue."
-    is IOException -> "No connection to the server. Check your network and try again."
+    is SSLException -> "The service is not the one named in the invitation. Do not continue."
+    is IOException -> "No connection to the service. Check your network and try again."
     is SecurityException -> "Android did not allow this. Check the app's permissions."
     else -> when (x.message) {
         "left" -> "You are no longer in this group."
@@ -62,7 +62,8 @@ fun explain(x: Throwable): String = when (x) {
         "newer_app" -> "This backup was made by a newer version. Update the app first."
         "damaged" -> "The copy arrived damaged. Try again."
         "bad_address" -> "This is not an address. It looks like home.example.net:8443."
-        "other_server" -> "This server does not know your account."
+        "other_server" -> "The service does not know your account."
+        "past" -> "Choose a time that is still to come."
         "yourself" -> "That is your own code."
         "pin_taken" -> "Choose a different PIN."
         "short_pin" -> "Use at least 4 digits."
@@ -80,6 +81,8 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.GAME -> "Game invitation"
     m.kind == MessageKind.POLL -> "Poll: ${m.body}"
     m.kind == MessageKind.LIST -> "List: ${m.body}"
+    m.kind == MessageKind.CARD -> "Contact: ${m.body}"
+    m.kind == MessageKind.MEET -> "Event: ${m.body}"
     m.kind == MessageKind.LOST -> "Waiting for this message"
     m.body.isNotBlank() -> m.body.replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
@@ -136,6 +139,8 @@ fun day(at: Long, now: Long = System.currentTimeMillis()): String {
     return when {
         ago == 0L -> "Today"
         ago == 1L -> "Yesterday"
+        ago == -1L -> "Tomorrow"
+        ago in -6..-2 -> pattern("EEEdMMM", at)
         ago in 2..6 -> pattern("EEEE", at)
         else -> pattern(if (year(at) == year(now)) "d MMM" else "d MMM yyyy", at)
     }

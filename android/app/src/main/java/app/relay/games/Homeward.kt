@@ -1,5 +1,13 @@
 package app.relay.games
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import app.relay.ui.Shape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -135,28 +143,40 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val u = size.width / 328f
             fun at(o: Offset) = center + o * u
             fun seatOfCorner(k: Int) = players.indexOfFirst { it.int("corner") == k }
-            val box = Offset(center.x - 136f * u, center.y - 136f * u)
+            val round = 136f * u
+            drawCircle(c.surface, 158f * u)
+            drawCircle(c.line, 158f * u, style = Stroke(1.dp.toPx()))
+            for (p in players) { // each home lane, and the string its base hangs on
+                val k = p.int("corner"); val dye = colors[p.int("seat") % 4]
+                drawLine(dye.copy(alpha = 0.55f), at(polar(136f, angle(k * 13 + 51))), at(polar(24f, angle(k * 13 + 51))), 1.6f * u, StrokeCap.Round)
+                drawLine(dye, at(polar(136f, angle(k * 13))), at(polar(182f, angle(k * 13))), 2.4f * u, StrokeCap.Round)
+            }
+            drawCircle(c.text, round, style = Stroke(2f * u))
             for (i in 0 until 52) {
+                val o = at(polar(136f, angle(i)))
                 val owner = if (i % 13 == 0) seatOfCorner(i / 13) else -1
-                val fill = if (owner >= 0) colors[owner] else if (i % 13 == 8 || i % 13 == 0) c.surface3 else c.surface2
-                drawArc(fill, angle(i) - SQUARE / 2 + 0.4f, SQUARE - 0.8f, false, box, Size(272f * u, 272f * u), style = Stroke(32f * u))
-                if (i % 13 == 8) seatShape(3, at(polar(136f, angle(i))), 4f * u, c.text3, Stroke(1.2f * u))
+                when {
+                    owner >= 0 -> { drawCircle(c.surface, 10.5f * u, o); drawCircle(colors[owner], 9f * u, o) }
+                    i % 13 == 8 -> { seatShape(3, o, 7.6f * u, c.surface); seatShape(3, o, 6f * u, c.text) }
+                    else -> { drawCircle(c.surface, 5f * u, o); drawCircle(c.text, 3.6f * u, o) }
+                }
             }
             for (p in players) {
-                val seat = p.int("seat")
-                for (step in 51..55) {
-                    val o = at(spot(p.int("corner"), 0, step))
-                    drawCircle(colors[seat % 4].copy(alpha = 0.3f), 8.5f * u, o)
-                    drawCircle(colors[seat % 4], 8.5f * u, o, style = Stroke(1f * u))
-                }
+                val seat = p.int("seat"); val dye = colors[seat % 4]
+                for (step in 51..55) { val o = at(spot(p.int("corner"), 0, step)); drawCircle(c.surface, 7.5f * u, o); drawCircle(dye.copy(alpha = 0.35f), 6f * u, o); drawCircle(dye, 6f * u, o, style = Stroke(1.2f * u)) }
                 for (i in 0..3) {
                     val o = spot(p.int("corner"), i, -1)
-                    if (tokens.none { it.seat == seat && it.index == i && (it.at - o).getDistance() < 1f }) drawCircle(c.lineStrong, 10f * u, at(o), style = Stroke(1f * u))
+                    if (tokens.none { it.seat == seat && it.index == i && (it.at - o).getDistance() < 1f }) drawCircle(dye.copy(alpha = 0.5f), 9f * u, at(o), style = Stroke(1.2f * u))
                 }
             }
-            drawCircle(c.surface3, 22f * u)
-            drawCircle(c.lineStrong, 22f * u, style = Stroke(1f * u))
+            drawCircle(c.ink, 20f * u); drawCircle(c.surface, 8f * u)
 
+            // The way of the chosen piece, along the thread.
+            moves.firstOrNull { it.int("token") == pick }?.let { m ->
+                val from = steps(me, pick); val way = Path(); val dye = colors[me.coerceIn(0, 3)]
+                for (p in from..m.int("to")) { val o = at(spot(corner(me), pick, p)); if (p == from) way.moveTo(o.x, o.y) else way.lineTo(o.x, o.y) }
+                drawPath(way, dye, style = Stroke(5f * u, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
             val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
             for (x in tokens) {
                 seatShape(x.seat, at(x.at), 11f * u, c.surface)
@@ -165,12 +185,9 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             for (m in moves) {
                 val i = m.int("token")
                 val chosen = i == pick
-                tokens.firstOrNull { it.seat == me && it.index == i }?.let {
-                    drawCircle(c.primary, 13f * u, at(it.at), style = Stroke((if (chosen) 3 else 2).dp.toPx(), pathEffect = dashes))
-                }
+                tokens.firstOrNull { it.seat == me && it.index == i }?.let { drawCircle(if (chosen) c.ink else colors[me.coerceIn(0, 3)], 14f * u, at(it.at), style = Stroke((if (chosen) 2.5f else 1.8f).dp.toPx())) }
                 val target = at(spot(corner(me), i, m.int("to")))
-                drawCircle(c.primary, 6f * u, target, style = Stroke(2.dp.toPx()))
-                if (chosen) drawCircle(c.primary, 3f * u, target)
+                if (chosen) { drawCircle(c.surface, 12f * u, target); drawCircle(c.ink, 12f * u, target, style = Stroke(2.dp.toPx(), pathEffect = dashes)) } else drawCircle(c.ink, 6f * u, target, style = Stroke(1.5.dp.toPx()))
             }
         }
     }) {
@@ -181,8 +198,8 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
         })
         val dice = game.int("dice", 0)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Die(dice, if (events.any { it.type == "roll" }) t.rev else null)
+        Row(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Die(dice, if (events.any { it.type == "roll" }) t.rev else null, 60.dp)
             Column {
                 val rolling = legal.any { it.str("type") == "roll" }
                 Say(
@@ -194,7 +211,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     },
                     Type.title,
                 )
-                if (moves.isNotEmpty()) Say("Tap a piece or its target.", Type.bodySmall, color = c.text2)
+                if (moves.isNotEmpty()) Say("Move a ${shapeNames[me.coerceIn(0, 5)]} $dice ${if (dice == 1) "step" else "steps"} to the dashed ring.", Type.bodySmall, color = c.text2)
                 else if (rolling) Say("Roll the die.", Type.bodySmall, color = c.text2)
                 events.mapNotNull { e ->
                     val who = nameAt(names, e.seat)

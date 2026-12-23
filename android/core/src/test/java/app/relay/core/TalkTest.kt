@@ -242,6 +242,63 @@ class TalkTest {
         until("status gone") { b.e.dao.story(s.guid) == null }
     }
 
+    @Test fun messagesWaitForTheirTime() = runBlocking<Unit> {
+        val (a, b) = pair()
+        val pic = a.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(3000) { 5 }) }
+        val soon = a.e.chats.schedule(b.id, a.e.now() + 2_500, "Happy birthday", listOf(pic))
+        val moved = a.e.chats.schedule(b.id, a.e.now() + 3_600_000, "An hour later")
+        val gone = a.e.chats.schedule(b.id, a.e.now() + 2_000, "Never")
+        a.e.chats.cancelLater(gone)
+        assertEquals("nothing goes out early", 0, b.text(a.id).size)
+        assertEquals(listOf(soon, moved), a.e.dao.laterFlow(b.id).first().map { it.later.guid })
+        assertEquals("the picture waits with it", 1, a.e.dao.laterFlow(b.id).first()[0].files.size)
+        until("sent in time") { b.text(a.id).map { it.body } == listOf("Happy birthday") }
+        until("with its picture") { b.e.dao.latest(a.id, 1).single().files.singleOrNull()?.state == FileState.READY }
+        a.e.chats.rewriteLater(moved, "Now after all")
+        a.e.chats.sendLaterNow(moved)
+        until("sent at once") { b.text(a.id).map { it.body } == listOf("Happy birthday", "Now after all") }
+        assertEquals(0, a.e.dao.laterFlow(null).first().size)
+
+        // The time passes while the phone is off: up to twelve hours late it still goes, after that the person decides.
+        a.e.chats.schedule(b.id, a.e.now() + 1_000, "A little late")
+        val old = a.e.chats.schedule(b.id, a.e.now() + 1_000_000, "Too late")
+        a.e.tx { put(later(old)!!.copy(at = a.e.now() - 13 * Engine.HOUR)) }
+        a.down()
+        Thread.sleep(1_500)
+        a.up()
+        until("late one arrives") { b.text(a.id).last().body == "A little late" }
+        until("very late one is held") { a.e.dao.later(old)?.failed == "late" }
+        a.e.chats.cancelLater(old)
+
+        val lost = a.e.chats.schedule(b.id, a.e.now() + 900_000, "To nobody")
+        a.e.chats.remove(b.id)
+        until("no longer connected") { a.e.dao.contact(b.id)?.bond != Bond.FRIEND }
+        a.e.dao.later(lost)?.let { l ->
+            a.e.tx { put(l.copy(at = a.e.now() - 1)) }
+            a.e.upkeep()
+            until("reason is kept") { a.e.dao.later(lost)?.failed == "not_connected" }
+        }
+    }
+
+    @Test fun cardsAndMeetings() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.sendCard(b.id, PersonCard("Plumber", listOf("+91 00000 00000")))
+        a.e.chats.sendCard(b.id, a.e.chats.cardOf(b.id))
+        until("cards") { b.e.dao.latest(a.id, 5).count { it.message.kind == MessageKind.CARD } == 2 }
+        val person = (json.decodeFromString(Content.serializer(), b.e.dao.latest(a.id, 1).single().message.extra) as PersonCard).person!!
+        assertEquals(b.id, person.id)
+        val at = a.e.now() + 86_400_000
+        val m = a.e.chats.sendMeet(b.id, Meet("Dinner", at, where = "At the station"))
+        until("meeting") { b.e.dao.message(m)?.kind == MessageKind.MEET }
+        b.e.chats.vote(b.e.dao.message(m)!!, listOf(1))
+        until("answer") { a.e.dao.latest(b.id, 1).single().ballots.associate { it.who to it.picks } == mapOf(a.id to "0", b.id to "1") }
+        b.e.chats.changeMeet(b.e.dao.message(m)!!, Meet("Not yours to move", at))
+        a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000))
+        until("moved, and old answers are void") { b.e.dao.latest(a.id, 1).single().let { it.message.body == "Dinner" && it.ballots.size == 1 } }
+        a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000, off = true))
+        until("called off") { (json.decodeFromString(Content.serializer(), b.e.dao.message(m)!!.extra) as Meet).off }
+    }
+
     @Test fun searchFindsTamilAndEnglish() = runBlocking {
         val (a, b) = pair()
         a.e.chats.send(b.id, "மதிய உணவு எங்கே?")

@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Scheduled messages and reminders on the minute; asked for only when somebody schedules one. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
 
@@ -119,6 +121,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".work.ActionReceiver" android:exported="false"/>
+        <receiver android:name=".work.DueReceiver" android:exported="false"/>
 
         <!-- Hands a decrypted copy to another app, and only when the person taps "Open" or "Share". -->
         <provider android:name=".work.ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>

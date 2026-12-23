@@ -121,3 +121,65 @@ Compiled 23 December 2026 by web search and page reads. Grades: **strong** means
 10. **Games without dark patterns (D2-D6).** No ads, no purchases, no pressure notifications. Async turns with one reliable "your turn" notification. A Resign or End game action. Rules visible beside the board. Every player and suit marked by shape as well as colour (D1).
 11. **One type family for both scripts (E1-E6): Anek Tamil.** Its Latin and Tamil were designed together and its width axis gives display and UI cuts from one file. Tamil text gets more line height than Latin.
 12. **Reliability is part of the look (A19, A23, C6).** Offline, queued and server-unreachable states must be designed as carefully as the happy path. People judge security by whether messages arrive.
+
+
+---
+
+## 3. v2 research (23 Dec 2026, for the Loom direction)
+
+Added for `v2/DIRECTION.md` and `v2/DESIGN.md`. Same rules as Section 1: one row per finding, a source a reader can open, strength stated. Rows marked as seen only in search results must be opened before they are quoted outside this file.
+
+### F-M. Findings
+
+| id | subject | finding (one or two plain sentences, no hype) | strength (strong/medium/weak) | source URL(s) | date |
+|---|---|---|---|---|---|
+| F1 | Apple Design Awards 2025 | Apple's write-ups name sensory detail as a merit: CapWords (winner) for real-world sounds on card transitions, Denim for custom haptics, Opal for haptics when unlocking gems, Vocabulary for balanced type and haptics. | strong | https://developer.apple.com/design/awards/2025/ | Jun 2025 |
+| F2 | Apple Design Awards 2024 | Rooms won Visuals and Graphics for interactions, sounds and visuals that balance quirky and compelling. Crouton won Interaction for keeping everything easy to find. | strong | https://developer.apple.com/design/awards/2024/ | Jun 2024 |
+| F3 | (Not Boring) Habits (2022 winner, older than the brief's window) | Apple praised a checkbox rebuilt with custom sounds, haptics and 3D animation. The designer says strong press-and-hold feedback was needed to make the gesture understood. | medium | https://developer.apple.com/news/?id=9ab1g4r3 | 2022 |
+| F4 | Google Play best app 2024 and 2025 | Partiful (2024) and Focus Friend (2025) won. Google's stated reason for Focus Friend was a simple, helpful and cute tool; it did not cite motion, sound or haptics. | medium | https://techcrunch.com/2024/11/18/partiful-is-googles-best-app-of-2024 ; https://blog.google/products/google-play/best-apps-games-2025/ | Nov 2024, Nov 2025 |
+| G1 | M3 Expressive research | Google reports 46 studies with over 18,000 people; key elements were spotted up to 4 times faster in eye tracking, and users 45+ matched younger users on fixation time. This is the vendor's own research and "up to" is a maximum. | medium | https://design.google/library/expressive-material-design-google-research | 2025 |
+| G2 | M3 Expressive limits (Google's own) | Removing text labels from email actions and replacing a song list with loose album art both lowered usability. A strong minority preferred calmer versions, and unfamiliarity reduced the gains. | strong | https://design.google/library/expressive-material-design-google-research | 2025 |
+| G3 | M3 Expressive criticism | Reader comments collected by Android Authority call it cartoonish or childish, with too-bold type, wobbly animations and lost control or function. This is a self-selected sample. | weak | https://www.androidauthority.com/material-3-expressive-dislike-3608927/ | 31 Oct 2025 |
+| G4 | M3 Expressive reception | An Android Authority poll of 2,339 votes found 71% still enjoyed it on their Pixel and 7% did not (16% had no Pixel). Enthusiast audience. | weak | https://www.androidauthority.com/month-with-material-3-expressive-admit-i-was-wrong-3609382/ | 25 Oct 2025 |
+| H1 | WhatsApp chat themes | WhatsApp added per-chat themes and bubble colours in Feb 2025, visible only to the person who sets them. Instagram, Messenger and Telegram had per-chat themes years earlier. | strong | https://blog.whatsapp.com/chat-themes-to-reflect-your-style ; https://macrumors.com/2025/02/14/whatsapp-rolls-out-chat-themes-colorful-bubbles ; https://telegram.org/blog/chat-themes-interactive-emoji-read-receipts/?setln=en | Feb 2025 |
+| H2 | Shared colour in close relationships | A field study of 18 pairs found that co-customised chat settings, such as bubble colour that both see, were used to express shared history and knowledge of each other. Seen only through third-party summaries; open the paper before quoting. | weak | https://www.cs.ubc.ca/labs/edapt/papers/griggio2019.pdf ; https://scite.ai/authors/arissa-j-sato-KAy3w2 | 2019 |
+| I1 | Android haptics principles | Google says less is more: too much vibration is annoying and distracting and may lead users to turn all haptics off. It prefers clear, crisp effects over long buzzy ones, co-designed in sync with animation and sound. | strong | https://developer.android.com/develop/ui/views/haptics/haptics-principles | current page |
+| I2 | Apple HIG haptics | Apple says to use haptics consistently with a clear cause, avoid overuse (frequent ones become tiresome), prefer short effects for discrete events, and always make them optional. | strong | https://developer.apple.com/design/human-interface-guidelines/playing-haptics | current page |
+| I3 | Signature sounds | Slack's default "Knock Brush" is widely recognised and also the subject of complaints, and users are offered many alternatives. Evidence is anecdotal. | weak | https://tech.yahoo.com/science/articles/heres-change-slack-notification-noise-110000795.html ; https://www.teamblind.com/post/slack-notification-sound-is-triggering-tofwue7a | various |
+| J1 | WhatsApp scheduled messages | Launched 25 Nov 2026 as one of its most requested features: long-press send, 10 minutes to 14 days ahead, with a list of upcoming messages that can be deleted. Coverage says they cannot be edited. | strong (launch), medium (no edit) | https://blog.whatsapp.com/say-it-at-the-right-time-with-scheduled-messages ; https://neowin.net/news/you-can-now-schedule-messages-ahead-of-time-in-whatsapp-chats/ | 25 Nov 2026 |
+| J2 | iMessage Send Later | The pending message sits in the conversation with a dashed bubble border and its time on top; it can be edited, rescheduled or sent now. Limit 14 days, iMessage only. | strong | https://support.apple.com/guide/iphone/schedule-text-messages-to-send-later-iph5ae9a7be6/ios | current page |
+| J3 | Google Messages and Signal | Google Messages shows pending messages inline in italics with a clock icon. Signal keeps them behind a "See all" popup above the text field. | medium | https://www.androidcentral.com/how-schedule-texts-through-google-messages-app ; https://support.signal.org/hc/articles/5365881590682-Schedule-a-Message-on-Signal-Android | Apr 2021; current (Signal seen in search only) |
+| J4 | Send Later complaints | Apple forum users reported the option missing, hidden in the menu or behaving inconsistently, and one said a scheduled message did not send. | weak | https://discussions.apple.com/thread/255766417 ; https://discussions-cn-prz.apple.com/en/thread/255770649?page=5 | 2024 |
+| K1 | WhatsApp attachment sheet | In May 2024 the full-screen iOS attachment menu became an expandable tray; a further media share sheet in May 2026 shows recent files without leaving the chat. No clear user backlash or praise was found. | medium | https://www.macrumors.com/2024/05/10/whatsapp-for-iphone-android-new-design/ ; https://www.macrumors.com/2026/05/19/whatsapp-redesigned-media-share-sheet-ios/ | 2024, 2026 |
+| K2 | HD toggle | Choosing HD on every send was described as cumbersome, and WhatsApp added an HD-by-default setting in mid-2024. | medium | https://9to5mac.com/2024/06/18/whatsapp-set-hd-quality-default/ ; https://www.androidcentral.com/apps-software/whatsapp-finally-lets-you-send-hd-photos-and-videos-by-default | Jun 2024 |
+| K3 | View once | Researchers showed view-once media could be saved through web clients and called it false privacy; Meta patched it in stages. Promise only what the app can enforce. | strong | https://www.theregister.com/2024/09/09/whatsapp_view_once_flaw/ ; https://www.bleepingcomputer.com/news/security/meta-fixes-easily-bypassed-whatsapp-view-once-privacy-feature/amp/ | Sep-Dec 2024 |
+| L1 | Older adults and messaging | A small study found existing messengers hard to learn because of small text, unclear icons and confusing flow; a simpler prototype did better with the same six participants. | weak | https://oda.oslomet.no/handle/10642/3005 | 2015 |
+| L2 | Older adults and mobile text | NN/g found mobile text is often too small and light for older adults and advises letting users enlarge it and using larger targets. | medium | https://www.nngroup.com/articles/usability-seniors-improvements/ | 2019 |
+| L3 | Android font scaling | Android 14 supports 200% font scale with a nonlinear curve; apps should use sp for text, avoid sp padding and test at the largest size. A width-axis type design needs testing at 200%. | strong | https://developer.android.com/about/versions/14/features | 2023 |
+| M1 | Self-made items (IKEA effect) | People value things they made themselves, even simple ones, and research links self-expression to the effect. None of it tests messaging onboarding. | medium | https://emerald.com/insight/content/doi/10.1108/JCM-09-2017-2373/full/html | 2018-2020 |
+| M2 | Personal avatars | Snap reports very large daily Bitmoji use and says players with a Bitmoji play twice as long. Company figures, correlation only, and not about onboarding. | weak | https://www.axios.com/2021/05/20/snapchat-500-users-developer-tools ; https://gamesbeat.com/snapchat-games-have-reached-more-than-200-million-people/ | 2021 |
+| M3 | Typeface as expression (supports type concept) | A messenger prototype found that changing a message's typeface changed the meaning readers took and participants reported livelier chats. Not a test of variable width. | weak | https://link.springer.com/article/10.1007/s11042-018-6753-3 | 2019 |
+
+### Where no evidence was found (v2)
+
+- A visible thread or line as the structure of a chat, or scheduled messages drawn on the future part of a timeline. The nearest support is J2 and J3 (pending messages shown inline).
+- A sound and haptic on each incoming message improving the experience. The guidance (I1, I2) points to restraint and an off switch.
+- User praise for a signature messaging sound.
+- Per-chat colour helping people avoid sending to the wrong chat, or usage figures for chat themes.
+- Effects of monochrome chrome in messengers.
+- Readability or emotion effects of a variable font's width axis, or anything on Anek Tamil beyond its design (it has width and weight axes: https://github.com/EkType/Anek).
+- Drawing a stroke as a mark in onboarding, or a knot gesture to open a vault (discoverability and accessibility untested; plan a non-gesture alternative).
+- Older adults and left/right bubble alignment specifically.
+- Direct user reaction to the WhatsApp attachment sheet redesign.
+- A 2024-2026 Webby or Awwwards mobile winner praised for haptics or physicality.
+
+
+### What v2 takes from this
+
+- **Sensory detail wins awards, restraint keeps it (F1-F3, I1-I2).** Every sound and haptic in v2 has one clear cause, is short, and has its own off switch. Nothing buzzes for messages in chats you are not looking at.
+- **Expressive, but labels stay (G1-G2).** The bottom bar keeps its labels; expressive type is used for names and moments, not for actions.
+- **Per-chat colour is an expected feature (H1-H2).** v2 makes it structural (the chat's thread) rather than a wallpaper option, and shows it to both people only if both choose so.
+- **Scheduled messages must stay visible inline (J1-J4).** v2 shows them in the conversation below a NOW line, in a dashed form, and on one page in Settings.
+- **HD as a remembered choice, honest view-once wording (K2-K3).**
+- **Older users: big text, big targets, familiar layout (L1-L3).** Bubbles stay left and right; body text is 17 sp; width-axis type is clamped when the font scale is 1.3 or more.
+- **Making something yourself creates attachment (M1-M2).** The drawn mark is a weak-evidence bet; a photo or a plain monogram is always one tap away.

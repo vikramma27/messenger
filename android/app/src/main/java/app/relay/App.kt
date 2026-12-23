@@ -12,6 +12,7 @@ import app.relay.ai.Assistant
 import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
+import app.relay.core.ServerRef
 import app.relay.core.Engine
 import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
@@ -49,6 +50,8 @@ val Context.graph: Graph get() = (applicationContext as App).graph
 
 /** All long-lived parts of the app, made once. */
 open class Graph(val app: Application) {
+    /** The one service this app speaks to. It is built in: nobody types an address or runs anything. */
+    open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     sealed interface State {
