@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -30,6 +31,11 @@ import (
 	"relay/internal/netx"
 	"relay/internal/store"
 )
+
+// Written by scripts/licences.py.
+//
+//go:embed licences.txt
+var licences string
 
 // Set by the build: -ldflags "-X main.version=1.0.0 -X main.product=Name".
 var (
@@ -116,6 +122,7 @@ func usage() {
   relay backup [file]         copy the database while the server runs
   relay restore <file>        put a backup back (stop the server first)
   relay version
+  relay licences              the open-source parts of this program
 
   -data <folder>              where everything is stored (default: relay-data)
 `, product, version)
@@ -149,6 +156,8 @@ func main() {
 		err = backup(*dir, fs.Arg(0))
 	case "restore":
 		err = restore(*dir, fs.Arg(0))
+	case "licences":
+		fmt.Println(licences)
 	case "version":
 		fmt.Println(product, version)
 	default:

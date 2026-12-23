@@ -649,3 +649,41 @@ func TestPageAndHeaders(t *testing.T) {
 	p.want(404, p.do("GET", "/etc/passwd", nil, nil))
 	p.want(200, p.do("GET", "/healthz", nil, nil))
 }
+
+func TestPairingBox(t *testing.T) {
+	w := start(t)
+	old := w.join("oldphone", "")
+	fresh := &phone{w: w} // has no account yet
+	fresh.fails(401, "unauthorized", "POST", "/v1/pair", nil)
+	var box struct{ ID string }
+	old.want(200, old.do("POST", "/v1/pair", nil, &box))
+
+	got := make(chan []byte, 1)
+	go func() { // the old phone waits before the new one has answered
+		var b []byte
+		old.do("GET", "/v1/pair/"+box.ID+"/new", nil, &b)
+		got <- b
+	}()
+	time.Sleep(50 * time.Millisecond)
+	fresh.want(200, fresh.do("PUT", "/v1/pair/"+box.ID+"/new", []byte("public key"), nil))
+	select {
+	case b := <-got:
+		if string(b) != "public key" {
+			t.Fatalf("got %q", b)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiting phone was not woken")
+	}
+	fresh.fails(409, "already_used", "PUT", "/v1/pair/"+box.ID+"/new", []byte("attacker"))
+	fresh.fails(404, "not_found", "PUT", "/v1/pair/"+box.ID+"/other", []byte("x"))
+	fresh.fails(404, "not_found", "GET", "/v1/pair/unknown/new", nil)
+	fresh.fails(400, "note", "PUT", "/v1/pair/"+box.ID+"/old", bytes.Repeat([]byte{1}, pairMax+1))
+	old.want(200, old.do("PUT", "/v1/pair/"+box.ID+"/old", []byte("sealed account"), nil))
+	var b []byte
+	fresh.want(200, fresh.do("GET", "/v1/pair/"+box.ID+"/old", nil, &b))
+	if string(b) != "sealed account" {
+		t.Fatalf("got %q", b)
+	}
+	w.srv.pairs.m[box.ID].made = time.Now().Add(-pairLife - time.Second)
+	fresh.fails(404, "not_found", "GET", "/v1/pair/"+box.ID+"/old", nil)
+}

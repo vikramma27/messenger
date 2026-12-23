@@ -48,6 +48,7 @@ type Server struct {
 	rooms  *rooms
 	limit  *limiter
 	nonces nonces
+	pairs  pairs
 	mux    *http.ServeMux
 }
 
@@ -62,7 +63,7 @@ func New(cfg Config, st *store.Store) (*Server, error) {
 	def(&cfg.BotDelay, 900*time.Millisecond)
 	def(&cfg.BlobLife, 30*24*time.Hour)
 	s := &Server{cfg: cfg, st: st, hub: newHub(st), mux: http.NewServeMux(),
-		limit: &limiter{off: cfg.NoLimits, m: map[string]*bucket{}}, nonces: nonces{m: map[string]time.Time{}}}
+		limit: &limiter{off: cfg.NoLimits, m: map[string]*bucket{}}, nonces: nonces{m: map[string]time.Time{}}, pairs: pairs{m: map[string]*pairBox{}}}
 	var err error
 	if s.rooms, err = loadRooms(s); err != nil {
 		return nil, err
@@ -91,6 +92,10 @@ func (s *Server) routes() {
 	open("POST /v1/auth/challenge", 60, s.challenge)
 	open("POST /v1/auth/token", 60, s.token)
 	open("POST /v1/auth/recover", 10, s.recover)
+
+	auth("POST /v1/pair", 10, s.createPair)
+	open("PUT /v1/pair/{id}/{slot}", 20, s.putPair)
+	open("GET /v1/pair/{id}/{slot}", 60, s.getPair)
 
 	auth("GET /v1/accounts/me", 60, s.me)
 	auth("PATCH /v1/accounts/me", 20, s.updateMe)
