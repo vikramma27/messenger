@@ -243,6 +243,15 @@ class TalkTest {
         assertNotNull("not before it is read", b.e.dao.message(g))
         b.e.chats.read(a.id)
         until("gone at the reader") { b.e.dao.message(g) == null }
+
+        // The receipt of a fast phone overtakes the server's answer.
+        a.e.tx {
+            add(Message(guid = "overtaken", chat = b.id, sender = a.id, mine = true, at = a.e.now(), body = "gone too", state = SendState.DELIVERED, timer = 1))
+            sentAt("overtaken", a.e.now())
+            assertEquals(SendState.DELIVERED, message("overtaken")!!.state)
+        }
+        a.e.upkeep()
+        until("gone although it was overtaken") { a.e.dao.message("overtaken") == null }
     }
 
     @Test fun pollsListsPlacesAndStatus() = runBlocking {
