@@ -1,5 +1,6 @@
 package app.relay.core
 
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -70,6 +71,8 @@ class Tx internal constructor(dao: Dao) : Dao by dao {
 class Engine(
     val db: Db, val files: Files, internal val secrets: Secrets, val deviceName: String,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Runs on evenly, also while the phone sleeps and when somebody changes its clock. */
+    private val steady: () -> Long = SystemClock::elapsedRealtime,
 ) {
     val dao = db.dao()
     private val thread = Dispatchers.IO.limitedParallelism(1)
@@ -90,7 +93,8 @@ class Engine(
 
     internal val crypto = Crypto(dao, ::now) { who -> current?.newIdentity(who) }
     private var current: Tx? = null
-    private var offset = 0L
+    @Volatile private var offset = 0L
+    private var set = 0L to 0L // this phone's clock and the steady one when the offset was found
 
     val chats = Chats(this)
     val media = Media(this)
@@ -106,7 +110,15 @@ class Engine(
     /** The server's clock, so that every phone sorts messages the same way. */
     fun now() = clock() + offset
 
-    internal fun setServerTime(t: Long) { offset = t - clock() }
+    internal fun setServerTime(t: Long) { set = clock() to steady(); offset = t - set.first }
+
+    /** Somebody changed the phone's clock while the app was running: the common time stays what it was. */
+    fun clockMoved() {
+        if (set.second == 0L) return
+        val wall = clock(); val even = steady()
+        offset += set.first + (even - set.second) - wall
+        set = wall to even
+    }
 
     suspend fun start() {
         val (m, s) = tx {

@@ -62,6 +62,7 @@ class FakeStudio : Studio {
     override fun sound(on: Boolean) { sound = on }
     override fun camera(on: Boolean, front: Boolean): Boolean { camera = on && hasCamera; return hasCamera || !on }
     override val self: Any? = "me"
+    override var lost: () -> Unit = {}
     override fun close() { closed = true; mic = false; camera = false }
 }
 

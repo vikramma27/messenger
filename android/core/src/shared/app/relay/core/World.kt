@@ -84,12 +84,14 @@ class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone
     private val dbFile = File(root, "db").path
     val secrets = SoftSecrets()
     lateinit var e: Engine
+    /** How far somebody has moved this phone's clock. */
+    @Volatile var moved = 0L
 
     init { up() }
 
     fun up() {
         val db = Room.databaseBuilder(context, Db::class.java, dbFile).allowMainThreadQueries().build()
-        e = Engine(db, Files(File(root, "files")), secrets, name)
+        e = Engine(db, Files(File(root, "files")), secrets, name, { System.currentTimeMillis() + moved }, { System.nanoTime() / 1_000_000 })
         e.onFault = { x -> println("FAULT on $name"); x.printStackTrace(System.out) }
         if (start) { runBlocking { e.start() }; e.wanted.value = true }
     }

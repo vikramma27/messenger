@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -208,8 +209,10 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
 
 /** A round button with its name under it, so that nobody has to guess. */
 @Composable
-private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, onClick: () -> Unit) = Column(Modifier.widthIn(min = 64.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-    Box(Modifier.size(size).clip(Shape.full).background(back).clickable(onClickLabel = name, onClick = onClick).semantics { contentDescription = name }, Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
+private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, onClick: () -> Unit) = Column(
+    Modifier.widthIn(min = 64.dp).clip(Shape.m).clickable(onClickLabel = name, role = Role.Button, onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+) {
+    Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
     Say(name, Type.caption, color = label, lines = 1)
 }
 
@@ -260,6 +263,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
     if (live.size <= 1) {
         val s = live.firstOrNull()
         if (s != null && s.camera && s.picture != null) {
+            Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) { Avatar(c.chat, c.title, c.avatar, 96.dp, group = c.group) } // until the first picture is there
             Film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
             if (c.camera) Corner { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }) }
         } else { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.chat, c.title, c.avatar, 96.dp, group = c.group) } }
@@ -337,7 +341,7 @@ private fun Over(c: Call) {
 
 /** What fits in the small window: the other person, or their rings. */
 @Composable
-private fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
+private fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
     val s = c.others.firstOrNull { it.camera && it.picture != null }
     if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.chat, c.title, c.avatar, 56.dp, group = c.group); Text(status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }

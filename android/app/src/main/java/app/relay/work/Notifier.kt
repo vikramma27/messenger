@@ -41,6 +41,14 @@ import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import app.relay.ui.Day
+import app.relay.ui.Looks
+import app.relay.ui.face
+import kotlinx.coroutines.flow.first
 
 /** Everything the app says while it is not on screen. By default nothing private shows on a locked phone. */
 class Notifier(private val graph: Graph) {
@@ -102,7 +110,7 @@ class Notifier(private val graph: Graph) {
         try { manager.notify(chat.id, MESSAGE, note) } catch (_: SecurityException) {} // not allowed: the chat list still shows it
     }
 
-    private fun talk(e: Engine, chat: Chat, who: Contact, list: List<Triple<Message, Contact?, Int?>>): Notification {
+    private suspend fun talk(e: Engine, chat: Chat, who: Contact, list: List<Triple<Message, Contact?, Int?>>): Notification {
         val s = e.settings.value
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
@@ -113,7 +121,7 @@ class Notifier(private val graph: Graph) {
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
         for ((m, c, file) in list) {
-            val p = Person.Builder().setName(c?.shown ?: "Contact").setKey(m.sender).setIcon(face(e, c?.avatar, c?.shown.orEmpty(), m.sender)).build()
+            val p = Person.Builder().setName(c?.shown ?: "Contact").setKey(m.sender).setIcon(face(e, c?.avatar, m.sender)).build()
             style.addMessage(if (level == Preview.ALL) preview(m, file ?: -1) else "New message", m.at, p)
         }
         shortcut(e, chat, title, who)
@@ -125,13 +133,14 @@ class Notifier(private val graph: Graph) {
     }
 
     /** Lets Android show the chat as a conversation, with its own settings. Holds no message text. */
-    private fun shortcut(e: Engine, chat: Chat, title: String, who: Contact) = runCatching {
+    private suspend fun shortcut(e: Engine, chat: Chat, title: String, who: Contact) = runCatching {
         ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, chat.id).setLongLived(true).setShortLabel(title.ifBlank { "Chat" }).setIntent(intent("chat/${chat.id}"))
-            .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, title, chat.id)).setCategories(setOf("app.relay.SHARE")).build())
+            .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, chat.id, chat.kind == ChatKind.GROUP)).setCategories(setOf("app.relay.SHARE")).build())
     }
 
-    fun face(e: Engine?, ref: String?, name: String, id: String): IconCompat {
-        val side = 128
+    /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
+    suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat {
+        val side = 192
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -142,15 +151,12 @@ class Notifier(private val graph: Graph) {
             p.shader = BitmapShader(image, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(android.graphics.Matrix().apply { setScale(k, k); postTranslate((side - image.width * k) / 2, (side - image.height * k) / 2) }) }
             c.drawCircle(r, r, r, p)
         } else {
-            val (bg, fg) = FACES[Math.floorMod(id.hashCode(), 5)]
-            p.color = bg
-            c.drawCircle(r, r, r, p)
-            p.color = fg
-            p.textSize = side * 0.42f
-            p.textAlign = Paint.Align.CENTER
-            p.isFakeBoldText = true
-            val first = name.trim().let { if (it.isEmpty()) "" else it.substring(0, it.offsetByCodePoints(0, 1)) }.uppercase()
-            c.drawText(first, r, r - (p.ascent() + p.descent()) / 2, p)
+            val looks = if (e == null || id.isEmpty()) Looks() else Looks.of(e.dao.looksFlow().first())
+            val dye = Day.dyes[looks.dye(id)]
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(c), Size(side.toFloat(), side.toFloat())) {
+                drawCircle(dye.tint)
+                face(id, looks.lines(id), dye, Day.dyes, group)
+            }
         }
         return IconCompat.createWithBitmap(out)
     }
@@ -166,7 +172,7 @@ class Notifier(private val graph: Graph) {
         show(key, base(GAMES, "Your turn", gameName(r.kind), open = "game/${r.id}"))
     }
 
-    fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over your own server")
+    fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over the app's own line")
         .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setContentIntent(open("home")).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
 
     fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home"): NotificationCompat.Builder {
@@ -192,7 +198,6 @@ class Notifier(private val graph: Graph) {
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
         const val COLOR = 0xFF2B3A9E.toInt()
-        private val FACES = listOf(0xFFDFE3F8 to 0xFF1B2470, 0xFFF1E2C6 to 0xFF5A3600, 0xFFD5EADB to 0xFF14502C, 0xFFF3DAE6 to 0xFF6B1E44, 0xFFE3E0D8 to 0xFF2F3036).map { it.first.toInt() to it.second.toInt() }
         fun ringtone(c: Context): Uri = Uri.parse("android.resource://${c.packageName}/${R.raw.ring}") ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
     }
 }

@@ -228,7 +228,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val e = graph.engine
         val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING
         val name = if (hide) "Contact" else c.title
-        val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, name, c.chat) }
+        val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
         return build(c, name, face)
     }
 
@@ -257,7 +257,10 @@ class CallService : Service() {
         val out = PhoneOutside(graph)
         // Android wants an answer at once: first a plain one, then the one with the picture.
         val plain = if (c != null) out.build(c, c.title, null) else NotificationCompat.Builder(this, Notifier.ONGOING).setSmallIcon(R.drawable.ic_call).setContentTitle("Call").build()
-        try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types(c)); running = true } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
+        fun front(types: Int) = try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types); true } catch (_: Exception) { false }
+        // Answered from outside the app (a headset, a car, the system's own button): the microphone may be named only once the call page is open.
+        running = front(types(c)) || Build.VERSION.SDK_INT >= 30 && front(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        if (!running) { stopSelf(); return START_NOT_STICKY }
         if (c == null) { stopForeground(STOP_FOREGROUND_REMOVE); running = false; stopSelf(); return START_NOT_STICKY }
         graph.scope.launch { val n = out.notification(c); if (running && c.stage != Stage.OVER) getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) }
         return START_NOT_STICKY

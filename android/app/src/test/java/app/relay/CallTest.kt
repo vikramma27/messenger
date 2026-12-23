@@ -113,6 +113,10 @@ class CallTest {
         connect(video = true)
         assertTrue(a.studio.camera && b.studio.camera)
         wait("pictures") { a.call!!.seats[0].picture != null && b.call!!.seats[0].picture != null && a.call!!.seats[0].camera }
+        b.studio.lost() // another app takes the camera away
+        wait("no black picture on the other side") { !a.call!!.seats[0].camera && !b.call!!.camera && "camera stopped" in b.call!!.note }
+        b.calls.wake()
+        wait("it films again") { a.call!!.seats[0].camera && b.call!!.camera && b.call!!.note.isEmpty() }
         b.calls.camera(false)
         wait("the other side knows") { !a.call!!.seats[0].camera }
         b.calls.mute(true)

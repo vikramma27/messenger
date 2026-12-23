@@ -106,11 +106,11 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
             if (ok) {
                 Finder(active, onText)
                 Rings(Modifier.fillMaxSize(), inner = 120.dp, count = 3, moving = active, color = Color.White.copy(alpha = 0.5f))
-            } else Column(Modifier.padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            } else OnBlack { Column(Modifier.padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 Glyph(R.drawable.ic_photo_camera, size = 36.dp, tint = Color.White)
                 Say(if (refused) "Android is not allowing the camera. You can change that in the app's settings, or open a picture of the code." else reason, Type.body, color = Color.White, align = TextAlign.Center)
                 Button(if (refused) "Open settings" else "Use the camera") { if (refused) access.openDetails() else ask.launch(Manifest.permission.CAMERA) }
-            }
+            } }
         }
         val said = note ?: if (miss) "There is no readable code in that picture." else null
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.Center, Alignment.CenterVertically) {

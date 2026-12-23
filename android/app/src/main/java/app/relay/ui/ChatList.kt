@@ -181,7 +181,7 @@ fun ChatList() {
                         }
                     }
                     if (shown.isEmpty()) item("empty") {
-                        Box(Modifier.fillParentMaxWidth().padding(top = 24.dp).heightIn(min = 360.dp)) {
+                        Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
                                 Filter.All -> Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = 460.dp))

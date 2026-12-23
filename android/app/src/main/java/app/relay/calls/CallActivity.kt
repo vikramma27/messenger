@@ -56,7 +56,7 @@ class CallActivity : ComponentActivity() {
             val acts = remember { Acts(graph, graph.scope) }
             val c by calls.now.collectAsState()
             val marks by remember { open.engine.dao.looksFlow() }.collectAsState(emptyList())
-            val looks = remember(marks) { Looks(marks.filter { it.mark.isNotEmpty() }.associate { it.id to it.mark }, marks.filter { it.dye >= 0 }.associate { it.id to it.dye }) }
+            val looks = remember(marks) { Looks.of(marks) }
             AppTheme(s.theme, s.textScale, s.reduceMotion) {
                 CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c
@@ -108,6 +108,7 @@ class CallActivity : ComponentActivity() {
     private fun talking(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER
     private fun shrink(): Boolean = graph.calls.now.value?.let(::talking) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
+    override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on }
 

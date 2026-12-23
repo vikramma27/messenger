@@ -47,6 +47,18 @@ class TalkTest {
         }
     }
 
+    @Test fun aMovedClockDoesNotMoveMessages() = runBlocking {
+        val (a, b) = pair()
+        val true0 = b.e.now()
+        a.moved = 7_200_000
+        a.e.clockMoved()
+        assertTrue("the common time stays", kotlin.math.abs(a.e.now() - b.e.now()) < 2_000)
+        a.e.clockMoved() // Android may tell it twice
+        val g = a.e.chats.send(b.id, "sent with a wrong clock")
+        until("delivered") { a.state(g) == SendState.DELIVERED }
+        assertTrue(b.text(a.id).single().at - true0 in 0..60_000)
+    }
+
     @Test fun messagesArriveAndAreReadEditedAndDeleted() = runBlocking {
         val (a, b) = pair()
         val g = a.e.chats.send(b.id, "hello வணக்கம்")

@@ -198,4 +198,11 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     }
 }
 
+/** Pages on black, such as the camera: night colours whatever the theme, so that nothing dark lands on dark. */
+@Composable
+fun OnBlack(on: Boolean = true, content: @Composable () -> Unit) {
+    val c = if (on) Night else Ui.c
+    CompositionLocalProvider(LocalPalette provides c, LocalContentColor provides c.text, content = content)
+}
+
 internal val Wide = 0.08.em // section labels, Latin only

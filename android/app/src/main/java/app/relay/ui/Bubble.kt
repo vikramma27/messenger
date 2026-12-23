@@ -297,7 +297,7 @@ private fun Inside(x: MessageItem, t: Thread) {
             val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
             extra.link?.let { LinkPiece(it, m.mine) }
             if (m.body.isNotEmpty()) Words(m.body, x, t, extra.mentions)
-            else if (looks.isEmpty() || looks.size != x.files.size) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp))
+            else if (looks.isEmpty() || looks.size != x.files.size) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp), page = x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()) // a sticker has no bubble
         }
     }
 }
@@ -357,9 +357,9 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
 }
 
 @Composable
-private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over: Boolean = false) {
+private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over: Boolean = false, page: Boolean = false) {
     val m = x.message
-    val color = if (over) Color.White else if (m.mine) Ui.c.bubbleOutMeta else Ui.c.text2
+    val color = if (over) Color.White else if (m.mine && !page) Ui.c.bubbleOutMeta else Ui.c.text2
     Row(modifier.clearAndSetSemantics { }, Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
         if (m.starred) Glyph(R.drawable.ic_star_fill, size = 12.dp, tint = color)
         if (m.pinned > 0) Glyph(R.drawable.ic_push_pin_fill, size = 12.dp, tint = color)

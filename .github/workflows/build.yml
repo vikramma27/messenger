@@ -57,7 +57,7 @@ jobs:
           ./gradlew :app:assembleRelease
           rm -f /tmp/release.jks
           mkdir -p ../dist && for f in app/build/outputs/apk/release/*.apk; do cp "$f" "../dist/$(basename "$f" | sed 's/^app-/app-/; s/-release//')"; done
-          for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 31457280 ] || { echo "The app must stay under 30 MB"; exit 1; }; done
+          for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 30000000 ] || { echo "The app must stay under 30 MB"; exit 1; }; done
       - uses: actions/upload-artifact@v7
         with: { name: app, path: "dist/*.apk", if-no-files-found: error }
       - uses: actions/upload-artifact@v7

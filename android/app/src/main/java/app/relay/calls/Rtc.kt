@@ -44,7 +44,8 @@ class RtcStudio(private val app: Context) : Studio {
     private lateinit var look: VideoTrack
     private lateinit var film: VideoSource
     private lateinit var module: JavaAudioDeviceModule
-    private var lens: CameraVideoCapturer? = null
+    @Volatile private var lens: CameraVideoCapturer? = null
+    override var lost: () -> Unit = {}
     private var helper: SurfaceTextureHelper? = null
     private var isFront = true
     private val wires = ArrayList<RtcWire>()
@@ -76,7 +77,17 @@ class RtcStudio(private val app: Context) : Studio {
             val all = Camera2Enumerator(app)
             val name = all.deviceNames.firstOrNull { all.isFrontFacing(it) == front } ?: all.deviceNames.firstOrNull() ?: return false
             val h = SurfaceTextureHelper.create("camera", egl.eglBaseContext)
-            val x = all.createCapturer(name, null)
+            var mine: CameraVideoCapturer? = null
+            fun gone() { if (mine != null && mine === lens) lost() }
+            val x = all.createCapturer(name, object : CameraVideoCapturer.CameraEventsHandler {
+                override fun onCameraError(why: String?) = gone()
+                override fun onCameraDisconnected() = gone()
+                override fun onCameraFreezed(why: String?) = gone()
+                override fun onCameraOpening(name: String?) = Unit
+                override fun onFirstFrameAvailable() = Unit
+                override fun onCameraClosed() = Unit
+            })
+            mine = x
             x.initialize(h, app, film.capturerObserver)
             x.startCapture(1280, 720, 30)
             lens = x; helper = h; isFront = front

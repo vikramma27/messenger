@@ -62,6 +62,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var held by mutableStateOf(false)
     var since by mutableLongStateOf(0) // elapsedRealtime when the first person was heard
     var note by mutableStateOf("")
+    /** The camera should be on, but the phone did not give it. */
+    var wanted = false
     var answeredAt = 0L
     val seats = mutableStateListOf<Seat>()
     val others get() = seats.filter { it.here }
@@ -77,6 +79,8 @@ interface Studio {
     /** False when there is no camera or another app has it. */
     fun camera(on: Boolean, front: Boolean): Boolean
     val self: Any?
+    /** Called when the camera fails or is taken away while it films. */
+    var lost: () -> Unit
     fun close()
 }
 
@@ -217,12 +221,24 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun camera(on: Boolean) {
         val c = now.value ?: return
         if (on && c.others.size >= VIDEO_PEOPLE) { c.note = "Video works with up to $VIDEO_PEOPLE people"; return }
+        c.wanted = false
         val ok = room?.camera(on, c.front) != false
         c.camera = on && ok
         c.note = if (on && !ok) "The camera is in use by another app" else ""
         if (c.camera && !c.video) { c.video = true; route.prefer(true) }
         tell(c)
     }
+    /** Another app took the camera, or Android closed it: the other side gets a face instead of a black picture. */
+    private fun cameraLost() {
+        val c = now.value?.takeIf { it.camera } ?: return
+        camera(false)
+        c.wanted = true
+        c.note = "The camera stopped. Another app may be using it."
+    }
+
+    /** The page is in front again: a camera that was refused in the background gets a second try. */
+    fun wake() { if (now.value?.takeIf { it.wanted && it.stage == Stage.ON } != null) camera(true) }
+
     fun flip() { val c = now.value ?: return; c.front = !c.front; room?.camera(c.camera, c.front) }
     private fun tell(c: Call) = scope.launch { send(c, c.others.map { it.who }, signal(c, "state")) }
 
@@ -337,6 +353,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             r.open()
             turn = runCatching { e.net().turn() }.getOrNull()
             r.mic(!c.muted)
+            r.lost = { scope.launch { cameraLost() } }
             if (c.camera && !r.camera(true, c.front)) c.camera = false
         }
         clock?.cancel()

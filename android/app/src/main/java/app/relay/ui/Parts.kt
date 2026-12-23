@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -206,9 +207,13 @@ fun Avatar(id: String, name: String, ref: String?, size: Dp, modifier: Modifier 
     val looks = LocalLooks.current
     Box(modifier.size(size).clip(Shape.full).background(dye.tint).clearAndSetSemantics { }, Alignment.Center) {
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else if (group) { val dyes = Ui.c.dyes; Canvas(Modifier.fillMaxSize()) { hangings(id, dye, dyes) } }
-        else { val lines = remember(looks, id) { looks.lines(id) }; Canvas(Modifier.fillMaxSize(0.82f)) { sign(lines, dye.solid, this.size.minDimension * 0.105f) } }
+        else { val dyes = Ui.c.dyes; val lines = remember(looks, id) { looks.lines(id) }; Canvas(Modifier.fillMaxSize()) { face(id, lines, dye, dyes, group) } }
     }
+}
+
+/** What stands for somebody without a photo: their mark, or the threads of a group. Notifications draw it with the same hand. */
+internal fun DrawScope.face(id: String, lines: List<List<Pair<Int, Int>>>, dye: Dye, dyes: List<Dye>, group: Boolean) {
+    if (group) hangings(id, dye, dyes) else inset(size.minDimension * 0.09f) { sign(lines, dye.solid, size.minDimension * 0.105f) }
 }
 
 private fun DrawScope.hangings(id: String, own: Dye, dyes: List<Dye>) {
@@ -406,7 +411,7 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
 @Composable
 fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {}, onClick: () -> Unit = {}) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
     val dye = Ui.dye.solid
-    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp)) { // two buttons need the room
         val w = size.width; val k = size.height / 190
         cord(androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f, 184 * k, w * 0.44f, 166 * k); cubicTo(w * 0.4f, 152 * k, w * 0.47f, 128 * k, w * 0.55f, 138 * k) }, dye, 7.dp.toPx())
     }

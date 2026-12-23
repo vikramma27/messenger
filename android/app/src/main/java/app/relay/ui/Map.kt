@@ -311,7 +311,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Compo
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(title, onClose)
         if (on) {
-            Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Spinner(20.dp) else IconBtn(R.drawable.ic_search, "Search") { seek() } })
+            Field(words, { words = it.take(120) }, "", Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "Search for a place", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions(onSearch = { seek() }), end = { if (busy) Box(Modifier.size(48.dp), Alignment.Center) { Spinner(20.dp) } else IconBtn(R.drawable.ic_search, "Search") { seek() } })
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 MapView(sight, listOfNotNull(here), Modifier.fillMaxSize())
                 Canvas(Modifier.fillMaxSize()) { pin(Offset(size.width / 2, size.height / 2), color, 0f) }

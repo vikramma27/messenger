@@ -69,11 +69,12 @@ class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)) return
         val done = goAsync()
         c.graph.scope.launch {
             withTimeoutOrNull(8_000) {
                 val e = c.graph.ready()
+                if (i.action == Intent.ACTION_TIME_CHANGED) e.clockMoved()
                 if (e.me.value != null && e.settings.value.stayConnected) LinkService.start(c)
                 Timers.remind(c, e)
                 Timers.plan(c, e)

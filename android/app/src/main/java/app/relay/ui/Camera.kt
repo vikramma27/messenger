@@ -83,12 +83,12 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
     LaunchedEffect(Unit) { if (!ok) ask.launch(Manifest.permission.CAMERA) }
     BackHandler(onBack = onClose)
     LightBars()
-    if (!ok) return Column(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+    if (!ok) return OnBlack { Column(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Glyph(R.drawable.ic_photo_camera, size = 40.dp, tint = Color.White)
         Say(if (refused) "Android is not allowing the camera. You can change that in the app's settings." else "The camera is needed to take photos and videos here.", Type.body, color = Color.White, align = TextAlign.Center)
         Button(if (refused) "Open settings" else "Use the camera") { if (refused) access.openDetails() else ask.launch(Manifest.permission.CAMERA) }
         Button("Back", kind = Btn.TEXT, onClick = onClose)
-    }
+    } }
 
     var video by remember { mutableStateOf(false) }
     var flash by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }

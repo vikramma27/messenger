@@ -89,7 +89,7 @@ fun NewStatusPage(camera: Boolean) {
         }
     }
     val u = file
-    Column(Modifier.fillMaxSize().behind(style.takeIf { u == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    OnBlack(u != null) { Column(Modifier.fillMaxSize().behind(style.takeIf { u == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_close, "Close", tint = Color.White, onClick = ::leave)
             Say("New status", Type.titleSmall, Modifier.weight(1f), Color.White)
@@ -105,7 +105,7 @@ fun NewStatusPage(camera: Boolean) {
         } else {
             val shot by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, u) { value = runCatching { if (Attach.look(c, u).kind == FileKind.VIDEO) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { android.media.MediaMetadataRetriever().use { it.setDataSource(c, u); it.getFrameAtTime(0) } } else Attach.bitmap(c, u, 1600) }.getOrNull() }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { shot?.let { androidx.compose.foundation.Image(remember(it) { it.asImageBitmap() }, "Your picture", Modifier.fillMaxSize()) } ?: Spinner(color = Color.White) }
-            Field(words, { words = it.take(700) }, "Add words", Modifier.padding(12.dp).clip(Shape.m).background(Ui.c.surface), single = false, lines = 3)
+            Field(words, { words = it.take(700) }, "", Modifier.padding(12.dp), hint = "Add words", single = false, lines = 3)
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip(if (hours == 24) "24 hours" else "$hours hours", false, R.drawable.ic_schedule) { hours = when (hours) { 6 -> 24; 24 -> 48; else -> 6 } }
@@ -113,7 +113,7 @@ fun NewStatusPage(camera: Boolean) {
             Box(Modifier.weight(1f))
             Button("Share", enabled = words.isNotBlank() || u != null, busy = busy, small = true) { post() }
         }
-    }
+    } }
     if (who) Sheet({ who = false }) {
         Say("Who can see it", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.weight(1f, false)) { items(friends, { it.id }) { p -> Toggle(p.shown, null, p.id !in hidden) { on -> if (on) hidden -= p.id else hidden += p.id } } }

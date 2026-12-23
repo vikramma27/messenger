@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.relay.core.Look
 import app.relay.core.Mark
 import kotlin.math.PI
 import kotlin.math.cos
@@ -55,6 +56,7 @@ class Looks(private val marks: Map<String, String> = emptyMap(), private val own
     fun lines(id: String): List<List<Pair<Int, Int>>> = marks[id]?.let(Mark::lines)?.ifEmpty { null } ?: grown(id)
 
     companion object {
+        fun of(all: List<Look>) = Looks(all.filter { it.mark.isNotEmpty() }.associate { it.id to it.mark }, all.filter { it.dye >= 0 }.associate { it.id to it.dye })
         fun natural(id: String) = Math.floorMod(id.hashCode() * 31 + 7, 8)
 
         /** A line that nobody drew: one of eight kinds of handwriting, bent by the id. */

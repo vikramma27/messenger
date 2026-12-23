@@ -131,7 +131,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     }
 
     val visual = !asDocs && all?.any { it.p.kind == FileKind.IMAGE || it.p.kind == FileKind.VIDEO } == true
-    Column(Modifier.fillMaxSize().background(if (visual) Color.Black else Ui.c.bg).statusBarsPadding().navigationBarsPadding().imePadding().pointerInput(Unit) { detectDragGestures { _, _ -> } }) {
+    OnBlack(visual) { Column(Modifier.fillMaxSize().background(if (visual) Color.Black else Ui.c.bg).statusBarsPadding().navigationBarsPadding().imePadding().pointerInput(Unit) { detectDragGestures { _, _ -> } }) {
         val tint = if (visual) Color.White else Ui.c.text
         if (all == null) { Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }; return@Column }
         val pager = rememberPagerState { all.size }
@@ -143,8 +143,8 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             if (photo && now != null && busy.isEmpty()) {
                 if (tool == Tool.DRAW && now.lines.isNotEmpty()) IconBtn(R.drawable.ic_undo, "Take the last line back", tint = tint) { now.lines.removeAt(now.lines.lastIndex) }
                 IconBtn(R.drawable.ic_rotate_right, "Turn", tint = tint) { now.turns = (now.turns + 1) % 4; now.crop = null; now.lines.clear() }
-                IconBtn(R.drawable.ic_crop, "Cut", tint = if (tool == Tool.CROP) Ui.c.ink else tint) { tool = if (tool == Tool.CROP) Tool.NONE else { now.lines.clear(); Tool.CROP } }
-                IconBtn(R.drawable.ic_draw, "Draw", tint = if (tool == Tool.DRAW) Ui.c.ink else tint) { tool = if (tool == Tool.DRAW) Tool.NONE else Tool.DRAW }
+                IconBtn(R.drawable.ic_crop, "Cut", tint = if (tool == Tool.CROP) Ui.dye.solid else tint) { tool = if (tool == Tool.CROP) Tool.NONE else { now.lines.clear(); Tool.CROP } }
+                IconBtn(R.drawable.ic_draw, "Draw", tint = if (tool == Tool.DRAW) Ui.dye.solid else tint) { tool = if (tool == Tool.DRAW) Tool.NONE else Tool.DRAW }
             }
         }
         if (visual) HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = tool == Tool.NONE) { i -> Easel(all[i], if (i == pager.currentPage) tool else Tool.NONE, ink) }
@@ -168,14 +168,14 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
             if (once) Say("It disappears after they close it. They could still photograph their screen.", Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Color.White.copy(alpha = 0.8f))
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
-                Field(words, { words = it.take(4000) }, if (all.size > 1) "Words for all of them" else "Add words", Modifier.weight(1f).clip(Shape.m).background(Ui.c.surface), single = false, lines = 4)
+                Field(words, { words = it.take(4000) }, "", Modifier.weight(1f), hint = if (all.size > 1) "Words for all of them" else "Add words", single = false, lines = 4)
                 if (busy.isEmpty() && !once) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 4.dp), tint) { later = true }
                 if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
                 else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send", onClick = { send() }).semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
             }
             if (busy.isNotEmpty()) Say(busy, Type.caption, Modifier.padding(start = 16.dp, bottom = 10.dp), tint)
         }
-    }
+    } }
 }
 
 @Composable
