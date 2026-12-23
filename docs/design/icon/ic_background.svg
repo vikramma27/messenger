@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Adaptive background: flat indigo with two faint still-water rings. -->
+  <path d="M0 0h108v108H0z" fill="#2B3A9E"/>
+  <path d="M54 12a42 42 0 1 1 0 84a42 42 0 1 1 0-84z" fill="none" stroke="#3646AE" stroke-width="1.5"/>
+  <path d="M54 2a52 52 0 1 1 0 104a52 52 0 1 1 0-104z" fill="none" stroke="#3343A9" stroke-width="1.5"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <!-- Full icon (store / legacy / landing). Same geometry as the adaptive layers, scaled 1.0 inside a 108 square. -->
+  <path d="M0 0h108v108H0z" fill="#2B3A9E"/>
+  <path d="M54 12a42 42 0 1 1 0 84a42 42 0 1 1 0-84z" fill="none" stroke="#3646AE" stroke-width="1.5"/>
+  <path d="M34.68 59.18A20 20 0 1 1 48.82 73.32" fill="none" stroke="#F3F1EB" stroke-width="7" stroke-linecap="round"/>
+  <path d="M62.02 24.06A31 31 0 0 1 84.88 51.30" fill="none" stroke="#F3F1EB" stroke-opacity="0.6" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M54 46.5a7.5 7.5 0 1 1 0 15a7.5 7.5 0 1 1 0-15z" fill="#F3F1EB"/>
+</svg>

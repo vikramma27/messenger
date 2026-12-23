@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Themed (monochrome) layer: one colour, alpha only. Outer arc kept solid. -->
+  <path d="M34.68 59.18A20 20 0 1 1 48.82 73.32" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <path d="M62.02 24.06A31 31 0 0 1 84.88 51.30" fill="none" stroke="#000000" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M54 46.5a7.5 7.5 0 1 1 0 15a7.5 7.5 0 1 1 0-15z" fill="#000000"/>
+</svg>

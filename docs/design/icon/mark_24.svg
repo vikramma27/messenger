@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- In-app mark / notification small icon (status bar): ring + dot only, 2.2 stroke. White = alpha. -->
+  <path d="M5.24 13.81A7 7 0 1 1 10.19 18.76" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M12 9.4a2.6 2.6 0 1 1 0 5.2a2.6 2.6 0 1 1 0-5.2z" fill="#FFFFFF"/>
+</svg>
