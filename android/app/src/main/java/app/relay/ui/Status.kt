@@ -5,8 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import app.relay.R
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -101,7 +100,7 @@ fun NewStatusPage(camera: Boolean) {
         if (u == null) Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), Alignment.Center) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
-            BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(Color.White))
+            BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
             if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
         } else {
             val shot by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, u) { value = runCatching { if (Attach.look(c, u).kind == FileKind.VIDEO) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { android.media.MediaMetadataRetriever().use { it.setDataSource(c, u); it.getFrameAtTime(0) } } else Attach.bitmap(c, u, 1600) }.getOrNull() }
@@ -110,7 +109,7 @@ fun NewStatusPage(camera: Boolean) {
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Chip(if (hours == 24) "24 hours" else "$hours hours", false, R.drawable.ic_schedule) { hours = when (hours) { 6 -> 24; 24 -> 48; else -> 6 } }
-            Chip(if (hidden.isEmpty()) "All ${friends.size} contacts" else "${friends.size - hidden.size} of ${friends.size}", hidden.isNotEmpty(), R.drawable.ic_group) { who = true }
+            Chip(if (hidden.isEmpty()) "All contacts" else "${friends.size - hidden.size} of ${friends.size}", hidden.isNotEmpty(), R.drawable.ic_group) { who = true }
             Box(Modifier.weight(1f))
             Button("Share", enabled = words.isNotBlank() || u != null, busy = busy, small = true) { post() }
         }
@@ -165,7 +164,9 @@ fun StatusPage(who: String) {
     LaunchedEffect(s?.guid) { share.snapTo(0f) }
     LaunchedEffect(s?.guid, hold, sheet, ready, words.isEmpty()) {
         if (s == null || hold || sheet || !ready || words.isNotEmpty() || reader) return@LaunchedEffect // a screen reader needs its own time
-        share.animateTo(1f, tween(((1 - share.value) * length).toInt().coerceAtLeast(1), easing = LinearEasing))
+        // Counted, not animated: with animations switched off in Android an animation ends at once and every part would flash by.
+        val step = 50f / length
+        while (share.value < 1f) { delay(50); share.snapTo((share.value + step).coerceAtMost(1f)) }
         move(1)
     }
 
@@ -195,7 +196,7 @@ fun StatusPage(who: String) {
             IconBtn(R.drawable.ic_delete, "Delete this part", tint = Color.White) { a.run { chats.deleteStory(s) } }
             if (sheet) Sheet({ sheet = false }) { Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p -> PersonRow(p.contact) { sheet = false; nav.talk(p.contact.id) } } } }
         } else if (s != null && person != null) Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Field(words, { words = it.take(2000) }, "Reply to ${person.shown}", Modifier.weight(1f).clip(Shape.m).background(Ui.c.surface))
+            Field(words, { words = it.take(2000) }, "", Modifier.weight(1f), "Reply to ${person.shown}")
             Box(Modifier.size(52.dp).clip(Shape.full).background(if (words.isBlank()) Color.White.copy(alpha = 0.2f) else Ui.c.ink).clickable(enabled = words.isNotBlank(), onClickLabel = "Send") {
                 val t = words.trim(); words = ""
                 a.run({ a.say("Sent to ${person.shown}") }) { chats.send(person.id, "> ${s.text.ifBlank { if (f?.kind == FileKind.VIDEO) "Video" else "Photo" }.take(120).replace("\n", " ")}\n$t") }

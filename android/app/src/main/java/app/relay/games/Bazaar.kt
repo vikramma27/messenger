@@ -53,6 +53,8 @@ import app.relay.ui.Button
 import app.relay.ui.Chip
 import app.relay.ui.Field
 import app.relay.ui.IconBtn
+import app.relay.ui.Dyed
+import app.relay.ui.cloth
 import app.relay.ui.Say
 import app.relay.ui.Section
 import app.relay.ui.Shape
@@ -262,22 +264,22 @@ fun Bazaar(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     )
                 }
             }
-            Column(
-                Modifier.offset(cell, cell).size(cell * 8).verticalScroll(rememberScrollState()).padding(8.dp),
+            Dyed(gameDye("santhai")) { val on = Ui.dye.onCloth; Column(
+                Modifier.offset(cell, cell).size(cell * 8).cloth(Ui.dye.cloth).verticalScroll(rememberScrollState()).padding(8.dp),
                 Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
             ) {
-                Say("Round ${game.int("round", 1).coerceAtMost(game.int("maxRounds", 25))} of ${game.int("maxRounds", 25)}", Type.caption, color = c.text2)
+                Say("Round ${game.int("round", 1).coerceAtMost(game.int("maxRounds", 25))} of ${game.int("maxRounds", 25)}", Type.caption, color = on)
                 val current = players.getOrNull(roller)
                 if (current != null) {
-                    Say("${nameAt(names, roller)} · coins", Type.bodySmall, color = c.text2)
-                    Say("${current.int("cash", 0)}", Type.number)
+                    Say("${nameAt(names, roller)} · coins", Type.bodySmall, color = on)
+                    Say("${current.int("cash", 0)}", Type.number, color = on)
                 }
                 val rolled = if (events.any { it.type == "roll" }) t.rev else null
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { game.ints("dice").forEach { Die(it, rolled, 36.dp) } }
                 val news = events.lastOrNull { it.type == "news" }
                 if (news != null) Say(news.d.str("text"), Type.bodySmall, Modifier.clip(Shape.s).background(c.surface2).padding(8.dp), align = TextAlign.Center)
-                else current?.let { places.getOrNull(at(it)) }?.let { Say(it.name, Type.titleSmall, align = TextAlign.Center) }
-            }
+                else current?.let { places.getOrNull(at(it)) }?.let { Say(it.name, Type.titleSmall, color = on, align = TextAlign.Center) }
+            } }
         }
     }) {
         SeatChips(players.map { p ->

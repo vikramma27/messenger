@@ -1,5 +1,16 @@
 package app.relay
 
+import app.relay.ui.LocalHaptics
+import app.relay.ui.LocalActs
+import app.relay.ui.AppTheme
+import app.relay.ui.Acts
+import app.relay.calls.Stage
+import app.relay.calls.Seat
+import app.relay.calls.Place
+import app.relay.calls.CallScreen
+import app.relay.calls.Call
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallEnd
@@ -7,7 +18,7 @@ import app.relay.core.CallRow
 import app.relay.core.FileKind
 import app.relay.core.ListItem
 import app.relay.core.Phone
-import app.relay.core.Place
+import app.relay.core.Place as Spot
 import app.relay.core.Poll
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -75,6 +86,24 @@ class TourTest {
         runBlocking { other.e.chats.send(me, "Hi! How are you?") }
         rule.see("Hi! How are you?")
         rule.shot("10-talk")
+        rule.tap("Attach")
+        rule.see("Send something")
+        listOf("Gallery", "Camera", "Document", "Location", "Contact", "Audio", "Poll", "Event", "Sticker", "Drawing", "List", "Game").forEach { rule.see(it) }
+        rule.shot("12-attach")
+        rule.tap("Game")
+        rule.see("Homeward")
+        rule.shot("13-games")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
+        rule.write("Message", "Good morning, *sunshine*")
+        rule.tap("Send later")
+        rule.see("Tomorrow")
+        rule.shot("14-later")
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
+        rule.write("Message", "This is *bold*, _slanted_, ~gone~ and `code`")
+        rule.tap("Send")
+        runBlocking { until("formatted") { other.text(me).any { "slanted" in it.body } } }
+        rule.shot("15-format")
         rule.tap("Back")
         rule.see("Chats")
         rule.shot("11-home")
@@ -102,6 +131,18 @@ class TourTest {
         val nav = rule.activity.nav!!
         listOf("chats", "calls", "play", "assistant").forEachIndexed { i, n -> page("tab-$n") { nav.home(); nav.tab = i } }
         pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
+        val acts = Acts(app.graph, app.graph.scope)
+        fun call(name: String, group: Boolean = false, video: Boolean = false, set: Call.() -> Unit) = page("call-$name") {
+            val c = Call("c1", if (group) "g" else other.id, group, name != "incoming", other.id, if (group) "Weekend circle" else "Contact", null, e.now(), video)
+            c.seats += Seat(other.id, "Contact", null); if (group) c.seats += Seat("x", "Guest", null)
+            c.set()
+            rule.activity.setContent { AppTheme(theme, 1f, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { CallScreen(c, false, false, {}, {}, {}) } } }
+        }
+        call("incoming") { }
+        call("calling") { seats[0].place = Place.RINGING }
+        call("talking") { stage = Stage.ON; since = android.os.SystemClock.elapsedRealtime() - 64_000; seats.forEach { it.place = Place.ON; it.level = 0.7f } }
+        call("group", group = true) { stage = Stage.ON; since = 1; muted = true; seats[0].place = Place.ON }
+        call("over") { stage = Stage.OVER; note = "No answer" }
         if (bad.isNotEmpty()) throw AssertionError("${bad.size} pages failed:\n" + bad.joinToString("\n\n"))
     }
 
@@ -126,7 +167,7 @@ class TourTest {
         val group = e.chats.createGroup("Weekend circle", listOf(other.id), "Trips and food")
         until("group there") { other.e.dao.chat(group) != null }
         e.chats.sendPoll(group, Poll("Where do we go?", listOf("The hills", "The beach", "Stay at home")))
-        e.chats.sendPlace(group, Place(13.0827, 80.2707, 12f, "The station"))
+        e.chats.sendPlace(group, Spot(13.0827, 80.2707, 12f, "The station"))
         other.e.chats.send(group, "I can bring the food.")
         e.chats.schedule(other.id, e.now() + 50 * 3_600_000L, "Happy birthday! Lunch at twelve.")
         e.chats.schedule(other.id, e.now() + 9 * 3_600_000L, "Are you awake?")

@@ -183,6 +183,7 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onInvite: 
     val seats = t.seats.orEmpty()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken. The game can start with ${t.minSeats}." else "All ${t.maxSeats} seats are taken.")
             Section("Seats")
             Card {
                 for (i in 0 until t.maxSeats) {

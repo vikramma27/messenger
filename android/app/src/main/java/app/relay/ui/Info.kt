@@ -115,7 +115,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Quick(R.drawable.ic_videocam, "Video") { call(p.id, true) }
             if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = 2 }
         } else when (p.bond) {
-            Bond.ASKING -> { Button("Decline", Modifier.padding(end = 12.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept") { a.run { chats.answer(p.id, true) } } }
+            Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
             Bond.ASKED -> Say("Waiting for an answer", color = Ui.c.text2)
             Bond.BLOCKED -> Button("Unblock", kind = Btn.TONAL) { a.run { chats.block(p.id, false) } }
             Bond.ME -> Unit
@@ -182,7 +182,7 @@ private fun GroupInfo(x: ChatItem) {
     var who by remember { mutableStateOf<Person2?>(null) }
     var add by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
-    Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTime(c, x.chat.until)}" else "", true)
+    Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (!x.chat.left) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
         Quick(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }
@@ -270,7 +270,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     Card {
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()
-        Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTime(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
+        Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
         Line()
         Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with your fingerprint or screen lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }

@@ -99,7 +99,7 @@ fun GiveCardPage(chat: String) {
                 try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
             } }
             item { Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } }
-            if (friends.isNotEmpty()) item { Section("From your circle") }
+            if (friends.isNotEmpty()) item { Section("People you know") }
             items(friends, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 40.dp) }) { a.run { val x = chats.cardOf(p.id); card = x } } }
         }
     }
@@ -250,7 +250,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 8.dp, horizontal = 2.dp), color = strong, style = Type.label)
             if (!m.off && !over) { act("Remind me") { who = false; val at = maxOf(m.from - 3_600_000, System.currentTimeMillis() + 60_000)
-                a.run { engine.tx { put(Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTime(c, at)}.") } } }
+                a.run { engine.tx { put(Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, at)}.") } } }
             if (said.isNotEmpty()) act("Answers") { who = true }
             Spacer(Modifier.weight(1f)); meta()
         }

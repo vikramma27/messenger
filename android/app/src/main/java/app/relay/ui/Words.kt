@@ -26,13 +26,15 @@ import javax.net.ssl.SSLException
 fun explain(x: Throwable): String = when (x) {
     is Refused -> when (x.code) {
         "invite_invalid" -> "This invitation has expired or was already used. Ask for a new one."
-        "handle_taken" -> "That handle is taken on the service."
+        "handle_taken" -> "That handle is taken. Choose another one."
         "handle_invalid" -> "Use 3 to 24 letters, digits or underscores, starting with a letter."
         "not_found" -> "Nobody was found."
         "too_many_devices" -> "Five devices are linked already. Remove one first."
         "rate_limited" -> "Too many tries. Wait a minute and try again."
-        "quota_exceeded" -> "The storage limit of the service is reached. Ask its host to make room."
+        "quota_exceeded" -> "The free service has reached its limit for now. Try again later."
         "too_large" -> "This file is larger than the service allows."
+        "pow_required", "pow_invalid" -> "The check at sign-up did not work out. Try again."
+        "signup_full" -> "The service takes no new accounts at the moment."
         "old_app" -> "The service needs a newer version of the app. Update the app first."
         "device_removed", "unauthorized", "auth_failed" -> "The service did not recognise this phone."
         "room_full" -> "This table is full."
@@ -44,9 +46,9 @@ fun explain(x: Throwable): String = when (x) {
         "illegal_action", "bad_action" -> "That move is not possible any more. The table has just changed."
         "game_over", "not_playing" -> "This game is over."
         "already_used" -> "This code was already used. Show a new one."
-        else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The service's storage is full. Ask its host to make room."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
+        else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
     }
-    is SSLException -> "The service is not the one named in the invitation. Do not continue."
+    is SSLException -> "This network does not let the app reach the real service safely. Try another network."
     is IOException -> "No connection to the service. Check your network and try again."
     is SecurityException -> "Android did not allow this. Check the app's permissions."
     else -> when (x.message) {
@@ -149,6 +151,9 @@ fun day(at: Long, now: Long = System.currentTimeMillis()): String {
 /** Time today, otherwise the day: for lists. */
 fun moment(c: Context, at: Long, now: Long = System.currentTimeMillis()) = if (at == 0L) "" else if (daysAgo(at, now) == 0L) clock(c, at) else day(at, now)
 fun dayAndTime(c: Context, at: Long) = "${day(at)}, ${clock(c, at)}"
+
+/** The same inside a sentence: "today, 9:22". */
+fun dayAndTimeIn(c: Context, at: Long) = dayAndTime(c, at).let { if (it.startsWith("Today") || it.startsWith("Tomorrow") || it.startsWith("Yesterday")) it.replaceFirstChar(Char::lowercase) else it }
 
 private fun pattern(p: String, at: Long) = DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), p), at).toString()
 private fun year(at: Long) = Calendar.getInstance().apply { timeInMillis = at }.get(Calendar.YEAR)

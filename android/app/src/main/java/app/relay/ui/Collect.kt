@@ -162,8 +162,8 @@ fun ListPage(id: String) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Field(text, { text = it }, "Add something", Modifier.weight(1f), keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Field(text, { text = it }, "", Modifier.weight(1f), "Add something", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
             Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
         }
     }
@@ -183,7 +183,7 @@ fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger:
         Field(t, { t = it.take(most) }, title, note = note, single = most <= 120, lines = 4, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             if (danger != null) Button(danger, kind = Btn.TEXT, onClick = onDanger) else Box(Modifier.width(1.dp))
-            Button("Save", enabled = empty || t.isNotBlank()) { onDone(t.trim()) }
+            Button("Save", Modifier.weight(1f).padding(start = 12.dp), enabled = empty || t.isNotBlank()) { onDone(t.trim()) }
         }
     }
 }

@@ -124,7 +124,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f), reply)
                 } else {
                     val files = list.map { Attach.file(c, engine, it.p, asDocs, once, it.edits()) }
-                    if (at == null) chats.send(chat, words.trim(), files, reply) else { chats.schedule(chat, due(at), words.trim(), files, reply); say("It goes out ${dayAndTime(c, at)}.") }
+                    if (at == null) chats.send(chat, words.trim(), files, reply) else { chats.schedule(chat, due(at), words.trim(), files, reply); say("It goes out ${dayAndTimeIn(c, at)}.") }
                 }
             } finally { busy = "" }
         }

@@ -31,6 +31,10 @@ import app.relay.ui.Section
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Avatar
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import app.relay.ui.gameName
 
 /** Friends and groups an invitation can be posted in. */
@@ -45,9 +49,9 @@ fun chatTargets(): List<ChatItem> {
 
 @Composable
 fun ChatRows(chats: List<ChatItem>, enabled: Boolean, onPick: (String) -> Unit) {
-    if (chats.isEmpty()) Say("No friends or groups yet. Invite someone to your circle first.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
+    if (chats.isEmpty()) Say("No friends or groups yet. Invite somebody first, or play against the app.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     chats.forEach { x ->
-        Item(x.title, icon = if (x.chat.kind == ChatKind.GROUP) R.drawable.ic_group else R.drawable.ic_person, enabled = enabled) { onPick(x.chat.id) }
+        Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onPick(x.chat.id) }.padding(horizontal = 20.dp, vertical = 9.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Avatar(x.chat.id, x.title, x.avatar, 44.dp, group = x.chat.kind == ChatKind.GROUP); Say(x.title, Type.titleSmall, Modifier.weight(1f), lines = 1) }
     }
 }
 
@@ -76,6 +80,7 @@ fun NewGamePage(kind: String, chat: String?) {
         TopBar("New ${gameName(kind)} game", { nav.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                GameHead(kind, about(kind))
                 if (chat == null) {
                     Item("Play against the app", "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
                     Section("Or invite a chat")

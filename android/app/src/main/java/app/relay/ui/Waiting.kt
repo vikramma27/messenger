@@ -208,7 +208,7 @@ fun LaterBubble(x: LaterItem, onClick: () -> Unit) {
     }.padding(start = 48.dp, end = 14.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(if (bad) R.drawable.ic_error else R.drawable.ic_schedule, size = 14.dp, tint = color)
-            Say(if (bad) "Did not go out" else "Sends ${dayAndTime(c, a.wall(x.later.at))}", Type.labelSmall, color = color)
+            Say(if (bad) "Did not go out" else "Sends ${dayAndTimeIn(c, a.wall(x.later.at))}", Type.labelSmall, color = color)
         }
         val shape = RoundedCornerShape(20.dp, Shape.tie, 20.dp, 20.dp)
         Row(Modifier.widthIn(max = 480.dp).clip(shape).clickable(onClickLabel = "Change or send now", onClick = onClick).dashed(if (bad) Ui.c.danger else line, 20.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -254,7 +254,7 @@ fun WaitingStrip(chat: String) {
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Glyph(if (stuck > 0) R.drawable.ic_error else R.drawable.ic_schedule, size = 20.dp, tint = if (stuck > 0) Ui.c.danger else Ui.c.text2)
-        Say(if (stuck > 0) "${plural(stuck, "scheduled message")} did not go out" else "${plural(all.size, "message")} scheduled, next ${dayAndTime(c, a.wall(next ?: 0))}", Type.bodySmall, Modifier.weight(1f), if (stuck > 0) Ui.c.danger else Ui.c.text2, 1)
+        Say(if (stuck > 0) "${plural(stuck, "scheduled message")} did not go out" else "${plural(all.size, "message")} scheduled, next ${dayAndTimeIn(c, a.wall(next ?: 0))}", Type.bodySmall, Modifier.weight(1f), if (stuck > 0) Ui.c.danger else Ui.c.text2, 1)
         Glyph(R.drawable.ic_chevron_right, size = 20.dp, tint = Ui.c.text3)
     }
 }
@@ -278,9 +278,9 @@ fun WaitingPage(chat: String?) {
         else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.")
         else {
             Say("${list.size} waiting. They go from this phone; if it is off at the time, they go as soon as it is back on.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
+            if (!Timers.exact(c)) Box(Modifier.padding(horizontal = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }
             val ink = Ui.c.ink
             LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {
-                if (!Timers.exact(c)) item { Box(Modifier.background(Ui.c.bg)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } } }
                 list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
                     item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                     items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { open = x; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { open = x; part = what } } } }
@@ -292,7 +292,7 @@ fun WaitingPage(chat: String?) {
     val x = open ?: return
     val guid = x.later.guid
     when (part) {
-        "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTime(c, t)}.") } }
+        "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
         "text" -> RewriteSheet(x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
         "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); a.run { chats.cancelLater(guid) } }
         else -> close()

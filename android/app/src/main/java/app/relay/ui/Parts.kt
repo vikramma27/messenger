@@ -280,7 +280,7 @@ fun Section(text: String, modifier: Modifier = Modifier) = Text(
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l), content = content)
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l), content = content)
 
 @Composable fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line))
 
@@ -390,9 +390,9 @@ fun Ask(title: String, body: String, yes: String, danger: Boolean = true, no: St
 class MenuItem(val text: String, @DrawableRes val icon: Int, val danger: Boolean = false, val onClick: () -> Unit)
 
 @Composable
-fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int = R.drawable.ic_more_vert) = Box {
+fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int = R.drawable.ic_more_vert, tint: Color = Ui.c.text) = Box {
     var open by remember { mutableStateOf(false) }
-    IconBtn(icon, label) { open = true }
+    IconBtn(icon, label, tint = tint) { open = true }
     DropdownMenu(open, { open = false }, containerColor = Ui.c.surface, shape = Shape.m) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text

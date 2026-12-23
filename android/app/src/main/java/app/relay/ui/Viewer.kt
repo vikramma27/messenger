@@ -113,7 +113,7 @@ private fun Tools(now: FileItem) {
     val saver = rememberSaver()
     Tint(Color.White) {
         IconBtn(R.drawable.ic_forward, "Forward", tint = Color.White) { nav.go(Page.Forward(listOf(f.message))) }
-        Menu(listOf(
+        Menu(tint = Color.White, items = listOf(
             MenuItem("Show in chat", R.drawable.ic_chat_bubble) { nav.talk(now.chat, f.message) },
             MenuItem("Save to this phone", R.drawable.ic_download) { if (f.state == FileState.READY) saver.save(listOf(f)) },
             MenuItem("Share outside the app", R.drawable.ic_share) { if (f.state == FileState.READY) ShareProvider.send(c, listOf(Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }))) },

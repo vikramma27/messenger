@@ -1,19 +1,46 @@
-"""Makes the app's sounds from sine waves (own work, CC0). Run: python scripts/sounds.py"""
-import math, os, struct, wave
+"""Makes the app's sounds: plucked strings, computed (Karplus-Strong; own work, CC0). Run: python scripts/sounds.py"""
+import math, os, random, struct, wave
 
 RATE = 24000
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "raw")
+C4, D4, E4, G4, A4, C5, D5, E5, G5 = 261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99
 
 
-def drop(freq, seconds, level=0.5, decay=0.14, attack=0.004):
-    """One drop on still water: a tone, a quieter fifth above it, and a quick fade."""
-    n = int(seconds * RATE)
-    return [level * min(1, i / (attack * RATE)) * math.exp(-i / (decay * RATE)) * (math.sin(2 * math.pi * freq * i / RATE) + 0.35 * math.sin(2 * math.pi * freq * 1.5 * i / RATE)) / 1.35 for i in range(n)]
+def pluck(freq, seconds, level=0.5, decay=0.996, soft=2):
+    """A burst of noise runs around a loop as long as one swing of the string and is smoothed a little each time."""
+    rnd = random.Random(int(freq))
+    n = RATE / freq - 0.5
+    size = int(n)
+    share = (1 - (n - size)) / (1 + (n - size))  # an all-pass filter gives the rest of the pitch
+    loop = [rnd.uniform(-1, 1) for _ in range(size)]
+    for _ in range(soft):  # a finger, not a plectrum
+        loop = [(loop[i - 1] + loop[i]) / 2 for i in range(size)]
+    top = max(map(abs, loop))
+    loop = [x / top for x in loop]
+    out, last, low_in, low_out = [], 0.0, 0.0, 0.0
+    total = int(seconds * RATE)
+    for i in range(total):
+        x = loop[i % size]
+        y = decay * (x + last) / 2
+        last = x
+        z = share * y + low_in - share * low_out
+        low_in, low_out = y, z
+        loop[i % size] = z
+        out.append(level * x * min(1, i / 48) * min(1, (total - i) / (0.06 * RATE)))
+    return out
 
 
-def note(freq, seconds, level=0.45, soft=0.02):
-    n = int(seconds * RATE)
-    return [level * min(1, i / (soft * RATE), (n - i) / (soft * RATE)) * (math.sin(2 * math.pi * freq * i / RATE) + 0.2 * math.sin(4 * math.pi * freq * i / RATE)) / 1.2 for i in range(n)]
+def swish(seconds, level):
+    """Thread through cloth: soft noise that rises and falls."""
+    rnd = random.Random(7)
+    n, a, b, out = int(seconds * RATE), 0.0, 0.0, []
+    for i in range(n):
+        x = rnd.uniform(-1, 1)
+        k = 0.10 + 0.25 * i / n
+        a += k * (x - a)
+        b += 0.05 * (a - b)
+        out.append(level * 3 * (a - b) * math.sin(math.pi * i / n) ** 2)
+    return out
 
 
 def quiet(seconds):
@@ -29,20 +56,24 @@ def mix(*parts):
     return out
 
 
+STRAND = mix((0, pluck(A4, 1.0, 0.42)), (0.22, pluck(D5, 1.0, 0.42)), (0.44, pluck(E5, 1.2, 0.42)), (0.66, pluck(A4 * 2, 1.2, 0.34)))
 SOUNDS = {
-    "arrival": mix((0, drop(880, 0.6)), (0.12, drop(1320, 0.6, 0.4))),
-    "sent": drop(660, 0.12, 0.13, 0.04),
-    "turn": mix((0, drop(523.25, 0.3, decay=0.05)), (0.09, drop(659.25, 0.3, decay=0.05)), (0.18, drop(783.99, 0.4, decay=0.08))),
-    "ring": note(587.33, 0.18) + quiet(0.04) + note(783.99, 0.26) + quiet(0.3) + note(587.33, 0.18) + quiet(0.04) + note(783.99, 0.26) + quiet(1.14),
-    "dialing": note(440, 0.9, 0.12, 0.05) + quiet(2.6),
-    "ended": note(493.88, 0.12, 0.2) + quiet(0.05) + note(392, 0.18, 0.2),
+    "pluck": pluck(C5, 0.5, 0.3, 0.990),  # an open chat: played faster or slower for each colour
+    "arrival": mix((0, pluck(A4, 1.0, 0.5)), (0.11, pluck(E5, 1.1, 0.42))),
+    "sent": swish(0.13, 0.35),
+    "later": mix((0, pluck(G4, 0.6, 0.3)), (0.12, pluck(C5, 0.8, 0.3))),
+    "turn": mix((0, pluck(C5, 0.6, 0.4)), (0.12, pluck(E5, 0.6, 0.4)), (0.24, pluck(G5, 0.9, 0.4))),
+    "ring": mix((0, STRAND), (1.32, STRAND)) + quiet(1.0),
+    "dialing": pluck(D4, 1.4, 0.22) + quiet(2.0),
+    "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
 }
 
-os.makedirs(OUT, exist_ok=True)
-for name, samples in SOUNDS.items():
-    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples))
-    print(name, len(samples) / RATE, "s")
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for name, samples in SOUNDS.items():
+        with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples))
+        print(name, round(len(samples) / RATE, 2), "s, peak", round(max(map(abs, samples)), 2), os.path.getsize(os.path.join(OUT, name + ".wav")) // 1024, "KB")

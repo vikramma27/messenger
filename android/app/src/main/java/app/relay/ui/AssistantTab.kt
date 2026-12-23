@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.size
 import app.relay.R
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
@@ -126,23 +128,23 @@ fun AssistantTab() {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                     if (turns.isEmpty()) {
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate) { task = Task.TRANSLATE } }
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
+                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize, 0, Modifier.weight(1f)) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate, 4, Modifier.weight(1f)) { task = Task.TRANSLATE } }
+                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note, 6, Modifier.weight(1f)) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply, 2, Modifier.weight(1f)) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
                     }
                 }
             }
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: s.aiLanguage) } } }
         }
-        Column(Modifier.fillMaxWidth().background(Ui.c.surface).imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 scope?.let { Chip("Reading: ${it.second}, last 50 messages  ✕", true) { brain.scope.value = null } }
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Field(text, { text = it.take(4_000) }, when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask something" }, Modifier.weight(1f), single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage) { text = it } }) else null)
+                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage) { text = it } }) else null)
                 val last = turns.lastOrNull()
                 if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
-                else IconBtn(R.drawable.ic_arrow_upward, "Send", tint = Ui.c.ink, enabled = text.isNotBlank()) { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }
+                else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
     }
@@ -150,8 +152,8 @@ fun AssistantTab() {
 }
 
 @Composable
-private fun Quick(text: String, icon: Int, onClick: () -> Unit) = Column(Modifier.widthIn(min = 120.dp).fillMaxWidth(if (icon == R.drawable.ic_summarize || icon == R.drawable.ic_edit_note) 0.5f else 1f).fillMaxHeight().heightIn(min = 88.dp).clip(Shape.l).background(Ui.c.surface).clickable(onClick = onClick).padding(14.dp), Arrangement.SpaceBetween) {
-    Glyph(icon, tint = Ui.c.ink)
+private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, onClick: () -> Unit) = Column(modifier.fillMaxHeight().heightIn(min = 104.dp).clip(Shape.l).background(Ui.c.dyes[dye].tint).clickable(onClick = onClick).padding(16.dp), Arrangement.SpaceBetween) {
+    Glyph(icon, tint = Ui.c.dyes[dye].solid, size = 28.dp)
     Say(text, Type.label)
 }
 
@@ -160,12 +162,12 @@ private fun Quick(text: String, icon: Int, onClick: () -> Unit) = Column(Modifie
 private fun MindCard(m: Mind, onSettings: () -> Unit) {
     val a = LocalActs.current
     when (m) {
-        is Mind.Simple -> Card { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        is Mind.Simple -> Card(out = 0.dp) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Say(if (m.phone) "This phone has its own model" else "Simple helpers are on", Type.titleSmall)
             Say(if (m.phone) "Android can fetch it. It is shared by all apps." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
             Button(if (m.phone) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.phone) a.graph.assistant.fetch(Assistant.PHONE) else onSettings() }
         } }
-        is Mind.Loading -> Card { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        is Mind.Loading -> Card(out = 0.dp) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (m.share > 0f) ProgressRing(m.share, 28.dp) else Spinner()
             Say(if (m.share > 0f) "Downloading the model, ${(m.share * 100).toInt()} %" else "Downloading the model", Type.bodySmall, Modifier.weight(1f))
             Button("Stop", kind = Btn.TEXT, small = true) { a.graph.assistant.stopFetching() }

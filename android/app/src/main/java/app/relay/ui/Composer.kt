@@ -166,7 +166,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
         a.run {
-            try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTime(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
+            try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
             catch (x: Exception) { if (w.text.text.isEmpty()) w.set(t); throw x } // nothing typed is ever lost
         }
         onSent()

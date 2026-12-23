@@ -1,5 +1,8 @@
 package app.relay.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -27,6 +30,22 @@ class TalkTest {
     private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
     private suspend fun pair(): Pair<Phone, Phone> { val a = person("Host"); val b = person("Guest"); befriend(a, b); return a to b }
     private fun Phone.state(guid: String) = e.dao.message(guid)?.state
+
+    /** Many people meet at the same time: no first message may get lost, however the steps of both sides fall together. */
+    @Test fun manyPeopleMeetAtOnce() = runBlocking {
+        val rounds = (System.getenv("MEET_ROUNDS") ?: "2").toInt()
+        repeat(rounds) { r ->
+            val all = (1..4).map { i -> async(Dispatchers.IO) { relay.join("Host", "host_${r}_$i") to relay.join("Guest", "guest_${r}_$i") } }.awaitAll()
+            all.forEach { phones += it.first; phones += it.second }
+            all.map { (a, b) -> async(Dispatchers.IO) {
+                try { befriend(a, b) } catch (x: IllegalStateException) {
+                    fun Phone.tale(other: String) = "$name online ${e.online.value} bond ${runBlocking { e.dao.contact(other)?.bond }} waiting ${runBlocking { e.dao.outboxFlow().first() }}"
+                    throw AssertionError("round $r: ${a.tale(b.id)}\n${b.tale(a.id)}", x)
+                }
+            } }.awaitAll()
+            all.forEach { it.first.close(); it.second.close() }; phones.clear()
+        }
+    }
 
     @Test fun messagesArriveAndAreReadEditedAndDeleted() = runBlocking {
         val (a, b) = pair()

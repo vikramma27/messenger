@@ -320,7 +320,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                 when {
                     typing -> Say("typing…", Type.bodySmall, Modifier.weight(1f), dye.solid, 1)
                     chat.draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(chat.draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
-                    last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTime(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
+                    last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
                         if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone)
                         icon(x)?.let { Glyph(it, size = 16.dp, tint = tone) }

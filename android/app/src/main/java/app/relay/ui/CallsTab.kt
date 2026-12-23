@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import app.relay.R
 import app.relay.calls.rememberCaller
 import app.relay.core.CallEnd
@@ -59,19 +61,24 @@ fun CallsTab() {
 }
 
 @Composable
-private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).heightIn(min = 72.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -> Unit) { val hue = dyeOf(x.call.chat).solid; val c = Ui.c; Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Details", onClick = onOpen).drawBehind {
+    // The calls of a day hang on one thread; an open knot is a call nobody answered.
+    val at = 22.dp.toPx(); val far = if (x.call.end == CallEnd.MISSED) c.danger else hue
+    thread(Offset(at, 0f), Offset(at, size.height), c.lineStrong, 2.dp.toPx())
+    knot(Offset(at, size.height / 2), far, c.bg, 5.dp.toPx(), open = x.call.end == CallEnd.MISSED)
+}.heightIn(min = 76.dp).padding(start = 40.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val k = x.call
     val missed = k.end == CallEnd.MISSED
     Avatar(k.chat, x.title, x.avatar, 52.dp)
     Column(Modifier.weight(1f)) {
-        Say(x.title, Type.titleSmall, color = if (missed) Ui.c.danger else Ui.c.text, lines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) { Say(x.title, Type.titleSmall, Modifier.weight(1f), if (missed) Ui.c.danger else Ui.c.text, lines = 1); Say(time, Type.caption, Modifier.padding(start = 8.dp), Ui.c.text2) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(if (missed) R.drawable.ic_call_missed else if (k.mine) R.drawable.ic_call_made else R.drawable.ic_call_received, size = 16.dp, tint = if (missed) Ui.c.danger else Ui.c.text3)
-            Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "", time).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)
+            Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "").filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)
         }
     }
     IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.ink, onClick = onCall)
-}
+} }
 
 /** Friends and groups with a voice and a video button. */
 @Composable

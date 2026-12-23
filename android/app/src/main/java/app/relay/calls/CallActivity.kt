@@ -32,6 +32,8 @@ import app.relay.ui.Acts
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
+import app.relay.ui.LocalLooks
+import app.relay.ui.Looks
 import app.relay.ui.LocalPictures
 import kotlinx.coroutines.launch
 
@@ -53,8 +55,10 @@ class CallActivity : ComponentActivity() {
             val s by open.engine.settings.collectAsState()
             val acts = remember { Acts(graph, graph.scope) }
             val c by calls.now.collectAsState()
+            val marks by remember { open.engine.dao.looksFlow() }.collectAsState(emptyList())
+            val looks = remember(marks) { Looks(marks.filter { it.mark.isNotEmpty() }.associate { it.id to it.mark }, marks.filter { it.dye >= 0 }.associate { it.id to it.dye }) }
             AppTheme(s.theme, s.textScale, s.reduceMotion) {
-                CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics) {
+                CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {

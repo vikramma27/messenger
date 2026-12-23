@@ -86,6 +86,14 @@ class CallTest {
     private fun Side.rows() = runBlocking { phone.e.dao.callsFlow().first().map { it.call } }
     private fun Side.ring(chat: String, video: Boolean) { graph.scope.launch { calls.ring(chat, video) } }
 
+    @Test fun meetAgainAndAgain() = repeat((System.getenv("MEET_ROUNDS") ?: "0").toInt()) { r ->
+        tearDown()
+        try { setUp() } catch (x: IllegalStateException) {
+            fun Side.tale(o: Side) = "${phone.name} online ${phone.e.online.value} bond ${runBlocking { phone.e.dao.contact(o.phone.id)?.bond }} waiting ${runBlocking { phone.e.dao.outboxFlow().first() }}"
+            throw AssertionError("round $r: ${a.tale(b)}\n${b.tale(a)}", x)
+        }
+    }
+
     @Test fun callIsAnsweredAndEnded() {
         connect()
         assertTrue(a.studio.mic && b.studio.mic)

@@ -1,6 +1,9 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Made by scripts/icon.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <path android:pathData="M0 0h108v108H0z" android:fillColor="#2B3A9E"/>
-  <path android:pathData="M54 12a42 42 0 1 1 0 84a42 42 0 1 1 0-84z" android:strokeColor="#3646AE" android:strokeWidth="1.5"/>
-  <path android:pathData="M54 2a52 52 0 1 1 0 104a52 52 0 1 1 0-104z" android:strokeColor="#3343A9" android:strokeWidth="1.5"/>
+  <path android:pathData="M0 0h108v108H0z">
+    <aapt:attr name="android:fillColor"><gradient android:type="radial" android:centerX="32" android:centerY="27" android:gradientRadius="103" android:startColor="#CC4A30" android:endColor="#A8341E"/></aapt:attr>
+  </path>
+  <path android:pathData="M0 3h108M0 6h108M0 9h108M0 12h108M0 15h108M0 18h108M0 21h108M0 24h108M0 27h108M0 30h108M0 33h108M0 36h108M0 39h108M0 42h108M0 45h108M0 48h108M0 51h108M0 54h108M0 57h108M0 60h108M0 63h108M0 66h108M0 69h108M0 72h108M0 75h108M0 78h108M0 81h108M0 84h108M0 87h108M0 90h108M0 93h108M0 96h108M0 99h108M0 102h108M0 105h108" android:strokeColor="#14000000" android:strokeWidth="0.7"/>
+  <path android:pathData="M3 0v108M6 0v108M9 0v108M12 0v108M15 0v108M18 0v108M21 0v108M24 0v108M27 0v108M30 0v108M33 0v108M36 0v108M39 0v108M42 0v108M45 0v108M48 0v108M51 0v108M54 0v108M57 0v108M60 0v108M63 0v108M66 0v108M69 0v108M72 0v108M75 0v108M78 0v108M81 0v108M84 0v108M87 0v108M90 0v108M93 0v108M96 0v108M99 0v108M102 0v108M105 0v108" android:strokeColor="#10FFFFFF" android:strokeWidth="0.7"/>
 </vector>

@@ -383,7 +383,7 @@ fun SeePlacePage(guid: String) {
             pins.filter { it.live }.forEach { q -> Item(q.name, "Live now", end = { Box(Modifier.size(14.dp).clip(Shape.full).background(q.color)) }) { sight.look(q.lat, q.lon) } }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 Button("Get directions", Modifier.weight(1f), icon = R.drawable.ic_open_in_new) { if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}"))) }.isFailure) { copy(c, "${p.lat}, ${p.lon}"); a.say("There is no map app. The position was copied.") } }
-                Button("Copy", kind = Btn.TONAL) { copy(c, "${p.lat}, ${p.lon}"); a.say("Position copied.") }
+                Button("Copy", Modifier.weight(0.6f), Btn.TONAL) { copy(c, "${p.lat}, ${p.lon}"); a.say("Position copied.") }
             }
         }
     }

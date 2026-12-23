@@ -307,6 +307,10 @@ private fun Modifier.align2(mine: Boolean) = this.then(Modifier.fillMaxWidth())
 private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOption.IGNORE_CASE)
 fun links(text: String) = WEB.findAll(text)
 
+private fun form(sign: String) = Regex("""(?<![\p{L}\p{N}$sign])$sign(?=\S)[^$sign\n]+(?<=\S)$sign(?![\p{L}\p{N}$sign])""")
+private val FORMS = listOf(form("""\*""") to SpanStyle(fontWeight = FontWeight.Bold), form("_") to SpanStyle(fontStyle = FontStyle.Italic), form("~") to SpanStyle(textDecoration = TextDecoration.LineThrough), form("`") to SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
+
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
 private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mention> = emptyList(), italic: Boolean = false) {
@@ -323,6 +327,11 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
             }
             append(text.substring(at))
             mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
+            for ((form, look) in FORMS) form.findAll(text).forEach { f ->
+                if (links(text).any { it.range.first < f.range.last && f.range.first < it.range.last }) return@forEach // never inside an address
+                addStyle(look, f.range.first + 1, f.range.last)
+                addStyle(HIDDEN, f.range.first, f.range.first + 1); addStyle(HIDDEN, f.range.last, f.range.last + 1)
+            }
             if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
         }
     }

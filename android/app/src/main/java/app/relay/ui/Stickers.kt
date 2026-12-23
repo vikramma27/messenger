@@ -108,7 +108,7 @@ private fun List<Offset>.path(k: Float): Path = Path().also { p ->
     if (size > 1) p.lineTo(last().x * k, last().y * k)
 }
 
-private val INKS = listOf("Black" to Color(0xFF1B1A20), "White" to Color.White, "Red" to Color(0xFFE5484D), "Orange" to Color(0xFFF2803D), "Yellow" to Color(0xFFF2B33D), "Green" to Color(0xFF3DA35D), "Blue" to Color(0xFF3E63DD), "Pink" to Color(0xFFD6409F))
+private val INKS = listOf("Black" to Color(0xFF17150F), "White" to Color.White) + listOf("Madder", "Marigold", "Moss", "Spruce", "Woad", "Indigo", "Plum", "Rose").mapIndexed { i, n -> n to Day.dyes[i].solid }
 private val PENS = listOf("Thin" to 0.012f, "Medium" to 0.03f, "Thick" to 0.07f)
 
 /** A sheet to draw on. What comes out is a picture, or a sticker cut out around the lines. */
@@ -169,7 +169,7 @@ fun SketchPage(chat: String) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { PENS.forEachIndexed { i, (n, _) -> Chip(n, pen == i) { pen = i } } }
         Row(Modifier.fillMaxWidth().padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
             Button("Send as sticker", Modifier.weight(1f), enabled = lines.isNotEmpty(), busy = busy) { send(true) }
-            Button("As picture", kind = Btn.TONAL, enabled = lines.isNotEmpty() && !busy) { send(false) }
+            Button("Send as picture", Modifier.weight(1f), Btn.TONAL, enabled = lines.isNotEmpty() && !busy) { send(false) }
         }
     }
     if (leave) Ask("Leave the drawing?", "It is not kept.", "Leave", no = "Keep drawing", onNo = { leave = false }) { leave = false; nav.back() }

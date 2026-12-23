@@ -67,7 +67,7 @@ fun NewChatPage() {
     fun find() { busy = true; none = false; a.run { try { found = chats.find(text) } catch (x: Refused) { if (x.status == 404) none = true else throw x } finally { busy = false } } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("New chat", { nav.back() })
-        Field(text, { text = it; none = false }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Name, or the exact handle of somebody new", keyboard = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Search), actions = KeyboardActions { if (list.isEmpty() && text.length >= 3) find() }, start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
+        Field(text, { text = it; none = false }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Name or exact handle", keyboard = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Search), actions = KeyboardActions { if (list.isEmpty() && text.length >= 3) find() }, start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
         if (labels.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { labels.forEach { l -> Chip(l, label == l) { label = if (label == l) "" else l } } }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (text.isBlank()) {
@@ -158,7 +158,7 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
             if (temporary) item {
                 Section("Ends after")
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { listOf(1 to "1 hour", 24 to "1 day", 72 to "3 days", 168 to "1 week").forEach { (h, n) -> Chip(n, hours == h) { hours = h } } }
-                Say("At ${dayAndTime(c, System.currentTimeMillis() + hours * 3_600_000L)} the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
+                Say("At ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)} the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
             }
             item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you") }
             item { PeopleTicks(picked, emptySet(), 49, Modifier.fillMaxWidth().height(420.dp)) { picked = it } }

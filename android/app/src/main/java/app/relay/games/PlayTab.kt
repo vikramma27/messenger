@@ -41,6 +41,24 @@ import app.relay.ui.cloth
 import app.relay.ui.gameName
 import app.relay.core.Room as Table
 
+@Composable fun gameDye(kind: String) = Ui.c.dyes[when (kind) { "ludo" -> 0; "vannam" -> 4; else -> 2 }]
+
+/** The cloth at the top of a new game and of its lobby. */
+@Composable
+fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Emblem(kind, 104.dp, Ui.dye.onCloth)
+        Column(Modifier.weight(1f)) { Say(crowd(kind), Type.label, color = Ui.dye.onCloth); Say(line, Type.body, Modifier.padding(top = 4.dp), Ui.dye.onCloth) }
+    }
+}
+
+/** What a game is about, in one breath. */
+fun about(kind: String) = when (kind) {
+    "ludo" -> "Bring your four pieces around the ring and home. Landing on somebody sends them back."
+    "vannam" -> "Match the colour or the number and be the first with an empty hand."
+    else -> "Buy streets, build, trade, and be the last with money."
+}
+
 private fun crowd(kind: String) = if (kind == "ludo") "2 to 4 people" else "2 to 6 people"
 
 @Composable
@@ -69,15 +87,15 @@ fun PlayTab() {
                 }
                 Section(if (tables.isEmpty()) "Start a game with people you know" else "Start a game")
                 val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-                val kinds = listOf("ludo" to 0, "vannam" to 4, "santhai" to 2)
-                @Composable fun tile(kind: String, dye: Int, modifier: Modifier) = Dyed(Ui.c.dyes[dye]) {
+                val kinds = listOf("ludo", "vannam", "santhai")
+                @Composable fun tile(kind: String, modifier: Modifier) = Dyed(gameDye(kind)) {
                     val ink = Ui.dye.onCloth
                     val make = Modifier.clip(Shape.l).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Start ${gameName(kind)}") { nav.go(Page.NewGame(kind)) }
                     if (large) Row(modifier.then(make).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Emblem(kind, 64.dp, ink); Column { Say(gameName(kind), Type.title, color = ink); Say(crowd(kind), Type.caption, color = ink) } }
                     else Column(modifier.then(make).padding(horizontal = 8.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) { Emblem(kind, 76.dp, ink); Say(gameName(kind), Type.titleSmall, Modifier.padding(top = 14.dp), ink, 1); Say(crowd(kind), Type.caption, color = ink, lines = 1) }
                 }
-                if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { (k, d) -> tile(k, d, Modifier) } }
-                else Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { (k, d) -> tile(k, d, Modifier.weight(1f)) } }
+                if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { tile(it, Modifier) } }
+                else Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { kinds.forEach { tile(it, Modifier.weight(1f)) } }
                 if (tables.isEmpty()) Say("Everybody plays on their own phone and in their own time. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 if (done.isNotEmpty()) Section("Finished")

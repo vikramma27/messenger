@@ -48,7 +48,7 @@ class VaultTest {
         rule.see("Locker")
         rule.shot("vault-2-inside")
         rule.tap("Lock now")
-        rule.see("Enter your vault PIN")
+        rule.see("Tie the knot with your PIN")
         pin("111111"); rule.see("Wrong PIN")
         rule.shot("vault-3-locked")
         pin("258025"); rule.see("Locker")
@@ -56,9 +56,9 @@ class VaultTest {
         rule.write("Second PIN", "9999"); rule.write("The same again", "9999"); rule.tap("Save")
         rule.see("The second PIN is set")
         runBlocking { vault.close() } // the message still lies over the keypad and must not swallow touches
-        rule.see("Enter your vault PIN"); pin("9999"); rule.see("Nothing here yet")
+        rule.see("Tie the knot with your PIN"); pin("9999"); rule.see("Nothing here yet")
         runBlocking { vault.close() }
-        rule.see("Enter your vault PIN"); pin("258025"); rule.see("Locker")
+        rule.see("Tie the knot with your PIN"); pin("258025"); rule.see("Locker")
         assertEquals("Number 4711", runBlocking { vault.space!!.dao.items(0, -1, "").first()[0].body })
     }
 }

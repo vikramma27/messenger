@@ -50,6 +50,9 @@ import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Item
 import app.relay.ui.Motion
+import app.relay.ui.Dyed
+import app.relay.ui.cloth
+import app.relay.ui.Shape
 import app.relay.ui.Say
 import app.relay.ui.Sheet
 import app.relay.ui.Type
@@ -194,20 +197,25 @@ fun Shades(t: app.relay.core.Room, names: List<String>, busy: Boolean, send: (Js
                 )
                 SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
             })
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CardBack(88.dp, "Draw pile, $drawCount cards", if (can("draw") && !busy) ({ send(action("draw")) }) else null)
-                    Say("$drawCount left", Type.caption, color = Ui.c.text2)
+            Dyed(gameDye("vannam")) {
+                Column(Modifier.fillMaxWidth().clip(Shape.l).cloth(Ui.dye.cloth).padding(vertical = 28.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+                    val on = Ui.dye.onCloth
+                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CardBack(104.dp, "Draw pile, $drawCount cards", if (can("draw") && !busy) ({ send(action("draw")) }) else null)
+                            Say("$drawCount left", Type.caption, Modifier.padding(top = 8.dp), on)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (top != null) CardFace(top, 104.dp, Modifier.scale(size).clearAndSetSemantics { contentDescription = "Top card: ${top.name}" })
+                            Say("Top card", Type.caption, Modifier.padding(top = 8.dp), on)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (suit >= 0) Box(Modifier.clip(Shape.full).background(Ui.c.surface).padding(5.dp)) { SuitMark(suit) }
+                        Say("Colour: ${suitName(game.str("suit"))}", Type.titleSmall, color = on)
+                        Say(if (game.int("dir", 1) == 1) "Order: forward" else "Order: reversed", Type.bodySmall, color = on)
+                    }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (top != null) CardFace(top, 88.dp, Modifier.scale(size).clearAndSetSemantics { contentDescription = "Top card: ${top.name}" })
-                    Say("Top card", Type.caption, color = Ui.c.text2)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (suit >= 0) SuitMark(suit)
-                Say("Colour: ${suitName(game.str("suit"))}", Type.titleSmall)
-                Say(if (game.int("dir", 1) == 1) "Order: forward" else "Order: reversed", Type.bodySmall, color = Ui.c.text2)
             }
         }
     }) {

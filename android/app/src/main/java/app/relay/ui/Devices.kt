@@ -64,7 +64,7 @@ fun DevicesPage() {
             Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
             if (all == null) { if (bad == null) Skeleton(2) else NoticeCard(bad!!, "Try again") { again++ } }
             else {
-                Card {
+                Card(out = 0.dp) {
                     all.devices.sortedByDescending { it.id == all.current }.forEachIndexed { i, d ->
                         if (i > 0) Line()
                         val here = d.id == all.current
@@ -72,7 +72,7 @@ fun DevicesPage() {
                     }
                 }
                 Button("Link a device", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
-                Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link as a second device” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+                Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link to my other phone” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
             }
         }
     }
@@ -110,7 +110,7 @@ private fun LinkPage(onClose: () -> Unit) {
                     Say("Does “${n.name}” show the same digits?", Type.title, align = TextAlign.Center)
                     Say(n.check.chunked(3).joinToString(" "), Type.number, Modifier.padding(vertical = 12.dp), align = TextAlign.Center)
                     Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
-                    Card { Toggle("Copy my chats", "Chats and files of this phone appear on the new device too.", history, enabled = !busy) { history = it } }
+                    Card(out = 0.dp) { Toggle("Copy my chats", "Chats and files of this phone appear on the new device too.", history, enabled = !busy) { history = it } }
                     if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
                     else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                         Button("Stop", Modifier.weight(1f), Btn.TONAL, onClick = onClose)
@@ -166,14 +166,14 @@ fun BackupPage() {
             if (s.backupError.isNotEmpty()) NoticeCard(if (s.backupError == "folder") "The folder for backups can no longer be opened." else "The last backup could not be written. Check the free space in the folder.", if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(null) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
-            Card {
-                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTime(c, s.backupLast).replaceFirstChar { it.lowercase() }}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
+            Card(out = 0.dp) {
+                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(null) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
             }
             if (on) Button("Back up now", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Backup finished") }) { try { Backups.run(c, engine) } finally { busy = false } } }
             Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
-            Card {
+            Card(out = 0.dp) {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
                 Item("Make a new key", "Older backup files keep needing the old one.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }

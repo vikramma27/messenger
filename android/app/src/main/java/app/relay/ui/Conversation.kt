@@ -147,6 +147,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
         onPauseOrDispose { if (e.open.value == chat) e.open.value = null }
     }
+    val looks = LocalLooks.current
     // Stay at the newest message, unless the person has scrolled away to read.
     val newest = if (items.itemCount > 0) items.peek(0) else null
     val low by rememberUpdatedState(ahead)
@@ -156,7 +157,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     LaunchedEffect(newest?.message?.guid) {
         val m = newest?.message ?: return@LaunchedEffect
         if (m.mine && m.at > e.now() - 5_000 || !away && lit == null) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
-        if (s.sounds && !m.mine && !m.read) Sounds.arrival(context)
+        if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
     }
     LaunchedEffect(away) { if (!away) below = 0 }
@@ -461,7 +462,7 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     TimeSheet("Remind me", null, "Remind me", onClose) { t ->
-        a.run { engine.tx { put(app.relay.core.Reminder(text = preview(m, -1).ifEmpty { "Message" }.take(200), at = t, chat = chat, message = m.guid)) }; app.relay.work.Timers.plan(c, engine); say("Reminder set for ${dayAndTime(c, t)}.") }
+        a.run { engine.tx { put(app.relay.core.Reminder(text = preview(m, -1).ifEmpty { "Message" }.take(200), at = t, chat = chat, message = m.guid)) }; app.relay.work.Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, t)}.") }
     }
 }
 
@@ -488,11 +489,18 @@ fun rememberSaver(): Saver {
 
 /** The app's own small sounds, only if the phone is not on silent. */
 object Sounds {
-    fun arrival(c: android.content.Context) = play(c, R.raw.arrival)
+    /** One octave and a third of the C major pentatonic scale, a note for each colour: a busy group is a chord, never a clash. */
+    private val scale = floatArrayOf(0.5f, 0.561f, 0.63f, 0.749f, 0.841f, 1f, 1.122f, 1.26f)
+    fun pluck(c: android.content.Context, dye: Int) = play(c, R.raw.pluck, scale[dye.coerceIn(0, 7)])
     fun sent(c: android.content.Context) = play(c, R.raw.sent)
-    private fun play(c: android.content.Context, res: Int) {
+    fun later(c: android.content.Context) = play(c, R.raw.later)
+    private fun play(c: android.content.Context, res: Int, rate: Float = 1f) {
         if (c.getSystemService(android.media.AudioManager::class.java).ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) return
-        android.media.MediaPlayer.create(c, res, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), 0)?.apply { setOnCompletionListener { it.release() }; start() }
+        android.media.MediaPlayer.create(c, res, android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), 0)?.apply {
+            setOnCompletionListener { release() }
+            if (rate != 1f) runCatching { playbackParams = playbackParams.setSpeed(rate).setPitch(rate) }
+            start()
+        }
     }
 }
 
