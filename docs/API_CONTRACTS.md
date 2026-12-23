@@ -1,17 +1,18 @@
 # API contracts
 
-Protocol version 1. JSON over HTTPS; bytes as standard base64. Sign-in: `Authorization: Bearer <token>`. The number is the limit of calls per minute, for each account (or internet address before sign-in).
+Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md](../cloud/README.md)). JSON over HTTPS; bytes as standard base64. Sign-in: `Authorization: Bearer <token>`. The number is the limit of calls per minute, for each account (or internet address before sign-in).
 
-**Errors** always look like `{"error":"code","detail":…}` with a fitting HTTP status. Codes: `unauthorized auth_failed device_removed rate_limited not_found invite_invalid handle_taken handle_invalid too_many_devices quota_exceeded too_large device_mismatch wrong_offset upload_busy room_full game_started need_players host_only too_many_rooms not_your_turn illegal_action bad_action game_over not_playing already_used` and `bad` codes that name the wrong field.
+**Errors** always look like `{"error":"code","detail":…}` with a fitting HTTP status. Codes: `unauthorized auth_failed device_removed rate_limited signup_today not_found method_not_allowed invite_invalid handle_taken handle_invalid too_many_devices quota_exceeded too_large device_mismatch wrong_offset upload_busy upload_interrupted pow_required pow_invalid signup_full internal room_full game_started need_players host_only too_many_rooms not_your_turn illegal_action bad_action game_over not_playing already_used` and `bad` codes that name the wrong field. `game_unknown` (room kind not known) also exists. `quota_exceeded` is `507` and covers four limits: the daily file allowance per account, the file store (all together, and a quarter of it for one account), 6,000 stored messages per account and UTC day, and a full message database (400,000,000 bytes).
 
 ## Without signing in
 
 | Call | Per min. | Body → answer |
 |---|---|---|
 | `GET /healthz` | – | → `{"status":"ok"}` |
-| `GET /` | 60 | → page for people who open an invitation in a browser. The invitation is behind `#`, so it is not sent to the server |
-| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn}` |
-| `POST /v1/accounts` | 10 | `{handle, identityKey, recoveryKey, invite, device}` → session |
+| `GET /` | 60 | → page for people who open an invitation in a browser. The invitation is behind `#`, so it is not sent to the service |
+| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (500 accounts) is reached. `turn` is true only when both TURN secrets are set; without them `/v1/turn` returns STUN only |
+| `GET /v1/accounts/challenge` | 60 | → `{nonce, difficulty, expires}`; the nonce is tied to the caller's address, valid 10 minutes, once |
+| `POST /v1/accounts` | 10 | `{handle, identityKey, recoveryKey, invite, device, pow}` → session. `invite` may be empty while sign-up is open. `pow` = `{nonce, solution}`: SHA-256 of `relay-signup-v1\|<nonce>\|<handle>\|<solution>` starts with `difficulty` zero bits; `solution` is 1 to 32 characters of `A-Za-z0-9_-`. Errors `pow_required`, `pow_invalid`, `signup_full` (all 403), `rate_limited` after 5 sign-ups from one address in a UTC day |
 | `POST /v1/auth/challenge` | 60 | → `{nonce}`, valid once |
 | `POST /v1/auth/token` | 60 | `{accountId, deviceId, nonce, signature}` → session |
 | `POST /v1/auth/recover` | 10 | `{accountId, nonce, signature, replace, device}` → session. `replace` removes all other devices |
@@ -33,11 +34,11 @@ Protocol version 1. JSON over HTTPS; bytes as standard base64. Sign-in: `Authori
 | `DELETE /v1/devices/{id}` | 20 | |
 | `POST /v1/pair` | 10 | → `{id, seconds}` for linking a phone |
 | `GET /v1/handles/{handle}` | 20 | → `{accountId, …}` if that person allows being found, else `not_found` |
-| `POST /v1/invites` | 10 | → an invitation for one person |
+| `POST /v1/invites` | 10 | → `{code, days}`: a code for one person, valid 7 days. The app's friend invitations do not need it |
 | `GET /v1/keys` | 60 | → how many one-time keys are left |
 | `PUT /v1/keys` | 30 | `{signedPreKey, kyberPreKey, preKeys, kyberPreKeys}` |
 | `GET /v1/keys/{account}` | 120 | → identity key and one bundle per device. At most 20 a minute for the same person, so nobody can use up the one-time keys |
-| `GET /v1/turn` | 60 | → `{urls, username, credential, …}` for calls, short-lived |
+| `GET /v1/turn` | 60 | → `{urls, username, credential, ttl}` for calls. STUN addresses always; with the optional TURN secrets also Cloudflare TURN credentials, at most 300 a month for the whole service; empty `username` means STUN only |
 
 ## Messages
 
@@ -49,7 +50,7 @@ Protocol version 1. JSON over HTTPS; bytes as standard base64. Sign-in: `Authori
 
 All or nothing. If the devices of a receiver changed: `409 device_mismatch` with the missing, extra and stale ones; the phone fetches keys and tries again. The same `guid` from the same device is stored once. `ephemeral` (typing, call signals) goes only to phones that are connected now. Waiting messages are kept 30 days, at most 10 000 for each device.
 
-`GET /v1/ws` (WebSocket). From the server: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. `body` is readable only by the receiving phone; what is inside is described in `core/Content.kt`.
+`GET /v1/ws` (WebSocket). From the service: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. `body` is readable only by the receiving phone; what is inside is described in `core/Content.kt`.
 
 ## Files
 
@@ -69,8 +70,12 @@ The id is a random secret of 128 bits. It travels with the key inside the encryp
 
 ## Links
 
-`<scheme>://join?h=host&p=pin&n=name&c=code` invites to a server; with `u` (account), `w` (name), `k` (key) and `s` (one-time secret) it also connects with a person. `<scheme>://link?h=…&p=…&b=box&k=key` links a phone. The web form is `https://host/#…`. `p` is the SHA-256 of the server's public key, base64url.
+`<scheme>://join?h=host&p=pin&n=name&c=code` names the service (`p` is empty for the deployed service, which has a public certificate); with `u` (account), `w` (name), `k` (key) and `s` (one-time secret) it also connects with a person. `<scheme>://link?h=…&p=…&b=box&k=key` links a phone. The web form is `https://host/#…`. `p`, when present, is the SHA-256 of the service's public key, base64url (only test builds and the local development service use it). The app refuses a link whose host is not its built-in address.
 
 ## Compatibility
 
 New fields may appear at any time; unknown ones are ignored. A change that old apps cannot live with raises `protocol`; an app that is too old then says so when somebody joins.
+
+## Admin
+
+Only when the secret `ADMIN_TOKEN` exists (else `404`); `Authorization: Bearer <token>`: `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. An invitation made with `admin` skips proof of work and the sign-up limits.

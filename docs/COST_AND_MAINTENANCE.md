@@ -1,23 +1,23 @@
 # Cost and maintenance
 
-**Fixed monthly cost: ₹0.** Nothing in the app or the server needs a paid service, a subscription or a card.
+**Fixed monthly cost: ₹0.** Nothing in the app or the service needs a paid service, a subscription or a card. On the free plan the limits stop the service until 00:00 UTC; they do not charge. Costs that are not software: internet access on the phones, and Google Play's one-time fee if the app is ever put there.
 
 ## Every outside dependency
 
 | What | Used for | Cost | If it goes away or starts to cost |
 |---|---|---|---|
-| A computer for the relay | the server | the electricity of something that is on anyway; a Raspberry Pi uses about 3–5 W, that is 2–4 units a month | any other computer; the data moves with one file |
-| Internet connection at home | reaching it | already there | a free cloud machine, or Tailscale |
-| Let's Encrypt | certificate, only with an own domain | free | the server's own certificate with a pinned key (the default) |
-| Domain | nothing needs one | – | – |
-| GitHub, private repository | source, builds | free. Actions: 2 000 minutes a month for private repositories, storage 500 MB; when used up builds wait, nothing is charged as long as no spending limit is set | build on a PC with `scripts/` |
-| GitHub Pages, public repository | website | free | any web space; the site is plain files |
+| Cloudflare Workers and Durable Objects (SQLite storage), free plan | the service: accounts, messages, files, games | free; limits per day (see [cloud/README.md](../cloud/README.md#capacity-on-the-free-plan)); nothing is charged when they are reached | the code is TypeScript and also runs on a computer through Miniflare (the tests do this); another host would need work, and the address in the app would change. Messages wait on the phones meanwhile |
+| Cloudflare Realtime TURN, optional | calls between phones that cannot reach each other directly | free up to 1,000 GB a month; the service hands out at most 300 credentials a month | calls then use STUN only and may fail behind strict mobile networks |
+| Cloudflare STUN (`stun.cloudflare.com`) | finding a way for calls | free | any other public STUN address (`STUN_URLS`) |
+| GitHub, repository | source, builds, deployment of the service | free. Actions: minutes and storage are limited (private repositories 2,000 minutes a month, 500 MB); when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
+| GitHub Pages | website | free (public repository) | any web space; the site is plain files |
+| OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their usage policy applies and was not checked against real use | switch "Maps" off: positions are sent as numbers |
 | huggingface.co | one-time download of a language model, only if somebody wants it | free, no account | the phone's own model, or no model; the address is in one place (`ai/Brain.kt`) |
-| AICore (Google) | the phone's own model | free, runs on the phone | a downloaded model |
-| Android's speech recogniser | text of voice messages | free, runs on the phone | the button disappears |
-| Maven Central, Google Maven, Signal's Maven, Go proxy | libraries while building | free | Gradle and Go keep copies |
+| AICore and ML Kit (Google) | the phone's own model | free, runs on the phone; the library is not open source | build with `-PphoneAi=false`; a downloaded model |
+| Android's speech recogniser | text of voice messages | free, runs on the phone (Android 13 or newer) | the button disappears |
+| npm registry, Maven Central, Google Maven, Signal's Maven | libraries while building | free | Gradle and npm keep local copies |
 
-Not used, because they cost money or see data: Firebase, Twilio, Agora, map services, cloud speech, cloud AI, crash reporting, analytics, link-preview services (the sender's phone makes the preview itself).
+Not used, because they cost money or see data: Firebase, Twilio, Agora, commercial map services, cloud speech, cloud AI, crash reporting, analytics, link-preview services (the sender's phone makes the preview itself).
 
 **Google Play** is not needed. If the app should be there one day, a developer account costs USD 25 once.
 
@@ -25,14 +25,16 @@ Not used, because they cost money or see data: Firebase, Twilio, Agora, map serv
 
 | How often | What | Time |
 |---|---|---|
-| never | certificates, database cleaning, deleting old files, backups | the server does it |
-| now and then | copy the `backups` folder to another disk | 2 min |
-| when a new version is out | run the installer; send the APK | 5 min |
-| monthly, or when the build warns | look at `weaknesses` in the build, update libraries, let the tests run | 30 min |
-| yearly | raise `targetSdk` to the current Android, test | half a day |
+| never | database cleaning, deleting old messages and files, certificates | the service does it |
+| when a limit is reached | read [the guide](DEPLOYMENT_GUIDE.md#when-a-limit-is-reached); usually wait until 00:00 UTC | 5 min |
+| when a new version is out | push to `main` (service); send the APK | 5 min |
+| monthly, or when the build warns | look at the `weaknesses` job, update libraries, let the tests run | 30 min |
+| yearly | raise `targetSdk` to the current Android, test; check that Cloudflare's free limits are still the ones in [cloud/README.md](../cloud/README.md) | half a day |
+
+There are no backups of the service to make: it holds only accounts, messages and files that wait for a phone. If it is lost, accounts are lost with it; see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups).
 
 ## Things with a date
 
-- The server's own certificate is valid for 20 years; the app checks its key, not its date.
-- Let's Encrypt certificates renew themselves.
-- The signing key of the app is valid for 30 years. **Keep it: without it nobody can publish an update that installs over the old app.** It is stored in the repository's secrets and in a file on the maintainer's computer.
+- Public certificates renew themselves at Cloudflare.
+- The Cloudflare API token may have an expiry date, set when it was made. If the workflow fails with "did not accept the token", make a new one.
+- The signing key of the app is valid for 30 years. **Keep it: without it nobody can publish an update that installs over the old app.** It is stored in the repository's secrets and in a file on the Maintainer's computer.

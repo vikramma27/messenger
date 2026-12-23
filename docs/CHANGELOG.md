@@ -1,5 +1,13 @@
 # Changelog
 
+Version 1.0.0 is not released yet.
+
 ## 1.0.0
 
-First version: private chats and groups, voice and video calls, files, voice messages, status, polls, shared lists, places, three games, an assistant that runs on the phone, a vault, encrypted backup, up to five phones for each account; the relay server for Windows, Linux and Docker.
+First version: private chats and groups, voice and video calls, files, voice messages, status for 24 hours, polls, shared lists, events with answers, contact cards, audio files, drawings, stickers, drawn profile marks, formatted text (*bold*, _slanted_, ~struck~, `code`), reactions, one-touch sheet with twelve kinds of attachment, scheduled messages (sent by the phone), location pins and live location on OpenStreetMap pictures with place search (setting "Maps"), three games, an assistant that runs on the phone, a vault, encrypted backup, up to five phones for each account.
+
+Service: no server to host. A cloud service on Cloudflare's free plan (Workers and Durable Objects), deployed by a GitHub workflow; open sign-up with proof of work (18 bits, 5 accounts per address and day, ceiling 500 accounts); limits that stop the service instead of charging (6,000 stored messages per account and day, 400,000,000 bytes of messages, a quarter of the file store per account); STUN always, TURN only if the Maintainer adds two secrets (300 credentials a month at most).
+
+Design: "Loom" (docs/design/v2/DESIGN.md) replaces the first design.
+
+Known limits: AGPL-3.0 (whoever gets the APK may ask for the source); the library for the phone's own AI model is not open source (`-PphoneAi=false` leaves it out); no outside security audit; nothing was run against a real Cloudflare account.

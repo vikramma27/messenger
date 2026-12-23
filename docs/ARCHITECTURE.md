@@ -1,16 +1,17 @@
 # Architecture
 
-One Android app, one server program, one static website. No other service is needed.
+One Android app, one cloud service (`cloud/`), one static website. Nobody hosts a server. The service runs on Cloudflare's free plan and is deployed once by the Maintainer; its address is built into the app (`server=` in `brand.properties`).
 
 ```
- Phone A                         Relay (one Go program)                 Phone B
- ┌───────────────────────┐       ┌───────────────────────────┐       ┌──────────────────┐
- │ :app   screens, calls,│ HTTPS │ accounts, public keys      │ HTTPS │                  │
- │        games, assistant├──────►│ mailbox of sealed envelopes├──────►│  the same app    │
- │ :core  engine, crypto,│  WSS  │ sealed file blobs          │  WSS  │                  │
- │        SQLCipher, Tink │◄──────┤ game referee               │◄──────┤                  │
- └──────────┬────────────┘       │ TURN/STUN for calls        │       └────────┬─────────┘
-            │                    └───────────────────────────┘                │
+ Phone A                         Service (Cloudflare Worker +            Phone B
+ ┌───────────────────────┐       Durable Objects, SQLite)                ┌──────────────────┐
+ │ :app   screens, calls,│ HTTPS ┌───────────────────────────┐ HTTPS  │                  │
+ │        games, assistant├──────►│ Home: accounts, keys,     ├──────►│  the same app    │
+ │        maps, timers    │  WSS  │   mailboxes, game rooms   │  WSS  │                  │
+ │ :core  engine, crypto, │◄──────┤ Files: sealed file blobs  │◄──────┤                  │
+ │        SQLCipher, Tink │       │ STUN always, TURN optional│       │                  │
+ └──────────┬────────────┘       └───────────────────────────┘       └────────┬─────────┘
+            │                                                                  │
             └────────────── calls: WebRTC, phone to phone, DTLS-SRTP ─────────┘
 ```
 
@@ -19,44 +20,61 @@ One Android app, one server program, one static website. No other service is nee
 | Module | Holds | Knows nothing about |
 |---|---|---|
 | `:core` | engine, encryption, database, network, vault, backup | screens |
-| `:app` | screens, calls, games, assistant, notifications, background work | the network protocol |
+| `:app` | screens, calls, games, assistant, maps, notifications, background work | the network protocol |
 
 - **One writer.** `Engine` runs every change of state on one thread inside a database transaction (`tx { }`). Side effects (network, files) are queued and run only after the transaction is stored. A crash at any point leaves either the old or the new state.
 - **Outbox first.** Sending means: encrypt the content for storage, write the message and an outbox row, commit. A send loop encrypts for each receiving device at the last moment, posts, and marks the row done. Nothing is lost when the network or the app goes away.
-- **Inbox once.** Each envelope has a random id. The server refuses duplicates per sender, the app remembers what it has handled, and it acknowledges only after the transaction is stored.
+- **Inbox once.** Each envelope has a random id. The service refuses duplicates per sender, the app remembers what it has handled, and it acknowledges only after the transaction is stored.
 - **Screens read the database.** Every screen observes a query (Room flows, paging for long chats). There is no second copy of the state to keep in step.
 - **Files** are encrypted while they are written (64 KB segments) and decrypted while they are read, also when a video is being played. The same encrypted bytes lie on the phone and on the server.
+- **Scheduled messages are sent by the phone, not by the service.** `Later` (in `core`) holds a message and its attachments until its time. `app/work/Timers.kt` sets an Android alarm (exact if the person allows it, else a few minutes late); when it fires, the engine turns the row into a normal message with an outbox row. If the phone is off, the message goes when the phone is back on, but not if it is more than 12 hours late: it then stays in the list marked late and the person decides. The service never holds a message for later.
 - **Background.** While the app is on screen it holds a WebSocket. In the background a small foreground service holds it if the person wants messages at once; otherwise a check runs about every 15 minutes. No push service of Google or anybody else takes part.
 
 ### Life of a message
 
 1. Compose → `chats.send` → rows in `Message` and `Outbox`, one transaction. The screen shows it at once.
 2. Send loop: for every device of every receiver fetch a key bundle if there is no session, pad the content to a multiple of 160 bytes, encrypt with the Double Ratchet, `POST /v1/messages`.
-3. The relay stores the envelope and pushes it over the receiver's WebSocket, at most 50 unacknowledged at a time.
-4. The receiver decrypts, stores and acknowledges. The relay deletes the envelope.
+3. The service stores the envelope and pushes it over the receiver's WebSocket, at most 50 unacknowledged at a time.
+4. The receiver decrypts, stores and acknowledges. The service deletes the envelope.
 5. A receipt goes back the same way (if the person allows receipts).
 
 If decryption fails, the receiver drops that session, says "Waiting for this message" and asks the sender to send it again. The sender keeps the plain content of recent messages for this for 3 days, encrypted on the phone, and answers at most twice per message.
 
 ### Groups
 
-A group is a list of people that only the phones know. A group message is encrypted for each person separately (at most 50 people). The relay sees single envelopes and does not learn that a group exists or what it is called.
+A group is a list of people that only the phones know. A group message is encrypted for each person separately (at most 50 people). The service sees single envelopes and does not learn that a group exists or what it is called.
 
 ### Calls
 
-A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the relay in readable form. If two phones cannot reach each other directly, the relay forwards the encrypted packets (TURN).
+A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the service in readable form. The service always hands out STUN addresses. If two phones cannot reach each other directly, Cloudflare's TURN relay forwards the encrypted packets, but only when the Maintainer has added the two optional TURN secrets (capped at 300 credentials a month). Without them two phones behind strict mobile networks may fail to connect a call.
 
 ### Games
 
-The relay is the referee: it rolls the dice, shuffles, checks every move and keeps the game when phones go away. Phones send wishes ("move token 2") and draw what comes back. Games are the one feature the relay can read: it sees the moves, not the chat beside them. See [GAMES_PROTOCOL.md](GAMES_PROTOCOL.md).
+The service is the referee: its `Home` object rolls the dice, shuffles, checks every move and keeps the game when phones go away. Phones send wishes ("move token 2") and draw what comes back. Games are the one feature the service can read: it sees the moves, not the chat beside them. See [GAMES_PROTOCOL.md](GAMES_PROTOCOL.md).
 
 ### Assistant
 
 `Assistant` asks a `Brain`: the phone's own model (AICore) if there is one, else a model file the person downloaded (LiteRT-LM), else none. Without a model it only picks out questions, dates and links, and offers ready-made replies. It reads what a tap hands to it. Nothing runs before the person switches it on.
 
-## The server (`server/`)
+### Maps
 
-One Go program without external parts: HTTPS and WebSocket, SQLite, TURN/STUN, games, nightly backup, certificate handling. `internal/api` (protocol), `internal/store` (database), `internal/games` (rules), `internal/netx` (addresses, invitations as QR code). First start creates the database, a configuration file, a TLS key and an administrator invitation.
+Position pins and live location are drawn on OpenStreetMap pictures; the search for places uses OpenStreetMap's search (`ui/Map.kt`). It is the setting "Maps", on by default. When on, OpenStreetMap sees the map area and the phone's internet address. When off, a position can still be sent as numbers. No map data goes through the service.
+
+## The service (`cloud/`)
+
+TypeScript on Cloudflare Workers and Durable Objects with SQLite storage, free plan only. Details, costs per action and capacity: [cloud/README.md](../cloud/README.md).
+
+| Part | Job |
+|---|---|
+| `Worker` (`src/worker.ts`) | Stateless router. Answers `/healthz`, strips `x-relay-*` headers, checks the admin token, sends everything else to `Home`; file requests go through `Home.gateBlob` and then to a `Files` object. |
+| `Home` (`src/home.ts`, `store.ts`, `rooms.ts`, `games/`) | One object: accounts, devices, keys, invitations, handles, mailboxes, pairing boxes, game rooms, TURN counter. WebSocket Hibernation API; one alarm for computer moves, game timeouts and housekeeping. |
+| `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB, in 16 objects chosen by the file id. |
+
+- **Open sign-up with proof of work.** No invitation is needed: the phone asks for a challenge, finds an 18-bit proof of work (a few hundred thousand hashes), and registers. Limits: 5 accounts per internet address per day, ceiling 500 accounts.
+- **Free-plan limits stop the service instead of billing.** Each account may store 6,000 messages a day (`SENDER_PER_DAY`), the message database stops growing at 400,000,000 bytes (`MAIL_QUOTA_BYTES`), files stop at 4,500,000,000 bytes in all and a quarter of that for one account. All answer `507 quota_exceeded`. Cloudflare's own daily limits end at 00:00 UTC.
+- **Transport** is ordinary HTTPS and WSS with public certificates. The app pins no key by default (a test build can: `-PserverPin`).
+- **Deployment** is the workflow `.github/workflows/service.yml`: tests, deploy, check `/healthz`.
+- The app's tests run the real Android client against the real service through `cloud/dev-server.mjs` (Miniflare/workerd on the build computer).
 
 ## The website (`site/`)
 
@@ -64,4 +82,4 @@ Static files, no build tool, no third-party request. `scripts/site.py` fills in 
 
 ## Names
 
-The product name, the application id and the link scheme are in one file, `brand.properties`. Code uses neutral names (`relay`, `app.relay`), so the product can be renamed without touching it.
+The product name, the application id, the link scheme, the version and the service address are in one file, `brand.properties`. Code uses neutral names (`relay`, `app.relay`), so the product can be renamed without touching it.

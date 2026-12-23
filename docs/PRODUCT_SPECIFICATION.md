@@ -1,11 +1,11 @@
 # Product specification
 
-A private messenger for a circle of people who know each other: family, friends, a club. One of them runs the server. Free of cost, without adverts, without a company in between.
+A private messenger for people who know each other: family, friends, a club. Nobody hosts a server: the app uses one small service on a free cloud plan, deployed once by the Maintainer. Free of cost, without adverts.
 
 ## Promises
 
-1. Nobody but the people in a chat can read or hear it, not even the person who runs the server.
-2. It costs nothing, now and later.
+1. Nobody but the people in a chat can read or hear it, not even the Maintainer or Cloudflare.
+2. It costs nothing, now and later. On the free plan the limits stop the service until 00:00 UTC instead of charging.
 3. Nothing leaves the phone without a reason that the app names.
 4. It says honestly what it cannot do.
 
@@ -13,23 +13,23 @@ A private messenger for a circle of people who know each other: family, friends,
 
 | Role | Wants |
 |---|---|
-| Host | set up a server once, invite people, never think about it again |
-| Member | write, call, share and play as in any good messenger |
-| Guest | join with one scan, without phone number and email |
+| Maintainer | deploy the service once with a free account, then rarely look at it |
+| Local User | write, call, share and play as in any good messenger |
+| Guest | install the app, choose a name and a handle, and be in; no phone number, e-mail, password or invitation |
 
 ## What it does
 
-**Joining.** Scan or open an invitation, choose a name, allow what you want, done. Three ways in: new account, backup with recovery key, second phone.
+**Joining.** Install, choose a name, a handle and a hand-drawn mark, done. The phone does a short proof of work in the background. A friend invitation (link or QR code) connects two people. Three ways in: new account, backup with recovery key, second phone. At most 500 accounts and 5 new ones per internet address and day.
 
-**Chats.** One to one and groups up to 50 people. Text with *bold*, _italic_, ~struck~, `code` and spoilers; replies, reactions, editing (24 hours, earlier versions visible), deleting for yourself or for all, forwarding, mentions, pins, stars, search in all chats, drafts, folders, archive, mute, locked chats, disappearing messages, temporary groups, reminders. Receipts, typing and "last seen" can each be switched off.
+**Chats.** One to one and groups up to 50 people. Text with *bold*, _slanted_, ~struck~ and `code`; replies, reactions, editing (24 hours, earlier versions visible), deleting for yourself or for all, forwarding, mentions, pins, stars, search in all chats, drafts, folders, archive, mute, locked chats, disappearing messages, temporary groups, reminders, and messages scheduled for later (sent by the phone itself, so the phone must be on at that time; see ARCHITECTURE). Receipts, typing and "last seen" can each be switched off.
 
-**Media.** Photos with cropping, turning and drawing; videos; documents; voice messages with waveform, speeds and text (where Android can do it); view once; best quality or small; galleries for each chat; link previews that the sender's phone makes, off with one switch.
+**Sending.** One sheet with twelve kinds: gallery, camera, document, location, contact card, audio file, poll, event (with answers), sticker, drawing, list, game. Photos with cropping, turning and drawing; videos; voice messages with waveform, speeds and text (where Android can do it); view once; best quality or small; galleries for each chat; link previews that the sender's phone makes, off with one switch.
 
-**Together.** Polls, shared lists, one-time or live place, status for 24 hours with a choice of who sees it.
+**Together.** Polls, shared lists, events with answers, contact cards, stickers and drawings, a place or live location on an OpenStreetMap picture with place search (setting "Maps", on by default; OpenStreetMap then sees the map area and the phone's internet address), status for 24 hours with a choice of who sees it.
 
 **Calls.** Voice up to 6 people, video up to 4. Switch camera, mute, speaker/earpiece/headset/Bluetooth, small window over other apps, on the lock screen, call quality, reconnection, history, "hide my internet address".
 
-**Games.** Homeward (a race home), Shades (a card game), Bazaar (a trading game). Homeward for 2 to 4, the others for 2 to 6 people; with computer players; during a call too. The server rolls and shuffles, and keeps the game when phones go away.
+**Games.** Homeward (a race home), Shades (a card game), Bazaar (a trading game). Homeward for 2 to 4, the others for 2 to 6 people; with computer players; during a call too. The service rolls and shuffles, and keeps the game when phones go away.
 
 **Assistant.** Sums up chats, translates between English, Tamil and Tanglish, rewrites, explains, suggests replies, writes down voice. Runs on the phone with the phone's own or a downloaded model. Off until switched on.
 
@@ -44,16 +44,19 @@ A private messenger for a circle of people who know each other: family, friends,
 | Not | Because |
 |---|---|
 | Phone-number lookup | no numbers, no address book upload |
+| A server of your own | the service is deployed once by the Maintainer; the app has one address built in |
+| Messages scheduled by the service | the phone sends them; the service never holds content for later |
 | Web, desktop, iPhone | the requirements ask for Android |
 | Public channels, strangers, bots | a private circle |
 | Calls with more than 6 people | they would need a media server |
+| Calls behind strict mobile networks, without TURN | TURN is optional and capped; without it such calls may fail |
 | Cloud assistant | cost and privacy |
 
 ## Quality goals
 
 | | Goal |
 |---|---|
-| Size of the app | under 30 MB (64-bit ARM) |
+| Size of the app | under 30 MB (64-bit ARM); the build fails above it |
 | Start to chat list | under 1.5 s on a current phone |
 | Message on screen after tapping send | at once; delivered in under a second when both are connected |
 | Long chats | smooth with 100 000 messages (loaded in pages) |

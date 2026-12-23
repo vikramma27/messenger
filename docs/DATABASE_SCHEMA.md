@@ -1,27 +1,39 @@
 # Database schema
 
-Three databases: the server's (SQLite), the app's and the vault's (SQLite inside SQLCipher). The app's tables are listed from the schema files that Room exports at every build (`android/core/schemas`).
+Databases: the service's (SQLite in Durable Objects), the app's and the vault's (SQLite inside SQLCipher). The app's tables are listed from the schema files that Room exports at every build (`android/core/schemas`).
 
-## Server
+## Service
 
-`user_version` counts the steps in `schema.go`; each start applies the missing ones in one transaction. No plain contents, no names, no internet addresses.
+Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store.ts`, `files.ts`). All tables are `WITHOUT ROWID`; the only secondary indexes are `accounts_handle` (unique) and `blobs_owner`. Migrations are the list `migrations` in `store.ts` (now one step); a new step is added at the end, an old one never changes. No plain contents, no names; internet addresses only in `signups`.
 
-- **settings** — TLS key, TURN secret, random salts. Columns: `k`, `v`
-- **accounts** — who has an account: random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
-- **devices** — the phones of an account and their public keys; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
-- **prekeys** — one-time public keys, removed when handed out. Columns: `account`, `device`, `kind`, `id`, `data`
-- **messages** — sealed envelopes that wait for a phone; deleted when it confirms. Columns: `id`, `account`, `device`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
-- **blobs** — sealed files (the bytes are in `blobs/`), deleted after 30 days. Columns: `id`, `owner`, `size`, `received`, `created`
+**`Home` (one object)**
+
+- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of stored messages today)
+- **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
+- **devices** — the phones of an account; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
+- **prekeys** — one list row for each device and kind. Columns: `account`, `device`, `kind`, `data`
+- **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
+- **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`
+- **blob_day** — bytes uploaded today per account. Columns: `owner`, `day`, `bytes`
 - **invites** — open invitations. Columns: `code`, `creator`, `uses_left`, `admin`, `expires`
 - **rooms** — running games. Columns: `id`, `data`, `updated`
+- **pairs** — boxes for linking a phone. Columns: `id`, `made`, `new_note`, `old_note`
+- **used_nonces** — login and sign-up numbers already used. Columns: `n`, `exp`
+- **signups** — accounts made today from one internet address (IPv6 as /64), removed after a day or two. Columns: `addr`, `day`, `n`
 
-## App (version 1)
+**`Files` (16 objects)**
+
+- **blobs** — Columns: `id`, `created`, `size`, `received`
+- **chunks** — the bytes in rows of at most 1 MiB. Columns: `id`, `idx`, `data`
+
+## App (version 1, not released yet, so no migration exists)
 
 - **Kv** — own account and settings: `k`, `v`. Key: k
-- **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`. Key: id
-- **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `wallpaper`. Key: id
+- **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
+- **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour). Key: id
 - **Member** — who is in a group: `chat`, `who`, `admin`. Key: chat, who
 - **Message** — one row per message, story and note in a chat: `id`, `guid`, `chat`, `sender`, `mine`, `at`, `kind`, `body`, `extra`, `reply`, `state`, `read`, `edited`, `deleted`, `starred`, `forwarded`, `timer`, `expiresAt`, `pinned`. Key: id
+- **Later** — scheduled messages that wait for their time; attachments hang on `guid` in FileRow: `guid`, `chat`, `at`, `body`, `extra`, `reply`, `made`, `failed`. Key: guid
 - **MessageText** — full-text search index over the messages: `body`
 - **FileRow** — attachments: key, hash, where the encrypted bytes are: `id`, `message`, `kind`, `mime`, `size`, `name`, `width`, `height`, `millis`, `wave`, `thumb`, `blob`, `key`, `hash`, `path`, `state`, `once`, `opened`. Key: id
 - **Reaction** — emoji reactions: `message`, `who`, `emoji`, `at`. Key: message, who
@@ -51,5 +63,5 @@ Three databases: the server's (SQLite), the app's and the vault's (SQLite inside
 ## Changes
 
 - **App:** Room migrations. A new version needs a `Migration` and a test with `MigrationTestHelper`; destructive migration is never switched on, so a missing one stops the build's tests and not the person's data.
-- **Server:** add one entry at the end of the list in `schema.go`; never change an old one. The installers make a backup before each update.
+- **Service:** add one entry at the end of `migrations` in `store.ts`; never change an old one. There is no backup of the service (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - **Backup files** carry their own format number and are read table by table, so a newer app opens older files.

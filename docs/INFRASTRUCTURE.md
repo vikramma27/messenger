@@ -2,37 +2,48 @@
 
 | Part | Where | Needs |
 |---|---|---|
-| Relay | one computer that stays on | 1 CPU core, 100 MB of memory free (measured use: about 25 MB), storage for files that wait (see below), an address phones can reach |
+| Service | Cloudflare Workers and Durable Objects (SQLite), free plan, location hint `apac` | a free Cloudflare account, no card; deployed by the workflow `service.yml` |
 | Website | GitHub Pages | nothing |
-| Builds and downloads | GitHub Actions and Releases | a GitHub account |
+| Builds, deployment and downloads | GitHub Actions and Releases | a GitHub account |
+| Map pictures and place search | OpenStreetMap, only when "Maps" is on | nothing |
 
-There is no other server: no database server, no push service, no media server, no domain needed.
+There is no other server: no machine at home, no database server, no push service, no media server, no domain needed. The service answers on a `workers.dev` address that is written into `brand.properties` and built into the app.
 
-## Ports
+## Inside the service
 
-| Port | For | Needed |
+| Object | Count | Holds |
 |---|---|---|
-| 8443/tcp (or 443 with a domain) | everything but calls | always |
-| 3478/udp and tcp | finding a way for calls (STUN/TURN) | for calls outside the home network |
-| 49160–49259/udp | forwarded calls | for calls when phones cannot reach each other directly |
+| `Home` | 1 | accounts, devices, keys, invitations, mailboxes, game rooms, pairing boxes, counters |
+| `Files` | 16 (`FILE_SHARDS`) | file bytes in rows of at most 1 MiB, chosen by the file id |
+
+Ports and certificates are Cloudflare's: HTTPS and WSS on 443 with public certificates. Calls go phone to phone; the service only hands out STUN addresses and, if the optional TURN secrets are set, TURN credentials.
+
+## Limits
+
+Limits are per UTC day and end at 00:00 UTC. When one is reached the service stops answering for that kind of request; nothing is charged. Figures measured per action, and what they allow, are in [cloud/README.md](../cloud/README.md#cost-of-everyday-actions-measured).
+
+| Limit | Value | Set by |
+|---|---|---|
+| Durable Object requests a day | 100,000 (WebSocket messages count 1 in 20) | Cloudflare free plan, as cited in cloud/README.md |
+| Rows written a day / read a day | 100,000 / 5,000,000 | Cloudflare free plan, as cited there |
+| Stored messages per account and day | 6,000 | `SENDER_PER_DAY` |
+| Message database size | 400,000,000 bytes | `MAIL_QUOTA_BYTES` |
+| All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
+| Largest file; per account and day | 25 MB; 500 MB | `MAX_BLOB_MB`; 20 times that |
+| Time a message or file waits | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; fixed |
+| Accounts | 500; 5 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
+| TURN credentials a month | 300 | `TURN_MONTHLY_GRANTS` |
+
+Not verifiable without a real account: how Cloudflare bills WebSocket pings and rows, how soon an idle object hibernates, the TURN interface, and CPU time with 25 MB uploads.
 
 ## Storage
 
-Messages leave the server when they are delivered, so its database stays small (some MB). Files are kept up to 30 days for phones that are away: 20 people who send 20 photos of 1 MB a day need about 12 GB at most. Limits: 100 MB for each file (adjustable) and twenty times that for each account and day, so 2 GB.
-
-## Where to run it, without monthly cost
-
-| Place | Good | Not so good |
-|---|---|---|
-| A PC or Raspberry Pi at home with port forwarding | yours alone, no account anywhere | the router must forward ports; some providers share one address among many customers (CGNAT), then it does not work from outside |
-| The same, reached over a private network such as Tailscale (free for personal use) | no open ports, works behind CGNAT | every phone needs that app too |
-| A free cloud machine (for example Oracle Cloud "Always Free") | always on, public address | needs an account with a card for identification; the provider can change its offer |
-| Behind a Cloudflare Tunnel (`behindProxy`) | no open ports | needs a domain; calls that need forwarding do not work through it; Cloudflare sees the metadata |
+Messages leave the service when they are delivered, so `Home` stays small. Files are kept up to 30 days for phones that are away. About 900 photos of 5 MB fill the file store; in steady state that is about 30 photos a day over 30 days.
 
 ## Watching it
 
-`GET /healthz` answers `ok`. `relay status` shows accounts, waiting messages and storage. The log has warnings only when something is wrong. A lost connection shows in the app as "Offline", messages wait and are sent later.
+`GET /healthz` answers `{"status":"ok"}`. With the `ADMIN_TOKEN` secret, `GET /admin/stats` shows accounts, waiting messages, files and TURN credentials used, and `GET /admin/meter` the rows and requests counted since the object started. The app shows "Not connected" when the service cannot be reached; messages wait on the phone and are sent later. The workflow `service.yml` checks `/healthz` after each deployment.
 
 ## Backups
 
-Every night the relay writes a copy of its database to `backups/` in its folder and keeps the last seven. `relay backup file` makes one at once. Copy this folder to another disk from time to time. If the server is lost for good, accounts and sessions are gone, but every phone still has its chats; people join the new server with new invitations.
+There is no backup of the service, because it keeps only what waits for a phone and the accounts. Every phone keeps its own chats and can make an encrypted backup (daily when switched on). If the service is lost for good, accounts are gone too. "Restore from a backup" asks the service to recognise the old account, so it cannot bring the account back; the app also has no way to register again over an account that exists on the phone. People would start with new accounts and keep the backup files only as an archive. This was not tried against a real service.

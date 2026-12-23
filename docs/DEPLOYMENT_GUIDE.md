@@ -1,98 +1,95 @@
 # Deployment guide
 
-From nothing to the first message in about ten minutes. You need a computer that stays on.
+There is no server to run at home. The app talks to one service on Cloudflare's free plan. The Maintainer deploys it once; everybody else installs the app.
 
-## 1. Start the server
+The deployment was rehearsed against a pretend Cloudflare on a build computer, not against a real account. Nothing in this guide was run against a real Cloudflare account: see [what is not verified](../cloud/README.md#not-verified-without-a-real-account).
 
-Pick one. The files are on the release page.
+## For people who use the app (Local User)
 
-**Windows** (Windows 10 or newer), in PowerShell as administrator:
+1. Open the APK on the phone (`arm64` for all current phones) and allow the installation. The file is on the release page.
+2. Tap **Begin**, make your mark, choose a name and a handle. The phone solves a short puzzle (a fraction of a second to some seconds) and you are in. No invitation, phone number, e-mail or password.
+3. Write down the recovery key when the app offers it. It is the only way to move the account to a new phone from a backup.
+4. Add a friend: **Invite somebody** shows a link and a QR code for one person. The other person installs the app, taps **I have an invitation** (or opens the link) and the two of you are connected. An invitation only connects two people; it is not needed to join.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File install.ps1 .\relay-windows-amd64.exe
-```
+Other ways in: **Restore from a backup** (backup file and recovery key) and **Link to my other phone** (up to five phones for one account).
 
-**Linux and Raspberry Pi** (`amd64` for PCs, `arm64` for Raspberry Pi 3 and newer with a 64-bit system, `arm` for 32-bit):
+## For the Maintainer (one time, about twenty minutes)
 
-```sh
-sudo sh install.sh ./relay-linux-arm64
-```
+You need a GitHub repository with this code and a free Cloudflare account (no card).
 
-**Docker:**
+1. **Cloudflare account.** Sign up at cloudflare.com. Open "Workers & Pages" once in the dashboard so that the account has a Workers area.
+2. **API token.** My Profile › API Tokens › Create Token › template **Edit Cloudflare Workers**. Copy the token once.
+3. **GitHub secret.** Repository › Settings › Secrets and variables › Actions › New repository secret: name `CLOUDFLARE_API_TOKEN`, value the token.
+4. **Run the workflow.** Actions › **Service** › Run workflow (it also runs on every push to `main` that changes `cloud/`). It tests the service, deploys it as the Worker `private-relay`, creates a `workers.dev` name if the account has none, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If the address was new, the workflow commits that line to `main` and starts the app build. If the token is missing it only prints a warning and deploys nothing.
+5. **Check.** Open `https://<address>/healthz`: it answers `{"status":"ok"}`. If the line in `brand.properties` is missing or wrong (for example the commit could not be pushed), set `server=<address>` by hand and build again. The address is built into the app: a new address needs a new APK.
+6. **Build and hand out the app.** The `Build` workflow makes the APKs; a tag like `v1.0.0` makes a release with checksums.
 
-```sh
-docker compose -f deploy/compose.yaml up -d --build
-docker compose -f deploy/compose.yaml logs relay
-```
+### Optional: calls behind strict networks (TURN)
 
-**Just trying it out:** start `relay` in a terminal. It keeps its data in `relay-data` next to it.
+Calls always get STUN. Without TURN two phones behind strict mobile networks may fail to connect a call. To add it: in the Cloudflare dashboard create a Realtime TURN key, then add two more repository secrets, `TURN_KEY_ID` and `TURN_KEY_TOKEN`, and run **Service** again. The service hands out at most 300 TURN credentials a month (`TURN_MONTHLY_GRANTS`) so that Cloudflare's free 1,000 GB is not passed; after that calls fall back to STUN. The TURN interface was not tested against the real service.
 
-Each way ends with an **administrator invitation**: a link and a QR code, valid for 7 days and for one person.
+### Optional: the admin door
 
-## 2. Let phones reach it
-
-*Only at home:* nothing to do; the invitation carries the address in your network.
-
-*From everywhere:* forward these ports in your router to this computer: **8443 TCP**, **3478 TCP and UDP**, **49160–49259 UDP**. Then tell the server its public name or address in `config.json` in its data folder (`C:\ProgramData\Relay` or `/var/lib/relay`) and restart it:
-
-```json
-{ "publicHost": "home.example.net:8443" }
-```
-
-Without a fixed address use a free dynamic DNS name. Make the invitations *after* this step, because they contain the address.
-
-*With an own domain on port 443* set `"domain": "chat.example.net"` instead. The server then gets a certificate from Let's Encrypt and renews it by itself. Port 443 must reach it.
-
-*Behind a reverse proxy or tunnel* set `"behindProxy": true` and `"publicHost": "chat.example.net"`. The server then speaks plain HTTP, on this computer only. The proxy must pass WebSockets on and set `X-Forwarded-For`.
-
-## 3. Install the app
-
-Open the APK on the phone (`arm64` for all current phones) and allow the installation. Tap "Join with an invitation" and scan the code.
-
-## 4. Invite the others
-
-In the app: New chat › Invite somebody. Or on the server:
+Add the repository secret `ADMIN_TOKEN` (a long random text) and run **Service** again. Without it `/admin/*` answers 404. With it, from any computer:
 
 ```sh
-relay invite -uses 5 -days 3
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<address>/admin/stats
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<address>/admin/accounts
 ```
 
-## Settings
+### Settings
 
-`config.json`; a restart applies them.
+Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The full table is in [cloud/README.md](../cloud/README.md#configuration). The ones people ask about:
 
 | Key | Default | |
 |---|---|---|
-| `name` | product name | shown to people who join |
-| `listen` | `:8443` | |
-| `domain` | – | public certificate, needs port 443 |
-| `publicHost` | found by itself | what invitations contain |
-| `openSignup` | `false` | `true`: anybody who can reach the server may join |
-| `behindProxy` | `false` | |
-| `maxAttachmentMB` | 100 | |
-| `attachmentDays` | 30 | |
-| `turnPort` | 3478 | 0 switches the call relay off |
-| `relayPortMin`, `relayPortMax` | 49160, 49259 | |
-| `publicIP` | found by itself | for forwarded calls |
+| `OPEN_SIGNUP` | `true` | `false`: joining needs an administrator invitation from `POST /admin/invite` |
+| `ACCOUNT_CEILING` | 500 | open sign-up stops at this many accounts (`403 signup_full`) |
+| `POW_DIFFICULTY` | 18 | bits of proof of work at sign-up; 0 turns it off |
+| `SIGNUP_PER_ADDRESS_PER_DAY` | 5 | accounts per internet address and UTC day |
+| `MAX_BLOB_MB`, `BLOB_DAYS` | 25, 30 | largest file, days a file or message waits |
+| `SENDER_PER_DAY` | 6000 | stored messages per account and UTC day |
+| `MAIL_QUOTA_BYTES` | 400,000,000 | no new stored messages beyond this database size |
+| `BLOB_QUOTA_BYTES` | 4,500,000,000 | no new uploads beyond this total; one account may hold a quarter |
 
 ## Update
 
-Run the installer again with the newer file. It makes a backup first. Docker: get the new source and run the same command again. Phones: install the new APK over the old one; nothing is lost.
+- **The service:** change `cloud/` and push to `main`. The workflow tests first; if a test fails nothing is deployed. Data stays.
+- **The app:** install the new APK over the old one; nothing is lost.
+- **The address:** it cannot be changed in the app. If the service gets a new address, build and hand out a new APK.
 
-## Move or restore
+## Remove an account
 
-1. `relay backup server.db` on the old machine.
-2. Install the relay on the new one and stop it.
-3. `relay restore server.db`, copy the `blobs` folder, start it.
+A person can delete their own account in the app: Settings › Delete my account. The Maintainer can remove one with the admin door:
 
-The backup holds the server's TLS key, so phones accept the new machine without a question. If the address changed, everybody must enter the new one: Settings › About › Server.
+```sh
+curl -X DELETE -H "Authorization: Bearer $ADMIN_TOKEN" https://<address>/admin/accounts/<handle-or-id>
+```
+
+The account's files are removed a little later, not at once.
+
+## When a limit is reached
+
+On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charged. The service has three limits of its own, so that one account cannot use up the day for everybody. All answer `507 quota_exceeded` and the app says "The free service has reached its limit for now."
+
+| Seen | Meaning | Do |
+|---|---|---|
+| Messages from one account fail, others work | that account stored 6,000 messages today | wait for 00:00 UTC |
+| Nobody can send; messages already waiting still arrive | the message database is over 400,000,000 bytes | it falls as messages are delivered (each waits 30 days at most); check `/admin/stats`; remove accounts that are no longer used |
+| Photos and files fail, text works | all files together reached 4,500,000,000 bytes, or this account holds a quarter of it, or sent more than 500 MB today | files expire after 30 days; the owner can delete files in the app |
+| Everything fails for some hours | Cloudflare's daily allowance is used up | wait for 00:00 UTC |
+| "The service takes no new accounts" | 500 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
+| "Too many tries" at sign-up | 5 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
 
 ## When something does not work
 
 | Seen | Do |
 |---|---|
-| "No connection" outside the home | Is the port forwarded? Test with a phone on mobile data: `https://address:8443/healthz` (the browser warns about the certificate, that is expected). |
-| "This server is not the one named in the invitation" | The address leads to another machine, or the server was set up anew. Make a new invitation. |
-| Calls connect at home but not outside | Ports 3478 and 49160–49259 UDP. |
-| Messages arrive late | On the phone: Settings › Delivery. Some makers stop apps in the background; the page shows what to allow. |
-| "is the server already running?" | Another program uses the port. Change `listen`. |
+| "Not connected" | Open `https://<address>/healthz` in the phone's browser. No answer: the service is stopped for today, or it was never deployed. |
+| Workflow warns "CLOUDFLARE_API_TOKEN is not set" | Add the secret (step 3). |
+| Workflow: "The token reaches N accounts" | Make a token for one account, or set `CLOUDFLARE_ACCOUNT_ID`. |
+| Workflow: no `workers.dev` name could be made | Open "Workers & Pages" once in the dashboard, run again. |
+| Deployed, but `/healthz` does not answer yet | A new `workers.dev` name can take some minutes. Run the workflow again. |
+| "This invitation is not for this app" | The link names another service. Ask for a new one from a person who uses the same app version. |
+| Calls connect at home but not outside | TURN is not set up (see above). |
+| Messages arrive late | On the phone, Settings has a "Battery saving" line that shows whether Android lets the connection stay open. Some makers stop apps in the background. |

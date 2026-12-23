@@ -63,7 +63,7 @@ Proof of work:
 3. `SHA-256` of the UTF-8 text `relay-signup-v1|<nonce>|<handle>|<solution>` must start with at least `difficulty` zero bits (counted from the most significant bit of the first byte).
 4. Send it in the register body as `"pow":{"nonce":"...","solution":"..."}`.
 
-Errors: `403 pow_required` (missing, bad or foreign nonce, too easy), `403 pow_invalid` (wrong solution or nonce already used), `403 signup_full` (account ceiling), `429 rate_limited` (address limit per day, kept in storage). With difficulty 0 the challenge still works and no work is needed. Default difficulty 18 bits, about 262,000 hashes on average: roughly half a second at 0.5 million hashes a second on a phone (not measured on a phone; plain Node here reaches about 185,000 a second). An invitation created with `admin` skips the work and the limits.
+Errors: `403 pow_required` (missing, bad or foreign nonce, too easy), `403 pow_invalid` (wrong solution or nonce already used), `403 signup_full` (account ceiling), `429 signup_today` (address limit per day, kept in storage). With difficulty 0 the challenge still works and no work is needed. Default difficulty 18 bits, about 262,000 hashes on average: roughly half a second at 0.5 million hashes a second on a phone (not measured on a phone; plain Node here reaches about 185,000 a second). An invitation created with `admin` skips the work and the limits.
 
 ## Configuration
 
@@ -123,7 +123,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 - Deleting an account removes its files asynchronously.
 - No server keepalive: the client's own pings keep the socket; per-minute limits restart when the object is evicted.
 - Pairing long polls keep the object awake while waiting (up to 25 s), so the box is cheap but not free.
-- `GET /v1/server` always says `turn: true`; without the TURN secrets `GET /v1/turn` returns STUN only.
+- `GET /v1/server` says `turn: true` only when both TURN secrets are set; without them `GET /v1/turn` returns STUN only, and the app offers no hidden-address calls.
 - Tokens are `account.device.secret`; clients treat them as opaque.
 
 ## Not verified without a real account

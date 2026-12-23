@@ -9,7 +9,7 @@ What protects what, exactly, and what does not. This product has **not been audi
 | Identity key (X25519/Ed25519) | on the first phone | encrypted database; copied to linked phones over a channel with a fresh key | who an account is; the safety number |
 | Signed prekey, Kyber-1024 prekeys, one-time prekeys | on each phone, renewed | encrypted database | starting sessions (PQXDH) |
 | Session keys | Double Ratchet, a new one for each message | encrypted database | message contents |
-| Device sign-in key (P-256) | in the phone's security chip, cannot be read out | Android Keystore | proving to the server which phone is asking |
+| Device sign-in key (P-256) | in the phone's security chip, cannot be read out | Android Keystore | proving to the service which phone is asking |
 | Recovery key (150 bits, 30 characters) | when backup is switched on | only on paper or wherever the person writes it | the backup file, and moving the account |
 | Database key (256 bits, random) | first start | sealed by a key in the security chip | SQLCipher: messages, contacts, search index, sessions |
 | File keys (one per file) | for each file | inside the encrypted database or message | AES-256-GCM-HKDF in segments of 64 KB |
@@ -25,11 +25,11 @@ What protects what, exactly, and what does not. This product has **not been audi
 
 ## Files
 
-Each file has its own random key and is encrypted while it is written. The relay stores the same encrypted bytes and deletes them after 30 days (adjustable). A file whose bytes were changed is refused when it is opened. Pictures are sent without place, camera and time data unless "as a file" is chosen.
+Each file has its own random key and is encrypted while it is written. The service stores the same encrypted bytes and deletes them after 30 days (`BLOB_DAYS`). A file whose bytes were changed is refused when it is opened. Pictures are sent without place, camera and time data unless "as a file" is chosen.
 
 ## Calls
 
-DTLS-SRTP between the phones. The fingerprints that decide who is at the other end travel inside encrypted messages, so the relay cannot put itself in between. "Hide my internet address in calls" sends the packets through the relay, so the other person does not see your address; the relay still sees only encrypted packets.
+DTLS-SRTP between the phones. The fingerprints that decide who is at the other end travel inside encrypted messages, so the service cannot put itself in between. "Hide my internet address in calls" sends the packets through Cloudflare's TURN relay, so the other person does not see your address; the relay sees only encrypted packets. That needs the Maintainer's optional TURN secrets. The app forces relayed routes when this is on. When the service has no relay, the option is greyed out, and a call with it switched on is not made at all and says why, rather than giving the address away.
 
 ## Vault
 
@@ -39,22 +39,26 @@ The vault opens only with its PIN *and* this phone's security chip: copying the 
 
 Deleting destroys the key of a file and the row of a message (SQLite `secure_delete`). Flash storage may keep old blocks for a while, but without the key they are noise. A deleted message is also removed on the other phones; somebody may have made a photo of the screen before.
 
-## Signing in
+## Signing in and signing up
 
-There is no password that could be guessed or stolen. The server gives out a random number, valid once and for a short time, and the phone signs it with the key in its chip. The session token lives 24 hours at most and the server stores only its hash. After a restore all earlier phones of the account are signed out.
+There is no password that could be guessed or stolen. Making an account needs no invitation, phone number or e-mail: the phone asks for a challenge tied to its internet address and finds a proof of work (SHA-256 with 18 leading zero bits) that names the chosen handle; the service accepts each challenge once and at most 5 accounts per address and day. This slows down mass sign-up; it does not prove that a person is real. To sign in, the service gives out a random number, valid once and for a short time, and the phone signs it with the key in its chip. The session token lives 24 hours at most and the service stores only its hash. After a restore all earlier phones of the account are signed out.
 
 ## Transport
 
-TLS 1.2 or newer. With a domain the certificate comes from Let's Encrypt. Without one the server makes its own, and the invitation carries its fingerprint (SHA-256 of the public key): the app accepts exactly that server and no other, which is stricter than the usual web rules. Android's network security configuration forbids plain HTTP for the whole app and ignores certificates that somebody added to the phone.
+TLS 1.2 or newer, as Cloudflare offers it, with public certificates. The app has one address built in and pins no key by default: it trusts the certificate authorities of Android's system store and nothing that somebody added to the phone. Android's network security configuration forbids plain HTTP for the whole app. A test build can pin a key (`-PserverPin`). This is the usual web protection; it is weaker than the pinned key used in the first design (see [DECISIONS](DECISIONS.md), 3 and 21). Cloudflare ends the TLS connection, so it sees the sealed envelopes, their sizes and times, and the internet addresses.
 
 ## On the phone
 
 App lock with fingerprint, face or phone PIN; screenshots can be blocked, and are always blocked in the vault and on view-once photos; notifications show who wrote, not what, and on the lock screen neither, unless the person changes it; Android's cloud backup is switched off for this app; the keyboard is asked not to learn (private keyboard); other apps can hand files to the app but cannot make it send its own; logs contain no names, texts or keys.
 
-## The relay
+## The service
 
-Runs as an own user without rights, writes only to its folder, checks and limits every request, stores no internet addresses in its database and no contents in its log. Attachment names, group names and profile pictures are encrypted, so it does not have them.
+Runs in Cloudflare's sandbox, checks and limits every request, keeps internet addresses only for limits: per-minute counts in memory, and one row per address (IPv6 as its /64 part) with the number of sign-ups of the day, which is deleted after a day or two. It logs no contents. Attachment names, group names and profile pictures are encrypted, so it does not have them. The optional admin door is off unless the secret `ADMIN_TOKEN` exists; it compares the token in constant time.
 
-## What the relay does learn
+## What the service and others learn
 
-Handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a connected phone while it is connected; the day a phone was last there; moves in games. See [THREAT_MODEL.md](THREAT_MODEL.md).
+The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games. Cloudflare, which runs it: the same, and its own request logs. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
+
+## Things that wait on the phone
+
+A scheduled message (table `Later`) and its attachments stay on the phone, in the encrypted database and the encrypted file store, until their time; nothing about them reaches the service before they are sent. A position or a live location is a normal end-to-end encrypted message.
