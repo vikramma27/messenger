@@ -119,7 +119,7 @@ private fun LinkPage(onClose: () -> Unit) {
                 }
                 c != null -> {
                     Qr(c.text(BuildConfig.SCHEME), Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f), "Code for linking a device")
-                    Say("On the new device, open the app, choose “Link as a second device” and point its camera at this code.", Type.body, align = TextAlign.Center)
+                    Say("On the new device, open the app, choose “Link to my other phone” and point its camera at this code.", Type.body, align = TextAlign.Center)
                     Say("Show it to nobody. It works once, for five minutes.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
                 }
                 else -> Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) { Spinner() }

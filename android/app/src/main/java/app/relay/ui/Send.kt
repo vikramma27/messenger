@@ -193,7 +193,7 @@ private fun Easel(d: Draft, tool: Tool, ink: Color) {
             val share = b.width.toFloat() / b.height
             val tall = share < maxWidth / maxHeight
             Box(Modifier.aspectRatio(share, tall)) {
-                Image(remember(b) { b.asImageBitmap() }, "Photo to send", Modifier.fillMaxSize())
+                Image(remember(b) { b.asImageBitmap() }, if (d.p.kind == FileKind.VIDEO) "Video to send" else "Photo to send", Modifier.fillMaxSize())
                 if (tool == Tool.CROP) Cutter(d.crop ?: Rect(0f, 0f, 1f, 1f)) { d.crop = if (it == Rect(0f, 0f, 1f, 1f)) null else it }
                 else androidx.compose.foundation.Canvas(Modifier.fillMaxSize().then(if (tool != Tool.DRAW) Modifier else Modifier.pointerInput(ink) {
                     detectDragGestures(onDragStart = { o -> d.lines += Line2(ink, mutableStateListOf(Offset(o.x / size.width, o.y / size.height))) }) { x, _ -> x.consume(); d.lines.last().points += Offset((x.position.x / size.width).coerceIn(0f, 1f), (x.position.y / size.height).coerceIn(0f, 1f)) }

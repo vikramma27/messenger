@@ -39,11 +39,18 @@ class Relay : AutoCloseable {
     private var port = 0
     val host get() = "127.0.0.1:$port"
     private var process: Process? = null
+    private val pin: String
 
     init {
         check(File(exe).exists()) { "the service is missing: $exe" }
-        move()
-        up()
+        // A port that was free a moment ago can be taken by a test running next to this one: only the own service can hand out an invitation.
+        var key = ""
+        var tries = 0
+        while (key.isEmpty()) {
+            move()
+            try { up(); key = invite().server.pin } catch (x: IllegalStateException) { process?.destroyForcibly()?.waitFor(); if (++tries == 5) throw x }
+        }
+        pin = key
     }
 
     /** Takes a new address, for the next start. */
@@ -66,7 +73,6 @@ class Relay : AutoCloseable {
 
     /** Where the app is told to go, as the built-in address does it on a phone. */
     fun door(): ServerRef = ServerRef(host, pin)
-    private val pin by lazy { invite().server.pin }
 
     fun invite(): Invite {
         val p = ProcessBuilder("node", exe, "invite", "--data", dir.path).redirectErrorStream(true).start()

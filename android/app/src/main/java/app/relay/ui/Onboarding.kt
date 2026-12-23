@@ -380,7 +380,7 @@ private fun LinkStep(graph: Graph, onBack: () -> Unit, onDone: () -> Unit) {
         Say(check!!.chunked(3).joinToString(" "), Type.number, Modifier.fillMaxWidth().padding(vertical = 36.dp), align = TextAlign.Center)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Spinner(); Say("Then your chats are copied here.", color = Ui.c.text2) }
     } else Column(Modifier.fillMaxSize()) {
-        TopBar("Link as a second device", onBack)
+        TopBar("Link to my other phone", onBack)
         Say("On your other phone, open Settings, then Devices, then Link a device. Point this camera at the code.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
         CodeScanner("To read the code on your other phone. The camera is used only while this screen is open.", Modifier.weight(1f).safeBottom(), active = code == null, note = bad) { t ->
             bad = null

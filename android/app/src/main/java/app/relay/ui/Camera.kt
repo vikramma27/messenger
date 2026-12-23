@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -148,7 +149,7 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
                 Box(Modifier.size(76.dp).clip(Shape.full).border(4.dp, Color.White, Shape.full).clickable(enabled = !busy, onClickLabel = name) {
                     if (!video) photo() else running?.stop() ?: if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else askSound.launch(Manifest.permission.RECORD_AUDIO)
                 }.semantics { contentDescription = name }.padding(if (running != null) 24.dp else 9.dp), Alignment.Center) {
-                    if (busy) Spinner(color = Color.White) else Box(Modifier.fillMaxSize().clip(if (running != null) Shape.s else Shape.full).background(if (video) Ui.c.danger else Color.White))
+                    if (busy) Spinner(color = Color.White) else Box(Modifier.fillMaxSize().clip(if (running != null) RoundedCornerShape(6.dp) else Shape.full).background(if (video) Ui.c.danger else Color.White))
                 }
                 if (running == null) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = Color.White) { val other = if (lens.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; if (runCatching { lens.hasCamera(other) }.getOrDefault(false)) lens.cameraSelector = other }
                 else Box(Modifier.size(48.dp))
