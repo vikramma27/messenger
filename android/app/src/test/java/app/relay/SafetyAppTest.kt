@@ -97,7 +97,7 @@ class SafetyAppTest {
     }
 
     @Test fun aMessageIsAnsweredFromTheNotification() {
-        assertEquals("as the app comes", Preview.NAME, e.settings.value.preview)
+        assertEquals("as the app comes", Preview.ALL, e.settings.value.preview)
         rule.work { b.e.chats.send(app.phone.id, "Lunch at one?") }
         waitFor("a notification") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
         val n = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)

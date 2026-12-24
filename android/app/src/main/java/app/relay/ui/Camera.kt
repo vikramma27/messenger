@@ -1,169 +1,164 @@
 package app.relay.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
-import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.FallbackStrategy
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoRecordEvent
-import androidx.camera.view.CameraController
-import androidx.camera.view.LifecycleCameraController
-import androidx.camera.view.PreviewView
-import androidx.camera.view.video.AudioConfig
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.R
+import app.relay.calls.Stage
+import app.relay.work.ShareProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
-/** Takes photos and videos for a chat. They never appear in the phone's gallery. */
+/** Takes a photo or a video for a chat with the camera app of this phone, then shows the last look before it goes. */
 @Composable
 fun CameraPage(chat: String) {
     val nav = LocalNav.current
-    var taken by remember { mutableStateOf<Uri?>(null) }
+    var taken by rememberSaveable { mutableStateOf<Uri?>(null) } // kept while the lock is shown, and when Android makes the page anew
     val u = taken
     if (u == null) Shutter({ nav.back() }) { taken = it }
-    else SendPage(chat, listOf(u), false, "", null, { drop(u); taken = null }) { drop(u); nav.back() }
+    else SendPage(chat, listOf(u), false, "", null, { drop(u); taken = null }) { nav.back() } // the message is still being made from the file, and drops it then
 }
 
-/** Unencrypted only until it was sent or thrown away. */
+/**
+ * Where the camera app puts what it takes: a private folder of this app, never the gallery. Readable only until it was sent or
+ * thrown away; the file names cannot be guessed, and the camera app may write to exactly one.
+ */
+object Taken {
+    private const val DAY = 24 * 3_600_000L
+    private val NAME = Regex("(v-)?[0-9a-f-]{36}\\.(jpg|mp4)")
+    private fun dir(c: Context) = File(c.noBackupFilesDir, "camera")
+
+    /** [vault]: it waits for the vault if that has locked itself meanwhile. */
+    fun fresh(c: Context, video: Boolean, vault: Boolean) = File(dir(c).apply { mkdirs() }, (if (vault) "v-" else "") + UUID.randomUUID() + if (video) ".mp4" else ".jpg")
+    fun at(c: Context, name: String): File? = if (NAME.matches(name)) File(dir(c), name) else null
+
+    /** What was taken for the vault and could not go in, because it had locked itself or Android ended the app. */
+    fun waiting(c: Context): List<Uri> = dir(c).listFiles().orEmpty().filter { it.name.startsWith("v-") && it.length() > 0 }.sortedBy { it.lastModified() }.map(Uri::fromFile)
+
+    private val held = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** False when this file is on its way into the vault already. */
+    fun claim(u: Uri) = held.add(u.lastPathSegment.orEmpty())
+    fun release(u: Uri) { held.remove(u.lastPathSegment.orEmpty()) }
+
+    /** Nothing readable stays: what nobody sent within a day goes, and what an older version of the app has left. */
+    fun tidy(c: Context, now: Long = System.currentTimeMillis()) {
+        dir(c).listFiles().orEmpty().filter { now - it.lastModified() > DAY && (!it.name.startsWith("v-") || it.length() == 0L) }.forEach { it.delete() }
+        File(c.cacheDir, "camera").deleteRecursively()
+    }
+}
+
+/** Removes a file that was taken for this app. Anything else, such as a picture of the gallery, stays as it is. */
 internal fun drop(u: Uri) { if (u.scheme == "file") File(u.path!!).delete() }
 
-@SuppressLint("MissingPermission")
-@Composable
-/** [longest] ends a video by itself; with [hold], holding the button films (for a status) and a ring shows how much time is left. */
-fun Shutter(onClose: () -> Unit, longest: Long = LONGEST, hold: Boolean = false, onTaken: (Uri) -> Unit) {
-    val c = LocalContext.current
-    val a = LocalActs.current
-    val owner = LocalLifecycleOwner.current
-    val feel = haptics()
-    val access = remember { Access(c) }
-    var ok by remember { mutableStateOf(access.has(Manifest.permission.CAMERA)) }
-    var refused by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok = it; refused = !it }
-    LaunchedEffect(Unit) { if (!ok) ask.launch(Manifest.permission.CAMERA) }
-    BackHandler(onBack = onClose)
-    LightBars()
-    if (!ok) return OnBlack { Column(Modifier.fillMaxSize().background(Color.Black).padding(32.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Glyph(R.drawable.ic_photo_camera, size = 40.dp, tint = Color.White)
-        Say(if (refused) "Android is not allowing the camera. You can change that in the app's settings." else "The camera is needed to take photos and videos here.", Type.body, color = Color.White, align = TextAlign.Center)
-        Button(if (refused) "Open settings" else "Use the camera") { if (refused) access.openDetails() else ask.launch(Manifest.permission.CAMERA) }
-        Button("Back", kind = Btn.TEXT, onClick = onClose)
-    } }
-
-    var video by remember { mutableStateOf(false) }
-    var flash by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
-    var running by remember { mutableStateOf<Recording?>(null) }
-    var millis by remember { mutableLongStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    val lens = remember {
-        LifecycleCameraController(c).apply {
-            setEnabledUseCases(if (hold) CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE)
-            videoCaptureQualitySelector = QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD))
-        }
+/** The question to the phone's camera app: put a photo, or a video, into [to]. */
+internal fun shot(c: Context, to: File, video: Boolean, longest: Long): Intent {
+    val u = ShareProvider.slot(c, to.name)
+    return Intent(if (video) MediaStore.ACTION_VIDEO_CAPTURE else MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).apply {
+        clipData = ClipData.newRawUri("", u)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (video) putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+        if (video && longest > 0) putExtra(MediaStore.EXTRA_DURATION_LIMIT, (longest / 1000).toInt())
     }
-    DisposableEffect(owner) { runCatching { lens.bindToLifecycle(owner) }.onFailure { a.say("The camera is in use by another app.") }; onDispose { running?.stop(); lens.unbind() } }
-    fun file(ending: String) = File(File(c.cacheDir, "camera").apply { mkdirs() }, "${System.currentTimeMillis()}.$ending")
-    val main = ContextCompat.getMainExecutor(c)
-
-    fun photo() {
-        busy = true
-        feel.play(Tap.START)
-        val f = file("jpg")
-        lens.imageCaptureFlashMode = flash
-        lens.takePicture(ImageCapture.OutputFileOptions.Builder(f).build(), main, object : ImageCapture.OnImageSavedCallback {
-            override fun onImageSaved(r: ImageCapture.OutputFileResults) { busy = false; onTaken(Uri.fromFile(f)) }
-            override fun onError(x: ImageCaptureException) { busy = false; f.delete(); a.say("The photo could not be taken. Try again.") }
-        })
-    }
-    fun film(sound: Boolean) {
-        val f = file("mp4")
-        feel.play(Tap.START)
-        running = lens.startRecording(FileOutputOptions.Builder(f).setDurationLimitMillis(longest).build(), if (sound) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED, main) { e ->
-            millis = e.recordingStats.recordedDurationNanos / 1_000_000
-            if (e is VideoRecordEvent.Finalize) {
-                running = null
-                if (e.hasError() && e.error != VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED) { f.delete(); a.say("The video could not be recorded. Try again.") } else onTaken(Uri.fromFile(f))
-            }
-        }
-    }
-    val askSound = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { film(it) }
-
-    OnBlack { Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ PreviewView(it).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; controller = lens } }, Modifier.fillMaxSize().semantics { contentDescription = "Camera picture. Pinch to zoom." })
-        Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))).statusBarsPadding().padding(4.dp).padding(bottom = 28.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconBtn(R.drawable.ic_close, "Close", tint = Color.White, onClick = onClose)
-            if (running != null) Row(Modifier.clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(Shape.full).background(Ui.c.danger)); Say(length(millis), Type.label, color = Color.White) }
-            if (!video) IconBtn(if (flash == ImageCapture.FLASH_MODE_ON) R.drawable.ic_flash_on else R.drawable.ic_flash_off, if (flash == ImageCapture.FLASH_MODE_ON) "Flash is on" else "Flash is off", tint = Color.White) { flash = if (flash == ImageCapture.FLASH_MODE_ON) ImageCapture.FLASH_MODE_OFF else ImageCapture.FLASH_MODE_ON }
-            else Box(Modifier.size(48.dp))
-        }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            if (running == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Photo", !video) { video = false; lens.setEnabledUseCases(CameraController.IMAGE_CAPTURE) }
-                Chip("Video", video) { video = true; lens.setEnabledUseCases(CameraController.VIDEO_CAPTURE) }
-            }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp))
-                val name = if (!video) "Take a photo" else if (running == null) "Start the video" else "Stop the video"
-                val red = Ui.c.danger
-                fun press() { if (!video) photo() else running?.stop() ?: if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else askSound.launch(Manifest.permission.RECORD_AUDIO) }
-                Box(Modifier.size(76.dp).drawWithContent { drawContent(); if (running != null) drawArc(red, -90f, 360f * (millis.toFloat() / longest).coerceIn(0f, 1f), false, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx())) }.clip(Shape.full).border(4.dp, Color.White, Shape.full)
-                    .then(if (hold && !video) Modifier.pointerInput(busy) { detectTapGestures(onTap = { if (!busy) press() }, onLongPress = { if (running == null) { if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else film(false) } }, onPress = { tryAwaitRelease(); running?.stop() }) }
-                        .semantics { onClick(name) { press(); true } } else Modifier.clickable(enabled = !busy, onClickLabel = name) { press() })
-                    .semantics { contentDescription = if (hold && !video && running == null) "$name. Hold to film." else name }.padding(if (running != null) 24.dp else 9.dp), Alignment.Center) {
-                    if (busy) Spinner(color = Color.White) else Box(Modifier.fillMaxSize().clip(if (running != null) RoundedCornerShape(6.dp) else Shape.full).background(if (video) Ui.c.danger else Color.White))
-                }
-                if (running == null) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = Color.White) { val other = if (lens.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; if (runCatching { lens.hasCamera(other) }.getOrDefault(false)) lens.cameraSelector = other }
-                else Box(Modifier.size(48.dp))
-            }
-        }
-    } }
 }
 
-private const val LONGEST = 5 * 60_000L
+/**
+ * Photo or video: Android opens a camera app for one of the two. What it takes comes back through [onTaken]. [longest] ends a video by
+ * itself, where the camera app follows it. With [vault] the file is for the vault, which may have locked itself when it arrives.
+ */
+@Composable
+fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTaken: (Uri) -> Unit) {
+    val c = LocalContext.current
+    val a = LocalActs.current
+    val access = remember { Access(c) }
+    var file by rememberSaveable { mutableStateOf<String?>(null) } // Android may end this app while the camera is open
+    var film by rememberSaveable { mutableStateOf(false) }
+    var refused by remember { mutableStateOf(false) }
+    val back = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val f = file?.let { Taken.at(c, it) }; file = null
+        val done = r.resultCode == Activity.RESULT_OK && f != null
+        a.graph.lock.returned(done)
+        if (f == null) return@rememberLauncherForActivityResult
+        runCatching { c.revokeUriPermission(ShareProvider.slot(c, f.name), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        if (!done) { f.delete(); return@rememberLauncherForActivityResult }
+        if (f.length() > 0) return@rememberLauncherForActivityResult onTaken(Uri.fromFile(f))
+        // Some camera apps keep the picture themselves and only tell where it is.
+        val other = r.data?.data?.takeIf { it.scheme == "content" && it.authority?.startsWith(c.packageName) != true }
+        a.run {
+            withContext(Dispatchers.IO) { if (other != null) runCatching { c.contentResolver.openInputStream(other)?.use { i -> f.outputStream().use { i.copyTo(it, 1 shl 16) } } } }
+            if (f.length() > 0) onTaken(Uri.fromFile(f)) else { f.delete(); say("The camera app gave nothing back. Try again, or choose it from the gallery.") }
+        }
+    }
+    fun go(video: Boolean) {
+        val call = a.graph.calls.now.value
+        if (call != null && call.stage != Stage.OVER && call.camera) { a.say("Your call is using the camera. Stop your video in the call first."); return }
+        Taken.tidy(c)
+        val f = Taken.fresh(c, video, vault)
+        file = f.name
+        a.graph.lock.trip(); if (vault) a.graph.vaultStays = true
+        try { back.launch(shot(c, f, video, longest)) } catch (x: RuntimeException) {
+            file = null; a.graph.lock.stayed(); a.graph.vaultStays = false
+            a.say(if (x is android.content.ActivityNotFoundException) "There is no camera app on this phone that this app can open." else "The camera app could not be opened. Try again.")
+        }
+    }
+    // An app that uses the camera itself, as this one does in video calls, may open the camera app only with this permission.
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refused = !it; if (it) go(film) }
+    fun take(video: Boolean) { film = video; if (access.has(Manifest.permission.CAMERA)) go(video) else ask.launch(Manifest.permission.CAMERA) }
+
+    BackHandler(onBack = onClose)
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        IconBtn(R.drawable.ic_close, "Close", Modifier.padding(4.dp), onClick = onClose)
+        Say("Take it with your phone's camera", Type.headline, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() })
+        if (refused) NoticeCard("Android is not allowing the camera. You can change that in the app's settings.", "Open settings") { access.openDetails() }
+        Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp)) {
+            Half("Photo", R.drawable.ic_photo_camera, 0) { take(false) }
+            Half("Video", R.drawable.ic_videocam, 1) { take(true) }
+        }
+        if (vault) Say("Some camera apps also keep a copy in the gallery. Look there if nobody shall find it.", Type.caption, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
+    }
+}
+
+/** Half of the page is the button: easy to hit with the thumb, also with large text. */
+@Composable
+private fun ColumnScope.Half(name: String, icon: Int, dye: Int, onClick: () -> Unit) =
+    Box(Modifier.weight(1f).fillMaxWidth().clip(Shape.xl).cloth(Ui.c.dyes[dye].cloth).clickable(role = Role.Button, onClick = onClick), Alignment.Center) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Glyph(icon, size = 56.dp, tint = Ui.c.dyes[dye].onCloth)
+            Say(name, Type.headline, color = Ui.c.dyes[dye].onCloth)
+        }
+    }

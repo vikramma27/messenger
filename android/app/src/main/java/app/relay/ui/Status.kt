@@ -100,8 +100,8 @@ fun NewStatusPage(camera: Boolean) {
         Chip(if (hidden.isEmpty()) "All contacts" else "${friends.size - hidden.size} of ${friends.size}", hidden.isNotEmpty(), R.drawable.ic_group) { who = true }
     }
     when {
-        // A status video is filmed by holding the button, up to 90 seconds, with a ring that fills.
-        shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST, hold = true) { files.clear(); files += it; shoot = false }
+        // The camera app ends a video after 90 seconds where it follows that; a longer one is cut or split on the next page.
+        shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST) { files.clear(); files += it; shoot = false }
         // Photos and videos get the same last look as in a chat: words and drawing on them, cutting, sound off; videos longer than 90 seconds are cut or split.
         files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
         else -> {

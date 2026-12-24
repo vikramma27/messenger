@@ -127,6 +127,7 @@ open class Graph(val app: Application) {
         net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
         })
+        scope.launch(Dispatchers.IO) { app.relay.ui.Taken.tidy(app) }
         notifier.start(e)
         calls.start(e)
         tables.start(e)
@@ -166,9 +167,25 @@ class AppLock(private val graph: Graph) {
 
     internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
     internal fun left() { leftAt = android.os.SystemClock.elapsedRealtime() }
+    private var trip = 0L
+
+    /** The person goes to the phone's camera from here, to come back with a picture. */
+    fun trip() { trip = android.os.SystemClock.elapsedRealtime() }
+    /** The camera did not open after all. */
+    fun stayed() { trip = 0 }
+    /** Back from the camera. With a picture, and soon, it is the same person: nothing to ask. Otherwise as after any absence. */
+    fun returned(done: Boolean) {
+        val t = trip; trip = 0
+        if (t > 0 && !(done && android.os.SystemClock.elapsedRealtime() - t < TRIP)) back()
+        leftAt = 0
+    }
+
     internal fun back() {
+        if (trip > 0) return // the answer of the camera comes next, see [returned]
         val s = (graph.state.value as? Graph.State.Open)?.engine?.settings?.value ?: return
         if (s.lock && leftAt > 0 && android.os.SystemClock.elapsedRealtime() - leftAt >= s.lockAfter * 1000L) shown.value = true
     }
     fun open() { shown.value = false }
+
+    private companion object { const val TRIP = 5 * 60_000L }
 }

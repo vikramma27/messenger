@@ -199,7 +199,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         }
         if (sticker || at != null) { // these wait for the file on the page: a sticker is quick, a planned message keeps its files
             busy = if (list.any { it.video } && !asDocs) "Making the video smaller…" else "Preparing…"
-            a.run({ onSent() }) {
+            a.run({ list.forEach { drop(it.p.uri) }; onSent() }) {
                 try {
                     if (sticker) {
                         val b = Attach.flat(Attach.bitmap(app, list[0].p.uri, 1024), Attach.Edits(list[0].steps.now))
@@ -220,7 +220,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             asked.forEachIndexed { n, (t, ds, parts) ->
                 engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, onFail = { x -> say(Attach.words(x) ?: explain(x)) }) { i, share ->
                     val d = ds[i]
-                    Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), share)
+                    Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), share).also { drop(d.p.uri) }
                 }
             }
         }

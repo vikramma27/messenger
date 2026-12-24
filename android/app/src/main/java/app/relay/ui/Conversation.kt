@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -134,8 +135,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val w = remember { Writing(start.draft) }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
     var actions by remember { mutableStateOf<MessageItem?>(null) }
-    var files by remember { mutableStateOf<List<Uri>?>(null) }
-    var asDocs by remember { mutableStateOf(false) }
+    var files by rememberSaveable { mutableStateOf<List<Uri>?>(null) } // what was picked is still here after the lock
+    var asDocs by rememberSaveable { mutableStateOf(false) }
     var seeking by remember { mutableStateOf(false) }
     val later by remember { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val next = if (embedded) emptyList() else later.take(3)
