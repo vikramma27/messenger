@@ -40,6 +40,10 @@ interface Brain : AutoCloseable {
 
 /** A model that belongs to Android itself and is shared by all apps. */
 interface Own : Brain {
+    /** Why the phone's own model gave no answer. */
+    class Refused(val why: Why, cause: Throwable? = null) : Exception(why.name, cause)
+    enum class Why { BUSY, REST, HIDDEN, LONG, GONE, OTHER }
+
     val id: String
     suspend fun status(): Status
     /** How much is here, from 0 to 1. Android keeps it, not this app. */

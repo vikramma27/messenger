@@ -11,9 +11,9 @@ import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.prompt.ModelConfig
 import com.google.mlkit.genai.prompt.ModelPreference
 import com.google.mlkit.genai.prompt.ModelReleaseStage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 
 /**
  * Gemini Nano, the model that comes with Android on some phones (AICore). It is shared by all apps and costs no space of ours.
@@ -54,9 +54,25 @@ private class PhoneBrain(override val id: String, private val stage: Int, privat
         }
     }
 
-    override fun ask(rules: String, text: String): Flow<String> {
+    override fun ask(rules: String, text: String): Flow<String> = flow {
         var all = ""
-        return model().generateContentStream("$rules\n\n$text").map { r -> all += r.candidates.firstOrNull()?.text.orEmpty(); all }
+        for (round in 0..3) try {
+            model().generateContentStream("$rules\n\n$text").collect { r -> all += r.candidates.firstOrNull()?.text.orEmpty(); emit(all) }
+            return@flow
+        } catch (x: GenAiException) {
+            // One model serves all apps of the phone: when it is busy, waiting a little is all it takes.
+            if (x.errorCode != GenAiException.ErrorCode.BUSY || all.isNotEmpty() || round == 3) throw Own.Refused(why(x.errorCode), x)
+            delay((x.retryDelay?.toMillis() ?: (1_000L shl round)).coerceIn(500, 8_000))
+        }
+    }
+
+    private fun why(code: Int) = when (code) {
+        GenAiException.ErrorCode.BUSY -> Own.Why.BUSY
+        GenAiException.ErrorCode.PER_APP_BATTERY_USE_QUOTA_EXCEEDED -> Own.Why.REST
+        GenAiException.ErrorCode.BACKGROUND_USE_BLOCKED -> Own.Why.HIDDEN
+        GenAiException.ErrorCode.REQUEST_TOO_LARGE -> Own.Why.LONG
+        GenAiException.ErrorCode.NOT_AVAILABLE, GenAiException.ErrorCode.FEATURE_NOT_FOUND, GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE, GenAiException.ErrorCode.AICORE_INCOMPATIBLE -> Own.Why.GONE
+        else -> Own.Why.OTHER
     }
 
     override fun close() { model?.close(); model = null }

@@ -48,6 +48,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.size
 import app.relay.R
+import app.relay.ai.Own
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
 import app.relay.ai.Mind
@@ -80,12 +81,22 @@ class Turn(val task: Task, val shown: String, val source: String, val chat: Stri
 
 private object Talk { val turns = mutableStateListOf<Turn>() } // survives a change of tab, is gone with the app
 
+/** What to say when no answer came. */
+internal fun refusal(x: Exception) = when ((x as? Own.Refused)?.why) {
+    Own.Why.BUSY -> "The phone's model is busy with another app. Try again in a moment."
+    Own.Why.REST -> "Android lets each app use its model only for a while, to save the battery. Try again later, or use a downloaded model."
+    Own.Why.HIDDEN -> "Android's model only answers while the app is open. Stay here and try again."
+    Own.Why.LONG -> "That is too much text for the phone's model. Try a shorter piece."
+    Own.Why.GONE -> "Android's model is not there at the moment. Look in the assistant's settings."
+    else -> "That did not work. Try a shorter text, or another model in the settings."
+}
+
 private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     t.busy = true; t.bad = false; t.text = ""
     t.job = graph.scope.launch {
         try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else f.collect { t.text = it } }
         catch (x: CancellationException) { throw x }
-        catch (x: Exception) { t.text = when { x.message?.contains("busy", true) == true || x.message?.contains("quota", true) == true -> "The model is busy. Try again in a moment."; else -> "That did not work. Try a shorter text, or another model in the settings." }; t.bad = true }
+        catch (x: Exception) { t.text = refusal(x); t.bad = true }
         finally { t.busy = false }
     }
 }
