@@ -1,0 +1,146 @@
+"""The album of the app: pictures of every feature from the real app, on numbered sheets, with an index.
+
+  python scripts/album_sheet.py --out FOLDER --build 51577091258      takes new pictures (four runs at GitHub) and makes the sheets
+  python scripts/album_sheet.py --out FOLDER                          only makes the sheets from the pictures already in FOLDER
+  options: --ref BRANCH (the scripts to run, default: this branch), --only 2,4 (only these of the four runs, others' pictures stay),
+           --dark, --runs 1:ID,2:ID (wait for runs already started)
+--build is the number of a finished Build run that was started by hand (it has the artifacts app and app-second).
+Needs gh signed in and Pillow. Nothing opens on this computer."""
+import argparse, glob, json, os, re, shutil, subprocess, sys, time
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, 'device'))
+from album_list import LIST, NEVER, RUNS, file_name
+
+REPO = 'vikramma27/messenger'
+QUIET = {'creationflags': 0x08000000} if os.name == 'nt' else {}
+
+
+def gh(*a, ok=True, t=600):
+    env = dict(os.environ)
+    if not env.get('GH_TOKEN'):
+        env['GH_TOKEN'] = subprocess.run(['gh', 'auth', 'token', '-u', REPO.split('/')[0]], capture_output=True, text=True, **QUIET).stdout.strip()
+    r = subprocess.run(['gh', *a], capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=t, **QUIET)
+    if ok and r.returncode:
+        raise SystemExit(f'gh {" ".join(a[:4])}: {r.stderr[:400]}')
+    return r.stdout
+
+
+def runs_of(ref):
+    return json.loads(gh('run', 'list', '--repo', REPO, '--branch', ref, '--event', 'workflow_dispatch', '--limit', '30', '--json', 'databaseId,status,conclusion'))
+
+
+def take(a):
+    """Starts the runs, waits for them and puts every picture into OUT/pictures."""
+    ids = {}
+    wanted = [int(x) for x in a.only.split(',')] if a.only else list(range(1, len(RUNS) + 1))
+    for i in wanted:
+        before = {r['databaseId'] for r in runs_of(a.ref)}
+        said = gh('workflow', 'run', 'build.yml', '--repo', REPO, '--ref', a.ref, '-f', f'play={RUNS[i - 1]}', '-f', f'build={a.build}',
+                  '-f', 'size=1080x2340/450', '-f', f'dark={"true" if a.dark else "false"}')
+        m = re.search(r'/runs/(\d+)', said)
+        if m:
+            ids[i] = int(m.group(1))
+        else:
+            for _ in range(30):
+                time.sleep(4)
+                new = [r['databaseId'] for r in runs_of(a.ref) if r['databaseId'] not in before]
+                if new:
+                    ids[i] = new[0]; break
+        print(f'run {i}: {ids.get(i)}  {RUNS[i - 1]}', flush=True)
+    collect(a, ids)
+
+
+def collect(a, ids):
+    waiting = dict(ids)
+    while waiting:
+        time.sleep(60)
+        for i, n in list(waiting.items()):
+            r = json.loads(gh('run', 'view', str(n), '--repo', REPO, '--json', 'status,conclusion', ok=False) or '{}')
+            if r.get('status') != 'completed':
+                continue
+            del waiting[i]
+            d = os.path.join(a.out, f'run{i}')
+            if os.path.isdir(d):
+                shutil.move(d, f'{d}-before-{int(time.time())}')
+            gh('run', 'download', str(n), '--repo', REPO, '-n', 'pictures', '-D', d, ok=False)
+            print(f'run {i} ({n}) ended {r.get("conclusion")}, {len(glob.glob(d + "/*.png"))} files', flush=True)
+
+
+def gather(a):
+    """The newest picture of each number out of all runs, and why the others are missing."""
+    pics, why = os.path.join(a.out, 'pictures'), {}
+    os.makedirs(pics, exist_ok=True)
+    for d in sorted(glob.glob(os.path.join(a.out, 'run?'))):
+        for f in glob.glob(d + '/missed-*.json'):
+            why.update(json.load(open(f, encoding='utf-8')))
+        for f in glob.glob(d + '/[0-9][0-9][0-9]-*.png'):
+            shutil.copyfile(f, os.path.join(pics, os.path.basename(f)))
+    return pics, why
+
+
+def font(size, bold=False):
+    for f in (('segoeuib.ttf', 'arialbd.ttf', 'DejaVuSans-Bold.ttf') if bold else ('segoeui.ttf', 'arial.ttf', 'DejaVuSans.ttf')):
+        try: return ImageFont.truetype(f, size)
+        except OSError: pass
+    return ImageFont.load_default()
+
+
+def sheets(a):
+    pics, why = gather(a)
+    out = os.path.join(a.out, 'sheets')
+    os.makedirs(out, exist_ok=True)
+    for f in glob.glob(out + '/*.jpg'):
+        os.remove(f)  # made again from the pictures, every time
+    areas = list(dict.fromkeys(area for _, area, *_ in LIST))
+    index, made, black = [], 0, []
+    where = {}
+    for area in areas:
+        have = [x for x in LIST if x[1] == area and os.path.exists(os.path.join(pics, file_name(f'{x[1]}-{x[2]}')))]
+        for k in range(0, len(have), 6):
+            made += 1
+            name = f'{made:02d}-{area}-{k // 6 + 1}.jpg'
+            W, CW, CH, CAP, HEAD = 1600, 533, 1100, 70, 70
+            group = have[k:k + 6]
+            sheet = Image.new('RGB', (W, HEAD + (CH + CAP) * ((len(group) + 2) // 3)), (236, 233, 226))
+            d = ImageDraw.Draw(sheet)
+            d.text((24, 16), f'Sheet {made}  -  {area}', fill=(28, 28, 28), font=font(32, True))
+            for i, (n, ar, slug, line, caption) in enumerate(group):
+                x, y = (i % 3) * CW, HEAD + (i // 3) * (CH + CAP)
+                im = Image.open(os.path.join(pics, file_name(f'{ar}-{slug}'))).convert('RGB')
+                small = im.resize((54, 117)).convert('L')
+                if sum(1 for v in small.getdata() if v < 8) > 0.9 * 54 * 117:
+                    black.append(file_name(f'{ar}-{slug}'))
+                im.thumbnail((CW - 30, CH - 10), Image.LANCZOS)
+                sheet.paste(im, (x + (CW - im.width) // 2, y))
+                d.text((x + CW // 2, y + CH + 8), f'{n:03d}  {caption}', fill=(28, 28, 28), font=font(26), anchor='ma')
+                where[n] = name
+            sheet.save(os.path.join(out, name), 'JPEG', quality=85)
+    for n, area, slug, line, caption in LIST:
+        key = f'{area}-{slug}'
+        if n in where:
+            tail = f'{file_name(key)}  (sheet {where[n]})' + ('  - PICTURE IS BLACK' if file_name(key) in black else '')
+        else:
+            tail = 'not reached: ' + NEVER.get(key, why.get(key, 'no run has taken it'))
+        index.append(f'{n:03d} | {area}: {caption} | requirement line {line} | {tail}')
+    head = f'Album: {len(where)} of {len(LIST)} pictures, {made} sheets, {len(black)} black.'
+    open(os.path.join(a.out, 'index.txt'), 'w', encoding='utf-8').write(head + '\n\n' + '\n'.join(index) + '\n')
+    print(head, '->', a.out)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('--out', required=True)
+    p.add_argument('--build')
+    p.add_argument('--ref', default=subprocess.run(['git', '-C', HERE, 'branch', '--show-current'], capture_output=True, text=True, **QUIET).stdout.strip())
+    p.add_argument('--only')
+    p.add_argument('--dark', action='store_true')
+    p.add_argument('--runs', help='numbers of runs already started, as i:id,i:id')
+    a = p.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    if a.runs:
+        collect(a, {int(i): int(n) for i, n in (x.split(':') for x in a.runs.split(','))})
+    elif a.build:
+        take(a)
+    sheets(a)
