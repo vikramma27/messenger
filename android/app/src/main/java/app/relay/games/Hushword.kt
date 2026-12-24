@@ -52,7 +52,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -110,7 +113,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.cos
 import kotlin.math.min
 import app.relay.core.Room as Table
 
@@ -120,6 +126,10 @@ import app.relay.core.Room as Table
 // Colour never speaks alone: right place = closed knot and plain weave, elsewhere = open ring and twill, not there = bare paper.
 
 private const val FIVE = 5
+/** A guess turns one tile after another: a new tile every [STEP] ms, each turning over in [FLIP] ms and landing with weight. */
+private const val STEP = 170
+private const val FLIP = 320
+private const val TURNED = STEP * (FIVE - 1) + FLIP + 120
 
 /** One row as the server sends it. A lamp row has [pos]; other players' rows come without letters. */
 private data class WordRow(val word: String, val marks: String, val pos: Int, val letter: String) {
@@ -188,13 +198,18 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     // The row that was just woven turns tile after tile; a found row is tied off.
     val woven = events.lastOrNull { it.seat == me && (it.type == "guess" || it.type == "lamp") }
     val revealRow = if (woven != null && !still) rows.lastIndex else -1
-    val reveal = remember(t.rev) { Animatable(if (revealRow < 0) FIVE.toFloat() else 0f) }
+    val reveal = remember(t.rev) { Animatable(if (revealRow < 0) TURNED.toFloat() else 0f) }
     val tied = events.any { it.seat == me && it.type == "found" }
     val tie = remember(t.rev) { Animatable(if (still || !tied) 1f else 0f) }
-    val shown by remember(t.rev) { derivedStateOf { reveal.value >= FIVE } }
+    val glory = remember(t.rev) { Animatable(if (still || !tied) 1f else 0f) }
+    val shown by remember(t.rev) { derivedStateOf { reveal.value >= TURNED } }
     LaunchedEffect(t.rev) {
-        if (reveal.value < FIVE) reveal.animateTo(FIVE.toFloat(), tween(FIVE * 170, easing = LinearEasing))
-        if (tie.value < 1f) { tap.play(Tap.LOCK); tie.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
+        if (reveal.value < TURNED) reveal.animateTo(TURNED.toFloat(), tween(TURNED, easing = LinearEasing))
+        if (tie.value < 1f) {
+            tap.play(Tap.LOCK)
+            launch { glory.animateTo(1f, tween(1700, easing = LinearEasing)) }
+            tie.animateTo(1f, tween(1200, easing = FastOutSlowInEasing))
+        }
     }
     // A new round: the warp threads run down from the beam before the first row is woven.
     val fresh = rows.isEmpty() && events.none { it.seat == me } && !still
@@ -274,6 +289,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
+    val c = Ui.c
     BoxWithConstraints(
         Modifier.fillMaxSize().focusRequester(focus).onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -284,42 +300,81 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             }
         }.focusable(),
     ) {
-        val wide = maxWidth >= 720.dp
-        val tall = maxHeight
-        val compact = maxHeight < 700.dp
-        val keyHeight = if (wide) 56.dp else if (compact) 44.dp else 52.dp
-        val board: @Composable (Modifier) -> Unit = { m ->
-            WordCloth(
-                rows, tries, par, if (canGuess) rows.size else -1, typed, found, revealRow, { reveal.value }, { tie.value }, { shake.value }, pluck, { plucked },
-                { warp.value }, m.semantics { contentDescription = spoken; customActions = actions },
-            )
-        }
-        val bottom: @Composable () -> Unit = {
-            if (done && shown) Ending(found, rows.size, par, gaveUp, answer, waiting, over, others.size) { tie.value }
-            else if (mine != null && !over) {
-                Controls(status, lampOk, stopOk, ask, false, { asked = it }, ::lamp, ::stop)
-                Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, ::letter, ::enter, ::back)
-            } else if (status.isNotEmpty()) Say(status, Type.bodySmall, color = Ui.c.text2)
-        }
-        if (wide) Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-                if (others.isNotEmpty()) Others(others, names, tries, par, false)
-                board(Modifier.weight(1f).fillMaxWidth())
-            }
-            Column(Modifier.width(400.dp).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = tall).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                header()
-                Spacer(Modifier.weight(1f))
-                bottom()
-            }
-        } else Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            Arrangement.spacedBy(if (compact) 6.dp else 10.dp), Alignment.CenterHorizontally,
-        ) {
-            header()
-            if (others.isNotEmpty()) Others(others, names, tries, par, compact)
-            board(Modifier.weight(1f).heightIn(min = 250.dp).widthIn(max = 640.dp).fillMaxWidth())
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) { bottom() }
-        }
+        val compact = maxHeight < 600.dp
+        val keyHeight = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
+        val playing = mine != null && !over && !done
+        GameStage(
+            seats = {},
+            square = false,
+            controlsHeight = keyHeight * 3 + 12.dp,
+            status = { StatusLine(if (done && shown) "" else status) },
+            controls = {
+                if (playing || mine != null && !over && !shown) Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, ::letter, ::enter, ::back)
+                else if (others.isNotEmpty() && !over) Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Waiting(others.size, waiting)
+                    Say(if (waiting == 1) "Waiting for one more player." else if (waiting > 1) "Waiting for $waiting more players." else "", Type.bodySmall, color = c.text2)
+                }
+            },
+            over = {
+                if (ask != 0 && playing || done && shown || t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(10.dp)) {
+                        if (ask != 0 && playing) Controls(ask, busy, { asked = it }, ::lamp, ::stop)
+                        if (done && shown) Ending(found, rows.size, par, gaveUp, answer, over, { glory.value })
+                        header()
+                    }
+                }
+            },
+            board = {
+                // The weaver's room: the loom stands in the light of one lamp; the others weave at its sides.
+                val dye = gameDye("words")
+                BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.l).drawBehind {
+                    val up = warp.value.coerceIn(0f, 1f)
+                    drawRect(dye.tint.copy(alpha = 0.55f))
+                    drawCircle(Brush.radialGradient(listOf((if (c.dark) Color(0xFFFFE2B0).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)).copy(alpha = (if (c.dark) 0.10f else 0.75f) * up), Color.Transparent), Offset(size.width / 2, size.height * 0.3f), size.maxDimension * 0.6f), size.maxDimension * 0.6f, Offset(size.width / 2, size.height * 0.3f))
+                }) {
+                    val side = if (maxWidth >= 600.dp) 96.dp else 68.dp
+                    val left = others.filterIndexed { i, _ -> i % 2 == 0 }
+                    val right = others.filterIndexed { i, _ -> i % 2 == 1 }
+                    val rowShare = ((revealRow.takeIf { it >= 0 } ?: rows.lastIndex).coerceAtLeast(0) + 0.5f) / (tries + 1f)
+                    WordCloth(
+                        rows, tries, par, if (canGuess) rows.size else -1, typed, found, revealRow, { reveal.value }, { tie.value }, { glory.value }, { shake.value }, pluck, { plucked },
+                        { warp.value },
+                        Modifier.fillMaxSize().padding(horizontal = side).graphicsLayer {
+                            // A found word: the camera leans in to the row for a moment.
+                            val g = glory.value
+                            val lean = if (g >= 1f) 0f else sin(PI.toFloat() * g) * 0.05f
+                            scaleX = 1f + lean; scaleY = 1f + lean
+                            transformOrigin = TransformOrigin(0.5f, rowShare + 0.04f)
+                        }.semantics { contentDescription = spoken; customActions = actions },
+                    )
+                    Column(Modifier.align(Alignment.TopStart).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
+                        Spacer(Modifier.weight(1f))
+                        if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", true, !busy, { onLamp -> lantern(onLamp) }) { asked = 1 }
+                    }
+                    Column(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
+                        Spacer(Modifier.weight(1f))
+                        if (stopOk && ask == 0 && playing) SideKey("Give up", null, false, !busy, null) { asked = 2 }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** A small key at the side of the loom: the lamp, or giving up. */
+@Composable
+private fun SideKey(label: String, note: String?, framed: Boolean, enabled: Boolean, icon: (DrawScope.(Color) -> Unit)?, press: () -> Unit) {
+    val c = Ui.c
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Shape.s).then(if (framed) Modifier.background(c.surface).border(1.2.dp, c.line, Shape.s) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button, onClick = press).padding(horizontal = 4.dp, vertical = 6.dp),
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        if (icon != null) { val ink = c.text; Canvas(Modifier.size(18.dp)) { icon(ink) } }
+        Say(label, Type.label, lines = 1, align = TextAlign.Center)
+        if (note != null) Say(note, Type.meta, color = c.text2, lines = 2, align = TextAlign.Center)
     }
 }
 
@@ -353,7 +408,7 @@ private class WordGeo(size: Size, tries: Int, par: Int, max: Float) {
 @Composable
 private fun WordCloth(
     rows: List<WordRow>, tries: Int, par: Int, typingRow: Int, typed: String, found: Boolean, revealRow: Int,
-    reveal: () -> Float, tie: () -> Float, shake: () -> Float, pluck: Pluck, plucked: () -> Int, warp: () -> Float, modifier: Modifier,
+    reveal: () -> Float, tie: () -> Float, glory: () -> Float, shake: () -> Float, pluck: Pluck, plucked: () -> Int, warp: () -> Float, modifier: Modifier,
 ) {
     val c = Ui.c
     val h = hues()
@@ -429,7 +484,7 @@ private fun WordCloth(
                     if (i >= tries) return@forEachIndexed
                     val y = g.y(i) + u / 2
                     val from = g.left - 0.28f * u; val to = g.right + 0.28f * u
-                    val share = if (i == revealRow) (reveal() / FIVE).coerceIn(0f, 1f) else 1f
+                    val share = if (i == revealRow) (reveal() / (TURNED - 120)).coerceIn(0f, 1f) else 1f
                     if (found && i == rows.lastIndex) {
                         val along = from + (to - from) * min(share, tie())
                         cord(Path().apply { moveTo(from, y); lineTo(along, y) }, c.text, 3.dp.toPx())
@@ -451,29 +506,41 @@ private fun WordCloth(
                 }
 
                 // Tiles.
+                val gl = glory()
                 for (i in 0 until tries) {
                     val r = rows.getOrNull(i)
-                    val dx = if (i == typingRow) shake().dp.toPx() else 0f
+                    val sh = if (i == typingRow) shake() else 0f
+                    val dx = sh.dp.toPx()
                     for (j in 0 until FIVE) {
                         val tl = Offset(g.x(j) + dx, g.y(i))
                         val s = Size(u, u)
                         when {
                             r != null -> {
-                                val p = if (i == revealRow) (reveal() - j).coerceIn(0f, 1f) else 1f
+                                val ms = if (i == revealRow) reveal() - j * STEP else Float.MAX_VALUE
+                                val p = (ms / FLIP).coerceIn(0f, 1f)
                                 val m = r.mark(j)
-                                val sy = abs(1f - 2f * p).coerceAtLeast(0.02f)
-                                scale(1f, sy, Offset(tl.x + u / 2, tl.y + u / 2)) {
+                                val sy = abs(cos(PI.toFloat() * p)).coerceAtLeast(0.02f)
+                                // Turning, the tile lifts towards the light and its shadow spreads; it lands with a small give.
+                                val lift = sin(PI.toFloat() * p) * u * 0.14f
+                                val land = ((ms - FLIP) / 120f).coerceIn(0f, 1f)
+                                val give = if (land > 0f && land < 1f) sin(PI.toFloat() * land) * 0.06f else 0f
+                                // A found word: the tiles leap one after the other.
+                                val hop = if (found && i == rows.lastIndex && gl < 1f) sin(PI.toFloat() * ((gl * 1700f - 300f - j * 90f) / 380f).coerceIn(0f, 1f)) * u * 0.22f else 0f
+                                if (lift > 0.5f) drawRoundRect(Color.Black.copy(alpha = 0.16f * (lift / (u * 0.14f))), tl + Offset(0f, lift * 0.6f), s, corner)
+                                val at = Offset(tl.x, tl.y - lift - hop)
+                                scale(1f + give, sy * (1f - give), Offset(at.x + u / 2, at.y + u)) {
                                     if (p < 0.5f) {
-                                        drawRoundRect(c.surface, tl, s, corner)
-                                        drawRoundRect(c.text, tl, s, corner, style = Stroke(2.dp.toPx()))
-                                        letterAt(r.char(j), tl, c.text)
-                                    } else marked(tl, m, r.char(j), r.lamp && j == r.pos)
+                                        drawRoundRect(c.surface, at, s, corner)
+                                        drawRoundRect(c.text, at, s, corner, style = Stroke(2.dp.toPx()))
+                                        letterAt(r.char(j), at, c.text)
+                                    } else marked(at, m, r.char(j), r.lamp && j == r.pos)
                                 }
                             }
                             i == typingRow -> {
                                 val ch = typed.getOrNull(j)
                                 drawRoundRect(c.surface, tl, s, corner)
-                                if (ch != null) { drawRoundRect(c.text, tl, s, corner, style = Stroke(2.dp.toPx())); letterAt(ch, tl, c.text) }
+                                val refused = abs(sh) > 0.4f
+                                if (ch != null) { drawRoundRect(if (refused) c.danger else c.text, tl, s, corner, style = Stroke(2.dp.toPx())); letterAt(ch, tl, c.text) }
                                 else drawRoundRect(if (j == typed.length) c.text else c.lineStrong, tl, s, corner, style = Stroke(if (j == typed.length) 1.6.dp.toPx() else hair))
                             }
                             i >= par -> drawRoundRect(c.lineStrong.copy(alpha = 0.7f), tl, s, corner, style = Stroke(hair, pathEffect = dashes))
@@ -482,11 +549,19 @@ private fun WordCloth(
                     }
                 }
 
+                if (found && gl > 0f && gl < 1f && rows.isNotEmpty()) {
+                    val y = g.y(rows.lastIndex)
+                    val k = ((gl * 1700f - 200f) / 900f).coerceIn(0f, 1f)
+                    val x = g.left - u + (g.right - g.left + 2 * u) * k
+                    val band = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.55f * sin(PI.toFloat() * k)), Color.Transparent), x - u, x + u)
+                    drawRect(band, Offset(x - u, y - u * 0.3f), Size(2 * u, u * 1.6f))
+                }
+
                 // The shuttle waits at the row being woven, and crosses it while the row turns.
-                val shuttleRow = if (revealRow >= 0 && reveal() < FIVE) revealRow else typingRow
+                val shuttleRow = if (revealRow >= 0 && reveal() < TURNED) revealRow else typingRow
                 if (shuttleRow in 0 until tries) {
                     val y = g.y(shuttleRow) + u / 2
-                    val run = if (shuttleRow == revealRow) (reveal() / FIVE).coerceIn(0f, 1f) else 0f
+                    val run = if (shuttleRow == revealRow) (reveal() / (TURNED - 120)).coerceIn(0f, 1f) else 0f
                     val x = g.left - 0.3f * u + (g.right - g.left + 0.6f * u) * run
                     shuttle(Offset(x, y), u * 0.42f, c.text, c.bg)
                 }
@@ -551,15 +626,6 @@ private fun DrawScope.lantern(color: Color) {
 // ---- the others: small swatches of their colours, live
 
 @Composable
-private fun Others(list: List<JsonObject>, names: List<String>, tries: Int, par: Int, compact: Boolean) {
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-            list.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
-        }
-    }
-}
-
-@Composable
 private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: Boolean) {
     val c = Ui.c
     val h = hues()
@@ -575,7 +641,7 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
     // Live: a new row of theirs weaves in tile by tile; when they finish, a knot is tied on their swatch.
     val still = Ui.still
     val grown = remember(seat) { Animatable(rows.size.toFloat()) }
-    LaunchedEffect(rows.size) { if (still) grown.snapTo(rows.size.toFloat()) else grown.animateTo(rows.size.toFloat(), tween(460)) }
+    LaunchedEffect(rows.size) { if (still) grown.snapTo(rows.size.toFloat()) else grown.animateTo(rows.size.toFloat(), tween(760, easing = LinearEasing)) }
     val ended = p.flag("found") || p.flag("done")
     val tieOff = remember(seat) { Animatable(if (ended) 1f else 0f) }
     LaunchedEffect(ended) { if (!ended) tieOff.snapTo(0f) else if (still) tieOff.snapTo(1f) else { delay(420); tieOff.animateTo(1f, tween(520)) } }
@@ -624,36 +690,18 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
 // ---- lamp, giving up, and what just happened
 
 @Composable
-private fun Controls(status: String, lampOk: Boolean, stopOk: Boolean, ask: Int, busy: Boolean, onAsk: (Int) -> Unit, lamp: () -> Unit, stop: () -> Unit) {
+private fun Controls(ask: Int, busy: Boolean, onAsk: (Int) -> Unit, lamp: () -> Unit, stop: () -> Unit) {
     val c = Ui.c
-    if (ask != 0) {
-        Column(
-            Modifier.fillMaxWidth().clip(Shape.m).background(c.surface).border(1.dp, c.line, Shape.m).padding(horizontal = 14.dp, vertical = 10.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            Arrangement.spacedBy(6.dp),
-        ) {
-            Say(if (ask == 1) "The lamp shows one letter in its place. It costs one guess." else "Give up and see the word? Your rows stay as they are.", Type.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (ask == 1) Button("Light the lamp", small = true, enabled = !busy, onClick = lamp) else Button("Give up", kind = Btn.DANGER, small = true, enabled = !busy, onClick = stop)
-                Button(if (ask == 1) "Not now" else "Keep going", kind = Btn.TEXT, small = true) { onAsk(0) }
-            }
+    Column(
+        Modifier.fillMaxWidth().clip(Shape.m).background(c.surface).border(1.dp, c.line, Shape.m).padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        Arrangement.spacedBy(6.dp),
+    ) {
+        Say(if (ask == 1) "The lamp shows one letter in its place. It costs one guess." else "Give up and see the word? Your rows stay as they are.", Type.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (ask == 1) Button("Light the lamp", small = true, enabled = !busy, onClick = lamp) else Button("Give up", kind = Btn.DANGER, small = true, enabled = !busy, onClick = stop)
+            Button(if (ask == 1) "Not now" else "Keep going", kind = Btn.TEXT, small = true) { onAsk(0) }
         }
-        return
-    }
-    val large = LocalDensity.current.fontScale >= 1.3f
-    if (large && status.isNotEmpty()) Say(status, Type.caption, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, c.text2)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (lampOk) Row(
-            Modifier.heightIn(min = 48.dp).clip(Shape.s).background(c.surface).border(1.2.dp, c.line, Shape.s)
-                .clickable(enabled = !busy, onClickLabel = "Ask about the lamp", role = Role.Button) { onAsk(1) }.padding(horizontal = 12.dp),
-            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-        ) {
-            val ink = c.text
-            Canvas(Modifier.size(18.dp)) { lantern(ink) }
-            Column { Say("Lamp", Type.label, lines = 1); Say("Costs a guess", Type.meta, color = c.text2, lines = 1) }
-        }
-        if (stopOk) Button("Give up", kind = Btn.TEXT, small = true, enabled = !busy) { onAsk(2) }
-        if (!large) Say(status, Type.caption, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, lines = 2, align = TextAlign.End)
     }
 }
 
@@ -725,10 +773,18 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
 // ---- the end of my game
 
 @Composable
-private fun Ending(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, waiting: Int, over: Boolean, others: Int, tie: () -> Float) {
+private fun Ending(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, over: Boolean, tie: () -> Float) {
     val c = Ui.c
-    val wait = if (!over && waiting > 0) (if (waiting == 1) "Waiting for one more player." else "Waiting for $waiting more players.") else null
-    if (others > 0 && !over) Waiting(others, waiting)
+    val wait: String? = null
+    val still = Ui.still
+    val rise = remember { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, app.relay.ui.Motion.tie(still)) }
+    Box(Modifier.graphicsLayer { translationY = (1f - rise.value) * 60.dp.toPx(); alpha = rise.value.coerceIn(0f, 1f) }) { EndingCard(found, used, par, gaveUp, answer, tie, wait) }
+}
+
+@Composable
+private fun EndingCard(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, tie: () -> Float, wait: String?) {
+    val c = Ui.c
     if (found) {
         val dye = c.dyes[5] // the game's own colour
         Column(

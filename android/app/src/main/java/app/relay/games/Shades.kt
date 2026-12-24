@@ -6,18 +6,18 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,20 +25,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -48,18 +56,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.relay.R
-import app.relay.ui.Btn
-import app.relay.ui.Button
 import app.relay.ui.Dyed
 import app.relay.ui.Motion
 import app.relay.ui.Say
@@ -69,7 +79,11 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.cloth
 import app.relay.ui.haptics
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
@@ -78,9 +92,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import app.relay.core.Room as Table
 
-// Shades: a card table of woad cloth. The others sit along the far edge with their hands face down, the draw pile
-// and the played pile lie in the middle inside a thread that shows which way the turn goes, your hand is fanned
-// at your edge. Every card that moves flies: dealt, played, drawn, given as a penalty, gathered at the end.
+// Shades: the dyer's table at night. A woad cloth lies under one lamp; the others sit round its far edge with
+// their hands face down in real fans, the two piles lie in the middle inside a thread that shows the way of the
+// turn, and my hand is fanned at my edge. The lamp follows the turn. At a turning point (a draw four, an X-ray,
+// a gift, a trade, a catch, the last card) the camera leans in, the rest of the room darkens and a string sounds.
+// The opening brings the lamp up and deals; the finale gathers the cards to the winner under the light.
 
 private val suitIds = listOf("neelam", "manjal", "pachai", "kaavi")
 private val suitNames = listOf("Ink", "Marigold", "Leaf", "Rose")
@@ -94,10 +110,15 @@ private class PlayCard(val id: Int, val suit: String, val kind: String, val valu
         "pause" -> "${suitName(suit)} Skip"
         "turn" -> "${suitName(suit)} Turn-around"
         "take2" -> "${suitName(suit)} Draw two"
+        "xray" -> "${suitName(suit)} X-ray"
+        "gift" -> "${suitName(suit)} Gift"
+        "trade" -> "${suitName(suit)} Trade"
         "any4" -> "Any colour, draw four"
         else -> "Any colour"
     }
 }
+
+private fun cardsOf(o: JsonObject?, key: String): List<PlayCard> = o?.objs(key).orEmpty().map(::PlayCard)
 
 /** Ink is a ring; the other suits are a square, a triangle and a diamond. */
 private fun DrawScope.suitShape(suit: Int, at: Offset, r: Float, color: Color) {
@@ -111,28 +132,49 @@ private fun SuitMark(suit: Int, side: Dp = 20.dp) {
 }
 
 private val CARD = RoundedCornerShape(10.dp)
+private val SMALL_CARD = RoundedCornerShape(4.dp)
+private val PAPER = Color(0xFFF4F0E8)
+private val BACK_DAY = Color(0xFF26254A)
+private val BACK_NIGHT = Color(0xFF2E2D44)
+private val MADDER = Color(0xFFE1715A)
 
-/** A card of paper with a dyed band round its face: big number, small corner signs, the suit shape woven into the middle. */
+/** An almond eye with its pupil: the X-ray, and the mark on my cards that somebody knows. */
+private fun DrawScope.eye(at: Offset, r: Float, color: Color, hole: Color, line: Float) {
+    val p = Path().apply {
+        moveTo(at.x - r, at.y)
+        quadraticTo(at.x, at.y - r * 0.95f, at.x + r, at.y)
+        quadraticTo(at.x, at.y + r * 0.95f, at.x - r, at.y)
+        close()
+    }
+    drawPath(p, color, style = Stroke(line))
+    drawCircle(color, r * 0.36f, at)
+    drawCircle(hole, r * 0.12f, at + Offset(-r * 0.12f, -r * 0.12f))
+}
+
+/** A card of paper with a dyed band round its face: big number, small corner signs, the suit shape woven into the middle. [glass]: 0..1, the X-ray light on it. */
 @Composable
-private fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier) {
+private fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier, glass: () -> Float = { 0f }) {
     val suit = suitIds.indexOf(card.suit)
     val suits = Ui.c.players
     val ink = if (suit >= 0) suits[suit] else Ui.c.text
-    val paper = if (Ui.c.dark) Color(0xFFF4F0E8) else Ui.c.surface
+    val paper = if (Ui.c.dark) PAPER else Ui.c.surface
     val density = LocalDensity.current
-    Box(modifier.size(width, width * 1.5f).clip(CARD).background(paper).border(1.dp, Color.Black.copy(alpha = 0.16f), CARD), Alignment.Center) {
+    val small = width < 44.dp
+    val shape = if (small) SMALL_CARD else CARD
+    Box(modifier.size(width, width * 1.5f).clip(shape).background(paper).border(1.dp, Color.Black.copy(alpha = 0.16f), shape), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val line = Stroke(w * 0.06f)
-            // The band: a frame of the suit's dye, and a fine running stitch inside it.
             val band = w * 0.075f
             drawRoundRect(if (suit >= 0) ink else Color(0xFF2B2A28), Offset(band * 0.5f, band * 0.5f), Size(w - band, h - band), CornerRadius(w * 0.1f), style = Stroke(band))
-            drawRoundRect(Color.White.copy(alpha = 0.6f), Offset(band * 0.5f, band * 0.5f), Size(w - band, h - band), CornerRadius(w * 0.1f), style = Stroke(w * 0.012f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.05f, w * 0.035f))))
+            if (!small) drawRoundRect(Color.White.copy(alpha = 0.6f), Offset(band * 0.5f, band * 0.5f), Size(w - band, h - band), CornerRadius(w * 0.1f), style = Stroke(w * 0.012f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.05f, w * 0.035f))))
             if (suit >= 0) {
                 if (card.kind == "num") suitShape(suit, center, w * 0.36f, ink.copy(alpha = 0.13f))
-                suitShape(suit, Offset(w * 0.22f, w * 0.24f), w * 0.075f, ink)
-                suitShape(suit, Offset(w * 0.78f, h - w * 0.24f), w * 0.075f, ink)
+                if (!small) {
+                    suitShape(suit, Offset(w * 0.22f, w * 0.24f), w * 0.075f, ink)
+                    suitShape(suit, Offset(w * 0.78f, h - w * 0.24f), w * 0.075f, ink)
+                }
             }
             when (card.kind) {
                 "pause" -> {
@@ -148,9 +190,36 @@ private fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier) {
                     drawLine(ink, tip, tip + Offset(-w * 0.12f, 0f) * way, w * 0.06f)
                 }
                 "take2" -> {
-                    val small = Size(w * 0.26f, w * 0.36f)
-                    drawRoundRect(ink, Offset(w * 0.26f, h * 0.26f), small, CornerRadius(w * 0.05f), line)
-                    drawRoundRect(ink, Offset(w * 0.46f, h * 0.34f), small, CornerRadius(w * 0.05f), line)
+                    val sm = Size(w * 0.26f, w * 0.36f)
+                    drawRoundRect(ink, Offset(w * 0.26f, h * 0.26f), sm, CornerRadius(w * 0.05f), line)
+                    drawRoundRect(ink, Offset(w * 0.46f, h * 0.34f), sm, CornerRadius(w * 0.05f), line)
+                }
+                "xray" -> {
+                    // A ray falls from the corner on an open eye.
+                    val beam = Path().apply { moveTo(w * 0.12f, h * 0.08f); lineTo(w * 0.34f, h * 0.08f); lineTo(w * 0.86f, h * 0.56f); lineTo(w * 0.62f, h * 0.62f); close() }
+                    drawPath(beam, ink.copy(alpha = 0.16f))
+                    eye(center, w * 0.3f, ink, paper, w * 0.06f)
+                }
+                "gift" -> {
+                    // A bundle of cloth tied with a bow.
+                    val bw = w * 0.5f; val bh = w * 0.38f
+                    val tl = Offset(center.x - bw / 2, center.y - bh / 2 + w * 0.06f)
+                    drawRoundRect(ink.copy(alpha = 0.18f), tl, Size(bw, bh), CornerRadius(w * 0.05f))
+                    drawRoundRect(ink, tl, Size(bw, bh), CornerRadius(w * 0.05f), style = line)
+                    drawLine(ink, Offset(center.x, tl.y), Offset(center.x, tl.y + bh), w * 0.05f)
+                    drawLine(ink, Offset(tl.x, tl.y + bh * 0.45f), Offset(tl.x + bw, tl.y + bh * 0.45f), w * 0.05f)
+                    drawOval(ink, Offset(center.x - w * 0.17f, tl.y - w * 0.12f), Size(w * 0.16f, w * 0.12f), style = Stroke(w * 0.045f))
+                    drawOval(ink, Offset(center.x + w * 0.01f, tl.y - w * 0.12f), Size(w * 0.16f, w * 0.12f), style = Stroke(w * 0.045f))
+                }
+                "trade" -> for (k in 0..1) {
+                    // Two arrows passing each other: a whole hand goes and another comes.
+                    val y = center.y + (if (k == 0) -1f else 1f) * w * 0.12f
+                    val a = center.x - w * 0.24f; val b = center.x + w * 0.24f
+                    drawLine(ink, Offset(a, y), Offset(b, y), w * 0.06f, StrokeCap.Round)
+                    val tip = if (k == 0) Offset(b, y) else Offset(a, y)
+                    val back = if (k == 0) -1f else 1f
+                    drawLine(ink, tip, tip + Offset(back * w * 0.11f, -w * 0.09f), w * 0.06f, StrokeCap.Round)
+                    drawLine(ink, tip, tip + Offset(back * w * 0.11f, w * 0.09f), w * 0.06f, StrokeCap.Round)
                 }
                 "any", "any4" -> {
                     val r = w * 0.3f
@@ -161,120 +230,225 @@ private fun CardFace(card: PlayCard, width: Dp, modifier: Modifier = Modifier) {
                     drawCircle(paper, r * 0.28f, center)
                 }
             }
+            // The X-ray light: the card turns to glass, with a sheen across it.
+            val g = glass()
+            if (g > 0f) {
+                drawRect(Color.White.copy(alpha = 0.35f * g))
+                val sheen = Path().apply { moveTo(w * (-0.2f + g), 0f); lineTo(w * (0.15f + g), 0f); lineTo(w * (-0.25f + g), h); lineTo(w * (-0.6f + g), h); close() }
+                drawPath(sheen, Color.White.copy(alpha = 0.55f * g))
+            }
         }
-        val word = when (card.kind) { "num" -> "${card.value}"; "take2" -> "+2"; "any4" -> "+4"; else -> "" }
+        val word = when (card.kind) { "num" -> "${card.value}"; "take2" -> "+2"; "any4" -> "+4"; "xray" -> "X-ray"; "gift" -> "Gift"; "trade" -> "Trade"; else -> "" }
         if (word.isNotEmpty()) {
             val number = card.kind == "num"
-            val size = with(density) { (width * if (number) 0.5f else 0.22f).toSp() }
-            Text(word, Modifier.align(if (number) Alignment.Center else Alignment.BottomStart).padding(if (number) 0.dp else 8.dp), color = ink, style = Type.display.copy(fontSize = size, lineHeight = size * 1.2f))
+            val sz = with(density) { (width * if (number) 0.5f else if (word.length > 2) 0.17f else 0.22f).toSp() }
+            if (number || !small) Text(word, Modifier.align(if (number) Alignment.Center else Alignment.BottomStart).padding(if (number) 0.dp else (width * 0.11f)), color = ink, style = Type.display.copy(fontSize = sz, lineHeight = sz * 1.2f), maxLines = 1)
         }
     }
 }
 
-/** The back: ink cloth with a lattice of threads and the knot of the app in the middle. */
+/** The back: ink cloth with a lattice of threads and the knot of the app in the middle. [tied]: a gift, with a band across. */
 @Composable
-private fun CardBack(width: Dp, modifier: Modifier = Modifier) {
-    val ink = if (Ui.c.dark) Color(0xFF2E2D44) else Color(0xFF26254A)
-    Box(modifier.size(width, width * 1.5f).clip(CARD).background(ink).border(1.dp, Color.White.copy(alpha = 0.18f), CARD)) {
-        Spacer2(Modifier.fillMaxSize().drawWithCache {
-            val w = size.width; val h = size.height
-            val lattice = Path().apply {
-                var x = -h
-                while (x < w + h) { moveTo(x, 0f); lineTo(x + h, h); moveTo(x + h, 0f); lineTo(x, h); x += w * 0.18f }
+private fun CardBack(width: Dp, modifier: Modifier = Modifier, tied: Boolean = false) {
+    val ink = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
+    val shape = if (width < 44.dp) SMALL_CARD else CARD
+    Box(modifier.size(width, width * 1.5f).clip(shape).background(ink).border(1.dp, Color.White.copy(alpha = 0.18f), shape).drawWithCache {
+        val w = size.width; val h = size.height
+        val lattice = Path().apply {
+            var x = -h
+            while (x < w + h) { moveTo(x, 0f); lineTo(x + h, h); moveTo(x + h, 0f); lineTo(x, h); x += w * 0.18f }
+        }
+        onDrawBehind {
+            drawPath(lattice, Color.White.copy(alpha = 0.09f), style = Stroke(w * 0.025f))
+            drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(w * 0.08f, w * 0.08f), Size(w * 0.84f, h - w * 0.16f), CornerRadius(w * 0.08f), style = Stroke(w * 0.018f))
+            drawCircle(ink, w * 0.2f, center)
+            drawCircle(MADDER, w * 0.13f, center, style = Stroke(w * 0.05f))
+            drawCircle(MADDER, w * 0.035f, center)
+            if (tied) {
+                drawLine(MADDER, Offset(w / 2, 0f), Offset(w / 2, h), w * 0.09f)
+                drawLine(MADDER, Offset(0f, h * 0.45f), Offset(w, h * 0.45f), w * 0.09f)
             }
-            onDrawBehind {
-                drawPath(lattice, Color.White.copy(alpha = 0.09f), style = Stroke(w * 0.025f))
-                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(w * 0.08f, w * 0.08f), Size(w * 0.84f, h - w * 0.16f), CornerRadius(w * 0.08f), style = Stroke(w * 0.018f))
-                drawCircle(ink, w * 0.2f, center)
-                drawCircle(Color(0xFFE1715A), w * 0.13f, center, style = Stroke(w * 0.05f))
-                drawCircle(Color(0xFFE1715A), w * 0.035f, center)
-            }
-        })
-    }
+        }
+    })
 }
-
-@Composable private fun Spacer2(modifier: Modifier) = Box(modifier)
 
 // ---- the timing of one act
 
-private enum class Fly { PLAY, DRAW, PENALTY, CATCH, GATHER, DEAL, SHUFFLE }
+private enum class Fly { PLAY, DRAW, PENALTY, CATCH, GATHER, DEAL, SHUFFLE, GIFT, TRADE, FLIP }
+private val ARRIVE = setOf(Fly.DEAL, Fly.DRAW, Fly.PENALTY, Fly.CATCH, Fly.GIFT, Fly.TRADE)
+private val LEAVE = setOf(Fly.PLAY, Fly.GIFT, Fly.TRADE)
 
-/** One card in the air: from a seat (-2 the draw pile, -3 the played pile) to another, between two moments. */
-private class Flight(val kind: Fly, val from: Int, val to: Int, val at: Long, val ms: Long, val card: PlayCard?, val turn: Float)
+/** One card in the air: from a seat (-2 the draw pile, -3 the played pile) to another, between two moments. [arc]: how high it flies, dp. */
+private class Flight(val kind: Fly, val from: Int, val to: Int, val at: Long, val ms: Long, val card: PlayCard?, val turn: Float, val arc: Float = 36f)
+
+/** A word or sign over a seat. [tone]: 0 danger, 1 ink, 2 success, 3 warn. */
+private class StampAt(val at: Long, val seat: Int, val word: String?, val tone: Int, val long: Boolean = false)
+
+/** The X-ray: a ray from [from] sweeps the hand of [to]. */
+private class Ray(val from: Int, val to: Int, val at: Long)
+
+/** The camera leans towards a seat (-3: the middle) and the room darkens round it. */
+private class Focus(val seat: Int, val at: Long, val ms: Long, val push: Float)
+
+private const val SWEEP = 700L
+private const val GLASS = 200L
+private const val TURN_OVER = 300L
 
 private class ShadesPlan(t: Table) {
     val flights = ArrayList<Flight>()
     val beats = ArrayList<Beat>()
+    val stamps = ArrayList<StampAt>()
+    val rays = ArrayList<Ray>()
+    val focus = ArrayList<Focus>()
     var length = 0L
-    var reverseAt = -1L; var skipAt = -1L; var skipped = -1; var floodAt = -1L; var flood = -1
-    var lastAt = -1L; var lastSeat = -1; var lassoAt = -1L; var catcher = -1; var target = -1
-    var stampAt = -1L; var stamped = -1; var stamp = ""
+    var reverseAt = -1L; var floodAt = -1L; var flood = -1
+    var lassoAt = -1L; var catcher = -1; var target = -1
     var winAt = -1L; var winner = -1
+    var lampUp = -1L
+    var actor = -1
 
     init {
         val g = t.game
         val me = t.you
-        val order = g?.objs("players").orEmpty().filter { !it.flag("out") }.map { it.int("seat") }
+        val players = g?.objs("players").orEmpty()
+        val order = players.filter { !it.flag("out") }.map { it.int("seat") }
         var dir = g?.int("dir", 1) ?: 1
         var x = 0L
         val events = t.events.orEmpty()
         if (events.any { it.type == "reverse" }) dir = -dir // the order before the act
         fun after(seat: Int, d: Int): Int { val i = order.indexOf(seat); return if (i < 0 || order.isEmpty()) -1 else order[(i + d + order.size * 4) % order.size] }
-        for (e in events) when (e.type) {
-            "play" -> {
-                val card = e.d.obj("card")?.let(::PlayCard)
-                flights += Flight(Fly.PLAY, e.seat, -3, x, 420, card, ((card?.id ?: 0) % 7 - 3) * 4f)
-                beats += Beat(x + 380, R.raw.bead, 1.7f, 0.5f)
-                if (card?.kind == "pause") { skipAt = x + 360; skipped = after(e.seat, dir); beats += Beat(x + 420, R.raw.pluck, 0.6f, 0.6f) }
-                if (card != null && card.suit.isEmpty()) { floodAt = x + 380; flood = suitIds.indexOf(e.d.str("suit")); beats += Beat(x + 420, R.raw.pluck, 1.12f, 0.5f) }
-                x += 420
-            }
-            "draw" -> {
-                val n = e.d.int("count", 1).coerceIn(1, 8)
-                for (k in 0 until n) flights += Flight(Fly.DRAW, -2, e.seat, x + k * 90, 380, null, 0f)
-                beats += Beat(x + 340, R.raw.pluck, 2f, 0.25f)
-                x += 380 + 90L * (n - 1)
-            }
-            "penalty" -> {
-                val n = e.d.int("count", 2).coerceIn(1, 8)
-                stampAt = x; stamped = e.seat; stamp = "+$n"
-                for (k in 0 until n) { flights += Flight(Fly.PENALTY, -2, e.seat, x + 120 + k * 80, 340, null, 0f); beats += Beat(x + 440 + k * 80, R.raw.bead, 1.4f + 0.1f * k, 0.35f) }
-                if (e.seat == me) beats += Beat(x + 120, R.raw.pluck, 0.56f, 0.6f, Tap.ERROR)
-                x += 460 + 80L * (n - 1)
-            }
-            "reverse" -> { reverseAt = x; beats += Beat(x, R.raw.pluck, 1f, 0.5f); beats += Beat(x + 220, R.raw.pluck, 0.75f, 0.5f); x += 520 }
-            "last" -> { lastAt = x; lastSeat = e.seat; beats += Beat(x, R.raw.pluck, 1.5f, 0.6f, if (e.seat == me) Tap.LOCK else null); x += 320 }
-            "catch" -> {
-                lassoAt = x; catcher = e.seat; target = e.d.int("target")
-                val n = e.d.int("count", 2).coerceIn(1, 8)
-                beats += Beat(x, R.raw.pluck, 0.56f, 0.7f, if (target == me) Tap.THRESHOLD else null)
-                for (k in 0 until n) flights += Flight(Fly.CATCH, -2, target, x + 300 + k * 80, 340, null, 0f)
-                x += 640 + 80L * (n - 1)
-            }
-            "reshuffle" -> { flights += Flight(Fly.SHUFFLE, -3, -2, x, 520, null, 0f); beats += Beat(x, R.raw.dice, 1.4f, 0.5f); x += 520 }
-            "pass" -> x += 160
-            "forfeit" -> x += 300
-            "gameOver" -> {
-                winAt = x; winner = t.game?.obj("result")?.int("winner") ?: e.seat
-                for (k in 0 until 4) flights += Flight(Fly.GATHER, -3, winner, x + 200 + k * 70, 520, null, 0f)
-                beats += Beat(x + 200, if (winner == me) R.raw.won else R.raw.ended, tap = if (winner == me) Tap.LOCK else null)
-                x += 1100
+        fun count(seat: Int) = players.firstOrNull { it.int("seat") == seat }?.int("count", 0) ?: 0
+        for (e in events) {
+            val mine = e.seat == me
+            if (e.seat >= 0 && actor < 0) actor = e.seat
+            when (e.type) {
+                "play" -> {
+                    val card = e.d.obj("card")?.let(::PlayCard)
+                    val lift = if (mine) 0L else 140L // their card rises from the fan before it flies
+                    val fly = if (mine) 480L else 560L
+                    flights += Flight(Fly.PLAY, e.seat, -3, x + lift, fly, card, ((card?.id ?: 0) % 7 - 3) * 4f, if (mine) 60f else 40f)
+                    val land = x + lift + fly
+                    beats += Beat(land - 30, R.raw.bead, 1.7f, 0.55f)
+                    if (card?.kind == "pause") { stamps += StampAt(land, after(e.seat, dir), null, 0); beats += Beat(land + 40, R.raw.pluck, 0.6f, 0.6f) }
+                    if (card != null && card.suit.isEmpty()) { floodAt = land; flood = suitIds.indexOf(e.d.str("suit")); beats += Beat(land + 40, R.raw.pluck, 1.12f, 0.5f) }
+                    x = land + if (card?.kind == "pause") 320L else 60L
+                }
+                "draw" -> {
+                    val n = e.d.int("count", 1).coerceIn(1, 8)
+                    for (k in 0 until n) flights += Flight(Fly.DRAW, -2, e.seat, x + k * 120, 420, null, 0f)
+                    beats += Beat(x + 380, R.raw.pluck, 2f, 0.25f)
+                    x += 420 + 120L * (n - 1) + if (mine) 60 else 260
+                }
+                "penalty" -> {
+                    val n = e.d.int("count", 2).coerceIn(1, 8)
+                    stamps += StampAt(x, e.seat, "+$n", 0)
+                    if (n >= 4) focus += Focus(e.seat, x, 600L + 110 * n, 0.035f)
+                    for (k in 0 until n) { flights += Flight(Fly.PENALTY, -2, e.seat, x + 160 + k * 110, 400, null, 0f); beats += Beat(x + 520 + k * 110, R.raw.bead, 1.4f + 0.1f * k, 0.35f) }
+                    beats += Beat(x + 60, R.raw.pluck, if (n >= 4) 0.5f else 0.62f, 0.6f, if (mine) Tap.ERROR else null)
+                    x += 620 + 110L * (n - 1)
+                }
+                "reverse" -> { reverseAt = x; beats += Beat(x, R.raw.pluck, 1f, 0.5f); beats += Beat(x + 260, R.raw.pluck, 0.75f, 0.5f); x += 700 }
+                "last" -> { stamps += StampAt(x, e.seat, "Last card!", 1); focus += Focus(e.seat, x, 700, 0.02f); beats += Beat(x, R.raw.pluck, 1.5f, 0.6f, if (mine) Tap.LOCK else null); x += 700 }
+                "catch" -> {
+                    lassoAt = x; catcher = e.seat; target = e.d.int("target")
+                    val n = e.d.int("count", 2).coerceIn(1, 8)
+                    focus += Focus(target, x, 800L + 90 * n, 0.03f)
+                    beats += Beat(x, R.raw.pluck, 0.56f, 0.7f, if (target == me) Tap.THRESHOLD else null)
+                    for (k in 0 until n) flights += Flight(Fly.CATCH, -2, target, x + 380 + k * 90, 380, null, 0f)
+                    x += 820 + 90L * (n - 1)
+                }
+                "reshuffle" -> { flights += Flight(Fly.SHUFFLE, -3, -2, x, 560, null, 0f); beats += Beat(x, R.raw.dice, 1.4f, 0.5f); x += 620 }
+                "pass" -> { stamps += StampAt(x, e.seat, "Pass", 1); beats += Beat(x, R.raw.pluck, 0.84f, 0.3f); x += 560 }
+                "forfeit" -> { stamps += StampAt(x, e.seat, "Left", 3); x += 620 }
+                "xray" -> {
+                    val to = e.d.int("target")
+                    rays += Ray(e.seat, to, x)
+                    focus += Focus(to, x, SWEEP + GLASS + TURN_OVER + 200, 0.04f)
+                    beats += Beat(x, R.raw.pluck, 2f, 0.45f, if (mine || to == me) Tap.LOCK else null)
+                    beats += Beat(x + SWEEP + GLASS, R.raw.pluck, 1.5f, 0.55f)
+                    x += SWEEP + GLASS + TURN_OVER + 200
+                }
+                "gift" -> {
+                    val to = e.d.int("target")
+                    flights += Flight(Fly.GIFT, e.seat, to, x + 120, 760, null, 8f, 70f)
+                    focus += Focus(to, x, 1000, 0.03f)
+                    beats += Beat(x + 120, R.raw.pluck, 1.33f, 0.45f)
+                    beats += Beat(x + 880, R.raw.bead, 1.2f, 0.5f, if (to == me) Tap.LOCK else null)
+                    x += 1000
+                }
+                "trade" -> {
+                    val to = e.d.int("target")
+                    // After the trade each hand is where the other was: what lies at [to] came from the player, and the other way.
+                    val there = count(to).coerceIn(0, 10); val back = count(e.seat).coerceIn(0, 10)
+                    for (k in 0 until there) flights += Flight(Fly.TRADE, e.seat, to, x + k * 45, 760, null, 6f, 60f)
+                    for (k in 0 until back) flights += Flight(Fly.TRADE, to, e.seat, x + k * 45, 760, null, -6f, -40f)
+                    val run = 760 + 45L * maxOf(there, back, 1)
+                    focus += Focus(-3, x, run + 200, 0.03f)
+                    beats += Beat(x, R.raw.pluck, 1.2f, 0.5f, if (mine || to == me) Tap.LOCK else null)
+                    beats += Beat(x + 200, R.raw.pluck, 0.9f, 0.5f)
+                    beats += Beat(x + run - 40, R.raw.bead, 1.1f, 0.5f)
+                    x += run + 200
+                }
+                "gameOver" -> {
+                    winAt = x; winner = g?.obj("result")?.int("winner") ?: e.seat
+                    focus += Focus(winner, x, 1600, 0.05f)
+                    for (k in 0 until 5) flights += Flight(Fly.GATHER, -3, winner, x + 260 + k * 80, 560, null, 0f)
+                    stamps += StampAt(x + 200, winner, "Out of cards", 2, long = true)
+                    beats += Beat(x + 200, if (winner == me) R.raw.won else R.raw.ended, tap = if (winner == me) Tap.LOCK else null)
+                    x += 1600
+                }
             }
         }
-        // The deal: a new table, no card played yet. Seven to everybody, round the table.
+        // The opening: the lamp comes up, the deck lands, seven to everybody round the table, the first card turns over.
         if (events.isEmpty() && g != null && g.int("discardCount", 0) <= 1 && g.str("phase") != "over" && order.isNotEmpty()) {
+            lampUp = 0
             val cards = 7 * order.size
-            val gap = (1000L / cards).coerceIn(22L, 60L)
-            for (k in 0 until cards) flights += Flight(Fly.DEAL, -2, order[k % order.size], k * gap, 300, null, 0f)
-            for (k in 0 until cards step 3) beats += Beat(k * gap + 260, R.raw.pluck, 2.2f, 0.18f)
-            x = cards * gap + 320
+            val gap = (1100L / cards).coerceIn(26L, 70L)
+            val start = 620L
+            for (k in 0 until cards) flights += Flight(Fly.DEAL, -2, order[k % order.size], start + k * gap, 320, null, 0f, 24f)
+            for (k in 0 until cards step 3) beats += Beat(start + k * gap + 280, R.raw.pluck, 2.2f, 0.18f)
+            beats += Beat(240, R.raw.bead, 0.8f, 0.45f)
+            val end = start + cards * gap + 320
+            flights += Flight(Fly.FLIP, -2, -3, end, 460, g.obj("top")?.let(::PlayCard), 3f, 30f)
+            beats += Beat(end + 440, R.raw.bead, 1.5f, 0.6f, Tap.START)
+            x = end + 560
         }
         length = x
     }
-    val dealing get() = flights.isNotEmpty() && flights[0].kind == Fly.DEAL
+    val dealing get() = lampUp >= 0
+
+    /** How many cards a seat holds at this moment of the act: those still in the air are not there yet. */
+    fun held(seat: Int, after: Int, ms: Long): Int {
+        if (ms == REST) return after
+        var n = after
+        for (f in flights) {
+            if (f.kind in ARRIVE && f.to == seat && ms < f.at + f.ms) n--
+            if (f.kind in LEAVE && f.from == seat && ms < f.at) n++
+        }
+        return n.coerceAtLeast(0)
+    }
 }
 
 fun shadesScript(t: Table): Script = ShadesPlan(t).let { Script(it.length, it.beats) }
+
+/** The lobby switch and the rules, shown by the page. */
+val shadesTwist = "New cards" to "X-ray, Gift and Trade join the deck: look into a hand, give a card away, swap hands."
+
+fun shadesRules(twist: Boolean): List<String> = listOfNotNull(
+    "Play a card that matches the colour, the number or the sign of the top card.",
+    "Skip passes over the next player, Turn-around reverses the order, and Draw two makes the next player take two and miss a turn.",
+    "Any colour lets you choose the colour. The draw four kind can be played only when you hold nothing in the colour in play.",
+    "X-ray: play it on its colour or on another X-ray and choose a person. One of their cards, picked at random, lies open for you until it leaves their hand. Nobody else sees which one. An eye on one of your own cards means somebody knows it.".takeIf { twist },
+    "Gift: give one card of your choice to a person of your choice. Trade: swap your whole hand with a person of your choice.".takeIf { twist },
+    "If you cannot or do not want to play, draw one card. Play it if it fits, or pass.",
+    "When you are about to hold one card, press Last card! before you play. If you forget, another player can catch you and you draw two.",
+    "The first to empty their hand wins. Cards left in other hands count as points against them.",
+)
+
+/** Waiting for a person (and for a gift, then a card) after a card that needs one. */
+private class Aim(val card: Int, val kind: String, val targets: List<Int>, val gives: List<Int>, val target: Int = -1)
+
+private fun JsonObject.intList(key: String): List<Int> = (this[key] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
 
 @Composable
 fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit) {
@@ -285,7 +459,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val plan = remember(act.id, act.rev) { ShadesPlan(act) }
     val legal = game.objs("legal")
     val plays = legal.filter { it.str("type") == "play" }.associateBy { it.int("card") }
-    val hand = game.objs("hand").map(::PlayCard)
+    val hand = cardsOf(game, "hand")
     val top = shown.obj("top")?.let(::PlayCard)
     val turn = game.int("turn")
     val drawn = game.int("drawn")
@@ -295,20 +469,59 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val tap = haptics()
     val c = Ui.c
     val me = t.you
+    val accounts = t.seats.orEmpty().map { it.account }
     fun can(type: String) = legal.any { it.str("type") == type }
+    val mineNow = turn == me && me >= 0
 
     var armed by remember(hand.size) { mutableStateOf(false) }
     var choosing by remember(t.rev) { mutableStateOf<Int?>(null) }
+    var aim by remember(t.rev) { mutableStateOf<Aim?>(null) }
+    var sent by remember(t.rev) { mutableIntStateOf(-1) }
+    val launch = remember { mutableStateOf(Offset.Unspecified) }
 
-    fun play(card: Int, colour: String?) {
+    fun play(card: Int, colour: String? = null, target: Int = -1, give: Int = -1) {
         val entry = plays[card] ?: return
         reel.skip()
         tap.play(Tap.SEND)
+        sent = card; aim = null; choosing = null
         send(action("play") {
             put("card", card)
             if (colour != null) put("suit", colour)
             put("last", armed && entry.flag("leavesOne"))
+            if (target >= 0) put("target", target)
+            if (give >= 0) put("give", give)
         })
+    }
+    fun use(card: PlayCard) {
+        val a = aim
+        if (a != null && a.target >= 0) { // a gift: the card to give
+            if (card.id in a.gives) play(a.card, target = a.target, give = card.id) else tap.play(Tap.ERROR)
+            return
+        }
+        val e = plays[card.id] ?: return
+        val targets = e.intList("targets")
+        when {
+            e["suits"] != null -> { choosing = card.id; aim = null; tap.play(Tap.PICK) }
+            targets.isNotEmpty() -> {
+                val gives = e.intList("gives")
+                val one = targets.singleOrNull()
+                if (card.kind == "gift" && gives.isNotEmpty()) { aim = Aim(card.id, card.kind, targets, gives, one ?: -1); tap.play(Tap.PICK) }
+                else if (one != null) play(card.id, target = one)
+                else { aim = Aim(card.id, card.kind, targets, gives); tap.play(Tap.PICK) }
+            }
+            else -> play(card.id)
+        }
+    }
+    fun chooseSeat(seat: Int) {
+        val a = aim ?: return
+        if (seat !in a.targets) return
+        if (a.kind == "gift" && a.gives.isNotEmpty()) { aim = Aim(a.card, a.kind, a.targets, a.gives, seat); tap.play(Tap.PICK) }
+        else play(a.card, target = seat)
+    }
+    fun back() {
+        val a = aim
+        if (a != null && a.target >= 0 && a.targets.size > 1) aim = Aim(a.card, a.kind, a.targets, a.gives) else aim = null
+        choosing = null
     }
 
     // The last few cards played, so that the pile looks like a pile and not like one card.
@@ -324,312 +537,549 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val others = run {
         val order = players.map { it.int("seat") }
         val i = order.indexOf(me).coerceAtLeast(0)
-        (1 until order.size).map { order[(i + it) % order.size] }.let { if (me < 0) order else it }
+        if (me < 0) order else (1 until order.size).map { order[(i + it) % order.size] }
     }
-    val shownTurn = if (reel.playing) (act.events?.firstOrNull { it.seat >= 0 }?.seat ?: shown.int("turn")) else shown.int("turn")
+    val before = reel.before?.takeIf { it.id == act.id }?.game
+    // Cards I came to know in this act (an X-ray), which turn over only when the ray has passed.
+    val opened = remember(act.rev) {
+        val was = before?.objs("players").orEmpty().associate { it.int("seat") to cardsOf(it, "open").map { c -> c.id }.toSet() }
+        players.associate { p -> p.int("seat") to cardsOf(p, "open").filter { it.id !in (was[p.int("seat")] ?: emptySet()) }.map { it.id }.toSet() }
+    }
+    val seenBy = game.obj("seenBy")
+    fun knownBy(id: Int): List<Int> = (seenBy?.get(id.toString()) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
 
-    TableLayout(square = false, header = header, board = {
+    val catchable = legal.firstOrNull { it.str("type") == "catch" }?.int("seat") ?: -1
+    val a = aim
+    val status = when {
+        choosing != null -> "Choose a colour"
+        a != null && a.target >= 0 -> "Which card do you give ${within(nameAt(names, a.target))}? Tap it in your hand."
+        a != null -> when (a.kind) { "xray" -> "Whose hand do you look into? Tap their seat."; "gift" -> "Who gets your gift? Tap their seat."; else -> "Whose hand do you take? Tap their seat." }
+        turn < 0 -> "Game over"
+        else -> listOfNotNull(told(act, names, me, game, can("pass")), if (mineNow && game.str("phase") == "drawn" && can("pass")) "Play the new card if it fits, or pass." else turnWords(names, turn) + ".").joinToString(" ")
+    }
+
+    GameStage(seats = {}, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, over = {
+        if (t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) { header() } }
+    }, controls = {
+        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val goBack = choosing != null || aim != null
+            when {
+                goBack -> RailKey("Back", true, false, Modifier.weight(1f)) { back() }
+                can("pass") -> RailKey("Pass", !busy, true, Modifier.weight(1f)) { send(action("pass")) }
+                else -> RailKey("Draw a card", can("draw") && !busy, false, Modifier.weight(1f)) { reel.skip(); send(action("draw")) }
+            }
+            when {
+                can("call") -> RailKey("Last card!", !busy, true, Modifier.weight(1f)) { send(action("call")) }
+                else -> RailKey("Last card!", plays.values.any { it.flag("leavesOne") } && !busy, armed, Modifier.weight(1f)) { armed = !armed; tap.play(if (armed) Tap.LOCK else Tap.PICK) }
+            }
+            RailKey(if (catchable >= 0) "Catch ${within(nameAt(names, catchable))}" else "Catch", catchable >= 0 && !busy, catchable >= 0, Modifier.weight(1f)) { send(action("catch") { put("seat", catchable) }) }
+        }
+    }, board = {
         Dyed(gameDye("vannam")) {
-            BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 640.dp).height(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 280.dp else 320.dp).clip(Shape.l).cloth(Ui.dye.cloth)) {
-                val w = maxWidth; val h = maxHeight
-                val on = Ui.dye.onCloth
-                val cardW = if (w < 360.dp) 64.dp else 76.dp
-                val density = LocalDensity.current
-                // Where everything sits, in dp from the top left.
-                val seatAt = remember(others, w, h) { others.mapIndexed { i, s -> s to Offset(((i + 0.5f) / others.size) * w.value, 46f + 14f * (1 - sin(PI.toFloat() * (i + 0.5f) / others.size))) }.toMap() }
-                val drawPileAt = Offset(w.value * 0.5f - cardW.value * 0.78f, h.value * 0.6f)
-                val playedAt = Offset(w.value * 0.5f + cardW.value * 0.78f, h.value * 0.6f)
-                fun place(seat: Int): Offset = when (seat) { -2 -> drawPileAt; -3 -> playedAt; me -> Offset(w.value * 0.5f, h.value + 70f); else -> seatAt[seat] ?: Offset(w.value * 0.5f, -40f) }
-
-                // The thread round the piles: arrows the way the turn goes, turning over when the order reverses.
+            BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.l)) {
+                val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+                val W = maxWidth.value; val H = maxHeight.value
+                val cwH = minOf(W * 0.17f, H * 0.19f).coerceIn(44f, 86f)
+                val handH = cwH * 1.5f + 24f
+                val tH = H - handH
+                val n = others.size.coerceAtLeast(1)
+                val short = tH < 300f
+                val fanH = if (short) 30f else (tH * 0.16f).coerceIn(44f, 92f)
+                val seatH = fanH + 22f * fs + 4f
+                val seatW = (W / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
+                val curve = if (short || n < 3) 0f else minOf(28f, tH * 0.06f)
+                val seatAt = others.mapIndexed { i, s ->
+                    val x = W * (i + 0.5f) / n
+                    val edge = abs(x - W / 2) / (W / 2)
+                    s to Offset(x, 6f + seatH / 2 + curve * edge * edge)
+                }.toMap()
+                val seatsBottom = 6f + seatH + curve
+                val cardW = minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f).coerceIn(38f, 112f)
+                val cx = W / 2; val cy = seatsBottom + (tH - seatsBottom) / 2f
+                val drawAt = Offset(cx - cardW * 0.8f, cy)
+                val playedAt = Offset(cx + cardW * 0.8f, cy)
+                val handAt = Offset(W / 2, tH + handH * 0.5f)
+                fun fanAt(seat: Int) = seatAt[seat]?.let { Offset(it.x, it.y - seatH / 2 + fanH * 0.55f) }
+                fun place(seat: Int): Offset = when (seat) {
+                    -2 -> drawAt; -3 -> playedAt
+                    me -> handAt
+                    else -> fanAt(seat) ?: Offset(W / 2, -40f)
+                }
+                fun spotOf(seat: Int): Offset = when (seat) { -3, -2 -> Offset(cx, cy); me -> Offset(W / 2, tH - 8f); else -> seatAt[seat] ?: Offset(cx, cy) }
                 val dir = shown.int("dir", 1)
-                Box(Modifier.fillMaxSize().drawWithCache {
-                    val cx = playedAt.x.dp.toPx() * 0.5f + drawPileAt.x.dp.toPx() * 0.5f; val cy = drawPileAt.y.dp.toPx()
-                    val rx = cardW.toPx() * 1.95f; val ry = cardW.toPx() * 1.25f
-                    val thread = Stroke(1.6f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-                    val halo = Stroke(3.dp.toPx())
-                    onDrawBehind {
+                val restTurn = if (shown.str("phase") == "over") (shown.obj("result")?.int("winner") ?: -1) else shown.int("turn")
+                val inForce = if (suit >= 0) c.players[suit] else Ui.dye.onCloth
+                val on = Ui.dye.onCloth
+                val cloth = Ui.dye.cloth
+
+                /** Where the lamp stands at this moment, and how far the camera leans (0..1) and towards where. */
+                fun light(ms: Long): Triple<Offset, Float, Offset> {
+                    if (ms == REST) return Triple(spotOf(restTurn), 0f, Offset(cx, cy))
+                    val f = plan.focus.firstOrNull { ms >= it.at && ms < it.at + it.ms }
+                    if (f != null) {
+                        val x = span(ms, f.at, f.at + f.ms)
+                        val bell = sin(PI.toFloat() * x).let { it * it }
+                        return Triple(spotOf(f.seat), bell * f.push / 0.05f, spotOf(f.seat))
+                    }
+                    val p = reel.pace
+                    if (p.handAt >= 0 && ms >= p.handAt) {
+                        val k = inOut(span(ms, p.handAt, p.handAt + HANDOVER))
+                        val from = spotOf(plan.actor.takeIf { it >= 0 } ?: restTurn); val to = spotOf(p.handTo)
+                        return Triple(from + (to - from) * k, 0f, Offset(cx, cy))
+                    }
+                    return Triple(spotOf(plan.actor.takeIf { it >= 0 } ?: restTurn), 0f, Offset(cx, cy))
+                }
+
+                // The camera: the table (not my hand, not my controls) leans towards a turning point.
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val ms = reel.ms
+                    val (_, lean, to) = light(ms)
+                    val f = plan.focus.firstOrNull { ms != REST && ms >= it.at && ms < it.at + it.ms }
+                    val push = if (f == null || still) 0f else lean * 0.05f
+                    scaleX = 1f + push; scaleY = 1f + push
+                    transformOrigin = TransformOrigin((to.x / W).coerceIn(0f, 1f), (to.y / H).coerceIn(0f, 1f))
+                }) {
+                    // The cloth, the lamp's pool of light and the dark of the room round it.
+                    Box(Modifier.offset(0.dp, 0.dp).size(W.dp, tH.dp).cloth(cloth).testTag("table").drawBehind {
                         val ms = reel.ms
-                        drawOval(on.copy(alpha = 0.32f), Offset(cx - rx, cy - ry), Size(2 * rx, 2 * ry), style = thread)
-                        val flip = if (ms != REST && plan.reverseAt >= 0) span(ms, plan.reverseAt, plan.reverseAt + 520) else 1f
-                        val way = if (flip < 0.5f) -dir else dir
-                        val grow = abs(cos(PI.toFloat() * flip))
-                        val spin = (if (ms != REST && plan.reverseAt >= 0) out3(flip) * PI.toFloat() else 0f)
-                        for (k in 0 until 3) {
-                            val a = k * 2 * PI.toFloat() / 3 + 0.5f + spin * way
-                            val p = Offset(cx + rx * cos(a), cy + ry * sin(a))
-                            val tng = Offset(-rx * sin(a), ry * cos(a)).let { it / it.getDistance() } * way.toFloat()
-                            val n = Offset(-tng.y, tng.x)
-                            val s = 6.dp.toPx() * grow
-                            drawLine(on.copy(alpha = 0.8f), p, p - tng * s + n * s * 0.8f, 2.dp.toPx(), StrokeCap.Round)
-                            drawLine(on.copy(alpha = 0.8f), p, p - tng * s - n * s * 0.8f, 2.dp.toPx(), StrokeCap.Round)
+                        val (spot, lean, _) = light(ms)
+                        val sp = Offset(spot.x.dp.toPx(), spot.y.dp.toPx())
+                        val up = if (plan.dealing && ms != REST) out3(span(ms, plan.lampUp, plan.lampUp + 700)) else 1f
+                        val r = size.minDimension * 0.7f
+                        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f * up), inForce.copy(alpha = 0.10f * up), Color.Transparent), sp, r), r, sp)
+                        // The felt edge of the table.
+                        drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(6.dp.toPx(), 6.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(22.dp.toPx()), style = Stroke(2.dp.toPx()))
+                    })
+
+                    // The thread round the piles: arrows the way the turn goes, turning over when the order reverses.
+                    Box(Modifier.size(W.dp, tH.dp).drawWithCache {
+                        val pcx = cx.dp.toPx(); val pcy = cy.dp.toPx()
+                        val rx = cardW.dp.toPx() * 1.95f; val ry = cardW.dp.toPx() * 1.25f
+                        val thread = Stroke(1.6f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+                        val halo = Stroke(3.dp.toPx())
+                        onDrawBehind {
+                            val ms = reel.ms
+                            drawOval(on.copy(alpha = 0.32f), Offset(pcx - rx, pcy - ry), Size(2 * rx, 2 * ry), style = thread)
+                            val flip = if (ms != REST && plan.reverseAt >= 0) span(ms, plan.reverseAt, plan.reverseAt + 620) else 1f
+                            val way = if (flip < 0.5f) -dir else dir
+                            val grow = abs(cos(PI.toFloat() * flip))
+                            val spin = if (ms != REST && plan.reverseAt >= 0 && !still) out3(flip) * PI.toFloat() else 0f
+                            for (k in 0 until 3) {
+                                val an = k * 2 * PI.toFloat() / 3 + 0.5f + spin * way
+                                val p = Offset(pcx + rx * cos(an), pcy + ry * sin(an))
+                                val tng = Offset(-rx * sin(an), ry * cos(an)).let { it / it.getDistance() } * way.toFloat()
+                                val nn = Offset(-tng.y, tng.x)
+                                val s = 6.dp.toPx() * grow
+                                drawLine(on.copy(alpha = 0.8f), p, p - tng * s + nn * s * 0.8f, 2.dp.toPx(), StrokeCap.Round)
+                                drawLine(on.copy(alpha = 0.8f), p, p - tng * s - nn * s * 0.8f, 2.dp.toPx(), StrokeCap.Round)
+                            }
+                            val pc = Offset(playedAt.x.dp.toPx(), playedAt.y.dp.toPx())
+                            drawCircle(inForce.copy(alpha = 0.9f), cardW.dp.toPx() * 1.02f, pc, style = halo)
+                            if (ms != REST && plan.floodAt >= 0 && plan.flood >= 0) {
+                                val f = span(ms, plan.floodAt, plan.floodAt + 700)
+                                if (f > 0f && f < 1f) drawCircle(c.players[plan.flood].copy(alpha = 0.45f * (1 - f)), size.maxDimension * out3(f), pc)
+                            }
+                            if (ms != REST && plan.lassoAt >= 0) {
+                                val f = span(ms, plan.lassoAt, plan.lassoAt + 380)
+                                val pa = place(plan.catcher).let { Offset(it.x.dp.toPx(), it.y.dp.toPx()) }; val pb = place(plan.target).let { Offset(it.x.dp.toPx(), it.y.dp.toPx()) }
+                                if (f > 0f) drawLine(c.warn, pa, pa + (pb - pa) * out3(f), 3.dp.toPx(), StrokeCap.Round)
+                            }
                         }
-                        // The colour in force: a ring of light round the played pile; a wild card floods the cloth with it.
-                        val inForce = if (suit >= 0) c.players[suit] else on
-                        val pc = Offset(playedAt.x.dp.toPx(), playedAt.y.dp.toPx())
-                        drawCircle(inForce.copy(alpha = 0.9f), cardW.toPx() * 1.02f, pc, style = halo)
-                        if (ms != REST && plan.floodAt >= 0 && plan.flood >= 0) {
-                            val f = span(ms, plan.floodAt, plan.floodAt + 620)
-                            if (f > 0f && f < 1f) drawCircle(c.players[plan.flood].copy(alpha = 0.45f * (1 - f)), size.maxDimension * out3(f), pc)
-                        }
-                        // Turn: a thread from the middle to whoever plays now.
-                        if (shownTurn >= 0) {
-                            val to = place(shownTurn).let { Offset(it.x.dp.toPx(), (if (shownTurn == me) size.height else it.y.dp.toPx() + 30.dp.toPx())) }
-                            drawLine(on.copy(alpha = 0.55f), Offset(cx, cy - ry), to, 2.dp.toPx(), StrokeCap.Round)
-                            drawCircle(on, 3.5f.dp.toPx(), to)
-                        }
-                        // Caught: a thread thrown from the catcher to the one who forgot to call.
-                        if (ms != REST && plan.lassoAt >= 0) {
-                            val f = span(ms, plan.lassoAt, plan.lassoAt + 300)
-                            val a = place(plan.catcher).let { Offset(it.x.dp.toPx(), it.y.dp.toPx()) }; val b = place(plan.target).let { Offset(it.x.dp.toPx(), it.y.dp.toPx()) }
-                            if (f > 0f) drawLine(c.warn, a, a + (b - a) * out3(f), 3.dp.toPx(), StrokeCap.Round)
+                    })
+
+                    // The draw pile: a few backs with their shadow; touching it draws.
+                    val pileTL = Offset(drawAt.x - cardW / 2, drawAt.y - cardW * 0.75f)
+                    Box(Modifier.offset(pileTL.x.dp, pileTL.y.dp).graphicsLayer {
+                        val ms = reel.ms
+                        val k = if (plan.dealing && ms != REST && !still) out3(span(ms, 200, 600)) else 1f
+                        alpha = k; scaleX = 1.25f - 0.25f * k; scaleY = scaleX
+                    }) {
+                        val layers = minOf(3, drawCount)
+                        for (k in layers - 1 downTo 0) CardBack(cardW.dp, Modifier.offset((k * 1.5f).dp, (k * -1.5f).dp).graphicsLayer { shadowElevation = if (k == layers - 1) 6.dp.toPx() else 0f; shape = CARD; clip = false })
+                        val label = "Draw pile, $drawCount cards"
+                        if (can("draw") && !busy) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clickable(role = Role.Button, onClickLabel = "Draw a card") { reel.skip(); send(action("draw")) }.semantics { contentDescription = label })
+                        else Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).semantics { contentDescription = label })
+                    }
+                    Say("$drawCount left", Type.meta, Modifier.offset((drawAt.x - 40f).dp, (drawAt.y + cardW * 0.78f).dp).width(80.dp).clearAndSetSemantics { }, on.copy(alpha = 0.85f), lines = 1, align = TextAlign.Center)
+                    // The played pile: the last cards at their own small angles, the top one on top.
+                    Box(Modifier.offset((playedAt.x - cardW / 2).dp, (playedAt.y - cardW * 0.75f).dp)) {
+                        val landing = plan.flights.lastOrNull { it.kind == Fly.PLAY || it.kind == Fly.FLIP }
+                        pile.forEachIndexed { i, card ->
+                            val isTop = i == pile.lastIndex
+                            val angle = ((card.id * 37) % 17 - 8).toFloat()
+                            CardFace(card, cardW.dp, Modifier.graphicsLayer {
+                                rotationZ = angle
+                                if (isTop) { shadowElevation = 8.dp.toPx(); shape = CARD; clip = false }
+                                alpha = if (isTop && landing != null && reel.ms != REST && reel.ms < landing.at + landing.ms) 0f else 1f
+                            }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
                         }
                     }
-                })
+                    Row(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f).dp).width(180.dp), Arrangement.Center, Alignment.CenterVertically) {
+                        if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
+                        Say("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on, lines = 1)
+                    }
 
-                // The others: their hands face down, a mark and a name, how many cards.
-                for (s in others) {
-                    val p = players.firstOrNull { it.int("seat") == s } ?: continue
-                    val at = seatAt[s] ?: continue
-                    val count = p.int("count", 0)
-                    val bw = (w.value / others.size).coerceAtMost(120f)
-                    Column(
-                        Modifier.offset((at.x - bw / 2).dp, (at.y - 40f).dp).width(bw.dp)
-                            .semantics(mergeDescendants = true) { contentDescription = "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" + (if (p.flag("last")) ", called last card" else "") + (if (s == shownTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" } },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Fan(count, s == shownTurn, on, reel, plan, s)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { Mark(s, 12.dp) }
-                            Say(nameAt(names, s), Type.labelSmall, color = on, lines = 1)
+                    // The others: a face, a name and the real fan of their hand.
+                    for (s in others) {
+                        val p = players.firstOrNull { it.int("seat") == s } ?: continue
+                        val at = seatAt[s] ?: continue
+                        val count = p.int("count", 0)
+                        val open = cardsOf(p, "open")
+                        val target = a != null && a.target < 0 && s in a.targets
+                        val catchMe = s == catchable
+                        val words = "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
+                            (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
+                            (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
+                            (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
+                        Column(
+                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp)
+                                .then(
+                                    if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
+                                    else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
+                                    else Modifier,
+                                )
+                                .clearAndSetSemantics {
+                                    contentDescription = if (target) "Choose ${nameAt(names, s)}. $words" else words
+                                    if (target) { role = Role.Button; onClick { chooseSeat(s); true } }
+                                    else if (catchMe && !busy) { role = Role.Button; onClick { send(action("catch") { put("seat", s) }); true } }
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(fanH.dp)) {
+                                Fan(s, count, fanH, reel, plan, still)
+                                // The cards I know lie open at the front of the fan, glassy while the ray passes.
+                                val mini = (fanH * 0.52f).coerceIn(14f, 40f)
+                                open.takeLast(3).forEachIndexed { k, card ->
+                                    val fresh = card.id in (opened[s] ?: emptySet())
+                                    val ray = plan.rays.lastOrNull { it.to == s }
+                                    CardFace(card, mini.dp, Modifier.align(Alignment.BottomEnd).offset((-4f - k * mini * 0.55f).dp, (-2).dp).graphicsLayer {
+                                        val ms = reel.ms
+                                        rotationZ = 8f - k * 5f
+                                        if (fresh && ray != null && ms != REST && !still) {
+                                            val turnOver = span(ms, ray.at + SWEEP + GLASS, ray.at + SWEEP + GLASS + TURN_OVER)
+                                            alpha = if (ms < ray.at + SWEEP + GLASS) 0f else 1f
+                                            scaleX = abs(cos(PI.toFloat() * (1f - turnOver) / 2f)).coerceAtLeast(0.05f) * 1.25f
+                                            scaleY = 1.25f
+                                        } else { scaleX = 1.25f; scaleY = 1.25f }
+                                        shadowElevation = 3.dp.toPx(); shape = SMALL_CARD; clip = false
+                                    }, glass = {
+                                        val ms = reel.ms
+                                        if (fresh && ray != null && ms != REST) 1f - span(ms, ray.at + SWEEP + GLASS + TURN_OVER, ray.at + SWEEP + GLASS + TURN_OVER + 500) else 0f
+                                    })
+                                }
+                                val chip = when { catchMe -> "Did not call"; p.flag("last") -> "Last card"; else -> null }
+                                if (chip != null) Say(chip, Type.meta, Modifier.align(Alignment.BottomStart).clip(Shape.full).background(if (catchMe) c.warn else c.surface).padding(horizontal = 5.dp), if (catchMe) c.onInk else c.text, lines = 1)
+                            }
+                            Row(Modifier.height((22f * fs).dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(20.dp).then(if (s == restTurn) Modifier.border(2.dp, on, Shape.full) else Modifier), s)
+                                Say(nameAt(names, s) + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, Type.labelSmall, Modifier.widthIn(max = (seatW - 28f).dp), on, lines = 1)
+                            }
                         }
-                        Say((if (count == 1) "1 card" else "$count cards") + t.presence(s).let { if (it.isEmpty()) "" else " · $it" }, Type.caption, color = on.copy(alpha = 0.8f), lines = 1)
-                        if (p.flag("last") || p.flag("catchable")) Say(if (p.flag("catchable")) "Did not call it" else "Last card", Type.captionBold, Modifier.clip(Shape.full).background(if (p.flag("catchable")) c.warn else c.surface).padding(horizontal = 6.dp), if (p.flag("catchable")) c.onInk else c.text, lines = 1)
+                    }
+
+                    // The ray of the X-ray, from the one who played it across the hand it looks into.
+                    if (plan.rays.isNotEmpty()) Box(Modifier.size(W.dp, H.dp).drawBehind {
+                        val ms = reel.ms
+                        if (ms == REST) return@drawBehind
+                        for (r in plan.rays) {
+                            if (ms < r.at || ms > r.at + SWEEP + GLASS) continue
+                            val k = span(ms, r.at, r.at + SWEEP)
+                            val fade = 1f - span(ms, r.at + SWEEP, r.at + SWEEP + GLASS)
+                            val src = place(r.from).let { Offset(it.x.dp.toPx(), it.y.dp.toPx()) }
+                            val dst = place(r.to)
+                            val half = (if (r.to == me) W * 0.4f else seatW * 0.42f).dp.toPx()
+                            val tip = Offset(dst.x.dp.toPx() - half + 2 * half * inOut(k), dst.y.dp.toPx())
+                            val wedge = Path().apply { moveTo(src.x - 6.dp.toPx(), src.y); lineTo(src.x + 6.dp.toPx(), src.y); lineTo(tip.x + 14.dp.toPx(), tip.y); lineTo(tip.x - 14.dp.toPx(), tip.y); close() }
+                            drawPath(wedge, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.05f * fade), Color.White.copy(alpha = 0.42f * fade)), src, tip))
+                            drawCircle(Color.White.copy(alpha = 0.55f * fade), 16.dp.toPx(), tip)
+                            drawCircle(Color.White.copy(alpha = 0.9f * fade), 5.dp.toPx(), tip)
+                        }
+                    })
+
+                    // The room darkens round the light; at the opening it is dark until the lamp comes up.
+                    Box(Modifier.size(W.dp, tH.dp).drawBehind {
+                        val ms = reel.ms
+                        val (spot, lean, _) = light(ms)
+                        val sp = Offset(spot.x.dp.toPx(), spot.y.dp.toPx())
+                        val opening = if (plan.dealing && ms != REST) 1f - out3(span(ms, plan.lampUp, plan.lampUp + 700)) else 0f
+                        val dark = (0.26f + 0.3f * lean + 0.6f * opening).coerceAtMost(0.9f)
+                        val r = size.maxDimension * 0.75f
+                        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dark * 0.5f), Color.Black.copy(alpha = dark)), sp, r))
+                    })
+
+                    // Words and signs over the seats.
+                    for (st in plan.stamps) {
+                        val where = if (st.seat == me) Offset(W / 2, tH - 30f) else place(st.seat).takeIf { st.seat >= 0 } ?: continue
+                        Stamp(reel, st, where, when (st.tone) { 0 -> c.danger; 2 -> c.success; 3 -> c.warn; else -> c.ink })
                     }
                 }
 
-                // The draw pile: a few backs, the top one slightly off.
-                Box(Modifier.offset((drawPileAt.x - cardW.value / 2).dp, (drawPileAt.y - cardW.value * 0.75f).dp)) {
-                    for (k in 2 downTo 0) if (drawCount > k) CardBack(cardW, Modifier.offset((k * 1.5f).dp, (k * -1.5f).dp))
-                    if (can("draw") && !busy) Box(Modifier.size(cardW, cardW * 1.5f).clickable(role = Role.Button, onClickLabel = "Draw a card") { reel.skip(); send(action("draw")) }.semantics { contentDescription = "Draw pile, $drawCount cards" })
-                    else Box(Modifier.size(cardW, cardW * 1.5f).semantics { contentDescription = "Draw pile, $drawCount cards" })
-                }
-                Say("$drawCount left", Type.caption, Modifier.offset((drawPileAt.x - 30f).dp, (drawPileAt.y + cardW.value * 0.8f).dp).width(60.dp), on, lines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
-                // The played pile: the last cards at their own small angles, the top one on top.
-                Box(Modifier.offset((playedAt.x - cardW.value / 2).dp, (playedAt.y - cardW.value * 0.75f).dp)) {
-                    val landing = plan.flights.lastOrNull { it.kind == Fly.PLAY }
-                    pile.forEachIndexed { i, card ->
-                        val isTop = i == pile.lastIndex
-                        val angle = ((card.id * 37) % 17 - 8).toFloat()
-                        CardFace(card, cardW, Modifier.graphicsLayer {
-                            rotationZ = angle
-                            // The card that flies in is drawn by its flight until it lands.
-                            alpha = if (isTop && landing != null && reel.ms != REST && reel.ms < landing.at + landing.ms) 0f else 1f
-                        }.then(if (isTop) Modifier.clearAndSetSemantics { contentDescription = "Top card: ${card.name}" } else Modifier.clearAndSetSemantics { }))
-                    }
-                }
-                Row(Modifier.offset(0.dp, (playedAt.y + cardW.value * 0.8f).dp).fillMaxWidth().padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterVertically) {
-                    if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(4.dp)) { SuitMark(suit, 16.dp) }
-                    Say("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned around"}", Type.labelSmall, color = on, lines = 1)
-                }
+                // My hand, fanned at my edge.
+                if (me >= 0) Hand(
+                    hand, if (mineNow && !busy) plays.keys else emptySet(), aim?.takeIf { it.target >= 0 }?.gives?.toSet(), drawn, mineNow, sent, ::knownBy, names,
+                    reel, plan, me, W, tH, handH, cwH, launch, still,
+                ) { use(it) }
 
-                // Everything that flies in this act.
+                // Everything that flies in this act, over the table and my hand.
+                val density = LocalDensity.current
                 for (f in plan.flights) {
-                    val a = place(f.from); val b = place(f.to)
+                    val from = if (f.from == me && f.kind == Fly.PLAY && launch.value.isSpecified) launch.value else place(f.from)
+                    val to = place(f.to)
                     val faceUp = f.card != null
-                    val mine = f.to == me && (f.kind == Fly.DRAW || f.kind == Fly.PENALTY || f.kind == Fly.CATCH)
-                    Box(Modifier.offset { IntOffset(with(density) { (a.x - cardW.value / 2).dp.roundToPx() }, with(density) { (a.y - cardW.value * 0.75f).dp.roundToPx() }) }.graphicsLayer {
+                    val mine = f.to == me && f.kind != Fly.GATHER
+                    val small = 0.32f
+                    val handScale = cwH / cardW
+                    Box(Modifier.offset { IntOffset(with(density) { (from.x - cardW / 2).dp.roundToPx() }, with(density) { (from.y - cardW * 0.75f).dp.roundToPx() }) }.clearAndSetSemantics { }.graphicsLayer {
                         val ms = reel.ms
                         val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms)
                         alpha = if (ms == REST || x <= 0f || x >= 1f) 0f else 1f
                         val e = inOut(x)
-                        translationX = ((b.x - a.x) * e).dp.toPx()
-                        translationY = ((b.y - a.y) * e - sin(PI.toFloat() * x) * 36f).dp.toPx()
+                        translationX = ((to.x - from.x) * e).dp.toPx()
+                        translationY = ((to.y - from.y) * e - sin(PI.toFloat() * x) * f.arc).dp.toPx()
                         rotationZ = f.turn * e + (if (f.kind == Fly.GATHER || f.kind == Fly.SHUFFLE) 0f else (1 - e) * 10f)
-                        val small = if (f.to >= 0 && f.to != me) 0.55f else 1f
-                        val sc = if (f.from >= 0 && f.from != me) 0.55f + (1 - 0.55f) * e else 1f - (1 - small) * e
+                        val s0 = if (f.from >= 0 && f.from != me) small else if (f.from == me) handScale else 1f
+                        val s1 = if (f.to >= 0 && f.to != me) small else if (f.to == me) handScale else 1f
+                        val lift = 1f + 0.12f * sin(PI.toFloat() * x) // nearer the lamp half way: bigger
+                        val sc = (s0 + (s1 - s0) * e) * lift
                         scaleX = sc * (if (faceUp || mine) abs(cos(PI.toFloat() * minOf(1f, x * 1.3f))).coerceAtLeast(0.02f) else 1f); scaleY = sc
+                        shadowElevation = (4f + 10f * sin(PI.toFloat() * x)).dp.toPx(); shape = CARD; clip = false
                     }) {
-                        // A face-up card shows its back for the first half of the flip; your own drawn card turns face up as it comes.
                         val face = f.card
-                        CardBack(cardW, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x * 1.3f > 0.5f) 0f else 1f })
-                        if (face != null) CardFace(face, cardW, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x * 1.3f > 0.5f) 1f else 0f })
-                        else if (mine) Box(Modifier.size(cardW, cardW * 1.5f).clip(CARD).background(Color(0xFFF4F0E8)).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x * 1.3f > 0.5f) 1f else 0f })
+                        val turnAt = 0.5f / 1.3f
+                        CardBack(cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if ((face != null || mine) && x > turnAt) 0f else 1f }, tied = f.kind == Fly.GIFT)
+                        if (face != null) CardFace(face, cardW.dp, Modifier.graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
+                        else if (mine) Box(Modifier.size(cardW.dp, (cardW * 1.5f).dp).clip(CARD).background(PAPER).graphicsLayer { val ms = reel.ms; val x = if (ms == REST) 1f else span(ms, f.at, f.at + f.ms); alpha = if (x > turnAt) 1f else 0f })
                     }
                 }
-                // Skip: a ring with a stroke through it stamps the one who misses a turn. Penalties: "+2" over the one who draws.
-                Stamp(reel, plan.skipAt, plan.skipped.let { if (it < 0) null else place(it) }, null, c.danger)
-                Stamp(reel, plan.stampAt, plan.stamped.let { if (it < 0) null else place(it).let { p -> if (plan.stamped == me) Offset(p.x, h.value - 40f) else p } }, plan.stamp, c.danger)
-                Stamp(reel, plan.lastAt, plan.lastSeat.let { if (it < 0) null else place(it).let { p -> if (plan.lastSeat == me) Offset(p.x, h.value - 40f) else p } }, "Last card!", c.ink)
-                if (plan.winAt >= 0) Stamp(reel, plan.winAt + 200, place(plan.winner).let { p -> if (plan.winner == me) Offset(p.x, h.value - 50f) else p }, "Out of cards", c.success, long = true)
-            }
-        }
-    }) {
-        Say(if (turn >= 0) turnWords(names, turn) else "Game over", Type.title)
-        t.events.orEmpty().mapNotNull { e ->
-            val who = nameAt(names, e.seat)
-            when (e.type) {
-                "play" -> e.d.obj("card")?.let { "$who played ${PlayCard(it).name}." + if (e.d.obj("card")?.str("suit") == "") " Colour is now ${suitName(e.d.str("suit"))}." else "" }
-                "draw" -> if (e.seat == t.you && game.str("phase") == "drawn" && can("pass")) null else "$who drew a card." // said below
-                "pass" -> "$who passed."
-                "last" -> "$who called: last card."
-                "reverse" -> "The order turned around."
-                "penalty" -> "$who drew ${e.d.int("count")} cards and missed a turn."
-                "catch" -> "$who caught ${within(nameAt(names, e.d.int("target")))}: ${e.d.int("count")} cards drawn."
-                "reshuffle" -> "The pile was shuffled again."
-                "forfeit" -> "$who left the game."
-                else -> null
-            }
-        }.forEach { Say(it, Type.bodySmall, color = c.text2) }
-        if (game.str("phase") == "drawn" && can("pass")) Say("You drew a card. Play it if it fits, or pass.", Type.bodySmall, color = c.text2)
 
-        if (me >= 0 && hand.isNotEmpty()) Hand(hand, plays, drawn, turn == me, busy, reel, plan, me) { card -> if (plays[card.id]?.get("suits") != null) { choosing = card.id; tap.play(Tap.PICK) } else play(card.id, null) }
-
-        if (plays.values.any { it.flag("leavesOne") }) {
-            Button("Last card!", kind = if (armed) Btn.PRIMARY else Btn.TONAL) { armed = !armed; tap.play(if (armed) Tap.LOCK else Tap.PICK) }
-            Say(if (armed) "It is called with your next card." else "Press it before you play your second to last card.", Type.bodySmall, color = c.text2)
-        }
-        if (can("call")) Button("Last card!", kind = Btn.TONAL, enabled = !busy) { send(action("call")) }
-        legal.filter { it.str("type") == "catch" }.forEach { e ->
-            val seat = e.int("seat")
-            Button("Catch ${within(nameAt(names, seat))}", kind = Btn.TONAL, enabled = !busy) { send(action("catch") { put("seat", seat) }) }
-        }
-        if (can("draw")) Button("Draw a card", kind = Btn.TONAL, enabled = !busy) { reel.skip(); send(action("draw")) }
-        if (can("pass")) Button("Pass", kind = Btn.TONAL, enabled = !busy) { send(action("pass")) }
-
-        // A wild card: the four colours open round it, and the chosen one is played.
-        val wild = choosing
-        if (wild != null) {
-            val offered = (plays[wild]?.get("suits") as? kotlinx.serialization.json.JsonArray)?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }.orEmpty().sortedBy { suitIds.indexOf(it) }
-            val open = remember(wild) { Animatable(if (still) 1f else 0f) }
-            LaunchedEffect(wild) { open.animateTo(1f, Motion.tie(still)) }
-            Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.ink, Shape.l).padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Say("Choose a colour", Type.titleSmall, Modifier.weight(1f))
-                    Button("Not now", kind = Btn.TEXT, small = true) { choosing = null }
-                }
-                offered.chunked(2).forEachIndexed { row, pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEachIndexed { col, colour ->
-                            val k = suitIds.indexOf(colour)
-                            val n = row * 2 + col
-                            Row(
-                                Modifier.weight(1f).heightIn(min = 56.dp).graphicsLayer { val o = ((open.value - n * 0.08f) / 0.76f).coerceIn(0f, 1.2f); scaleX = 0.6f + 0.4f * o; scaleY = 0.6f + 0.4f * o; alpha = o.coerceIn(0f, 1f) }
-                                    .clip(Shape.m).background(c.players[k.coerceIn(0, 3)]).clickable(role = Role.Button) { choosing = null; play(wild, colour) }.padding(horizontal = 14.dp),
-                                Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.clip(Shape.full).background(Color.White).padding(4.dp)) { SuitMark(k, 18.dp) }
-                                Say(suitName(colour), Type.label, color = Color.White)
-                            }
+                // A wild card: the four colours open round the played pile, and the chosen one is played.
+                val wild = choosing
+                if (wild != null) {
+                    val offered = (plays[wild]?.get("suits") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty().sortedBy { suitIds.indexOf(it) }
+                    val bloom = remember(wild) { Animatable(if (still) 1f else 0f) }
+                    LaunchedEffect(wild) { bloom.animateTo(1f, Motion.tie(still)) }
+                    Box(Modifier.size(W.dp, tH.dp).background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { choosing = null }.clearAndSetSemantics { })
+                    val pw = (cardW * 1.25f).coerceIn(84f, 130f); val ph = 52f * fs
+                    offered.forEachIndexed { k, colour ->
+                        val sk = suitIds.indexOf(colour).coerceIn(0, 3)
+                        val dx = if (k % 2 == 0) -1f else 1f; val dy = if (k < 2) -1f else 1f
+                        val px = (cx + dx * (pw / 2 + 6f)).coerceIn(pw / 2 + 4f, W - pw / 2 - 4f); val py = (cy + dy * (ph / 2 + 6f)).coerceIn(ph / 2 + 4f, tH - ph / 2 - 4f)
+                        Row(
+                            Modifier.offset((px - pw / 2).dp, (py - ph / 2).dp).size(pw.dp, ph.dp).graphicsLayer {
+                                val o = ((bloom.value - k * 0.08f) / 0.76f).coerceIn(0f, 1.2f)
+                                scaleX = 0.5f + 0.5f * o; scaleY = scaleX; alpha = o.coerceIn(0f, 1f)
+                                translationX = -dx * (1f - o.coerceIn(0f, 1f)) * (pw / 2).dp.toPx(); translationY = -dy * (1f - o.coerceIn(0f, 1f)) * (ph / 2).dp.toPx()
+                                shadowElevation = 8.dp.toPx(); shape = Shape.m; clip = false
+                            }.clip(Shape.m).background(c.players[sk]).clickable(role = Role.Button) { play(wild, colour) }.padding(horizontal = 12.dp),
+                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.clip(Shape.full).background(Color.White).padding(3.dp)) { SuitMark(sk, 16.dp) }
+                            Say(suitName(colour), Type.label, color = Color.White, lines = 1)
                         }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }
         }
-    }
+    })
 }
 
-/** Somebody's hand, face down, fanned a little more the more cards there are; it lifts while they play. */
+/** What the act on screen did, in one sentence. Only what the view shows is said. */
+private fun told(act: Table, names: List<String>, me: Int, game: JsonObject, drawnHere: Boolean): String? {
+    val list = act.events.orEmpty().mapNotNull { e ->
+        val who = nameAt(names, e.seat)
+        val them = within(nameAt(names, e.d.int("target")))
+        when (e.type) {
+            "play" -> e.d.obj("card")?.let { "$who played ${PlayCard(it).name}." + if (it.str("suit") == "") " Colour: ${suitName(e.d.str("suit"))}." else "" }
+            "draw" -> if (e.seat == me && drawnHere) null else "$who drew a card."
+            "pass" -> "$who passed."
+            "last" -> "$who called: last card."
+            "reverse" -> "The order turned around."
+            "penalty" -> "$who drew ${e.d.int("count")} and missed a turn."
+            "catch" -> "$who caught $them: ${e.d.int("count")} cards."
+            "reshuffle" -> "The pile was shuffled again."
+            "forfeit" -> "$who left the game."
+            "xray" -> when { e.seat == me -> "You see one card in ${nameAt(names, e.d.int("target"))}'s hand."; e.d.int("target") == me -> "$who saw one of your cards."; else -> "$who saw one card of $them." }
+            "gift" -> if (e.seat == me) "You gave $them a card." else "$who gave $them a card."
+            "trade" -> if (e.seat == me) "You traded hands with $them." else "$who traded hands with $them."
+            else -> null
+        }
+    }
+    return list.takeLast(2).joinToString(" ").ifEmpty { null }
+}
+
+/** One of the three places of my controls: always there, dimmed when it cannot be used. */
 @Composable
-private fun Fan(count: Int, active: Boolean, on: Color, reel: Reel, plan: ShadesPlan, seat: Int) {
-    val lift = remember { Animatable(0f) }
-    LaunchedEffect(active) { lift.animateTo(if (active) 1f else 0f, Motion.soft()) }
-    val back = if (Ui.c.dark) Color(0xFF2E2D44) else Color(0xFF26254A)
-    Canvas(Modifier.size(64.dp, 34.dp)) {
+private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Modifier, press: () -> Unit) {
+    val c = Ui.c
+    val bg = if (lit && enabled) c.ink else c.surface2
+    val fg = if (lit && enabled) c.onInk else c.text
+    Box(
+        modifier.fillMaxHeight().clip(Shape.s).background(bg).border(1.dp, if (enabled) c.lineStrong else c.line, Shape.s)
+            .clickable(enabled = enabled, role = Role.Button, onClick = press).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.padding(horizontal = 8.dp),
+        Alignment.Center,
+    ) { Say(label, Type.label, color = fg, lines = 1, align = TextAlign.Center) }
+}
+
+/** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */
+@Composable
+private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean) {
+    val back = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
+    val ink = Ui.c.text
+    val paper = Ui.c.surface
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(8)
+    val style = Type.meta
+    Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val ms = reel.ms
-        val shown = if (ms != REST && plan.dealing) plan.flights.count { it.to == seat && ms >= it.at + it.ms } else count
-        val n = shown.coerceIn(0, 9)
-        val cw = 14.dp.toPx(); val ch = 21.dp.toPx()
-        val up = lift.value * 5.dp.toPx()
+        val held = plan.held(seat, count, ms)
+        val n = held.coerceAtMost(12)
+        val ch = fanH.dp.toPx() * 0.82f; val cw = ch / 1.5f
+        val o = Offset(size.width / 2, size.height + ch * 0.25f)
+        val spread = minOf(80f, 8f + held * 7f) // degrees the whole fan opens
+        val step = if (n <= 1) 0f else spread / (n - 1)
+        // The card that is about to leave rises out of the fan first.
+        val leaving = if (ms == REST) null else plan.flights.firstOrNull { it.kind in LEAVE && it.from == seat && ms < it.at && ms >= it.at - 140 }
+        val rise = if (leaving == null || still) 0f else span(ms, leaving.at - 140, leaving.at)
         for (i in 0 until n) {
-            val a = if (n == 1) 0f else (i - (n - 1) / 2f) * (60f / n.coerceAtLeast(3))
-            val o = Offset(size.width / 2, size.height - up + 4.dp.toPx())
+            val a = if (n == 1) 0f else -spread / 2 + step * i
+            val up = if (i == n - 1) rise * ch * 0.35f else 0f
             rotate(a, o) {
-                drawRoundRect(back, Offset(o.x - cw / 2, o.y - ch), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
-                drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(o.x - cw / 2, o.y - ch), Size(cw, ch), CornerRadius(2.5f.dp.toPx()), style = Stroke(1.dp.toPx()))
+                val tl = Offset(o.x - cw / 2, o.y - ch * 1.05f - up)
+                drawRoundRect(Color.Black.copy(alpha = 0.22f), tl + Offset(1.dp.toPx(), 1.5f.dp.toPx()), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
+                drawRoundRect(back, tl, Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
+                drawRoundRect(Color.White.copy(alpha = 0.4f), tl, Size(cw, ch), CornerRadius(2.5f.dp.toPx()), style = Stroke(0.8f.dp.toPx()))
+                drawCircle(MADDER.copy(alpha = 0.8f), cw * 0.16f, tl + Offset(cw / 2, ch / 2), style = Stroke(cw * 0.07f))
             }
         }
-        if (lift.value > 0.01f) drawLine(on.copy(alpha = lift.value), Offset(size.width * 0.2f, size.height - 1.dp.toPx()), Offset(size.width * 0.8f, size.height - 1.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        if (held > 7) {
+            val l = measurer.measure("$held", style)
+            val at = Offset(size.width / 2 - l.size.width / 2f, size.height - ch * 0.9f)
+            drawRoundRect(paper, at - Offset(5.dp.toPx(), 1.dp.toPx()), Size(l.size.width + 10.dp.toPx(), l.size.height + 2.dp.toPx()), CornerRadius(l.size.height.toFloat()))
+            drawText(l, ink, at)
+        }
     }
 }
 
 /** A word or a sign that lands over a place with a little overshoot and fades. */
 @Composable
-private fun Stamp(reel: Reel, at: Long, where: Offset?, word: String?, color: Color, long: Boolean = false) {
-    if (at < 0 || where == null) return
-    val span = if (long) 1100L else 620L
-    Box(Modifier.offset((where.x - 60f).dp, (where.y - 26f).dp).size(120.dp, 52.dp).graphicsLayer {
+private fun Stamp(reel: Reel, st: StampAt, where: Offset, color: Color) {
+    val span = if (st.long) 1300L else 700L
+    Box(Modifier.offset((where.x - 70f).dp, (where.y - 26f).dp).size(140.dp, 52.dp).clearAndSetSemantics { }.graphicsLayer {
         val ms = reel.ms
-        val x = if (ms == REST) 1f else span(ms, at, at + span)
-        alpha = if (x <= 0f || x >= 1f) 0f else (1f - ((x - 0.7f) / 0.3f).coerceIn(0f, 1f))
-        val s = settle((x / 0.4f).coerceIn(0f, 1f))
+        val x = if (ms == REST) 1f else span(ms, st.at, st.at + span)
+        alpha = if (x <= 0f || x >= 1f) 0f else (1f - ((x - 0.75f) / 0.25f).coerceIn(0f, 1f))
+        val s = settle((x / 0.35f).coerceIn(0f, 1f))
         scaleX = 0.4f + 0.6f * s; scaleY = 0.4f + 0.6f * s
         rotationZ = -8f * (1 - s)
         transformOrigin = TransformOrigin.Center
     }, Alignment.Center) {
-        if (word == null) Canvas(Modifier.size(44.dp)) {
+        if (st.word == null) Canvas(Modifier.size(44.dp)) {
             drawCircle(Color.White, size.minDimension / 2)
             drawCircle(color, size.minDimension * 0.36f, style = Stroke(4.dp.toPx()))
             drawLine(color, center + Offset(-size.width * 0.25f, size.height * 0.25f), center + Offset(size.width * 0.25f, -size.height * 0.25f), 4.dp.toPx(), StrokeCap.Round)
-        } else Say(word, Type.titleSmall, Modifier.clip(Shape.full).background(color).padding(horizontal = 12.dp, vertical = 4.dp), Color.White, lines = 1)
+        } else Say(st.word, Type.titleSmall, Modifier.clip(Shape.full).background(color).padding(horizontal = 12.dp, vertical = 4.dp), Color.White, lines = 1)
     }
 }
 
-/** Your hand: fanned at your edge. Cards that may be played stand up; the one under your finger rises; new ones come in turning over. */
+/**
+ * My hand: one row fanned at my edge that never scrolls. Cards that may be played stand up; the one under the finger
+ * rises and follows it; letting go plays it. New cards turn over when their flight lands. An eye: somebody knows that card.
+ */
 @Composable
-private fun Hand(hand: List<PlayCard>, plays: Map<Int, JsonObject>, drawn: Int, mine: Boolean, busy: Boolean, reel: Reel, plan: ShadesPlan, me: Int, use: (PlayCard) -> Unit) {
+private fun Hand(
+    hand: List<PlayCard>, ready: Set<Int>, gives: Set<Int>?, drawn: Int, mine: Boolean, sent: Int, knownBy: (Int) -> List<Int>, names: List<String>,
+    reel: Reel, plan: ShadesPlan, me: Int, W: Float, top: Float, handH: Float, cw: Float, launch: androidx.compose.runtime.MutableState<Offset>, still: Boolean,
+    use: (PlayCard) -> Unit,
+) {
     val c = Ui.c
-    val still = Ui.still
+    val tap = haptics()
     val known = remember { HashSet<Int>() }
-    val fresh = hand.filter { it.id !in known }.map { it.id }.toSet().let { if (known.isEmpty()) emptySet() else it }
+    val fresh = hand.filter { it.id !in known }.map { it.id }.let { if (known.isEmpty()) emptyList() else it }
     LaunchedEffect(hand.map { it.id }) { known.clear(); hand.forEach { known += it.id } }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val full = maxWidth
-        val cw = if (full < 360.dp) 58.dp else 64.dp
-        val step = if (hand.size > 1) ((full - cw - 16.dp) / (hand.size - 1)).coerceIn(26.dp, 56.dp) else 0.dp
-        val wide = cw + step * (hand.size - 1)
-        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Alignment.TopCenter) {
-            Box(Modifier.width(maxOf(wide + 16.dp, full)).height(150.dp), Alignment.TopCenter) {
-                if (mine) Canvas(Modifier.fillMaxWidth().height(4.dp)) { drawLine(c.ink, Offset(size.width * 0.2f, 2.dp.toPx()), Offset(size.width * 0.8f, 2.dp.toPx()), 2.dp.toPx(), StrokeCap.Round) }
-                Box(Modifier.width(wide).height(150.dp)) {
-                    hand.forEachIndexed { i, card ->
-                        val entry = plays[card.id]
-                        val center = (step * i + cw / 2 - wide / 2).value
-                        val bend = (center / 600f).coerceIn(-0.2f, 0.2f)
-                        val ready = entry != null && !busy
-                        val press = remember { MutableInteractionSource() }
-                        val pressed by press.collectIsPressedAsState()
-                        val stand = remember { Animatable(0f) }
-                        LaunchedEffect(entry != null, pressed) { stand.animateTo(if (pressed && ready) 2f else if (entry != null) 1f else 0f, Motion.snappy(still)) }
-                        val come = remember(card.id) { Animatable(if (card.id in fresh && !still) 0f else 1f) }
-                        LaunchedEffect(card.id) { if (come.value < 1f) come.animateTo(1f, tween(420)) }
-                        val dimmed = mine && entry == null
-                        CardFace(
-                            card, cw,
-                            Modifier.offset(x = step * i, y = (24f + 600f * (1f - cos(bend))).dp)
-                                .graphicsLayer {
-                                    val ms = reel.ms
-                                    // The deal: the hand comes in one card after the other and then fans out.
-                                    val dealt = if (ms != REST && plan.dealing) plan.flights.count { it.to == me && ms >= it.at + it.ms } else Int.MAX_VALUE
-                                    val spread = if (ms != REST && plan.dealing) span(ms, plan.length - 320, plan.length).let(::settle) else 1f
-                                    alpha = (if (i < dealt) 1f else 0f) * (if (dimmed) 0.55f else 1f)
-                                    translationX = (1 - spread) * ((wide / 2 - cw / 2) - step * i).toPx()
-                                    translationY = -stand.value * 10.dp.toPx() + (1 - come.value) * 90.dp.toPx()
-                                    rotationZ = bend * 57.3f * spread
-                                    rotationY = (1 - come.value) * 180f
-                                    cameraDistance = 12f * density
-                                }
-                                .then(if (ready) Modifier.clickable(press, null, role = Role.Button, onClickLabel = "Play") { use(card) } else Modifier)
-                                .clearAndSetSemantics {
-                                    contentDescription = card.name + (if (card.id == drawn) ", just drawn" else "") + if (entry != null) ", can be played" else ""
-                                    if (ready) onClick("Play") { use(card); true }
-                                },
-                        )
+    val n = hand.size
+    val pad = 10f
+    val step = if (n > 1) ((W - cw - 2 * pad) / (n - 1)).coerceIn(10f, cw * 0.9f) else 0f
+    val wide = cw + step * (n - 1)
+    val left0 = (W - wide) / 2
+    val tappable = gives ?: ready
+    var pressed by remember { mutableIntStateOf(-1) }
+    val now by rememberUpdatedState(hand)
+    val can by rememberUpdatedState(tappable)
+    fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = left0 + step * i; if (x >= l && x <= l + cw) k = i }; return k }
+    val arrivals = plan.flights.filter { it.to == me && it.kind in ARRIVE }.sortedBy { it.at + it.ms }
+    val handColor = Ui.dye.onCloth
+    Box(
+        Modifier.offset(0.dp, top.dp).size(W.dp, handH.dp).testTag("hand")
+            .drawBehind {
+                // My edge of the table: a ledge of shadow, and a thread lit when it is my turn.
+                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent), 0f, 18.dp.toPx()))
+                if (mine) drawLine(handColor.copy(alpha = 0.9f), Offset(size.width * 0.2f, 3.dp.toPx()), Offset(size.width * 0.8f, 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+            }
+            .pointerInput(step, left0, cw) {
+                val density = this
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun at(px: Float) = pick(with(density) { px.toDp().value }).takeIf { it >= 0 && now[it].id in can } ?: -1
+                    var k = at(down.position.x)
+                    pressed = k
+                    if (k >= 0) tap.play(Tap.PICK)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        val nk = at(ch.position.x)
+                        if (nk != k && nk >= 0) tap.play(Tap.PICK)
+                        k = nk; pressed = k
                     }
+                    pressed = -1
+                    if (k >= 0 && k < now.size) { launch.value = Offset(left0 + step * k + cw / 2, top + handH * 0.5f); use(now[k]) }
                 }
+            },
+    ) {
+        hand.forEachIndexed { i, card ->
+            val canUse = card.id in tappable
+            val mid = (n - 1) / 2f
+            val bend = if (n <= 1) 0f else (i - mid) / maxOf(mid, 1f)
+            val stand = remember(card.id) { Animatable(0f) }
+            val goal = when { card.id == sent -> 2.4f; i == pressed -> 2f; canUse -> 1f; else -> 0f }
+            LaunchedEffect(goal) { stand.animateTo(goal, Motion.snappy(still)) }
+            val k = fresh.indexOf(card.id)
+            val come = remember(card.id) { Animatable(if (k >= 0 && !still) 0f else 1f) }
+            LaunchedEffect(card.id) {
+                if (come.value >= 1f) return@LaunchedEffect
+                val land = arrivals.getOrNull(arrivals.size - fresh.size + k)?.let { it.at + it.ms }
+                if (land != null) snapshotFlow { reel.ms }.first { it == REST || it >= land }
+                come.animateTo(1f, tween(380))
+            }
+            val dimmed = (mine || gives != null) && !canUse
+            val seen = knownBy(card.id)
+            val desc = card.name + (if (card.id == drawn) ", just drawn" else "") + (if (seen.isNotEmpty()) ", known to " + seen.joinToString(" and ") { within(nameAt(names, it)) } else "") +
+                if (gives != null && canUse) ", can be given" else if (canUse) ", can be played" else ""
+            Box(
+                Modifier.offset((left0 + step * i).dp, 14.dp)
+                    .graphicsLayer {
+                        val ms = reel.ms
+                        val dealt = if (ms != REST && plan.dealing) plan.flights.count { it.to == me && it.kind == Fly.DEAL && ms >= it.at + it.ms } else Int.MAX_VALUE
+                        alpha = (if (i < dealt) 1f else 0f) * (if (k >= 0 && come.value <= 0f) 0f else 1f)
+                        translationY = -stand.value * 9.dp.toPx() + bend * bend * 8.dp.toPx() + (1 - come.value) * 30.dp.toPx()
+                        rotationZ = bend * 7f
+                        rotationY = (1 - come.value) * 180f
+                        scaleX = 1f + 0.05f * (stand.value - 1f).coerceIn(0f, 1f); scaleY = scaleX
+                        cameraDistance = 12f * density
+                        shadowElevation = (2f + 3f * stand.value).dp.toPx(); shape = CARD; clip = false
+                    }
+                    .clearAndSetSemantics {
+                        contentDescription = desc
+                        if (canUse) onClick(if (gives != null) "Give" else "Play") { launch.value = Offset(left0 + step * i + cw / 2, top + handH * 0.5f); use(card); true }
+                    },
+            ) {
+                CardFace(card, cw.dp)
+                if (dimmed) Box(Modifier.size(cw.dp, (cw * 1.5f).dp).clip(CARD).background(Color.Black.copy(alpha = if (c.dark) 0.45f else 0.28f)))
+                if (seen.isNotEmpty()) Canvas(Modifier.align(Alignment.TopEnd).offset((-3).dp, 3.dp).size(16.dp)) {
+                    drawCircle(Color.White, size.minDimension / 2)
+                    eye(center, size.minDimension * 0.36f, c.ink, Color.White, 1.4f.dp.toPx())
+                }
+                if (card.id == drawn) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).size(18.dp, 3.dp).clip(Shape.full).background(c.ink))
             }
         }
     }
 }
-
