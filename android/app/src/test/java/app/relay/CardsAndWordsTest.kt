@@ -366,10 +366,11 @@ class CardsAndWordsTest {
         show(cards().toMap().getValue("deal")); rule.mainClock.advanceTimeBy(4000); rule.waitForIdle()
         assertTrue("the keys are there while it is played: ${said()}", has("Draw a card"))
         show(cards().toMap().getValue("won")); rule.mainClock.advanceTimeBy(6000); rule.waitForIdle()
-        val all = said()
+        captureScreenRoboImage("build/shots/cards-won-alone.png")
+        // As a screen reader finds it: the raw tree also holds what was taken out of sight on purpose.
+        val all = nodes(SemanticsMatcher("any") { true }, raw = false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
         assertTrue("the result is there: $all", all.any { it == "You won" } && all.any { it == "Play again" })
         assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
-        captureScreenRoboImage("build/shots/cards-won-alone.png")
     }
 
     /**
