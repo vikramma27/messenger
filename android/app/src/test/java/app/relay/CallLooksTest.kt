@@ -144,7 +144,7 @@ class CallLooksTest {
         c.sharing = true
         show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}, { shared = it }) }
         rule.see("Stop")
-        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasClickLabel("Stop sharing your screen")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("stops sharing") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Stop sharing your screen" }).fetchSemanticsNodes().isNotEmpty())
         rule.shot("call-sharing-stop")
     }
 
