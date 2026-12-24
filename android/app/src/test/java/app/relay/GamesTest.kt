@@ -402,6 +402,7 @@ class GamesTest {
 
     @Test fun aTableOfAnUnknownKind() {
         val me = e.me.value!!.id
+        until("the list from the service") { app.graph.tables.fresh.value } // or it would take the made-up table away again
         e.events.tryEmit(Event.Table(Room("unknownroom1", "chess", "s", 0, "lobby", 1, listOf(Seat(me)), 0, 2, 4)))
         until("listed") { "unknownroom1" in app.graph.tables.rooms.value }
         go(Page.Game("unknownroom1"))
