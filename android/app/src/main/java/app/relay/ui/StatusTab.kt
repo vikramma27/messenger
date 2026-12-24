@@ -102,11 +102,11 @@ class MyPart(val guid: String, val text: String, val style: Int, val file: FileR
 class Making(val mark: String, val share: Float, val left: Int)
 
 /** Somebody's face: who it is, the name said for them, their picture. */
-class Face(val id: String, val name: String, val picture: String?)
+class PersonFace(val id: String, val name: String, val picture: String?)
 
 class StatusBoardState(
     val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String, /** Parts of a status that did not go out because Android ended the app. */ val unposted: Int = 0,
-    /** This person, and their ring while their status is up: how long it stays, who saw it. */ val me: Face? = null, val ring: MyRing? = null,
+    /** This person, and their ring while their status is up: how long it stays, who saw it. */ val me: PersonFace? = null, val ring: MyRing? = null,
 )
 
 class StatusActs(
@@ -195,7 +195,7 @@ fun StatusTab() {
     var unposted by remember { mutableStateOf(0) }
     LaunchedEffect(posting) { unposted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Unposted.count(c) } }
     val ring = rememberMyRing()
-    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { Face(it.id, it.name, it.picture) }, ring)
+    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { PersonFace(it.id, it.name, it.picture) }, ring)
     StatusBoard(state, StatusActs(
         open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, seenBy = { me?.id?.let { nav.go(Page.Status(it, seen = true)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
         gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
