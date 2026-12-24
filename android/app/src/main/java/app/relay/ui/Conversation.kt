@@ -126,6 +126,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val members by remember { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val who = remember(everyone) { everyone.associateBy { it.id } }
     val names by rememberUpdatedState(who)
+    // Messages that come while the chat is open are woven in once; the ones already there when it opened just stand.
+    val opened = remember { e.now() }
+    val woven = remember { HashSet<String>() }
     fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
     val items = pages(chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }
     val list = rememberLazyListState()
@@ -240,7 +243,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     val newDay = older == null && i + 1 >= items.itemCount || older != null && day(older.at) != day(m.message.at)
                     fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
                     val mark = m.message.guid == start.first
-                    Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = null, fadeOutSpec = null) else Modifier)) {
+                    val fresh = remember(m.message.guid) { i == 0 && m.message.at >= opened && woven.add(m.message.guid) }
+                    Column(Modifier.fillMaxWidth().woven().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
@@ -290,7 +294,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     }
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, group = group)
+            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column { Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1); Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1) }
         }
         if (writable(x) && x.chat.kind != ChatKind.SELF) {
