@@ -7,12 +7,13 @@ on:
     inputs:
       server: { description: "Only for a test build: address of a service on a computer, such as 10.0.2.2:8543", default: "" }
       pin: { description: "Key of that service (it prints it)", default: "" }
+      quick: { description: "Only the app, without the tests", type: boolean, default: false }
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}", cancel-in-progress: true }
 
 jobs:
   service:
-    if: ${{ !inputs.server }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: { run: { working-directory: cloud } }
@@ -29,7 +30,7 @@ jobs:
         run: npm run dry-run
 
   tests:
-    if: ${{ !inputs.server }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
     strategy:
       fail-fast: false
       matrix:
@@ -71,9 +72,6 @@ jobs:
       - uses: android-actions/setup-android@v4
         with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
       - uses: gradle/actions/setup-gradle@v6
-      - name: Lint
-        working-directory: android
-        run: ./gradlew :app:lintRelease
       - name: App
         working-directory: android
         env:
@@ -86,18 +84,25 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ]; then printf %s "$KEYSTORE" | base64 -d > /tmp/release.jks; else unset RELAY_SIGN_FILE; fi
           if [ -n "$TEST_SERVER" ]; then ./gradlew :app:assembleRelease :app:assembleDebug "-Pserver=$TEST_SERVER" "-PserverPin=$TEST_PIN"; mkdir -p ../dist; cp app/build/outputs/apk/debug/*x86_64*.apk ../dist/
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then ./gradlew :app:assembleRelease :app:assembleDebug; mkdir -p ../second; cp app/build/outputs/apk/debug/*x86_64*.apk ../second/
           else ./gradlew :app:assembleRelease; fi
           rm -f /tmp/release.jks
           mkdir -p ../dist && for f in app/build/outputs/apk/release/*.apk; do cp "$f" "../dist/$(basename "$f" | sed 's/^app-/app-/; s/-release//')"; done
           for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 30000000 ] || { echo "The app must stay under 30 MB"; exit 1; }; done
       - uses: actions/upload-artifact@v7
         with: { name: "${{ inputs.server && 'app-test' || 'app' }}", path: "dist/*.apk", if-no-files-found: error }
+      - uses: actions/upload-artifact@v7 # a second app beside the first one, to try two people on one emulator
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.server }}
+        with: { name: app-second, path: "second/*.apk", if-no-files-found: error, retention-days: 14 }
+      - name: Lint
+        working-directory: android
+        run: ./gradlew :app:lintRelease
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: evidence-lint, path: "android/app/build/reports/lint-*", retention-days: 14 }
 
   weaknesses:
-    if: ${{ !inputs.server }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

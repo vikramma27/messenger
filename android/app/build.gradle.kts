@@ -69,7 +69,10 @@ android {
         }
         resources.excludes += listOf("**/*.dylib", "**/*.dll", "**/libsignal_jni*.so", "META-INF/{AL2.0,LGPL2.1,LICENSE*,NOTICE*,DEPENDENCIES}", "META-INF/versions/9/OSGI-INF/**", "DebugProbesKt.bin", "**/*.proto")
     }
-    androidResources { localeFilters += "en" } // the app speaks English; the libraries bring eighty more languages
+    androidResources {
+        localeFilters += "en" // the app speaks English; the libraries bring eighty more languages
+        ignoreAssetsPatterns += "!libsignal-testing.md" // the same acknowledgements again, for a library that is not in the app
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -84,6 +87,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "2g"
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showCauses = false } // the reason stands in the log
             providers.gradleProperty("cores").orNull?.let { n -> it.jvmArgs("-XX:ActiveProcessorCount=$n") } // a small computer, to find what only goes wrong there
             it.setForkEvery(1) // a test that stops the screen clock would stop it for the next class too
             it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)

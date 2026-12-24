@@ -94,44 +94,44 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Opens the vault with a fingerprint or face. The vault's key is sealed with a key in the security chip that
- * works only right after a successful scan, and stops working when a new finger is added to the phone.
+ * Opens the vault, or the app with its own code, with a fingerprint or face. What it hands out is sealed with a key in the security
+ * chip that works only right after a successful scan, and stops working when a new finger is added to the phone: somebody who knows
+ * the phone's PIN cannot add a finger and walk in.
  */
-class VaultFinger(private val c: Context) {
-    private val file = File(c.noBackupFilesDir, "vault.finger")
+class Finger(private val c: Context, private val name: String, private val instead: String) {
+    private val file = File(c.noBackupFilesDir, name)
     val on get() = file.exists()
     val possible get() = BiometricManager.from(c).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
 
     private fun key(make: Boolean): SecretKey {
         val s = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (!make) return s.getKey(NAME, null) as SecretKey
+        if (!make) return s.getKey(name, null) as SecretKey
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            init(KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256).setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true).build())
         }.generateKey()
     }
 
-    private fun ask(a: FragmentActivity, cipher: Cipher, title: String, onOk: (Cipher) -> Unit) = BiometricPrompt(a, ContextCompat.getMainExecutor(a), object : BiometricPrompt.AuthenticationCallback() {
+    private fun ask(a: FragmentActivity, cipher: Cipher, title: String, no: String, onOk: (Cipher) -> Unit) = BiometricPrompt(a, ContextCompat.getMainExecutor(a), object : BiometricPrompt.AuthenticationCallback() {
         override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { r.cryptoObject?.cipher?.let(onOk) }
-    }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setNegativeButtonText("Use the PIN").setAllowedAuthenticators(BIOMETRIC_STRONG).build(), BiometricPrompt.CryptoObject(cipher))
+    }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setNegativeButtonText(no).setAllowedAuthenticators(BIOMETRIC_STRONG).build(), BiometricPrompt.CryptoObject(cipher))
 
-    fun enable(a: FragmentActivity, v: Vault, onDone: () -> Unit) {
-        val (slot, k) = v.key() ?: return
+    fun enable(a: FragmentActivity, slot: Int, k: ByteArray, title: String, no: String = "Cancel", onDone: () -> Unit) {
         val x = Cipher.getInstance(MODE).apply { init(Cipher.ENCRYPT_MODE, key(true)) }
-        ask(a, x, "Open the vault with your fingerprint") { file.writeBytes(byteArrayOf(slot.toByte()) + it.iv + it.doFinal(k)); onDone() }
+        ask(a, x, title, no) { file.writeBytes(byteArrayOf(slot.toByte()) + it.iv + it.doFinal(k)); onDone() }
     }
 
     /** False when the phone's fingers changed: then only the PIN opens it. */
-    fun open(a: FragmentActivity, onKey: (Int, ByteArray) -> Unit): Boolean = try {
+    fun open(a: FragmentActivity, title: String, onKey: (Int, ByteArray) -> Unit): Boolean = try {
         val b = file.readBytes()
         val x = Cipher.getInstance(MODE).apply { init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, b, 1, 12)) }
-        ask(a, x, "Open the vault") { onKey(b[0].toInt(), it.doFinal(b, 13, b.size - 13)) }
+        ask(a, x, title, instead) { onKey(b[0].toInt(), it.doFinal(b, 13, b.size - 13)) }
         true
     } catch (_: Exception) { off(); false }
 
-    fun off() { file.delete(); runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(NAME) } }
+    fun off() { file.delete(); runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(name) } }
 
-    private companion object { const val NAME = "vault.finger"; const val MODE = "AES/GCM/NoPadding" }
+    private companion object { const val MODE = "AES/GCM/NoPadding" }
 }
 
 @Composable
@@ -176,10 +176,10 @@ private fun NewVault(v: Vault, onBack: () -> Unit) {
 private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
     val a = LocalActs.current
     val host = LocalHost.current
-    val finger = remember { VaultFinger(a.graph.app) }
+    val finger = remember { vaultFinger(a.graph.app) }
     var busy by remember { mutableStateOf(false) }
     var has by remember { mutableStateOf(finger.on && finger.possible) }
-    fun scan() { if (host != null && !finger.open(host) { slot, key -> a.run { v.unlock(slot, key) } }) { has = false; a.say("Your fingerprints changed. Use the PIN, then turn the fingerprint on again.") } }
+    fun scan() { if (host != null && !finger.open(host, "Open the vault") { slot, key -> a.run { v.unlock(slot, key) } }) { has = false; a.say("Your fingerprints changed. Use the PIN, then turn the fingerprint on again.") } }
     LaunchedEffect(Unit) { if (auto && has) scan() }
     PinPad("Vault", "Tie the knot with your PIN", busy, onBack, 4, if (has) ::scan else null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { pin, wrong ->
         busy = true
@@ -187,9 +187,12 @@ private fun Keypad(v: Vault, auto: Boolean, onBack: () -> Unit) {
     }
 }
 
+/** The vault's own finger. */
+private fun vaultFinger(c: Context) = Finger(c, "vault.finger", "Use the PIN")
+
 /** A keypad that does not say how long the right PIN is. "wait n" as the error starts a countdown of n milliseconds. */
 @Composable
-private fun PinPad(title: String, line: String, busy: Boolean, onBack: () -> Unit, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, onPin: (String, (String) -> Unit) -> Unit) {
+fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, word: String = "PIN", note: String? = "Hidden from recent apps", onPin: (String, (String) -> Unit) -> Unit) {
     var pin by remember(title) { mutableStateOf("") }
     var bad by remember { mutableStateOf<String?>(null) }
     var until by remember { mutableLongStateOf(0) }
@@ -199,18 +202,18 @@ private fun PinPad(title: String, line: String, busy: Boolean, onBack: () -> Uni
     val feel = haptics()
     val still = Ui.still
     LaunchedEffect(until) { while (until > 0) { left = until - System.currentTimeMillis(); if (left <= 0) { until = 0; bad = null }; delay(250) } }
-    BackHandler(onBack = onBack)
+    BackHandler(onBack != null) { onBack?.invoke() }
     fun wrong(t: String) {
         pin = ""
         feel.play(Tap.ERROR)
-        if (t.startsWith("wait ")) { until = System.currentTimeMillis() + t.substring(5).toLong(); bad = "Wrong PIN" } else bad = t
+        if (t.startsWith("wait ")) { until = System.currentTimeMillis() + t.substring(5).toLong(); bad = "Wrong $word" } else bad = t
         if (!still) scope.launch { repeat(3) { shake.animateTo(8f, tween(50)); shake.animateTo(-8f, tween(50)) }; shake.animateTo(0f, tween(40)) }
     }
     val wait = until > 0 && left > 0
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
     val knot = (maxHeight - 620.dp).coerceIn(0.dp, 210.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_close, "Close", onClick = onBack); Spacer(Modifier.weight(1f)); Say("Hidden from recent apps", Type.caption, Modifier.padding(end = 16.dp), Ui.c.text2) }
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { if (onBack != null) IconBtn(R.drawable.ic_close, "Close", onClick = onBack) else Spacer(Modifier.height(48.dp)); Spacer(Modifier.weight(1f)); if (note != null) Say(note, Type.caption, Modifier.padding(end = 16.dp), Ui.c.text2) }
         if (knot > 90.dp) TiedKnot(pin.length, bad != null, Modifier.size(knot)) else Spacer(Modifier.height(12.dp))
         Say(title, Type.headline, Modifier.padding(top = 8.dp))
         Say(if (wait) "Try again in ${length(left + 999)}" else bad ?: line, Type.bodySmall, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (bad != null || wait) Ui.c.danger else Ui.c.text2, align = TextAlign.Center)
@@ -416,14 +419,14 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
 private fun VaultSettings(v: Vault, onClose: () -> Unit) {
     val a = LocalActs.current
     val host = LocalHost.current
-    val finger = remember { VaultFinger(a.graph.app) }
+    val finger = remember { vaultFinger(a.graph.app) }
     var on by remember { mutableStateOf(finger.on) }
     var pin by remember { mutableStateOf(false) }
     var second by remember { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
     Sheet(onClose) {
         Say("PIN and fingerprint", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (finger.possible) Toggle("Open with fingerprint", "Opens this vault. Stops working when a new finger is added to the phone.", on, icon = R.drawable.ic_fingerprint) { x -> if (x) { if (host != null) finger.enable(host, v) { on = true } } else { finger.off(); on = false } }
+        if (finger.possible) Toggle("Open with fingerprint", "Opens this vault. Stops working when a new finger is added to the phone.", on, icon = R.drawable.ic_fingerprint) { x -> if (x) { val k = v.key(); if (host != null && k != null) finger.enable(host, k.first, k.second, "Open the vault with your fingerprint") { on = true } } else { finger.off(); on = false } }
         Item("Change the PIN", null, R.drawable.ic_key) { pin = true }
         Item("Second PIN", "Opens a different, separate vault. Use it if someone makes you open the app. This hides; it is not stronger encryption.", R.drawable.ic_visibility_off) { second = true }
         Item("Delete the vault", "Everything in it, behind either PIN.", R.drawable.ic_delete, danger = true) { gone = true }

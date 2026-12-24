@@ -1,5 +1,6 @@
 package app.relay.core
 
+import android.os.SystemClock
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
@@ -55,6 +56,21 @@ interface VaultDao {
 @Database(version = 1, exportSchema = true, entities = [VaultItem::class, VaultFolder::class])
 abstract class VaultDb : RoomDatabase() { abstract fun dao(): VaultDao }
 
+/** Makes each guess of a PIN slow, and impossible away from this phone's security chip. */
+internal fun stretch(secrets: Secrets, pin: String, salt: ByteArray): ByteArray {
+    val spec = PBEKeySpec(pin.toCharArray(), salt, 210_000, 256)
+    try { return secrets.mac(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded) } finally { spec.clearPassword() }
+}
+
+/**
+ * Wrong tries: four are free, then each costs 30 seconds, doubling up to about an hour. Counted with the clock that runs since the
+ * phone was switched on, which nobody can set. After a restart the wait runs from the start again, so that does not help either.
+ */
+@Serializable internal data class Tries(val fails: Int = 0, val at: Long = 0, val wait: Long = 0) {
+    fun left(now: Long) = (if (now >= at) at + wait - now else wait - now).coerceIn(0, wait)
+    fun another(now: Long) = Tries(fails + 1, now, if (fails < 4) 0L else 30_000L shl (fails - 4).coerceAtMost(7))
+}
+
 /**
  * A second, separately encrypted store behind its own PIN. Its key exists only while it is open:
  * it is made from the PIN and a secret inside the phone's security chip, so a copy of the
@@ -64,10 +80,10 @@ abstract class VaultDb : RoomDatabase() { abstract fun dao(): VaultDao }
  * files do not tell whether it is in use. (Their size may: see SECURITY_ARCHITECTURE.md.)
  */
 class Vault(private val dir: File, private val secrets: Secrets, private val build: (name: String, key: ByteArray) -> VaultDb,
-    private val dropDb: (name: String) -> Unit, private val now: () -> Long = System::currentTimeMillis) {
+    private val dropDb: (name: String) -> Unit, private val now: () -> Long = SystemClock::elapsedRealtime) {
 
     @Serializable private data class Slot(val salt: String, val box: String)
-    @Serializable private data class Head(val slots: List<Slot>, val fails: Int = 0, val until: Long = 0)
+    @Serializable private data class Head(val slots: List<Slot>, val tries: Tries = Tries())
 
     enum class State { NONE, LOCKED, OPEN }
 
@@ -99,12 +115,11 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
 
     suspend fun unlock(pin: String): Answer = work {
         val h = head()
-        if (h.until > now()) return@work Answer.Wrong(h.until - now())
+        h.tries.left(now()).let { if (it > 0) return@work Answer.Wrong(it) }
         // Counted before trying, so that switching the phone off does not give a free guess.
-        val fails = h.fails + 1
-        val wait = if (fails < 5) 0L else (30_000L shl (fails - 5).coerceAtMost(7))
-        save(h.copy(fails = fails, until = if (wait > 0) now() + wait else 0))
-        if (open(pin)) { save(h.copy(fails = 0, until = 0)); Answer.Open } else Answer.Wrong(wait)
+        val tries = h.tries.another(now())
+        save(h.copy(tries = tries))
+        if (open(pin)) { save(h.copy(tries = Tries())); Answer.Open } else Answer.Wrong(tries.wait)
     }
 
     /** With a key that only a fingerprint or face could release. */
@@ -152,7 +167,8 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         val s = checkNotNull(space)
         val f = s.files.store(write)
         try {
-            s.dao.add(VaultItem(kind = kind, folder = folder, title = title, mime = mime, size = f.size, path = f.path, key = f.key, width = width, height = height, millis = millis, thumb = thumb, createdAt = now(), changedAt = now()))
+            val day = System.currentTimeMillis()
+            s.dao.add(VaultItem(kind = kind, folder = folder, title = title, mime = mime, size = f.size, path = f.path, key = f.key, width = width, height = height, millis = millis, thumb = thumb, createdAt = day, changedAt = day))
         } catch (x: Exception) {
             s.files.drop(f.path)
             throw x
@@ -174,8 +190,7 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
     private fun good(pin: String) = pin.length in 4..64
 
     private fun lockKey(pin: String, salt: ByteArray): AesGcmJce {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, ROUNDS, 256)
-        try { return AesGcmJce(secrets.mac(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded)) } finally { spec.clearPassword() }
+        return AesGcmJce(stretch(secrets, pin, salt))
     }
 
     private fun slot(pin: String, key: ByteArray): Slot { val salt = randomBytes(16); return Slot(salt.b64(), lockKey(pin, salt).encrypt(key, salt).b64()) }
@@ -205,5 +220,4 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         File(dir, "files$slot").deleteRecursively()
     }
 
-    private companion object { const val ROUNDS = 210_000 }
 }

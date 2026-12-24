@@ -34,6 +34,8 @@ import app.relay.core.CallRow
 import app.relay.core.Preview
 import app.relay.graph
 import app.relay.work.Notifier
+import app.relay.work.Tone
+import app.relay.work.Voice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,14 +140,22 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return
         val m = app.getSystemService(NotificationManager::class.java)
         if (m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return // "do not disturb": only the notification, which Android judges itself
-        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) play(R.raw.ring, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+        if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) sing()
         @Suppress("DEPRECATION") val v = app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         if (v.hasVibrator()) { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 500, 220, 500, 1_800), 0)); buzz = v }
     }
 
-    private fun play(res: Int, loop: Boolean, usage: Int) {
+    /** The chosen ringtone. A sound from the phone can be gone or not readable: then the app's own voice rings, for a call must be heard. */
+    private fun sing() {
+        val uri = Tone.uri(app, graph.engine.settings.value.ringTone, true) ?: return // silent: it still shakes
+        play(uri, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+        if (tone == null) play(Voice.LOOM.ring, true, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+    }
+
+    private fun play(res: Int, loop: Boolean, usage: Int) = play(Uri.parse("android.resource://${app.packageName}/$res"), loop, usage)
+    private fun play(uri: Uri, loop: Boolean, usage: Int) {
         tone?.release()
-        tone = runCatching { MediaPlayer.create(app, res, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
+        tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
     }
 
     private fun quiet() { tone?.release(); tone = null; buzz?.cancel(); buzz = null }

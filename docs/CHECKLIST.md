@@ -26,6 +26,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | no | yes | messages, calls, permanent connection |
+| Sounds: eight own voices, the phone's sounds, silence, for messages, groups and calls | yes | part | no | `SoundsTest`: choice by touch and what Android is told to play; nobody has listened on a phone |
 | Files leave the service when everybody has them; old files come from another phone of the chat | yes | yes | yes | `OldFilesTest`, page tour; emulator: photo gone from the service once received, back 5.3 seconds after the other phone came online |
 | Messages straight to connected phones, not stored | yes | yes | yes | `live.test.ts`, `meter.test.ts`; emulator: four messages with receipts and typing hints, 0 rows written |
 | Encrypted backup and restore | yes | yes | yes | file written, app wiped, wrong key refused, everything back, messages in both directions afterwards |
@@ -48,7 +49,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Forward secrecy, recovery after a break-in | yes | yes | no | from the Signal library |
 | Keys in Android's key store | yes | no | yes | tests use a stand-in; the emulator uses Android's real key store |
 | Encrypted database | yes | no | yes | no message text found in the app's files on the emulator |
-| App lock, screenshot protection, private notifications | yes | no | part | app lock with the phone's PIN, private notifications, vault black in screenshots; a fingerprint needs a phone |
+| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; not seen: own code, fingerprint |
 | Sessions, devices, safety numbers | yes | yes | part | device list and safety code page; linking a second phone only in tests |
 | Recovery | yes | yes | yes | |
 
@@ -135,7 +136,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 7 | one setup command; few accounts | part | `scripts/setup` exists, not run by the author of this page; deployment needs a Cloudflare account, a token and a GitHub secret |
 | 7 | automated database migrations | part | service: a migration list; phone: Room, version 1, no migration needed yet |
 | 8 | original design, dark and light, tablets, accessibility | ok | Loom; TalkBack and tablets untested on devices |
-| 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and osv-scanner are in `build.yml`, never run on GitHub; security tests are partial |
+| 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
 | 12 | all listed documents | ok | |
 | 12 | repository under the owner's account, push, Actions installers, immersive Pages site | part | all but publishing the site |
 | 13 | builds, installs, passes tests | ok | see Test status; installed on an emulator with the size and Android version of a Galaxy S26 Ultra, not on a real phone |

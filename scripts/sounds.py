@@ -67,14 +67,11 @@ def mix(*parts):
     return out
 
 
-STRAND = mix((0, pluck(A4, 1.0, 0.42)), (0.22, pluck(D5, 1.0, 0.42)), (0.44, pluck(E5, 1.2, 0.42)), (0.66, pluck(A4 * 2, 1.2, 0.34)))
 SOUNDS = {
     "pluck": pluck(C5, 0.5, 0.3, 0.990),  # an open chat: played faster or slower for each colour
-    "arrival": mix((0, pluck(A4, 1.0, 0.5)), (0.11, pluck(E5, 1.1, 0.42))),
     "sent": swish(0.13, 0.35),
     "later": mix((0, pluck(G4, 0.6, 0.3)), (0.12, pluck(C5, 0.8, 0.3))),
     "turn": mix((0, pluck(C5, 0.6, 0.4)), (0.12, pluck(E5, 0.6, 0.4)), (0.24, pluck(G5, 0.9, 0.4))),
-    "ring": mix((0, STRAND), (1.32, STRAND)) + quiet(1.0),
     "dialing": pluck(D4, 1.4, 0.22) + quiet(2.0),
     "bead": knock(620),  # played higher or lower for the place where the bead lands
     "dice": mix((0, knock(700, level=0.3)), (0.09, knock(880, level=0.38)), (0.17, knock(640, level=0.34)), (0.29, knock(800, level=0.42)), (0.43, knock(560, level=0.5))),

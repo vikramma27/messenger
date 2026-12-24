@@ -44,7 +44,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) take(intent)
-        lifecycleScope.launch { graph.lock.shown.collect { if (it) askUnlock() } }
+        lifecycleScope.launch { graph.lock.shown.collect { if (it) { asking.value = null; if (!graph.code.on.value) askUnlock() } } } // with an own code the lock screen itself asks
         setContent {
             val state by graph.state.collectAsStateWithLifecycle()
             val open = state as? Graph.State.Open
@@ -87,15 +87,24 @@ class MainActivity : FragmentActivity() {
 
     // ---- the lock of the whole app
 
-    fun askUnlock() = confirm("Unlock ${getString(R.string.app_name)}") { graph.lock.open() }
+    class Asking(val title: String, val onOk: () -> Unit)
+
+    /** Something that needs the person's own code, shown by [app.relay.ui.AskCode]. */
+    val asking = MutableStateFlow<Asking?>(null)
+
+    fun askUnlock() = phoneLock("Unlock ${getString(R.string.app_name)}") { graph.lock.open() }
+
+    /** Makes sure that it is the owner: with their own code for the app if there is one, or else with the phone's lock. */
+    fun confirm(title: String, onOk: () -> Unit) { if (graph.code.on.value) asking.value = Asking(title, onOk) else phoneLock(title, onOk) }
 
     /** Fingerprint, face, or the phone's own PIN. */
-    fun confirm(title: String, onOk: () -> Unit) {
+    fun phoneLock(title: String, onOk: () -> Unit) {
         val allowed = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onOk()
         }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setAllowedAuthenticators(allowed).build())
     }
 
-    fun canLock() = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+    fun canLock() = graph.code.on.value || hasPhoneLock()
+    fun hasPhoneLock() = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
 }

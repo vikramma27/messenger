@@ -24,6 +24,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
+                it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showCauses = false } // the reason stands in the log
                 // The engine tests start the real service on this computer (npm ci in cloud/ first).
                 it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)
             }

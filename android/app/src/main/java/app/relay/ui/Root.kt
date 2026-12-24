@@ -33,12 +33,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,12 +81,16 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val acts = remember { Acts(host.graph, host.graph.scope) }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
+                    val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     when {
                         locked -> LockScreen(host)
                         me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
-                        else -> Pages(host, door)
+                        else -> kept.SaveableStateProvider("pages") { Pages(host, door) }
                     }
-                    Notes(acts)
+                    if (!locked) {
+                        AskCode(host)
+                        Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
+                    }
                 }
             }
         }
@@ -196,6 +199,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.Camera> { CameraPage(it.chat) }
             entry<Page.Profile> { ProfilePage() }
             entry<Page.Settings> { SettingsPage(it.section) }
+            entry<Page.Sounds> { SoundsPage(it.kind) }
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
             entry<Page.Vault> { VaultPage() }
@@ -213,17 +217,6 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
 fun Private() {
     val host = LocalHost.current ?: return
     DisposableEffect(Unit) { host.guard(true); onDispose { host.guard(false) } }
-}
-
-@Composable
-private fun LockScreen(host: MainActivity) = Column(
-    Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Final) } },
-    androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally,
-) {
-    Box(Modifier.padding(bottom = 24.dp), Alignment.Center) { Glyph(R.drawable.mark, size = 56.dp, tint = Ui.c.ink) }
-    Say("Locked", Type.headline)
-    Say("Your messages stay hidden until you unlock.", Type.body, Modifier.padding(top = 8.dp, bottom = 28.dp), Ui.c.text2)
-    Button("Unlock", Modifier.widthIn(max = 280.dp), icon = R.drawable.ic_fingerprint) { host.askUnlock() }
 }
 
 @Composable

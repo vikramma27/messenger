@@ -13,7 +13,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -34,6 +33,7 @@ import app.relay.core.Event
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Preview
+import app.relay.core.Settings
 import app.relay.graph
 import app.relay.ui.decode
 import app.relay.ui.gameName
@@ -48,7 +48,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Everything the app says while it is not on screen. By default nothing private shows on a locked phone. */
 class Notifier(private val graph: Graph) {
@@ -56,15 +58,11 @@ class Notifier(private val graph: Graph) {
     private val manager = NotificationManagerCompat.from(app)
 
     init {
-        fun sound(name: Int) = Uri.parse("android.resource://${app.packageName}/$name")
-        val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         fun channel(id: String, name: String, about: String, importance: Int, change: NotificationChannel.() -> Unit = {}) =
             NotificationChannel(id, name, importance).apply { description = about; lockscreenVisibility = Notification.VISIBILITY_PRIVATE; change() }
         manager.createNotificationChannels(listOf(
-            channel(MESSAGES, "Messages", "New messages from your contacts", NotificationManager.IMPORTANCE_HIGH) { setSound(sound(R.raw.arrival), talk) },
-            channel(GROUPS, "Groups", "New messages in groups", NotificationManager.IMPORTANCE_HIGH) { setSound(sound(R.raw.arrival), talk) },
             channel(QUIET, "Reactions and requests", "Reactions, contact requests and new status", NotificationManager.IMPORTANCE_LOW),
-            channel(GAMES, "Games", "When it is your turn", NotificationManager.IMPORTANCE_DEFAULT) { setSound(sound(R.raw.turn), talk) },
+            channel(GAMES, "Games", "When it is your turn", NotificationManager.IMPORTANCE_DEFAULT) { setSound(Uri.parse("android.resource://${app.packageName}/raw/turn"), talk) },
             channel(CALLS, "Incoming calls", "Rings when somebody calls", NotificationManager.IMPORTANCE_HIGH) { setSound(null, null); enableVibration(false) }, // the app rings itself, so that answering stops it at once
             channel(ONGOING, "Ongoing calls", "Shown during a call", NotificationManager.IMPORTANCE_LOW),
             channel(MISSED, "Missed calls", "Calls you did not answer", NotificationManager.IMPORTANCE_DEFAULT),
@@ -73,7 +71,34 @@ class Notifier(private val graph: Graph) {
         ))
     }
 
+    /**
+     * The channel for messages or groups. Android never changes the sound of a channel, so each new sound gets a new one.
+     * What the person has set for the old one in Android's own settings goes along.
+     */
+    private fun voiced(kind: String, s: Settings) {
+        val id = channel(kind, s)
+        if (manager.getNotificationChannel(id) != null) return
+        val old = manager.notificationChannels.filter { it.id.startsWith("$kind.") }
+        manager.createNotificationChannel(NotificationChannel(id, if (kind == GROUPS) "Groups" else "Messages", old.firstOrNull()?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
+            description = if (kind == GROUPS) "New messages in groups" else "New messages from your contacts"
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            setSound(Tone.uri(app, s.tone(kind).takeIf { Tone.readable(app, it) } ?: Voice.LOOM.key, false), talk)
+            old.firstOrNull()?.let { vibrationPattern = it.vibrationPattern; enableVibration(it.shouldVibrate()); setShowBadge(it.canShowBadge()) }
+        })
+        old.forEach { manager.deleteNotificationChannel(it.id) }
+    }
+
+    /** Whether Android's own settings have the last word: another sound, or no sound at all. */
+    fun changed(kind: String, s: Settings): Boolean {
+        val c = manager.getNotificationChannel(channel(kind, s)) ?: return false
+        if (kind == CALLS) return c.importance < NotificationManager.IMPORTANCE_HIGH
+        val want = Tone.uri(app, s.tone(kind), false)
+        return c.sound != want && Tone.readable(app, s.tone(kind)) || want != null && c.importance < NotificationManager.IMPORTANCE_DEFAULT
+    }
+
     fun start(e: Engine) {
+        voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value)
+        graph.scope.launch { e.settings.map { it.messageRound to it.groupRound }.distinctUntilChanged().collect { voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value) } }
         graph.scope.launch { e.events.collect { handle(e, it) } }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
     }
@@ -106,8 +131,14 @@ class Notifier(private val graph: Graph) {
         if (chat == null || who == null) return
         if (chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return
         if (chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention) return
-        val note = withContext(Dispatchers.IO) { talk(e, chat, who, list) }
-        try { manager.notify(chat.id, MESSAGE, note) } catch (_: SecurityException) {} // not allowed: the chat list still shows it
+        suspend fun post() = try { manager.notify(chat.id, MESSAGE, withContext(Dispatchers.IO) { talk(e, chat, who, list) }); true } catch (_: SecurityException) { false }
+        if (!post()) {
+            // Android refuses the whole notification if the app may no longer read the sound picked for it: a message is worth more than its sound.
+            val kind = if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
+            if (!s.tone(kind).startsWith("content:")) return // not allowed at all: the chat list still shows it
+            e.save { it.withTone(kind, Tone.PHONE) }; voiced(kind, e.settings.value)
+            post()
+        }
     }
 
     private suspend fun talk(e: Engine, chat: Chat, who: Contact, list: List<Triple<Message, Contact?, Int?>>): Notification {
@@ -115,7 +146,7 @@ class Notifier(private val graph: Graph) {
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
         val title = if (group) chat.title else who.shown
-        val b = base(if (group) GROUPS else MESSAGES, if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
+        val b = base(channel(if (group) GROUPS else MESSAGES, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup("messages")
         if (level == Preview.NOTHING) return b.setContentText(if (list.size == 1) "New message" else "${list.size} new messages").build()
         val me = Person.Builder().setName("You").setKey("me").build()
@@ -202,7 +233,9 @@ class Notifier(private val graph: Graph) {
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
         const val COLOR = 0xFF2B3A9E.toInt()
-        fun ringtone(c: Context): Uri = Uri.parse("android.resource://${c.packageName}/${R.raw.ring}") ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        /** The channel that messages, groups or anything else is shown in now. */
+        fun channel(kind: String, s: Settings) = when (kind) { MESSAGES -> "$kind.${s.messageRound}"; GROUPS -> "$kind.${s.groupRound}"; else -> kind }
     }
 }
 

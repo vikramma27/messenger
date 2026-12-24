@@ -23,6 +23,11 @@ data class Settings(
     val preview: Int = Preview.NAME,
     val groupMentionsOnly: Boolean = false,
     val reactionsNotify: Boolean = true,
+    val messageTone: String = "loom", // a voice of the app, "phone", "silent", or the address of a sound on this phone
+    val groupTone: String = "loom",
+    val ringTone: String = "loom",
+    val messageRound: Int = 0, // goes up with every new sound: Android wants a new channel for it
+    val groupRound: Int = 0,
     val stayConnected: Boolean = true,
     val sounds: Boolean = false, // in an open chat
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
