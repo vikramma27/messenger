@@ -355,13 +355,13 @@ interface Dao {
     @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT 300") fun linksFlow(chat: String?): Flow<List<Message>>
     @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0 AND h.locked=0") fun groupsWith(who: String): Flow<List<Chat>>
     @Query("SELECT * FROM FileRow WHERE id=:id") fun fileFlow(id: Long): Flow<FileRow?>
-    @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL") fun storageFlow(): Flow<Long>
+    @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL AND state=2") fun storageFlow(): Flow<Long>
     /** Per chat, largest first; hidden chats only while they are open ([hidden]). Stickers kept on the shelf are not a chat's. */
     @Query("""SELECT m.chat chat, SUM(f.size) bytes, COUNT(*) count FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE f.path IS NOT NULL AND (:hidden OR m.chat $SHOWN) GROUP BY m.chat ORDER BY bytes DESC""") fun sizesFlow(hidden: Boolean): Flow<List<ChatSize>>
+        WHERE f.path IS NOT NULL AND f.state=2 AND (:hidden OR m.chat $SHOWN) GROUP BY m.chat ORDER BY bytes DESC""") fun sizesFlow(hidden: Boolean): Flow<List<ChatSize>>
     /** Files on this phone of at least [least] bytes, or forwarded at least [forwards] times; in one chat or in all that are shown. */
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE f.path IS NOT NULL AND f.size>=:least AND m.forwarded>=:forwards AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) ORDER BY f.size DESC LIMIT 500""")
+        WHERE f.path IS NOT NULL AND f.state=2 AND f.size>=:least AND m.forwarded>=:forwards AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) ORDER BY f.size DESC LIMIT 500""")
     fun heavyFlow(chat: String?, least: Long, forwards: Int): Flow<List<FileItem>>
 
     // sending
@@ -376,6 +376,8 @@ interface Dao {
     @Query("UPDATE Outbox SET nextAt=0 WHERE ready=1 AND targets LIKE '%' || :who || '%'") fun release(who: String)
     @Query("SELECT * FROM Outbox WHERE guid=:guid AND shows=1") fun outboxOf(guid: String): Outbox?
     @Query("DELETE FROM Outbox WHERE id=:id") fun dropOutbox(id: Long)
+    /** Positions of a live location that have not gone yet. */
+    @Query("SELECT id FROM Outbox WHERE packet LIKE '%\"placeMove\"%' AND packet LIKE '%' || :target || '%'") fun outboxMoves(target: String): List<Long>
     @Query("SELECT COUNT(*) FROM Outbox") fun outboxFlow(): Flow<Int>
     @Query("UPDATE Outbox SET nextAt=0 WHERE nextAt<9223372036854775807") fun retryAll()
     @Upsert fun put(x: Sent)
