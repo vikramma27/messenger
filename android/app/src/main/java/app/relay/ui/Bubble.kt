@@ -290,7 +290,8 @@ private fun Inside(x: MessageItem, t: Thread) {
         MessageKind.GAME -> Column(Modifier.padding(6.dp)) { app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }); Meta(x, t, Modifier.align(Alignment.End).padding(end = 6.dp)) }
         else -> {
             if (m.forwarded > 0) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_forward, size = 14.dp, tint = quiet); Say(if (m.forwarded > 4) "Forwarded many times" else "Forwarded", Type.caption, color = quiet) }
-            if (m.reply.isNotEmpty()) QuoteBlock(remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { t.onQuote(it) }
+            if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
+                QuoteBlock(q, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
             x.files.filter { it !in looks }.forEach { f -> when {
@@ -402,10 +403,11 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
     val rule = if (mine) c.bubbleOutMeta else senderColor(q.who)
     Row(modifier.clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)).then(if (onClick != null) Modifier.clickable { onClick(q.id) } else Modifier).height(IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Column(Modifier.weight(1f, false).padding(horizontal = 8.dp, vertical = 5.dp)) {
             Say(name(q.who), Type.captionBold, color = if (mine) c.onBubbleOut else rule, lines = 1)
             Say(q.text.replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.bubbleOutMeta else c.text2, lines = 1)
         }
+        QuoteThumb(q)
     }
 }
 
@@ -414,6 +416,7 @@ private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
     Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
         .clickable { runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) {
+        LinkPicture(l, Modifier.padding(bottom = 8.dp))
         Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
         Say(l.title, Type.titleSmall, lines = 2)
         if (l.about.isNotEmpty()) Say(l.about, Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 2)
@@ -466,10 +469,12 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 @Composable
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
+    val media = LocalActs.current.engine.media
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
+        if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone
         val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
         if (word != null && all.size < 3) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
         if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
