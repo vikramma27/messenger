@@ -60,6 +60,9 @@ class Tables(private val graph: Graph) {
     /** The own move of each table that is on its way to the service: the board shows it at once; at most one at a time. */
     val pending: StateFlow<Map<String, JsonObject>> = moving
     private val told = HashMap<String, ArrayDeque<Long>>()
+    private val shown = MutableStateFlow(true)
+    /** The game page is in front ([on]) or the screen went off, another app came in front: the page says it at once. */
+    fun shown(on: Boolean) { shown.value = on }
 
     /**
      * Tells the others at the table what this person is doing right now (see [Live]). Sent only over the open connection, only
@@ -80,7 +83,7 @@ class Tables(private val graph: Graph) {
         graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room) else if (it is Event.Signal) heard(it) } }
         // This person is at a table while its page is in front and the app is seen; the service tells the others.
         graph.scope.launch {
-            combine(e.open, graph.visible) { open, seen -> if (seen && open?.startsWith("game/") == true) open.removePrefix("game/") else "" }
+            combine(e.open, graph.visible, shown) { open, seen, page -> if (seen && page && open?.startsWith("game/") == true) open.removePrefix("game/") else "" }
                 .distinctUntilChanged().collect { runCatching { net().at(it) } }
         }
 

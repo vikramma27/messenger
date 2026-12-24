@@ -131,6 +131,15 @@ fun GamePage(room: String, secret: String) {
     }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" }
     DisposableEffect(room) { onDispose { engine.open.value = null } }
+    // The screen going off or another app in front ends being at the table at once, not only when the whole app stops.
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_START) tables.shown(true) else if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) tables.shown(false)
+        }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch); tables.shown(true) }
+    }
     TurnSound(t?.takeIf { it.kind != "words" }?.myTurn())
     val reel = t?.let { rememberReel(it) }
     if (t != null) GameSounds(t, reel)
