@@ -106,6 +106,7 @@ fun PlayTab() {
                 }
                 if (tables.isEmpty()) Say("Everybody plays on their own phone and in their own time. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
+                HeadToHeadSection(done.size)
                 if (done.isNotEmpty()) Section("Finished")
                 done.forEach { t ->
                     val names = seatNames(t)

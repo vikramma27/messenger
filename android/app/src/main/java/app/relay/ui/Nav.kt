@@ -53,6 +53,8 @@ sealed interface Page : NavKey {
     @Serializable data object Vault : Page
     @Serializable data class Game(val room: String, val secret: String = "") : Page
     @Serializable data class NewGame(val kind: String, val chat: String? = null) : Page
+    /** Every game score with one person. */
+    @Serializable data class HeadToHead(val with: String) : Page
     @Serializable data class Share(val id: Int) : Page
     @Serializable data class Forward(val guids: List<String>) : Page
 }

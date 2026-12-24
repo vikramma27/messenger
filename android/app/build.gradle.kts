@@ -84,6 +84,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "2g"
+            providers.gradleProperty("cores").orNull?.let { n -> it.jvmArgs("-XX:ActiveProcessorCount=$n") } // a small computer, to find what only goes wrong there
             it.setForkEvery(1) // a test that stops the screen clock would stop it for the next class too
             it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")

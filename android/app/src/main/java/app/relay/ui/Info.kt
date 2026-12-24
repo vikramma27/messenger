@@ -122,6 +122,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
         }
     }
     Card { Item("Safety code", if (p.changedAt > 0) "It has changed. Check it before you write." else if (p.verified) "Checked by you" else "Compare it once to be sure nobody is in between", R.drawable.ic_shield_person, end = { if (p.verified && p.changedAt == 0L) Glyph(R.drawable.ic_check_circle, tint = Ui.c.success, label = "Checked") else Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Safety(p.id)) } }
+    if (friend) app.relay.games.HeadToHeadItem(p.id, p.shown)
     if (x != null) { Shared(p.id); ChatSettings(x, true) }
     if (friend || p.bond == Bond.ASKED) {
         Section("About this contact")

@@ -205,6 +205,7 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
             GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
+            LobbyScore(t, names)
             Section("Seats")
             Card {
                 for (i in 0 until t.maxSeats) {
@@ -249,6 +250,18 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (
 private fun Finished(t: Table, names: List<String>, busy: Boolean, again: () -> Unit) {
     val result = t.game?.obj("result") ?: return
     val scores = result.ints("scores")
+    val host = t.you >= 0 && t.you == t.host
+    val heads = tableScores(t, names)
+    if (heads.size == 1 && (t.seats?.size ?: 0) == 2) {
+        // Two people: the board says who won; this card says what it does to the score between them.
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            EndScore(t, heads[0].first, heads[0].second)
+            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+            if (host) Button("Play again", enabled = !busy, onClick = again)
+            else Say("The host can set up another round.", Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+        }
+        return
+    }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
         Say(outcome(t.kind, result, names), Type.title)
         val places = result.ints("places")
@@ -259,7 +272,11 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, again: () -> 
                 ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
-        if (t.you >= 0 && t.you == t.host) Button("Play again", enabled = !busy, onClick = again)
+        if (heads.isNotEmpty()) {
+            Say("Head to head", Type.titleSmall, Modifier.padding(top = 8.dp))
+            heads.forEach { (them, s) -> ScoreLine(t.kind, them, s, 0.dp) }
+        }
+        if (host) Button("Play again", enabled = !busy, onClick = again)
         else Say("The host can set up another round.", Type.bodySmall, color = Ui.c.text2)
     }
 }
