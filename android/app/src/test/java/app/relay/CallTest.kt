@@ -195,6 +195,17 @@ class CallTest {
         assertTrue(a.studio.wires.isEmpty() && b.studio.wires.isEmpty())
     }
 
+    /** 137, 138: the clock of the call starts when both hear each other, and a bad connection is noticed. */
+    @Test fun aWeakConnectionIsNoticed() {
+        connect()
+        wait("the clock runs") { a.call!!.since > 0 }
+        assertFalse(a.call!!.weak)
+        a.studio.wires.single().weak = true
+        wait("noticed") { a.call!!.weak }
+        a.studio.wires.single().weak = false
+        wait("good again") { !a.call!!.weak }
+    }
+
     @Test fun offlineContactHearsAboutItLater() {
         b.phone.e.wanted.value = false
         wait("offline") { b.phone.e.online.value == app.relay.core.Online.OFF }

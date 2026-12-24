@@ -26,6 +26,8 @@ class FakeWire(private val on: Wire.Events) : Wire {
     var routes = 0
     var open = false
     var closed = false
+    /** What the connection says about itself. */
+    @Volatile var weak = false
     var restarts = 0
     /** What the calls asked this connection to send at most: (people, less data). */
     var shared: Pair<Int, Boolean>? = null
@@ -43,7 +45,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health() = Wire.Health(0.3f, false)
+    override suspend fun health() = Wire.Health(0.3f, weak)
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     override fun close() { closed = true; Air.wires.remove(id) }
 

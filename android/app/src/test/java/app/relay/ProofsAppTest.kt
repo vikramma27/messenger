@@ -1,0 +1,241 @@
+package app.relay
+
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Looper
+import android.webkit.MimeTypeMap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import app.relay.calls.PhoneOutside
+import app.relay.core.CallEnd
+import app.relay.core.CallRow
+import app.relay.core.FileKind
+import app.relay.core.FileState
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Attach
+import app.relay.ui.Page
+import app.relay.ui.Shrink
+import app.relay.work.Notifier
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
+import org.robolectric.shadows.util.DataSource
+import java.io.File
+import java.time.Duration
+
+/** One requirement, one test: mute, archive, what others see, sending, sharing from outside, storage. By touch where a person touches. */
+@RunWith(RobolectricTestRunner::class)
+class ProofsAppTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val me get() = e.me.value!!.id
+    private val android get() = app.getSystemService(NotificationManager::class.java)
+    private lateinit var relay: Relay
+    private lateinit var b: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+        b = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { befriend(app.phone, b) }
+        rule.see("Chats")
+        shadowOf(MimeTypeMap.getSingleton()).apply { addExtensionMimeTypeMapping("jpg", "image/jpeg"); addExtensionMimeTypeMapping("gif", "image/gif"); addExtensionMimeTypeMapping("mp4", "video/mp4") }
+    }
+    @After fun tearDown() { b.close(); app.phone.close(); relay.close() }
+
+    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: ${rule.words()}", x) }
+    /** A moment in which something that should not happen would have happened. */
+    private fun moment() { repeat(30) { Thread.sleep(50); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }; rule.waitForIdle() }
+    private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
+    private fun home() { rule.runOnUiThread { rule.activity.nav!!.home() }; rule.waitForIdle() }
+    private fun talk() { rule.runOnUiThread { rule.activity.nav!!.talk(b.id) }; rule.see("Message") }
+    private fun writes(words: String) { rule.work { b.e.chats.send(me, words); until("it arrives") { e.dao.latest(b.id, 20).any { it.message.body == words } } } }
+    private fun shown(tag: String) = android.activeNotifications.any { it.tag == tag }
+
+    /** 112: a muted chat stays quiet, its messages, reactions and missed calls; turned back on it speaks again. */
+    @Test fun aMutedChatStaysQuiet() {
+        writes("Before muting")
+        waitFor("a notification while not muted") { shown(b.id) }
+        talk()
+        rule.tap("More"); rule.tap("Mute"); rule.tap("Until I turn it back on")
+        waitFor("muted") { e.dao.chat(b.id)!!.mutedUntil == Long.MAX_VALUE }
+        rule.work { e.chats.send(b.id, "Mine"); until("there") { b.text(me).any { it.body == "Mine" } } }
+        home()
+        android.cancelAll()
+        writes("Quietly")
+        rule.work { b.e.chats.react(b.text(me).first { it.body == "Mine" }, "👍"); until("the reaction") { e.dao.latest(b.id, 20).any { it.message.body == "Mine" && it.reactions.isNotEmpty() } } }
+        PhoneOutside(app.graph).missed(CallRow("call-1", b.id, b.id, false, false, e.now() - 5_000, endedAt = e.now(), end = CallEnd.MISSED, seen = false), "Contact")
+        moment()
+        assertEquals("nothing at all: ${android.activeNotifications.map { it.tag }}", 0, android.activeNotifications.count { it.tag?.endsWith(b.id) == true })
+        rule.work { e.chats.change(b.id) { it.copy(mutedUntil = 0) } }
+        writes("Loud again")
+        waitFor("a notification again") { shown(b.id) }
+    }
+
+    /** 113: put away it leaves the list and waits in the archive; a new message brings it back, unless it is muted. */
+    @Test fun archivingPutsAChatAway() {
+        writes("Keep this")
+        rule.see("Keep this")
+        rule.onAllNodes(hasText("Contact")).onFirst().performTouchInput { longClick() }
+        rule.tap("Archive")
+        waitFor("archived") { e.dao.chat(b.id)!!.archived }
+        rule.gone("Keep this")
+        rule.tap("Archived")
+        rule.see("Keep this")
+        writes("Back again")
+        waitFor("a new message brings it back") { !e.dao.chat(b.id)!!.archived }
+        home()
+        rule.see("Back again")
+        rule.work { e.chats.change(b.id) { it.copy(archived = true, mutedUntil = Long.MAX_VALUE) } }
+        writes("Muted and away")
+        moment()
+        assertTrue("muted, it stays in the archive", e.dao.chat(b.id)!!.archived)
+        rule.gone("Muted and away")
+    }
+
+    /** 261: with "online and last seen" off the person does not see the other's either; typing is its own switch. */
+    @Test fun lastSeenAndTypingAreSwitchedOffByTouch() {
+        talk()
+        rule.work { b.e.chats.hereIAm(listOf(me)) }
+        rule.see("online")
+        go(Page.Settings("privacy"))
+        rule.tap("Online and last seen")
+        rule.tap("Typing")
+        waitFor("both off") { !e.settings.value.presence && !e.settings.value.typing }
+        talk()
+        rule.see("Encrypted")
+        rule.gone("online")
+    }
+
+    private fun picture(name: String, width: Int): Uri {
+        val f = File(app.cacheDir, name)
+        f.outputStream().use { Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        return Uri.fromFile(f)
+    }
+
+    /** Files picked from the gallery, the way Android hands them back. */
+    private fun pick(vararg uris: Uri) {
+        rule.tap("Attach"); rule.tap("Gallery")
+        var i: Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        val data = if (uris.size == 1) Intent().setData(uris[0]) else Intent().apply { clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } } }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, data) }
+        rule.see("Add words")
+    }
+
+    /** M7: of several pictures one is taken out, the order is changed, and each gets its own words. */
+    @Test fun severalPicturesAreSortedAndCaptioned() {
+        talk()
+        pick(picture("one.jpg", 600), picture("two.jpg", 500), picture("three.jpg", 400))
+        rule.see("1 of 3")
+        rule.tap("Take this one out")
+        rule.see("1 of 2")
+        val later = rule.onAllNodes(hasContentDescription("Picture 1 of 2")).onFirst().fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Move later" }
+        rule.runOnUiThread { later.action() }
+        rule.waitForIdle()
+        rule.tap("Words for all")
+        rule.tap("Picture 1 of 2")
+        rule.write("Words for this one", "The first")
+        rule.tap("Picture 2 of 2")
+        rule.see("2 of 2")
+        rule.write("Words for this one", "The second")
+        rule.tap("Send")
+        fun sent() = e.dao.latest(b.id, 10).filter { it.message.mine && it.files.isNotEmpty() }.reversed()
+        waitFor("two pictures, made") { sent().size == 2 && sent().all { it.files.single().width > 0 } }
+        assertEquals("in the new order, each with its own words", listOf("The first" to 400, "The second" to 500), sent().map { it.message.body to it.files.single().width })
+    }
+
+    /** M6: "Sound off" and the chosen part are kept with the picture, and the encoder is told exactly that. */
+    @Test fun aVideoIsCutAndMutedBeforeItGoes() {
+        val f = File(app.cacheDir, "clip.mp4").apply { writeBytes(ByteArray(4000) { it.toByte() }) }
+        val uri = Uri.fromFile(f)
+        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), android.media.MediaMetadataRetriever.METADATA_KEY_DURATION, "30000")
+        talk()
+        pick(uri)
+        rule.see("Sound off")
+        val sliders = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        sliders.onLast().performSemanticsAction(SemanticsActions.SetProgress) { it(20_000f) }
+        sliders.onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(5_000f) }
+        rule.tap("Sound off")
+        rule.see("0:05 – 0:20")
+        // The lock takes the page away; what it keeps is what it will send.
+        app.graph.lock.shown.value = true; rule.waitForIdle()
+        val desk = File(app.noBackupFilesDir, "send-page").listFiles().orEmpty().single()
+        val kept = app.graph.secrets.open(desk.readBytes()).decodeToString()
+        assertTrue(kept, "\"from\":5000" in kept && "\"to\":20000" in kept && "\"mute\":true" in kept)
+
+        val told = Shrink.item(uri, false, Shrink.Cut(5_000, 20_000, true))
+        assertTrue("no sound", told.removeAudio)
+        assertEquals(5_000, told.mediaItem.clippingConfiguration.startPositionMs)
+        assertEquals(20_000, told.mediaItem.clippingConfiguration.endPositionMs)
+        assertFalse("with sound when not asked", Shrink.item(uri, false, Shrink.Cut()).removeAudio)
+    }
+
+    /** B3: view once holds for a moving picture too, and a picture that cannot be read is refused instead of going as an ordinary file. */
+    @Test fun viewOnceHoldsForMovingAndUnreadablePictures() {
+        val gif = File(app.cacheDir, "wave.gif").apply { writeBytes(java.util.Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")) }
+        val row = rule.work { Attach.file(app, e, Attach.look(app, Uri.fromFile(gif)), once = true) }
+        assertEquals(FileKind.IMAGE, row.kind)
+        assertTrue("once", row.once)
+        val bad = File(app.cacheDir, "broken.jpg").apply { writeBytes(ByteArray(300) { 7 }) }
+        val result = rule.work { runCatching { Attach.file(app, e, Attach.look(app, Uri.fromFile(bad)), once = true) } }
+        assertTrue("refused, not sent without once: ${result.getOrNull()?.once}", result.exceptionOrNull() is Attach.Unsendable)
+    }
+
+    /** M9: recent chats are offered to Android's share sheet, and the one picked there is already chosen here. */
+    @Test fun aChatPickedInTheShareSheetIsAlreadyChosen() {
+        writes("Hello")
+        waitFor("offered to the share sheet") { ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == b.id && Notifier.SHARE in it.categories.orEmpty() } }
+        val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, "From another app").putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, b.id)
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, share) }
+        rule.see("Send to")
+        rule.tap("Send")
+        waitFor("sent to the chosen chat") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "From another app" } }
+    }
+
+    /** M13: in the list of large files some are chosen and taken off the phone; the others and the messages stay. */
+    @Test fun chosenLargeFilesAreTakenOffThePhone() {
+        fun send(name: String) = rule.work {
+            val f = e.media.prepare(FileKind.FILE, "application/octet-stream", name) { o -> o.write(ByteArray(6_000_000)) }
+            e.chats.send(b.id, "", listOf(f))
+        }
+        val one = send("big-one.bin")
+        val two = send("big-two.bin")
+        go(Page.Settings("storage"))
+        rule.tap("Large files")
+        rule.tap("big-one.bin")
+        rule.tap("Take 1 file off this phone")
+        rule.tap("Take off")
+        waitFor("gone from this phone") { e.dao.latest(b.id, 10).single { it.message.guid == one }.files.single().state != FileState.READY }
+        assertEquals("the other one stays", FileState.READY, e.dao.latest(b.id, 10).single { it.message.guid == two }.files.single().state)
+    }
+}

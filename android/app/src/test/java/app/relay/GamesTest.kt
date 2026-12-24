@@ -259,6 +259,17 @@ class GamesTest {
     @Test fun beadsPlainRulesWithHints() = beads("-plain", hints = true, plain = true)
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun beadsAtNight() { dark(); beads("-dark", hints = true) }
+    /** 245: the chat of the invitation opens on top of the game, and what is written there arrives. */
+    @Test fun theChatOpensInsideAGame() {
+        go(Page.NewGame("words", other.id))
+        rule.tap("Open a table")
+        rule.see("The others do not see your hints")
+        rule.tap("Open chat")
+        rule.write("Message", "Your turn soon")
+        rule.tap("Send")
+        until("it arrives while the table stays open") { other.text(e.me.value!!.id).any { it.body == "Your turn soon" } }
+        assertEquals("lobby", table().status)
+    }
     @Test fun allGamesOnTheirPage() { rule.tap("Play"); rule.see("Hushword"); rule.see("Beadfall"); rule.shot("play") }
 
     /** A friend takes a seat, the connection breaks in the middle, and both go on with the same table. */
