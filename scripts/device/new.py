@@ -31,6 +31,29 @@ def typing():
         if n: tap(n); time.sleep(4)
     shot('typing-android-field'); times('android'); sh('input keyevent 3')
 
+def thumbs():
+    """The same question as a person puts it: the keys on the screen are touched, quickly, and the word is taken away again with the key for it."""
+    KEY = {k: (40 + 71 * i, 1170) for i, k in enumerate('qwertyuiop')} | {k: (75 + 71 * i, 1265) for i, k in enumerate('asdfghjkl')} | {k: (146 + 71 * i, 1362) for i, k in enumerate('zxcvbnm')} | {'<': (661, 1362)}
+    w0, h0 = map(int, sh('wm size').split()[-1].split('x'))
+    def touch(keys): sh('; '.join(f'input tap {KEY[k][0] * w0 // 720} {KEY[k][1] * h0 // 1560}' for k in keys))
+    def field(): return next((n for n in nodes() if 'EditText' in (n[4] or '')), None)
+    def times(where, empty, most=200):
+        f = field(); assert f, f'{where}: no field; {words()}'
+        at(f[3]); time.sleep(2.5); shot(f'thumbs-{where}'); end = time.time() + most; n = 0; wrong = []; pace = 0
+        while time.time() < end and n < 60:
+            w = ('hello', 'table', 'river', 'stone', 'candle')[n % 5]; n += 1
+            t = time.time(); touch(w); pace += (time.time() - t) / len(w); time.sleep(.6); have = (field() or ('', ''))[1]
+            if have.lower() != w: wrong.append((w, have)); shot(f'thumbs-{where}-{len(wrong)}')
+            touch('<' * max(len(have), len(w))); time.sleep(.6); left = (field() or ('', ''))[1]
+            if left and left not in empty: wrong.append(('taken away', left)); touch('<' * (len(left) + 2)); time.sleep(.6)
+        print(f'TOUCHED {where}: {n} words, {pace / max(n, 1) * 1000:.0f} ms a key, {len(wrong)} not right: {wrong}', flush=True)
+    e2e.section(A, 'Privacy'); e2e.down('Delete my account'); tap('Delete my account'); see('Delete your account?'); times('app', ('Type DELETE',)); e2e.hide(); back(); home(A)
+    sh('am start -a android.settings.SETTINGS'); time.sleep(4)
+    if not field():
+        n = next((x for x in ('Search settings', 'Search Settings', 'Search') if find(x)), None); print('settings:', n or words()[:20])
+        if n: tap(n); time.sleep(4)
+    times('android', ('Search settings', 'Search Settings', 'Search')); sh('input keyevent 3')
+
 def lock():
     e2e.section(A, 'Privacy'); tap('Lock the app'); see('What opens the app?'); shot('l-1-choice'); tap('A code of your own'); see('Choose a code'); shot('l-2-new')
     digits(CODE); see('The same code again'); digits(CODE); see('Lock after'); shot('l-3-settings')

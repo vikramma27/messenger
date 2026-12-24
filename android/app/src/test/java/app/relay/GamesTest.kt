@@ -416,6 +416,33 @@ open class GamesTest {
         return table()
     }
 
+    /** An answer of the service that was overtaken by its own news does not take the news back: who is at the table changes without a new revision. */
+    @Test fun aLateAnswerDoesNotSendAnybodyAway() {
+        liveTable()
+        val tables = app.graph.tables
+        val both = table()
+        assertEquals(listOf(0, 1), both.here)
+        val alone = both.copy(here = listOf(0))
+        val asked = mono()
+        Thread.sleep(20)
+        tables.keep(both, null)
+        tables.keep(alone, asked)
+        assertEquals("the answer about this table was older than the news", listOf(0, 1), table().here)
+        tables.take(listOf(alone), asked)
+        assertEquals("the list was older than the news", listOf(0, 1), table().here)
+        // a question asked after the news has the newer answer, and news always counts
+        Thread.sleep(20)
+        tables.take(listOf(alone), mono())
+        assertEquals("the list is newer", listOf(0), table().here)
+        tables.keep(both, null)
+        Thread.sleep(20)
+        tables.keep(alone, mono())
+        assertEquals("the answer is newer", listOf(0), table().here)
+        tables.keep(both, null)
+        tables.keep(alone, null)
+        assertEquals("news after news", listOf(0), table().here)
+    }
+
     /** Who is at the table, signals both ways (small numbers only), and a move on the other phone within a second. */
     @Test fun twoPhonesPlayLive() {
         val t = liveTable()

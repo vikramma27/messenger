@@ -61,7 +61,13 @@ def call():
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
     on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings'); spots()
     on(2)
-    if not e2e.maybe('Answer', 6): sh('cmd statusbar expand-notifications'); time.sleep(1.5); e2e.answer()
+    end = time.time() + 32; shade = False # with the app open the call fills the screen (Accept), else Android tells of it (Answer, Video)
+    while time.time() < end:
+        n = nodes(); k = next((x for x in n if x[0] == 'Accept' or (x[0] or '').startswith(('\u2068Answer', '\u2068Video'))), None)
+        if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); print('answered by', k[0], flush=True); break
+        if not shade and not any('Local User' in (x[0] or '') and 'call' in ' '.join(y[0] or '' for y in n).lower() for x in n): sh('cmd statusbar expand-notifications'); shade = True
+        time.sleep(.5)
+    else: raise AssertionError(f'nothing to answer with: {words()[:30]}')
     time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
     knob('More'); time.sleep(1.2); pair('two-3-more'); print('more:', words()[:16])
     time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
