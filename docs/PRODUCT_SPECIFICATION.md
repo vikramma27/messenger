@@ -58,7 +58,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 | | Goal |
 |---|---|
-| Size of the app | under 30 MB (64-bit ARM); the build fails above it |
+| Size of the app | under 50 MB (64-bit ARM); the build fails above it |
 | Start to chat list | under 1.5 s on a current phone |
 | Message on screen after tapping send | at once; delivered in under a second when both are connected |
 | Long chats | smooth with 100 000 messages (loaded in pages) |

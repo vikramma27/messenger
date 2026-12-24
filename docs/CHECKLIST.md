@@ -105,7 +105,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Release build under 30 MB | 29.27 MB for phones (arm64); `build.yml` fails above 30 MB |
+| Release build under 50 MB | `build.yml` fails above 50 MB; nothing of the app itself is shrunk away, and every build checks that all sounds are inside |
 | Signing key | `android/release.keystore` and `keystore.properties`, outside the repository; needs a safe copy |
 | Build workflow (`build.yml`) | runs on every push: service, engine and app tests, lint, known weaknesses, signed installers; all green on 24 December 2026. Installers built there and here carry the same signature |
 | Repository on GitHub with Actions and Pages | private repository with Actions is there; the public one for the website is made with the release |

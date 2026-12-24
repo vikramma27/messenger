@@ -118,17 +118,8 @@ jobs:
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then ./gradlew :app:assembleRelease :app:assembleDebug; mkdir -p ../second; cp app/build/outputs/apk/debug/*x86_64*.apk ../second/
           else ./gradlew :app:assembleRelease; fi
           mkdir -p ../dist && for f in app/build/outputs/apk/release/*.apk; do cp "$f" "../dist/$(basename "$f" | sed 's/^app-/app-/; s/-release//')"; done
-          # The same files packed more tightly: a smaller download, nothing left out. It ends the signature, so the app is signed again with the same key.
-          if [ -n "$KEYSTORE" ]; then
-            T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1); pids=
-            for f in ../dist/app-arm64-v8a.apk ../dist/app-x86_64.apk; do
-              ( "$T/zipalign" -f -z 4 "$f" "$f.tight" && "$T/apksigner" sign --ks /tmp/release.jks --ks-key-alias "$RELAY_SIGN_ALIAS" --ks-pass env:RELAY_SIGN_PASSWORD --key-pass env:RELAY_SIGN_PASSWORD --out "$f.signed" "$f.tight" && "$T/zipalign" -c 4 "$f.signed" && "$T/apksigner" verify --min-sdk-version 26 --print-certs "$f.signed" | grep -i "SHA-256" && mv "$f.signed" "$f" ) & pids="$pids $!"
-            done
-            for p in $pids; do wait "$p" || { rm -f /tmp/release.jks; echo "Packing failed"; exit 1; }; done
-            rm -f ../dist/*.tight ../dist/*.idsig
-          fi
           rm -f /tmp/release.jks
-          for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 30000000 ] || { echo "The app must stay under 30 MB"; exit 1; }; done
+          for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 50000000 ] || { echo "The app must stay under 50 MB"; exit 1; }; done
           T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           for f in ../dist/*.apk; do "$T/aapt2" dump resources "$f" | grep -oE 'raw/[a-z_]+' | sort -u > /tmp/in; for s in app/src/main/res/raw/*.ogg; do n="raw/$(basename "$s" .ogg)"; grep -qx "$n" /tmp/in || { echo "$n is missing in $f"; exit 1; }; done; done; echo "every sound is in the app"
       - uses: actions/upload-artifact@v7

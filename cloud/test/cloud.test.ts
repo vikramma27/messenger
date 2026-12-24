@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { ADMIN, Phone, Server, b64, joined, randomData, solve } from "./harness.ts";
+import { ADMIN, Phone, Server, b64, joined, randomData, solve, fastClock } from "./harness.ts";
 import { migrations } from "../src/schema.ts";
 
 const withIp = (p: Phone, ip: string): Phone => {
@@ -373,7 +373,7 @@ describe("hibernation and alarms", () => {
   });
 
   it("a game with computer players finishes even if the object is restarted in between", async () => {
-    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "40" } });
+    const s = await Server.start({ vars: { ...fastClock, BOT_DELAY_MS: "40" } });
     try {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");

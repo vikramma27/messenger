@@ -88,8 +88,12 @@ fun Tab(nav: Nav) {
     androidx.activity.compose.BackHandler(nav.tab != Spot.CHATS && nav.stack.size == 1) { nav.tab = Spot.CHATS }
     val gone = nav.tab !in spots()
     LaunchedEffect(gone) { if (gone) nav.tab = Spot.CHATS }
-    keep.SaveableStateProvider(nav.tab) {
-        when (nav.tab) { Spot.CHATS -> ChatList(); Spot.STATUS -> StatusTab(); Spot.CALLS -> CallsTab(); Spot.PLAY -> PlayTab(); Spot.ASSISTANT -> AssistantTab() }
+    val still = Ui.still
+    // The page follows the bead along the bar's thread: it comes in from the side the bead travels to.
+    androidx.compose.animation.AnimatedContent(nav.tab, Modifier.fillMaxSize(), { Film.place(targetState.ordinal - initialState.ordinal, still) }, label = "place") { at ->
+        keep.SaveableStateProvider(at) {
+            when (at) { Spot.CHATS -> ChatList(); Spot.STATUS -> StatusTab(); Spot.CALLS -> CallsTab(); Spot.PLAY -> PlayTab(); Spot.ASSISTANT -> AssistantTab() }
+        }
     }
 }
 

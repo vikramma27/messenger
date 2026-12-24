@@ -71,6 +71,19 @@ object Attach {
         return Picked(u, kind, mime, name.take(120), size)
     }
 
+    /**
+     * Whether the file itself tells where it was taken, as cameras write it into photos and videos. Photos and videos that the
+     * app makes anew lose it; a file sent as it is keeps it, and the person is told so first.
+     */
+    fun placed(c: Context, p: Picked): Boolean = runCatching {
+        when (p.kind) {
+            FileKind.IMAGE -> c.contentResolver.openInputStream(p.uri)?.use { ExifInterface(it).getLatLong(FloatArray(2)) } == true
+            FileKind.VIDEO, FileKind.AUDIO -> MediaMetadataRetriever().use { it.setDataSource(c, p.uri); !it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION).isNullOrBlank() }
+            else -> false
+        }
+    }.getOrDefault(false)
+    fun placedWords(many: Boolean) = if (many) "Some of these go exactly as they are, with the place where they were taken." else "It goes exactly as it is, with the place where it was taken."
+
     /** True for pictures that are sent as they are, frames and all. */
     fun moving(p: Picked) = p.kind == FileKind.IMAGE && p.mime == "image/gif"
 

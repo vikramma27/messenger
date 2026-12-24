@@ -36,11 +36,11 @@ class PlaceService : Service() {
     private var dark = false
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
-            val t = System.currentTimeMillis()
+            val t = android.os.SystemClock.elapsedRealtime() // a phone clock set back must not stop the updates
             if (dark) { dark = false; tell() }
             if (t - last < 15_000) return
             last = t
-            shares.value.forEach { (guid, until) -> graph.scope.launch { runCatching { graph.engine.chats.movePlace(guid, l.latitude, l.longitude, l.accuracy, until) } } }
+            shares.value.forEach { (guid, until) -> graph.scope.launch { if (runCatching { graph.engine.chats.movePlace(guid, l.latitude, l.longitude, l.accuracy, until) }.getOrDefault(true)) return@launch; over(guid) } }
         }
         override fun onProviderEnabled(p: String) { if (dark && on()) { dark = false; tell() } }
         override fun onProviderDisabled(p: String) { if (!on()) { dark = true; tell() } }
@@ -92,6 +92,9 @@ class PlaceService : Service() {
         }
     }
 
+    /** The message was deleted or the chat can no longer get it: no position is taken for it any more. */
+    private fun over(guid: String) { shares.value -= guid; if (shares.value.isEmpty()) stopSelf() }
+
     private fun stopAll() {
         val now = graph.engine.now()
         shares.value.keys.forEach { g -> graph.scope.launch { stop(this@PlaceService, g, now) } }
@@ -129,8 +132,9 @@ class PlaceService : Service() {
         suspend fun stop(c: Context, guid: String, now: Long = c.graph.engine.now()) {
             shares.value -= guid
             val e = c.graph.engine
-            val p = e.tx { message(guid) }?.let { app.relay.core.json.decodeFromString(app.relay.core.Content.serializer(), it.extra) as? app.relay.core.Place } ?: return
-            runCatching { e.chats.movePlace(guid, p.lat, p.lon, p.accuracy, now) }
+            // A deleted message has nothing left to read: the share ends all the same, and so does the service.
+            val p = e.tx { message(guid) }?.let { runCatching { app.relay.core.json.decodeFromString(app.relay.core.Content.serializer(), it.extra) }.getOrNull() as? app.relay.core.Place }
+            if (p != null) runCatching { e.chats.movePlace(guid, p.lat, p.lon, p.accuracy, now) }
             if (shares.value.isEmpty()) c.stopService(Intent(c, PlaceService::class.java))
         }
 

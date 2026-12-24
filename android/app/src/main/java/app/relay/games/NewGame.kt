@@ -109,7 +109,7 @@ fun PlayWith(chat: String, name: String, onClose: () -> Unit) {
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             Say("Play with $name", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-            Say("An invitation is posted in your chat. Each turn can take up to a day; you can make it quick at the table.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), Ui.c.text2)
+            Say("An invitation is posted in your chat. At the table you can switch on a turn timer.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), Ui.c.text2)
             gameKinds.forEach { kind ->
                 Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", enabled = busy == null, end = { if (busy == kind) Spinner(24.dp) else Emblem(kind, 36.dp, gameDye(kind).solid) }) {
                     if (busy != null) return@Item

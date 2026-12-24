@@ -6,7 +6,12 @@ import app.relay.core.Engine
 import app.relay.core.Event
 import app.relay.core.Kv
 import app.relay.core.Online
+import app.relay.core.Refused
 import app.relay.core.json
+import app.relay.core.mono
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +29,9 @@ import app.relay.core.Room as Table
 @Serializable data class Closed(val kind: String, val out: Boolean = false)
 
 /** What the phone keeps of the games, so that they are there without a connection: [at] is when the service last told it. */
+/** A fleeting signal from somebody at a table: [what] ("aim", "shake", "hold", "typing", "cheer"), one small number, when it came ([mono]). */
+data class Live(val what: String, val value: Int, val at: Long)
+
 @Serializable private class Kept(val at: Long = 0, val rooms: List<Table> = emptyList(), val closed: Map<String, Closed> = emptyMap())
 
 /** The tables this person sits at, as the server last told them, kept on the phone between starts. */
@@ -45,8 +53,37 @@ class Tables(private val graph: Graph) {
 
     private fun net() = graph.engine.net()
 
+    private val signals = MutableStateFlow<Map<String, Map<Int, Live>>>(emptyMap())
+    /** Live signals by table and seat, only from the last few seconds: what the others are doing right now. Never stored. */
+    val live: StateFlow<Map<String, Map<Int, Live>>> = signals
+    private val moving = MutableStateFlow<Map<String, JsonObject>>(emptyMap())
+    /** The own move of each table that is on its way to the service: the board shows it at once; at most one at a time. */
+    val pending: StateFlow<Map<String, JsonObject>> = moving
+    private val told = HashMap<String, ArrayDeque<Long>>()
+
+    /**
+     * Tells the others at the table what this person is doing right now (see [Live]). Sent only over the open connection, only
+     * while somebody else has the table open, at most four a second; anything more is dropped, nothing waits.
+     */
+    fun tell(id: String, what: String, value: Int = 0) {
+        val t = all.value[id] ?: return
+        if (t.here.none { it != t.you }) return
+        val now = mono()
+        val q = told.getOrPut(id) { ArrayDeque() }
+        while (q.isNotEmpty() && now - q.first() >= 1000) q.removeFirst()
+        if (q.size >= 4) return
+        q.addLast(now)
+        runCatching { net().tell(id, what, value) }
+    }
+
     fun start(e: Engine) {
-        graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room) } }
+        graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room) else if (it is Event.Signal) heard(it) } }
+        // This person is at a table while its page is in front and the app is seen; the service tells the others.
+        graph.scope.launch {
+            combine(e.open, graph.visible) { open, seen -> if (seen && open?.startsWith("game/") == true) open.removePrefix("game/") else "" }
+                .distinctUntilChanged().collect { runCatching { net().at(it) } }
+        }
+
         graph.scope.launch {
             restore(e)
             launch { e.online.collect { now -> if (now == Online.ON) refresh() else whole.value = false } }
@@ -84,7 +121,15 @@ class Tables(private val graph: Graph) {
         }
     }
 
-    private fun keep(r: Table) {
+    private fun heard(x: Event.Signal) {
+        if (all.value[x.room]?.you == x.seat) return
+        val now = mono()
+        // signals are fleeting: what is a few seconds old is gone (whoever draws them also looks at [Live.at])
+        signals.update { all -> (all + (x.room to ((all[x.room] ?: emptyMap()) + (x.seat to Live(x.what, x.value, now))))).mapValues { (_, m) -> m.filterValues { now - it.at < OLD } }.filterValues { it.isNotEmpty() } }
+    }
+
+    private fun keep(answer: Table) {
+        val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
             val me = graph.engine.me.value?.id
@@ -103,11 +148,44 @@ class Tables(private val graph: Graph) {
 
     suspend fun load(id: String) = keep(net().room(id))
     suspend fun join(id: String, secret: String) = keep(net().joinRoom(id, secret))
-    suspend fun act(id: String, action: JsonObject) = keep(net().play(id, action))
+    /**
+     * Makes a move. It shows at once ([pending]); a second one while it is on its way is not sent. A lost connection does not lose
+     * it and cannot make it count twice: it is sent again with the same key when the connection is back, and the service takes it once.
+     * If the service refuses it, it goes back and the reason is thrown.
+     */
+    suspend fun act(id: String, action: JsonObject) {
+        if (moving.value.containsKey(id)) return
+        val key = java.util.UUID.randomUUID().toString()
+        moving.update { it + (id to action) }
+        try {
+            var tries = 0
+            while (true) {
+                try { keep(net().play(id, action, key)); return }
+                catch (x: Refused) { throw x }
+                catch (x: IOException) {
+                    if (++tries >= 3) throw x
+                    graph.engine.online.first { it == Online.ON }
+                }
+            }
+        } finally {
+            moving.update { it - id }
+        }
+    }
     suspend fun op(id: String, op: String, seat: Int = 0) = keep(net().roomOp(id, op, seat))
 
     suspend fun twist(id: String, on: Boolean) = keep(net().setRoom(id, on))
-    suspend fun pace(id: String, quick: Boolean) = keep(net().setPace(id, quick))
+    /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
+    suspend fun clock(id: String, seconds: Int) {
+        keep(net().setClock(id, seconds))
+        graph.engine.tx { put(Kv(CLOCK, seconds.toString().encodeToByteArray())) }
+    }
+
+    /** The timer this person chose last on this phone; none at first. */
+    suspend fun lastClock(): Int = graph.engine.tx { kv(CLOCK) }?.decodeToString()?.toIntOrNull()?.takeIf { it == 0 || it in CLOCKS } ?: 0
+
+    /** Without a timer, after a long wait: remind the one the table waits for, or (host) let the app play their turn. */
+    suspend fun nudge(id: String) = op(id, "nudge")
+    suspend fun playFor(id: String) = op(id, "playFor")
 
     suspend fun leave(id: String) {
         net().leaveRoom(id)
@@ -115,11 +193,16 @@ class Tables(private val graph: Graph) {
         forget(id)
     }
 
-    suspend fun create(kind: String, quick: Boolean = false): Table = net().createRoom(kind, quick).also(::keep)
+    /** A new table with the timer this person chose last ([clock] when given). */
+    suspend fun create(kind: String, clock: Int? = null): Table = net().createRoom(kind, clock ?: lastClock()).also(::keep)
 
     companion object {
         private const val KEY = "games/tables"
         private const val SCORES = "games/scores"
+        private const val CLOCK = "games/clock"
+        private const val OLD = 3_000L
+        /** The seconds a turn timer may have. */
+        val CLOCKS = listOf(10, 15, 30, 60)
 
         /** The scores as the service last gave them, kept for a start without a connection. */
         suspend fun lastScores(e: Engine): List<Duel>? = runCatching { e.tx { kv(SCORES) }?.let { json.decodeFromString(ListSerializer(Duel.serializer()), it.decodeToString()) } }.getOrNull()

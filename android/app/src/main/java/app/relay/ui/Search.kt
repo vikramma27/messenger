@@ -72,15 +72,15 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
         LazyColumn(Modifier.weight(1f)) {
             if (part in 0..1 && people.isNotEmpty()) {
                 item { Section("Chats") }
-                items(people, { "c" + it.chat.id }) { x -> ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
+                items(people, { "c" + it.chat.id }) { x -> Box(woven()) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } } }
             }
             if (part == 0 || part == 2) hits?.takeIf { it.isNotEmpty() }?.let { found ->
                 item { Section("Messages") }
-                items(found, { "m" + it.message.id }) { h -> HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } }
+                items(found, { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
                 item { Section("Files") }
-                items(files, { "f" + it.file.id }) { f -> FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } }
+                items(files, { "f" + it.file.id }) { f -> Box(woven()) { FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits?.isEmpty() == true) && (part == 1 || part == 2 || files.isEmpty())
             if (text.isNotBlank() && none) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }

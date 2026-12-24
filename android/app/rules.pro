@@ -1,3 +1,5 @@
+# Nothing of the app itself is ever taken out or renamed, only what the libraries bring and nobody uses.
+-keep,allowoptimization class app.relay.** { *; }
 # Native code calls these by name.
 -keep class org.signal.libsignal.** { *; }
 -keep class org.webrtc.** { *; }

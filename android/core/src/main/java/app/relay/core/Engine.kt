@@ -43,6 +43,8 @@ sealed interface Event {
     data class Story(val who: String) : Event
     data class Call(val from: String, val device: Int, val chat: String, val signal: CallSignal, val at: Long) : Event
     data class Table(val room: Room) : Event
+    /** A fleeting signal from somebody at the table [room]: never stored. */
+    data class Signal(val room: String, val seat: Int, val what: String, val value: Int) : Event
     /** Read on another device, or erased: take the notification away. */
     data class Quiet(val chat: String) : Event
     /** The next scheduled message changed. */

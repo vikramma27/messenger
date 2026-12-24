@@ -107,6 +107,8 @@ private class Draft(val p: Attach.Picked) {
     var blurred by mutableStateOf<Bitmap?>(null)
     var small by mutableStateOf<Bitmap?>(null)
     var unreadable by mutableStateOf(false)
+    /** The file tells where it was taken: said before it goes as it is. */
+    var placed by mutableStateOf(false)
     var caption by mutableStateOf("")
     var millis by mutableLongStateOf(0L)
     var from by mutableLongStateOf(0L)
@@ -142,6 +144,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val lost = all.count { it.second == null }
         if (lost > 0) a.say(if (lost == 1) "One file could not be read and was left out." else "$lost files could not be read and were left out.")
         loaded = true
+        withContext(Dispatchers.IO) { drafts.toList().forEach { d -> if (d.p.kind == FileKind.IMAGE || d.p.kind == FileKind.VIDEO) Attach.placed(c, d.p).let { withContext(Dispatchers.Main) { d.placed = it } } } }
     }
     var words by remember { mutableStateOf(text) }
     var each by remember { mutableStateOf(false) }
@@ -199,16 +202,17 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         }
         if (sticker || at != null) { // these wait for the file on the page: a sticker is quick, a planned message keeps its files
             busy = if (list.any { it.video } && !asDocs) "Making the video smaller…" else "Preparing…"
-            a.run({ list.forEach { drop(it.p.uri) }; onSent() }) {
+            a.run { // what was taken with the camera, and the page, stay when it fails: the person can try again
                 try {
                     if (sticker) {
                         val b = Attach.flat(Attach.bitmap(app, list[0].p.uri, 1024), Attach.Edits(list[0].steps.now))
-                        val f = Cut.sticker(engine, Cut.rounded(b)) ?: return@run
+                        val f = Cut.sticker(engine, Cut.rounded(b)) ?: return@run say("This picture is empty, so it cannot be a sticker.")
                         chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f), reply)
                     } else {
                         val files = list.map { Attach.file(app, engine, it.p, asDocs, once, Attach.Edits(it.steps.now), it.cut()) }
                         val t = at!!; chats.schedule(chat, due(t), words.trim(), files, reply); if (s.sounds) Sounds.later(app); say("It goes out ${dayAndTimeIn(app, t)}.")
                     }
+                    list.forEach { drop(it.p.uri) }; onSent()
                 } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; say(Attach.words(x) ?: explain(x)) } finally { busy = "" }
             }
             return
@@ -287,6 +291,8 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     else -> null
                 }
                 if (note != null) Say(note, Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
+                val bare = drafts.filter { it.placed && (asDocs || it.unreadable && it.p.kind == FileKind.IMAGE) }
+                if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     val mine = each && visual && drafts.size > 1 && now != null
                     Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = 4)

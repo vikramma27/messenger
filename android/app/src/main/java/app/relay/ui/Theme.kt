@@ -174,7 +174,8 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
         else -> if (isSystemInDarkTheme()) Night else Day
     }
     val context = LocalContext.current
-    val still = reduceMotion || remember { Global.getFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val saver = saving()
+    val still = reduceMotion || saver || remember { Global.getFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val d = LocalDensity.current
     val large = d.fontScale * textScale >= 1.3f
     if (Type.tight != large) SideEffect { Type.tight = large }
@@ -196,6 +197,20 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
             LocalDensity provides Density(d.density, d.fontScale * textScale), content = content,
         )
     }
+}
+
+/** Battery saver counts as "no movement": the phone asked to spend as little as it can. Follows the switch while the app is open. */
+@Composable
+private fun saving(): Boolean {
+    val context = LocalContext.current
+    val power = remember { context.getSystemService(android.os.PowerManager::class.java) }
+    var on by remember { mutableStateOf(power?.isPowerSaveMode == true) }
+    androidx.compose.runtime.DisposableEffect(context) {
+        val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { on = power?.isPowerSaveMode == true } }
+        androidx.core.content.ContextCompat.registerReceiver(context, r, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { runCatching { context.unregisterReceiver(r) } }
+    }
+    return on
 }
 
 /** Pages on black, such as the camera: night colours whatever the theme, so that nothing dark lands on dark. */
