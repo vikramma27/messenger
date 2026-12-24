@@ -124,14 +124,14 @@ fun AssistantTab() {
         a.run(turn) {
             when {
                 t == Task.SUM && chat != null -> summary(chat.first, if (new > 0) new else 50)
-                chat != null -> { val l = lines(chat.first).joinToString("\n") { "${it.first}: ${it.second}" }; if (l.isEmpty()) flowOf("There is no written message in this chat to read.") else ask(if (t == Task.REPLY) Task.REPLY else Task.ASK, if (body.isEmpty()) l else "$l\n\nQuestion about these messages: $body") }
+                chat != null -> aboutChat(chat.first, t == Task.REPLY, body)
                 t == Task.ASK && !alone -> {
                     val all = find(body)
                     turn.found = all.asReversed(); turn.nothing = all.isEmpty()
                     if (all.isEmpty()) flowOf("I found nothing about this in your chats.") else answer(body, all) ?: flowOf("These messages fit your question. For an answer in words, choose a language model.")
                 }
                 // A text to rewrite stays in its own language, whatever the chip says.
-                else -> if (t == Task.REWRITE) ask(t, body, app.relay.ai.Simple.language(body)) else ask(t, body)
+                else -> if (t == Task.REWRITE) rewrite(body) else ask(t, body)
             }
         }
     }
