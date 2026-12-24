@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
+import app.relay.core.ChatKind
 import app.relay.core.Settings
 import app.relay.graph
 import app.relay.work.Notifier
@@ -110,8 +111,48 @@ class Listen(private val c: Context) {
     fun stop() { player?.release(); player = null; tone = null; t = -1f }
 }
 
+/** [SoundsPage] for one chat: "chat:" and the chat's id. */
+const val CHAT_SOUND = "chat:"
+
+/** A [Listen] that stops when the page goes, and runs its clock while a sound plays. */
+@Composable
+private fun rememberListen(): Listen {
+    val c = LocalContext.current
+    val listen = remember { Listen(c) }
+    LifecycleResumeEffect(listen) { onPauseOrDispose { listen.stop() } }
+    LaunchedEffect(listen.tone) {
+        if (listen.tone == null) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { listen.t = (it - start) / 1e9f; if (listen.t > 12f) listen.stop() } // ringtones of the phone can be whole songs
+    }
+    return listen
+}
+
+/** Android's list of sounds; [use] gets what was picked, once it could be heard. */
+@Composable
+private fun rememberPicker(listen: Listen, ring: Boolean, use: (String) -> Unit): (String) -> Unit {
+    val a = LocalActs.current
+    val pick = rememberLauncherForActivityResult(StartActivityForResult()) { r ->
+        @Suppress("DEPRECATION") val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (uri != null) if (listen.play(uri.toString(), ring)) use(uri.toString()) else a.say("This sound cannot be read. Pick another one.")
+    }
+    return { tone ->
+        listen.stop()
+        val now = tone.takeIf { it.startsWith("content:") }?.let(Uri::parse)
+        runCatching {
+            pick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, if (ring) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, now))
+        }.onFailure { a.say("This phone has no list of sounds.") }
+    }
+}
+
+private fun channelSettings(c: Context, channel: String) = runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, channel)) }
+
 @Composable
 fun SoundsPage(kind: String) {
+    if (kind.startsWith(CHAT_SOUND)) return ChatSounds(kind.removePrefix(CHAT_SOUND))
     val nav = LocalNav.current
     val a = LocalActs.current
     val c = LocalContext.current
@@ -119,47 +160,53 @@ fun SoundsPage(kind: String) {
     var at by rememberSaveable { mutableIntStateOf(KINDS.indexOfFirst { it.first == kind }.coerceAtLeast(0)) }
     val what = KINDS[at].first
     val ring = what == Notifier.CALLS
-    val listen = remember { Listen(c) }
+    val listen = rememberListen()
     val (_, seen) = rememberAccess()
     val changed = remember(seen, s, what) { c.graph.notifier.changed(what, s) }
     fun use(tone: String) { a.run { engine.save { it.withTone(what, tone) } } }
-    val pick = rememberLauncherForActivityResult(StartActivityForResult()) { r ->
-        @Suppress("DEPRECATION") val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-        if (uri != null) if (listen.play(uri.toString(), ring)) use(uri.toString()) else a.say("This sound cannot be read. Pick another one.")
-    }
-    LifecycleResumeEffect(listen) { onPauseOrDispose { listen.stop() } }
-    LaunchedEffect(listen.tone) {
-        if (listen.tone == null) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { listen.t = (it - start) / 1e9f; if (listen.t > 12f) listen.stop() } // ringtones of the phone can be whole songs
-    }
+    val pick = rememberPicker(listen, ring, ::use)
     Column(Modifier.fillMaxSize()) {
         TopBar("Sounds", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
-            SoundsBody(s, at, listen, changed, { listen.stop(); at = it }, ::use,
-                onPick = {
-                    listen.stop()
-                    val now = s.tone(what).takeIf { it.startsWith("content:") }?.let(Uri::parse)
-                    runCatching {
-                        pick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, if (ring) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                            .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, now))
-                    }.onFailure { a.say("This phone has no list of sounds.") }
-                },
-                onSystem = { runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, Notifier.channel(what, s))) } })
+            SoundsBody(s, at, listen, changed, { listen.stop(); at = it }, ::use, onPick = { pick(s.tone(what)) }, onSystem = { channelSettings(c, Notifier.channel(what, s)) })
+        }
+    }
+}
+
+/** The sound of one chat: one of our voices, the phone's, silence, or the same as all chats. A new sound gets a channel of its own. */
+@Composable
+private fun ChatSounds(chat: String) {
+    val nav = LocalNav.current
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val s by a.engine.settings.collectAsStateWithLifecycle()
+    val x by remember(chat) { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
+    val listen = rememberListen()
+    val item = x
+    val group = item?.chat?.kind == ChatKind.GROUP
+    val what = if (group) Notifier.GROUPS else Notifier.MESSAGES
+    val own = item?.chat?.tone.orEmpty()
+    fun use(tone: String) { a.run { chats.change(chat) { it.copy(tone = tone, toneRound = it.toneRound + 1) }; if (tone.isEmpty()) graph.notifier.dropOwn(chat) } }
+    val pick = rememberPicker(listen, false, ::use)
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Sound", { nav.back() }, note = item?.title)
+        if (item == null) return@Column Skeleton()
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Card(Modifier.padding(top = 8.dp, bottom = 4.dp)) { Choice("The same as all ${if (group) "groups" else "chats"}", Tone.title(c, s.tone(what), false), own.isEmpty()) { listen.stop(); use("") } }
+            SoundsBody(s, KINDS.indexOfFirst { it.first == what }, listen, false, {}, ::use, onPick = { pick(own) }, now = own.ifEmpty { "-" }, tabs = false,
+                onSystem = { channelSettings(c, c.graph.notifier.channelOf(item.chat, s)) })
         }
     }
 }
 
 /** [changed]: the person has given this kind another sound, or none, in Android's own settings. */
 @Composable
-fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolean, onTab: (Int) -> Unit, onUse: (String) -> Unit, onPick: () -> Unit, onSystem: () -> Unit) {
+fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolean, onTab: (Int) -> Unit, onUse: (String) -> Unit, onPick: () -> Unit, onSystem: () -> Unit,
+    /** What is in use; for one chat it may be none of the choices. */ now: String = s.tone(KINDS[at].first), tabs: Boolean = true) {
     val c = LocalContext.current
     val (what, name) = KINDS[at]
     val ring = what == Notifier.CALLS
-    val now = s.tone(what)
-    Segment(KINDS.map { it.second }, at, Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp, vertical = 8.dp), onTab)
+    if (tabs) Segment(KINDS.map { it.second }, at, Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp, vertical = 8.dp), onTab)
     if (changed) NoticeCard("$name have another sound or importance in Android's settings. It counts until you use a voice here.", "Look") { onSystem() }
     val pager = rememberPagerState(Voice.entries.indexOf(Tone.voice(now)).coerceAtLeast(0)) { Voice.entries.size }
     LaunchedEffect(at, now) { Tone.voice(now)?.let { if (it.ordinal != pager.currentPage) pager.scrollToPage(it.ordinal) } }

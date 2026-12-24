@@ -49,6 +49,7 @@ import app.relay.core.ChatItem
 import app.relay.core.ChatKind
 import app.relay.core.Contact
 import app.relay.core.Engine
+import app.relay.core.Everyone
 import app.relay.core.FileItem
 import app.relay.core.FileKind
 import app.relay.core.FileState
@@ -192,6 +193,9 @@ private fun GroupInfo(x: ChatItem) {
     }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
+    if (admin && !x.chat.left) Card(Modifier.padding(top = 12.dp)) {
+        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", x.chat.everyone == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+    }
     Section(plural(people.size, "member"))
     Card {
         people.forEachIndexed { i, p ->
@@ -199,7 +203,7 @@ private fun GroupInfo(x: ChatItem) {
             Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) who = p }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
                 Column(Modifier.weight(1f)) { Say(if (p.contact.id == me?.id) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-                if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
+                if (p.contact.id == x.chat.creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
             }
         }
     }
@@ -211,7 +215,8 @@ private fun GroupInfo(x: ChatItem) {
         fun act(b: suspend Acts.() -> Unit) { who = null; a.run(block = b) }
         Item(p.contact.shown, "Open details", R.drawable.ic_person) { who = null; nav.go(Page.Info(p.contact.id)) }
         if (p.contact.bond == Bond.FRIEND) Item("Message", icon = R.drawable.ic_chat_bubble) { act { chats.change(p.contact.id) { it }; nav.talk(p.contact.id) } }
-        if (admin) {
+        // The one who made the group stays, with their right, whatever later admins do.
+        if (admin && p.contact.id != x.chat.creator) {
             Item(if (p.admin) "No longer an admin" else "Make admin", "Admins change the group and its members", R.drawable.ic_shield_person) { act { chats.setAdmin(id, p.contact.id, !p.admin) } }
             Item("Remove from the group", icon = R.drawable.ic_block, danger = true) { act { chats.removePerson(id, p.contact.id) } }
         }
@@ -262,8 +267,10 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     val c = LocalContext.current
     val now = rememberNow(30_000)
     val host = LocalHost.current
+    val nav = LocalNav.current
     var timer by remember { mutableStateOf(false) }
     var mute by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf(false) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
     Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on this phone") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
@@ -272,11 +279,14 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
         Line()
+        Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
+        Line()
         Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
-            else a.say("Set a screen lock in Android's settings first, or a code of your own under Privacy.")
+            else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
         }
     }
+    if (code) CodeFirst({ code = false }) { code = false; a.run { chats.change(x.chat.id) { it.copy(locked = true, pinned = 0) } } }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
     if (timer) Sheet({ timer = false }) {
         Say("Disappearing messages", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
