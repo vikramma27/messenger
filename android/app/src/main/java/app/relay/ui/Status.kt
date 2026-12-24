@@ -69,6 +69,7 @@ import kotlinx.coroutines.delay
 import app.relay.R
 import app.relay.core.FileKind
 import app.relay.core.FileRow
+import app.relay.core.FileState
 import app.relay.core.Story
 
 /** Words are printed on cloth; every colour keeps white text readable (at least 4.5 to 1). */
@@ -180,7 +181,7 @@ fun StatusPage(who: String) {
     val f = files.firstOrNull()
     val ready = f == null || f.path != null
     val video = f?.kind == FileKind.VIDEO && ready
-    LaunchedEffect(s?.guid) { if (s != null && !s.seen) a.run { chats.seenStory(s) } }
+    LaunchedEffect(s?.guid, ready) { if (s != null && !s.seen && ready) a.run { chats.seenStory(s) } } // seen when it could be seen
     LaunchedEffect(f?.id, ready) { if (f != null && !ready) a.run { engine.media.fetch(f.id) } }
     // The next part is brought ahead of time only on Wi-Fi or another network that costs nothing.
     val next = all?.getOrNull(at + 1)
@@ -262,12 +263,15 @@ fun StatusPage(who: String) {
             var tick by remember(s.guid) { mutableIntStateOf(0) }
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
             val sent by androidx.compose.runtime.produceState<Message?>(null, s.guid, tick) { value = a.engine.tx { Stories.myReaction(this, person.id, s.guid) } }
+            var going by remember(s.guid) { mutableStateOf(false) } // a second quick tap waits for the first: never two reactions
             fun react(e: String) {
+                if (going) return
                 val was = sent
                 feel = false
-                if (was?.body == e) { a.run { chats.delete(listOf(was), everywhere = true); tick++ } ; return } // the same once more takes it back, in both chats
+                going = true
+                if (was?.body == e) { a.run { try { chats.delete(listOf(was), everywhere = true); tick++ } finally { going = false } }; return } // the same once more takes it back, in both chats
                 burst = e
-                a.run { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") }
+                a.run { try { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") } finally { going = false } }
             }
             if (feel) Feelings(sent?.body, ::react)
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -363,6 +367,11 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean) {
     if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.padding(28.dp), Color.White, align = TextAlign.Center)
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
+            !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                val gone = f.state == FileState.GONE
+                Say(if (gone) "This part is not there any more." else "This part could not be loaded. Check the connection.", Type.body, color = Color.White, align = androidx.compose.ui.text.style.TextAlign.Center)
+                if (!gone) Button("Try again", small = true) { a.run { engine.media.fetch(f.id) } }
+            }
             !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black); Spinner(color = Color.White) }
             f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
             else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600, Color.Black)

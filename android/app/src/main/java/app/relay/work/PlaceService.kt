@@ -36,7 +36,7 @@ class PlaceService : Service() {
     private var dark = false
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
-            val t = System.currentTimeMillis()
+            val t = android.os.SystemClock.elapsedRealtime() // a phone clock set back must not stop the updates
             if (dark) { dark = false; tell() }
             if (t - last < 15_000) return
             last = t

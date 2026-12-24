@@ -70,13 +70,15 @@ class CameraTest {
         answer(i, Activity.RESULT_OK)
         rule.tap("Send")
         // The page is gone at once and the message is made in the background: the file must live until then, and no longer.
-        val got = rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).firstNotNullOfOrNull { m -> b.e.dao.files(m.message.guid).firstOrNull { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
+        fun arrived() = b.e.dao.latest(app.phone.id, 5).firstNotNullOfOrNull { m -> b.e.dao.files(m.message.guid).firstOrNull { it.kind == FileKind.IMAGE && it.state == FileState.READY } }
+        rule.work { until("it arrives") { arrived() != null } }
+        val got = rule.work { arrived()!! }
         rule.waitUntil(10_000) { folder.listFiles().orEmpty().isEmpty() }
-        assertFalse("the other person does not learn where it was taken", b.e.media.open(got).use { android.media.ExifInterface(it).getLatLong(FloatArray(2)) })
+        assertFalse("the other person does not learn where it was taken", b.e.media.open(got).use { i -> android.media.ExifInterface(i).getLatLong(FloatArray(2)) })
     }
 
     /** What a camera app writes into a photo when the phone lets it: the place. */
-    private fun placeIn(f: File) = android.media.ExifInterface(f.path).run { setLatLong(13.0827, 80.2707); saveAttributes() }
+    private fun placeIn(f: File) = android.media.ExifInterface(f.path).run { setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "13/1,4/1,5772/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "80/1,16/1,1452/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E"); saveAttributes() }
 
     @Test fun theCameraKnowsTheLastChoiceAndOneTapIsOne() {
         Taken.choose(app, true)

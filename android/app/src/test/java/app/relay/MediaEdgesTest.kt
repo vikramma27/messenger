@@ -73,7 +73,7 @@ class MediaEdgesTest {
     private fun jpeg(place: Boolean): Uri {
         val f = File(app.cacheDir, "p${if (place) 1 else 0}.jpg")
         f.outputStream().use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3B5D4A.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        if (place) android.media.ExifInterface(f.path).run { setLatLong(13.0827, 80.2707); saveAttributes() }
+        if (place) android.media.ExifInterface(f.path).run { setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "13/1,4/1,5772/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "80/1,16/1,1452/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E"); saveAttributes() }
         return Uri.fromFile(f)
     }
 
