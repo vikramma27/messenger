@@ -177,6 +177,17 @@ class BoardLooksTest {
     private var clock by mutableStateOf<ClockNow?>(null)
     private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
     private var here by mutableStateOf<List<Int>?>(null)
+    private var video by mutableStateOf(false)
+
+    // A stand-in for the live pictures of a video call: a face of its own colour with a letter, the size the table gives it.
+    private val fakeFaces: (String, Modifier) -> (@Composable () -> Unit)? = { who, m ->
+        {
+            val hue = listOf(0xFF8A5A44, 0xFF46677A, 0xFF5F7A46, 0xFF7A4662)[(who.hashCode() and 0x7fffffff) % 4]
+            androidx.compose.foundation.layout.Box(m.clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color(hue)), androidx.compose.ui.Alignment.Center) {
+                app.relay.ui.Say(who.take(1).uppercase().ifEmpty { "Y" }, app.relay.ui.Type.title, color = androidx.compose.ui.graphics.Color.White)
+            }
+        }
+    }
     private var actions: (String) -> Unit = {}
 
     // ---- Shades: ids 0..107, suit s owns s*25..s*25+24; 100..103 any, 104..107 any4
@@ -216,7 +227,7 @@ class BoardLooksTest {
     private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock, LocalSigns provides signs, LocalHere provides here) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock, LocalSigns provides signs, LocalHere provides here, app.relay.games.LocalSeatVideo provides (if (video) fakeFaces else null)) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -498,6 +509,37 @@ class BoardLooksTest {
      */
     private fun said(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false)
         .flatMap { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text } }
+
+    private fun callAt(prefix: String) {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        val tables = listOf(
+            "bead" to table("beads", 71, beads(cells(), drops(heights = IntArray(7)), turn = 1)),
+            "ludo" to table("ludo", 72, ludo(lp(0, 0, "-1,-1,-1,-1") + "," + lp(1, 2, "-1,-1,-1,-1"), turn = 1)),
+            "shades" to table("vannam", 73, shades(listOf(3, 12, 27, 47, 60, 101), 9, "", vp(0, 6) + "," + vp(1, 4), turn = 1)),
+            "hush" to hush().toMap().getValue("hush-extra"),
+        )
+        for ((name, t) in tables) {
+            video = true; clock = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to false
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+            clock = ClockNow(15_000, 4_200, false, "Contact")
+            rule.mainClock.advanceTimeBy(400); rule.waitForIdle()
+            captureScreenRoboImage("build/shots/boards/$prefix-$name.png")
+            val (board, controls, status) = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+            assertTrue("the $name board keeps room in a call: $board", board.height > 160f * rule.density.density)
+            assertTrue("the $name board stays above the words: $board $status", board.bottom <= status.top + 1f && status.bottom <= controls.top + 1f)
+        }
+        video = false; clock = null
+    }
+
+    // A video call at the table: the faces stay large enough to see a reaction, with the clock running, on every game.
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun callFaces() = callAt("call")
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun callFacesSmall() = callAt("call-small")
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun live() {

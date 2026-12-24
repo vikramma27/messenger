@@ -113,6 +113,31 @@ fun SeatFace(account: String, modifier: Modifier, seat: Int = -1) {
 }
 
 /**
+ * During a call, for tables without a row of places (Shades, Hushword): the faces of everybody at the table in one band,
+ * large enough to see a reaction; the one whose turn it is wears their colour. Nothing outside a call.
+ */
+@Composable
+fun CallFaces(accounts: List<String>, seats: List<Int>, turn: Int, me: Int) {
+    if (LocalSeatVideo.current == null || seats.isEmpty()) return
+    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("call-faces")) {
+        val n = seats.size
+        val big = minOf(84.dp, (maxWidth - 10.dp * (n - 1)) / (n - 0.25f))
+        Row(Modifier.fillMaxWidth().height(big + 6.dp * fs), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            seats.forEach { s ->
+                // my own picture a little smaller: the others' faces are the ones to watch
+                val d = if (s == me) big * 0.75f else big
+                val lit = s == turn
+                Box(Modifier.size(d + 6.dp).then(if (lit) Modifier.border(3.dp, seatColor(s), CircleShape) else Modifier), Alignment.Center) {
+                    SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(d), s)
+                    Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(s, 13.dp) }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Everybody at the table in equal places; the one whose turn it is is lit. Fixed height for the whole game.
  * When names would not fit in one row (four players, or large text) the places stand in two rows of two.
  * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
@@ -127,8 +152,10 @@ fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mo
         val each = (maxWidth - gap * (n - 1)) / n
         val two = n >= 3 && each < 118.dp * fs
         val cols = if (two) 2 else n
-        val h = if (two) 40.dp * fs else 48.dp * fs
-        val face = if (two) 24.dp else 30.dp
+        // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
+        val call = LocalSeatVideo.current != null
+        val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
+        val h = if (call) maxOf(face + 10.dp, if (two) 40.dp * fs else 48.dp * fs) else if (two) 40.dp * fs else 48.dp * fs
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
