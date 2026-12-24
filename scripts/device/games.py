@@ -136,8 +136,9 @@ def pair():
                 print([w for w in words() if 'rolled' in w or 'turn' in w or 'six' in w.lower()][:4])
 def shades():
     """Two people with the new cards. Whoever may play does."""
-    invite('Shades'); time.sleep(3); shot('g-shades-start'); seen = set()
-    for i in range(26):
+    invite('Shades'); time.sleep(3); shot('g-shades-start'); seen = set(); missed = []
+    def face(b): return f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}' # well on the part of the card that no other covers; its place is that of a tilted card
+    for i in range(36):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p); time.sleep(.6)
             w = ' | '.join(words())
@@ -145,16 +146,17 @@ def shades():
             c = [x for x in nodes() if ', can be played' in (x[2] or '')]
             if c:
                 c.sort(key=lambda x: 0 if any(k in x[2] for k in ('X-ray', 'Gift', 'Trade') if k not in seen) else 1)
-                name = c[0][2]; b = c[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(.9)
+                name = c[0][2]; sh(face(c[0][3])); time.sleep(.9)
+                if name in [x[2] for x in nodes()] and find('Your turn'): missed.append(name); print('a card did not go:', name, words()[-12:], flush=True); assert len(missed) < 4, missed
                 for k in ('X-ray', 'Gift', 'Trade'):
                     if k in name and k not in seen: seen.add(k); shot(f'g-shades-{k}-1'); time.sleep(1); shot(f'g-shades-{k}-2'); front(B if p == A else A); shot(f'g-shades-{k}-other'); front(p)
                 for _ in range(3):
                     if find('Choose a colour'): at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1)
                     g = [x for x in nodes() if ', can be given' in (x[2] or '')]
-                    if g: b = g[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(1.2)
+                    if g: sh(face(g[0][3])); time.sleep(1.2)
             elif find('Draw a card', exact=True): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1)
             if i % 5 == 0: shot(f'g-shades-{i:02}{n}')
-    print('new cards played:', seen)
+    print('new cards played:', seen, 'touches not taken:', missed)
 def side():
     """Both apps on one wide screen at the same moment: A on the left, B on the right, as two people at one table."""
     import re
