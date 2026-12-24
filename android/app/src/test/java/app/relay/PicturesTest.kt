@@ -195,7 +195,7 @@ class PicturesTest {
         rule.work { o.e.chats.postStory("Morning", 0, null, 24, emptySet()) }
         rule.work { until("the status is here") { stories(o.id).isNotEmpty() } }
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = app.relay.ui.Spot.STATUS }
-        rule.see("New")
+        rule.see("NEW")
         rule.shot("status-tab-new")
         rule.tap("Contact, 1 new") // the card on the status place
         rule.see("Morning")
@@ -235,7 +235,7 @@ class PicturesTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.NewStatus(false)) }
         rule.tap("All contacts")
         rule.tap("Contact")
-        rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.tap("Close sheet") // the scrim of the sheet; Back would leave the page
         rule.see("0 of 1")
         rule.activityRule.scenario.recreate()
         rule.see("0 of 1")

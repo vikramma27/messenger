@@ -63,7 +63,7 @@ class StatusLooksTest {
 
     private val full = StatusBoardState(mine, listOf(Making("k", 0.4f, 2)), people, "All contacts except 1")
 
-    @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun everythingAt360Day() {
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun everythingAt360Day() {
         shoot("360-all", full, false)
         rule.onNode(hasText("NEW")).assertExists(); rule.onNode(hasText("SEEN")).assertExists()
         rule.onNode(hasText("Muted")).assertExists()
@@ -72,17 +72,17 @@ class StatusLooksTest {
         rule.onNode(hasText("Sending, 2 parts left")).assertExists()
         rule.onNode(hasContentDescription("not sent", substring = true)).assertExists()
     }
-    @Config(qualifiers = "w360dp-h800dp-xhdpi-night") @Test fun everythingAt360Night() = shoot("360-all", full, true)
+    @Config(qualifiers = "w360dp-h800dp-night-xhdpi") @Test fun everythingAt360Night() = shoot("360-all", full, true)
     @Config(qualifiers = "w412dp-h900dp-xxhdpi") @Test fun everythingAt412Day() = shoot("412-all", full, false)
-    @Config(qualifiers = "w412dp-h900dp-xxhdpi-night") @Test fun everythingAt412Night() = shoot("412-all", full, true)
+    @Config(qualifiers = "w412dp-h900dp-night-xxhdpi") @Test fun everythingAt412Night() = shoot("412-all", full, true)
     @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun emptyDay() {
         shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), false)
         rule.onNode(hasText("Nothing from your contacts yet")).assertExists()
         rule.onNode(hasText("Add a photo, a video or some words", substring = true)).assertExists()
     }
-    @Config(qualifiers = "w360dp-h800dp-xhdpi-night") @Test fun emptyNight() = shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), true)
+    @Config(qualifiers = "w360dp-h800dp-night-xhdpi") @Test fun emptyNight() = shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), true)
 
-    @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun mutedUnfoldAndActions() {
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun mutedUnfoldAndActions() {
         var opened = ""; var muted = ""
         draw(full, false, StatusActs(open = { opened = it }, mute = { id, on -> if (on) muted = id }))
         rule.onNode(hasText("Muted")).performClickAction()
