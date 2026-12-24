@@ -477,7 +477,7 @@ class BoardLooksTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Stage(false) }
         fun bounds() = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
-        fun sign(seat: Int, what: String, value: Int) { signs = mapOf(seat to Sign(what, value, System.currentTimeMillis())) }
+        fun sign(seat: Int, what: String, value: Int) { signs = mapOf(seat to Sign(what, value, app.relay.games.signNow())) }
         fun sit(t: Table) {
             signs = emptyMap(); here = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
             shown = t to false
@@ -496,7 +496,7 @@ class BoardLooksTest {
                 "aim" -> { sign(1, "aim", 2); shot("$name-aim-1", 120); shot("$name-aim-2", 500); sign(1, "aim", 5); shot("$name-aim-3", 180) }
                 "shake" -> { sign(1, "shake", 1); shot("$name-shake-1", 40); shot("$name-shake-2", 100) }
                 "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300) }
-                else -> { signs = mapOf(1 to Sign("typing", 3, System.currentTimeMillis()), 2 to Sign("typing", 1, System.currentTimeMillis())); shot("$name-typing", 100) }
+                else -> { signs = mapOf(1 to Sign("typing", 3, app.relay.games.signNow()), 2 to Sign("typing", 1, app.relay.games.signNow())); shot("$name-typing", 100) }
             }
             assertEquals("signs move nothing on the $name table", before, bounds())
             // Old signs are dropped: two seconds on, the table is as it was.

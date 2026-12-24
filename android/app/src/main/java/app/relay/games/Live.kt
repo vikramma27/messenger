@@ -78,13 +78,16 @@ internal val LocalMyCheer = compositionLocalOf<MutableState<Sign?>?> { null }
 
 const val SIGN_LIFE = 2000L
 
+/** This phone's time for signs: [Sign.at] is measured on it. */
+fun signNow(): Long = System.currentTimeMillis()
+
 /** The sign of [seat] if it is of kind [what] and younger than two seconds; it goes by itself when it grows old. */
 @Composable
 fun signOf(seat: Int, what: String): Sign? {
     val s = LocalSigns.current[seat]?.takeIf { it.what == what } ?: return null
-    var alive by remember(s) { mutableStateOf(System.currentTimeMillis() - s.at < SIGN_LIFE) }
+    var alive by remember(s) { mutableStateOf(signNow() - s.at < SIGN_LIFE) }
     LaunchedEffect(s) {
-        val left = SIGN_LIFE - (System.currentTimeMillis() - s.at)
+        val left = SIGN_LIFE - (signNow() - s.at)
         if (left > 0) { delay(left); alive = false }
     }
     return if (alive) s else null
@@ -159,8 +162,8 @@ internal fun CheerKey(modifier: Modifier) {
         if (open) Popup(Alignment.BottomStart, offset = androidx.compose.ui.unit.IntOffset(0, -120), onDismissRequest = { open = false }) {
             Row(Modifier.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(6.dp), Arrangement.spacedBy(4.dp)) {
                 for (k in cheerWords.indices) Canvas(
-                    Modifier.size(44.dp).clip(Shape.m).clickable { open = false; tap.play(Tap.PICK); tell("cheer", k); mine?.value = Sign("cheer", k, System.currentTimeMillis()) }
-                        .clearAndSetSemantics { contentDescription = cheerWords[k]; role = Role.Button; onClick { open = false; tell("cheer", k); mine?.value = Sign("cheer", k, System.currentTimeMillis()); true } },
+                    Modifier.size(44.dp).clip(Shape.m).clickable { open = false; tap.play(Tap.PICK); tell("cheer", k); mine?.value = Sign("cheer", k, signNow()) }
+                        .clearAndSetSemantics { contentDescription = cheerWords[k]; role = Role.Button; onClick { open = false; tell("cheer", k); mine?.value = Sign("cheer", k, signNow()); true } },
                 ) { cheer(k, Offset(size.width * 0.15f, size.height * 0.15f), size.width * 0.7f, c.text, c.ink) }
             }
         }
