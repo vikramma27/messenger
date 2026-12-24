@@ -146,8 +146,11 @@ class Reel internal constructor(first: Table, still: Boolean) {
         playing = true; take++
         val mine = take
         if (calm) { // no movement: the end of the act stands for as long as it would have played
+            // Waited on the frame clock like any animation (a plain delay would not move under a test clock);
+            // ms stays REST, so nothing is drawn again while it waits.
             ms = REST
-            kotlinx.coroutines.delay(length)
+            val from = withFrameMillis { it }
+            while (take == mine && withFrameMillis { it } - from < length) Unit
             if (take == mine) rest()
             return
         }

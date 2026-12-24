@@ -536,7 +536,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
                 if (moves.isNotEmpty()) {
-                    if (moves.size > 1) Button(if (LocalDensity.current.fontScale >= 1.3f) "Other" else "Other piece", Modifier.weight(1f), Btn.TONAL) {
+                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL, small = LocalDensity.current.fontScale >= 1.3f) {
                         val i = moves.indexOfFirst { it.int("token") == pick }
                         pick = moves[(i + 1) % moves.size].int("token")
                     }
