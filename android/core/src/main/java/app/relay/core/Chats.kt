@@ -92,15 +92,19 @@ class Chats internal constructor(private val e: Engine) {
         refresh(m.chat)
     }
 
+    /** The people a draft names, kept with its words, so that "@Name" still reaches them after the app was ended. */
+    suspend fun keepNames(chat: String, named: String) = e.tx { if (named.isEmpty()) dropKv(NAMES + chat) else put(Kv(NAMES + chat, named.encodeToByteArray())) }
+    fun Tx.namesOf(chat: String): String = kv(NAMES + chat)?.decodeToString().orEmpty()
+
     internal fun Tx.eraseChat(id: String, whole: Boolean) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id)
+            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id)
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
-        after { e.emit(Event.Quiet(id)) }
+        after { e.emit(Event.Quiet(id)); e.emit(Event.Emptied(id)) }
     }
 
     internal fun Tx.eraseStory(guid: String) {
@@ -876,6 +880,7 @@ class Chats internal constructor(private val e: Engine) {
         const val EDIT_TIME = 24 * 3_600_000L
         /** Before a group id: from when on only admins write, in the time of the service. */
         internal const val QUIET_AT = "quietAt/"
+        internal const val NAMES = "draftNames/"
         /** Before an account id: what the person was before they were blocked. */
         internal const val BLOCKED_FROM = "blockedFrom/"
         private const val TOO_LATE = 12 * 3_600_000L

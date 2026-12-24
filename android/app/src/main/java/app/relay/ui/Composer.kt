@@ -146,7 +146,33 @@ class Writing(start: String) {
     /** The chat's draft: what is in the field, or what waits aside while a message is changed. */
     val draft: String get() = aside?.first ?: text.text.toString()
 
-    fun mentions(all: String): List<Mention> = named.distinct().mapNotNull { (who, tag) -> all.indexOf(tag).takeIf { it >= 0 }?.let { Mention(who, it, it + tag.length) } }
+    /**
+     * Where each named person stands in [all]. [named] is in the order of the text, so two people with the same name are told
+     * apart by place: the first "@Name" is the first of them. A name inside a longer one ("@Ann" in "@Anna") does not count.
+     */
+    fun mentions(all: String): List<Mention> {
+        val from = HashMap<String, Int>()
+        return named.mapNotNull { (who, tag) ->
+            var i = all.indexOf(tag, from[tag] ?: 0)
+            while (i >= 0 && i + tag.length < all.length && all[i + tag.length].isLetterOrDigit()) i = all.indexOf(tag, i + 1)
+            if (i < 0) return@mapNotNull null
+            from[tag] = i + tag.length
+            Mention(who, i, i + tag.length)
+        }
+    }
+
+    /** Names [who] as [tag] where [put] writes it at [at]; the others stay in the order of the text. */
+    fun name(who: String, tag: String, at: Int, put: () -> Unit) {
+        val now = text.text.toString()
+        val sure = mentions(now)
+        val before = sure.count { it.from < at }
+        put()
+        named.clear(); named += sure.map { it.who to now.substring(it.from, it.to) }
+        named.add(before, who to tag)
+    }
+
+    /** The people the chat's draft names: kept with its words. */
+    val draftNamed: List<Pair<String, String>> get() = aside?.second ?: named.toList()
     fun set(s: String) = text.setTextAndPlaceCursorAtEnd(s)
 
     /** Changes a sent message: its words and the people it names come into the field, the draft waits aside. */
@@ -182,8 +208,8 @@ class Writing(start: String) {
     }
 
     companion object {
-        private fun pairs(l: List<Pair<String, String>>) = l.joinToString("\u0002") { it.first + "\u0001" + it.second }
-        private fun pairs(s: String) = if (s.isEmpty()) emptyList() else s.split('\u0002').mapNotNull { x -> x.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        internal fun pairs(l: List<Pair<String, String>>) = l.joinToString("\u0002") { it.first + "\u0001" + it.second }
+        internal fun pairs(s: String) = if (s.isEmpty()) emptyList() else s.split('\u0002').mapNotNull { x -> x.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
 
         val saver = androidx.compose.runtime.saveable.listSaver<Writing, String>(
             save = { w -> listOf(w.text.text.toString(), w.reply?.guid.orEmpty(), w.edit?.guid.orEmpty(), pairs(w.named.toList()), if (w.aside == null) "0" else "1", w.aside?.first.orEmpty(), pairs(w.aside?.second.orEmpty()), w.aside?.third?.guid.orEmpty()) },
@@ -236,9 +262,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
 
     LaunchedEffect(chat) { snapshotFlow { w.text.text.toString() }.drop(1).collectLatest { t ->
         if (t.isNotEmpty()) a.chats.typing(chat, true)
-        if (w.edit == null) { delay(500); a.run { chats.change(chat) { it.copy(draft = t) } } }
+        if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }
     } }
-    DisposableEffect(chat) { onDispose { val t = w.draft; a.run { if (engine.tx { chat(chat) } != null) chats.change(chat) { it.copy(draft = t) } }; a.chats.typing(chat, false) } }
+    DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
     BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
@@ -267,8 +293,8 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             val fit = people.filter { it.shown.contains(at.second, true) || it.handle.startsWith(at.second, true) }.take(20)
             val all = people.size > 1 && "everybody".startsWith(at.second, true) // a group: name all members at once
             if (fit.isNotEmpty() || all) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp).background(c.surface)) {
-                if (all) item("*") { Item("Everybody", "Reaches all members, also those who muted the group") { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "@everybody ") }; w.named += app.relay.core.Everyone.WHO to "@everybody" } }
-                items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") }; w.named += p.id to tag } }
+                if (all) item("*") { Item("Everybody", "Reaches all members, also those who muted the group") { w.name(app.relay.core.Everyone.WHO, "@everybody", at.first) { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "@everybody ") } } } }
+                items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.name(p.id, tag, at.first) { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") } } } }
             }
         }
         val quote = w.edit?.let { Quote(it.guid, it.sender, it.body) } ?: w.reply?.let { Quote(it.guid, it.sender, it.body) }
@@ -279,7 +305,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         }
         if (card != null) Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), c.text2, 1)
         when {
-            rec.step == Recording.Step.DRAFT -> DraftBar(rec)
+            rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
             else -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
                 if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text, size = 26.dp) { keys?.hide(); attach = true }
@@ -353,7 +379,7 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     val big by androidx.compose.animation.core.animateFloatAsState(if (holding) 1.16f else 1f, Motion.tie(still), label = "hold")
     val ground = Ui.dye.ground
     Box(Modifier.size(52.dp).then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = onSend).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
-        else Modifier.recordOnHold(rec)).semantics {
+        else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
     }, Alignment.Center) {
@@ -430,12 +456,21 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     fun lock() { if (step == Step.HOLDING) { step = Step.LOCKED; slide = Offset.Zero; tap.play(Tap.LOCK) } }
     fun hold() { val x = r ?: return; if (paused) x.resume() else x.pause(); paused = !paused }
 
-    /** Throws away what is being recorded, or the draft. */
+    /** Throws away what is being recorded, or the draft: also one still being sealed, which goes once it is. */
     fun cancel() {
         r?.cancel(); r = null
-        draft?.let { d -> acts.graph.voice.stop(d.file); acts.graph.scope.launch { acts.graph.voice.drafts.drop(chat) } }
+        val was = step == Step.DRAFT || draft != null
+        draft?.let { d -> acts.graph.voice.stop(d.file) }
+        val s = saving
+        if (was || s != null) acts.graph.scope.launch { s?.join(); acts.graph.voice.drafts.drop(chat) }
+        saving = null
         clear()
     }
+
+    /** The chat was emptied or deleted: its voice draft is gone. */
+    internal fun gone() { if (step == Step.DRAFT && saving?.isActive != true) { draft?.let { acts.graph.voice.stop(it.file) }; clear() } }
+
+    private var saving: kotlinx.coroutines.Job? = null
 
     /** Sends what is being recorded at once. */
     fun finish() {
@@ -462,9 +497,10 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         if (done == null) { clear(); return }
         step = Step.DRAFT
         val g = acts.graph
-        g.scope.launch {
+        saving = g.scope.launch {
             val d = withContext(Dispatchers.IO) { val (f, ms, wave) = done; VoiceDraft(chat, ms, wave, Recorder.MIME, f.readBytes()).also { f.delete() } }
-            if (step == Step.DRAFT && draft == null) draft = d
+            if (step != Step.DRAFT) return@launch // thrown away meanwhile
+            if (draft == null) draft = d
             g.voice.drafts.put(d) // outlives this page
         }
     }
@@ -516,14 +552,18 @@ private fun rememberRecording(chat: String, onDone: suspend (FileRow) -> Unit): 
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(onDone)
     val r = remember(chat) { Recording(chat, a, c, tap, scope) { latest.value(it) } }
-    LaunchedEffect(r) { r.restore() }
+    LaunchedEffect(r) {
+        r.restore()
+        var had = false
+        a.graph.voice.drafts.chats.collect { all -> if (chat in all) had = true else if (had) { had = false; r.gone() } }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { r.keep() }
     DisposableEffect(r) { onDispose { r.keep() } }
     return r
 }
 
 /** Hold to talk, let go to send; slide up for hands free, left to throw away. A short tap records hands free at once. */
-private fun Modifier.recordOnHold(r: Recording) = pointerInput(r) {
+private fun Modifier.recordOnHold(r: Recording, rtl: Boolean) = pointerInput(r, rtl) {
     val cancelAt = CANCEL_AT.toPx()
     val lockAt = LOCK_AT.toPx()
     awaitEachGesture {
@@ -534,7 +574,7 @@ private fun Modifier.recordOnHold(r: Recording) = pointerInput(r) {
         while (true) {
             val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
             if (e.changedToUp()) { up = e.uptimeMillis; break }
-            moved += e.positionChange()
+            moved += e.positionChange().let { if (rtl) Offset(-it.x, it.y) else it } // toward the start of the line, also right to left
             e.consume()
             r.slide = moved
             if (moved.x < -cancelAt) { r.cancel(); return@awaitEachGesture }

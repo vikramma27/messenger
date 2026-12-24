@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the list starts: how many messages are new, and the position to show first. */
-private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?)
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "")
 
 @Composable
 fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(chat) {
@@ -103,7 +103,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(c
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid)
+            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -136,7 +136,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
-    val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft) } // also the answer or the change in progress, after the lock or turning
+    val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft).apply { named += Writing.pairs(start.names) } } // also the answer or the change in progress, after the lock or turning
     LaunchedEffect(w) { w.reread { g -> a.engine.tx { message(g) } } }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
     var actions by remember { mutableStateOf<MessageItem?>(null) }
@@ -196,7 +196,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         if (f.state != FileState.READY) return openFile(m, f)
         // What follows the one that just ended: the next voice message of the same person, each once, then silence.
         a.graph.voice.play(e, f, chat, name(m.message.sender)) { done ->
-            e.tx { message(done.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
+            e.tx { message(done.message)?.let { cur -> saidAfter(chat, cur.sender, cur.at, 200).filter { v -> v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
         }
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
