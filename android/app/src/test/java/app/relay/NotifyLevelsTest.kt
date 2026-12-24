@@ -108,8 +108,8 @@ class NotifyLevelsTest {
 
             // a message
             rule.work { b.e.chats.send(app.phone.id, words); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body == words } } }
-            if (hidden && level == Preview.NOTHING) { rule.waitForIdle(); assertNull("a hidden chat at Nothing says nothing", shown(b.id)) }
-            else { waitFor("the message, round $round") { shown(b.id) != null }; check("message", shown(b.id), level, hidden, words) }
+            // a hidden chat says "New message" at every level, so that nobody misses a message
+            waitFor("the message, round $round") { shown(b.id) != null }; check("message", shown(b.id), level, hidden, words)
 
             // a reaction to one of mine
             val mine = Message(guid = "mine-$round", chat = b.id, sender = "me", mine = true, at = e.now(), body = "Plan $round")
