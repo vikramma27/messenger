@@ -135,6 +135,7 @@ class SoundsTest {
 
     private fun page(name: String, theme: Int, voice: Voice, kind: String = Notifier.CALLS) {
         rule.work { e.save { it.copy(theme = theme, ringTone = voice.key) } }
+        rule.waitUntil(20_000) { rule.waitForIdle(); rule.activity.nav != null }
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Sounds(kind)) }
         rule.see("${voice.title} is in use")
         rule.shot(name)
