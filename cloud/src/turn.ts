@@ -26,6 +26,11 @@ export function turnGrants(store: Store): { month: string; count: number } {
   return m === month() ? { month: m, count: Number(n) || 0 } : { month: month(), count: 0 };
 }
 
+/** Whether a relay can be handed out now: the two secrets are set and the month's ceiling is not reached. */
+export function relayOpen(env: Env, cfg: Config, store: Store): boolean {
+  return Boolean(env.TURN_KEY_ID && env.TURN_KEY_TOKEN) && turnGrants(store).count < cfg.turnMonthlyGrants;
+}
+
 export class TurnSource {
   private cache = new Map<string, Cached>();
 

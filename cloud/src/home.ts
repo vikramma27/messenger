@@ -12,7 +12,7 @@ import {
   type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
   phone,
 } from "./store.ts";
-import { TurnSource, turnGrants } from "./turn.ts";
+import { TurnSource, relayOpen, turnGrants } from "./turn.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
 const MAX_BODY = 256 << 10; // one encrypted envelope
@@ -373,7 +373,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private info(): Response {
     return json(200, {
       name: this.cfg.name, version: this.cfg.version, protocol: 1, openSignup: this.openSignupNow(),
-      maxBlob: this.cfg.maxBlob, blobDays: Math.floor(this.cfg.blobLifeMs / 86400000), turn: Boolean(this.env.TURN_KEY_ID && this.env.TURN_KEY_TOKEN),
+      maxBlob: this.cfg.maxBlob, blobDays: Math.floor(this.cfg.blobLifeMs / 86400000), turn: relayOpen(this.env, this.cfg, this.store),
       powDifficulty: this.cfg.powDifficulty,
     });
   }
