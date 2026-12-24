@@ -143,12 +143,14 @@ NEVER = {'games-business': 'taken out of the app (the business game is no longer
 RUNS = [
     'album:setup,onboarding,connect,chats',
     'album:setup,connect,media',
+    'album:setup,connect,attach',
     'album:setup,connect,groups,status',
     'album:setup,connect,later,notify',
     'album:setup,connect,calls',
     'album:setup,connect,vault,devices',
     'album:setup,connect,games',
-    'album:setup,connect,assistant,settings,lock',
+    'album:setup,connect,assistant',
+    'album:setup,connect,settings,lock',
 ]
 
 

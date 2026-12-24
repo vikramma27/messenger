@@ -298,7 +298,7 @@ def chats():
     def text():
         say('Did you try the bakery by the lake?'); other('Yes. The walnut bread is worth the walk'); say('Then Saturday morning, my treat'); other('Nine at the gate')
         chat(); hold('walnut bread'); take('chats-message-menu', 'Reply', 'Forward')
-        tap('React with ❤', 10); time.sleep(1.5)
+        tap('❤️', 10, True); time.sleep(1.5)
         hold('Nine at the gate'); tap('Reply', exact=True); time.sleep(1); write('Message', 'Perfect, see you there'); tap('Send', exact=True); time.sleep(1.5)
         take('chats-text-emoji-reply', 'Perfect, see you there')
     do('chats-message-menu chats-text-emoji-reply', text)
@@ -314,7 +314,7 @@ def chats():
     do('chats-forward', onward)
 
     def link():
-        say('This one: https://www.openstreetmap.org'); time.sleep(8); take('chats-link-preview', 'openstreetmap.org')
+        section('Privacy'); press('Link previews'); time.sleep(1); say('This one: https://www.openstreetmap.org'); time.sleep(8); take('chats-link-preview', 'openstreetmap.org')
     do('chats-link-preview', link)
 
     def pin():
@@ -324,10 +324,9 @@ def chats():
     do('chats-pinned chats-menu-mute chats-search-in-chat', pin)
 
     def typing():
-        chat('Local User', B); write('Message', 'I am writing something long'); front(A); hide()
-        if not find('typing'):
-            chat()
-        take('chats-typing', 'typing', pause=0)
+        chat(); chat('Local User', B); games.side(); time.sleep(2)
+        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("input text 'I%sam%swriting'")
+        take('chats-typing', 'typing', keys=True, pause=0); games.alone_again()
     do('chats-typing', typing)
 
     def details():
@@ -400,6 +399,9 @@ def media():
         t = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 6000')); t.start(); time.sleep(2.5); take('media-voice-recording', keys=True, pause=0); t.join(); time.sleep(3)
         take('media-voice-sent', 'Voice message')
     do('media-voice-recording media-voice-sent', voice)
+
+
+def attach_more():
 
     def place():
         adb('emu', 'geo', 'fix', '77.2090', '28.6139'); attach('Location')
@@ -613,7 +615,13 @@ def devices():
 
 
 def _start(kind, way):
-    games.play(A); tap(kind); time.sleep(1.5); tap(way) if way else None; time.sleep(1.5)
+    games.play(A); press(kind, exact=False); time.sleep(1.5); tap(way) if way else None; time.sleep(1.5)
+
+
+def invite(kind):
+    """games.invite, but the game is scrolled to first: with tables waiting it lies below the edge."""
+    games.play(A); press(kind, exact=False); time.sleep(1); tap('Contact', exact=True); time.sleep(2)
+    home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); front(A); games.start_game(); time.sleep(2)
 
 
 def games_():
@@ -643,11 +651,11 @@ def games_():
     do('games-homeward', ludo)
 
     def shades():
-        games.invite('Shades'); time.sleep(3); take('games-shades', 'Draw a card', pause=2)
+        invite('Shades'); time.sleep(3); take('games-shades', 'Draw a card', pause=2)
     do('games-shades', shades)
 
     def beads():
-        games.invite('Beadfall')
+        invite('Beadfall')
         for a, b in ((1, 1), (2, 2), (3, 7)):
             front(A); games.thread(a); front(B); games.thread(b)
         front(A); time.sleep(1.5); take('games-beadfall', 'Beadfall')
@@ -685,7 +693,7 @@ def settings():
     do('settings-you settings-home', top)
 
     def profile():
-        you('Settings'); tap('Change your profile'); time.sleep(1.5); take('settings-profile', 'Your name')
+        you('Settings'); tap('@local_user'); time.sleep(1.5); take('settings-profile', 'Your name')
     do('settings-profile', profile)
 
     def privacy():
@@ -713,6 +721,6 @@ def lock():
     do('lock-hidden', hidden)
 
 
-STEPS = {'setup': setup, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+STEPS = {'setup': setup, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name

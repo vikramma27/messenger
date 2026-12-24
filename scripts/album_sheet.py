@@ -1,8 +1,8 @@
 """The album of the app: pictures of every feature from the real app, on numbered sheets, with an index.
 
-  python scripts/album_sheet.py --out FOLDER --build 51577091258      takes new pictures (eight runs at GitHub, four at a time) and makes the sheets
+  python scripts/album_sheet.py --out FOLDER --build 51577091258      takes new pictures (ten runs at GitHub, four at a time) and makes the sheets
   python scripts/album_sheet.py --out FOLDER                          only makes the sheets from the pictures already in FOLDER
-  options: --ref BRANCH (the scripts to run, default: this branch), --only 2,4 (only these of the eight runs, others' pictures stay),
+  options: --ref BRANCH (the scripts to run, default: this branch), --only 2,4 (only these of the ten runs, others' pictures stay),
            --dark, --runs 1:ID,2:ID (wait for runs already started)
 --build is the number of a finished Build run that was started by hand (it has the artifacts app and app-second).
 Needs gh signed in and Pillow. Nothing opens on this computer."""
@@ -127,7 +127,7 @@ def sheets(a):
                 x, y = (i % 3) * CW, HEAD + (i // 3) * (CH + CAP)
                 im = Image.open(os.path.join(pics, file_name(f'{ar}-{slug}'))).convert('RGB')
                 small = im.resize((54, 117)).convert('L')
-                if sum(1 for v in small.getdata() if v < 8) > 0.9 * 54 * 117:
+                if sum(1 for v in small.tobytes() if v < 8) > 0.9 * 54 * 117:
                     black.append(file_name(f'{ar}-{slug}'))
                 im.thumbnail((CW - 30, CH - 10), Image.LANCZOS)
                 sheet.paste(im, (x + (CW - im.width) // 2, y))
