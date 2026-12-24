@@ -246,7 +246,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         mineNow -> "Tap a thread, or hold the board, slide to a thread and let go."
         else -> "Their bead is on its way."
     }
-    GameStage(over = {
+    GameStage(light = if (!over && turn >= 0) dye(turn) else c.text2, over = {
         Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 header()
