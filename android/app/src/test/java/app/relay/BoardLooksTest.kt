@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasContentDescription as described
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import app.relay.core.Duel
 import app.relay.core.GameEvent
@@ -435,6 +434,26 @@ class BoardLooksTest {
                 captureScreenRoboImage("build/shots/boards/clock-$name-${if (mine) "mine" else "theirs"}-$moment.png")
             }
             assertEquals("the clock moves nothing on the $name table", before, bounds())
+        }
+        clock = null
+    }
+
+    /** After a time-out the same person can have the same full time once more: the clock starts again and does not stay at "Time". */
+    @Test fun theClockStartsAgainWithTheSameTime() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        shown = homeward().toMap().getValue("ludo-choose") to false
+        repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        fun says(words: String) {
+            val all = rule.onAllNodes(SemanticsMatcher("described") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) }, useUnmergedTree = true)
+                .fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] }
+            assertTrue("$words is not among $all", words in all)
+        }
+        repeat(2) {
+            clock = ClockNow(10_000, 10_000, true, "Contact")
+            rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); says("Your turn, 10 seconds.")
+            rule.mainClock.advanceTimeBy(11_000); rule.waitForIdle(); says("Time is up.")
         }
         clock = null
     }

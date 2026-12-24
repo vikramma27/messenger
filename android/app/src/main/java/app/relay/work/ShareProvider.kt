@@ -69,6 +69,12 @@ class ShareProvider : ContentProvider() {
             return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name.ifBlank { "file" }).build()
         }
 
+        /** Like [lend], under a fixed [id]: the picture in a notification, lent again each time it is shown, keeps one place. */
+        fun keep(c: Context, id: String, name: String, mime: String, open: () -> InputStream): Uri {
+            loans[id] = Loan(name, mime, open)
+            return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name).build()
+        }
+
         fun view(c: Context, name: String, mime: String, open: () -> InputStream) =
             c.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(lend(c, name, mime, open), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 

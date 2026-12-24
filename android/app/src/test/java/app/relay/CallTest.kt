@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import app.relay.calls.barsMayHide
+import app.relay.calls.tableWords
+import app.relay.calls.answerWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -134,6 +137,17 @@ class CallTest {
         b.calls.mute(true)
         wait("muted is shown") { a.call!!.seats[0].muted }
         assertFalse(b.studio.mic)
+    }
+
+    @Test fun theButtonsStayOnHoldAndForAScreenReader() {
+        connect(video = true)
+        wait("pictures") { a.call!!.seats[0].picture != null && a.call!!.others.any { it.camera && it.picture != null } }
+        assertTrue("a running video lets them step aside", barsMayHide(a.call!!, reader = false))
+        assertFalse("never with a screen reader", barsMayHide(a.call!!, reader = true))
+        a.calls.hold(true)
+        assertFalse("on hold they stay, or the call cannot be ended", barsMayHide(a.call!!, reader = false))
+        a.calls.hold(false)
+        assertTrue(barsMayHide(a.call!!, reader = false))
     }
 
     @Test fun declinedCall() {
@@ -489,6 +503,31 @@ class CallTest {
         wait("stopped") { !a.studio.sharing && !a.call!!.sharing && !b.call!!.seats[0].camera }
     }
 
+    /** Sharing ends with the call: nothing is filmed any more once it is over. */
+    @Test fun sharingStopsWhenTheCallEnds() {
+        connect()
+        a.calls.share("grant")
+        wait("shared") { a.studio.sharing && a.call!!.sharing }
+        // stopped from Android's own bar: the call says so and the other side sees no picture any more
+        a.studio.stopShare()
+        wait("stopped from outside") { !a.call!!.sharing && !b.call!!.seats[0].camera }
+        a.calls.share("grant")
+        wait("shared again") { a.studio.sharing && a.call!!.sharing }
+        b.calls.hangUp()
+        wait("over") { a.free() && b.free() }
+        assertFalse("the screen is no longer filmed", a.studio.sharing)
+    }
+
+    /** Somebody added to a video call sees and is seen. */
+    @Test fun aThirdPersonJoinsAVideoCall() = three(friends = false) { c, _ ->
+        connect(video = true)
+        a.calls.add(listOf(c.phone.id))
+        wait("C rings, as a video call") { c.call?.stage == Stage.ASKING && c.call!!.video }
+        c.calls.answer(true)
+        wait("all three", 30) { talking(a, b, c) }
+        wait("C sees the others' pictures") { c.call!!.others.count { it.picture != null } == 2 }
+    }
+
     /** The app is killed during a call: the history kept it while it ran, and the next start closes it with a line in the chat. */
     @Test fun aKilledAppKeepsTheCall() {
         connect()
@@ -552,6 +591,50 @@ class CallTest {
         work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
         assertEquals("lobby", a.graph.tables.rooms.value[room]?.status)
         assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON && a.call!!.table?.mine == true)
+    }
+
+    /** The ask to a table is shown outside the call page as long as it stands, and the one who asked hears both answers. */
+    @Test fun theAskIsSeenEverywhereAndAnswered() {
+        connect()
+        val room = setTable("ludo")
+        val asks = b.graph.outside.asks
+        wait("the notification asks") { asks.lastOrNull() == room }
+        assertEquals("Host wants to play Homeward", tableWords(b.call!!.table!!))
+        b.calls.notNow()
+        wait("not now: gone on B, heard on A") { asks.last() == "-" && a.call!!.answers.values.singleOrNull() == false }
+        assertEquals("Guest: not now", answerWords(a.call!!))
+        // asked again: B sits down, A hears that B comes
+        val again = setTable("beads")
+        wait("asked again") { asks.last() == again }
+        a.calls.sitAt(again); b.sit(again)
+        wait("coming") { a.call!!.answers.values.singleOrNull() == true && asks.last() == "-" }
+        assertEquals("Guest is coming", answerWords(a.call!!))
+        assertTrue(a.call!!.table?.mine == true && b.call?.stage == Stage.ON)
+    }
+
+    /** The one who asked leaves the table before anybody came: the ask is taken back on the other phone. The call ending takes it away too. */
+    @Test fun anAskTakenBackOrEndedGoes() {
+        connect()
+        val room = setTable("ludo")
+        a.calls.sitAt(room)
+        a.calls.sitAt(null)
+        wait("taken back") { b.call!!.table == null && b.graph.outside.asks.last() == "-" }
+        assertNull(a.call!!.table)
+        setTable("beads")
+        a.calls.hangUp()
+        wait("over") { a.free() && b.free() }
+        assertTrue("the call's end takes every notification away", "ended" in b.log)
+    }
+
+    /** Both ask at the same moment: both phones end up asked to the same one table. On hold the ask still comes. */
+    @Test fun twoAsksThatCrossMeetAtOneTable() {
+        connect()
+        b.calls.hold(true)
+        val ra = work { a.graph.setTable("ludo") }
+        val rb = work { b.graph.setTable("beads") }
+        val first = minOf(ra, rb)
+        wait("both agree") { a.call?.table?.room == first && b.call?.table?.room == first }
+        assertTrue("the one whose table stays asked, the other is asked", (a.call!!.table!!.mine) != (b.call!!.table!!.mine))
     }
 
     /** A group call of four sits down at one table, and it starts when all four are there. */

@@ -81,6 +81,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var unseen = false
     /** A game table set up from this call: everybody in it is asked to sit down. */
     var table by mutableStateOf<TableAsk?>(null)
+    /** The answers to one's own table: who comes (true) and who said not now (false), by account. */
+    var answers by mutableStateOf<Map<String, Boolean>>(emptyMap())
     /** The game table this phone shows instead of the call page. */
     var atTable by mutableStateOf<String?>(null)
     internal var saving = false
@@ -94,7 +96,7 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
 
 /** A table set up from a call. [seated]: the call was started from a table where the people already sit. */
 @Immutable
-class TableAsk(val room: String, val secret: String, val kind: String, val by: String, val mine: Boolean, val seated: Boolean)
+class TableAsk(val room: String, val secret: String, val kind: String, val by: String, val mine: Boolean, val seated: Boolean, /** Who asked; empty for one's own. */ val from: String = "")
 
 /** A call that goes on in a group without this phone: it can be joined. */
 @Immutable
@@ -163,6 +165,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun waiting(c: Call?)
         /** Takes the call off hold, where Android allows it. */
         fun resume(c: Call, done: () -> Unit)
+        /** Somebody in the call asks this phone to a game table; null: the ask is answered, taken back or over. */
+        fun asked(c: Call, t: TableAsk?) {}
     }
 
     private val scope = graph.scope
@@ -428,19 +432,39 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun offerTable(room: String, secret: String, kind: String, seated: Boolean = false) {
         val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
         val t = TableAsk(room, secret, kind, "", true, seated)
-        c.table = t
+        c.table = t; c.answers = emptyMap()
         scope.launch { send(c, c.seats.filter { it.place != Place.GONE }.map { it.who }.distinct(), tableSignal(c, t)) }
     }
 
     /** The invitation to the table is put away; the table stays open for the one who set it. */
-    fun notNow() { val c = now.value ?: return; if (c.table?.mine == false) c.table = null }
+    fun notNow() {
+        val c = now.value ?: return
+        val t = c.table?.takeIf { !it.mine } ?: return
+        asked(c, null)
+        scope.launch { send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-no", sdp = t.room)) }
+    }
+
+    /** The ask to a table comes, goes, or is answered: the line at the top and the notification follow. */
+    private fun asked(c: Call, t: TableAsk?) { c.table = t; outside.asked(c, t?.takeIf { !it.mine && c.atTable != it.room }) }
 
     /** This phone shows the table, or the call page again (null). At the table the others send small pictures. */
     fun sitAt(room: String?) {
         val c = now.value ?: return
         if (c.atTable == room) return
+        val was = c.atTable
         c.atTable = room
-        if (c.stage != Stage.OVER) scope.launch { send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) "yes" else "")) }
+        if (c.stage == Stage.OVER) return
+        val t = c.table
+        scope.launch {
+            send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) "yes" else ""))
+            // the one who asked hears that this phone comes
+            if (t != null && !t.mine && room == t.room) { outside.asked(c, null); send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-yes", sdp = t.room)) }
+            // the one who asked leaves the table before anybody came: the ask is taken back
+            if (t != null && t.mine && room == null && was == t.room && c.answers.values.none { it }) {
+                c.table = null; c.answers = emptyMap()
+                send(c, c.others.map { it.who }, signal(c, "table-gone", sdp = t.room))
+            }
+        }
     }
 
     // ---- signals
@@ -482,7 +506,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 // Holding the phone in front of the face to see somebody needs the loudspeaker; a headset stays.
                 if (s.camera && !c.video) { c.video = true; route.prefer(true) }
             }
-            "table" -> s.table?.let { t -> if (c.table?.room != t.room) c.table = TableAsk(t.room, t.secret, t.game, seat.name, false, s.sdp == "seated") }
+            "table" -> s.table?.let { t ->
+                val own = c.table?.takeIf { it.mine }
+                // two asks that cross: both phones keep the same one, the table with the smaller name
+                if (c.table?.room != t.room && (own == null || t.room < own.room)) { asked(c, TableAsk(t.room, t.secret, t.game, seat.name, false, s.sdp == "seated", seat.who)); c.answers = emptyMap() }
+            }
+            "table-yes", "table-no" -> if (c.table?.mine == true && c.table?.room == s.sdp) c.answers = c.answers + (seat.who to (s.what == "table-yes"))
+            "table-gone" -> if (c.table?.mine == false && c.table?.room == s.sdp) asked(c, null)
             "small" -> { seat.small = s.sdp.isNotEmpty(); seat.wire?.share(c.others.size, c.saving || seat.small) }
             "invite" -> {
                 val new = s.people.filter { id -> id != me.id && c.seats.none { it.who == id } }

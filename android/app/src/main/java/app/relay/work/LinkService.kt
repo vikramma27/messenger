@@ -90,6 +90,7 @@ class BootReceiver : BroadcastReceiver() {
                 if (e.me.value != null) { if (e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
                 Timers.remind(c, e)
                 Timers.plan(c, e)
+                if (i.action == Intent.ACTION_BOOT_COMPLETED) c.graph.notifier.restore(e)
             }
             done.finish()
         }
