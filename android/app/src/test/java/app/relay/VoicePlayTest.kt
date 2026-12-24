@@ -75,14 +75,14 @@ class VoicePlayTest {
 
     /** Taps play on the oldest of [n] voice messages: the highest on the page. */
     private fun playOldest(n: Int) {
-        rule.waitUntil(20_000) { rule.onAllNodes(play).fetchSemanticsNodes().size >= n }
+        rule.idleUntil(20_000) { rule.onAllNodes(play).fetchSemanticsNodes().size >= n }
         val all = rule.onAllNodes(play).fetchSemanticsNodes()
         val top = all.minBy { it.boundsInRoot.top }
         clicked = "${all.size} play buttons, at ${all.map { it.boundsInRoot }}"
         rule.onNode(SemanticsMatcher("the oldest") { it.id == top.id }).performClick()
     }
 
-    private fun playing(count: Int) = try { rule.waitUntil(5_000) { FakeSound.all.size == count && FakeSound.all[count - 1].playing } }
+    private fun playing(count: Int) = try { rule.idleUntil(5_000) { FakeSound.all.size == count && FakeSound.all[count - 1].playing } }
         catch (x: Throwable) { throw AssertionError("sounds ${FakeSound.all.map { it.playing }}, now ${voice.now.value?.let { "${it.file.millis} ${it.playing}" }}, clicked $clicked. There is: ${rule.words()}", x) }
     private var clicked = "" 
 
@@ -105,7 +105,7 @@ class VoicePlayTest {
         assertEquals("then the third, not the second again", 6_000L, voice.now.value!!.file.millis)
 
         rule.runOnUiThread { FakeSound.all[2].end() }
-        rule.waitUntil(5_000) { voice.now.value == null }
+        rule.idleUntil(5_000) { voice.now.value == null }
         Thread.sleep(500); rule.waitForIdle()
         assertEquals("silence after the last", 3, FakeSound.all.size)
         assertEquals("the speed is kept for next time", 1.5f, app.getSharedPreferences("voice", 0).getFloat("speed", 1f))
@@ -118,7 +118,7 @@ class VoicePlayTest {
         playing(1)
         FakeSound.all[0].position = 1_200
         app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-        rule.waitUntil(5_000) { voice.now.value?.playing == false }
+        rule.idleUntil(5_000) { voice.now.value?.playing == false }
         assertFalse("not a word on the loudspeaker", FakeSound.all[0].playing)
         assertEquals(1_200L, voice.now.value!!.at)
 
@@ -145,11 +145,11 @@ class VoicePlayTest {
         val string = rule.onNode(hasContentDescription("${length(8_000)} long"), useUnmergedTree = true)
         string.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         string.performTouchInput { down(centerLeft + Offset(2f, 0f)); moveTo(center + Offset(-1f, 0f)); up() }
-        rule.waitUntil(5_000) { voice.marks.value.values.singleOrNull()?.let { it in 3_000..5_000 } == true }
+        rule.idleUntil(5_000) { voice.marks.value.values.singleOrNull()?.let { it in 3_000..5_000 } == true }
         rule.shot("voice-dragged")
         playOldest(1)
         playing(1)
-        rule.waitUntil(5_000) { FakeSound.all[0].position in 3_000..5_000 }
+        rule.idleUntil(5_000) { FakeSound.all[0].position in 3_000..5_000 }
         string.performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
         assertEquals("a screen reader moves it too", 2_000L, FakeSound.all[0].position)
     }
@@ -159,13 +159,13 @@ class VoicePlayTest {
         open()
         playOldest(2)
         playing(1)
-        rule.waitUntil(5_000) { voice.now.value?.more == true }
+        rule.idleUntil(5_000) { voice.now.value?.more == true }
         val started = shadowOf(app).nextStartedService
         assertEquals(VoiceService::class.java.name, started.component!!.className)
         val s = Robolectric.buildService(VoiceService::class.java, started).create().startCommand(0, 1).get()
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
-        fun actions() = (nm.allNotifications.lastOrNull() ?: shadowOf(s).lastForegroundNotification)?.actions.orEmpty().map { it.title.toString() }
-        rule.waitUntil(5_000) { actions() == listOf("Pause", "Next", "Stop") }
+        fun actions() = (nm.getNotification(VoiceService.ID) ?: shadowOf(s).lastForegroundNotification)?.actions.orEmpty().map { it.title.toString() }
+        rule.idleUntil(5_000) { actions() == listOf("Pause", "Next", "Stop") }
 
         rule.runOnUiThread { rule.activity.nav!!.home() }
         rule.see("Chats")
@@ -173,14 +173,14 @@ class VoicePlayTest {
 
         s.onStartCommand(Intent(app, VoiceService::class.java).setAction(VoiceService.PAUSE), 0, 2)
         assertFalse(voice.now.value!!.playing)
-        rule.waitUntil(5_000) { actions().firstOrNull() == "Play" }
+        rule.idleUntil(5_000) { actions().firstOrNull() == "Play" }
         s.onStartCommand(Intent(app, VoiceService::class.java).setAction(VoiceService.NEXT), 0, 3)
         playing(2)
         assertEquals(5_000L, voice.now.value!!.file.millis)
-        rule.waitUntil(5_000) { actions() == listOf("Pause", "Stop") }
+        rule.idleUntil(5_000) { actions() == listOf("Pause", "Stop") }
 
         rule.runOnUiThread { FakeSound.all[1].end() }
-        rule.waitUntil(5_000) { voice.now.value == null }
-        rule.waitUntil(5_000) { shadowOf(s).isStoppedBySelf }
+        rule.idleUntil(5_000) { voice.now.value == null }
+        rule.idleUntil(5_000) { shadowOf(s).isStoppedBySelf }
     }
 }

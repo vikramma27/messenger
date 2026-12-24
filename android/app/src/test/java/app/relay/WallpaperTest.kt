@@ -109,7 +109,7 @@ class WallpaperTest {
         rule.shot("wallpaper-2-preview-night")
         rule.tap("Set for all chats")
         val walls = Walls.of(app)
-        rule.waitUntil(5_000) { walls.choice.value[""]?.weave == Wallcloth.TWILL }
+        rule.idleUntil(5_000) { walls.choice.value[""]?.weave == Wallcloth.TWILL }
 
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(o.id) }
         rule.see("about the trip")

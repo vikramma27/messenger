@@ -69,7 +69,7 @@ class VoiceRecordTest {
         rule.see("Delete the recording")
     }
 
-    private fun drafted() = rule.waitUntil(10_000) { voice.drafts.chats.value == setOf(other.id) }
+    private fun drafted() = rule.idleUntil(10_000) { voice.drafts.chats.value == setOf(other.id) }
 
     @Test fun aTapRecordsHandsFreeAndTheDraftIsHeardBeforeItGoes() {
         open()
@@ -82,7 +82,7 @@ class VoiceRecordTest {
         rule.shot("record-2-draft")
 
         rule.tap("Listen")
-        rule.waitUntil(5_000) { FakeSound.all.singleOrNull()?.playing == true }
+        rule.idleUntil(5_000) { FakeSound.all.singleOrNull()?.playing == true }
         assertEquals("Voice draft", voice.now.value!!.name)
         rule.runOnUiThread { voice.pause() }
 
@@ -101,7 +101,7 @@ class VoiceRecordTest {
         open("Send the voice message")
         rule.tap("Send the voice message")
         rule.work { until("the voice message arrives") { other.e.dao.latest(me, 20).any { m -> m.files.any { it.kind == FileKind.VOICE && it.millis == d.millis } } } }
-        rule.waitUntil(10_000) { voice.drafts.chats.value.isEmpty() }
+        rule.idleUntil(10_000) { voice.drafts.chats.value.isEmpty() }
         rule.gone("Send the voice message")
     }
 
@@ -125,7 +125,7 @@ class VoiceRecordTest {
         rule.see("Send the voice message")
         assertNotNull(runBlocking { voice.drafts.get(other.id) })
         rule.tap("Throw away the voice draft")
-        rule.waitUntil(10_000) { voice.drafts.chats.value.isEmpty() }
+        rule.idleUntil(10_000) { voice.drafts.chats.value.isEmpty() }
         rule.see("Record a voice message")
     }
 

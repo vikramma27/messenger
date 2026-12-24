@@ -77,3 +77,6 @@ fun quietRig(): FakeEar {
     Rig.ear = { ear }
     return ear
 }
+
+/** Waits for [ok], letting the app's main thread run between the looks: its coroutines and broadcasts wait for that. */
+fun Rule.idleUntil(ms: Long = 1_000, ok: () -> Boolean) = waitUntil(ms) { waitForIdle(); ok() }
