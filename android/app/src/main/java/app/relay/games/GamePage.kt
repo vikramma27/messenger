@@ -325,6 +325,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, again: () -> 
 
 /** What the switch at the table adds to a game's plain rules. */
 private fun twistOf(kind: String) = when (kind) {
+    "vannam" -> shadesTwist
     "beads" -> "Pull a bead" to "Once a game you may pull your own bead off the bottom of a thread instead of dropping one."
     else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice."
 }
@@ -466,14 +467,7 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "The middle needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
         "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
     )
-    "vannam" -> listOf(
-        "Play a card that matches the colour, the number or the sign of the top card.",
-        "Skip passes over the next player, Turn-around reverses the order, and Draw two makes the next player take two and miss a turn.",
-        "Any colour lets you choose the colour. The draw four kind can be played only when you hold nothing in the colour in play.",
-        "If you cannot or do not want to play, draw one card. Play it if it fits, or pass.",
-        "When you are about to hold one card, press Last card! before you play. If you forget, another player can catch you and you draw two.",
-        "The first to empty their hand wins. Cards left in other hands count as points against them.",
-    )
+    "vannam" -> shadesRules(twist)
     else -> listOf(
         "Everyone starts with 1500 coins and collects 200 on passing Threshold.",
         "Land on an unowned lot to buy it, or let it go to auction. Others pay rent when they land on your lot.",
