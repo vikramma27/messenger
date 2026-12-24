@@ -1,0 +1,94 @@
+package app.relay
+
+import android.provider.Settings.Global
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Writes
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.math.abs
+
+/** The strand on the real pages: who writes is said once, it runs out by itself, and the thread becomes the message without a jump. */
+@RunWith(RobolectricTestRunner::class)
+class StrandAppTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { other.close(); bench.phone.close(); relay.close() }
+
+    private fun talk() {
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
+        rule.work { other.e.chats.hereIAm(listOf(me)); until("both there") { other.e.live.value[me]?.online == true && e.live.value[other.id]?.online == true } }
+    }
+    private fun moving() { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
+    private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
+
+    @Test fun whoWritesIsSaidOnceAndRunsOutByItself() {
+        talk()
+        rule.work { other.e.chats.typed(me) }
+        rule.see("Contact is typing")
+        rule.see("typing…")
+        rule.work { other.e.chats.making(me, Writes.VOICE) }
+        rule.see("Contact is recording a voice message")
+        rule.see("recording a voice message…")
+        // Nothing more comes: the phone went away without a word. After the known time it is gone.
+        rule.waitUntil(12_000) { rule.onAllNodes(hasContentDescription("Contact is", substring = true)).fetchSemanticsNodes(false).isEmpty() }
+    }
+
+    @Test fun theListShowsTheSmallStrand() {
+        rule.work { other.e.chats.send(me, "hello there") }
+        rule.see("hello there")
+        talk(); rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see("Chats")
+        rule.work { other.e.chats.typed(me) }
+        rule.see("typing…")
+    }
+
+    @Test fun theThreadBecomesTheMessageWithoutAJump() {
+        moving()
+        rule.work { other.e.chats.send(me, "the first one") }
+        talk()
+        rule.see("the first one")
+        rule.work { other.e.chats.typed(me) }
+        val strand = rule.see("Contact is typing").fetchSemanticsNode().boundsInRoot
+        rule.mainClock.autoAdvance = false
+        repeat(40) { rule.mainClock.advanceTimeByFrame() } // the row has grown
+        val before = top("the first one")!!.top
+        rule.work { other.e.chats.send(me, "and the second") }
+        val tops = ArrayList<Float>()
+        var frames = 0
+        while (frames < 60) {
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            top("the first one")?.let { tops += it.top }
+            if (top("and the second") != null) frames++ else Thread.sleep(10)
+        }
+        rule.mainClock.autoAdvance = true
+        val d = rule.density.density
+        val steps = tops.zipWithNext { a, b -> abs(b - a) }
+        assertTrue("the message above never jumps: ${steps.max() / d} dp in one frame (from $before)", steps.max() < 14 * d)
+        val second = top("and the second")!!
+        assertTrue("the new message stands where the thread was: ${second.bottom} against ${strand.bottom}", abs(second.bottom - strand.bottom) < 28 * d)
+        rule.gone("Contact is typing")
+    }
+}
