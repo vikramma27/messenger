@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VGame, newVannam, validateVannam, vCards, vKind, vPlayableCards, vSuitNames, vTop, vView } from "../src/games/vannam.ts";
+import { VGame, newVannam, restoreVannam, validateVannam, vCards, vKind, vPlayableCards, vSuitNames, vTop, vTwistCards, vView } from "../src/games/vannam.ts";
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver } from "../src/games/types.ts";
 import type { Game, GameEvent } from "../src/games/types.ts";
 import { Splitmix, apply, hasEvent, reject, simulate, viewJSON } from "./gamehelp.ts";
@@ -22,8 +22,8 @@ const any2 = 101;
 const four1 = 104;
 
 /** Build a game whose hands and top card are fixed; remaining cards form the draw pile. */
-function vSetup(seats: number, hands: number[][], top: number, suit: number): VGame {
-  const g = newVannam(seats, new Splitmix(1)) as VGame;
+function vSetup(seats: number, hands: number[][], top: number, suit: number, twist = false): VGame {
+  const g = newVannam(seats, new Splitmix(1), twist) as VGame;
   const used = new Set<number>([top]);
   for (let i = 0; i < g.s.hands.length; i++) {
     g.s.hands[i] = [];
@@ -33,7 +33,7 @@ function vSetup(seats: number, hands: number[][], top: number, suit: number): VG
     }
   }
   g.s.draw = [];
-  for (let c = vCards - 1; c >= 0; c--) {
+  for (let c = (twist ? vTwistCards : vCards) - 1; c >= 0; c--) {
     if (!used.has(c)) g.s.draw.push(c);
   }
   g.s.disc = [top];
@@ -216,6 +216,7 @@ function vannamSecrecy(gm: Game, ev: GameEvent[]): void {
     const v = viewJSON(gm, seat);
     const own = new Set<number>([vTop(g.s)]);
     if (seat >= 0) for (const c of g.s.hands[seat]!) own.add(c);
+    for (const [viewer, c] of g.s.known ?? []) if (viewer === seat) own.add(c); // seen by an xray, or given away
     const hidden: number[] = [];
     g.s.hands.forEach((h, o) => {
       if (o !== seat) hidden.push(...h);
@@ -238,13 +239,16 @@ function vannamSecrecy(gm: Game, ev: GameEvent[]): void {
 }
 
 test("TestVannamSimulation", () => {
+  const used = new Map<string, number>();
   const check = (gm: Game): void => {
     const g = gm as VGame;
-    const seen: boolean[] = new Array<boolean>(vCards).fill(false);
+    const all = g.s.twist ? vTwistCards : vCards;
+    for (const e of g.ev) used.set(e.type, (used.get(e.type) ?? 0) + 1);
+    const seen: boolean[] = new Array<boolean>(all).fill(false);
     let n = 0;
     const add = (l: number[]): void => {
       for (const c of l) {
-        if (c < 0 || c >= vCards || seen[c]) assert.fail(`card ${c} duplicated or out of range`);
+        if (c < 0 || c >= all || seen[c]) assert.fail(`card ${c} duplicated or out of range`);
         seen[c] = true;
         n++;
       }
@@ -252,10 +256,132 @@ test("TestVannamSimulation", () => {
     for (const h of g.s.hands) add(h);
     add(g.s.draw);
     add(g.s.disc);
-    assert.equal(n, vCards, `${n} cards`);
+    assert.equal(n, all, `${n} cards`);
     validateVannam(g.s);
   };
   for (let seats = 2; seats <= 6; seats++) {
-    simulate("vannam", seats, 300, 20000, check, vannamSecrecy);
+    simulate("vannam", seats, 200, 20000, check, vannamSecrecy);
+    simulate("vannam", seats, 100, 20000, check, vannamSecrecy, false);
   }
+  for (const k of ["xray", "gift", "trade"]) assert.ok((used.get(k) ?? 0) > 500, `${k} was played ${used.get(k)} times`);
+});
+
+const redXray = 108;
+const redXray2 = 109;
+const yelXray = 110;
+const redGift = 116;
+const redTrade = 120;
+type Seen = { open: { id: number }[]; count: number }[];
+const open = (g: VGame, viewer: number, seat: number): number[] => (g.view(viewer)["players"] as Seen)[seat]!.open.map((c) => c.id).sort((a, b) => a - b);
+const move = (g: VGame, seat: number): Record<string, unknown>[] => g.legal(seat).filter((x) => x["type"] === "play");
+
+test("the deck with the twist has 16 more coloured cards", () => {
+  const kinds = new Map<string, number>();
+  for (let id = vCards; id < vTwistCards; id++) {
+    const v = vView(id);
+    kinds.set(`${v.kind} ${v.suit}`, (kinds.get(`${v.kind} ${v.suit}`) ?? 0) + 1);
+  }
+  for (const s of vSuitNames) assert.deepEqual(["xray", "gift", "trade"].map((k) => kinds.get(`${k} ${s}`)), [2, 1, 1], s);
+  for (let m = 0; m < 50; m++) {
+    const g = newVannam(2 + (m % 5), new Splitmix(m), true) as VGame;
+    assert.ok(vTop(g.s) < 100, "a match begins with a plain card");
+    validateVannam(g.s);
+  }
+  // an xray lies on its colour and on every other xray
+  assert.deepEqual(vPlayableCards(vSetup(2, [[yelXray, redXray, yel5], [red7]], red0, 0, true).s, 0), [redXray]);
+  assert.deepEqual(vPlayableCards(vSetup(2, [[yelXray, yel5], [red7]], redXray, 0, true).s, 0), [yelXray]);
+});
+
+test("xray: one card turns its face to the player alone", () => {
+  const g = vSetup(3, [[redXray, redXray2, red5, yel5], [blu9, yel7], [red7, yel3]], red0, 0, true);
+  assert.deepEqual(move(g, 0)[1]!["targets"], [1, 2]);
+  const ev = apply(g, 0, play(redXray, `,"target":2`));
+  assert.ok(hasEvent(ev, "xray"));
+  assert.deepEqual(ev.find((e) => e.type === "xray")!.data, { target: 2 }, "nobody else learns which card it was");
+  const seen = open(g, 0, 2);
+  assert.equal(seen.length, 1);
+  assert.deepEqual([open(g, 1, 2), open(g, 0, 1), open(g, -1, 2)], [[], [], []]);
+  assert.deepEqual(g.view(2)["seenBy"], { [seen[0]!]: [0] }, "its owner knows who has seen it");
+  assert.equal(g.turn(), 1);
+  // stored and read again, it is still known
+  assert.deepEqual(open(restoreVannam(g.snapshot(), null) as VGame, 0, 2), seen);
+  // the second one shows the other card
+  g.s.turn = 0;
+  apply(g, 0, play(redXray2, `,"target":2`));
+  assert.deepEqual(open(g, 0, 2), [red7, yel3].sort((a, b) => a - b));
+  // a card that is played is no secret any more
+  g.s.turn = 2;
+  apply(g, 2, play(red7, `,"last":true`));
+  assert.deepEqual(open(g, 0, 2), [yel3]);
+  validateVannam(g.s);
+});
+
+test("xray, gift and trade: nobody absent, not oneself; without a word the next one", () => {
+  const g = vSetup(3, [[redXray, red5, yel5], [blu9, yel7], [red7, yel3]], red0, 0, true);
+  for (const t of [0, 3, -1]) reject(g, 0, play(redXray, `,"target":${t}`), ErrIllegal);
+  g.forfeit(1);
+  reject(g, 0, play(redXray, `,"target":1`), ErrIllegal);
+  apply(g, 0, play(redXray, ""));
+  assert.equal(open(g, 0, 2).length, 1);
+});
+
+test("gift: a card changes hands, and only the two know which", () => {
+  const g = vSetup(3, [[redGift, red5, yel5, any1], [blu9, yel7], [red7, yel3]], red0, 0, true);
+  assert.deepEqual(move(g, 0).find((x) => x["card"] === redGift)!["gives"], [red5, yel5, any1]);
+  reject(g, 0, play(redGift, `,"target":1`), ErrBadAction);
+  reject(g, 0, play(redGift, `,"target":1,"give":${blu9}`), ErrIllegal);
+  reject(g, 0, play(redGift, `,"target":1,"give":${redGift}`), ErrIllegal);
+  const ev = apply(g, 0, play(redGift, `,"target":1,"give":${yel5}`));
+  assert.ok(!JSON.stringify(ev).includes(`"id":${yel5}`), "the others see only a back");
+  assert.deepEqual(g.s.hands[1], [blu9, yel7, yel5]);
+  assert.deepEqual(open(g, 0, 1), [yel5]);
+  assert.deepEqual(open(g, 2, 1), []);
+  validateVannam(g.s);
+  // three cards: after the gift one is left, and that has to be said
+  const h = vSetup(2, [[redGift, red5, yel5], [blu9, yel7]], red0, 0, true);
+  assert.equal(move(h, 0)[1]!["leavesOne"], true);
+  apply(h, 0, play(redGift, `,"give":${red5}`));
+  assert.equal(h.s.catch, 0);
+  // two cards: the last one cannot be given away
+  const k = vSetup(2, [[redGift, yel5], [blu9, yel7]], red0, 0, true);
+  assert.deepEqual(move(k, 0)[0]!["gives"], []);
+  assert.ok(!hasEvent(apply(k, 0, play(redGift, `,"last":true`)), "gift"));
+  assert.deepEqual(k.s.hands, [[yel5], [blu9, yel7]]);
+});
+
+test("trade: both hands change places, what was seen stays seen", () => {
+  const g = vSetup(3, [[redTrade, red5, yel5, any1], [blu9], [red7, yel3]], red0, 0, true);
+  g.s.known = [[0, blu9], [2, blu9], [1, yel5], [2, yel5]];
+  const ev = apply(g, 0, play(redTrade, `,"target":1`));
+  assert.deepEqual([g.s.hands[0], g.s.hands[1]], [[blu9], [red5, yel5, any1]]);
+  assert.ok(ev.some((e) => e.type === "last" && e.seat === 0), "the app says it for the player");
+  assert.equal(g.s.catch, -1);
+  assert.deepEqual([open(g, 2, 0), open(g, 2, 1), open(g, 0, 1), open(g, 1, 0)], [[blu9], [yel5], [], []]);
+  validateVannam(g.s);
+  // the last card of a hand simply ends the round
+  const h = vSetup(2, [[redTrade], [blu9, yel7]], red0, 0, true);
+  assert.deepEqual(move(h, 0)[0]!["targets"], []);
+  const end = apply(h, 0, play(redTrade, ""));
+  assert.ok(hasEvent(end, "gameOver") && !hasEvent(end, "trade"));
+  assert.equal(h.result()!.winner, 0);
+});
+
+test("computer players use the new cards with sense", () => {
+  const act = (g: VGame): Record<string, unknown> => JSON.parse(g.auto(0)!) as Record<string, unknown>;
+  const few = act(vSetup(3, [[redTrade, red5, yel5, any1], [blu9, yel7, yel3], [red7]], red0, 0, true));
+  assert.deepEqual([few["card"], few["target"]], [redTrade, 2]);
+  assert.equal(act(vSetup(2, [[redTrade, yel5], [blu9, yel7, yel3]], red0, 0, true))["type"], "draw", "no trade for a larger hand");
+  const gift = act(vSetup(2, [[redGift, yel3, yel7, any1], [blu9, red7]], red0, 0, true));
+  assert.deepEqual([gift["card"], gift["give"]], [redGift, yel7], "not the wild card");
+});
+
+test("tables from before the twist go on with their deck", () => {
+  const old = JSON.parse(newVannam(3, new Splitmix(4)).snapshot()) as Record<string, unknown>;
+  assert.ok(!("twist" in old));
+  const g = restoreVannam(JSON.stringify(old), null) as VGame;
+  assert.equal(g.view(0)["twist"], false);
+  assert.ok(!("open" in (g.view(0)["players"] as object[])[0]!));
+  assert.throws(() => restoreVannam(JSON.stringify({ ...old, twist: true }), null), /invalid/);
+  const now = JSON.parse(newVannam(3, new Splitmix(4), true).snapshot()) as Record<string, unknown>;
+  for (const known of [[[0]], [[9, 1]], [["a", 1]], 5, [[0, (now["hands"] as number[][])[0]![0]]], [[0, 999]]]) assert.throws(() => restoreVannam(JSON.stringify({ ...now, known }), null), /invalid/);
 });

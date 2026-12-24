@@ -27,13 +27,13 @@ import app.relay.core.GameInvite
 import app.relay.core.Message
 import app.relay.ui.Btn
 import app.relay.ui.Button
+import app.relay.ui.HomeBar
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalNav
 import app.relay.ui.Page
 import app.relay.ui.Say
 import app.relay.ui.Section
 import app.relay.ui.Shape
-import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Dyed
@@ -42,7 +42,7 @@ import app.relay.ui.gameName
 import app.relay.core.Room as Table
 
 /** All games, in the order in which they are shown. */
-val gameKinds = listOf("words", "beads", "ludo", "vannam", "santhai")
+val gameKinds = listOf("words", "beads", "ludo", "vannam")
 
 @Composable fun gameDye(kind: String) = Ui.c.dyes[when (kind) { "ludo" -> 0; "vannam" -> 4; "words" -> 5; "beads" -> 1; else -> 2 }]
 
@@ -81,7 +81,7 @@ fun PlayTab() {
         ?: if (t.seats.orEmpty().any { it.bot }) "Against the app" else if (t.seats.orEmpty().size == 1 && t.status != "lobby") "On your own" else "Table"
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Play")
+        HomeBar("Play")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -26,6 +27,8 @@ import app.relay.core.GameEvent
 import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.games.Beadfall
+import app.relay.games.Homeward
+import app.relay.games.Shades
 import app.relay.games.Hushword
 import app.relay.games.runs
 import app.relay.ui.AppTheme
@@ -54,7 +57,7 @@ import app.relay.core.Room as Table
 class BoardLooksTest {
     @get:Rule val rule = createComposeRule()
 
-    private val names = listOf("You", "Contact", "Player 3")
+    private val names = listOf("You", "Contact", "Guest", "Computer 4")
 
     @Test fun eachWinningLineGetsItsOwnThread() {
         assertEquals(listOf(listOf(0, 1, 2, 3, 4)), runs(listOf(4, 3, 2, 1, 0), 7, 6))
@@ -123,10 +126,64 @@ class BoardLooksTest {
         )
     }
 
+    // ---- Homeward
+
+    private fun lp(seat: Int, corner: Int, tokens: String, stitches: Int = 0, home: Int = 0, rank: Int = 0) =
+        """{"seat":$seat,"corner":$corner,"start":${corner * 13},"tokens":[$tokens],"home":$home,"out":false,"finished":${rank > 0},"rank":$rank,"stitches":$stitches}"""
+    private fun ludo(players: String, legal: String = "", turn: Int = 0, phase: String = "roll", dice: Int = 0, extra: String = "", twist: Boolean = true) =
+        """{"kind":"ludo","turn":$turn,"phase":"$phase","seat":0,"dice":$dice,"sixes":0,"twist":$twist,"safe":[0,8,13,21,26,34,39,47],"players":[$players],"legal":[$legal]$extra}"""
+    private fun mv(token: Int, to: Int, danger: String = "", catches: Int = -1) = """{"type":"move","token":$token,"to":$to,"catches":$catches,"danger":[$danger]}"""
+    private val four = listOf(lp(0, 0, "-1,5,5,30"), lp(1, 1, "8,20,-1,56", home = 1), lp(2, 2, "-1,-1,47,51"), lp(3, 3, "3,3,3,-1")).joinToString(",")
+    private val two0 = lp(1, 2, "36,-1,-1,-1")
+
+    private fun homeward(): List<Pair<String, Table>> = listOf(
+        "ludo-start" to table("ludo", 31, ludo(lp(0, 0, "-1,-1,-1,-1") + "," + lp(1, 2, "-1,-1,-1,-1"), """{"type":"roll"}""")),
+        "ludo-middle" to table("ludo", 32, ludo(four, mv(1, 9, "2,5") + "," + mv(2, 9, "2,5") + "," + mv(3, 34), phase = "move", dice = 4), listOf(ev("roll", 0, """{"dice":4}""")), 4),
+        "ludo-capture" to table("ludo", 33, ludo(lp(0, 0, "-1,-1,-1,-1", 1) + "," + two0, """{"type":"roll"}""", dice = 5), listOf(ev("move", 1, """{"token":0,"from":31,"to":36,"ring":10}"""), ev("capture", 1, """{"victim":0,"token":0}"""))),
+        "ludo-out" to table("ludo", 34, ludo(lp(0, 0, "12,0,-1,-1") + "," + lp(1, 2, "40,-1,-1,-1"), """{"type":"roll"}""", dice = 6), listOf(ev("move", 0, """{"token":1,"from":-1,"to":0,"ring":0}"""))),
+        "ludo-home" to table("ludo", 35, ludo(lp(0, 0, "56,20,-1,-1", home = 1) + "," + lp(1, 2, "44,2,-1,-1"), turn = 1, dice = 3), listOf(ev("move", 0, """{"token":0,"from":53,"to":56,"ring":-1}"""), ev("home", 0, """{"token":0}"""))),
+        "ludo-stitch" to table("ludo", 36, ludo(lp(0, 0, "-1,-1,-1,-1", 3) + "," + lp(1, 2, "17,-1,-1,-1"), turn = 1, dice = 3), listOf(ev("roll", 0, """{"dice":3}"""), ev("noMove", 0, """{"dice":3}"""), ev("stitch", 0, """{"count":3}"""))),
+        "ludo-choose" to table("ludo", 37, ludo(lp(0, 0, "-1,-1,-1,-1", 3) + "," + lp(1, 2, "22,-1,-1,-1"), """{"type":"roll"},{"type":"choose","dice":6}""", dice = 2)),
+        "ludo-triple" to table("ludo", 38, ludo(lp(0, 0, "14,30,-1,-1") + "," + lp(1, 2, "22,-1,-1,-1"), turn = 1, dice = 6), listOf(ev("roll", 0, """{"dice":6}"""), ev("tripleSix", 0))),
+        "ludo-won" to table("ludo", 39, ludo(lp(0, 0, "56,56,56,56", home = 4, rank = 1) + "," + lp(1, 2, "48,51,-1,30"), turn = -1, phase = "over", dice = 2, extra = ""","result":{"winner":0,"ranks":[0,1]}"""),
+            listOf(ev("move", 0, """{"token":3,"from":54,"to":56,"ring":-1}"""), ev("finish", 0, """{"rank":1}"""), ev("gameOver", 0, """{"ranks":[0,1]}""")), done = true),
+    )
+
     // ---- the stage: the page's top bar above the board, and a result card as the page draws it
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
     private var actions: (String) -> Unit = {}
+
+    // ---- Shades: ids 0..107, suit s owns s*25..s*25+24; 100..103 any, 104..107 any4
+    private val suits = listOf("neelam", "manjal", "pachai", "kaavi")
+    private fun card(id: Int): String {
+        if (id >= 100) return """{"id":$id,"suit":"","kind":"${if (id >= 104) "any4" else "any"}","value":0}"""
+        val r = id % 25
+        val (k, v) = when { r == 0 -> "num" to 0; r <= 18 -> "num" to (1 + (r - 1) / 2); r <= 20 -> "pause" to 0; r <= 22 -> "turn" to 0; else -> "take2" to 0 }
+        return """{"id":$id,"suit":"${suits[id / 25]}","kind":"$k","value":$v}"""
+    }
+    private fun vp(seat: Int, count: Int, catchable: Boolean = false) = """{"seat":$seat,"count":$count,"out":false,"last":${count == 1},"catchable":$catchable}"""
+    private fun shades(hand: List<Int>, top: Int, legal: String, players: String, suit: String = suits[top / 25 % 4], turn: Int = 0, dir: Int = 1, phase: String = "play", discard: Int = 12, extra: String = "") =
+        """{"kind":"vannam","turn":$turn,"phase":"$phase","seat":0,"dir":$dir,"suit":"$suit","top":${card(top)},"drawCount":54,"discardCount":$discard,
+        "hand":[${hand.joinToString(",") { card(it) }}],"drawn":-1,"catch":-1,"players":[$players],"legal":[$legal],"result":null$extra}"""
+    private fun plays(vararg ids: Int) = ids.joinToString(",") { """{"type":"play","card":$it,"leavesOne":false${if (it >= 100) ""","suits":["neelam","manjal","pachai","kaavi"]""" else ""}}""" }
+    private val hand7 = listOf(3, 12, 27, 33, 47, 60, 101)
+    private fun shadesSet(): List<Pair<String, Table>> = listOf(
+        "shades-deal" to table("vannam", 41, shades(hand7, 5, plays(3, 101) + """,{"type":"draw"}""", vp(0, 7) + "," + vp(1, 7) + "," + vp(2, 7), discard = 1), seats = 3),
+        "shades-middle" to table("vannam", 42, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5)),
+            listOf(ev("play", 1, """{"card":${card(7)},"suit":"neelam"}"""), ev("play", 2, """{"card":${card(9)},"suit":"neelam"}""")), 3),
+        "shades-choose" to table("vannam", 48, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5)), seats = 3),
+        "shades-skip" to table("vannam", 43, shades(listOf(3, 12, 27, 47, 60, 101), 20, plays(3, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 3) + "," + vp(2, 5), turn = 0),
+            listOf(ev("play", 2, """{"card":${card(20)},"suit":"neelam"}""")), 3),
+        "shades-reverse" to table("vannam", 44, shades(listOf(3, 12, 27, 47, 60, 101), 21, plays(3, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 3) + "," + vp(2, 4), dir = -1),
+            listOf(ev("play", 1, """{"card":${card(21)},"suit":"neelam"}"""), ev("reverse", 1)), 3),
+        "shades-penalty" to table("vannam", 45, shades(listOf(3, 12, 27, 47, 60, 101, 70, 71, 80, 90), 104, plays(101) + """,{"type":"draw"}""", vp(0, 10) + "," + vp(1, 3), suit = "manjal"),
+            listOf(ev("play", 1, """{"card":${card(104)},"suit":"manjal"}"""), ev("penalty", 0, """{"count":4,"reason":"any4"}"""))),
+        "shades-last" to table("vannam", 46, shades(listOf(3, 12, 27), 30, """{"type":"catch","seat":1}""", vp(0, 3) + "," + vp(1, 1, true) + "," + vp(2, 4), turn = 2, suit = "manjal").replace("\"catch\":-1", "\"catch\":1"),
+            listOf(ev("play", 1, """{"card":${card(30)},"suit":"manjal"}""")), 3),
+        "shades-won" to table("vannam", 47, shades(emptyList(), 33, "", vp(0, 0) + "," + vp(1, 2) + "," + vp(2, 5), turn = -1, phase = "over", extra = ""","result":{"winner":0,"ranks":[0,1,2]}""").replace("\"result\":null", "\"r0\":null"),
+            listOf(ev("play", 0, """{"card":${card(33)},"suit":"manjal"}"""), ev("gameOver", 0, """{"ranks":[0,1,2],"scores":[62,0,0]}""")), 3, done = true),
+    )
 
     @Composable
     private fun Stage(still: Boolean) {
@@ -134,14 +191,20 @@ class BoardLooksTest {
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
             CompositionLocalProvider(LocalHaptics provides false) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-                    TopBar(if (t.kind == "words") "Hushword" else "Beadfall", {})
+                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val header: @Composable () -> Unit = {
                             if (t.status == "done") Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp)) {
                                 Say("Result card of the page", Type.titleSmall); Say("Drawn by GamePage, not by the board.", Type.bodySmall, color = Ui.c.text2)
                             }
                         }
-                        if (t.kind == "words") Hushword(t, names, false, { actions(it.toString()) }, header, hints = true) else Beadfall(t, names, false, { actions(it.toString()) }, header, hints = true)
+                        val send: (JsonObject) -> Unit = { actions(it.toString()) }
+                        when (t.kind) {
+                            "words" -> Hushword(t, names, false, send, header, hints = true)
+                            "beads" -> Beadfall(t, names, false, send, header, hints = true)
+                            "ludo" -> Homeward(t, names, false, send, header, hints = true)
+                            else -> Shades(t, names, false, send, header)
+                        }
                     }
                 }
             }
@@ -149,7 +212,7 @@ class BoardLooksTest {
     }
 
     /** What a player touches before the picture: Second look and the pull are local states. */
-    private val steps = mapOf("bead-second-look" to listOf("Thread 2"), "bead-pull" to listOf("Pull a bead", "Thread 4"))
+    private val steps = mapOf("bead-second-look" to listOf("Thread 2"), "bead-pull" to listOf("Pull a bead", "Thread 4"), "ludo-middle" to listOf("Other piece", "Other piece"), "shades-choose" to listOf("Any colour, can be played"))
 
     private fun press(name: String) {
         val n = rule.onAllNodes((hasText(name) or hasContentDescription(name)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null }).fetchSemanticsNodes(false)
@@ -172,7 +235,7 @@ class BoardLooksTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phone() {
-        shoot("phone", hush() + bead())
+        shoot("phone", hush() + bead() + homeward() + shadesSet())
         // Every legal move is offered to a screen reader; every key and thread can be found by its name.
         shown = bead()[1].second to false
         rule.waitForIdle()
@@ -192,13 +255,42 @@ class BoardLooksTest {
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun small() = shoot("small", hush() + bead(), listOf(false))
+    @Test fun small() = shoot("small", hush() + bead() + homeward() + shadesSet(), listOf(false))
+
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    @Test fun narrow() = shoot("narrow", homeward().filterIndexed { i, _ -> i in setOf(1, 6, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 2, 6) }.filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false, true))
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
-    @Test fun tablet() = shoot("tablet", hush().filterIndexed { i, _ -> i in setOf(1, 3, 4) } + bead().filterIndexed { i, _ -> i in setOf(1, 4) })
+    @Test fun tablet() = shoot("tablet", hush().filterIndexed { i, _ -> i in setOf(1, 3, 4) } + bead().filterIndexed { i, _ -> i in setOf(1, 4) } + homeward().filterIndexed { i, _ -> i in setOf(1, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 7) }.filterIndexed { i, _ -> i in setOf(1, 6) })
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
-    @Test fun largeText() = shoot("large", hush().filterIndexed { i, _ -> i in setOf(1, 4) } + bead().filterIndexed { i, _ -> i in setOf(2, 3) }, listOf(false))
+    @Test fun largeText() = shoot("large", hush().filterIndexed { i, _ -> i in setOf(1, 4) } + bead().filterIndexed { i, _ -> i in setOf(2, 3) } + homeward().filterIndexed { i, _ -> i in setOf(1, 6) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 6) }.filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false))
+
+    /** The still stage: board and controls keep their bounds before a roll, while it rolls, after a pass and on another's turn. */
+    private fun stays() {
+        val h = homeward().toMap()
+        val b = bead()
+        val sets = listOf(
+            "Homeward" to listOf(h.getValue("ludo-start"), h.getValue("ludo-middle"), h.getValue("ludo-stitch"), h.getValue("ludo-capture"), h.getValue("ludo-triple")),
+            "Beadfall" to listOf(b[0].second, b[1].second, b[2].second, b[3].second),
+        )
+        rule.setContent { Stage(false) }
+        for ((game, list) in sets) {
+            var first: List<androidx.compose.ui.geometry.Rect>? = null
+            for (t in list) for (ms in listOf(0L, 300L, 2500L)) {
+                shown = t to false
+                rule.mainClock.advanceTimeBy(ms); rule.waitForIdle()
+                val now = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+                if (first == null) first = now else assertEquals("$game ${t.rev} at $ms ms", first, now)
+            }
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun stageStaysSmall() = stays()
+
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    @Test fun stageStaysTall() = stays()
 
     /** Moments half way: a row turning, the knot being tied, a bead on its way down. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
@@ -208,7 +300,18 @@ class BoardLooksTest {
         rule.setContent { Stage(false) }
         shown = bead()[0].second to false // the first frames only load fonts and measure
         repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
-        for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L))) {
+        val h = homeward().toMap()
+        val ludo = listOf(
+            Triple("ludo-roll", h.getValue("ludo-middle"), 200L), Triple("ludo-capture-hop", h.getValue("ludo-capture"), 380L), Triple("ludo-capture-flight", h.getValue("ludo-capture"), 1080L),
+            Triple("ludo-out", h.getValue("ludo-out"), 170L), Triple("ludo-home", h.getValue("ludo-home"), 560L), Triple("ludo-stitch", h.getValue("ludo-stitch"), 900L),
+            Triple("ludo-triple", h.getValue("ludo-triple"), 700L), Triple("ludo-won", h.getValue("ludo-won"), 1000L),
+        )
+        val v = shadesSet().toMap()
+        val more = listOf(
+            Triple("shades-deal", v.getValue("shades-deal"), 420L), Triple("shades-play", v.getValue("shades-middle"), 600L), Triple("shades-skip", v.getValue("shades-skip"), 330L),
+            Triple("shades-penalty", v.getValue("shades-penalty"), 640L), Triple("shades-reverse", v.getValue("shades-reverse"), 620L), Triple("shades-won", v.getValue("shades-won"), 900L),
+        )
+        for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L)) + ludo + more) {
             shown = null
             rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
             shown = t to false

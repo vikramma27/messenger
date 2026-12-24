@@ -1,7 +1,9 @@
 package app.relay.calls
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.SurfaceTexture
+import android.media.projection.MediaProjection
 import android.view.TextureView
 import app.relay.core.Ice
 import app.relay.core.Turn
@@ -26,9 +28,11 @@ import org.webrtc.RTCStatsReport
 import org.webrtc.RendererCommon
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
+import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoCapturer
 import org.webrtc.VideoFrame
 import org.webrtc.VideoSink
 import org.webrtc.VideoSource
@@ -45,6 +49,8 @@ class RtcStudio(private val app: Context) : Studio {
     private lateinit var film: VideoSource
     private lateinit var module: JavaAudioDeviceModule
     @Volatile private var lens: CameraVideoCapturer? = null
+    private var screenCap: VideoCapturer? = null
+    private var thrifty = false
     override var lost: () -> Unit = {}
     private var helper: SurfaceTextureHelper? = null
     private var isFront = true
@@ -89,7 +95,7 @@ class RtcStudio(private val app: Context) : Studio {
             })
             mine = x
             x.initialize(h, app, film.capturerObserver)
-            x.startCapture(1280, 720, 30)
+            capture(x)
             lens = x; helper = h; isFront = front
             look.setEnabled(true)
             self = look
@@ -97,7 +103,50 @@ class RtcStudio(private val app: Context) : Studio {
         } catch (_: Exception) { stopLens(); false }
     }
 
-    private fun stopLens() { runCatching { lens?.stopCapture() }; lens?.dispose(); lens = null; helper?.dispose(); helper = null }
+    private fun capture(x: VideoCapturer) = if (thrifty) x.startCapture(640, 360, 15) else x.startCapture(1280, 720, 30)
+
+    override fun thrift(on: Boolean) {
+        if (thrifty == on) return
+        thrifty = on
+        if (closed) return
+        runCatching { lens?.changeCaptureFormat(if (on) 640 else 1280, if (on) 360 else 720, if (on) 15 else 30) }
+        runCatching { screenSize().let { screenCap?.changeCaptureFormat(it[0], it[1], it[2]) } }
+        wires.forEach { it.share(it.people, on) }
+    }
+
+    /** The screen at most 720 points on its short side, fewer pictures than a camera: text stays sharp, the phone stays cool. */
+    private fun screenSize(): IntArray {
+        val m = app.resources.displayMetrics
+        val short = minOf(m.widthPixels, m.heightPixels).coerceAtLeast(1)
+        val k = minOf(1f, (if (thrifty) 480f else 720f) / short)
+        return intArrayOf((m.widthPixels * k).toInt() / 2 * 2, (m.heightPixels * k).toInt() / 2 * 2, if (thrifty) 8 else 15)
+    }
+
+    override fun screen(grant: Any?, stopped: () -> Unit): Boolean {
+        if (closed) return false
+        stopLens()
+        if (grant !is Intent) { look.setEnabled(false); self = null; return grant == null }
+        return try {
+            val h = SurfaceTextureHelper.create("screen", egl.eglBaseContext)
+            var mine: VideoCapturer? = null
+            val x = ScreenCapturerAndroid(grant, object : MediaProjection.Callback() { override fun onStop() { if (mine != null && mine === screenCap) stopped() } })
+            mine = x
+            x.initialize(h, app, film.capturerObserver)
+            val (w, ht, fps) = screenSize().let { Triple(it[0], it[1], it[2]) }
+            x.startCapture(w, ht, fps)
+            screenCap = x; helper = h
+            look.setEnabled(true)
+            self = null // the own screen is not shown again inside itself
+            true
+        } catch (_: Exception) { stopLens(); look.setEnabled(false); false }
+    }
+
+    private fun stopLens() {
+        runCatching { lens?.stopCapture() }; lens?.dispose(); lens = null
+        val s = screenCap; screenCap = null
+        if (s != null) { runCatching { s.stopCapture() }; s.dispose() }
+        helper?.dispose(); helper = null
+    }
 
     override fun close() {
         if (closed || !::look.isInitialized) return
@@ -187,12 +236,19 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     fun sound(on: Boolean) { listening = on; if (!closed) pc.receivers.forEach { (it.track() as? AudioTrack)?.setEnabled(on) } }
 
+    var people = 1
+        private set
+
     /** Less for each when there are more: this phone sends its picture to everybody separately. */
-    override fun share(people: Int) {
+    override fun share(people: Int, thrift: Boolean) {
+        this.people = people
         if (closed) return
-        pc.senders.filter { it.track()?.kind() == MediaStreamTrack.VIDEO_TRACK_KIND }.forEach { s ->
+        val r = rates(people, thrift)
+        pc.senders.forEach { s ->
+            val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
-            p.encodings.forEach { it.maxBitrateBps = when (people) { 0, 1 -> 1_800_000; 2 -> 700_000; else -> 400_000 }; it.scaleResolutionDownBy = if (people > 2) 2.0 else if (people == 2) 1.5 else 1.0 }
+            if (kind == MediaStreamTrack.VIDEO_TRACK_KIND) p.encodings.forEach { it.maxBitrateBps = r.video; it.scaleResolutionDownBy = r.scale }
+            else p.encodings.forEach { it.maxBitrateBps = r.sound }
             runCatching { s.setParameters(p) }
         }
     }
@@ -216,6 +272,13 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
 
     override fun close() { if (closed) return; closed = true; onClose(this); pc.dispose() }
 }
+
+/** What one connection may send. [sound] null leaves the voice to WebRTC (about 32 kbit/s). */
+class Rates(val video: Int, val scale: Double, val sound: Int?)
+
+/** The picture gets less for each person when there are more; "less data" also halves the voice and quarters the picture. */
+fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); else -> Rates(400_000, 2.0, null) }
+    else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); else -> Rates(120_000, 3.0, 12_000) }
 
 /** Shows a video track, filling the view. Can be shaped and moved like any other view. */
 class VideoView(c: Context) : TextureView(c), VideoSink, TextureView.SurfaceTextureListener, RendererCommon.RendererEvents {

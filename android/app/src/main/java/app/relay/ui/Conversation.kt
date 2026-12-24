@@ -71,6 +71,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
 import app.relay.R
 import app.relay.calls.rememberCaller
+import app.relay.core.Chats
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
@@ -185,13 +186,13 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     }
     fun play(m: MessageItem, f: FileRow) {
         if (f.state != FileState.READY) return openFile(m, f)
-        a.graph.voice.play(e, f, chat, name(m.message.sender)) {
-            val n = a.graph.voice.now.value?.file ?: f
-            e.tx { message(n.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
+        // What follows the one that just ended: the next voice message of the same person, each once, then silence.
+        a.graph.voice.play(e, f, chat, name(m.message.sender)) { done ->
+            e.tx { message(done.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
         }
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { w.edit = null; w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }) }
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     BackHandler(seeking && picked.isEmpty()) { seeking = false }
 
@@ -203,6 +204,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
         }
         ConnectionBanner()
+        if (group) app.relay.calls.CallGoingOn(chat)
         if (x.chat.until > 0 || x.chat.timer > 0) Box(Modifier.fillMaxWidth().heightIn(min = 2.dp).background(dye.solid))
         x.contact?.takeIf { it.changedAt > 0 }?.let { p ->
             Row(Modifier.fillMaxWidth().background(c.surface2).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -212,6 +214,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         }
         PinnedStrip(chat, ::name) { jumpTo(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            ChatWallpaper(chat, Modifier.matchParentSize())
             // The thread of this conversation: from its first message to NOW, and dashed from there on.
             Canvas(Modifier.fillMaxSize()) {
                 val l = list.layoutInfo; val h = size.height; val x = 10.dp.toPx()
@@ -239,7 +242,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     val mark = m.message.guid == start.first
                     Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = null, fadeOutSpec = null) else Modifier)) {
                         if (newDay) DayMark(m.message.at)
-                        if (mark) NewMark(start.fresh)
+                        if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
                         else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x))
                     }
@@ -259,7 +262,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             } else Closed(x)
         }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.reply = null; w.edit = it; w.set(it.body); w.focus.requestFocus() }, ::pick) }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }) { files = null; w.done() } }
 }
 
@@ -297,7 +300,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
         val muted = x.chat.mutedUntil > now
         Menu(listOfNotNull(
             MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
-            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = 3 } else null,
+            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
             if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Sends later", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },
             MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },
@@ -423,7 +426,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (alive) {
                 x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
                 if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else part = "pin" }
-                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < 15 * 60_000) Item("Edit", "Possible for 15 minutes", R.drawable.ic_edit) { onClose(); onEdit(m) }
+                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < Chats.EDIT_TIME) Item("Edit", "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
                 Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
                 if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
                 Item("Remind me", icon = R.drawable.ic_alarm) { part = "remind" }
@@ -531,10 +534,11 @@ fun VoiceStrip() {
     if (open == n.chat) return
     val nav = LocalNav.current
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp), Alignment.TopCenter) {
-        Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.play(a.engine, n.file, n.chat, n.name) }
+        Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message.ifEmpty { null }) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.toggle() }
             Say(n.name, Type.label, Modifier.weight(1f, false), Ui.c.text, 1)
             Text("  ${length(n.at)}", color = Ui.c.text, style = Type.meta)
+            if (n.more) IconBtn(R.drawable.ic_skip_next, "Next", tint = Ui.c.text, size = 20.dp) { a.graph.voice.skip() }
             IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.text, size = 20.dp) { a.graph.voice.stop() }
         }
     }

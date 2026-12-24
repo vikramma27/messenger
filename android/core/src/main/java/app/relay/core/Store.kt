@@ -15,7 +15,7 @@ object Store {
 
     fun engine(context: Context, secrets: Secrets, deviceName: String): Engine {
         System.loadLibrary("sqlcipher")
-        val db = Room.databaseBuilder(context, Db::class.java, DB).openHelperFactory(factory(key(context, secrets))).build()
+        val db = Room.databaseBuilder(context, Db::class.java, DB).addMigrations(*Db.MIGRATIONS).openHelperFactory(keeping(factory(key(context, secrets)))).build()
         return Engine(db, Files(File(context.filesDir, "files")), secrets, deviceName)
     }
 
@@ -33,6 +33,25 @@ object Store {
         t.writeBytes(secrets.seal(key))
         check(t.renameTo(f)) { "cannot save the key" }
         return key
+    }
+
+    /**
+     * Android's way with a damaged database is to delete it and start empty: all chats would be gone without a word. Here the file
+     * stays, the error reaches the app, and the person decides on the page "Your chats could not be opened".
+     */
+    fun keeping(inner: SupportSQLiteOpenHelper.Factory): SupportSQLiteOpenHelper.Factory = object : SupportSQLiteOpenHelper.Factory {
+      override fun create(c: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
+        val cb = c.callback
+        return inner.create(SupportSQLiteOpenHelper.Configuration.builder(c.context).name(c.name).noBackupDirectory(c.useNoBackupDirectory).allowDataLossOnRecovery(false)
+            .callback(object : SupportSQLiteOpenHelper.Callback(cb.version) {
+                override fun onConfigure(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onConfigure(db)
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onCreate(db)
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = cb.onUpgrade(db, oldVersion, newVersion)
+                override fun onDowngrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = cb.onDowngrade(db, oldVersion, newVersion)
+                override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) = cb.onOpen(db)
+                override fun onCorruption(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+            }).build())
+      }
     }
 
     /** "x'..'" hands SQLCipher the key itself, so it does not spend time on stretching a password. */

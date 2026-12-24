@@ -25,7 +25,7 @@ import app.relay.core.Online
 import app.relay.core.FileState
 import app.relay.core.ListItem
 import app.relay.core.Phone
-import app.relay.core.Place as Spot
+import app.relay.core.Place as Where
 import app.relay.core.Poll
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -35,6 +35,7 @@ import app.relay.core.newId
 import app.relay.core.online
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.Spot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -149,6 +150,25 @@ class TourTest {
 
     private val me get() = e.me.value!!.id
 
+    /** From twenty new messages on the chat offers a summary, and only while the assistant is on. One tap leads to it. */
+    @Test fun manyNewMessagesCanBeSummedUp() {
+        begin()
+        rule.work {
+            befriend(app.phone, other)
+            for (i in 1..24) other.e.chats.send(me, if (i == 9) "Can you bring the tickets tomorrow at 7?" else "Line number $i")
+            until("all lines") { e.tx { unread(other.id).size } >= 24 }
+        }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
+        rule.see("new messages"); rule.waitForIdle()
+        assertEquals("offered while the assistant is off", 0, rule.onAllNodesWithText("Sum up").fetchSemanticsNodes(false).size)
+        rule.work { for (i in 25..48) other.e.chats.send(me, "Line number $i"); e.save { it.copy(ai = true) } }
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.work { until("more lines") { e.tx { unread(other.id).size } >= 24 } }
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }
+        rule.see("Sum up"); rule.shot("18-sum-up"); rule.tap("Sum up")
+        rule.see("tickets"); rule.shot("19-summed")
+    }
+
     /** "Sent" and "delivered" can be milliseconds apart: the chat must never stay on the first of two changes. */
     @Test fun theChatFollowsEveryChange() {
         begin()
@@ -247,7 +267,7 @@ class TourTest {
         val bad = ArrayList<String>()
         fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
         val nav = rule.activity.nav!!
-        listOf("chats", "calls", "play", "assistant").forEachIndexed { i, n -> page("tab-$n") { nav.home(); nav.tab = i } }
+        Spot.entries.forEach { s -> page("tab-${s.name.lowercase()}") { nav.home(); nav.tab = s }; rule.see("You") } // one's own picture is at every place
         pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
         val acts = Acts(app.graph, app.graph.scope)
         fun call(name: String, group: Boolean = false, video: Boolean = false, set: Call.() -> Unit) = page("call-$name") {
@@ -285,7 +305,7 @@ class TourTest {
         val group = e.chats.createGroup("Weekend circle", listOf(other.id), "Trips and food")
         until("group there") { other.e.dao.chat(group) != null }
         e.chats.sendPoll(group, Poll("Where do we go?", listOf("The hills", "The beach", "Stay at home")))
-        e.chats.sendPlace(group, Spot(13.0827, 80.2707, 12f, "The station"))
+        e.chats.sendPlace(group, Where(13.0827, 80.2707, 12f, "The station"))
         other.e.chats.send(group, "I can bring the food.")
         e.chats.schedule(other.id, e.now() + 50 * 3_600_000L, "Happy birthday! Lunch at twelve.")
         e.chats.schedule(other.id, e.now() + 9 * 3_600_000L, "Are you awake?")

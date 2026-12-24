@@ -45,6 +45,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -73,7 +77,8 @@ internal fun drop(u: Uri) { if (u.scheme == "file") File(u.path!!).delete() }
 
 @SuppressLint("MissingPermission")
 @Composable
-fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
+/** [longest] ends a video by itself; with [hold], holding the button films (for a status) and a ring shows how much time is left. */
+fun Shutter(onClose: () -> Unit, longest: Long = LONGEST, hold: Boolean = false, onTaken: (Uri) -> Unit) {
     val c = LocalContext.current
     val a = LocalActs.current
     val owner = LocalLifecycleOwner.current
@@ -99,7 +104,7 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val lens = remember {
         LifecycleCameraController(c).apply {
-            setEnabledUseCases(CameraController.IMAGE_CAPTURE)
+            setEnabledUseCases(if (hold) CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE else CameraController.IMAGE_CAPTURE)
             videoCaptureQualitySelector = QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.HD))
         }
     }
@@ -120,7 +125,7 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
     fun film(sound: Boolean) {
         val f = file("mp4")
         feel.play(Tap.START)
-        running = lens.startRecording(FileOutputOptions.Builder(f).setDurationLimitMillis(LONGEST).build(), if (sound) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED, main) { e ->
+        running = lens.startRecording(FileOutputOptions.Builder(f).setDurationLimitMillis(longest).build(), if (sound) AudioConfig.create(true) else AudioConfig.AUDIO_DISABLED, main) { e ->
             millis = e.recordingStats.recordedDurationNanos / 1_000_000
             if (e is VideoRecordEvent.Finalize) {
                 running = null
@@ -146,9 +151,12 @@ fun Shutter(onClose: () -> Unit, onTaken: (Uri) -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp))
                 val name = if (!video) "Take a photo" else if (running == null) "Start the video" else "Stop the video"
-                Box(Modifier.size(76.dp).clip(Shape.full).border(4.dp, Color.White, Shape.full).clickable(enabled = !busy, onClickLabel = name) {
-                    if (!video) photo() else running?.stop() ?: if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else askSound.launch(Manifest.permission.RECORD_AUDIO)
-                }.semantics { contentDescription = name }.padding(if (running != null) 24.dp else 9.dp), Alignment.Center) {
+                val red = Ui.c.danger
+                fun press() { if (!video) photo() else running?.stop() ?: if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else askSound.launch(Manifest.permission.RECORD_AUDIO) }
+                Box(Modifier.size(76.dp).drawWithContent { drawContent(); if (running != null) drawArc(red, -90f, 360f * (millis.toFloat() / longest).coerceIn(0f, 1f), false, style = androidx.compose.ui.graphics.drawscope.Stroke(5.dp.toPx())) }.clip(Shape.full).border(4.dp, Color.White, Shape.full)
+                    .then(if (hold && !video) Modifier.pointerInput(busy) { detectTapGestures(onTap = { if (!busy) press() }, onLongPress = { if (running == null) { if (access.has(Manifest.permission.RECORD_AUDIO)) film(true) else film(false) } }, onPress = { tryAwaitRelease(); running?.stop() }) }
+                        .semantics { onClick(name) { press(); true } } else Modifier.clickable(enabled = !busy, onClickLabel = name) { press() })
+                    .semantics { contentDescription = if (hold && !video && running == null) "$name. Hold to film." else name }.padding(if (running != null) 24.dp else 9.dp), Alignment.Center) {
                     if (busy) Spinner(color = Color.White) else Box(Modifier.fillMaxSize().clip(if (running != null) RoundedCornerShape(6.dp) else Shape.full).background(if (video) Ui.c.danger else Color.White))
                 }
                 if (running == null) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = Color.White) { val other = if (lens.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA; if (runCatching { lens.hasCamera(other) }.getOrDefault(false)) lens.cameraSelector = other }

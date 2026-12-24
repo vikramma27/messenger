@@ -118,7 +118,6 @@ class GamesTest {
     @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card", look = "-dark") }
     private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
 
-    @Test fun bazaarAgainstTheApp() = play("santhai", 12, "Roll the dice", "Buy for", "Leave the auction", "Decline the trade", "Pay ", "Do not buy", "End turn")
 
     // ---- the hidden word and the beads: their boards are one drawing, so moves are made with the keys and with what a screen reader offers
 
@@ -205,7 +204,7 @@ class GamesTest {
         rule.shot("words-two")
         rule.tap("Give up"); rule.tap("Give up")
         until("end") { table().status == "done" }
-        rule.see("Nobody found it in six")
+        rule.see("You stopped here"); rule.see("The word was") // both gave up: the page says where you stopped and shows the word
         assertEquals("light", rows(1).single().str("word"))
         rule.shot("words-two-end")
     }
@@ -244,7 +243,7 @@ class GamesTest {
     @Test fun beadsAgainstTheApp() = beads()
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun beadsAtNight() { dark(); beads("-dark", hints = true) }
-    @Test fun allGamesOnTheirPage() { rule.tap("Play"); rule.see("Hushword"); rule.see("Bazaar"); rule.shot("play") }
+    @Test fun allGamesOnTheirPage() { rule.tap("Play"); rule.see("Hushword"); rule.see("Beadfall"); rule.shot("play") }
 
     /** A friend takes a seat, the connection breaks in the middle, and both go on with the same table. */
     @Test fun aFriendJoinsAndTheTableSurvivesABreak() {

@@ -31,6 +31,8 @@ data class Settings(
     val stayConnected: Boolean = true,
     val sounds: Boolean = false, // in an open chat
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
+    val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
+    val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
     // look
     val theme: Int = Theme.SYSTEM,
     val textScale: Float = 1f,
@@ -57,6 +59,9 @@ data class Settings(
     val backupLast: Long = 0,
     val backupError: String = "",
     val backupNoted: Boolean = false,
+    val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
+    /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
+    val backupWarned: Long = 0,
     // first steps
     val introDone: Boolean = false,
 )

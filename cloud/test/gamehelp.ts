@@ -122,11 +122,11 @@ export function inLegal(g: Game, seat: number, act: string): void {
         case "suit":
         case "word":
           break;
-        case "amount":
-          if (e["min"] !== undefined && e["min"] !== null) {
-            const f = typeof v === "number" ? v : 0;
-            ok = ok && Math.trunc(f) >= (e["min"] as number) && Math.trunc(f) <= (e["max"] as number);
-          }
+        case "target":
+          ok = ok && (e["targets"] as number[]).includes(v as number);
+          break;
+        case "give":
+          ok = ok && (e["gives"] as number[]).includes(v as number);
           break;
         default:
           ok = ok && str(e[k]) === str(v);
@@ -142,18 +142,9 @@ export function legalAccepted(g: Game, kind: string, seat: number): void {
   const legal = legalOf(g, seat);
   const b = snap(g);
   for (let e of legal) {
-    if (e["type"] === "play" || e["type"] === "bid") {
-      e = { type: e["type"], card: e["card"], min: e["min"], suits: e["suits"] };
-    }
-    switch (e["type"]) {
-      case "offer":
-        continue;
-      case "bid":
-        e["amount"] = e["min"];
-        break;
-      case "play":
-        if (Array.isArray(e["suits"]) && typeof e["suits"][0] === "string") e["suit"] = e["suits"][0];
-        break;
+    if (e["type"] === "play") {
+      const last = (k: string): unknown => (e[k] as unknown[] | undefined)?.at(-1);
+      e = { type: "play", card: e["card"], suit: last("suits"), target: last("targets"), give: last("gives") };
     }
     const c = restoreGame(kind, b, new Splitmix(1));
     const raw = JSON.stringify(e);
@@ -186,11 +177,11 @@ export function hostile(r: Splitmix): string {
 export type Checker = (g: Game) => void;
 export type Secrecy = (g: Game, ev: GameEvent[]) => void;
 
-export function simulate(kind: string, seats: number, matches: number, maxSteps: number, check: Checker, secrecy: Secrecy | null): void {
+export function simulate(kind: string, seats: number, matches: number, maxSteps: number, check: Checker, secrecy: Secrecy | null, twist = true): void {
   const env = Number.parseInt(process.env["GAMES_SIM_MATCHES"] ?? "", 10);
   if (Number.isInteger(env)) matches = env; // development override; the default is the full 300
   for (let m = 0; m < matches; m++) {
-    const g = newGame(kind, seats, new Splitmix(m * 7919 + seats));
+    const g = newGame(kind, seats, new Splitmix(m * 7919 + seats), twist);
     const hr = new Splitmix(m + 99);
     let steps = 0;
     while (g.result() === null) {

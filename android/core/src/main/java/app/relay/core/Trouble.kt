@@ -1,0 +1,26 @@
+package app.relay.core
+
+import java.io.IOException
+
+/** What kind of trouble an error is, so that a full phone is never called a bad network. */
+enum class Trouble {
+    FULL, UNREADABLE, PHONE, NETWORK;
+
+    companion object {
+        /** Null: none of these, the error speaks for itself. */
+        fun of(x: Throwable): Trouble? {
+            val all = generateSequence(x) { it.cause }.take(8).toList()
+            fun said(vararg words: String) = all.any { c -> words.any { w -> c.message?.contains(w, ignoreCase = true) == true } }
+            fun named(vararg simple: String) = all.any { c -> generateSequence<Class<*>>(c.javaClass) { it.superclass }.any { it.simpleName in simple } }
+            return when {
+                x is Refused -> null
+                named("SQLiteFullException") || said("ENOSPC", "No space left", "disk is full", "not enough space", "no_space", "EDQUOT") -> FULL
+                all.any { it is java.io.FileNotFoundException } || said("EACCES", "ENOENT") -> UNREADABLE
+                all.any { it is java.net.SocketException || it is java.net.UnknownHostException || it is java.io.InterruptedIOException || it is java.net.ProtocolException } -> NETWORK
+                named("SQLiteException", "SQLException") || said("EROFS") -> PHONE // SQLCipher brings its own classes of the same names
+                x is IOException -> NETWORK // what the network library throws has no kind of its own
+                else -> null
+            }
+        }
+    }
+}

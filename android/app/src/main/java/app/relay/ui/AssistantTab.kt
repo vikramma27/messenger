@@ -1,8 +1,6 @@
 package app.relay.ui
 
 import android.Manifest
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -50,20 +48,24 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.size
 import app.relay.R
+import app.relay.ai.Own
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
-import app.relay.ai.MODELS
 import app.relay.ai.Mind
 import app.relay.ai.Simple
+import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.Settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 val TONGUES = listOf("en" to "English", "ta" to "தமிழ்", "tl" to "Tanglish")
+/** From this many new messages on, summing them up saves time. */
+const val MANY = 20
 private const val NO_MODEL = "This needs a language model on your phone. Choose one in the assistant's settings; it is downloaded once and then works without the internet."
 
 /** One question and its answer. The page keeps them only while the app runs. */
@@ -71,17 +73,30 @@ class Turn(val task: Task, val shown: String, val source: String, val chat: Stri
     var text by mutableStateOf("")
     var busy by mutableStateOf(true)
     var bad by mutableStateOf(false)
+    /** The messages the answer is made of. */
+    var found by mutableStateOf(emptyList<Hit>())
+    var nothing by mutableStateOf(false)
     var job: Job? = null
 }
 
 private object Talk { val turns = mutableStateListOf<Turn>() } // survives a change of tab, is gone with the app
+
+/** What to say when no answer came. */
+internal fun refusal(x: Exception) = when ((x as? Own.Refused)?.why) {
+    Own.Why.BUSY -> "The phone's model is busy with another app. Try again in a moment."
+    Own.Why.REST -> "Android lets each app use its model only for a while, to save the battery. Try again later, or use a downloaded model."
+    Own.Why.HIDDEN -> "Android's model only answers while the app is open. Stay here and try again."
+    Own.Why.LONG -> "That is too much text for the phone's model. Try a shorter piece."
+    Own.Why.GONE -> "Android's model is not there at the moment. Look in the assistant's settings."
+    else -> "That did not work. Try a shorter text, or another model in the settings."
+}
 
 private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     t.busy = true; t.bad = false; t.text = ""
     t.job = graph.scope.launch {
         try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else f.collect { t.text = it } }
         catch (x: CancellationException) { throw x }
-        catch (x: Exception) { t.text = when { x.message?.contains("busy", true) == true || x.message?.contains("quota", true) == true -> "The model is busy. Try again in a moment."; else -> "That did not work. Try a shorter text, or another model in the settings." }; t.bad = true }
+        catch (x: Exception) { t.text = refusal(x); t.bad = true }
         finally { t.busy = false }
     }
 }
@@ -102,23 +117,29 @@ fun AssistantTab() {
     LaunchedEffect(s.ai, s.aiEngine) { brain.wake() }
     LaunchedEffect(turns.size) { if (turns.isNotEmpty()) at.animateScrollToItem(turns.size) }
 
-    fun send(t: Task, body: String, chat: Pair<String, String>?) {
-        val shown = when (t) { Task.SUM -> "Summarise ${chat?.second ?: "the chat"}"; Task.REPLY -> "Draft a reply to ${chat?.second ?: "this"}"; else -> body }
+    fun send(t: Task, body: String, chat: Pair<String, String>?, new: Int = 0, alone: Boolean = false) {
+        val shown = when (t) { Task.SUM -> if (new > 0) "Sum up $new new messages in ${chat?.second}" else "Sum up ${chat?.second ?: "the chat"}"; Task.REPLY -> "Draft a reply to ${chat?.second ?: "this"}"; else -> body }
         val turn = Turn(t, shown, body, chat?.first)
         turns += turn
         a.run(turn) {
             when {
-                t == Task.SUM && chat != null -> summary(chat.first, false)
+                t == Task.SUM && chat != null -> summary(chat.first, if (new > 0) new else 50)
                 chat != null -> { val l = lines(chat.first).joinToString("\n") { "${it.first}: ${it.second}" }; ask(if (t == Task.REPLY) Task.REPLY else Task.ASK, if (body.isEmpty()) l else "$l\n\nQuestion about these messages: $body") }
+                t == Task.ASK && !alone -> {
+                    val all = find(body)
+                    turn.found = all.asReversed(); turn.nothing = all.isEmpty()
+                    if (all.isEmpty()) flowOf("I found nothing about this in your chats.") else answer(body, all) ?: flowOf("These messages fit your question. For an answer in words, choose a language model.")
+                }
                 else -> ask(t, body)
             }
         }
     }
+    val fresh by brain.fresh.collectAsStateWithLifecycle()
+    LaunchedEffect(fresh) { if (fresh > 0 && s.ai) { val n = fresh; brain.fresh.value = 0; scope?.let { send(Task.SUM, "", it, n) } } }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Assistant") {
-            if (s.ai) (mind as? Mind.Ready)?.let { Chip(it.name, false) { nav.go(Page.Settings("assistant")) } }
-            Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem("Settings", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
+        HomeBar("Assistant") {
+            Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
         Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
@@ -133,22 +154,26 @@ fun AssistantTab() {
                     }
                 }
             }
-            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: s.aiLanguage) } } }
+            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: s.aiLanguage) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                scope?.let { Chip("Reading: ${it.second}, last 50 messages  ✕", true) { brain.scope.value = null } }
+                if (scope != null) scope?.let { Chip("Reading: ${it.second}, last 50 messages  ✕", true) { brain.scope.value = null } }
+                else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage) { text = it } }) else null)
+                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
                 if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
                 else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
     }
-    pick?.let { t -> PickChats(if (t == Task.SUM) "Sum up which chat?" else "Reply to which chat?", 1, { pick = null }) { ids -> pick = null; a.run { val c = dao.chatFlow(ids.first()).first(); if (c != null) send(t, "", ids.first() to c.shown) } } }
+    pick?.let { t -> PickChats(when (t) { Task.SUM -> "Sum up which chat?"; Task.ASK -> "Ask about which chat?"; else -> "Reply to which chat?" }, 1, { pick = null }) { ids -> pick = null; a.run {
+        val c = dao.chatFlow(ids.first()).first()
+        if (c != null) if (t == Task.ASK) brain.scope.value = ids.first() to c.shown else send(t, "", ids.first() to c.shown, if (t == Task.SUM && c.chat.unread >= MANY) c.chat.unread else 0)
+    } } }
 }
 
 @Composable
@@ -163,13 +188,13 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
     val a = LocalActs.current
     when (m) {
         is Mind.Simple -> Card(out = 0.dp) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Say(if (m.phone) "This phone has its own model" else "Simple helpers are on", Type.titleSmall)
-            Say(if (m.phone) "Android can fetch it. It is shared by all apps." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
-            Button(if (m.phone) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.phone) a.graph.assistant.fetch(Assistant.PHONE) else onSettings() }
+            Say(if (m.own != null) "This phone has Gemini Nano" else "Simple helpers are on", Type.titleSmall)
+            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
+            Button(if (m.own != null) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.own != null) a.graph.assistant.fetch(m.own) else onSettings() }
         } }
         is Mind.Loading -> Card(out = 0.dp) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (m.share > 0f) ProgressRing(m.share, 28.dp) else Spinner()
-            Say(if (m.share > 0f) "Downloading the model, ${(m.share * 100).toInt()} %" else "Downloading the model", Type.bodySmall, Modifier.weight(1f))
+            Say(if (m.waits) "${(m.share * 100).toInt()} % of the model is here. The rest follows by itself when the right connection is there." else if (m.share > 0f) "Downloading the model, ${(m.share * 100).toInt()} %. You can leave the app." else "Downloading the model", Type.bodySmall, Modifier.weight(1f))
             Button("Stop", kind = Btn.TEXT, small = true) { a.graph.assistant.stopFetching() }
         } }
         else -> Unit
@@ -177,9 +202,29 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun TurnView(t: Turn, ready: Boolean, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
     Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
-    Answer(t.text, t.busy, t.bad, t.chat, if (ready && !t.bad) onMore else null)
+    Answer(t.text, t.busy, t.bad, t.chat, if (ready && !t.bad && !t.nothing) onMore else null)
+    if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
+    if (t.found.isNotEmpty()) Found(t.found)
+}
+
+/** Where an answer comes from. A tap opens the message in its chat. */
+@Composable
+private fun Found(all: List<Hit>) {
+    val nav = LocalNav.current
+    val c = LocalContext.current
+    var more by remember(all) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(start = 32.dp), Arrangement.spacedBy(6.dp)) {
+        Say(if (all.size == 1) "From one message" else "From ${all.size} messages", Type.captionBold, color = Ui.c.text2)
+        (if (more) all else all.take(3)).forEach { h ->
+            Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).clickable(onClickLabel = "Open the message") { nav.talk(h.message.chat, h.message.guid) }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
+                Say(listOfNotNull(h.title, (if (h.message.mine) "You" else h.senderName)?.takeIf { it != h.title }, dayAndTime(c, h.message.at)).joinToString(" · "), Type.caption, color = Ui.c.text2, lines = 1)
+                Say(h.message.body, Type.bodySmall, lines = 2)
+            }
+        }
+        if (all.size > 3) Chip(if (more) "Fewer" else "All ${all.size}", false) { more = !more }
+    }
 }
 
 /** A note, never a bubble: nobody should take it for a person. */
@@ -212,11 +257,11 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onM
 }
 
 @Composable
-private fun Dictate(language: String, onText: (String) -> Unit) {
+private fun Dictate(language: String, had: () -> String, onText: (String) -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     var job by remember { mutableStateOf<Job?>(null) }
-    fun go() { job = a.graph.scope.launch { try { a.graph.assistant.ears.listen(if (language == "ta") "ta-IN" else "en-IN").collect { onText(it) } } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { job = null } } }
+    fun go() { val before = had().trim(); job = a.graph.scope.launch { try { a.graph.assistant.ears.listen(if (language == "en") "en-IN" else "ta-IN").collect { onText("$before $it".trim()) } } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { job = null } } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) go() else a.say("Allow the microphone in Android's settings to speak instead of typing.") }
     IconBtn(if (job != null) R.drawable.ic_close else R.drawable.ic_mic, if (job != null) "Stop listening" else "Speak", tint = if (job != null) Ui.c.danger else Ui.c.text2) {
         if (job != null) job?.cancel() else if (ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == 0) go() else ask.launch(Manifest.permission.RECORD_AUDIO)
@@ -254,34 +299,14 @@ fun AssistSheet(m: Message, onClose: () -> Unit) {
 /** The assistant's part of the settings. */
 @Composable
 fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    val brain = a.graph.assistant
-    val mind by brain.mind.collectAsStateWithLifecycle()
-    val failed by brain.failed.collectAsStateWithLifecycle()
-    var drop by remember { mutableStateOf<app.relay.ai.Model?>(null) }
-    var load by remember { mutableStateOf<app.relay.ai.Model?>(null) }
+    val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
     Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } }
     if (!s.ai) return
-    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
+    ModelList(s)
     Section("Answers in")
     TONGUES.forEach { (id, n) -> Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } }
-    Section("Language model")
-    Say("The first use downloads the model once from huggingface.co. The site sees your internet address and which model you take, nothing else. You can remove it at any time.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
-    failed?.let { Say(when (it.message) { "no_space" -> "There is not enough free space on this phone."; "damaged" -> "The download arrived damaged and was removed. Try again."; else -> "The download stopped. Try again: it goes on where it stopped." }, Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.danger) }
-    MindCard(mind) {}
-    Choice("The best this phone has", (mind as? Mind.Ready)?.let { "In use: ${it.name}" } ?: "Nothing yet", s.aiEngine.isEmpty()) { a.run { brain.choose("") } }
-    MODELS.forEach { m ->
-        val has = remember(mind) { brain.models.has(m) }
-        val fits = brain.memory >= m.memory
-        Item("${m.name} · ${size(c, m.size)}", if (fits) m.about else "${m.about} This phone has ${brain.memory} GB, so it may be slow or stop.", R.drawable.ic_download, enabled = mind !is Mind.Loading, end = {
-            if (has) { if (s.aiEngine == m.id) Glyph(R.drawable.ic_check, tint = Ui.c.ink, label = "In use"); IconBtn(R.drawable.ic_delete, "Remove ${m.name}") { drop = m } }
-        }) { if (has) a.run { brain.choose(m.id) } else load = m }
-    }
-    load?.let { m ->
-        val wifi = remember { c.getSystemService(ConnectivityManager::class.java).let { n -> n.getNetworkCapabilities(n.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true } }
-        Ask("Download ${size(c, m.size)}?", if (wifi) "You are on Wi-Fi. You can go on using the app while it loads." else "You are not on Wi-Fi. This uses ${size(c, m.size)} of your mobile data.", "Download", danger = false, no = "Not now", onNo = { load = null }) { load = null; brain.fetch(m.id) }
-    }
-    drop?.let { m -> Ask("Remove this model?", "It frees ${size(c, m.size)}. You can download it again later.", "Remove", onNo = { drop = null }) { drop = null; a.run { brain.drop(m) } } }
+    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
+    Section("Voice messages")
+    Say(if (brain.canHear) "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person." else "This phone cannot turn voice into text. That needs Android 13 and Android's own speech recognition.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
 }

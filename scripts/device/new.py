@@ -1,0 +1,35 @@
+"""Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
+import sys, time, re
+import emu
+from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes
+import e2e
+from e2e import A, B, home, front, maybe
+from games import play, at, hints, invite, word, keys
+
+CODE = '258025'
+def digits(c):
+    k = {n[0]: n[3] for n in nodes() if n[0] and n[0] in '0123456789'}
+    for d in c: at(k[d]); time.sleep(.12)
+    tap('Continue', exact=True); time.sleep(1.6)
+def lock():
+    e2e.section(A, 'Privacy'); tap('Lock the app'); see('What opens the app?'); shot('l-1-choice'); tap('A code of your own'); see('Choose a code'); shot('l-2-new')
+    digits(CODE); see('The same code again'); digits(CODE); see('Lock after'); shot('l-3-settings')
+    tap('Lock after'); tap('At once', exact=True); time.sleep(1)
+    sh('input keyevent 3'); time.sleep(2); front(A); see('Forgot the code?'); shot('l-4-locked')
+    digits('111111'); see('Wrong code'); digits(CODE); see('Lock after'); print('back where the person was: yes')
+def finger():
+    """A screen lock and one enrolled finger, as on a real phone. The finger is the emulator's own simulation."""
+    print(sh('locksettings set-pin 1111', ok=False)); sh('am start -a android.settings.FINGERPRINT_ENROLL'); time.sleep(3); shot('f-1'); print(words())
+def touch(n=1): adb('emu', 'finger', 'touch', str(n)); time.sleep(.6); adb('emu', 'finger', 'remove'); time.sleep(1.2)
+def sounds():
+    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Messages', exact=True); time.sleep(1.5); shot('s-1'); print(words())
+    for i in range(3): emu.swipe(850, 900, 300, 900, 250); time.sleep(1.6); shot(f's-2-{i}')
+    b = [w for w in words() if w.startswith('Use ')][0]; tap(b); time.sleep(1.5); print(b, '->', [w for w in words() if 'in use' in w])
+    print(sh("dumpsys notification | grep -E 'NotificationChannel.*messages\\.' | head -3")[:700]); shot('s-3')
+def scores():
+    play(A); shot('d-play'); print([w for w in words() if 'lead' in w or 'won' in w or 'Head' in w])
+if __name__ == '__main__':
+    for f in sys.argv[1:]:
+        t = time.time(); print('==', f, flush=True)
+        try: globals()[f](); print('   ok', round(time.time() - t), 'crashes', len([l for l in crashes() if 'relay' in l]), flush=True)
+        except BaseException as x: print('   FAIL', repr(x)[:700], flush=True); shot('n-FAIL-' + f); print(words()[:30]); sys.exit(1)

@@ -13,6 +13,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -72,6 +73,11 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     private var control: CallControlScope? = null
     private var fallback: Fallback? = null
     private var near: PowerManager.WakeLock? = null
+    private var beep: ToneGenerator? = null
+
+    /** Android is busy with an ordinary call of the SIM: ringing, or talking. */
+    override val sim get() = audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_RINGTONE
+    override val hidden get() = app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked && Build.VERSION.SDK_INT >= 34 && !app.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     override fun incoming(c: Call) {
         scope.launch {
@@ -80,8 +86,44 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         }
         // On screen there is no notification to tap: the page itself opens.
         if (graph.visible.value) app.startActivity(Calls.intent(app))
-        ring()
+        if (c.soft) soft() else ring()
         register(c)
+    }
+
+    override fun joined(c: Call) {
+        quiet()
+        CallService.start(app)
+        register(c)
+    }
+
+    /** The second call: a soft tone in the call's own sound, and a quiet notification with both answers. */
+    override fun waiting(c: Call?) {
+        val m = app.getSystemService(NotificationManager::class.java)
+        if (c == null) { beep?.release(); beep = null; m.cancel(WAITING); return }
+        soft()
+        scope.launch {
+            val e = graph.engine
+            val hide = e.settings.value.preview == Preview.NOTHING
+            val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
+            fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val who = Person.Builder().setName(if (hide) "Contact" else c.title.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
+            val n = NotificationCompat.Builder(app, Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
+                .setContentIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setContentText("Calling while you are in a call")
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.WAIT_DECLINE), PendingIntent.getActivity(app, 8, Calls.intent(app, CallActivity.SWAP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))).build()
+            if (graph.calls.waiting.value === c) try { m.notify(WAITING, n) } catch (_: SecurityException) { }
+        }
+    }
+
+    /** The tone of a waiting call, through the call's own sound, so that it never drowns the voice. */
+    private fun soft() {
+        if (beep != null) return
+        beep = runCatching { ToneGenerator(AudioManager.STREAM_VOICE_CALL, 60).apply { startTone(ToneGenerator.TONE_SUP_CALL_WAITING) } }.getOrNull()
+    }
+
+    override fun resume(c: Call, done: () -> Unit) {
+        val x = control ?: return done()
+        scope.launch { if (runCatching { x.setActive() }.getOrNull() is androidx.core.telecom.CallControlResult.Success) done() }
     }
 
     override fun outgoing(c: Call) {
@@ -158,7 +200,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
     }
 
-    private fun quiet() { tone?.release(); tone = null; buzz?.cancel(); buzz = null }
+    private fun quiet() { tone?.release(); tone = null; buzz?.cancel(); buzz = null; if (graph.calls.waiting.value == null) { beep?.release(); beep = null } }
 
     // ---- Android's own call handling: other calls, headset buttons, cars, sound devices
 
@@ -182,7 +224,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
                     if (c.stage != Stage.ASKING && c.stage != Stage.CALLING) launch { if (c.mine) setActive() else answer(type(c)) }
                 }
             } catch (x: CancellationException) { throw x } catch (_: Exception) {
-                if (calls.now.value === c && c.stage != Stage.OVER) fallback = Fallback(app, audio, route).also { it.begin(c.video) }
+                if (calls.now.value === c && c.stage != Stage.OVER) fallback = Fallback(app, audio, route) { held -> if (calls.now.value === c) calls.hold(held) }.also { it.begin(c.video) }
             }
         }
     }
@@ -192,9 +234,11 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         when (x.type) { CallEndpointCompat.TYPE_EARPIECE -> Route.Kind.EARPIECE; CallEndpointCompat.TYPE_SPEAKER -> Route.Kind.SPEAKER; CallEndpointCompat.TYPE_WIRED_HEADSET -> Route.Kind.WIRED; CallEndpointCompat.TYPE_BLUETOOTH -> Route.Kind.BLUETOOTH; else -> return null })
 
     /** Phones and tablets whose Android has no call handling: the sound devices are chosen directly. */
-    private class Fallback(private val app: Context, private val audio: AudioManager, private val route: Route) {
+    private class Fallback(private val app: Context, private val audio: AudioManager, private val route: Route, private val hold: (Boolean) -> Unit) {
         private val before = audio.mode
-        private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+        // An ordinary call of the phone takes the sound away: this call waits on hold and comes back after it.
+        private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setOnAudioFocusChangeListener { when (it) { AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, AudioManager.AUDIOFOCUS_LOSS -> hold(true); AudioManager.AUDIOFOCUS_GAIN -> hold(false) } }.build()
         private val watch = object : android.media.AudioDeviceCallback() { override fun onAudioDevicesAdded(d: Array<out AudioDeviceInfo>) = look(true); override fun onAudioDevicesRemoved(d: Array<out AudioDeviceInfo>) = look(true) }
         private var video = false
 
@@ -234,6 +278,8 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     // ---- notification
 
+    private companion object { const val WAITING = 31 }
+
     internal suspend fun notification(c: Call): Notification {
         val e = graph.engine
         val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING
@@ -251,7 +297,10 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else "Call in progress").setPriority(if (asking) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.setFullScreenIntent(page(""), true).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
-        else { b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true) }
+        else {
+            b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
+            if (c.sharing) b.setContentText("Sharing your screen").addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
+        }
         return b.build()
     }
 }
@@ -262,7 +311,12 @@ class CallService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val calls = (graph.state.value as? Graph.State.Open)?.let { graph.calls }
-        when (i?.action) { DECLINE -> { calls?.decline(); if (!running) stopSelf(); return START_NOT_STICKY }; END -> calls?.hangUp(); MUTE -> calls?.run { now.value?.let { mute(!it.muted) } } }
+        when (i?.action) {
+            DECLINE -> { calls?.decline(); if (!running) stopSelf(); return START_NOT_STICKY }
+            END -> calls?.hangUp(); MUTE -> calls?.run { now.value?.let { mute(!it.muted) } }
+            WAIT_DECLINE -> calls?.declineWaiting()
+            STOP_SHARING -> calls?.share(null)
+        }
         val c = calls?.now?.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING }
         val out = PhoneOutside(graph)
         // Android wants an answer at once: first a plain one, then the one with the picture.
@@ -270,6 +324,9 @@ class CallService : Service() {
         fun front(types: Int) = try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types); true } catch (_: Exception) { false }
         // Answered from outside the app (a headset, a car, the system's own button): the microphone may be named only once the call page is open.
         running = front(types(c)) || Build.VERSION.SDK_INT >= 30 && front(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        // Android lets the screen be filmed only once this service says so: only then the waiting share may begin.
+        val go = shared; shared = null; asked = false
+        if (go != null) { if (running && c != null) go() else c?.note = "Your screen cannot be shared at the moment" }
         if (!running) { stopSelf(); return START_NOT_STICKY }
         if (c == null) { stopForeground(STOP_FOREGROUND_REMOVE); running = false; stopSelf(); return START_NOT_STICKY }
         graph.scope.launch { val n = out.notification(c); if (running && c.stage != Stage.OVER) getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) }
@@ -282,6 +339,7 @@ class CallService : Service() {
         var t = 0
         if (may(android.Manifest.permission.RECORD_AUDIO)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         if (c?.video == true && may(android.Manifest.permission.CAMERA)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        if (c != null && (asked || c.sharing)) t = t or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         return if (t == 0) ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL else t or ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
     }
 
@@ -289,7 +347,12 @@ class CallService : Service() {
 
     companion object {
         const val DECLINE = "decline"; const val END = "end"; const val MUTE = "mute"
+        const val WAIT_DECLINE = "wait-decline"; const val STOP_SHARING = "stop-sharing"
         private var running = false
+        private var asked = false // Android said yes to filming the screen, and the filming is about to begin
+        private var shared: (() -> Unit)? = null
+        /** Starts sharing once Android knows that this service films the screen. */
+        fun share(c: Context, then: () -> Unit) { asked = true; shared = then; start(c) }
         fun start(c: Context) { try { c.startForegroundService(Intent(c, CallService::class.java)) } catch (_: IllegalStateException) { } }
         /** The camera was turned on, or the clock starts. */
         fun refresh(c: Context) { if (running) start(c) }

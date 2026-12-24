@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -30,26 +32,53 @@ interface Brain : AutoCloseable {
     val reach: Int
     /** The answer so far, growing. */
     fun ask(rules: String, text: String): Flow<String>
+    /** It would take long, and much memory, to answer now. Nothing that was not asked for should wake it. */
+    val asleep: Boolean get() = false
+    /** Gives the memory back if nothing is being written. The next question starts it again. */
+    fun rest() = Unit
 }
 
-/** Whether the phone has a model of its own: no, it can be fetched, or it is ready. */
-enum class Own { NO, CAN, YES }
+/** A model that belongs to Android itself and is shared by all apps. */
+interface Own : Brain {
+    /** Why the phone's own model gave no answer. */
+    class Refused(val why: Why, cause: Throwable? = null) : Exception(why.name, cause)
+    enum class Why { BUSY, REST, HIDDEN, LONG, GONE, OTHER }
 
-/** A model file the person downloaded. */
-class Model(val id: String, val name: String, val about: String, val url: String, val size: Long, val sha256: String, /** Memory the phone should have, in GB. */ val memory: Int, val reach: Int)
+    val id: String
+    suspend fun status(): Status
+    /** How much is here, from 0 to 1. Android keeps it, not this app. */
+    fun download(): Flow<Float>
+    sealed interface Status {
+        data object Ready : Status
+        data object Can : Status
+        /** [code] is Google's reason, or 0 when it gives none. */
+        data class No(val code: Int) : Status
+    }
+}
 
-val MODELS = listOf(
-    Model("small", "Small", "Good at English. Weak at Tamil and Tanglish. Works on most phones.", "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
+/** "nano-v4-fast" becomes "Gemini Nano 4, fast". */
+fun nanoName(name: String): String? = Regex("nano-v(\\d+)(?:-([a-z]+))?.*").matchEntire(name.trim().lowercase())?.let { "Gemini Nano ${it.groupValues[1]}" + (it.groupValues[2].takeIf { w -> w.isNotEmpty() && w != "full" }?.let { w -> ", $w" } ?: "") }
+
+/** A model file the person downloaded, or could. */
+@Serializable
+class Model(val id: String, val name: String, val about: String, val url: String, val size: Long, val sha256: String, /** Memory the phone should have, in GB. */ val memory: Int, val reach: Int, val licence: String = "apache-2.0")
+
+val MODELS: List<Model> get() = offered
+/** Tests offer their own. */
+internal var offered = listOf(
+    Model("small", "Qwen3 0.6B", "Good at English. Weak at Tamil and Tanglish. Small and quick.", "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         343_000_000, "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0", 4, 5_000),
-    Model("large", "Large", "Good at English, Tamil and Tanglish. Needs a phone with 8 GB of memory.", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+    Model("large", "Gemma 4 E2B", "Good at English, Tamil and Tanglish.", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
         2_482_000_000, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", 8, 10_000),
 )
 
 class FileBrain(private val c: Context, private val m: Model, private val file: File) : Brain {
     override val name = m.name
     override val reach = m.reach
-    private var engine: Engine? = null
+    @Volatile private var engine: Engine? = null
+    @Volatile private var closed = false
     private val lock = Mutex()
+    override val asleep get() = m.size > 1_000_000_000 && engine == null
 
     private fun start(): Engine = engine ?: run {
         fun make(b: Backend) = Engine(EngineConfig(file.path, b, cacheDir = File(c.cacheDir, "ai").apply { mkdirs() }.path)).also { try { it.initialize() } catch (x: Exception) { it.close(); throw x } }
@@ -57,19 +86,23 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
     }
 
     override fun ask(rules: String, text: String): Flow<String> = flow {
-        lock.withLock {
+        lock.withLock { try {
+            check(!closed) { "closed" }
             val talk: Conversation = start().createConversation(ConversationConfig(Contents.of(rules)))
             talk.use {
                 var all = ""
-                it.sendMessageStream(if (m.id == "small") "$text /no_think" else text).collect { r ->
+                it.sendMessageStream(if (m.name.startsWith("Qwen3")) "$text /no_think" else text).collect { r ->
                     all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { p -> p.text }
                     emit(all.replace(THINKING, "").trimStart())
                 }
             }
-        }
+        } finally { if (closed) free() } }
     }.flowOn(Dispatchers.Default)
 
-    override fun close() { engine?.close(); engine = null }
+    private fun free() { engine?.close(); engine = null }
+    // The engine is native code: taking it away in the middle of a sentence would end the whole app.
+    override fun rest() { if (lock.tryLock()) try { free() } finally { lock.unlock() } }
+    override fun close() { closed = true; rest() }
 
     private companion object { val THINKING = Regex("<think>.*?(</think>|$)", RegexOption.DOT_MATCHES_ALL) }
 }
@@ -80,7 +113,12 @@ class Models(c: Context, private val http: OkHttpClient = OkHttpClient.Builder()
     fun file(m: Model) = File(dir, "${m.id}.litertlm")
     fun has(m: Model) = file(m).exists()
     fun started(m: Model) = File(dir, "${m.id}.part").length()
-    fun drop(m: Model) { file(m).delete(); File(dir, "${m.id}.part").delete() }
+    fun drop(m: Model) { file(m).delete(); File(dir, "${m.id}.part").delete(); File(dir, "${m.id}.json").delete() }
+    /** Remembers what a file is, before it is downloaded: the list it came from may change. */
+    fun note(m: Model) { dir.mkdirs(); File(dir, "${m.id}.json").writeText(Json.encodeToString(m)) }
+    fun find(id: String): Model? = MODELS.find { it.id == id } ?: runCatching { Json.decodeFromString<Model>(File(dir, "$id.json").readText()) }.getOrNull()
+    /** Every model whose file is complete. */
+    fun here(): List<Model> = dir.list().orEmpty().filter { it.endsWith(".litertlm") }.mapNotNull { find(it.removeSuffix(".litertlm")) }
 
     suspend fun fetch(m: Model, onShare: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dir.mkdirs()

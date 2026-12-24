@@ -411,13 +411,13 @@ describe("rooms", () => {
     }
   });
 
-  for (const kind of ["ludo", "vannam", "santhai"]) {
+  for (const kind of ["ludo", "vannam"]) {
     it(`computer players and timeouts finish a ${kind} game`, async () => {
       const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
       try {
         const a = await joined(s, "guest_one");
         const b = await joined(s, "guest_two");
-        let rm = (await a.do("POST", "/v1/rooms", { kind })).json;
+        let rm = (await a.do("POST", "/v1/rooms", { kind, quick: true })).json;
         const path = `/v1/rooms/${rm.id}`;
         await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
         await a.want(200, a.do("POST", `${path}/addBot`, {}));
@@ -440,7 +440,7 @@ describe("rooms", () => {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");
       for (const together of [false, true]) {
-        let rm = (await a.do("POST", "/v1/rooms", { kind: "vannam" })).json;
+        let rm = (await a.do("POST", "/v1/rooms", { kind: "vannam", quick: true })).json;
         const path = `/v1/rooms/${rm.id}`;
         if (together) await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
         await a.want(200, a.do("POST", `${path}/addBot`, {}));
@@ -469,7 +469,7 @@ describe("the games with a twist", () => {
   const open = async (s: Server, kind: string, people: number, vars: { bots?: number; twist?: boolean } = {}) => {
     const all: Awaited<ReturnType<typeof joined>>[] = [];
     for (let i = 0; i < people; i++) all.push(await joined(s, `guest_${i}`));
-    const rm = (await all[0]!.do("POST", "/v1/rooms", { kind })).json;
+    const rm = (await all[0]!.do("POST", "/v1/rooms", { kind, quick: true })).json;
     const path = `/v1/rooms/${rm.id}`;
     for (const x of all.slice(1)) await x.want(200, x.do("POST", `${path}/join`, { secret: rm.secret }));
     for (let i = 0; i < (vars.bots ?? 0); i++) await all[0]!.want(200, all[0]!.do("POST", `${path}/addBot`, none));
@@ -512,7 +512,7 @@ describe("the games with a twist", () => {
       assert.equal(end.status, "done");
       assert.deepEqual(end.duels.map((d: any) => [d.kind, d.won, d.lost, d.drawn, d.past]), [["words", 0, 0, 1, "d"], ["words", 0, 0, 1, "d"]], "nobody found it");
 
-      const beads = (await a!.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      const beads = (await a!.do("POST", "/v1/rooms", { kind: "beads", quick: true })).json;
       const at = `/v1/rooms/${beads.id}`;
       await b!.want(200, b!.do("POST", `${at}/join`, { secret: beads.secret }));
       await a!.want(200, a!.do("POST", `${at}/start`, none));
@@ -560,6 +560,44 @@ describe("the games with a twist", () => {
       let v = await see(1);
       while (v.status !== "done") { assert.ok(Date.now() < end, "it never ends"); await new Promise((r) => setTimeout(r, 50)); v = await see(1); }
       assert.ok(v.game.answer.length === 5 && v.game.result.places.length === 3 && JSON.stringify(v).includes("stone"));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a day for a turn: nobody is hurried, a reminder comes, a missed turn is marked, three of them end it", async () => {
+    const day = 2400; // stands for a day
+    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", CALM_TIMEOUT_MS: String(day), BOT_DELAY_MS: "1" } });
+    try {
+      const [a, b] = [await joined(s, "calm_a"), await joined(s, "calm_b")];
+      const made = (await a.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      assert.equal(made.quick, false, "calm unless somebody wants it quick");
+      assert.ok(Math.abs(made.until - Date.now() - 7 * 86400000) < 60_000);
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      assert.equal((await a.do("POST", `${path}/set`, { quick: true })).json.quick, true);
+      assert.equal((await a.do("POST", `${path}/set`, { quick: false })).json.quick, false);
+      const start = Date.now();
+      await a.want(200, a.do("POST", `${path}/start`, none));
+      const see = async () => (await b.do("GET", path)).json;
+      await new Promise((r) => setTimeout(r, 400)); // both are away, and still nobody plays for them
+      let v = await see();
+      assert.ok(v.game.turn === 0 && v.timeLeft > 0 && v.timeLeft <= day - 400 && !JSON.stringify(v.game).includes("played_for"), JSON.stringify(v));
+      const until = async (ok: (v: any) => boolean) => { for (;;) { v = await see(); if (ok(v)) return v; assert.ok(Date.now() < start + 60_000, JSON.stringify(v)); await new Promise((r) => setTimeout(r, 25)); } };
+      await until((x) => x.game.turn === 1);
+      assert.ok(Date.now() - start >= day - 50, "not before the day is over");
+      assert.deepEqual(v.events[0], { type: "played_for", seat: 0, data: { missed: 1, left: false } });
+      assert.ok(!("missed" in v.seats[0]));
+      await b.want(200, b.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } }));
+      for (let i = 2; i <= 3; i++) { // one of them does not come back, the other one plays on
+        await until((x) => x.status === "done" || x.game.turn === 1);
+        if (v.status === "done") break;
+        await b.want(200, b.do("POST", `${path}/action`, { action: { type: "drop", col: i === 2 ? 0 : 6 } }));
+      }
+      await until((x) => x.status === "done");
+      assert.ok(v.seats[0].left && v.events.some((e: any) => e.type === "played_for" && e.data.missed === 3 && e.data.left), JSON.stringify(v));
+      assert.equal(v.game.result.winner, 1);
+      await a.want(404, a.do("GET", path));
     } finally {
       await s.stop();
     }
@@ -623,6 +661,23 @@ describe("page, headers, pairing", () => {
       assert.ok(r.headers.get("strict-transport-security"));
       const j = await p.do("GET", "/v1/server");
       assert.equal(j.headers.get("x-content-type-options"), "nosniff");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the invitation page: the look of the app, a way into it, what to do without it, no word of a server", async () => {
+    const s = await Server.start({ vars: { NAME: "Wagtongue", SCHEME: "wagtongue" } });
+    try {
+      const r = await fresh(s).do("GET", "/");
+      assert.equal(r.status, 200);
+      const page = r.bytes.toString();
+      for (const words of ["Open in Wagtongue", "No app yet? Ask the person who invited you for it, install it, then open this link again.", "Copy", "#F8F6F1", "invites you to", "invites you to the group "]) {
+        assert.ok(page.includes(words), words);
+      }
+      assert.ok(page.includes(`"wagtongue"+'://join?'+h`), "the button opens the app with what follows #");
+      assert.ok(!/server/i.test(page), "no word server");
+      assert.ok(!/color-scheme:\s*light dark/.test(page), "light, as the app's own pages");
     } finally {
       await s.stop();
     }

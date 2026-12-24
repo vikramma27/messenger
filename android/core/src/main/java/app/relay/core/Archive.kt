@@ -101,6 +101,8 @@ internal class Archive(private val e: Engine) {
                 val here = stored.map { it.name }.toSet()
                 val missing = db.query("SELECT id,path FROM FileRow WHERE path IS NOT NULL").use { c -> buildList { while (c.moveToNext()) if (c.getString(1) !in here) add(c.getLong(0)) } }
                 for (id in missing) db.execSQL("UPDATE FileRow SET state=CASE WHEN once=1 AND blob='' THEN ${FileState.GONE} ELSE ${FileState.REMOTE} END, path=NULL WHERE id=$id")
+                // What the other phone had is fetched in the background: see [Accounts.copyFiles].
+                if (missing.isNotEmpty()) db.execSQL("INSERT OR REPLACE INTO Kv(k,v) VALUES(?,?)", arrayOf<Any>(Accounts.COPY, missing.joinToString(",").encodeToByteArray()))
                 db.execSQL("UPDATE FileRow SET state=${FileState.REMOTE} WHERE state IN (${FileState.LOADING},${FileState.ASKED})") // this phone asks for itself
             }
         } catch (x: Exception) {

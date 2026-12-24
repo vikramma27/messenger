@@ -208,6 +208,8 @@ interface Dao {
     @Query("SELECT v FROM Kv WHERE k=:k") fun kvFlow(k: String): Flow<ByteArray?>
     @Upsert fun put(x: Kv)
     @Query("DELETE FROM Kv WHERE k=:k") fun dropKv(k: String)
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStarting(prefix: String): List<Kv>
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStartingFlow(prefix: String): Flow<List<Kv>>
 
     // people
     @Upsert fun put(x: Contact)
@@ -278,6 +280,8 @@ interface Dao {
     @Query("UPDATE Message SET state=:state WHERE guid=:guid AND mine=1 AND (state<:state OR state=4)") fun advance(guid: String, state: Int)
     @Query("UPDATE Message SET state=4 WHERE guid=:guid AND mine=1 AND state=0") fun failed(guid: String)
     @Query("UPDATE Message SET state=0 WHERE guid=:guid AND mine=1 AND state=4") fun waiting(guid: String)
+    /** Sent to one person, never delivered, and older than what the service keeps. */
+    @Query("SELECT guid FROM Message WHERE mine=1 AND state=1 AND kind=0 AND deleted=0 AND at<:before AND chat IN (SELECT id FROM Chat WHERE kind=0)") fun undelivered(before: Long): List<String>
     /** Accepted by the server: its clock orders the message the same way on every phone. */
     // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
     @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
@@ -421,16 +425,27 @@ interface Dao {
     @Query("SELECT MIN(expiresAt) FROM Story") fun nextStoryEnd(): Long?
     @Query("""SELECT c.*, COUNT(*) count, SUM(1-s.seen) fresh, MAX(s.at) latest FROM Story s JOIN Contact c ON c.id=s.who
         WHERE s.expiresAt>:now AND c.hideStory=0 GROUP BY c.id ORDER BY c.bond=5 DESC, MIN(s.seen), latest DESC""") fun storyGroupsFlow(now: Long): Flow<List<StoryGroup>>
+    /** The same with the people whose status is muted, for the status place, which folds them in. */
+    @Query("""SELECT c.*, COUNT(*) count, SUM(1-s.seen) fresh, MAX(s.at) latest FROM Story s JOIN Contact c ON c.id=s.who
+        WHERE s.expiresAt>:now GROUP BY c.id ORDER BY latest DESC""") fun storyGroupsAllFlow(now: Long): Flow<List<StoryGroup>>
+    @Query("SELECT * FROM Story WHERE who=:who AND expiresAt>:now ORDER BY at") fun storiesOf(who: String, now: Long): List<Story>
     @Upsert fun put(x: StoryViewer)
     @Query("SELECT c.*, 0 admin FROM StoryViewer v JOIN Contact c ON c.id=v.who WHERE v.story=:g ORDER BY v.at DESC") fun viewersFlow(g: String): Flow<List<Person2>>
+    @Query("SELECT * FROM StoryViewer WHERE story=:g") fun viewers(g: String): List<StoryViewer>
 
     @Upsert fun put(x: Folder): Long
     @Query("SELECT id, mark, -1 dye FROM Contact WHERE mark!='' UNION ALL SELECT id, '' mark, CASE WHEN dye>=0 THEN dye ELSE hue END dye FROM Chat WHERE dye>=0 OR hue>=0") fun looksFlow(): Flow<List<Look>>
     @Query("SELECT * FROM Folder ORDER BY position, id") fun foldersFlow(): Flow<List<Folder>>
+    @Query("SELECT * FROM Folder ORDER BY position, id") fun folders(): List<Folder>
+    /** Of [ids], the files of messages, here or still to come; then those a new phone still has to get from the other one. */
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun ofMessages(ids: List<Long>): List<Long>
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND state IN (0,3) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun toCopy(ids: List<Long>): List<Long>
+    @Query("SELECT COUNT(*) FROM FileRow WHERE id IN (:ids) AND state IN (0,1,3,5) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun leftToCopy(ids: List<Long>): Int
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: Long)
     @Query("UPDATE Chat SET folder=0 WHERE folder=:id") fun emptyFolder(id: Long)
     @Upsert fun put(x: InFolder)
     @Query("DELETE FROM InFolder WHERE folder=:id") fun dropInFolder(id: Long)
+    @Query("SELECT chat FROM InFolder WHERE folder=:id") fun inFolder(id: Long): List<String>
     @Query("DELETE FROM InFolder WHERE chat=:chat") fun dropFoldersOf(chat: String)
     @Query("SELECT * FROM InFolder") fun inFoldersFlow(): Flow<List<InFolder>>
     @Query("SELECT folder FROM InFolder WHERE chat=:chat") fun foldersOf(chat: String): List<Long>
@@ -492,5 +507,13 @@ abstract class Db : RoomDatabase() {
         override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
             db.execSQL("INSERT OR IGNORE INTO InFolder(chat, folder) SELECT id, folder FROM Chat WHERE folder>0")
         }
+    }
+
+    companion object {
+        /**
+         * One for every step from a version to the next. A new version of a table needs its step here, and its schema file in
+         * `schemas/` must be kept: `TakeOverTest` opens a database of every stored version with the current code.
+         */
+        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf()
     }
 }

@@ -166,7 +166,7 @@ export class BeadsGame implements Game {
     const s = this.s;
     if (s.over || seat !== s.turn) return [];
     const all = this.moves(s.cells, seat).sort((a, b) => (a.type === b.type ? a.col - b.col : a.type === "drop" ? -1 : 1));
-    const open = all.map((m) => s.twist && this.opens(seat, m));
+    const open = all.map((m) => this.opens(seat, m));
     const warn = open.includes(false); // when nothing helps any more there is nothing to warn about
     return all.map((m, i) =>
       m.type === "drop"

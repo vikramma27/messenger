@@ -1,0 +1,12 @@
+# Android compiles these ahead of time instead of learning them slowly on the first days: the start, the chats, writing.
+HSPLapp/relay/App;->**(**)**
+HSPLapp/relay/Graph;->**(**)**
+HSPLapp/relay/MainActivity;->**(**)**
+HSPLapp/relay/ui/**->**(**)**
+HSPLapp/relay/core/**->**(**)**
+HSPLapp/relay/work/**->**(**)**
+Lapp/relay/App;
+Lapp/relay/Graph;
+Lapp/relay/MainActivity;
+Lapp/relay/ui/**;
+Lapp/relay/core/**;

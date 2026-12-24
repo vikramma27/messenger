@@ -1,8 +1,8 @@
 package app.relay.ui
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -65,14 +65,14 @@ object Scan { const val INVITE = 0; const val SAFETY = 1; const val LINK = 2 }
 
 /** Where the person is. The last page is on screen; the first is always Home. */
 @Stable
-class Nav(val stack: MutableList<NavKey>) {
-    var tab by mutableIntStateOf(0)
+class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStateOf(Spot.CHATS)) {
+    var tab by spot
 
     fun go(p: Page) { if (stack.lastOrNull() != p) stack.add(p) }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun replace(p: Page) { if (stack.size > 1) stack[stack.lastIndex] = p else stack.add(p) }
     /** Opens a chat as if from the list, whatever was open before. */
-    fun talk(chat: String, jump: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = 0; stack.add(Page.Talk(chat, jump)) }
+    fun talk(chat: String, jump: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump)) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
 
@@ -95,7 +95,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     fun clear() { note = null }
 
     fun run(onDone: () -> Unit = {}, block: suspend Acts.() -> Unit): Job = scope.launch {
-        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { say(explain(x)) }
+        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(explain(x), "Free up space") { freeSpace(graph.app) } else say(explain(x)) }
     }
 
     /** Gets a file that is not on this phone and says what happens when it is not here at once. */

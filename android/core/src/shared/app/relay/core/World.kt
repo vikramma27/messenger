@@ -105,7 +105,7 @@ class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone
     init { up() }
 
     fun up() {
-        val db = Room.databaseBuilder(context, Db::class.java, dbFile).allowMainThreadQueries().build()
+        val db = Room.databaseBuilder(context, Db::class.java, dbFile).addMigrations(*Db.MIGRATIONS).openHelperFactory(Store.keeping(androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory())).allowMainThreadQueries().build()
         e = Engine(db, Files(File(root, "files")), secrets, name, { System.currentTimeMillis() + moved }, { System.nanoTime() / 1_000_000 })
         e.onFault = { x -> println("FAULT on $name"); x.printStackTrace(System.out) }
         if (start) { runBlocking { e.start() }; e.wanted.value = true }

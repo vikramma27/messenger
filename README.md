@@ -2,7 +2,7 @@
 
 A private messenger for people who know each other. Chats, calls, files, games, a vault and an assistant that runs on the phone. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. There is no phone number, no e-mail, no password, no advert and no tracking. It costs nothing, and on the free plan the limits stop the service until 00:00 UTC instead of charging anybody.
 
-The product name (still to be chosen), application id, link scheme, version and the service address are set in [brand.properties](brand.properties) and nowhere else.
+The product name (Wagtongue), application id, link scheme, version and the service address are set in [brand.properties](brand.properties) and nowhere else.
 
 ## Start
 

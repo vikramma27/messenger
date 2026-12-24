@@ -104,7 +104,9 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Item("Privacy", "Receipts, last seen, app lock, maps, links", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
         if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
-        Item("Backup and recovery", if (s.backupLast > 0) "Last one ${moment(c, s.backupLast)}" else "None yet", R.drawable.ic_backup) { nav.go(Page.Backup) }; Line()
+        val keyed by androidx.compose.runtime.produceState(false, s.backupLast) { value = a.engine.account.recoveryKey() != null }
+        val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
+        Item("Backup and recovery", backupLine(health, s.backupLast, c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
         Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
     }
     Card {
@@ -186,7 +188,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var timer by remember { mutableStateOf(false) }
     Card {
         Item("Disappearing messages", "New chats start with: ${TIMERS.find { it.first == s.timer }?.second ?: span(s.timer)}", R.drawable.ic_timer) { timer = true }; Line()
-        Toggle("Status", "Shows the status of your contacts above your chats.", s.showStatus, icon = R.drawable.ic_auto_stories) { on -> set { it.copy(showStatus = on) } }
+        Toggle("Status", "A place in the bar for the status of your contacts and for yours. They disappear after 24 hours.", s.showStatus, icon = R.drawable.ic_auto_stories) { on -> set { it.copy(showStatus = on) } }
     }
     Section("Writing")
     Card {
@@ -249,6 +251,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val relay by produceState<Boolean?>(null) { value = runCatching { a.engine.net().info().turn }.getOrNull() }
     val without = relay == false
     Card { Toggle("Hide my internet address", if (without) "The service has no relay at the moment. Without one, the person you call can see your internet address." else "Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later.", s.relayCalls, enabled = !without || s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
+    app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
     Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
     Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
@@ -287,6 +290,8 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var size by remember { mutableFloatStateOf(s.textScale) }
     Section("Colours")
     Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, saves power on OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { set { it.copy(theme = t) } } } }
+    Section("Wallpaper")
+    Card { WallpaperItem(null) }
     Section("Text size in this app")
     Card {
         Column(Modifier.padding(16.dp)) {

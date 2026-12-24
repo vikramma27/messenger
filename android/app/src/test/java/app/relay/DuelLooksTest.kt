@@ -88,10 +88,10 @@ class DuelLooksTest {
 
     private fun ends() = listOf(
         "end-lead" to ("beads" to lead), "end-behind" to ("ludo" to behind), "end-level" to ("words" to level),
-        "end-first" to ("vannam" to first), "end-long" to ("santhai" to long), "end-draw" to ("beads" to draw),
+        "end-first" to ("vannam" to first), "end-long" to ("ludo" to long), "end-draw" to ("beads" to draw),
     )
 
-    private val contact = mapOf("words" to Score(3, 1, 0, "wlww"), "beads" to lead, "ludo" to behind, "santhai" to Score(1, 1, 0, "lw"))
+    private val contact = mapOf("words" to Score(3, 1, 0, "wlww"), "beads" to lead, "ludo" to behind)
     private val guest = mapOf("vannam" to Score(2, 0, 0, "ww"))
 
     private var shown by mutableStateOf<(@Composable () -> Unit)?>(null)

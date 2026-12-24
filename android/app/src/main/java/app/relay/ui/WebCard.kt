@@ -1,42 +1,138 @@
 package app.relay.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import app.relay.core.FileRef
 import app.relay.core.LinkCard
+import app.relay.core.Media
+import app.relay.core.json
+import app.relay.core.unb64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
-/** Reads a page's title for a link preview. The sender's phone does it once; receivers never contact the site. */
+/**
+ * Reads a page's title and picture for a link preview. The sender's phone does it once; receivers never contact the site.
+ * The picture travels like an attachment: made small, encrypted, through the service.
+ */
 object WebCard {
-    /** Addresses inside a home or office network are never asked. */
-    private val outside = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> = Dns.SYSTEM.lookup(hostname).filter { a ->
-            !(a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress || a.address.let { it.size == 16 && (it[0].toInt() and 0xfe) == 0xfc || it.size == 4 && it[0].toInt() == 100 && (it[1].toInt() and 0xc0) == 64 })
-        }.ifEmpty { throw IOException("not public") }
-    }
-    private val client by lazy { OkHttpClient.Builder().dns(outside).callTimeout(8, TimeUnit.SECONDS).followSslRedirects(false).build() }
+    /** At most this much of a page's picture is read. */
+    const val MAX_PICTURE = 1L shl 20
 
-    suspend fun read(url: String): LinkCard? = withContext(Dispatchers.IO) {
+    /** Only for tests on one computer: phones never ask an address inside a home or office network. */
+    @Volatile internal var local = false
+
+    private fun inside(a: InetAddress) = !local && (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress ||
+        a.address.let { it.size == 16 && (it[0].toInt() and 0xfe) == 0xfc || it.size == 4 && it[0].toInt() == 100 && (it[1].toInt() and 0xc0) == 64 })
+
+    /** Addresses inside a home or office network are never asked, by name, by number, or after a redirect. */
+    private val outside = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> = Dns.SYSTEM.lookup(hostname).filterNot(::inside).ifEmpty { throw IOException("not public") }
+    }
+    private val client by lazy {
+        OkHttpClient.Builder().dns(outside).callTimeout(8, TimeUnit.SECONDS).followSslRedirects(false)
+            .addNetworkInterceptor { chain -> chain.connection()?.route()?.socketAddress?.address?.let { if (inside(it)) throw IOException("not public") }; chain.proceed(chain.request()) }
+            .build()
+    }
+
+    /** False for a written-out address inside a network, which no name lookup would catch. */
+    private fun allowed(url: String): Boolean {
+        val u = url.toHttpUrlOrNull() ?: return false
+        val literal = u.host.all { it.isDigit() || it == '.' } || ':' in u.host
+        return !literal || runCatching { !inside(InetAddress.getByName(u.host)) }.getOrDefault(false)
+    }
+
+    /** With [media] the page's picture is fetched too and put on the service; without it the card has words only. */
+    suspend fun read(url: String, media: Media? = null): LinkCard? = withContext(Dispatchers.IO) {
         runCatching {
-            client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (link preview)").header("Accept", "text/html").build()).execute().use { r ->
+            if (!allowed(url)) return@runCatching null
+            val page = client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (link preview)").header("Accept", "text/html").build()).execute().use { r ->
                 if (!r.isSuccessful || r.body.contentType()?.subtype?.contains("html") != true) return@use null
                 val s = r.body.source()
                 s.request(256L shl 10)
-                parse(url, s.buffer.snapshot(minOf(s.buffer.size, 256L shl 10).toInt()).string(r.body.contentType()?.charset() ?: Charsets.UTF_8))
-            }
+                s.buffer.snapshot(minOf(s.buffer.size, 256L shl 10).toInt()).string(r.body.contentType()?.charset() ?: Charsets.UTF_8)
+            } ?: return@runCatching null
+            val card = parse(url, page) ?: return@runCatching null
+            val image = if (media == null) null else picture(url, page)?.let { runCatching { upload(it, media) }.getOrNull() }
+            if (image == null) card else card.copy(image = image)
         }.getOrNull()
     }
 
     internal fun parse(url: String, html: String): LinkCard? {
+        val title = named(html, "og:title", "twitter:title") ?: Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1)?.takeIf(String::isNotBlank) ?: return null
+        fun plain(x: String) = android.text.Html.fromHtml(x, android.text.Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
+        return LinkCard(url, plain(title).take(140), plain(named(html, "og:description", "description").orEmpty()).take(200))
+    }
+
+    /** The page's own picture for previews, as a full address; only http and https. */
+    internal fun picture(url: String, html: String): String? {
+        val raw = named(html, "og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src") ?: return null
+        val at = url.toHttpUrlOrNull()?.resolve(android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()) ?: return null
+        return at.toString().takeIf { at.scheme == "https" || at.scheme == "http" }
+    }
+
+    private fun named(html: String, vararg names: String): String? {
         val meta = Regex("<meta\\s[^>]*>", RegexOption.IGNORE_CASE).findAll(html).map { it.value }.toList()
         fun attr(tag: String, name: String) = Regex("\\b$name\\s*=\\s*(\"([^\"]*)\"|'([^']*)')", RegexOption.IGNORE_CASE).find(tag)?.let { it.groupValues[2].ifEmpty { it.groupValues[3] } }
-        fun named(vararg names: String) = names.firstNotNullOfOrNull { n -> meta.find { attr(it, "property").equals(n, true) || attr(it, "name").equals(n, true) }?.let { attr(it, "content") }?.takeIf(String::isNotBlank) }
-        val title = named("og:title", "twitter:title") ?: Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1)?.takeIf(String::isNotBlank) ?: return null
-        fun plain(x: String) = android.text.Html.fromHtml(x, android.text.Html.FROM_HTML_MODE_LEGACY).toString().replace(Regex("\\s+"), " ").trim()
-        return LinkCard(url, plain(title).take(140), plain(named("og:description", "description").orEmpty()).take(200))
+        return names.firstNotNullOfOrNull { n -> meta.find { attr(it, "property").equals(n, true) || attr(it, "name").equals(n, true) }?.let { attr(it, "content") }?.takeIf(String::isNotBlank) }
     }
+
+    /** At most [MAX_PICTURE] bytes are read; the picture is decoded small and never at full size. */
+    internal fun fetch(url: String): Bitmap? {
+        if (!allowed(url)) return null
+        return client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (link preview)").header("Accept", "image/*").build()).execute().use { r ->
+            if (!r.isSuccessful || r.body.contentType()?.type != "image" || r.body.contentLength() > MAX_PICTURE) return@use null
+            val s = r.body.source()
+            if (s.request(MAX_PICTURE + 1)) return@use null // larger than allowed
+            val bytes = s.buffer.readByteArray()
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+            if (o.outWidth <= 0 || o.outHeight <= 0) return@use null
+            o.inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / SIDE))
+            o.inJustDecodeBounds = false
+            val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o) ?: return@use null
+            val k = minOf(1f, SIDE.toFloat() / maxOf(b.width, b.height))
+            if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
+        }
+    }
+    private const val SIDE = 480
+
+    private suspend fun upload(url: String, media: Media): String? {
+        val b = fetch(url) ?: return null
+        val r = media.linkPicture(b.width, b.height, Attach.thumb(b, 48)) { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+        return json.encodeToString(FileRef.serializer(), r)
+    }
+}
+
+/** The picture of a link preview in a message: the tiny copy at once, the real one when it is here. */
+@Composable
+fun LinkPicture(l: LinkCard, modifier: Modifier = Modifier) {
+    if (l.image.isEmpty()) return
+    val e = LocalActs.current.engine
+    val r = remember(l.image) { runCatching { json.decodeFromString(FileRef.serializer(), l.image) }.getOrNull() } ?: return
+    val small = remember(r.hash) { runCatching { r.thumb.unb64().let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() }
+    val big by produceState<ImageBitmap?>(null, r.hash) {
+        value = withContext(Dispatchers.IO) { e.media.linkPicture(r)?.let { p -> runCatching { e.media.open(p).use { BitmapFactory.decodeStream(it) } }.getOrNull()?.asImageBitmap() } }
+    }
+    val b = big ?: small ?: return
+    val shape = if (r.width > 0 && r.height > 0) (r.width.toFloat() / r.height).coerceIn(1f, 2f) else 1.9f
+    Image(b, null, modifier.fillMaxWidth().aspectRatio(shape).clip(Shape.xs), contentScale = ContentScale.Crop)
 }

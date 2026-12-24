@@ -27,6 +27,8 @@ class FakeWire(private val on: Wire.Events) : Wire {
     var open = false
     var closed = false
     var restarts = 0
+    /** What the calls asked this connection to send at most: (people, less data). */
+    var shared: Pair<Int, Boolean>? = null
 
     init { Air.wires[id] = this }
 
@@ -42,7 +44,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
     override suspend fun health() = Wire.Health(0.3f, false)
-    override fun share(people: Int) = Unit
+    override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }
@@ -56,11 +58,15 @@ class FakeStudio : Studio {
     var openTimes = 0
     var closed = false
     var hasCamera = true
+    var thrift = false
+    var sharing = false
     override suspend fun open() { openTimes++; closed = false }
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events) = FakeWire(on).also { wires += it }
     override fun mic(on: Boolean) { mic = on }
     override fun sound(on: Boolean) { sound = on }
     override fun camera(on: Boolean, front: Boolean): Boolean { camera = on && hasCamera; return hasCamera || !on }
+    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) camera = false; return true }
+    override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
     override fun close() { closed = true; mic = false; camera = false }
@@ -69,9 +75,16 @@ class FakeStudio : Studio {
 class FakeOutside : Calls.Outside {
     override val route = Route()
     val log = ArrayList<String>()
-    override fun incoming(c: Call) { log += "incoming" }
+    override var sim = false
+    override var hidden = false
+    override fun incoming(c: Call) { log += if (c.soft) "incoming softly" else "incoming" }
+    override fun joined(c: Call) { log += "joined" }
+    override fun waiting(c: Call?) { log += if (c == null) "waiting over" else "waiting" }
+    override fun resume(c: Call, done: () -> Unit) { log += "resume"; done() }
     override fun outgoing(c: Call) { log += "outgoing" }
     override fun answered(c: Call) { log += "answered" }
-    override fun ended(c: Call, end: Int) { log += "ended" }
+    /** What each end screen said. */
+    val notes = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun ended(c: Call, end: Int) { log += "ended"; notes += c.note }
     override fun missed(row: CallRow, title: String) { log += "missed" }
 }

@@ -24,7 +24,13 @@ export interface Seat {
   account?: string;
   bot?: boolean;
   left?: boolean;
+  /** Turns in a row that the app had to play because the person did not. */
+  missed?: number;
 }
+
+/** Whoever misses so many turns in a row at the calm pace has left the game: nobody should wait for days on end. */
+const MISSES = 3;
+const DAY = 86400000;
 
 export interface RoomHost {
   readonly store: Store;
@@ -51,6 +57,7 @@ export class Room {
   game: Game | null = null;
   events: GameEvent[] = [];
   gone = false;
+  quick = false; // a minute for a turn, or a day
   twist = true; // helpers and a twist, or the plain rules; only for kinds that have both
 
   seatOf(account: string): number {
@@ -85,6 +92,7 @@ export class Rooms {
         r.deadline = Number(o.deadline ?? 0);
         r.due = Number(o.due ?? 0);
         r.twist = o.twist !== false;
+        r.quick = o.quick === true;
         r.snap = typeof o.snapshot === "string" ? o.snapshot : "";
         if (r.snap) r.game = restoreGame(r.kind, r.snap, cryptoRNG);
         this.m.set(r.id, r);
@@ -116,11 +124,26 @@ export class Rooms {
         const all = r.game.waiting?.();
         if (all && r.deadline > 0 && r.deadline <= now) {
           // the time is up for everybody who has kept the others waiting
-          ev = all.flatMap((i) => r.game!.apply((seat = i), '{"type":"stop"}'));
+          ev = all.flatMap((i) => [...this.playedFor(r, i), ...r.game!.apply((seat = i), '{"type":"stop"}')]);
         } else {
           const bots = all?.filter((i) => r.seats[i]!.bot);
           if (bots?.length) seat = bots[r.rev % bots.length]!;
-          ev = r.game.apply(seat, r.game.auto(seat));
+          else if (!r.quick && r.deadline > now) {
+            this.schedule(r, true); // an hour before the end of a day: the phone of the person on turn reminds them
+            this.save(r);
+            this.announce(r);
+            continue;
+          }
+          ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat))];
+          if (!r.quick && (r.seats[seat]!.missed ?? 0) >= MISSES && r.game.result() === null) {
+            r.seats[seat]!.left = true;
+            ev.push(...r.game.forfeit(seat));
+            if (!r.seats.some((s) => s.account && !s.left)) {
+              this.remove(r);
+              continue;
+            }
+            if (r.host === r.seats[seat]!.account) r.host = r.seats.find((s) => s.account && !s.left)!.account!;
+          }
         }
       } catch (e) {
         console.error("automatic move failed", r.kind, String(e));
@@ -134,8 +157,21 @@ export class Rooms {
     }
   }
 
-  expire(lifeMs: number): void {
-    for (const r of this.all()) if (Date.now() - r.updated > lifeMs) this.remove(r);
+  /** Says honestly that a move was not made by the person. */
+  private playedFor(r: Room, seat: number): GameEvent[] {
+    const s = r.seats[seat]!;
+    if (s.bot || s.left) return [];
+    s.missed = (s.missed ?? 0) + 1;
+    return [{ type: "played_for", seat, data: { missed: s.missed, left: !r.quick && s.missed >= MISSES } }];
+  }
+
+  /** A game that somebody plays alone waits for a month, everything else goes after a week without a move. Players see the day. */
+  private until(r: Room): number {
+    return r.updated + (r.status === "playing" ? 30 : 7) * DAY;
+  }
+
+  expire(now = Date.now()): void {
+    for (const r of this.all()) if (now > this.until(r)) this.remove(r);
   }
 
   /** Refreshes the online marks of the rooms this account plays in. */
@@ -144,7 +180,7 @@ export class Rooms {
       if (r.status === "done" || r.seatOf(account) < 0) continue;
       const before = `${r.deadline}|${r.due}`;
       r.events = [];
-      this.schedule(r);
+      this.schedule(r, true);
       this.announce(r);
       if (before !== `${r.deadline}|${r.due}`) this.save(r);
     }
@@ -174,7 +210,7 @@ export class Rooms {
       r.id,
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
-        updated: r.updated, deadline: r.deadline, due: r.due, twist: r.twist, snapshot: r.snap,
+        updated: r.updated, deadline: r.deadline, due: r.due, twist: r.twist, quick: r.quick, snapshot: r.snap,
       }),
     );
   }
@@ -213,8 +249,9 @@ export class Rooms {
    * Arms the clock for the seat that has to act: quick for computers, short for people offline, the full time for the rest.
    * A person who plays only against computers keeps nobody waiting, so the game waits for them.
    * Where everybody plays at the same time there is no clock until somebody has finished; then the others get ten turns' time.
+   * At the calm pace a turn takes up to a day, online or not. [same]: nobody has moved, so that day does not begin again.
    */
-  private schedule(r: Room): void {
+  private schedule(r: Room, same = false): void {
     const before = r.deadline;
     r.due = 0;
     r.deadline = 0;
@@ -225,7 +262,7 @@ export class Rooms {
       const people = r.seats.flatMap((_, i) => (person(i) ? [i] : []));
       const slow = all.filter(person);
       const bots = all.length - slow.length;
-      if (slow.length > 0 && slow.length < people.length) r.deadline = before || Date.now() + this.h.cfg.turnTimeoutMs * 10;
+      if (slow.length > 0 && slow.length < people.length) r.deadline = before || Date.now() + (r.quick ? this.h.cfg.turnTimeoutMs * 10 : this.h.cfg.calmTimeoutMs);
       // computers think for a while so that nobody feels hurried; once only they are left they finish quickly
       if (bots > 0) r.due = Date.now() + (slow.length > 0 ? (this.h.cfg.botDelayMs * 15) / bots : this.h.cfg.botDelayMs);
       if (r.deadline > 0 && (r.due === 0 || r.deadline < r.due)) r.due = r.deadline;
@@ -239,6 +276,13 @@ export class Rooms {
     const s = r.seats[t]!;
     if (s.bot || s.left) wait = cfg.botDelayMs;
     else if (r.seats.filter((x) => !x.bot && !x.left).length === 1) return;
+    else if (!r.quick) {
+      r.deadline = same && before > 0 ? before : Date.now() + cfg.calmTimeoutMs;
+      const soon = r.deadline - cfg.calmTimeoutMs / 24;
+      r.due = soon > Date.now() ? soon : r.deadline;
+      this.h.wantAlarm(r.due);
+      return;
+    }
     else if (!this.h.online(s.account ?? "")) wait = cfg.awayTimeoutMs;
     if (!s.bot) r.deadline = Date.now() + wait;
     r.due = Date.now() + wait;
@@ -250,10 +294,12 @@ export class Rooms {
     const you = r.seatOf(account);
     const v: Record<string, unknown> = {
       id: r.id, kind: r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
-      seats: r.seats.map((s) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")) })),
+      seats: r.seats.map(({ missed: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
+    v.quick = r.quick;
+    v.until = this.until(r);
     if (r.deadline > 0) {
       const left = Math.max(0, r.deadline - Date.now());
       if (left > 0) v.timeLeft = left;
@@ -305,13 +351,14 @@ export class Rooms {
     return { rooms: out, kinds: Kinds };
   }
 
-  create(account: string, kind: string): Record<string, unknown> {
+  create(account: string, kind: string, quick = false): Record<string, unknown> {
     if (kindOf(kind).id === "") throw bad("game_unknown");
     const mine = this.all().filter((r) => r.host === account && r.status !== "done").length;
     if (mine >= 10) throw conflict("too_many_rooms");
     const r = new Room();
     r.id = randomId(12);
     r.kind = kind;
+    r.quick = quick;
     r.secret = randomId(16);
     r.host = account;
     r.seats = [{ account }];
@@ -360,6 +407,7 @@ export class Rooms {
         let ev: GameEvent[];
         try {
           ev = rm.game.apply(me, v === undefined ? null : JSON.stringify(v));
+          delete rm.seats[me]!.missed;
         } catch (e) {
           if (e instanceof GameError) throw conflict(e.code);
           throw conflict("illegal_action");
@@ -389,8 +437,9 @@ export class Rooms {
       }
       case "set":
         if (rm.status !== "lobby") throw conflict("game_started");
-        if (!k.twist || !q.has("twist")) throw bad("twist");
-        rm.twist = q.bool("twist");
+        if (q.has("quick")) rm.quick = q.bool("quick");
+        else if (!k.twist || !q.has("twist")) throw bad("twist");
+        if (k.twist && q.has("twist")) rm.twist = q.bool("twist");
         break;
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
@@ -401,6 +450,7 @@ export class Rooms {
       case "rematch":
         if (rm.status !== "done") throw conflict("not_done");
         rm.seats = rm.seats.filter((x) => !x.left);
+        for (const s of rm.seats) delete s.missed;
         rm.seats.push(rm.seats.shift()!); // somebody else begins the next round
         rm.game = null;
         rm.snap = "";

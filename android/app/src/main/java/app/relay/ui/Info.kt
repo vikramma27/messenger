@@ -83,7 +83,7 @@ fun ChatInfo(chat: String) {
 
 @Composable
 private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Avatar(id, name, ref, 96.dp, group = group)
+    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp) }
     Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
@@ -113,7 +113,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Quick(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }
             Quick(R.drawable.ic_call, "Call") { call(p.id, false) }
             Quick(R.drawable.ic_videocam, "Video") { call(p.id, true) }
-            if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = 2 }
+            if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = Spot.PLAY }
         } else when (p.bond) {
             Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
             Bond.ASKED -> Say("Waiting for an answer", color = Ui.c.text2)
@@ -182,6 +182,7 @@ private fun GroupInfo(x: ChatItem) {
     val call = rememberCaller()
     var who by remember { mutableStateOf<Person2?>(null) }
     var add by remember { mutableStateOf(false) }
+    var joinLink by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
     Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
@@ -190,7 +191,9 @@ private fun GroupInfo(x: ChatItem) {
         Quick(R.drawable.ic_call, "Call") { call(id, false) }
         Quick(R.drawable.ic_videocam, "Video") { call(id, true) }
         if (admin) Quick(R.drawable.ic_person_add, "Add") { add = true }
+        if (admin) Quick(R.drawable.ic_link, "Link") { joinLink = true }
     }
+    if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
     if (admin && !x.chat.left) Card(Modifier.padding(top = 12.dp)) {
@@ -273,8 +276,9 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     var code by remember { mutableStateOf(false) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
-    Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on this phone") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
+    Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
     Card {
+        WallpaperItem(x.chat.id); Line()
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()
         Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
@@ -399,7 +403,8 @@ fun SafetyPage(who: String) {
     val nav = LocalNav.current
     val p by remember { a.dao.contactFlow(who) }.collectAsStateWithLifecycle(null)
     val me by a.engine.me.collectAsStateWithLifecycle()
-    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull() }
+    var looked by remember { mutableStateOf(false) }
+    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull(); looked = true }
     var scan by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return
@@ -417,7 +422,8 @@ fun SafetyPage(who: String) {
             if (x.changedAt > 0) Say("The code with ${x.shown} has changed. This happens when they move to a new phone without a backup. It could also mean that somebody has put themselves in between.", Type.body, Modifier.clip(Shape.m).background(Ui.c.surface2).padding(16.dp), Ui.c.warn)
             Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(vertical = 16.dp), Ui.c.text2, align = TextAlign.Center)
             val code = s
-            if (code == null) Spinner() else {
+            if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
+            else if (code == null) Spinner() else {
                 Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(220.dp), "Safety code for ${x.shown}")
                 Column(Modifier.padding(vertical = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
                     code.digits.chunked(5).chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { row.forEach { Text(it, color = Ui.c.text, style = Type.title.copy(fontFeatureSettings = "tnum")) } } }

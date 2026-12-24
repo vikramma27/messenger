@@ -3,6 +3,10 @@
 //     +0 the zero; +1..+18 numbers 1-9 two each (id = +1 + (n-1)*2 + copy);
 //     +19,+20 pause; +21,+22 turn; +23,+24 take2
 //   100..103 any, 104..107 any4.
+// With the twist 16 coloured cards join, four of each suit (124 cards):
+//   108..115 xray, two of each suit: one random card of another player turns its face to whoever played this
+//   116..119 gift: a card of one's own choice goes to another player; the last card cannot be given away
+//   120..123 trade: both hands change places
 import {
   containsInt,
   copyInts,
@@ -22,16 +26,23 @@ import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver } from "./types.ts";
 import type { Game, GameEvent, Result, RNG } from "./types.ts";
 
 export const vCards = 108;
+export const vTwistCards = 124;
 
 export const vSuitNames: string[] = ["kaavi", "manjal", "pachai", "neelam"];
 
 export function vSuit(id: number): number {
+  if (id >= 120) return id - 120;
+  if (id >= 116) return id - 116;
+  if (id >= 108) return (id - 108) >> 1;
   if (id >= 100) return -1;
   return Math.floor(id / 25);
 }
 
 /** The kind and (for numbers) the face value. */
 export function vKind(id: number): [string, number] {
+  if (id >= 120) return ["trade", 0];
+  if (id >= 116) return ["gift", 0];
+  if (id >= 108) return ["xray", 0];
   if (id >= 104) return ["any4", 0];
   if (id >= 100) return ["any", 0];
   const r = id % 25;
@@ -83,9 +94,13 @@ export interface VState {
   out: boolean[];
   over: boolean;
   result?: Result;
+  twist?: boolean; // the deck of 124; tables from before it have the plain deck
+  known?: [number, number][]; // [seat, card]: this seat has seen this card in somebody else's hand
 }
 
-export function newVannam(seats: number, rng: RNG | null | undefined): Game {
+const deckOf = (s: { twist?: boolean }): number => (s.twist ? vTwistCards : vCards);
+
+export function newVannam(seats: number, rng: RNG | null | undefined, twist = false): Game {
   const r = rngOrDefault(rng);
   const s: VState = {
     seats,
@@ -101,14 +116,18 @@ export function newVannam(seats: number, rng: RNG | null | undefined): Game {
     out: new Array<boolean>(seats).fill(false),
     over: false,
   };
+  if (twist) {
+    s.twist = true;
+    s.known = [];
+  }
   const deck: number[] = [];
-  for (let i = 0; i < vCards; i++) deck.push(i);
+  for (let i = 0; i < deckOf(s); i++) deck.push(i);
   shuffle(deck, r);
   for (let i = 0; i < seats; i++) s.hands.push([]);
   for (let i = 0; i < 7 * seats; i++) {
     s.hands[i % seats]!.push(deck.pop()!);
   }
-  // First card: any / any4 go back into the pile, which is reshuffled.
+  // First card: any / any4 and the cards of the twist go back into the pile, which is reshuffled.
   for (let tries = 0; ; tries++) {
     const top = deck[deck.length - 1]!;
     if (top < 100) break;
@@ -187,6 +206,15 @@ function decode(o: Record<string, unknown>): VState {
     out,
     over: (overRaw as boolean | undefined | null) ?? false,
   };
+  if (o["twist"] === true) {
+    s.twist = true;
+    const known = o["known"] ?? [];
+    if (!Array.isArray(known)) bad();
+    s.known = known.map((p): [number, number] => {
+      if (!isIntArray(p) || p.length !== 2) bad();
+      return [p[0]!, p[1]!];
+    });
+  }
   const r = o["result"];
   if (r !== undefined && r !== null) {
     if (typeof r !== "object" || Array.isArray(r)) bad();
@@ -213,11 +241,12 @@ export function restoreVannam(snapshot: string, rng: RNG | null | undefined): Ga
 
 export function validateVannam(s: VState): void {
   if (s.seats < 2 || s.seats > 6 || s.hands.length !== s.seats || s.out.length !== s.seats) bad();
-  const seen: boolean[] = new Array<boolean>(vCards).fill(false);
+  const all = deckOf(s);
+  const seen: boolean[] = new Array<boolean>(all).fill(false);
   let count = 0;
   const add = (l: number[]): boolean => {
     for (const c of l) {
-      if (c < 0 || c >= vCards || seen[c]) return false;
+      if (c < 0 || c >= all || seen[c]) return false;
       seen[c] = true;
       count++;
     }
@@ -226,7 +255,7 @@ export function validateVannam(s: VState): void {
   for (const h of s.hands) {
     if (!add(h)) bad();
   }
-  if (!add(s.draw) || !add(s.disc) || count !== vCards || s.disc.length === 0) bad();
+  if (!add(s.draw) || !add(s.disc) || count !== all || s.disc.length === 0) bad();
   if (s.suit < 0 || s.suit > 3 || (s.dir !== 1 && s.dir !== -1) || s.turn < 0 || s.turn >= s.seats) bad();
   if (s.phase !== "play" && s.phase !== "drawn" && s.phase !== "over") bad();
   if ((s.phase === "over") !== s.over || (s.over && !s.result)) bad();
@@ -234,6 +263,9 @@ export function validateVannam(s: VState): void {
     if (s.drawn !== -1 && !containsInt(s.hands[s.turn]!, s.drawn)) bad();
   } else if (s.drawn !== -1) {
     bad();
+  }
+  for (const [viewer, card] of s.known ?? []) {
+    if (viewer < 0 || viewer >= s.seats || holder(s, card) < 0 || holder(s, card) === viewer) bad();
   }
   if (s.catch < -1 || s.catch >= s.seats || (s.catch >= 0 && s.hands[s.catch]!.length !== 1)) bad();
   if (!s.over) {
@@ -243,6 +275,11 @@ export function validateVannam(s: VState): void {
     const r = s.result!;
     if (r.winner < 0 || r.winner >= s.seats || r.ranks.length !== s.seats || (r.scores?.length ?? 0) !== s.seats) bad();
   }
+}
+
+/** The seat with this card in its hand, or -1. */
+function holder(s: VState, card: number): number {
+  return s.hands.findIndex((h) => containsInt(h, card));
 }
 
 function activeCount(s: VState): number {
@@ -377,6 +414,8 @@ export class VGame implements Game {
     const suitName = getString(o, "suit");
     const last = getBool(o, "last");
     const aSeat = getOptInt(o, "seat");
+    const aTarget = getOptInt(o, "target");
+    const give = getOptInt(o, "give");
     switch (type) {
       case "play":
       case "draw":
@@ -439,15 +478,64 @@ export class VGame implements Game {
           });
           if (suit < 0) throw ErrBadAction;
         }
+        let target = -1;
+        if (this.aims(seat, c)) {
+          target = aTarget ?? nextActive(s, seat, s.dir);
+          if (!containsInt(this.targets(seat), target)) throw ErrIllegal;
+          if (k === "gift" && this.gives(seat, c).length > 0) {
+            if (give === undefined) throw ErrBadAction;
+            if (!containsInt(this.gives(seat, c), give)) throw ErrIllegal;
+          }
+        }
         this.ev = [];
-        this.play(seat, c, k, suit, last);
+        this.play(seat, c, k, suit, last, target, give ?? -1);
         break;
       }
     }
     return this.ev;
   }
 
-  private play(seat: number, c: number, kind: string, suit: number, last: boolean): void {
+  /** Everybody at whom a card can be played. */
+  private targets(seat: number): number[] {
+    const l: number[] = [];
+    this.s.out.forEach((o, i) => {
+      if (!o && i !== seat) l.push(i);
+    });
+    return l;
+  }
+
+  /** Whether this card is played at somebody. The last card of a hand ends the round and does nothing more. */
+  private aims(seat: number, c: number): boolean {
+    const [k] = vKind(c);
+    return (k === "xray" || k === "gift" || k === "trade") && this.s.hands[seat]!.length > 1;
+  }
+
+  /** The cards that can be given away with this gift. One card always stays. */
+  private gives(seat: number, c: number): number[] {
+    const rest = removeInt(this.s.hands[seat]!, c);
+    return rest.length > 1 ? rest.sort((a, b) => a - b) : [];
+  }
+
+  /** Whether the seat holds one card after playing this one, and has to say so. */
+  private leavesOne(seat: number, c: number): boolean {
+    const n = this.s.hands[seat]!.length;
+    const [k] = vKind(c);
+    return k === "trade" ? false : k === "gift" ? n === 2 || n === 3 : n === 2;
+  }
+
+  /** What a seat saw stays seen, also when the card moves on to a third hand. It ends in the pile or in the seat's own hand. */
+  private remember(): void {
+    const s = this.s;
+    if (!s.known) return;
+    const at = new Map<number, number>();
+    s.hands.forEach((h, i) => h.forEach((c) => at.set(c, i)));
+    s.known = s.known.filter(([viewer, c], i, l) => {
+      const h = at.get(c);
+      return h !== undefined && h !== viewer && l.findIndex((x) => x[0] === viewer && x[1] === c) === i;
+    });
+  }
+
+  private play(seat: number, c: number, kind: string, suit: number, last: boolean, target: number, give: number): void {
     const s = this.s;
     s.catch = -1;
     s.hands[seat] = removeInt(s.hands[seat]!, c);
@@ -457,7 +545,36 @@ export class VGame implements Game {
     s.phase = "play";
     this.emit("play", seat, { card: vView(c), suit: vSuitNames[suit] });
     const left = s.hands[seat]!.length;
-    if (left === 1) {
+    if (target >= 0) {
+      const mine = s.hands[seat]!;
+      const theirs = s.hands[target]!;
+      switch (kind) {
+        case "xray": {
+          const hidden = theirs.filter((x) => !s.known!.some(([v, k]) => v === seat && k === x));
+          const from = hidden.length > 0 ? hidden : theirs;
+          s.known!.push([seat, from[this.rng.intn(from.length)]!]);
+          break;
+        }
+        case "gift":
+          if (give >= 0) {
+            s.hands[seat] = removeInt(mine, give);
+            theirs.push(give);
+            s.known!.push([seat, give]);
+          }
+          break;
+        case "trade":
+          s.hands[seat] = theirs;
+          s.hands[target] = mine;
+          break;
+      }
+      // Which card it was stays between the two: everybody else sees only that it happened.
+      if (kind !== "gift" || give >= 0) this.emit(kind, seat, { target });
+    }
+    this.remember();
+    if (kind === "trade" && target >= 0) {
+      // Nobody chose to be down to one card: the app says it for both.
+      for (const x of [seat, target]) if (s.hands[x]!.length === 1) this.emit("last", x);
+    } else if (s.hands[seat]!.length === 1) {
       if (last) this.emit("last", seat);
       else s.catch = seat;
     }
@@ -557,6 +674,8 @@ export class VGame implements Game {
       if (s.phase === "drawn") return '{"type":"pass"}';
       return '{"type":"draw"}';
     }
+    const own = s.hands[seat]!;
+    const least = this.targets(seat).reduce((a, b) => (s.hands[b]!.length < s.hands[a]!.length ? b : a));
     // Prefer coloured cards that carry the most points, wilds only when forced.
     let best = -1;
     let bestScore = -1;
@@ -565,11 +684,14 @@ export class VGame implements Game {
       let sc = vPoints(c);
       if (k === "any") sc = -1;
       if (k === "any4") sc = -2;
+      // Changing hands is worth it only for a smaller one.
+      if (k === "trade" && own.length > 1) sc = s.hands[least]!.length < own.length - 1 ? 60 : -3;
       if (sc > bestScore || best < 0) {
         best = c;
         bestScore = sc;
       }
     }
+    if (bestScore === -3) return s.phase === "drawn" ? '{"type":"pass"}' : '{"type":"draw"}';
     let suit = "";
     const [bk] = vKind(best);
     if (bk === "any" || bk === "any4") {
@@ -584,7 +706,14 @@ export class VGame implements Game {
       }
       suit = `,"suit":${JSON.stringify(vSuitNames[bs])}`;
     }
-    return `{"type":"play","card":${best},"last":${s.hands[seat]!.length === 2}${suit}}`;
+    let aim = "";
+    if (this.aims(seat, best)) {
+      aim = `,"target":${least}`;
+      const gives = bk === "gift" ? this.gives(seat, best) : [];
+      const tame = gives.filter((c) => vSuit(c) >= 0);
+      if (gives.length > 0) aim += `,"give":${(tame.length > 0 ? tame : gives).reduce((a, b) => (vPoints(b) > vPoints(a) ? b : a))}`;
+    }
+    return `{"type":"play","card":${best},"last":${this.leavesOne(seat, best)}${suit}${aim}}`;
   }
 
   legal(seat: number): Record<string, unknown>[] {
@@ -595,8 +724,10 @@ export class VGame implements Game {
     else if (s.catch >= 0) l.push(entry("catch", "seat", s.catch));
     if (seat !== s.turn) return l;
     for (const c of vPlayableCards(s, seat)) {
-      const e = entry("play", "card", c, "leavesOne", s.hands[seat]!.length === 2);
+      const e = entry("play", "card", c, "leavesOne", this.leavesOne(seat, c));
       const [k] = vKind(c);
+      if (k === "xray" || k === "gift" || k === "trade") e["targets"] = this.aims(seat, c) ? this.targets(seat) : [];
+      if (k === "gift") e["gives"] = this.gives(seat, c);
       if (k === "any" || k === "any4") e["suits"] = vSuitNames.slice();
       l.push(e);
     }
@@ -610,13 +741,20 @@ export class VGame implements Game {
     const players: Record<string, unknown>[] = [];
     for (let i = 0; i < s.seats; i++) {
       const n = s.hands[i]!.length;
-      players.push({ seat: i, count: n, out: s.out[i]!, last: n === 1, catchable: s.catch === i });
+      const p: Record<string, unknown> = { seat: i, count: n, out: s.out[i]!, last: n === 1, catchable: s.catch === i };
+      // Cards that this seat has seen through the back. All others stay a number.
+      if (s.twist) p["open"] = s.known!.filter(([v, c]) => v === seat && containsInt(s.hands[i]!, c)).map(([, c]) => vView(c));
+      players.push(p);
     }
     const hand: VCardView[] = [];
     if (seat >= 0 && seat < s.seats) {
       const h = copyInts(s.hands[seat]);
       h.sort((a, b) => a - b);
       for (const c of h) hand.push(vView(c));
+    }
+    const seenBy: Record<string, number[]> = {};
+    if (seat >= 0 && seat < s.seats) {
+      for (const [v, c] of s.known ?? []) if (containsInt(s.hands[seat]!, c)) (seenBy[c] ??= []).push(v);
     }
     let drawn = -1;
     if (seat === s.turn && !s.over) drawn = s.drawn;
@@ -634,6 +772,8 @@ export class VGame implements Game {
       drawn,
       catch: s.catch,
       players,
+      twist: s.twist === true,
+      seenBy,
       legal: this.legal(seat),
       result: s.result ? this.result() : null,
     };

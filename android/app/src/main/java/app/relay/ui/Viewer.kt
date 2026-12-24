@@ -111,12 +111,14 @@ private fun Tools(now: FileItem) {
     val c = LocalContext.current
     val f = now.file
     val saver = rememberSaver()
+    /** Gets the file first if it is not on this phone; [Acts.load] says what is going on. */
+    fun here(then: (FileRow) -> Unit) { a.run { if (f.state == FileState.READY) then(f) else if (load(f)) engine.tx { file(f.id) }?.let(then) } }
     Tint(Color.White) {
         IconBtn(R.drawable.ic_forward, "Forward", tint = Color.White) { nav.go(Page.Forward(listOf(f.message))) }
         Menu(tint = Color.White, items = listOf(
             MenuItem("Show in chat", R.drawable.ic_chat_bubble) { nav.talk(now.chat, f.message) },
-            MenuItem("Save to this phone", R.drawable.ic_download) { if (f.state == FileState.READY) saver.save(listOf(f)) },
-            MenuItem("Share outside the app", R.drawable.ic_share) { if (f.state == FileState.READY) ShareProvider.send(c, listOf(Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }))) },
+            MenuItem("Save to this phone", R.drawable.ic_download) { here { saver.save(listOf(it)) } },
+            MenuItem("Share outside the app", R.drawable.ic_share) { here { x -> ShareProvider.send(c, listOf(Triple(x.name.ifEmpty { "file" }, x.mime, { a.engine.media.open(x) }))) } },
         ))
     }
 }

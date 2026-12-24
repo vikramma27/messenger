@@ -98,7 +98,7 @@ class SoundsTest {
 
     @Test fun chosenByTouch() {
         rule.see("No threads yet")
-        rule.waitUntil(20_000) { channels(Notifier.MESSAGES).size == 1 }
+        rule.waitUntil(20_000) { rule.waitForIdle(); channels(Notifier.MESSAGES).size == 1 }
         assertEquals(voice("v_loom"), channels(Notifier.MESSAGES).single().sound)
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("notifications")) }
         rule.see("Messages")
@@ -108,15 +108,15 @@ class SoundsTest {
         rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(Voice.RAIN.ordinal)
         rule.tap("Use Rain")
         rule.see("Rain is in use")
-        rule.waitUntil(20_000) { channels(Notifier.MESSAGES).singleOrNull()?.sound == voice("v_rain") }
+        rule.waitUntil(20_000) { rule.waitForIdle(); channels(Notifier.MESSAGES).singleOrNull()?.sound == voice("v_rain") }
         assertEquals("the old channel is gone, and groups keep their voice", voice("v_loom"), channels(Notifier.GROUPS).single().sound)
         assertFalse(app.graph.notifier.changed(Notifier.MESSAGES, e.settings.value))
         rule.tap("Silent")
-        rule.waitUntil(20_000) { channels(Notifier.MESSAGES).singleOrNull()?.let { it.sound == null } == true }
+        rule.waitUntil(20_000) { rule.waitForIdle(); channels(Notifier.MESSAGES).singleOrNull()?.let { it.sound == null } == true }
         rule.tap("Calls")
         rule.see("Loom is in use")
         rule.tap("The phone's ringtone")
-        rule.waitUntil(20_000) { e.settings.value.ringTone == Tone.PHONE }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.settings.value.ringTone == Tone.PHONE }
         assertEquals("messages stay silent", Tone.SILENT, e.settings.value.messageTone)
         rule.runOnUiThread { rule.activity.nav!!.back() }
         rule.see("The phone's ringtone")
@@ -125,10 +125,10 @@ class SoundsTest {
 
     /** What the person has set for a channel in Android stays when the voice changes. */
     @Test fun androidsOwnSettingsGoAlong() {
-        rule.waitUntil(20_000) { channels(Notifier.GROUPS).size == 1 }
+        rule.waitUntil(20_000) { rule.waitForIdle(); channels(Notifier.GROUPS).size == 1 }
         channels(Notifier.GROUPS).single().importance = NotificationManager.IMPORTANCE_LOW
         rule.work { e.save { it.withTone(Notifier.GROUPS, "tines") } }
-        rule.waitUntil(20_000) { channels(Notifier.GROUPS).singleOrNull()?.sound == voice("v_tines") }
+        rule.waitUntil(20_000) { rule.waitForIdle(); channels(Notifier.GROUPS).singleOrNull()?.sound == voice("v_tines") }
         assertEquals(NotificationManager.IMPORTANCE_LOW, channels(Notifier.GROUPS).single().importance)
         assertTrue("and the page says so", app.graph.notifier.changed(Notifier.GROUPS, e.settings.value))
     }

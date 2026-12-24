@@ -1,37 +1,60 @@
 package app.relay.ai
 
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import app.relay.Graph
+import app.relay.core.ChatKind
 import app.relay.core.FileRow
+import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Settings
+import app.relay.work.ModelWork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.ln
 
 /** What the person sees about the assistant. */
 sealed interface Mind {
     data object Off : Mind
     data object Looking : Mind
-    /** No model yet: only the simple helpers work. [phone] says that Android can fetch its own. */
-    data class Simple(val phone: Boolean) : Mind
-    data class Loading(val id: String, val share: Float) : Mind
+    /** No model yet: only the simple helpers work. [own] is a model that Android itself can fetch. */
+    data class Simple(val own: String?) : Mind
+    /** [waits]: there is no connection it may use now. It goes on by itself. */
+    data class Loading(val id: String, val share: Float, val waits: Boolean = false) : Mind
     data class Ready(val name: String) : Mind
 }
+
+/** One version of the phone's own model and whether it can be used. */
+class Nano(val id: String, val name: String, val status: Own.Status)
 
 /**
  * The assistant. It runs on this phone and reads only what a tap hands to it. Nothing is sent
  * anywhere; the only connection it ever makes is the download of a model, when asked to.
  */
-class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? = { runCatching { PhoneBrain() }.getOrNull() }) {
+class Assistant(
+    private val graph: Graph, private val phone: () -> List<Own> = { phoneBrains(graph.app) },
+    private val open: (Model, File) -> Brain = { m, f -> FileBrain(graph.app, m, f) }, private val patience: Long = 120_000,
+    val catalogue: Catalogue = Catalogue(graph.app),
+) {
     val mind = MutableStateFlow<Mind>(Mind.Off)
     val failed = MutableStateFlow<Exception?>(null)
     val models by lazy { Models(graph.app) }
@@ -39,13 +62,40 @@ class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? =
     val scope = MutableStateFlow<Pair<String, String>?>(null)
     val ears by lazy { Ears(graph.app) }
     private var brain: Brain? = null
-    private var own: PhoneBrain? = null
+    private var owns: List<Own>? = null
+    /** What Android offers by itself, best first. Null while nobody has looked. */
+    val nanos = MutableStateFlow<List<Nano>?>(null)
+    private var asked = false
     private var load: Job? = null
+    private var quiet: Job? = null
+    /** How many new messages of the chat in [scope] should be summed up as soon as the page opens. */
+    val fresh = MutableStateFlow(0)
+
+    init {
+        graph.app.registerComponentCallbacks(object : ComponentCallbacks2 {
+            @Suppress("DEPRECATION") override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) rest() } // also when the app is left
+            override fun onConfigurationChanged(c: Configuration) = Unit
+            @Deprecated("Android asks this way before 14") override fun onLowMemory() = rest()
+        })
+        graph.scope.launch { ModelWork.follow(graph.app).collect { w ->
+            when {
+                w == null -> Unit
+                w.over -> { failed.value = w.why?.let(::IllegalStateException); if (mind.value is Mind.Loading) { mind.value = Mind.Off; letGo(); wake() } }
+                graph.engine.settings.value.ai -> { failed.value = null; mind.value = Mind.Loading(w.id, w.share ?: models.find(w.id)?.let { models.started(it).toFloat() / it.size } ?: 0f, w.waits) }
+            }
+        } }
+        graph.scope.launch { graph.calls.now.collect { if (it != null) rest() } }
+    }
+
+    /** A model takes hundreds of megabytes, or more. It leaves after two quiet minutes, when the app is left, when a call begins, and when Android asks. */
+    fun rest() { quiet?.cancel(); brain?.let { b -> graph.scope.launch(Dispatchers.Default) { b.rest() } } }
+    private fun restSoon() { quiet?.cancel(); quiet = graph.scope.launch { delay(patience); rest() } }
+    private fun letGo() { brain?.takeIf { it !is Own }?.close(); brain = null }
 
     val memory: Int by lazy { ActivityManager.MemoryInfo().also { graph.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem.let { ((it + 700_000_000) / 1_000_000_000).toInt() } }
     val canHear get() = ears.can
 
-    fun about(chat: String, name: String) { scope.value = chat to name }
+    fun about(chat: String, name: String, sum: Int = 0) { scope.value = chat to name; fresh.value = sum }
 
     /** Finds the best thing this phone has. Called when the assistant is on and its page or a chat needs it. */
     suspend fun wake() {
@@ -54,40 +104,59 @@ class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? =
         if (brain != null || mind.value is Mind.Loading) return
         mind.value = Mind.Looking
         val chosen = s.aiEngine
-        val p = if (chosen.isEmpty() || chosen == PHONE) own ?: phone()?.also { own = it } else null
-        val status = p?.status() ?: Own.NO
-        val m = MODELS.filter { models.has(it) && (chosen.isEmpty() || chosen == it.id) }.maxByOrNull { it.size }
-        brain = if (status == Own.YES) p else m?.let { FileBrain(graph.app, it, models.file(it)) }
-        mind.value = brain?.let { Mind.Ready(it.name) } ?: Mind.Simple(status == Own.CAN)
+        val all = look()
+        val own = all.firstOrNull { (o, s) -> s == Own.Status.Ready && (chosen.isEmpty() || chosen == o.id) }?.first
+        val m = models.here().filter { chosen.isEmpty() || chosen == it.id }.maxByOrNull { it.size }
+        brain = own ?: m?.let { open(it, models.file(it)) }
+        val can = all.firstOrNull { it.second == Own.Status.Can }?.first
+        mind.value = brain?.let { Mind.Ready(it.name) } ?: Mind.Simple(can?.id)
+        // The phone has a model of its own that only has to be fetched: on Wi-Fi that happens by itself, once the assistant is on.
+        if (brain == null && can != null && !asked && !metered()) { asked = true; fetch(can.id) }
     }
 
-    fun sleep() { load?.cancel(); brain?.takeIf { it !== own }?.close(); brain = null; runCatching { own?.close() }; own = null; mind.value = Mind.Off }
+    /** Asks Android for its own models. The answer can change: after an update, or some hours after a new phone was set up. */
+    private suspend fun look(): List<Pair<Own, Own.Status>> {
+        val all = owns ?: (try { phone() } catch (x: Exception) { emptyList<Own>().also { nanos.value = listOf(Nano(PHONE, "Gemini Nano", Own.Status.No(0))) } }).also { owns = it }
+        val told = all.map { it to it.status() }
+        if (told.isNotEmpty()) nanos.value = told.map { (o, s) -> Nano(o.id, o.name, s) }
+        return told
+    }
 
-    suspend fun choose(id: String) { graph.engine.save { it.copy(aiEngine = id) }; brain?.takeIf { it !== own }?.close(); brain = null; wake() }
+    /** Looks again, for the person who has just updated something. */
+    suspend fun lookAgain() { if (mind.value !is Mind.Loading) { letGo(); asked = false; wake() } }
 
-    /** Loads a model from [MODELS], or the phone's own. */
-    fun fetch(id: String) {
+    private fun metered() = graph.app.getSystemService(ConnectivityManager::class.java).let { n -> n.getNetworkCapabilities(n.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
+
+    fun sleep() { stopFetching(); quiet?.cancel(); letGo(); owns?.forEach { runCatching { it.close() } }; owns = null; nanos.value = null; asked = false; mind.value = Mind.Off }
+
+    suspend fun choose(id: String) { graph.engine.save { it.copy(aiEngine = id) }; letGo(); wake() }
+
+    fun fetch(m: Model, anyNet: Boolean = false) { models.note(m); fetch(m.id, anyNet) }
+
+    /** Loads a model, or lets Android fetch its own. It goes on when the app is left or the phone restarts. [anyNet]: mobile data may be used too. */
+    fun fetch(id: String, anyNet: Boolean = false) {
         if (load?.isActive == true) return
         failed.value = null
+        if (!id.startsWith(PHONE)) return ModelWork.start(graph.app, id, anyNet)
         mind.value = Mind.Loading(id, 0f)
         load = graph.scope.launch {
             try {
-                if (id == PHONE) (own ?: phone().also { own = it })?.download()?.collect { }
-                else { var last = 0f; models.fetch(MODELS.first { it.id == id }) { if (it - last > 0.004f || it == 1f) { last = it; mind.value = Mind.Loading(id, it) } } }
+                (look().firstOrNull { it.first.id == id }?.first ?: return@launch).download().collect { mind.value = Mind.Loading(id, it) }
                 graph.engine.save { it.copy(aiEngine = id) }
-            } catch (x: CancellationException) { throw x } catch (x: Exception) { failed.value = x } finally { mind.value = Mind.Off; brain?.takeIf { it !== own }?.close(); brain = null; graph.scope.launch { load?.join(); wake() } }
+            } catch (x: CancellationException) { throw x } catch (x: Exception) { failed.value = x } finally { mind.value = Mind.Off; letGo(); graph.scope.launch { load?.join(); wake() } }
         }
     }
 
-    fun stopFetching() { load?.cancel() }
-    suspend fun drop(m: Model) { brain?.takeIf { it !== own }?.close(); brain = null; withContext(Dispatchers.IO) { models.drop(m) }; if (graph.engine.settings.value.aiEngine == m.id) graph.engine.save { it.copy(aiEngine = "") }; wake() }
+    fun stopFetching() { load?.cancel(); ModelWork.stop(graph.app) }
+    suspend fun drop(m: Model) { letGo(); withContext(Dispatchers.IO) { models.drop(m) }; if (graph.engine.settings.value.aiEngine == m.id) graph.engine.save { it.copy(aiEngine = "") }; wake() }
 
     // ---- asking
 
-    enum class Task { ASK, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN }
+    enum class Task { ASK, CHATS, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN }
 
     private fun rules(t: Task, language: String) = when (t) {
         Task.ASK -> "You help a person on their phone. Answer shortly and plainly. If you do not know, say so."
+        Task.CHATS -> "You answer a person's question about their own chats. Me is that person. Use only the messages below. Say who wrote it and when. If the messages do not answer the question, say so. Answer shortly."
         Task.SUM -> "Summarise the chat messages for the person called Me. At most five short points: decisions, questions waiting for Me, dates and tasks. Use only what is written. Do not invent anything."
         Task.TRANSLATE -> "Translate the text. Give only the translation."
         Task.REWRITE -> "Rewrite the text so that it is clear, friendly and correct. Keep the meaning and the length. Give only the new text."
@@ -99,21 +168,50 @@ class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? =
     suspend fun ask(t: Task, text: String, language: String = graph.engine.settings.value.aiLanguage): Flow<String>? {
         wake()
         val b = brain ?: return null
-        return b.ask(rules(t, language), text.takeLast(b.reach))
+        quiet?.cancel()
+        return b.ask(rules(t, language), text.takeLast(b.reach)).onCompletion { restSoon() }
     }
 
     /** The end of a chat as plain lines, oldest first. */
-    suspend fun lines(chat: String, most: Int = 50, unreadOnly: Boolean = false): List<Pair<String, String>> = graph.engine.tx {
-        val n = if (unreadOnly) (chat(chat)?.unread ?: 0).coerceAtMost(most) else most
-        if (n == 0) emptyList()
-        else latest(chat, n).map { it.message }.filter { it.kind == MessageKind.TEXT && !it.deleted && it.body.isNotBlank() }.reversed().map { (if (it.mine) "Me" else contact(it.sender)?.shown ?: "Contact") to it.body.take(600) }
+    suspend fun lines(chat: String, most: Int = 50): List<Pair<String, String>> = graph.engine.tx {
+        latest(chat, most).map { it.message }.filter { it.kind == MessageKind.TEXT && !it.deleted && it.body.isNotBlank() }.reversed().map { (if (it.mine) "Me" else contact(it.sender)?.shown ?: "Contact") to it.body.take(600) }
     }
 
     /** Points of a chat, by the model or, without one, by simple rules that only pick out sentences. */
-    suspend fun summary(chat: String, unreadOnly: Boolean): Flow<String>? {
-        val l = lines(chat, unreadOnly = unreadOnly)
+    suspend fun summary(chat: String, last: Int = 50): Flow<String>? {
+        val l = lines(chat, last.coerceIn(1, 200))
         if (l.isEmpty()) return kotlinx.coroutines.flow.flowOf("There is nothing new to read here.")
         return ask(Task.SUM, l.joinToString("\n") { "${it.first}: ${it.second}" }) ?: kotlinx.coroutines.flow.flowOf(Simple.points(l))
+    }
+
+    /** The messages that fit a question best, oldest first. Chats behind the lock are never among them. */
+    suspend fun find(question: String, most: Int = 20): List<Hit> {
+        val words = Simple.words(question)
+        if (words.isEmpty()) return emptyList()
+        val score = HashMap<Long, Double>(); val hits = HashMap<Long, Hit>()
+        for (w in words) {
+            val found = graph.engine.chats.search(w)
+            val worth = 1 / ln(2.0 + found.size) // a rare word says more than one that is everywhere
+            found.forEach { h -> hits[h.message.id] = h; score.merge(h.message.id, worth, Double::plus) }
+        }
+        // "What did Contact say": a name in the question counts too, and alone it means the end of that chat.
+        val named = hits.values.filter { h -> words.any { w -> h.title.contains(w, true) || h.senderName?.contains(w, true) == true } }
+        named.forEach { score.merge(it.message.id, 0.5, Double::plus) }
+        if (named.size < 5) graph.engine.tx {
+            chats().filter { !it.locked }.mapNotNull { c -> (if (c.kind == ChatKind.DIRECT) contact(c.id)?.shown.orEmpty() else c.title).takeIf { n -> words.any { w -> n.split(' ').any { it.startsWith(w, true) } } }?.let { c to it } }.take(3)
+                .forEach { (c, n) -> latest(c.id, 15).map { it.message }.filter { it.kind == MessageKind.TEXT && !it.deleted && it.body.isNotBlank() }.forEach { m -> hits.putIfAbsent(m.id, Hit(m, n, contact(m.sender)?.shown)); score.merge(m.id, 0.3, Double::plus) } }
+        }
+        return hits.values.sortedWith(compareByDescending<Hit> { score[it.message.id] }.thenByDescending { it.message.at }).take(most).sortedBy { it.message.at }
+    }
+
+    /** An answer from the person's own chats, made only of [from]. */
+    suspend fun answer(question: String, from: List<Hit>): Flow<String>? {
+        val days = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(ZoneId.systemDefault())
+        val l = from.map { h -> "[${h.title}] ${if (h.message.mine) "Me" else h.senderName ?: "Contact"}, ${days.format(Instant.ofEpochMilli(h.message.at))}: ${h.message.body.take(400)}" }
+        val room = (brain?.reach ?: 5_000) - question.length - 200
+        var used = 0
+        val fits = l.asReversed().takeWhile { used += it.length + 1; used < room }.asReversed()
+        return ask(Task.CHATS, "${fits.joinToString("\n")}\n\nQuestion: $question")
     }
 
     private val known = object : LinkedHashMap<String, List<String>>(16, 0.75f, true) { override fun removeEldestEntry(x: MutableMap.MutableEntry<String, List<String>>) = size > 30 }
@@ -126,6 +224,8 @@ class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? =
         if (last.mine || last.kind != MessageKind.TEXT || last.body.isBlank()) return emptyList()
         known[last.guid]?.let { return it }
         val quick = Simple.replies(last.body)
+        wake()
+        if (brain?.asleep != false || graph.calls.now.value != null) return quick // not worth gigabytes of memory, nor a stutter in a call
         val l = lines(chat, 8)
         val made = withTimeoutOrNull(8_000) {
             ask(Task.REPLY, "Give three different short replies, one per line, no numbers.\n" + l.joinToString("\n") { "${it.first}: ${it.second}" }, Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
@@ -133,8 +233,19 @@ class Assistant(private val graph: Graph, private val phone: () -> PhoneBrain? =
         return (if (made.isNullOrEmpty()) quick else made).also { known[last.guid] = it }
     }
 
-    /** Writes down a voice message, on this phone. Null when nothing was understood. */
-    suspend fun transcribe(f: FileRow): String? = ears.write(graph.engine.media.open(f), if (graph.engine.settings.value.aiLanguage == "ta") "ta-IN" else "en-IN")
+    /** The language somebody speaks in voice messages: as chosen once for them, or else as they write. */
+    suspend fun tongue(f: FileRow): String {
+        val m = graph.engine.tx { message(f.message) } ?: return "en"
+        val who = if (m.mine) "me" else m.sender
+        val s = graph.engine.settings.value
+        return s.tongues[who] ?: Simple.speech(graph.engine.tx { latest(m.chat, 60).map { it.message }.filter { it.mine == m.mine && it.sender == m.sender && it.kind == MessageKind.TEXT && !it.deleted }.map { it.body } }, s.aiLanguage)
+    }
 
-    companion object { const val PHONE = "phone" }
+    /** Writes down a voice message, on this phone. Null when nothing was understood. A [language] given here is kept for this person. */
+    suspend fun transcribe(f: FileRow, language: String? = null): String? {
+        if (language != null) graph.engine.tx { message(f.message) }?.let { m -> graph.engine.save { it.copy(tongues = it.tongues + ((if (m.mine) "me" else m.sender) to language)) } }
+        return ears.write(graph.engine.media.open(f), if ((language ?: tongue(f)) == "ta") "ta-IN" else "en-IN")
+    }
+
+    companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
 }

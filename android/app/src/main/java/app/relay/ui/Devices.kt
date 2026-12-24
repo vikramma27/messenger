@@ -56,12 +56,14 @@ fun DevicesPage() {
     val list by produceState<DeviceList?>(null, again) { try { value = a.engine.account.devices(); bad = null } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = explain(x) } }
     var drop by remember { mutableStateOf<DeviceInfo?>(null) }
     var link by remember { mutableStateOf(false) }
+    val copying by a.engine.account.copying.collectAsStateWithLifecycle()
     if (link) return LinkPage { link = false; again++ }
     Column(Modifier.fillMaxSize()) {
         TopBar("Devices", { nav.back() })
         val all = list
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             Say("Every device has its own keys. Messages are encrypted for each of them separately.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+            copying?.let { k -> Card(out = 0.dp) { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
             if (all == null) { if (bad == null) Skeleton(2) else NoticeCard(bad!!, "Try again") { again++ } }
             else {
                 Card(out = 0.dp) {
@@ -76,7 +78,7 @@ fun DevicesPage() {
             }
         }
     }
-    drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once and gets no further messages. What is already on it is deleted the next time it connects.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
+    drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once. $SIGNED_OUT The chats on it stay there until they are erased on it, and it can be linked again.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
 }
 
 /** The old phone's side of linking: a code, then the same six digits on both screens. */
@@ -110,11 +112,11 @@ private fun LinkPage(onClose: () -> Unit) {
                     Say("Does “${n.name}” show the same digits?", Type.title, align = TextAlign.Center)
                     Say(n.check.chunked(3).joinToString(" "), Type.number, Modifier.padding(vertical = 12.dp), align = TextAlign.Center)
                     Say("If the digits differ, somebody else read your code. Tap “Stop”.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
-                    Card(out = 0.dp) { Toggle("Copy my chats", "Chats and files of this phone appear on the new device too.", history, enabled = !busy) { history = it } }
+                    Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
                     if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
                     else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                         Button("Stop", Modifier.weight(1f), Btn.TONAL, onClick = onClose)
-                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say("“${n.name}” is linked"); onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
+                        Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
                     }
                 }
                 c != null -> {
@@ -163,11 +165,12 @@ fun BackupPage() {
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
                 return@Column
             }
-            if (s.backupError.isNotEmpty()) NoticeCard(if (s.backupError == "folder") "The folder for backups can no longer be opened." else "The last backup could not be written. Check the free space in the folder.", if (s.backupError == "folder") "Choose again" else "Try again") {
+            if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
             Card(out = 0.dp) {
-                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
+                val late = Backups.health(s, true, System.currentTimeMillis()) != null
+                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
             }

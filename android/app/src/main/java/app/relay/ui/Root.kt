@@ -2,6 +2,8 @@ package app.relay.ui
 
 import android.Manifest
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -72,6 +75,7 @@ fun Root(host: MainActivity, state: Graph.State) {
         when (state) {
             Graph.State.Opening -> Unit
             Graph.State.Locked -> LockedOut(host)
+            is Graph.State.Broken -> BrokenPage(host, state.why)
             is Graph.State.Open -> {
                 val e = state.engine
                 val me by e.me.collectAsStateWithLifecycle()
@@ -80,12 +84,17 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val door by host.door.collectAsStateWithLifecycle()
                 val acts = remember { Acts(host.graph, host.graph.scope) }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
+                val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     when {
                         locked -> LockScreen(host)
-                        me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
-                        else -> kept.SaveableStateProvider("pages") { Pages(host, door) }
+                        me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
+                        // The last picture of the start is the empty chat list: the real one takes its place without a cut.
+                        else -> Crossfade(me == null || !s.introDone, animationSpec = if (Ui.still) snap() else tween(200), label = "start") { begins ->
+                            if (begins) Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
+                            else kept.SaveableStateProvider("pages") { Pages(host, door) }
+                        }
                     }
                     if (!locked) {
                         AskCode(host)
@@ -120,7 +129,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
 @Composable
 private fun Pages(host: MainActivity, door: Door?) {
     val stack = rememberNavBackStack(Page.Home)
-    val nav = remember(stack) { Nav(stack).also { host.nav = it } }
+    val spot = rememberSaveable { mutableStateOf(Spot.CHATS) } // turning the phone must not lead back to the chats
+    val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
     val acts = LocalActs.current
     var link by remember { mutableStateOf<Invite?>(null) }
     LaunchedEffect(door) {
@@ -132,11 +142,12 @@ private fun Pages(host: MainActivity, door: Door?) {
                     // A hidden chat opens from outside (a notification, a shortcut, a link) only after the lock.
                     "chat" -> acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.talk(c.id) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(c.id) } } }
                     "status" -> { nav.home(); nav.go(Page.Status(t[1])) }
-                    "game" -> { nav.home(); nav.tab = 2; nav.go(Page.Game(t[1])) }
+                    "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
-                    "calls" -> { nav.home(); nav.tab = 1 }
-                    "play" -> { nav.home(); nav.tab = 2 }
+                    "calls" -> { nav.home(); nav.tab = Spot.CALLS }
+                    "status" -> { nav.home(); nav.tab = Spot.STATUS }
+                    "play" -> { nav.home(); nav.tab = Spot.PLAY }
                     else -> nav.home()
                 }
             }
@@ -212,7 +223,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
             entry<Page.Vault> { VaultPage() }
-            entry<Page.Game> { app.relay.games.GamePage(it.room, it.secret) }
+            entry<Page.Game> { app.relay.calls.TableCall(it.room) { app.relay.games.GamePage(it.room, it.secret) } }
             entry<Page.NewGame> { app.relay.games.NewGamePage(it.kind, it.chat) }
             entry<Page.HeadToHead> { app.relay.games.HeadToHeadPage(it.with) }
             entry<Page.Share> { SharePage(it.id) }

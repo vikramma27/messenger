@@ -64,9 +64,10 @@ internal class Inbox(private val e: Engine) {
         seen(d.from, d.ts)
         val b = p.body
         if (b is Hello) return hello(d, b, c)
+        if (b is JoinAsk) return with(e.joins) { asked(d.from, d.ts, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
-            if (b is GroupState) return groupState(m, d.from, c?.bond == Bond.FRIEND, p.group, b)
+            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from), p.group, b); joined(p.group) }
             val chat = chat(p.group)
             if (chat?.left == true) return
             if (chat == null || member(p.group, d.from) == null) {
@@ -75,8 +76,8 @@ internal class Inbox(private val e: Engine) {
             }
             return content(m, p.group, d.from, d.fromDevice, p, d.ts)
         }
-        if (c?.bond != Bond.FRIEND) return
-        if (b is Bye) { put(c.copy(bond = Bond.STRANGER)); return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
+        if (c?.bond != Bond.FRIEND && !(b is CallSignal && e.callOpen(b.call))) return
+        if (b is Bye) { if (c?.bond != Bond.FRIEND) return; put(c.copy(bond = Bond.STRANGER)); return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
         content(m, d.from, d.from, d.fromDevice, p, d.ts)
     }
 
@@ -85,6 +86,7 @@ internal class Inbox(private val e: Engine) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
+            is SyncLooks -> with(e.mirror) { take(b) }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = Mark.checked(b.mark)))
@@ -140,7 +142,7 @@ internal class Inbox(private val e: Engine) {
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT }?.let { x ->
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
@@ -199,8 +201,13 @@ internal class Inbox(private val e: Engine) {
                 update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until))), edited = ts))
             }
             is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
-            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) })))
-            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it) }?.let { put(Ballot(it.guid, from, b.picks.distinct().take(12).joinToString(","))) }
+            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false)))
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it) }?.let { x ->
+                // Only choices the poll has, and one alone where it asks for one: another app could send anything.
+                val poll = if (x.kind == MessageKind.POLL) runCatching { json.decodeFromString(Content.serializer(), x.extra) as Poll }.getOrNull() else null
+                val picks = b.picks.distinct().filter { it in 0 until (poll?.options?.size ?: 12) }
+                put(Ballot(x.guid, from, picks.take(if (poll?.many == false) 1 else 12).joinToString(",")))
+            }
             is PollEnd -> message(b.target)?.takeIf { it.chat == chat && it.kind == MessageKind.POLL && it.sender == from && !it.deleted }?.let { with(e.chats) { endPoll(it) } }
             is ListState -> {
                 val old = list(b.list)
