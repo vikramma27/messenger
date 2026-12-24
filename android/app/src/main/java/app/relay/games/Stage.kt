@@ -84,6 +84,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
 
 // The still stage every game stands on. Nothing on it scrolls and nothing changes its place:
 // the call strip, the seats, the board, one status line and my controls each have a reserved room,
@@ -386,12 +389,30 @@ private const val OPEN = 1500L
 private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val still = Ui.still
     var gone by remember(key) { mutableStateOf(false) }
+    // The shared count-in: the cloth stays down, with the seconds on it, until the first turn begins on both phones at once.
+    val clock = LocalTurnClock.current
+    val countEnd = clock?.let { if (it.left > it.total) it.at + it.left - it.total else 0L } ?: 0L
+    var count by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(countEnd) {
+        while (countEnd > 0) {
+            val r = countEnd - app.relay.core.mono()
+            count = if (r > 0) ((r + 999) / 1000).toInt() else 0
+            if (r <= 0) break
+            delay((r - 1) % 1000 + 1)
+        }
+        if (countEnd <= 0) count = 0
+    }
+    val counting by rememberUpdatedState(count)
     if (gone) return
     val t = remember(key) { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(key) {
-        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit }
-        else t.animateTo(1f, tween(OPEN.toInt(), easing = LinearEasing))
+        val hold = 1000f / OPEN
+        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit; while (counting > 0) withFrameMillis { } }
+        else {
+            t.animateTo(hold, tween(1000, easing = LinearEasing))
+            while (counting > 0) withFrameMillis { }
+            t.animateTo(1f, tween((OPEN - 1000).toInt(), easing = LinearEasing))
+        }
         gone = true
     }
     val dye = gameDye(kind)
@@ -404,8 +425,8 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                 val lift = if (still) 0f else inOut(span(ms, 1000, OPEN))
                 translationY = -lift * size.height
             }
-            .pointerInput(key) { detectTapGestures { scope.launch { if (still) gone = true else if (t.value < 0.66f) t.snapTo(0.66f) } } }
-            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } },
+            .pointerInput(key) { detectTapGestures { gone = true } }
+            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } + if (count > 0) ". The game begins in $count" else "" },
     ) {
         Box(Modifier.fillMaxSize().cloth(dye.cloth))
         // The hem: the cloth's lower edge, a running stitch and a shadow on the table below.
@@ -445,6 +466,10 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                         Say(who, Type.label, color = on, lines = 1)
                     }
                 }
+            }
+            // the seconds of the count-in, in a room that is always there, so nothing moves when they go
+            Box(Modifier.padding(top = 14.dp).height(64.dp), Alignment.Center) {
+                if (count > 0) Say("$count", Type.display, color = on, lines = 1)
             }
         }
     }

@@ -61,7 +61,8 @@ import kotlin.math.sin
  * What the service said about the running turn clock; a new object for each word from the service. When [left] is more than
  * [total] the excess is a count-in before the first turn, shared by everybody: the seconds count down to the start.
  */
-class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String)
+/** [at]: when [left] was true, on the app's own clock (mono). */
+class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String, val at: Long = app.relay.core.mono())
 
 /** Given by the page while a turn clock runs; the stage's status room shows it. Nobody gives it when the table plays without one. */
 val LocalTurnClock = compositionLocalOf<ClockNow?> { null }

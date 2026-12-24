@@ -95,6 +95,7 @@ import app.relay.ui.haptics
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import app.relay.core.Room as Table
+import androidx.compose.ui.draw.clipToBounds
 
 @Composable
 fun GamePage(room: String, secret: String) {
@@ -191,9 +192,10 @@ fun GamePage(room: String, secret: String) {
                 t.kind !in gameKinds -> Empty("Unknown game", "This table is for a game this app does not know yet. Update the app to play it.")
                 // The start is one movement: the lobby steps back and the board comes forward in its place.
                 else -> AnimatedContent(t.status == "lobby", transitionSpec = {
-                    if (still) EnterTransition.None togetherWith ExitTransition.None
-                    else (fadeIn(tween(300, 140)) + scaleIn(tween(460, 140, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), 0.9f)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(300), 1.05f))
-                }, label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
+                    // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
+                    if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
+                    else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -403,7 +405,10 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
     // who of the people at the table does not have it open right now (only known while this phone is connected)
     val seats = t.seats.orEmpty()
     val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
-    val news = news(t, names).firstOrNull()
+    // What the app did for whom is news only until the next move is made (the events are those of the last move).
+    val playedNow = seats.map { it.played }
+    val newsMove = remember(playedNow) { t.events }
+    val news = news(t, names).firstOrNull { it.contains("until") || t.events == newsMove }
     val absent = when {
         missing < 0 -> null
         !seats[missing].online -> "${nameAt(names, missing)} has no connection."
