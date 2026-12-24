@@ -83,6 +83,8 @@ class Engine(
     val me = MutableStateFlow<Me?>(null)
     val settings = MutableStateFlow(Settings())
     val online = MutableStateFlow(Online.OFF)
+    /** Counts the connections made: a quick reconnect can go from ON to ON before [online]'s readers look, this one always moves. */
+    val connects = MutableStateFlow(0)
     val live = MutableStateFlow<Map<String, Live>>(emptyMap())
     val events = MutableSharedFlow<Event>(extraBufferCapacity = 512)
     val ready = MutableStateFlow(false)
@@ -223,6 +225,7 @@ class Engine(
                 val server = net().server
                 socket = net().connect()
                 online.value = Online.ON
+                connects.update { it + 1 }
                 wait = 1_000
                 coroutineScope {
                     val chores = launch { afterConnect() }
