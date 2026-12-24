@@ -39,6 +39,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -82,6 +84,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.delay
 
 // The still stage every game stands on. Nothing on it scrolls and nothing changes its place:
 // the call strip, the seats, the board, one status line and my controls each have a reserved room,
@@ -108,6 +113,31 @@ fun SeatFace(account: String, modifier: Modifier, seat: Int = -1) {
 }
 
 /**
+ * During a call, for tables without a row of places (Shades, Hushword): the faces of everybody at the table in one band,
+ * large enough to see a reaction; the one whose turn it is wears their colour. Nothing outside a call.
+ */
+@Composable
+fun CallFaces(accounts: List<String>, seats: List<Int>, turn: Int, me: Int) {
+    if (LocalSeatVideo.current == null || seats.isEmpty()) return
+    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("call-faces")) {
+        val n = seats.size
+        val big = minOf(84.dp, (maxWidth - 10.dp * (n - 1)) / (n - 0.25f))
+        Row(Modifier.fillMaxWidth().height(big + 6.dp * fs), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            seats.forEach { s ->
+                // my own picture a little smaller: the others' faces are the ones to watch
+                val d = if (s == me) big * 0.75f else big
+                val lit = s == turn
+                Box(Modifier.size(d + 6.dp).then(if (lit) Modifier.border(3.dp, seatColor(s), CircleShape) else Modifier), Alignment.Center) {
+                    SeatFace(accounts.getOrElse(s) { "" }, Modifier.size(d), s)
+                    Box(Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(s, 13.dp) }
+                }
+            }
+        }
+    }
+}
+
+/**
  * Everybody at the table in equal places; the one whose turn it is is lit. Fixed height for the whole game.
  * When names would not fit in one row (four players, or large text) the places stand in two rows of two.
  * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
@@ -122,8 +152,10 @@ fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mo
         val each = (maxWidth - gap * (n - 1)) / n
         val two = n >= 3 && each < 118.dp * fs
         val cols = if (two) 2 else n
-        val h = if (two) 40.dp * fs else 48.dp * fs
-        val face = if (two) 24.dp else 30.dp
+        // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
+        val call = LocalSeatVideo.current != null
+        val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
+        val h = if (call) maxOf(face + 10.dp, if (two) 40.dp * fs else 48.dp * fs) else if (two) 40.dp * fs else 48.dp * fs
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
@@ -178,8 +210,10 @@ fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mo
 private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier) {
     val c = Ui.c
     val color = seatColor(p.seat)
+    // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
+    val away = isAway(p.seat)
     Row(
-        modifier.fillMaxHeight().clip(Shape.s).background(c.surface)
+        modifier.fillMaxHeight().graphicsLayer { alpha = if (away) 0.5f else 1f }.clip(Shape.s).background(c.surface)
             .drawBehind {
                 // The seat catches the light as the bead of the handover arrives, and the one before lets it go.
                 val ms = reel?.ms ?: REST
@@ -218,6 +252,7 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
         Say(text, Type.bodySmall, Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color = color, lines = 2, align = TextAlign.Center)
         if (now != null) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
+        CheerKey(Modifier.align(Alignment.CenterStart).size(CLOCK_SIDE * fs, h))
     }
 }
 
@@ -265,7 +300,7 @@ fun GameStage(
     ending: Finish? = null,
     ready: Boolean = true,
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind) {
+) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
@@ -295,6 +330,7 @@ fun GameStage(
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
         }
     }
+    if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
     if (ending != null) Finale(kind, ending, ready, header)
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
@@ -380,12 +416,33 @@ private const val OPEN = 1500L
 private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val still = Ui.still
     var gone by remember(key) { mutableStateOf(false) }
+    // The shared count-in: the cloth stays down, with the seconds on it, until the first turn begins on both phones at once.
+    val clock = LocalTurnClock.current
+    val countEnd = clock?.let { if (it.left > it.total) it.at + it.left - it.total else 0L } ?: 0L
+    var count by remember(key) { mutableIntStateOf(0) }
+    LaunchedEffect(countEnd) {
+        var turns = 0
+        while (countEnd > 0 && turns++ < 12) {
+            val r = countEnd - app.relay.core.mono()
+            count = if (r > 0) ((r + 999) / 1000).toInt() else 0
+            if (r <= 0) break
+            delay((r - 1) % 1000 + 1)
+        }
+        if (countEnd <= 0) count = 0
+    }
+    val endsAt by rememberUpdatedState(countEnd)
     if (gone) return
     val t = remember(key) { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(key) {
-        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit }
-        else t.animateTo(1f, tween(OPEN.toInt(), easing = LinearEasing))
+        val hold = 1000f / OPEN
+        // one bounded wait for what is left of the count-in, never a loop of frames
+        fun rest() = (endsAt - app.relay.core.mono()).coerceIn(0L, 10_000L)
+        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit; delay(rest()) }
+        else {
+            t.animateTo(hold, tween(1000, easing = LinearEasing))
+            delay(rest())
+            t.animateTo(1f, tween((OPEN - 1000).toInt(), easing = LinearEasing))
+        }
         gone = true
     }
     val dye = gameDye(kind)
@@ -398,8 +455,8 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                 val lift = if (still) 0f else inOut(span(ms, 1000, OPEN))
                 translationY = -lift * size.height
             }
-            .pointerInput(key) { detectTapGestures { scope.launch { if (still) gone = true else if (t.value < 0.66f) t.snapTo(0.66f) } } }
-            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } },
+            .pointerInput(key) { detectTapGestures { gone = true } }
+            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } + if (count > 0) ". The game begins in $count" else "" },
     ) {
         Box(Modifier.fillMaxSize().cloth(dye.cloth))
         // The hem: the cloth's lower edge, a running stitch and a shadow on the table below.
@@ -439,6 +496,10 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
                         Say(who, Type.label, color = on, lines = 1)
                     }
                 }
+            }
+            // the seconds of the count-in, in a room that is always there, so nothing moves when they go
+            Box(Modifier.padding(top = 14.dp).height(64.dp), Alignment.Center) {
+                if (count > 0) Say("$count", Type.display, color = on, lines = 1)
             }
         }
     }
@@ -556,3 +617,28 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
         }
     }
 }
+
+/**
+ * Answers a touch the moment a finger lands, as a phone's keyboard does: a second finger may land before the first is up,
+ * and nothing that happens between down and up (a room update, a change of [enabled], an animation, a move of the finger)
+ * takes the press back. [held] counts the fingers on it, for the look of a key that is down. Screen readers keep their click
+ * through the semantics of the caller.
+ */
+@Composable
+fun Modifier.onLand(enabled: Boolean, held: androidx.compose.runtime.MutableIntState? = null, press: () -> Unit): Modifier {
+    val on = androidx.compose.runtime.rememberUpdatedState(enabled)
+    val act = androidx.compose.runtime.rememberUpdatedState(press)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent()
+                for (ch in e.changes) {
+                    if (ch.changedToDownIgnoreConsumed()) {
+                        if (on.value) { ch.consume(); held?.let { it.intValue++ }; act.value() }
+                    } else if (ch.changedToUpIgnoreConsumed()) held?.let { if (it.intValue > 0) it.intValue-- }
+                }
+            }
+        }
+    }
+}
+

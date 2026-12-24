@@ -96,6 +96,7 @@ import app.relay.ui.haptics
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import app.relay.core.Room as Table
+import androidx.compose.ui.draw.clipToBounds
 
 @Composable
 fun GamePage(room: String, secret: String) {
@@ -109,6 +110,8 @@ fun GamePage(room: String, secret: String) {
     val closed = tables.closed.collectAsStateWithLifecycle().value[room]
     val connected = online == Online.ON
     val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
+    val liveAll by tables.live.collectAsStateWithLifecycle()
+    val liveHere = remember(liveAll[room]) { liveAll[room].orEmpty().mapValues { (_, l) -> Sign(l.what, l.value, l.at) } }
     fun hint(on: Boolean) = acts.run { engine.save { it.copy(gameHints = on) } }
     var failed by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -194,7 +197,14 @@ fun GamePage(room: String, secret: String) {
         val auto = t?.seats?.getOrNull(t.you)?.auto == true
         Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board").then(if (auto) Modifier.pointerInput(room) {
             awaitPointerEventScope { while (true) { if (awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.any { it.pressed }) acts.run { tables.back(room) } } }
-        } else Modifier)) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(sinceHeard(t), connected, (t?.clock ?: 0) * 1000L)) {
+        } else Modifier)) { CompositionLocalProvider(
+            // the clock counts from when the news was heard (clockOf does that with got)
+            LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L),
+            // Live: who has the table open, and what their hands are doing; my own hand is told to them.
+            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) t.here else null),
+            LocalSigns provides liveHere,
+            LocalTell provides { what, value -> tables.tell(room, what, value) },
+        ) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
@@ -204,9 +214,10 @@ fun GamePage(room: String, secret: String) {
                 t.kind !in gameKinds -> Empty("Unknown game", "This table is for a game this app does not know yet. Update the app to play it.")
                 // The start is one movement: the lobby steps back and the board comes forward in its place.
                 else -> AnimatedContent(t.status == "lobby", transitionSpec = {
-                    if (still) EnterTransition.None togetherWith ExitTransition.None
-                    else (fadeIn(tween(300, 140)) + scaleIn(tween(460, 140, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), 0.9f)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(300), 1.05f))
-                }, label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
+                    // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
+                    if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
+                    else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -217,6 +228,9 @@ fun GamePage(room: String, secret: String) {
                         "ludo" -> Homeward(t, names, busy, ::send, header, hints)
                         else -> Shades(t, names, busy, ::send, header)
                     }
+                    // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
+                    val mineAuto = t.seats?.getOrNull(t.you)?.auto == true
+                    if (t.status == "playing" && (t.resting || mineAuto)) Resting(t.resting)
                 } }
             }
         } }
@@ -400,12 +414,6 @@ private fun news(t: Table, names: List<String>): List<String> {
     }
 }
 
-/** The table with its time as it is now: counted from when the news left the service ([Table.got]), not from when the page drew it. */
-@Composable
-private fun sinceHeard(t: Table?): Table? = remember(t?.rev, t?.got, t?.timeLeft, t) {
-    if (t == null || t.got <= 0 || t.timeLeft <= 0) t else t.copy(timeLeft = (t.timeLeft - (mono() - t.got)).coerceAtLeast(1))
-}
-
 /** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
 @Composable
 private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onBack: () -> Unit, onPlayFor: () -> Unit) {
@@ -422,7 +430,10 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
     // who of the people at the table does not have it open right now (only known while this phone is connected)
     val seats = t.seats.orEmpty()
     val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
-    val news = news(t, names).firstOrNull()
+    // What the app did for whom is news only until the next move is made (the events are those of the last move).
+    val playedNow = seats.map { it.played }
+    val newsMove = remember(playedNow) { t.events }
+    val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || t.events == newsMove }
     val absent = when {
         missing < 0 -> null
         !seats[missing].online -> "${nameAt(names, missing)} has no connection."
@@ -589,4 +600,20 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
     )
     "vannam" -> shadesRules(twist)
     else -> listOf("This app does not know this game yet. Update the app to play it.")
+}
+
+/** The veil over a board while the app plays for this person or the table rests; touches go through to the table, which brings the person back. */
+@Composable
+private fun Resting(rests: Boolean) {
+    val c = Ui.c
+    Box(Modifier.fillMaxSize().background(c.bg.copy(alpha = if (rests) 0.62f else 0.38f)).testTag("resting"), Alignment.Center) {
+        Column(
+            Modifier.padding(24.dp).widthIn(max = 360.dp).clip(Shape.l).background(c.surface).padding(horizontal = 20.dp, vertical = 16.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+        ) {
+            Say(if (rests) "The table rests" else "The app plays for you", Type.title, color = c.text, lines = 1)
+            Say(if (rests) "Nobody is at the table, so nobody's time runs. Touch the table to go on yourself." else "Touch the table to go on yourself.", Type.bodySmall, color = c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
 }

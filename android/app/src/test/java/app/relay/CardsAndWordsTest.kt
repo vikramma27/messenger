@@ -21,6 +21,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -315,5 +318,43 @@ class CardsAndWordsTest {
             rule.mainClock.advanceTimeBy(at); rule.waitForIdle()
             captureScreenRoboImage("build/shots/cards/moment-$state.png")
         }
+    }
+
+    /**
+     * Quick typing never loses a letter: each key counts when the finger lands, while room updates arrive between down and up,
+     * and when a second finger lands before the first is up. Ten letters: STONE one by one, five deletes, CRANE in pairs.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun quickLettersAreNeverLost() {
+        rule.setContent { Stage(false) }
+        val base = hush().toMap().getValue("middle")
+        var rev = base.rev
+        show(base)
+        rule.mainClock.advanceTimeBy(3000); rule.waitForIdle()
+        fun key(name: String) = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).fetchSemanticsNodes().first().boundsInRoot.center
+        fun update() { rev += 1; shown = base.copy(rev = rev) to false; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        fun typing() = said().firstOrNull { "typing:" in it }.orEmpty()
+        for (ch in "STONE") {
+            val at = key("$ch")
+            rule.onRoot().performTouchInput { down(at) }
+            update() // the room changes while the finger is still down
+            rule.onRoot().performTouchInput { up() }
+            rule.mainClock.advanceTimeBy(150); rule.waitForIdle()
+        }
+        assertTrue("five letters at 0.15 s each, with updates between: ${typing()}", "S T O N E" in typing())
+        repeat(5) { val at = key("Delete the last letter"); rule.onRoot().performTouchInput { down(at) }; update(); rule.onRoot().performTouchInput { up() } }
+        assertTrue("all deleted: ${typing()}", "nothing yet" in typing())
+        // Two fingers: the next lands before the last is up.
+        val word = "CRANE"
+        rule.onRoot().performTouchInput { down(0, key("C")) }
+        for (i in 1 until word.length) {
+            val at = key("${word[i]}")
+            rule.onRoot().performTouchInput { down(i % 2, at) }
+            update()
+            rule.onRoot().performTouchInput { up((i - 1) % 2) }
+        }
+        rule.onRoot().performTouchInput { up((word.length - 1) % 2) }
+        rule.waitForIdle()
+        assertTrue("overlapping fingers: ${typing()}", "C R A N E" in typing())
     }
 }
