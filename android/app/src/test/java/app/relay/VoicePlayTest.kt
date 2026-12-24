@@ -76,11 +76,15 @@ class VoicePlayTest {
     /** Taps play on the oldest of [n] voice messages: the highest on the page. */
     private fun playOldest(n: Int) {
         rule.waitUntil(20_000) { rule.onAllNodes(play).fetchSemanticsNodes().size >= n }
-        val top = rule.onAllNodes(play).fetchSemanticsNodes().minBy { it.boundsInRoot.top }
+        val all = rule.onAllNodes(play).fetchSemanticsNodes()
+        val top = all.minBy { it.boundsInRoot.top }
+        clicked = "${all.size} play buttons, at ${all.map { it.boundsInRoot }}"
         rule.onNode(SemanticsMatcher("the oldest") { it.id == top.id }).performClick()
     }
 
-    private fun playing(count: Int) = rule.waitUntil(5_000) { FakeSound.all.size == count && FakeSound.all[count - 1].playing }
+    private fun playing(count: Int) = try { rule.waitUntil(5_000) { FakeSound.all.size == count && FakeSound.all[count - 1].playing } }
+        catch (x: Throwable) { throw AssertionError("sounds ${FakeSound.all.map { it.playing }}, now ${voice.now.value?.let { "${it.file.millis} ${it.playing}" }}, clicked $clicked. There is: ${rule.words()}", x) }
+    private var clicked = "" 
 
     @Test fun eachPlaysOnceInTurnAtTheChosenSpeed() {
         voices(4, 5, 6)
@@ -137,7 +141,7 @@ class VoicePlayTest {
     @Test fun dragAlongTheStringBeforeTheFirstPlay() {
         voices(8)
         open()
-        val string = rule.onNode(hasContentDescription("${length(8_000)} long"))
+        val string = rule.onNode(hasContentDescription("${length(8_000)} long"), useUnmergedTree = true)
         string.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         string.performTouchInput { down(centerLeft + Offset(2f, 0f)); moveTo(center + Offset(-1f, 0f)); up() }
         rule.waitUntil(5_000) { voice.marks.value.values.singleOrNull()?.let { it in 3_000..5_000 } == true }

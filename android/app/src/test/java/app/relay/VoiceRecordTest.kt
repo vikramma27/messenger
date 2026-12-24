@@ -59,7 +59,7 @@ class VoiceRecordTest {
     }
     @After fun tearDown() { rule.runOnUiThread { voice.stop() }; other.close(); app.phone.close(); relay.close() }
 
-    private fun open() { rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Record a voice message") }
+    private fun open(shown: String = "Record a voice message") { rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see(shown) }
 
     /** What a screen reader does: the button's own click, no holding. */
     private fun tapToRecord() {
@@ -98,8 +98,7 @@ class VoiceRecordTest {
         val plain = d.bytes.copyOfRange(0, 64)
         File(app.filesDir, "voice-drafts").listFiles()!!.forEach { f -> assertFalse("sealed on the phone: ${f.name}", f.readBytes().asList().windowed(64).any { it == plain.asList() }) }
 
-        open()
-        rule.see("Send the voice message")
+        open("Send the voice message")
         rule.tap("Send the voice message")
         rule.work { until("the voice message arrives") { other.e.dao.latest(me, 20).any { m -> m.files.any { it.kind == FileKind.VOICE && it.millis == d.millis } } } }
         rule.waitUntil(10_000) { voice.drafts.chats.value.isEmpty() }

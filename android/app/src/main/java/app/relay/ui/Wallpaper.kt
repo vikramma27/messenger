@@ -108,7 +108,8 @@ internal fun over(top: Color, alpha: Float, under: Color) = Color(top.red * alph
 
 /** How strong [pattern] may lie on [ground], at most [most], so that every ink keeps 4.5:1. */
 internal fun strength(ground: Color, pattern: Color, inks: List<Color>, most: Float): Float {
-    fun ok(a: Float) = over(pattern, a, ground).let { p -> inks.all { contrast(it, p) >= 4.5f } }
+    // A little to spare: the screen rounds every colour to whole steps.
+    fun ok(a: Float) = over(pattern, a, ground).let { p -> inks.all { contrast(it, p) >= 4.6f } }
     if (ok(most)) return most
     var lo = 0f; var hi = most
     repeat(18) { val m = (lo + hi) / 2; if (ok(m)) lo = m else hi = m }

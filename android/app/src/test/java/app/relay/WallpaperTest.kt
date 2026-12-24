@@ -112,7 +112,7 @@ class WallpaperTest {
         rule.waitUntil(5_000) { walls.choice.value[""]?.weave == Wallcloth.TWILL }
 
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(o.id) }
-        rule.see("Message number 24")
+        rule.see("about the trip")
         rule.shot("wallpaper-3-chat-day")
         val built = Walls.built
         rule.onRoot().performTouchInput { swipeDown() }
