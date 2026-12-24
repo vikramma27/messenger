@@ -9,7 +9,7 @@ import { issueNonce, powOk, readNonce, SIGNUP_NONCE_LIFE_MS } from "./pow.ts";
 import { Rooms, type RoomHost } from "./rooms.ts";
 import {
   DAY_MS, Store, TOKEN_LIFETIME_MS,
-  type Delivery, type Envelope, type NewDevice, type Prekey,
+  type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
 } from "./store.ts";
 import { TurnSource, turnGrants } from "./turn.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
@@ -19,6 +19,9 @@ const MAX_ENVELOPES = 500;
 const PAGE_SIZE = 50; // deliveries in flight before an acknowledgement is needed
 const FRAME_BYTES = 1_000_000; // a page is also cut at about this many bytes
 const PAIR_MAX = 64 << 10;
+const SOCKET_MAX = 512 << 10; // a message sent over the live connection; larger ones come as a request
+const SMALL_MAX = 64 << 10; // everything else a phone says there
+const BLOBS_AT_ONCE = 100;
 const HOUSEKEEP_MS = 6 * 3600000;
 const HANDLE_RE = /^[a-z][a-z0-9_]{2,23}$/;
 
@@ -49,6 +52,12 @@ interface Att {
   after: number;
   flight: number;
   idle: boolean;
+}
+
+/** A message on its way to a connected phone, until that phone confirms it. */
+interface Handing {
+  ws: WebSocket;
+  done: (ok: boolean) => void;
 }
 
 export interface GateInput {
@@ -115,6 +124,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private readonly routes: Route[];
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly closed = new WeakSet<WebSocket>();
+  private readonly handing = new Map<string, Handing>(); // by "account|device|message id"
+  private readonly silent = new WeakSet<WebSocket>(); // did not confirm in time: nothing goes straight there until it speaks again
   private macKey: CryptoKey | null = null;
   private alarmAt: number | null = null;
   private housekeepAt = 0;
@@ -615,9 +626,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
   // ---- messages
 
   private async sendMessages(r: Req): Promise<Response> {
-    const q = await readJson(r.req, 24 << 20);
-    const raw = q.arr("envelopes");
-    const envs: Envelope[] = raw.map((x) => {
+    return json(200, { ts: await this.accept(r.account, r.device, await readJson(r.req, 24 << 20)) });
+  }
+
+  /** Takes a message from a request or from the live connection. Once it returns, the message cannot be lost. */
+  private async accept(account: string, device: number, q: Obj): Promise<number> {
+    const envs: Envelope[] = q.arr("envelopes").map((x) => {
       const o = Obj.from(x);
       return {
         guid: o.str("guid"), to: o.str("to"), device: o.int("device"), registrationId: o.int("registrationId"), kind: o.str("kind"),
@@ -628,17 +642,84 @@ export class Home extends DurableObject<Env> implements RoomHost {
     for (const e of envs) {
       if ((e.kind !== "pre" && e.kind !== "msg") || e.body.length === 0 || e.body.length > MAX_BODY || e.guid.length < 8 || e.guid.length > 64 || e.ttl < 0) throw bad("envelope");
     }
-    const { mismatch, ts } = this.store.enqueue(r.account, r.device, envs, this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, this.cfg.mailQuotaBytes);
+    const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
+      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, blobs: this.ids(q, "blobs"),
+      live: (to, d) => this.ready(to, d),
+    });
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
+    const straight = new Set(passed.map((p) => p.env));
+    const wire = (e: Envelope, id?: number): Delivery => ({ ...(id ? { id } : {}), guid: e.guid, from: account, fromDevice: device, kind: e.kind, body: b64(e.body), ts });
+    const answers = this.hand(passed, wire);
     for (const e of envs) {
-      if (e.ephemeral) {
-        const d: Delivery = { guid: e.guid, from: r.account, fromDevice: r.device, kind: e.kind, body: b64(e.body), ts };
-        for (const ws of this.sockets(`d:${e.to}:${e.device}`)) this.send(ws, { t: "msgs", msgs: [d] });
-      } else {
-        for (const ws of this.sockets(`d:${e.to}:${e.device}`)) this.pump(ws);
+      if (straight.has(e)) continue;
+      for (const ws of this.sockets(`d:${e.to}:${e.device}`)) {
+        if (e.ephemeral) this.send(ws, { t: "msgs", msgs: [wire(e)] });
+        else this.pump(ws);
       }
     }
-    return json(200, { ts });
+    if (passed.length > 0) {
+      const ok = await answers;
+      this.store.handedOver(account, device, passed.filter((_, i) => ok[i]));
+      const late = passed.filter((_, i) => !ok[i]);
+      if (late.length > 0) {
+        this.store.keep(account, device, late, ts);
+        for (const { env } of late) for (const ws of this.sockets(`d:${env.to}:${env.device}`)) {
+          ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
+          this.pump(ws); // it may have connected anew
+        }
+      }
+    }
+    return ts;
+  }
+
+  private ids(q: Obj, k: string): string[] {
+    const a = q.arr(k);
+    if (a.length > BLOBS_AT_ONCE || !a.every((x) => typeof x === "string" && x.length > 0 && x.length <= 64)) throw bad(k);
+    return [...new Set(a as string[])];
+  }
+
+  /** Connected, answering, and nothing older is waiting for it. */
+  private ready(account: string, device: number): boolean {
+    const ws = this.sockets(`d:${account}:${device}`)[0];
+    return ws !== undefined && !this.silent.has(ws) && (ws.deserializeAttachment() as Att).flight < PAGE_SIZE;
+  }
+
+  /** Gives messages to connected phones and waits a moment for each to confirm. */
+  private async hand(list: Passed[], wire: (e: Envelope, id: number) => Delivery): Promise<boolean[]> {
+    if (list.length === 0) return [];
+    const mine: { key: string; h: Handing }[] = [];
+    const answers = list.map(({ id, env }) => {
+      const ws = this.sockets(`d:${env.to}:${env.device}`)[0];
+      if (!ws || !this.send(ws, { t: "msgs", msgs: [wire(env, id)] })) return false;
+      const att = ws.deserializeAttachment() as Att;
+      ws.serializeAttachment({ ...att, after: Math.max(att.after, id), flight: att.flight + 1 });
+      return new Promise<boolean>((done) => {
+        const key = `${env.to}|${env.device}|${id}`;
+        mine.push({ key, h: { ws, done } });
+        this.handing.set(key, { ws, done });
+      });
+    });
+    const timer = setTimeout(() => {
+      for (const { key, h } of mine) {
+        if (!this.handing.delete(key)) continue;
+        this.silent.add(h.ws);
+        h.done(false);
+      }
+    }, this.cfg.handMs);
+    try {
+      return await Promise.all(answers);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The connection is gone: what it did not confirm is stored at once. */
+  private giveUp(ws: WebSocket): void {
+    for (const [key, h] of this.handing) {
+      if (h.ws !== ws) continue;
+      this.handing.delete(key);
+      h.done(false);
+    }
   }
 
   // ---- WebSocket (hibernation API: no timers, state in the socket's attachment)
@@ -671,6 +752,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private closeSocket(ws: WebSocket, code: number): void {
     this.closed.add(ws);
+    this.giveUp(ws);
     try {
       ws.close(code, "");
     } catch {
@@ -719,28 +801,71 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const att = ws.deserializeAttachment() as Att | null;
     if (!att) return;
     const text = typeof message === "string" ? message : new TextDecoder().decode(message);
-    if (utf8(text).length > 64 << 10) {
-      this.closeSocket(ws, 1009);
-      return;
-    }
+    if (text.length > SOCKET_MAX) return this.closeSocket(ws, 1009);
     let q: unknown;
     try {
       q = JSON.parse(text);
     } catch {
       return;
     }
+    if (q === null || typeof q !== "object") return;
     const o = q as { t?: unknown; ids?: unknown };
-    if (o === null || typeof o !== "object" || o.t !== "ack" || !Array.isArray(o.ids)) return;
+    // Neither may hold up this connection: its next frame can be the confirmation somebody else waits for.
+    if (o.t === "send") return void this.sendOver(ws, att, q);
+    if (text.length > SMALL_MAX) return this.closeSocket(ws, 1009);
+    if (o.t === "got") return void this.got(ws, att, q);
+    if (o.t !== "ack" || !Array.isArray(o.ids)) return;
     const ids = o.ids as unknown[];
     if (ids.length === 0 || ids.length > 4 * PAGE_SIZE || !ids.every((x) => typeof x === "number" && Number.isSafeInteger(x))) return;
-    this.store.ack(att.account, att.device, ids as number[]);
+    this.silent.delete(ws);
+    const stored = (ids as number[]).filter((id) => {
+      const key = `${att.account}|${att.device}|${id}`;
+      const h = this.handing.get(key);
+      if (!h) return true;
+      this.handing.delete(key);
+      h.done(true);
+      return false;
+    });
+    if (stored.length > 0) this.store.ack(att.account, att.device, stored);
     ws.serializeAttachment({ ...att, flight: Math.max(0, att.flight - ids.length) });
-    this.pump(ws);
+    if (stored.length > 0 || this.store.waiting(att.account, att.device) > 0) this.pump(ws);
+  }
+
+  /** A message over the live connection: {t:"send", n, envelopes, blobs} is answered with {t:"sent", n, ts} or {t:"no", n, status, error, detail}. */
+  private async sendOver(ws: WebSocket, att: Att, q: unknown): Promise<void> {
+    let n = 0;
+    try {
+      const o = Obj.from(q);
+      n = o.int("n");
+      if (!this.limiter.allow(`POST /v1/messages|${att.account}`, 1200)) throw errLimited();
+      this.send(ws, { t: "sent", n, ts: await this.accept(att.account, att.device, o) });
+    } catch (e) {
+      const f = this.toFail(e, "ws send");
+      this.send(ws, { t: "no", n, status: f.status, ...(JSON.parse(failBody(f)) as object) });
+    }
+  }
+
+  /** {t:"got", ids, drop}: this phone needs the files in ids no longer; the owner takes back those in drop. */
+  private async got(ws: WebSocket, att: Att, q: unknown): Promise<void> {
+    try {
+      const o = Obj.from(q);
+      const ids = this.ids(o, "ids");
+      const drop = this.ids(o, "drop");
+      if (!this.limiter.allow(`got|${att.account}`, 600)) throw errLimited();
+      // The mark tells phones apart without writing down who they are.
+      const marks = await Promise.all(ids.map(async (id) => ({ id, mark: b64((await sha256(`${id}|${att.account}|${att.device}`)).slice(0, 6)) })));
+      const gone = [...this.store.gotBlobs(marks), ...this.store.dropBlobs(att.account, drop)];
+      if (gone.length > 0) this.dropFiles(gone);
+      this.send(ws, { t: "got", ids: [...ids, ...drop] });
+    } catch (e) {
+      this.toFail(e, "ws got"); // the phone says it again the next time it connects
+    }
   }
 
   override webSocketClose(ws: WebSocket, code: number): void {
     this.requests++;
     this.closed.add(ws);
+    this.giveUp(ws);
     try {
       ws.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000, "");
     } catch {
@@ -820,7 +945,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const size = q.int("size");
     if (size < 1) throw bad("size");
     if (size > this.cfg.maxBlob) throw errTooLarge();
-    const id = this.store.createBlob(r.account, size, this.cfg.dailyBlobs, this.cfg.blobQuotaBytes);
+    const copies = q.int("copies"); // known at once when a file is sent again to one phone; otherwise the message says it
+    if (copies < 0 || copies > MAX_ENVELOPES) throw bad("copies");
+    const id = this.store.createBlob(r.account, size, this.cfg.dailyBlobs, this.cfg.blobQuotaBytes, copies);
     return json(200, { id });
   }
 

@@ -27,7 +27,7 @@ export function bundle(): Promise<string> {
 
 export const defaultVars: Record<string, string> = {
   NAME: "Test relay", VERSION: "test", OPEN_SIGNUP: "true", NO_LIMITS: "true", POW_DIFFICULTY: "0", TEST_HOOKS: "true",
-  MAX_BLOB_MB: "1", TURN_TIMEOUT_MS: "60000", AWAY_TIMEOUT_MS: "60000", BOT_DELAY_MS: "1", FILE_SHARDS: "4",
+  MAX_BLOB_MB: "1", TURN_TIMEOUT_MS: "60000", AWAY_TIMEOUT_MS: "60000", BOT_DELAY_MS: "1", FILE_SHARDS: "4", HAND_MS: "200",
 };
 
 export interface StartOptions {
@@ -151,10 +151,12 @@ export class Frame {
   t: string;
   msgs: any[];
   room: any;
-  constructor(t: string, msgs: any[], room: any) {
+  raw: any;
+  constructor(t: string, msgs: any[], room: any, raw?: any) {
     this.t = t;
     this.msgs = msgs;
     this.room = room;
+    this.raw = raw;
   }
 }
 
@@ -171,6 +173,9 @@ export class Phone {
   private frames: any[] = [];
   private waiting: (() => void)[] = [];
   closeCode: number | null = null;
+  /** Confirms every message at once, as the app does. */
+  eager = false;
+  private seq = 0;
 
   w: Server;
   constructor(w: Server) {
@@ -273,6 +278,7 @@ export class Phone {
       } catch {
         return; // "pong"
       }
+      if (this.eager && f.t === "msgs") this.ack(f.msgs.filter((m: any) => m.id));
       this.frames.push(f);
       this.waiting.splice(0).forEach((f) => f());
     });
@@ -294,7 +300,7 @@ export class Phone {
       const i = this.frames.findIndex((f) => f.t === kind);
       if (i >= 0) {
         const f = this.frames.splice(0, i + 1)[i];
-        return new Frame(f.t, f.msgs ?? [], f.room);
+        return new Frame(f.t, f.msgs ?? [], f.room, f);
       }
       if (this.closeCode !== null) throw new Error(`socket closed (${this.closeCode}) while waiting for ${kind}`);
       const left = end - Date.now();
@@ -309,7 +315,26 @@ export class Phone {
     }
   }
 
+  /** Sends over the live connection and returns the answer to exactly this message. */
+  async live(envelopes: unknown[], blobs: string[] = []): Promise<any> {
+    const n = ++this.seq;
+    this.ws!.send(JSON.stringify({ t: "send", n, envelopes, blobs }));
+    const end = Date.now() + 8000;
+    for (;;) {
+      const i = this.frames.findIndex((f) => f.n === n);
+      if (i >= 0) return this.frames.splice(i, 1)[0];
+      if (Date.now() > end || this.closeCode !== null) throw new Error("no answer");
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  }
+
+  /** What has arrived so far, as text, without waiting. */
+  texts(): string[] {
+    return this.frames.filter((f) => f.t === "msgs").flatMap((f) => f.msgs).map((m: any) => Buffer.from(m.body, "base64").toString());
+  }
+
   ack(msgs: { id: number }[]): void {
+    if (msgs.length === 0) return;
     this.ws!.send(JSON.stringify({ t: "ack", ids: msgs.map((m) => m.id) }));
   }
 

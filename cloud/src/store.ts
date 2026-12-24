@@ -11,6 +11,9 @@ export const DAY_MS = 86400000;
 const MAX_EC_KEYS = 500;
 const MAX_KEM_KEYS = 300;
 const DEDUPE_WINDOW_MS = 3600000;
+const RECENT_MAX = 20000;
+/** The daily allowance is counted in tenths: a message handed straight to a connected phone is one, a stored one is ten. */
+const STORED = 10;
 const TALLY_STEP = 25; // how many messages may be forgotten by the daily count when the object is evicted
 
 interface Tally {
@@ -79,6 +82,9 @@ const migrations: string[] = [
   CREATE TABLE pairs (id TEXT PRIMARY KEY, made INTEGER NOT NULL, new_note BLOB, old_note BLOB) WITHOUT ROWID;
   CREATE TABLE used_nonces (n TEXT PRIMARY KEY, exp INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE signups (addr TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;`,
+  // copies: how many phones were told about a file; got: a short mark of each one that has it.
+  `ALTER TABLE blobs ADD COLUMN copies INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE blobs ADD COLUMN got TEXT NOT NULL DEFAULT '';`,
 ];
 
 export interface Prekey {
@@ -133,6 +139,21 @@ export interface Delivery {
   ts: number;
 }
 
+/** An envelope that is handed to a connected phone without being stored first. */
+export interface Passed {
+  id: number;
+  env: Envelope;
+}
+
+export interface SendOptions {
+  perDay?: number;
+  mailQuota?: number;
+  /** Files of this message: they may go once every phone it was sent to has them. */
+  blobs?: string[];
+  /** Whether this phone is connected and up to date, so the envelope can go straight to it. */
+  live?: (to: string, device: number) => boolean;
+}
+
 export interface Mismatch {
   account: string;
   missing?: number[];
@@ -164,6 +185,7 @@ export class Store {
   private queueLens = new Map<string, number>();
   private tallies = new Map<string, Tally>();
   private accountCount = -1;
+  private recent = new Map<string, number>(); // what was handed over lately, so a repeated request is not delivered twice
 
   constructor(
     private readonly storage: DurableObjectStorage,
@@ -504,7 +526,6 @@ export class Store {
     return id;
   }
 
-  /** Stores all envelopes or none. A non-empty mismatch means nothing was stored. */
   /** What an account has had stored today. Kept in memory and written down now and then, so counting costs next to nothing. */
   private sentToday(account: string): Tally {
     const day = Math.floor(Date.now() / DAY_MS);
@@ -523,15 +544,30 @@ export class Store {
 
   private countSent(account: string, t: Tally, n: number): void {
     t.n += n;
-    if (t.n - t.saved < TALLY_STEP) return;
+    if (t.n - t.saved < TALLY_STEP * STORED) return;
     t.saved = t.n;
     this.setSetting(`sent:${account}`, utf8(`${t.day}|${t.n}`));
   }
 
-  enqueue(sender: string, senderDevice: number, envs: Envelope[], perDay = Infinity, mailQuota = Infinity): { mismatch: Mismatch[]; ts: number } {
+  private mark(sender: string, senderDevice: number, e: Envelope): string {
+    return `${sender}|${senderDevice}|${e.to}|${e.device}|${e.guid}`;
+  }
+
+  /**
+   * Takes all envelopes or none; a non-empty mismatch means none. Those for phones that are
+   * connected and up to date come back in passed and are not stored: the caller hands them over
+   * and gives the ones that were not confirmed to keep().
+   */
+  enqueue(sender: string, senderDevice: number, envs: Envelope[], opt: SendOptions = {}): { mismatch: Mismatch[]; ts: number; passed: Passed[] } {
+    const { perDay = Infinity, mailQuota = Infinity, blobs = [], live = () => false } = opt;
     const ts = Date.now();
     const added = new Map<string, number>();
+    const passed: Passed[] = [];
     const mis: Mismatch[] = [];
+    for (const [k, at] of this.recent) {
+      if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
+      this.recent.delete(k);
+    }
     try {
       this.tx(() => {
         const order: string[] = [];
@@ -550,41 +586,78 @@ export class Store {
           if (m) mis.push(m);
         }
         if (mis.length > 0) throw new Rollback();
-        const stored = envs.reduce((n, e) => n + (e.ephemeral ? 0 : 1), 0);
-        if (stored > 0) {
-          const t = this.sentToday(sender);
-          if (t.n + stored > perDay || this.sql.databaseSize > mailQuota) throw errFull();
-        }
+        const today = envs.some((e) => !e.ephemeral) ? this.sentToday(sender).n : 0;
+        let stored = 0;
         for (const e of envs) {
-          if (e.ephemeral) continue;
-          if (this.queueLen(e.to, e.device) + (added.get(`${e.to}|${e.device}`) ?? 0) >= MAILBOX_LIMIT) throw errFull();
-          let ttl = MESSAGE_TTL_MS;
-          if (e.ttl > 0 && e.ttl * 1000 < ttl) ttl = e.ttl * 1000;
+          if (e.ephemeral || this.recent.has(this.mark(sender, senderDevice, e))) continue;
+          const waiting = this.queueLen(e.to, e.device) + (added.get(`${e.to}|${e.device}`) ?? 0);
+          if (waiting === 0 && live(e.to, e.device)) {
+            if (today + stored * STORED + passed.length + 1 > perDay * STORED) throw errFull();
+            passed.push({ id: this.nextMessageId(e.to, e.device), env: e });
+            continue;
+          }
+          if (waiting >= MAILBOX_LIMIT || today + ++stored * STORED + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
           // A repeated guid is a retry after a lost answer: keep the first copy (looked for in the last hour).
           const dup = this.one(
             "SELECT 1 AS x FROM messages WHERE account=? AND device=? AND id>? AND sender=? AND sender_device=? AND guid=? LIMIT 1",
             e.to, e.device, (ts - DEDUPE_WINDOW_MS) * 1000, sender, senderDevice, e.guid,
           );
           if (dup) continue;
-          this.run(
-            "INSERT INTO messages(account,device,id,sender,sender_device,guid,kind,body,ts,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            e.to, e.device, this.nextMessageId(e.to, e.device), sender, senderDevice, e.guid, e.kind, ab(e.body), ts, ts + ttl,
-          );
+          this.insertMessage(sender, senderDevice, this.nextMessageId(e.to, e.device), e, ts);
           const k = `${e.to}|${e.device}`;
           added.set(k, (added.get(k) ?? 0) + 1);
         }
+        const copies = passed.length + [...added.values()].reduce((a, b) => a + b, 0);
+        if (copies > 0) for (const id of blobs) this.run("UPDATE blobs SET copies=copies+? WHERE id=? AND owner=?", copies, id, sender);
       });
     } catch (e) {
-      if (e instanceof Rollback) return { mismatch: mis, ts };
+      if (e instanceof Rollback) return { mismatch: mis, ts, passed: [] };
       throw e;
     }
-    const kept = [...added.values()].reduce((a, b) => a + b, 0);
-    if (kept > 0) this.countSent(sender, this.sentToday(sender), kept);
-    for (const [k, n] of added) {
+    this.countKept(sender, added, passed.length);
+    return { mismatch: [], ts, passed };
+  }
+
+  private insertMessage(sender: string, senderDevice: number, id: number, e: Envelope, ts: number): void {
+    let ttl = MESSAGE_TTL_MS;
+    if (e.ttl > 0 && e.ttl * 1000 < ttl) ttl = e.ttl * 1000;
+    this.run(
+      "INSERT INTO messages(account,device,id,sender,sender_device,guid,kind,body,ts,expires) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      e.to, e.device, id, sender, senderDevice, e.guid, e.kind, ab(e.body), ts, ts + ttl,
+    );
+  }
+
+  private countKept(sender: string, added: Map<string, number>, more = 0): void {
+    const n = [...added.values()].reduce((a, b) => a + b * STORED, more);
+    if (n > 0) this.countSent(sender, this.sentToday(sender), n);
+    for (const [k, x] of added) {
       const have = this.queueLens.get(k);
-      if (have !== undefined) this.queueLens.set(k, have + n);
+      if (have !== undefined) this.queueLens.set(k, have + x);
     }
-    return { mismatch: [], ts };
+  }
+
+  /** Remembers what reached a connected phone, so that the same request sent again does nothing. */
+  handedOver(sender: string, senderDevice: number, list: Passed[]): void {
+    for (const p of list) this.recent.set(this.mark(sender, senderDevice, p.env), Date.now());
+  }
+
+  /** Stores what a connected phone did not confirm in time. The id stays, so a late confirmation still removes it. */
+  keep(sender: string, senderDevice: number, list: Passed[], ts: number): void {
+    const added = new Map<string, number>();
+    this.tx(() => {
+      for (const { id, env } of list) {
+        if (!this.one("SELECT 1 AS x FROM devices WHERE account=? AND id=?", env.to, env.device)) continue; // removed meanwhile
+        this.insertMessage(sender, senderDevice, id, env, ts);
+        const k = `${env.to}|${env.device}`;
+        added.set(k, (added.get(k) ?? 0) + 1);
+      }
+    });
+    this.countKept(sender, added);
+  }
+
+  /** How many messages wait for this phone. */
+  waiting(account: string, device: number): number {
+    return this.queueLen(account, device);
   }
 
   private compareDevices(acct: string, got: Map<number, number>, self: boolean, senderDevice: number): Mismatch | null {
@@ -650,7 +723,7 @@ export class Store {
   }
 
   /** Reserves space for a new file. quota_exceeded over the daily allowance or the total quota. */
-  createBlob(owner: string, size: number, dailyLimit: number, totalQuota: number): string {
+  createBlob(owner: string, size: number, dailyLimit: number, totalQuota: number, copies = 0): string {
     return this.tx(() => {
       // Nobody may fill the store alone: a quarter of it is the most one account can hold.
       if (int(this.one("SELECT COALESCE(SUM(size),0) AS n FROM blobs WHERE owner=?", owner)!.n) + size > Math.max(totalQuota / 4, size)) throw errFull();
@@ -660,7 +733,7 @@ export class Store {
       if (used + size > dailyLimit) throw errFull();
       if (this.blobBytes() + size > totalQuota) throw errFull();
       const id = randomId(24);
-      this.run("INSERT INTO blobs(id,owner,size,created) VALUES(?,?,?,?)", id, owner, size, Date.now());
+      this.run("INSERT INTO blobs(id,owner,size,created,copies) VALUES(?,?,?,?,?)", id, owner, size, Date.now(), copies);
       this.run("INSERT INTO blob_day(owner,day,bytes) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET day=excluded.day, bytes=excluded.bytes", owner, day, used + size);
       this.addBlobBytes(size);
       return id;
@@ -679,6 +752,38 @@ export class Store {
   deleteBlob(id: string, size: number): void {
     const r = this.all("DELETE FROM blobs WHERE id=? RETURNING id", id);
     if (r.length) this.addBlobBytes(-size);
+  }
+
+  /**
+   * Phones say that they need these files no longer; mark is a short fingerprint of the phone per
+   * file. Returns the files everybody has: they are off the ledger and their bytes can go.
+   */
+  gotBlobs(list: { id: string; mark: string }[]): string[] {
+    return this.tx(() => {
+      const gone: string[] = [];
+      for (const { id, mark } of list) {
+        const r = this.one("SELECT size,copies,got FROM blobs WHERE id=?", id);
+        if (!r) continue;
+        const marks = str(r.got).split(" ").filter(Boolean);
+        if (marks.includes(mark)) continue;
+        marks.push(mark);
+        if (int(r.copies) > 0 && marks.length >= int(r.copies)) {
+          this.deleteBlob(id, int(r.size));
+          gone.push(id);
+        } else this.run("UPDATE blobs SET got=? WHERE id=?", marks.join(" "), id);
+      }
+      return gone;
+    });
+  }
+
+  /** The owner takes files back, for example with a message deleted for everybody. */
+  dropBlobs(owner: string, ids: string[]): string[] {
+    return this.tx(() => ids.filter((id) => {
+      const b = this.blob(id);
+      if (!b || b.owner !== owner) return false;
+      this.deleteBlob(id, b.size);
+      return true;
+    }));
   }
 
   // ---- invites
@@ -769,5 +874,6 @@ export class Store {
     this.tallies.clear();
     this.accountCount = -1;
     this.lastMsgId = 0;
+    this.recent.clear();
   }
 }

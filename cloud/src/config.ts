@@ -32,6 +32,7 @@ export interface Env {
   BOT_DELAY_MS?: string;
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
+  HAND_MS?: string;
   NO_LIMITS?: string;
   TEST_HOOKS?: string;
 }
@@ -60,6 +61,7 @@ export interface Config {
   botDelayMs: number;
   pairLifeMs: number;
   pairWaitMs: number;
+  handMs: number;
   noLimits: boolean;
   testHooks: boolean;
 }
@@ -99,6 +101,7 @@ export function loadConfig(env: Env): Config {
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
+    handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
     noLimits: flag(env.NO_LIMITS, false),
     testHooks: flag(env.TEST_HOOKS, false),
   };
