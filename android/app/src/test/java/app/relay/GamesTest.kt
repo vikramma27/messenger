@@ -463,6 +463,57 @@ class GamesTest {
         assertFalse(app.graph.tables.pending.value.containsKey(t.id))
     }
 
+    /** The app goes to the background (or the screen goes off): within seconds the others see this person is not at the table. */
+    @Test fun leavingTheAppEndsBeingAtTheTable() {
+        val t = liveTable()
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        val start = System.nanoTime()
+        try {
+            // the app's own clock moves on (the process says it is stopped after 0.7 s); the service is asked for real
+            while (runBlocking { other.e.net().room(t.id) }.here != listOf(1)) {
+                check(System.nanoTime() - start < 20_000_000_000L) { "Contact still sees this person at the table" }
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
+                Thread.sleep(50)
+            }
+        } finally { rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED) }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        println("from the background to the others knowing: $ms ms")
+        assertTrue("within seconds: $ms ms", ms < 5000)
+        until("back at the table") { runBlocking { other.e.net().room(t.id) }.here == listOf(0, 1) }
+    }
+
+    private fun notes() = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+    private fun titled(s: String) = notes().filter { it.extras.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString() == s }
+
+    /** A nudge and a call back are each heard once, on the games channel, and open the table. */
+    @Test fun aNudgeAndACallBackAreHeardOnce() {
+        timers("NUDGE_AFTER_MS" to "1500")
+        val t = liveTable(contactHere = false)
+        until("my turn") { table().myTurn() }
+        rule.runOnUiThread { rule.activity.nav!!.home() } // this person looks at something else
+        rule.see("Chats")
+        until("Contact may nudge") { runBlocking { other.e.net().room(t.id) }.canNudge }
+        runBlocking { other.e.net().roomOp(t.id, "nudge") }
+        until("the nudge is heard") { titled("The others are waiting for your move").isNotEmpty() }
+        val n = titled("The others are waiting for your move").single()
+        assertEquals("games", n.channelId)
+        assertEquals("open:game/${t.id}", org.robolectric.Shadows.shadowOf(n.contentIntent).savedIntent.data.toString())
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        other.e.net().at(t.id) // the table changes again (Contact comes to it): the nudge is not said twice
+        until("Contact here") { table().here == listOf(1) }
+        rule.waitForIdle()
+        assertTrue("heard once: ${notes().map { it.extras.getCharSequence(android.app.Notification.EXTRA_TITLE) }}", titled("The others are waiting for your move").isEmpty())
+        runBlocking { other.e.net().roomOp(t.id, "call", 0) }
+        until("the call back is heard") { titled("The others are waiting for you at the table").isNotEmpty() }
+        val c = titled("The others are waiting for you at the table").single()
+        assertEquals("open:game/${t.id}", org.robolectric.Shadows.shadowOf(c.contentIntent).savedIntent.data.toString())
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        other.e.net().at("")
+        until("Contact gone") { table().here.isEmpty() }
+        rule.waitForIdle()
+        assertTrue("the call back is heard once", titled("The others are waiting for you at the table").isEmpty())
+    }
+
     // ---- games without a connection (F18)
 
     /** A table exists, the service goes away and the app starts anew: the table is still listed, with the time it is from. */
