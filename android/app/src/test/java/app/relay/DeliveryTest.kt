@@ -3,11 +3,13 @@ package app.relay
 import android.app.NotificationManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.ui.Page
+import app.relay.work.Delivery
 import app.relay.work.LinkService
 import app.relay.work.Notifier
 import org.junit.After
@@ -29,15 +31,15 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class DeliveryTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
-    private val e get() = app.phone.e
-    private val push get() = app.graph.pusher as FakePush
-    private val delivery get() = app.graph.delivery
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val push get() = bench.graph.pusher as FakePush
+    private val delivery get() = bench.graph.delivery
     private lateinit var relay: Relay
     private var other: Phone? = null
 
     @Before fun setUp() { relay = Relay() }
-    @After fun tearDown() { other?.close(); app.phone.close(); relay.close() }
+    @After fun tearDown() { other?.close(); bench.phone.close(); relay.close() }
 
     private fun join(google: Boolean) {
         push.ready = google
@@ -55,10 +57,10 @@ class DeliveryTest {
     private fun permanent(): Boolean {
         if (LinkService.on && line == null) line = Robolectric.buildService(LinkService::class.java).create().startCommand(0, 1)
         if (!LinkService.on) { line?.destroy(); line = null }
-        return app.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == Notifier.LINK }
+        return bench.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == Notifier.LINK }
     }
 
-    private fun contact(): Phone = rule.work { relay.join("Contact", "contact").also { other = it; befriend(it, app.phone) } }
+    private fun contact(): Phone = rule.work { relay.join("Contact", "contact").also { other = it; befriend(it, bench.phone) } }
 
     @Test fun withGoogleThereIsNoPermanentNotification() {
         join(google = true)
@@ -68,11 +70,11 @@ class DeliveryTest {
         // The app is left: the line closes after a moment; a message from somebody wakes the phone through Google.
         val c = contact()
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        until("the line is closed", 40) { e.online.value == app.relay.core.Online.OFF }
-        rule.work { c.e.chats.send(app.phone.id, "are you there") }
+        until("the line is closed", 40) { e.online.value == Online.OFF }
+        rule.work { c.e.chats.send(bench.phone.id, "are you there") }
         until("woken through Google") { relay.wakes() == listOf("address-local-user") }
-        app.graph.delivery.hold(app.relay.work.Delivery.AFTER_WAKE); e.kick() // what the wake-up does on the phone
-        until("it arrives") { app.phone.text(c.id).any { it.body == "are you there" } }
+        bench.graph.delivery.hold(Delivery.AFTER_WAKE); e.kick() // what the wake-up does on the phone
+        until("it arrives") { bench.phone.text(c.id).any { it.body == "are you there" } }
         assertFalse("still no permanent notification", permanent())
     }
 
@@ -90,13 +92,13 @@ class DeliveryTest {
         join(google = false) // the app as it was: only its own line
         until("the own line runs") { LinkService.on }
         val c = contact()
-        rule.work { c.e.chats.send(app.phone.id, "before the update") }
-        until("it arrives over the own line") { app.phone.text(c.id).any { it.body == "before the update" } }
+        rule.work { c.e.chats.send(bench.phone.id, "before the update") }
+        until("it arrives over the own line") { bench.phone.text(c.id).any { it.body == "before the update" } }
         push.ready = true; delivery.newAddress() // the new app with Google services, as at its first start
         until("the service took the address") { delivery.viaGoogle.value }
         until("the permanent notification is gone, nobody asked") { !LinkService.on && !permanent() }
-        rule.work { c.e.chats.send(app.phone.id, "after the update") }
-        until("and messages still arrive") { app.phone.text(c.id).any { it.body == "after the update" } }
+        rule.work { c.e.chats.send(bench.phone.id, "after the update") }
+        until("and messages still arrive") { bench.phone.text(c.id).any { it.body == "after the update" } }
     }
 
     @Test fun fromWakeUpToOwnLineAndBackInTheSettings() {
