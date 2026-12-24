@@ -158,7 +158,7 @@ fun TurnClock(total: Long, left: Long, mine: Boolean, who: String, kind: String,
     Box(modifier.clearAndSetSemantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }) {
         Canvas(Modifier.fillMaxSize()) {
             val rest = clock.rest(clock.frame)
-            weave(kind, whole, rest, light, c.line, c.text2, mine, still, CLOCK_SIDE.toPx() * fs)
+            weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs)
         }
         // The seconds, at the end of the weft: words for those who need them, not colour alone.
         Box(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd), Alignment.Center) {
@@ -215,7 +215,7 @@ private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, l
     val close = rest <= total / 3
     val rush = rest <= PLUCK * 1000L && rest > 0
     val xs = if (still) x0 + (x1 - x0) * ((total - ((rest + 999) / 1000) * 1000).toFloat() / total).coerceIn(0f, 1f) else x0 + (x1 - x0) * p
-    val weft = (if (close) 2.4f else 1.8f).dp.toPx() + if (rush) 0.6f.dp.toPx() else 0f
+    val weft = (if (close) 3f else 2.2f).dp.toPx() + if (rush) 1f.dp.toPx() else 0f
     val alpha = (if (mine) 1f else 0.75f) * (if (close) 1f else 0.7f) * fade
     // The warp: one thread for each second; ahead of the shuttle they stand taller as the end draws near.
     fun warp(k: Int) {
