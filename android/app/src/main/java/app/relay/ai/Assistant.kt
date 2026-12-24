@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import app.relay.Graph
 import app.relay.core.ChatKind
 import app.relay.core.FileRow
@@ -34,20 +36,24 @@ import kotlin.math.ln
 sealed interface Mind {
     data object Off : Mind
     data object Looking : Mind
-    /** No model yet: only the simple helpers work. [phone] says that Android can fetch its own. */
-    data class Simple(val phone: Boolean) : Mind
+    /** No model yet: only the simple helpers work. [own] is a model that Android itself can fetch. */
+    data class Simple(val own: String?) : Mind
     /** [waits]: there is no connection it may use now. It goes on by itself. */
     data class Loading(val id: String, val share: Float, val waits: Boolean = false) : Mind
     data class Ready(val name: String) : Mind
 }
+
+/** One version of the phone's own model and whether it can be used. */
+class Nano(val id: String, val name: String, val status: Own.Status)
 
 /**
  * The assistant. It runs on this phone and reads only what a tap hands to it. Nothing is sent
  * anywhere; the only connection it ever makes is the download of a model, when asked to.
  */
 class Assistant(
-    private val graph: Graph, private val phone: () -> PhoneBrain? = { runCatching { PhoneBrain() }.getOrNull() },
+    private val graph: Graph, private val phone: () -> List<Own> = { phoneBrains(graph.app) },
     private val open: (Model, File) -> Brain = { m, f -> FileBrain(graph.app, m, f) }, private val patience: Long = 120_000,
+    val catalogue: Catalogue = Catalogue(graph.app),
 ) {
     val mind = MutableStateFlow<Mind>(Mind.Off)
     val failed = MutableStateFlow<Exception?>(null)
@@ -56,7 +62,10 @@ class Assistant(
     val scope = MutableStateFlow<Pair<String, String>?>(null)
     val ears by lazy { Ears(graph.app) }
     private var brain: Brain? = null
-    private var own: PhoneBrain? = null
+    private var owns: List<Own>? = null
+    /** What Android offers by itself, best first. Null while nobody has looked. */
+    val nanos = MutableStateFlow<List<Nano>?>(null)
+    private var asked = false
     private var load: Job? = null
     private var quiet: Job? = null
     /** How many new messages of the chat in [scope] should be summed up as soon as the page opens. */
@@ -72,7 +81,7 @@ class Assistant(
             when {
                 w == null -> Unit
                 w.over -> { failed.value = w.why?.let(::IllegalStateException); if (mind.value is Mind.Loading) { mind.value = Mind.Off; letGo(); wake() } }
-                graph.engine.settings.value.ai -> { failed.value = null; mind.value = Mind.Loading(w.id, w.share ?: MODELS.find { it.id == w.id }?.let { models.started(it).toFloat() / it.size } ?: 0f, w.waits) }
+                graph.engine.settings.value.ai -> { failed.value = null; mind.value = Mind.Loading(w.id, w.share ?: models.find(w.id)?.let { models.started(it).toFloat() / it.size } ?: 0f, w.waits) }
             }
         } }
         graph.scope.launch { graph.calls.now.collect { if (it != null) rest() } }
@@ -81,7 +90,7 @@ class Assistant(
     /** A model takes hundreds of megabytes, or more. It leaves after two quiet minutes, when the app is left, when a call begins, and when Android asks. */
     fun rest() { quiet?.cancel(); brain?.let { b -> graph.scope.launch(Dispatchers.Default) { b.rest() } } }
     private fun restSoon() { quiet?.cancel(); quiet = graph.scope.launch { delay(patience); rest() } }
-    private fun letGo() { brain?.takeIf { it !== own }?.close(); brain = null }
+    private fun letGo() { brain?.takeIf { it !is Own }?.close(); brain = null }
 
     val memory: Int by lazy { ActivityManager.MemoryInfo().also { graph.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem.let { ((it + 700_000_000) / 1_000_000_000).toInt() } }
     val canHear get() = ears.can
@@ -95,26 +104,44 @@ class Assistant(
         if (brain != null || mind.value is Mind.Loading) return
         mind.value = Mind.Looking
         val chosen = s.aiEngine
-        val p = if (chosen.isEmpty() || chosen == PHONE) own ?: phone()?.also { own = it } else null
-        val status = p?.status() ?: Own.NO
-        val m = MODELS.filter { models.has(it) && (chosen.isEmpty() || chosen == it.id) }.maxByOrNull { it.size }
-        brain = if (status == Own.YES) p else m?.let { open(it, models.file(it)) }
-        mind.value = brain?.let { Mind.Ready(it.name) } ?: Mind.Simple(status == Own.CAN)
+        val all = look()
+        val own = all.firstOrNull { (o, s) -> s == Own.Status.Ready && (chosen.isEmpty() || chosen == o.id) }?.first
+        val m = models.here().filter { chosen.isEmpty() || chosen == it.id }.maxByOrNull { it.size }
+        brain = own ?: m?.let { open(it, models.file(it)) }
+        val can = all.firstOrNull { it.second == Own.Status.Can }?.first
+        mind.value = brain?.let { Mind.Ready(it.name) } ?: Mind.Simple(can?.id)
+        // The phone has a model of its own that only has to be fetched: on Wi-Fi that happens by itself, once the assistant is on.
+        if (brain == null && can != null && !asked && !metered()) { asked = true; fetch(can.id) }
     }
 
-    fun sleep() { stopFetching(); quiet?.cancel(); letGo(); runCatching { own?.close() }; own = null; mind.value = Mind.Off }
+    /** Asks Android for its own models. The answer can change: after an update, or some hours after a new phone was set up. */
+    private suspend fun look(): List<Pair<Own, Own.Status>> {
+        val all = owns ?: (try { phone() } catch (x: Exception) { emptyList<Own>().also { nanos.value = listOf(Nano(PHONE, "Gemini Nano", Own.Status.No(0))) } }).also { owns = it }
+        val told = all.map { it to it.status() }
+        if (told.isNotEmpty()) nanos.value = told.map { (o, s) -> Nano(o.id, o.name, s) }
+        return told
+    }
+
+    /** Looks again, for the person who has just updated something. */
+    suspend fun lookAgain() { if (mind.value !is Mind.Loading) { letGo(); asked = false; wake() } }
+
+    private fun metered() = graph.app.getSystemService(ConnectivityManager::class.java).let { n -> n.getNetworkCapabilities(n.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
+
+    fun sleep() { stopFetching(); quiet?.cancel(); letGo(); owns?.forEach { runCatching { it.close() } }; owns = null; nanos.value = null; asked = false; mind.value = Mind.Off }
 
     suspend fun choose(id: String) { graph.engine.save { it.copy(aiEngine = id) }; letGo(); wake() }
 
-    /** Loads a model from [MODELS], or the phone's own. It goes on when the app is left or the phone restarts. [anyNet]: mobile data may be used too. */
+    fun fetch(m: Model, anyNet: Boolean = false) { models.note(m); fetch(m.id, anyNet) }
+
+    /** Loads a model, or lets Android fetch its own. It goes on when the app is left or the phone restarts. [anyNet]: mobile data may be used too. */
     fun fetch(id: String, anyNet: Boolean = false) {
         if (load?.isActive == true) return
         failed.value = null
-        if (id != PHONE) return ModelWork.start(graph.app, id, anyNet)
+        if (!id.startsWith(PHONE)) return ModelWork.start(graph.app, id, anyNet)
         mind.value = Mind.Loading(id, 0f)
         load = graph.scope.launch {
             try {
-                (own ?: phone().also { own = it })?.download()?.collect { }
+                (look().firstOrNull { it.first.id == id }?.first ?: return@launch).download().collect { mind.value = Mind.Loading(id, it) }
                 graph.engine.save { it.copy(aiEngine = id) }
             } catch (x: CancellationException) { throw x } catch (x: Exception) { failed.value = x } finally { mind.value = Mind.Off; letGo(); graph.scope.launch { load?.join(); wake() } }
         }
@@ -220,5 +247,5 @@ class Assistant(
         return ears.write(graph.engine.media.open(f), if ((language ?: tongue(f)) == "ta") "ta-IN" else "en-IN")
     }
 
-    companion object { const val PHONE = "phone" }
+    companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
 }

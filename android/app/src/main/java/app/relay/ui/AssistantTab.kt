@@ -1,8 +1,6 @@
 package app.relay.ui
 
 import android.Manifest
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -52,7 +50,6 @@ import androidx.compose.foundation.layout.size
 import app.relay.R
 import app.relay.ai.Assistant
 import app.relay.ai.Assistant.Task
-import app.relay.ai.MODELS
 import app.relay.ai.Mind
 import app.relay.ai.Simple
 import app.relay.core.Hit
@@ -181,9 +178,9 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
     val a = LocalActs.current
     when (m) {
         is Mind.Simple -> Card(out = 0.dp) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            Say(if (m.phone) "This phone has its own model" else "Simple helpers are on", Type.titleSmall)
-            Say(if (m.phone) "Android can fetch it. It is shared by all apps." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
-            Button(if (m.phone) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.phone) a.graph.assistant.fetch(Assistant.PHONE) else onSettings() }
+            Say(if (m.own != null) "This phone has Gemini Nano" else "Simple helpers are on", Type.titleSmall)
+            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
+            Button(if (m.own != null) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.own != null) a.graph.assistant.fetch(m.own) else onSettings() }
         } }
         is Mind.Loading -> Card(out = 0.dp) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             if (m.share > 0f) ProgressRing(m.share, 28.dp) else Spinner()
@@ -292,37 +289,14 @@ fun AssistSheet(m: Message, onClose: () -> Unit) {
 /** The assistant's part of the settings. */
 @Composable
 fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    val brain = a.graph.assistant
-    val mind by brain.mind.collectAsStateWithLifecycle()
-    val failed by brain.failed.collectAsStateWithLifecycle()
-    var drop by remember { mutableStateOf<app.relay.ai.Model?>(null) }
-    var load by remember { mutableStateOf<app.relay.ai.Model?>(null) }
+    val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
     Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } }
     if (!s.ai) return
-    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
+    ModelList(s)
     Section("Answers in")
     TONGUES.forEach { (id, n) -> Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } }
-    Section("Language model")
-    Say("The first use downloads the model once from huggingface.co. The site sees your internet address and which model you take, nothing else. You can remove it at any time.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
-    failed?.let { Say(when (it.message) { "no_space" -> "There is not enough free space on this phone."; "damaged" -> "The download arrived damaged and was removed. Try again."; else -> "The download stopped. Try again: it goes on where it stopped." }, Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.danger) }
-    MindCard(mind) {}
-    Choice("The best this phone has", (mind as? Mind.Ready)?.let { "In use: ${it.name}" } ?: "Nothing yet", s.aiEngine.isEmpty()) { a.run { brain.choose("") } }
-    MODELS.forEach { m ->
-        val has = remember(mind) { brain.models.has(m) }
-        val fits = brain.memory >= m.memory
-        Item("${m.name} · ${size(c, m.size)}", if (fits) m.about else "${m.about} This phone has ${brain.memory} GB, so it may be slow or stop.", R.drawable.ic_download, enabled = mind !is Mind.Loading, end = {
-            if (has) { if (s.aiEngine == m.id) Glyph(R.drawable.ic_check, tint = Ui.c.ink, label = "In use"); IconBtn(R.drawable.ic_delete, "Remove ${m.name}") { drop = m } }
-        }) { if (has) a.run { brain.choose(m.id) } else load = m }
-    }
-    load?.let { m ->
-        val wifi = remember { c.getSystemService(ConnectivityManager::class.java).let { n -> n.getNetworkCapabilities(n.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true } }
-        Ask("Download ${size(c, m.size)}?", if (wifi) "You are on Wi-Fi. It goes on when you leave the app, and only over Wi-Fi." else "You are not on Wi-Fi. This would use ${size(c, m.size)} of your mobile data.", if (wifi) "Download" else "Use mobile data", danger = false, no = "Not now", onNo = { load = null },
-            extra = if (wifi) null else ({ Button("Wait for Wi-Fi", kind = Btn.TONAL, small = true) { load = null; brain.fetch(m.id) } })) { load = null; brain.fetch(m.id, !wifi) }
-    }
+    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
     Section("Voice messages")
     Say(if (brain.canHear) "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person." else "This phone cannot turn voice into text. That needs Android 13 and Android's own speech recognition.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
-    drop?.let { m -> Ask("Remove this model?", "It frees ${size(c, m.size)}. You can download it again later.", "Remove", onNo = { drop = null }) { drop = null; a.run { brain.drop(m) } } }
 }

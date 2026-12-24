@@ -57,12 +57,17 @@ private fun wakeTheScreen() {
     queue.clear(); field("scheduledTrampolineDispatch").setBoolean(d, false); field("scheduledFrameDispatch").setBoolean(d, false)
 }
 
+/** Stands in for Hugging Face; nothing answers here unless a test says so. */
+var modelSite = "http://127.0.0.1:9"
+
 open class BenchGraph(app: Application, val phone: Phone, private val studio: FakeStudio = FakeStudio(), val outside: FakeOutside = FakeOutside()) : Graph(app) {
     override val secrets get() = phone.secrets
     override val deviceName get() = phone.name
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside) }
+    /** Without Google's library and without the internet. */
+    override val assistant by lazy { app.relay.ai.Assistant(this, { emptyList() }, catalogue = app.relay.ai.Catalogue(app, modelSite)) }
 }
 
 typealias Rule = AndroidComposeTestRule<*, MainActivity>

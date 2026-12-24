@@ -18,7 +18,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.relay.R
-import app.relay.ai.MODELS
 import app.relay.ai.Models
 import app.relay.graph
 import kotlinx.coroutines.CancellationException
@@ -38,7 +37,7 @@ class ModelWork(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     }
 
     internal suspend fun fetchOnly(show: suspend (String, Int) -> Unit = { _, _ -> }): Result {
-        val m = MODELS.find { it.id == inputData.getString(ID) } ?: return Result.failure()
+        val m = Models(applicationContext).find(inputData.getString(ID).orEmpty()) ?: return Result.failure()
         show(m.name, 0)
         return try {
             var last = -1
