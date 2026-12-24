@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Looper
 import android.webkit.MimeTypeMap
@@ -177,7 +178,7 @@ class ProofsAppTest {
     @Test fun aVideoIsCutAndMutedBeforeItGoes() {
         val f = File(app.cacheDir, "clip.mp4").apply { writeBytes(ByteArray(4000) { it.toByte() }) }
         val uri = Uri.fromFile(f)
-        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), android.media.MediaMetadataRetriever.METADATA_KEY_DURATION, "30000")
+        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), MediaMetadataRetriever.METADATA_KEY_DURATION, "30000")
         talk()
         pick(uri)
         rule.see("Sound off")

@@ -135,6 +135,8 @@ class SafetyTest {
     @Test fun typingAndLastSeenSwitchedOffStaySilent() = runBlocking {
         val (a, b) = pair()
         b.e.save { it.copy(presence = false, typing = false) }
+        a.e.chats.hereIAm(listOf(b.id)) // the other one is there, so that typing has somebody to go to
+        until("the other is known to be there") { b.e.live.value[a.id]?.online == true }
         b.e.chats.hereIAm(listOf(a.id)); b.e.chats.typing(a.id, true)
         delay(1500)
         assertTrue("nothing at all: ${a.e.live.value[b.id]}", a.e.live.value[b.id].let { it == null || !it.online && it.seen == 0L && it.typingUntil == 0L })
