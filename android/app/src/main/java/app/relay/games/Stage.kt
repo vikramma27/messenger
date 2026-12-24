@@ -627,7 +627,8 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
 @Composable
 fun Modifier.onLand(enabled: Boolean, held: androidx.compose.runtime.MutableIntState? = null, press: () -> Unit): Modifier {
     val on = androidx.compose.runtime.rememberUpdatedState(enabled)
-    val act = androidx.compose.runtime.rememberUpdatedState(press)
+    // rememberUpdatedState would keep an older function that only equals the new one (a reference to a local function does)
+    val act = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(press, androidx.compose.runtime.neverEqualPolicy()) }.also { it.value = press }
     return pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {

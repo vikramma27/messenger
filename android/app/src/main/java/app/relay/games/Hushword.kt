@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -250,6 +251,10 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
     fun lamp() { asked = 0; if (busy) { waitingSend = "lamp"; note = "The lamp lights as soon as the last guess is in" } else if (lampOk) { waitingSend = null; send(action("lamp")) } else refuse("The lamp cannot be lit now") }
     fun stop() { asked = 0; if (busy) { waitingSend = "stop"; note = "Giving up as soon as the last guess is in" } else if (stopOk) { waitingSend = null; send(action("stop")) } else refuse("This cannot be done now") }
+    // What a finger reaches is asked for at the moment of the touch. A reference such as ::enter equals the older one of the same name, so Compose
+    // would keep that one, together with the busy moment it was made in.
+    val hand = remember { Hand() }
+    SideEffect { hand.letter = { letter(it) }; hand.enter = { enter() }; hand.back = { back() }; hand.lamp = { lamp() }; hand.stop = { stop() } }
     LaunchedEffect(busy, rows.size) {
         val w = waitingSend ?: return@LaunchedEffect
         if (busy) return@LaunchedEffect
@@ -328,7 +333,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             controlsHeight = keyHeight * 3 + 12.dp,
             status = { StatusLine(if (done && shown) "" else status) },
             controls = {
-                if (playing || mine != null && !over && !shown) Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, ::letter, ::enter, ::back)
+                if (playing || mine != null && !over && !shown) Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, { hand.letter(it) }, { hand.enter() }, { hand.back() })
                 else if (others.isNotEmpty() && !over) Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                     Waiting(others.size, waiting)
                     Say(if (waiting == 1) "Waiting for one more player." else if (waiting > 1) "Waiting for $waiting more players." else "", Type.bodySmall, color = c.text2)
@@ -338,7 +343,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 // My own end while the others still play; the end of the whole game is the stage's finale.
                 if (ask != 0 && playing || done && shown && t.status != "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(10.dp)) {
-                        if (ask != 0 && playing) Controls(ask, busy, { asked = it }, ::lamp, ::stop)
+                        if (ask != 0 && playing) Controls(ask, busy, { asked = it }, { hand.lamp() }, { hand.stop() })
                         if (done && shown) Ending(found, rows.size, par, gaveUp, answer, over, { glory.value })
                     }
                 }
@@ -730,6 +735,15 @@ private fun Controls(ask: Int, busy: Boolean, onAsk: (Int) -> Unit, lamp: () -> 
 // ---- the keyboard
 
 private val keyRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+/** The newest of what the keys and buttons do. */
+private class Hand {
+    var letter: (Char) -> Unit = {}
+    var enter: () -> Unit = {}
+    var back: () -> Unit = {}
+    var lamp: () -> Unit = {}
+    var stop: () -> Unit = {}
+}
 
 @Composable
 private fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit) {

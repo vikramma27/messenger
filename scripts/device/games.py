@@ -2,7 +2,7 @@
 import sys, time, random
 import emu
 from emu import sh, see, tap, back, shot, words, find, nodes, crashes
-from e2e import A, B, home, front, maybe
+from e2e import A, B, home, front, maybe, down
 
 def at(b): sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
 def start_game():
@@ -24,7 +24,7 @@ def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())
 def alone():
-    play(A); tap('Hushword'); time.sleep(1); shot('g-word-new'); tap('Play alone'); see('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
+    play(A); tap('Hushword'); time.sleep(1); shot('g-word-new'); tap('Play alone'); down('do not see your hints'); shot('g-word-table'); start_game(); see('Send the guess'); shot('g-word-start')
     word('zzzzz'); print('refused:', [w for w in words() if 'list' in w]); shot('g-word-refused')
     k = keys()
     for _ in range(5): at(k['Delete the last letter']); time.sleep(.1)
