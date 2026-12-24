@@ -38,6 +38,8 @@ interface Brain : AutoCloseable {
     fun rest() = Unit
     /** Whether it writes this language (en, ta, tl) well enough to be asked in it. */
     fun writes(language: String): Boolean = true
+    /** A voice message written down, by a model that hears ([wav]: 16 kHz mono WAV); null when this one cannot. */
+    fun hear(wav: ByteArray, language: String): Flow<String>? = null
 }
 
 /** A model that belongs to Android itself and is shared by all apps. */
@@ -67,6 +69,8 @@ class Model(val id: String, val name: String, val about: String, val url: String
     /** The languages it writes well enough, as measured (android/minds); empty for a model nobody measured: Gemma all three, others English. */
     val languages: String = "") {
     fun writes(language: String) = language == "en" || language in languages.ifEmpty { if (name.startsWith("Gemma")) "en ta tl" else "en" }.split(' ')
+    /** Gemma 4 takes sound as well as text: it writes voice messages down where Android cannot (below Android 13). */
+    val hears get() = name.startsWith("Gemma 4")
 }
 
 val MODELS: List<Model> get() = offered
@@ -88,7 +92,7 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
     override fun writes(language: String) = m.writes(language)
 
     private fun start(): Engine = engine ?: run {
-        fun make(b: Backend) = Engine(EngineConfig(file.path, b, cacheDir = File(c.cacheDir, "ai").apply { mkdirs() }.path)).also { try { it.initialize() } catch (x: Exception) { it.close(); throw x } }
+        fun make(b: Backend) = Engine(EngineConfig(file.path, b, audioBackend = if (m.hears) Backend.CPU() else null, cacheDir = File(c.cacheDir, "ai").apply { mkdirs() }.path)).also { try { it.initialize() } catch (x: Exception) { it.close(); throw x } }
         (try { make(Backend.GPU()) } catch (_: Exception) { make(Backend.CPU()) }).also { engine = it } // not every graphics chip can do it
     }
 
@@ -101,6 +105,19 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
                 it.sendMessageStream(Rules.say(m.name, text)).collect { r ->
                     all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { p -> p.text }
                     if (Rules.lost(all)) throw IllegalStateException(LOST) // thinks on and on: on a phone that would be minutes without a word
+                    emit(Rules.clean(all))
+                }
+            }
+        } finally { if (closed) free() } }
+    }.flowOn(Dispatchers.Default)
+
+    override fun hear(wav: ByteArray, language: String): Flow<String>? = if (!m.hears) null else flow {
+        lock.withLock { try {
+            check(!closed) { "closed" }
+            start().createConversation(ConversationConfig(Contents.of(Rules.hear(language)))).use {
+                var all = ""
+                it.sendMessageAsync(Contents.of(Content.AudioBytes(wav), Content.Text("Write down this voice message."))).collect { r ->
+                    all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { p -> p.text }
                     emit(Rules.clean(all))
                 }
             }

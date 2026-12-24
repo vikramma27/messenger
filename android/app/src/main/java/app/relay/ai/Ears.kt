@@ -66,6 +66,14 @@ class Ears(private val c: Context) {
         } finally { job.cancel(); read.close() }
     }
 
+    /** A voice message as a 16 kHz mono WAV file in memory, for a model that hears. */
+    suspend fun wav(voice: InputStream): ByteArray {
+        val pcm = java.io.ByteArrayOutputStream().also { plain(voice, it) }.toByteArray()
+        val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(pcm.size)
+        return h.array() + pcm
+    }
+
     /** Unpacks a voice message into plain 16 kHz samples. The unencrypted copy lives in a pipe and a short-lived file. */
     private suspend fun plain(voice: InputStream, out: OutputStream) = withContext(Dispatchers.IO) {
         val t = File.createTempFile("voice", null, c.cacheDir)

@@ -93,7 +93,8 @@ class Assistant(
     private fun letGo() { brain?.takeIf { it !is Own }?.close(); brain = null }
 
     val memory: Int by lazy { ActivityManager.MemoryInfo().also { graph.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem.let { ((it + 700_000_000) / 1_000_000_000).toInt() } }
-    val canHear get() = ears.can
+    /** Android's own recogniser (Android 13 and later), or else a downloaded model that hears. */
+    val canHear get() = ears.can || models.here().any { it.hears }
 
     fun about(chat: String, name: String, sum: Int = 0) { scope.value = chat to name; fresh.value = sum }
 
@@ -255,7 +256,15 @@ class Assistant(
     /** Writes down a voice message, on this phone. Null when nothing was understood. A [language] given here is kept for this person. */
     suspend fun transcribe(f: FileRow, language: String? = null): String? {
         if (language != null) graph.engine.tx { message(f.message) }?.let { m -> graph.engine.save { it.copy(tongues = it.tongues + ((if (m.mine) "me" else m.sender) to language)) } }
-        return ears.write(graph.engine.media.open(f), if ((language ?: tongue(f)) == "ta") "ta-IN" else "en-IN")
+        val tongue = language ?: tongue(f)
+        if (ears.can) return ears.write(graph.engine.media.open(f), if (tongue == "ta") "ta-IN" else "en-IN")
+        // Below Android 13: the model hears it, if it is one that can. One that is not in use is opened for this and closed again.
+        wake()
+        val m = models.here().firstOrNull { it.hears } ?: return null
+        val b = brain?.takeIf { it.name == m.name }
+        val wav = ears.wav(graph.engine.media.open(f))
+        val ear = b ?: open(m, models.file(m))
+        return try { ear.hear(wav, if (tongue == "ta") "ta" else "en")?.last()?.trim()?.takeIf { it.isNotEmpty() } } finally { if (b == null) ear.close() }
     }
 
     companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
