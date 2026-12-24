@@ -1,5 +1,7 @@
 package app.relay.games
 
+import kotlin.math.PI
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -264,6 +266,14 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         Canvas(
             Modifier.fillMaxSize()
                 .semantics { contentDescription = spoken; customActions = actions }
+                .graphicsLayer {
+                    // Four in a row: the camera leans in on the line while it is tied, then lets go.
+                    val k = tie.value
+                    val lean = if (k < 1f) kotlin.math.sin(PI.toFloat() * k) * 0.06f else 0f
+                    val mid = line.takeIf { it.isNotEmpty() }?.let { l -> androidx.compose.ui.graphics.TransformOrigin((l.sumOf { it % cols } / l.size + 0.5f) / cols, 1f - (l.sumOf { it / cols } / l.size + 0.5f) / rows) }
+                    if (mid != null) transformOrigin = mid
+                    scaleX = 1f + lean; scaleY = 1f + lean
+                }
                 .pointerInput(t.rev, busy, pulling, look) {
                     awaitEachGesture {
                         val down = awaitFirstDown()

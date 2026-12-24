@@ -133,13 +133,13 @@ fun GameStage(
 ) = BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified) Modifier.world(light) else Modifier)) {
     val strip = LocalCallStrip.current
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-    val ctl = controlsHeight * fs
     val wide = maxWidth >= 720.dp || maxWidth > maxHeight
+    val ctl = controlsHeight * fs + if (wide && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
     val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
     if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
             val side = if (square) min(maxWidth, maxHeight) else maxWidth
-            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); over() }
+            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
         }
         Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -153,7 +153,7 @@ fun GameStage(
         Box(Modifier.widthIn(max = 720.dp)) { seats() }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
-            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); over() }
+            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
         }
         Box(Modifier.widthIn(max = 720.dp)) { status() }
         Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
