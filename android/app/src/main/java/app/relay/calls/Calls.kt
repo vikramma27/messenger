@@ -194,7 +194,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun start(e: Engine) {
         this.e = e
         e.callOpen = { id -> now.value?.let { it.id == id && it.stage != Stage.OVER } == true || waiting.value?.id == id }
-        scope.launch { e.events.collect { if (it is Event.Call) try { take(it) } catch (x: CancellationException) { throw x } catch (x: Exception) { Log.w("calls", "signal ${it.signal.what}: ${x.javaClass.simpleName}") } } }
+        scope.launch { e.events.collect { if (it is Event.Call) try { take(it) } catch (x: CancellationException) { throw x } catch (x: Exception) { Log.w("calls", "signal ${it.signal.what}: ${x.javaClass.simpleName}"); app.relay.core.Diary.note(app.relay.core.Diary.Kind.CALL_FAILED, x) } } }
         scope.launch { e.online.collectLatest { if (it == app.relay.core.Online.ON) now.value?.seats?.filter { s -> s.place == Place.LOST }?.forEach(::mend) } }
         scope.launch { closeOpen() }
     }

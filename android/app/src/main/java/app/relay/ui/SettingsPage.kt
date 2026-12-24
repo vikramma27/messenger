@@ -421,13 +421,16 @@ private fun AboutPart() {
     val c = LocalContext.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
+    var record by remember { mutableStateOf(false) }
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
     Card {
         Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
-        Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }
+        Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()
+        Item("What went wrong", "A record of errors without names or texts, to read and pass on", R.drawable.ic_error) { record = true }
     }
+    if (record) EventRecord { record = false }
     Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
     if (parts) Sheet({ parts = false }, full = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

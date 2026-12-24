@@ -78,7 +78,7 @@ class Engine(
 ) {
     val dao = db.dao()
     private val thread = Dispatchers.IO.limitedParallelism(1)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e(TAG, "background work failed: ${e.javaClass.simpleName}") })
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Log.e(TAG, "background work failed: ${e.javaClass.simpleName}"); Diary.note(Diary.Kind.BACKGROUND_FAILED, e) })
 
     val me = MutableStateFlow<Me?>(null)
     val settings = MutableStateFlow(Settings())
@@ -195,7 +195,7 @@ class Engine(
     fun emit(e: Event) { events.tryEmit(e) }
 
     /** Logs what went wrong by its kind only: an error's text could quote a message. */
-    internal fun fault(what: String, x: Throwable) { Log.e(TAG, "$what: ${x.javaClass.simpleName}"); onFault(x) }
+    internal fun fault(what: String, x: Throwable) { Log.e(TAG, "$what: ${x.javaClass.simpleName}"); Diary.note(Diary.kindOf(what), x); onFault(x) }
     var onFault: (Throwable) -> Unit = {} // tests look closer
     /** Tests stand in for a service that refuses. */
     internal var beforeSend: suspend (List<Envelope>) -> Unit = {}
@@ -275,7 +275,7 @@ class Engine(
     }
 
     internal suspend fun attempt(block: suspend () -> Unit) {
-        try { block() } catch (e: CancellationException) { throw e } catch (e: IOException) { Log.i(TAG, "will retry later: ${e.javaClass.simpleName}") }
+        try { block() } catch (e: CancellationException) { throw e } catch (e: IOException) { Log.i(TAG, "will retry later: ${e.javaClass.simpleName}"); Diary.note(Diary.Kind.WILL_RETRY, e) }
     }
 
     // ---- sending
@@ -540,7 +540,7 @@ class Engine(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "upkeep: ${e.javaClass.simpleName}")
+                Log.e(TAG, "upkeep: ${e.javaClass.simpleName}"); Diary.note(Diary.Kind.UPKEEP_FAILED, e)
             }
             withTimeoutOrNull((next - now()).coerceIn(500, 6 * HOUR)) { upkeepWake.receive() }
         }

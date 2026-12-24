@@ -52,6 +52,7 @@ object Backups {
             e.save { it.copy(backupLast = System.currentTimeMillis(), backupError = "") }
         } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException) throw x
+            app.relay.core.Diary.note(app.relay.core.Diary.Kind.BACKUP_FAILED, x)
             e.save { it.copy(backupError = if (x is SecurityException || x is IllegalArgumentException) "folder" else if (Trouble.of(x) == Trouble.FULL) "full" else "write") }
             throw IOException(x)
         }
