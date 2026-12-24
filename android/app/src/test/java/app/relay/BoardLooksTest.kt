@@ -453,6 +453,7 @@ class BoardLooksTest {
         }
         repeat(2) {
             clock = ClockNow(10_000, 10_000, true, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() // the page takes the new time over
             rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); says("Your turn, 10 seconds.")
             rule.mainClock.advanceTimeBy(11_000); rule.waitForIdle(); says("Time is up.")
         }
