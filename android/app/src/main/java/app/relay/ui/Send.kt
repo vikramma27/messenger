@@ -130,7 +130,7 @@ class StatusTo(val hours: Int, val hidden: Set<String>)
 
 /** The last look before pictures, videos or documents leave: words, cutting, turning, drawing, blurring, order, view once. */
 @Composable
-fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onClose: () -> Unit, onSent: () -> Unit) {
+fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     val s by a.engine.settings.collectAsStateWithLifecycle()

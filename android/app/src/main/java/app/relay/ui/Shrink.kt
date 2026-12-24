@@ -48,7 +48,7 @@ object Shrink {
         val media = MediaItem.Builder().setUri(u).setClippingConfiguration(clip).build()
         val video = mutableListOf<Effect>(Presentation.createForShortSide(if (best) 1080 else 720))
         val (ow, oh) = outSize(w, h, best)
-        if (ow > 0) Layers.over(ow, oh, cut.look)?.let { video += OverlayEffect(com.google.common.collect.ImmutableList.of(BitmapOverlay.createStaticBitmapOverlay(it))) } // the words and the drawing, frame by frame
+        if (ow > 0) Layers.over(ow, oh, cut.look)?.let { video += OverlayEffect(com.google.common.collect.ImmutableList.of<androidx.media3.effect.TextureOverlay>(BitmapOverlay.createStaticBitmapOverlay(it))) } // the words and the drawing, frame by frame
         return EditedMediaItem.Builder(media).setRemoveAudio(cut.mute).setEffects(Effects(emptyList(), video)).build()
     }
 
