@@ -1,35 +1,25 @@
 package app.relay.games
 
-import kotlin.math.PI
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,103 +29,185 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import app.relay.R
 import app.relay.ui.Btn
 import app.relay.ui.Button
-import app.relay.ui.Knot
 import app.relay.ui.Motion
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
-import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.haptics
 import app.relay.ui.knot
-import app.relay.ui.rememberPluck
-import app.relay.ui.thread
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
 import kotlin.math.sqrt
 import app.relay.core.Room as Table
 
-// Beadfall: seven cords hang from a rail, and beads slide down them to the lowest free place.
-// Four of one player in a line, across, up or slanting, are tied together by a thread.
-// A bead that would let the other finish four is held back once ("Second look"); the pull takes one own bead off the bottom.
+// Beadfall: a loom frame at dusk. Seven cords hang from the beam between two wooden posts, and beads slide down them
+// to the lowest free place. Four of one player in a line, across, up or slanting, are tied together by a thread,
+// and the whole frame rings with it. A bead that would let the other finish four is held back once ("Second look");
+// the pull takes one own bead off the bottom.
+// What is drawn is the act the reel is playing, never a newer table: two quick moves are seen one after the other.
 
-private val Gravity = CubicBezierEasing(0.5f, 0f, 1f, 0.6f)
-private val Rebound = CubicBezierEasing(0f, 0.5f, 0.4f, 1f)
+private val WOOD_DAY = Color(0xFF8A6446)
+private val WOOD_NIGHT = Color(0xFF5A4232)
 
-/** Where everything sits on the board; [p] is the distance between two cords. */
+/** Where everything sits on the frame; [p] is the distance between two cords. */
 private class BeadGeo(size: Size, val cols: Int, val rows: Int) {
-    val p = minOf(size.width / (cols + 0.5f), size.height / (rows * 0.92f + 2.35f))
+    val p = minOf(size.width / (cols + 1.8f), size.height / (rows * 0.92f + 2.7f))
     val q = p * 0.92f
     val r = q * 0.43f
     val left = (size.width - cols * p) / 2
-    val top = (size.height - p * (rows * 0.92f + 2.35f)) / 2
-    val rail = top + 0.42f * p
+    val right = left + cols * p
+    val top = (size.height - p * (rows * 0.92f + 2.7f)) / 2
+    val rail = top + 0.5f * p
     val hover = rail + 0.95f * p
-    val floor = top + p * (rows * 0.92f + 2.35f) - 0.5f * p
+    val floor = top + p * (rows * 0.92f + 2.7f) - 0.75f * p
+    /** The posts of the frame, inside of each. */
+    val postL = left - 0.62f * p
+    val postR = right + 0.62f * p
+    /** Where a waiting bead hangs from the beam: mine at my end, theirs at theirs, inside the posts. */
+    val restL = left - 0.12f * p
+    val restR = right + 0.12f * p
     fun x(col: Int) = left + (col + 0.5f) * p
     fun y(row: Int) = floor - 0.5f * q - row * q
     fun col(at: Float): Int = ((at - left) / p).toInt().takeIf { at >= left && it in 0 until cols } ?: -1
 }
 
-/** A bead of the player's shape: a soft shadow under it, a little light on it. */
+/** A glass bead of the player's shape: a soft shadow under it, the dye, a sheen and a spark of light. */
 private fun DrawScope.bead(seat: Int, at: Offset, r: Float, color: Color, alpha: Float = 1f) {
-    seatShape(seat, at + Offset(r * 0.06f, r * 0.14f), r, Color.Black.copy(alpha = 0.2f * alpha))
+    seatShape(seat, at + Offset(r * 0.08f, r * 0.18f), r, Color.Black.copy(alpha = 0.24f * alpha))
     seatShape(seat, at, r, color.copy(alpha = alpha))
-    seatShape(seat, at + Offset(-r * 0.24f, -r * 0.28f), r * 0.4f, Color.White.copy(alpha = 0.17f * alpha))
+    seatShape(seat, at + Offset(r * 0.1f, r * 0.14f), r * 0.78f, Color.Black.copy(alpha = 0.10f * alpha))
+    seatShape(seat, at + Offset(-r * 0.22f, -r * 0.26f), r * 0.42f, Color.White.copy(alpha = 0.20f * alpha))
+    drawCircle(Color.White.copy(alpha = 0.55f * alpha), r * 0.13f, at + Offset(-r * 0.34f, -r * 0.38f))
 }
+
+// ---- the timing of one act
+
+private const val AIM = 520L
+private const val BOUNCE = 280L
+private const val TIE = 1100L
+
+/** What one answer of the service shows and when, worked out once per act. */
+private class BeadPlan(t: Table) {
+    var length = 0L
+    var dropSeat = -1; var dropTo = -1; var height = 0f
+    var aimAt = -1L; var fallAt = -1L; var fallMs = 0L; var landAt = -1L
+    var pullSeat = -1; var pullCol = -1; var slipAt = -1L; var sinkAt = -1L
+    var fourAt = -1L; var fourSeat = -1
+    val beats = ArrayList<Beat>()
+
+    init {
+        val g = t.game
+        val cols = g?.int("cols", 7)?.coerceIn(1, 12) ?: 7
+        val rows = g?.int("rows", 6)?.coerceIn(1, 12) ?: 6
+        val me = t.you
+        var x = 0L
+        for (e in t.events.orEmpty()) when (e.type) {
+            "drop" -> {
+                dropSeat = e.seat; dropTo = e.d.int("to")
+                if (dropTo < 0) continue
+                height = (rows - 1 - dropTo / cols) + 1.05f
+                if (e.seat != me) { aimAt = x + 120; beats += Beat(aimAt, R.raw.pluck, 1.8f, 0.25f); x = aimAt + AIM + 140 } // their bead travels along the beam and waits over its cord
+                fallAt = x; fallMs = (170 + 95 * sqrt(height)).toLong(); landAt = fallAt + fallMs
+                beats += Beat(landAt, R.raw.bead, 1.1f, 0.7f)
+                x = landAt + BOUNCE
+            }
+            "pull" -> {
+                pullSeat = e.seat; pullCol = e.d.int("col"); slipAt = x; sinkAt = x + 260
+                beats += Beat(x, R.raw.pluck, 0.8f, 0.5f); beats += Beat(sinkAt + 230, R.raw.bead, 0.9f, 0.6f)
+                x += 720
+            }
+            "four" -> {
+                fourAt = x + 120; fourSeat = e.seat
+                beats += Beat(fourAt, R.raw.pluck, 1.2f, 0.8f, if (e.seat == me) Tap.LOCK else Tap.THRESHOLD)
+                beats += Beat(fourAt + 260, R.raw.pluck, 1.5f, 0.5f)
+                x = fourAt + TIE
+            }
+            "full" -> x += 500
+            "gameOver" -> { val w = g?.obj("result")?.int("winner") ?: -1; beats += Beat(x, if (w == me && w >= 0) R.raw.won else R.raw.ended, tap = if (w == me && w >= 0) Tap.LOCK else null); x += 200 }
+        }
+        length = x
+    }
+
+    /** How high the falling bead is over its place, in places, at [ms]: it falls ever faster, then bounces twice. */
+    fun fall(ms: Long): Float {
+        if (fallAt < 0 || ms == REST || ms >= landAt + BOUNCE) return 0f
+        if (ms < fallAt) return height
+        if (ms < landAt) { val u = (ms - fallAt).toFloat() / fallMs; return height * (1f - u * u) }
+        val b = ms - landAt
+        return if (b < 170) 0.22f * sin(PI.toFloat() * b / 170f) else 0.06f * sin(PI.toFloat() * (b - 170) / (BOUNCE - 170f))
+    }
+}
+
+/** Beadfall through the reel: every bead is seen travelling and falling before the turn passes. */
+fun beadfallScript(t: Table): Script = BeadPlan(t).let { Script(it.length, it.beats) }
 
 @Composable
 fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit, hints: Boolean = false) {
-    val game = t.game ?: return
+    val newest = t.game ?: return
+    val reel = reelFor(t)
+    val act = reel.act
+    val game = act.game ?: newest
     fun risky(d: JsonObject) = hints && d.flag("risk")
     val cols = game.int("cols", 7).coerceIn(1, 12)
     val rows = game.int("rows", 6).coerceIn(1, 12)
     val cells = game.ints("cells").let { if (it.size == cols * rows) it else List(cols * rows) { -1 } }
     val me = t.you
+    val live = reel.current && !reel.playing
     val turn = game.int("turn")
     val over = game.str("phase") == "over"
-    val players = game.objs("players")
-    val legal = game.objs("legal")
+    val players = newest.objs("players")
+    val legal = if (live) newest.objs("legal") else emptyList()
     val drops = legal.filter { it.str("type") == "drop" }.associateBy { it.int("col") }
     val pulls = legal.filter { it.str("type") == "pull" }.associateBy { it.int("col") }
     val line = game.ints("line")
     val last = game.int("last")
-    val twist = game.flag("twist")
+    val twist = newest.flag("twist")
     val other = players.map { it.int("seat") }.firstOrNull { it != me && it >= 0 } ?: if (me == 0) 1 else 0
     val them = nameAt(names, other)
-    val events = t.events.orEmpty()
+    val events = act.events.orEmpty()
     val still = Ui.still
     val tap = haptics()
     val scope = rememberCoroutineScope()
     val c = Ui.c
     val dyes = listOf(seatColor(0), seatColor(1))
     fun dye(seat: Int) = dyes[seat.coerceIn(0, 1)]
+    val plan = remember(act.id, act.rev) { BeadPlan(act) }
 
     var look by remember(t.rev) { mutableIntStateOf(-1) } // Second look: the cord whose bead was held back
     var aim by remember(t.rev) { mutableIntStateOf(-1) }
@@ -143,56 +215,10 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     var pick by remember(t.rev) { mutableIntStateOf(-1) }
     var note by remember(t.rev) { mutableStateOf<String?>(null) }
     val lift = remember(t.rev) { Animatable(0f) }
-
-    // What just happened, played once per new table.
-    val dropped = events.lastOrNull { it.type == "drop" }
-    val pulled = events.lastOrNull { it.type == "pull" }
-    val fallTo = if (dropped != null && !still) dropped.d.int("to") else -1
-    val height = if (fallTo >= 0) (rows - 1 - fallTo / cols) + 1.35f else 0f
-    val fall = remember(t.rev) { Animatable(height) }
-    // Their bead is seen first: it comes in from their side above the rail, aims at its thread, then falls.
-    val theirDrop = dropped != null && dropped.seat != me && fallTo >= 0
-    val aimIn = remember(t.rev) { Animatable(if (theirDrop) 0f else 1f) }
-    // My bead follows the finger from thread to thread; it is not there until I touch the board.
+    // My bead follows the finger from cord to cord; it hangs at my end of the beam until I touch the board.
     val hand = remember { Animatable(-1f) }
-    val sinkCol = if (pulled != null && !still && fallTo < 0) pulled.d.int("col") else -1
-    val slip = remember(t.rev) { Animatable(if (sinkCol >= 0) 0f else 1f) }
-    val sink = remember(t.rev) { Animatable(if (sinkCol >= 0) 1f else 0f) }
-    val tie = remember(t.rev) { Animatable(if (still || line.isEmpty() || events.none { it.type == "four" }) 1f else 0f) }
-    val pluck = rememberPluck()
-    var plucked by remember { mutableIntStateOf(-1) }
-    // A new round: the cords unroll from the rail. The other's turn: their bead slides in under the rail and waits there.
-    val empty = cells.all { it < 0 }
-    val unroll = remember(t.id, empty) { Animatable(if (empty && events.isEmpty() && !still) 0f else 1f) }
-    LaunchedEffect(unroll) { if (unroll.value < 1f) unroll.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
-    val theirs = !over && turn >= 0 && turn != me && me >= 0
-    val slide = remember(t.rev) { Animatable(if (theirs && !still) 0f else 1f) }
-    LaunchedEffect(t.rev) { if (slide.value < 1f) { delay(if (fallTo >= 0) 520 else 120); slide.animateTo(1f, Motion.soft()) } }
 
-    LaunchedEffect(t.rev) {
-        suspend fun land(col: Int) { tap.play(Tap.PICK); plucked = col; pluck.go() }
-        if (aimIn.value < 1f) { delay(120); aimIn.animateTo(1f, tween(420, easing = FastOutSlowInEasing)); delay(90) }
-        if (fallTo >= 0) {
-            val ms = (150 + 85 * sqrt(height)).toInt()
-            launch { delay(ms.toLong()); land(fallTo % cols) }
-            fall.animateTo(0f, keyframes {
-                durationMillis = ms + 260
-                height at 0 using Gravity
-                0f at ms using Rebound
-                0.2f at ms + 95 using Gravity
-                0f at ms + 175 using Rebound
-                0.05f at ms + 220 using Gravity
-            })
-        }
-        if (sinkCol >= 0) {
-            slip.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
-            launch { delay(230); land(sinkCol) }
-            sink.animateTo(0f, keyframes { durationMillis = 420; 1f at 0 using Gravity; 0f at 230 using Rebound; 0.14f at 300 using Gravity; 0f at 380 })
-        }
-        if (tie.value < 1f) { tie.animateTo(1f, tween(900, easing = FastOutSlowInEasing)); tap.play(Tap.LOCK) }
-    }
-
-    fun drop(col: Int) { if (!busy && drops.containsKey(col)) { look = -1; send(action("drop") { put("col", col) }) } }
+    fun drop(col: Int) { if (!busy && drops.containsKey(col)) { look = -1; tap.play(Tap.SEND); send(action("drop") { put("col", col) }) } }
     fun pull(col: Int) { if (!busy && pulls.containsKey(col)) { pulling = false; pick = -1; send(action("pull") { put("col", col) }) } }
     fun choose(col: Int) {
         if (busy || col < 0) return
@@ -212,14 +238,14 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
 
     fun place(i: Int) = "place ${i / cols + 1} from the bottom"
-    fun bead(seat: Int) = "${whose(nameAt(names, seat))} ${shapeNames[seat.coerceIn(0, 5)]}"
+    fun beadWords(seat: Int) = "${whose(nameAt(names, seat))} ${shapeNames[seat.coerceIn(0, 5)]}"
     val spoken = buildString {
         append("Beadfall: $cols threads of $rows places, filled from the bottom. ")
         for (k in 0 until cols) {
             val on = (0 until rows).map { cells[it * cols + k] }.takeWhile { it >= 0 }
-            append("Thread ${k + 1}: ${if (on.isEmpty()) "empty" else on.joinToString(", ") { bead(it) }}. ")
+            append("Thread ${k + 1}: ${if (on.isEmpty()) "empty" else on.joinToString(", ") { beadWords(it) }}. ")
         }
-        if (last in cells.indices && cells[last] >= 0) append("Last bead: ${bead(cells[last])} on thread ${last % cols + 1}. ")
+        if (last in cells.indices && cells[last] >= 0) append("Last bead: ${beadWords(cells[last])} on thread ${last % cols + 1}. ")
         if (line.isNotEmpty()) append("Tied in a line: " + line.joinToString(", ") { "thread ${it % cols + 1} ${place(it)}" } + ".")
     }
     val actions = drops.values.map { d ->
@@ -235,233 +261,249 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         when (e.type) {
             "drop" -> if (e.seat == me) null else "$who2 dropped a bead on thread ${e.d.int("col") + 1}."
             "pull" -> "$who2 pulled a bead off thread ${e.d.int("col") + 1}."
+            "four" -> if (e.seat == me) "Four in a line." else "$who2 tied four."
             "forfeit" -> "$who2 left the game."
             else -> null
         }
     }.lastOrNull()
     val mineNow = drops.isNotEmpty()
+    val theirs = !over && turn >= 0 && turn != me && me >= 0
     val status = note ?: when {
         look >= 0 -> "A bead on thread ${look + 1} lets $them finish four next turn. Tap it again to drop it anyway."
         pulling -> pulls[pick]?.let { d -> "Pull your bead off thread ${pick + 1}? The beads above fall by one." + if (risky(d)) " This lets $them finish four." else "" } ?: "Tap a thread with a ringed bead at its foot."
         said != null -> said
         over -> ""
-        mineNow -> "Tap a thread, or hold the board, slide to a thread and let go."
+        mineNow -> "Tap a thread, or hold the frame, slide to a thread and let go."
         else -> "Their bead is on its way."
     }
-    GameStage(light = if (!over && turn >= 0) dye(turn) else c.text2, over = {
-        Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) {
-            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                header()
-                if (over) Ending(line.isNotEmpty(), last.takeIf { it in cells.indices }?.let { cells[it] } ?: -1, game.obj("result")?.int("winner") ?: -1, names, cols * rows) { tie.value }
-            }
-        }
-    }, controlsHeight = 112.dp, seats = {
-        SeatRow(players.map { pl ->
-            val seat = pl.int("seat")
-            val bits = listOf(if (twist) (if (pl.flag("pull")) "Pull left" else "Pull used") else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
-            SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn && !over)
-        }, t.seats.orEmpty().map { it.account })
-    }, status = { StatusLine(status, color = if (look >= 0) c.danger else c.text2) }, board = { BoxWithConstraints(Modifier.fillMaxSize()) {
-        val box = with(LocalDensity.current) { BeadGeo(Size(maxWidth.toPx(), maxHeight.toPx()), cols, rows).let { g -> Triple(g.left.toDp(), g.p.toDp(), g.top.toDp()) } }
-        Canvas(
-            Modifier.fillMaxSize()
-                .semantics { contentDescription = spoken; customActions = actions }
-                .graphicsLayer {
-                    // Four in a row: the camera leans in on the line while it is tied, then lets go.
-                    val k = tie.value
-                    val lean = if (k < 1f) kotlin.math.sin(PI.toFloat() * k) * 0.06f else 0f
-                    val mid = line.takeIf { it.isNotEmpty() }?.let { l -> androidx.compose.ui.graphics.TransformOrigin((l.sumOf { it % cols } / l.size + 0.5f) / cols, 1f - (l.sumOf { it / cols } / l.size + 0.5f) / rows) }
-                    if (mid != null) transformOrigin = mid
-                    scaleX = 1f + lean; scaleY = 1f + lean
-                }
-                .pointerInput(t.rev, busy, pulling, look) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
-                        var col = g.col(down.position.x)
-                        aim = col
-                        if (col >= 0) scope.launch { if (hand.value < 0f || still) hand.snapTo(col.toFloat()) else hand.animateTo(col.toFloat(), Motion.snappy()) }
-                        while (true) {
-                            val e = awaitPointerEvent()
-                            val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                            if (ch.isConsumed) { aim = -1; return@awaitEachGesture } // the page scrolled instead
-                            if (!ch.pressed) break
-                            val now = g.col(ch.position.x)
-                            if (now != col && now >= 0) { col = now; aim = now; scope.launch { if (still) hand.snapTo(now.toFloat()) else hand.animateTo(now.toFloat(), Motion.snappy()) }; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
-                        }
-                        aim = -1
-                        choose(col)
-                        scope.launch { hand.snapTo(-1f) }
+    val fresh = cells.all { it < 0 } && events.isEmpty() && !over
+    val shownTurn = if (reel.playing) (events.firstOrNull { it.seat >= 0 }?.seat ?: turn) else turn
+    val wood = if (c.dark) WOOD_NIGHT else WOOD_DAY
+    val pathCache = remember { Array(cols) { Path() } }
+    val tiePath = remember { Path() }
+    val tieWhole = remember { Path() }
+    val measure = remember { PathMeasure() }
+
+    GameStage(
+        kind = "beads",
+        light = if (!over && shownTurn >= 0) dye(shownTurn) else c.text2,
+        opening = if (fresh) t.id else null,
+        cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
+        ending = if (over && t.status == "done") finishOf("beads", newest.obj("result"), names, me, if (line.isNotEmpty()) "Four in a line, held by one thread." else "The game is yours.") else null,
+        ready = !reel.playing,
+        header = header,
+        controlsHeight = 112.dp,
+        seats = {
+            SeatRow(players.map { pl ->
+                val seat = pl.int("seat")
+                val bits = listOf(if (twist) (if (pl.flag("pull")) "Pull left" else "Pull used") else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
+                SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
+            }, t.seats.orEmpty().map { it.account }, reel)
+        },
+        status = { StatusLine(status, color = if (look >= 0) c.danger else c.text2) },
+        board = { BoxWithConstraints(Modifier.fillMaxSize()) {
+            val box = with(LocalDensity.current) { BeadGeo(Size(maxWidth.toPx(), maxHeight.toPx()), cols, rows).let { g -> Triple(g.left.toDp(), g.p.toDp(), g.top.toDp()) } }
+            // The frame, the beam, the posts and the glow behind: drawn again only when the size or the theme changes.
+            Spacer(Modifier.fillMaxSize().drawWithCache {
+                val g = BeadGeo(size, cols, rows)
+                val p = g.p
+                val post = Size(0.24f * p, g.floor - g.rail + 0.9f * p)
+                val glass = Brush.verticalGradient(listOf(c.surface.copy(alpha = if (c.dark) 0.30f else 0.55f), c.surface.copy(alpha = if (c.dark) 0.18f else 0.35f)), g.rail, g.floor)
+                val grain = Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.18f)))
+                onDrawBehind {
+                    // The warp space between the posts: a pane of evening light.
+                    drawRoundRect(glass, Offset(g.postL, g.rail), Size(g.postR - g.postL, g.floor - g.rail + 0.5f * p), CornerRadius(0.3f * p))
+                    // The posts, with their shadows on the wall.
+                    for (x in listOf(g.postL - 0.24f * p, g.postR)) {
+                        drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(x + 0.1f * p, g.rail - 0.25f * p + 0.15f * p), post, CornerRadius(0.08f * p))
+                        drawRoundRect(wood, Offset(x, g.rail - 0.25f * p), post, CornerRadius(0.08f * p))
+                        translate(x, 0f) { drawRect(grain, Offset(0f, g.rail - 0.25f * p), post) }
                     }
-                },
-        ) {
-            val g = BeadGeo(size, cols, rows)
-            val p = g.p
-            val mine = dye(me)
-
-            // The frame: a paper ground, a strip of light behind the cord in hand.
-            drawRoundRect(c.surface, Offset(g.left - 0.25f * p, g.top), Size(cols * p + 0.5f * p, g.floor - g.top + 0.5f * p), CornerRadius(24.dp.toPx()))
-            drawRoundRect(c.line, Offset(g.left - 0.25f * p, g.top), Size(cols * p + 0.5f * p, g.floor - g.top + 0.5f * p), CornerRadius(24.dp.toPx()), style = Stroke(1.dp.toPx()))
-            val lit = if (pulling) pick else if (look >= 0) look else aim
-            if (lit >= 0) drawRoundRect(if (look >= 0 && !pulling) c.danger.copy(alpha = 0.10f) else c.surface2, Offset(g.x(lit) - 0.46f * p, g.rail), Size(0.92f * p, g.floor - g.rail + 0.3f * p), CornerRadius(0.46f * p))
-
-            // Cords, each with a stop knot at its foot.
-            val un = unroll.value
-            for (k in 0 until cols) {
-                val f = (un * 1.45f - k * 0.065f).coerceIn(0f, 1f)
-                val reach = g.rail + (g.floor + 0.12f * p - g.rail) * (1f - (1f - f) * (1f - f))
-                thread(Offset(g.x(k), g.rail), Offset(g.x(k), reach), c.lineStrong, 2.dp.toPx(), if (k == plucked) pluck else null, 3.dp.toPx(), 1f)
-                if (f >= 1f) knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
-                else drawCircle(c.text, 0.07f * p, Offset(g.x(k), reach))
-            }
-            // The rail.
-            cord(Path().apply { moveTo(g.left - 0.05f * p, g.rail); lineTo(g.left + cols * p + 0.05f * p, g.rail) }, c.text, 0.12f * p)
-            for (k in 0 until cols) { drawCircle(c.text, 0.085f * p, Offset(g.x(k), g.rail)); drawCircle(c.surface, 0.035f * p, Offset(g.x(k), g.rail)) }
-            knot(Offset(g.left - 0.05f * p, g.rail), c.text, c.surface, 0.13f * p)
-            knot(Offset(g.left + cols * p + 0.05f * p, g.rail), c.text, c.surface, 0.13f * p)
-
-            // Beads.
-            for (i in cells.indices) {
-                val seat = cells[i]
-                if (seat < 0) continue
-                val k = i % cols
-                var y = g.y(i / cols)
-                var x = g.x(k)
-                if (i == fallTo) {
-                    y -= fall.value * g.q
-                    if (aimIn.value < 1f) { val from = g.left + cols * p + 0.6f * p; x = from + (x - from) * aimIn.value }
+                    // The foot board.
+                    drawRoundRect(wood, Offset(g.postL - 0.3f * p, g.floor + 0.42f * p), Size(g.postR - g.postL + 0.6f * p, 0.2f * p), CornerRadius(0.08f * p))
+                    // The beam.
+                    drawRoundRect(Color.Black.copy(alpha = 0.2f), Offset(g.postL - 0.4f * p, g.rail - 0.12f * p + 0.12f * p), Size(g.postR - g.postL + 0.8f * p, 0.3f * p), CornerRadius(0.12f * p))
+                    drawRoundRect(wood, Offset(g.postL - 0.4f * p, g.rail - 0.15f * p), Size(g.postR - g.postL + 0.8f * p, 0.3f * p), CornerRadius(0.12f * p))
+                    drawRoundRect(Color.White.copy(alpha = 0.18f), Offset(g.postL - 0.36f * p, g.rail - 0.13f * p), Size(g.postR - g.postL + 0.72f * p, 0.07f * p), CornerRadius(0.04f * p))
                 }
-                if (k == sinkCol) y -= sink.value * g.q
-                val leaving = pulling && k == pick && i / cols == 0
-                bead(seat, Offset(x, y), g.r, dye(seat), if (leaving) 0.45f else 1f)
-                if (i == last && fall.value == 0f) knot(Offset(x, y), c.surface, dye(seat), 0.1f * p, ring = 0f)
-            }
-            // The pulled bead slips off the side of its cord.
-            if (sinkCol >= 0 && slip.value < 1f && pulled != null) bead(pulled.seat, Offset(g.x(sinkCol) + slip.value * 0.8f * p, g.y(0)), g.r, dye(pulled.seat), 1f - slip.value)
+            })
+            Canvas(
+                Modifier.fillMaxSize()
+                    .semantics { contentDescription = spoken; customActions = actions }
+                    .graphicsLayer {
+                        // Four in a row: the camera leans in on the line while it is tied, then lets go.
+                        val ms = reel.ms
+                        val k = if (ms == REST || plan.fourAt < 0) 1f else span(ms, plan.fourAt, plan.fourAt + TIE)
+                        val lean = if (k < 1f) sin(PI.toFloat() * k) * 0.06f else 0f
+                        if (line.isNotEmpty()) transformOrigin = TransformOrigin((line.sumOf { it % cols } / line.size + 0.5f) / cols, 1f - (line.sumOf { it / cols } / line.size + 0.5f) / rows)
+                        scaleX = 1f + lean; scaleY = 1f + lean
+                    }
+                    .pointerInput(t.rev, busy, pulling, look, live) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown()
+                            if (!live) { reel.skip(); return@awaitEachGesture }
+                            val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
+                            var col = g.col(down.position.x)
+                            aim = col
+                            if (col >= 0) { if (drops.containsKey(col) && !pulling) tap.play(Tap.PICK); scope.launch { if (hand.value < 0f || still) hand.snapTo(col.toFloat()) else hand.animateTo(col.toFloat(), Motion.snappy()) } }
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (ch.isConsumed) { aim = -1; return@awaitEachGesture }
+                                if (!ch.pressed) break
+                                val now = g.col(ch.position.x)
+                                if (now != col && now >= 0) { col = now; aim = now; scope.launch { if (still) hand.snapTo(now.toFloat()) else hand.animateTo(now.toFloat(), Motion.snappy()) }; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
+                            }
+                            aim = -1
+                            choose(col)
+                            scope.launch { hand.snapTo(-1f) }
+                        }
+                    },
+            ) {
+                val g = BeadGeo(size, cols, rows)
+                val p = g.p
+                val mine = dye(me)
+                val ms = reel.ms
+                val fall = plan.fall(ms)
 
-            // Pull: rings on the beads that may be taken.
-            if (pulling) for (k in pulls.keys) {
-                val at = Offset(g.x(k), g.y(0))
-                drawCircle(c.text, g.r + 0.12f * p, at, style = Stroke(if (k == pick) 2.5.dp.toPx() else 1.6.dp.toPx(), pathEffect = if (k == pick) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-            }
+                // A strip of light behind the cord in hand.
+                val lit = if (pulling) pick else if (look >= 0) look else aim
+                if (lit >= 0) drawRoundRect(if (look >= 0 && !pulling) c.danger.copy(alpha = 0.12f) else Color.White.copy(alpha = if (c.dark) 0.08f else 0.35f), Offset(g.x(lit) - 0.46f * p, g.rail + 0.15f * p), Size(0.92f * p, g.floor - g.rail + 0.2f * p), CornerRadius(0.46f * p))
 
-            // The four, tied together by a thread.
-            if (line.size >= 2 && fall.value == 0f) {
-                for (run in runs(line, cols, rows)) {
-                    val pts = run.map { Offset(g.x(it % cols), g.y(it / cols)) }
-                    val whole = Path().apply { moveTo(pts[0].x, pts[0].y); lineTo(pts.last().x, pts.last().y) }
-                    val m = PathMeasure().apply { setPath(whole, false) }
-                    val part = Path().also { m.getSegment(0f, m.length * tie.value, it, true) }
-                    for (o in pts) drawCircle(c.text, g.r + 0.1f * p, o, style = Stroke(1.5.dp.toPx()))
-                    drawPath(part, c.surface, style = Stroke(0.19f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    cord(part, c.text, 0.11f * p)
-                    knot(pts.first(), c.text, c.surface, 0.12f * p)
-                    if (tie.value >= 1f) knot(pts.last(), c.text, c.surface, 0.12f * p)
+                // The cords. They ring when a bead lands on them, and all of them, outwards from the line, when four are tied.
+                val landCol = if (plan.dropTo >= 0) plan.dropTo % cols else -1
+                val mid = if (line.isNotEmpty()) line.sumOf { it % cols } / line.size.toFloat() else 0f
+                for (k in 0 until cols) {
+                    var amp = 0f; var since = -1f
+                    if (ms != REST) {
+                        if (k == landCol && plan.landAt >= 0 && ms >= plan.landAt) { since = (ms - plan.landAt) / 1000f; amp = 3.dp.toPx() }
+                        if (plan.fourAt >= 0) { val at = plan.fourAt + (abs(k - mid) * 70f).toLong(); if (ms >= at) { since = (ms - at) / 1000f; amp = 5.dp.toPx() } }
+                    }
+                    val a = Offset(g.x(k), g.rail + 0.15f * p); val b = Offset(g.x(k), g.floor + 0.12f * p)
+                    if (amp > 0f && since in 0f..0.9f) {
+                        val path = pathCache[k]; path.reset(); path.moveTo(a.x, a.y)
+                        for (i in 1..32) {
+                            val u = i / 32f
+                            val off = amp * exp(-5f * since) * sin(PI.toFloat() * u) * sin(2 * PI.toFloat() * 6f * since + 0.6f)
+                            path.lineTo(a.x + off, a.y + (b.y - a.y) * u)
+                        }
+                        drawPath(path, c.lineStrong, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                    } else drawLine(c.lineStrong, a, b, 2.dp.toPx(), StrokeCap.Round)
+                    knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
+                    drawCircle(c.text, 0.07f * p, Offset(g.x(k), g.rail + 0.1f * p))
+                }
+
+                // Beads.
+                val sinking = plan.pullCol >= 0 && ms != REST && ms < plan.sinkAt + 400
+                val sink = if (sinking) 1f - out3(span(ms, plan.sinkAt, plan.sinkAt + 300)) else 0f
+                val glow = if (ms == REST || plan.fourAt < 0) (if (line.isNotEmpty()) 1f else 0f) else span(ms, plan.fourAt + 300, plan.fourAt + 900)
+                for (i in cells.indices) {
+                    val seat = cells[i]
+                    if (seat < 0) continue
+                    val k = i % cols
+                    var y = g.y(i / cols)
+                    var x = g.x(k)
+                    if (i == plan.dropTo) {
+                        if (ms != REST && plan.aimAt >= 0 && ms < plan.fallAt) {
+                            // Their bead travels along under the beam from their end, then waits over its cord.
+                            val e = inOut(span(ms, plan.aimAt, plan.aimAt + AIM))
+                            x = g.restR + (x - g.restR) * e
+                            y = g.hover
+                            drawLine(c.text.copy(alpha = 0.5f), Offset(x, g.rail + 0.15f * p), Offset(x, y - g.r), 1.2f.dp.toPx())
+                        } else if (fall > 0f) y -= fall * g.q
+                    }
+                    if (k == plan.pullCol && sinking) y -= sink * g.q
+                    val inLine = glow > 0f && i in line
+                    if (inLine) drawCircle(dye(seat).copy(alpha = 0.35f * glow), g.r * (1.5f + 0.3f * glow), Offset(x, y))
+                    bead(seat, Offset(x, y), g.r * (if (inLine) 1f + 0.08f * sin(PI.toFloat() * glow) else 1f), dye(seat), if (pulling && k == pick && i / cols == 0) 0.45f else 1f)
+                    if (i == last && fall == 0f && line.isEmpty()) knot(Offset(x, y), c.surface, dye(seat), 0.1f * p, ring = 0f)
+                }
+                // The pulled bead slips off the side of its cord.
+                if (sinking && plan.pullSeat >= 0) {
+                    val s = span(ms, plan.slipAt, plan.slipAt + 300)
+                    if (s < 1f) bead(plan.pullSeat, Offset(g.x(plan.pullCol) + s * 0.8f * p, g.y(0) + s * 0.3f * p), g.r, dye(plan.pullSeat), 1f - s)
+                }
+
+                // Pull: rings on the beads that may be taken.
+                if (pulling) for (k in pulls.keys) {
+                    val at = Offset(g.x(k), g.y(0))
+                    drawCircle(c.text, g.r + 0.12f * p, at, style = Stroke(if (k == pick) 2.5.dp.toPx() else 1.6.dp.toPx(), pathEffect = if (k == pick) null else PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+                }
+
+                // The four, tied together by a thread that is drawn through them, a light running at its head.
+                if (line.size >= 2 && fall == 0f) {
+                    val tie = if (ms == REST || plan.fourAt < 0) 1f else out3(span(ms, plan.fourAt, plan.fourAt + 700))
+                    for (run in runs(line, cols, rows)) {
+                        val a = Offset(g.x(run.first() % cols), g.y(run.first() / cols)); val b = Offset(g.x(run.last() % cols), g.y(run.last() / cols))
+                        tieWhole.reset(); tieWhole.moveTo(a.x, a.y); tieWhole.lineTo(b.x, b.y)
+                        measure.setPath(tieWhole, false)
+                        tiePath.reset(); measure.getSegment(0f, measure.length * tie, tiePath, true)
+                        drawPath(tiePath, c.surface, style = Stroke(0.19f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        cord(tiePath, c.text, 0.11f * p)
+                        knot(a, c.text, c.surface, 0.12f * p)
+                        if (tie < 1f) { val head = a + (b - a) * tie; drawCircle(Color.White.copy(alpha = 0.5f), 0.4f * p, head); drawCircle(Color.White, 0.12f * p, head) }
+                        else knot(b, c.text, c.surface, 0.12f * p)
+                    }
+                }
+
+                // The beads in hand. Mine hangs from the beam at my end, comes to the cord under the finger and shows where it lands,
+                // or is held back for a second look. Theirs hangs at their end while they choose.
+                if (!over && live && drops.isNotEmpty() && !pulling) {
+                    val k = if (look >= 0) look else if (aim >= 0) aim else -1
+                    val hx = hand.value
+                    if (k >= 0) {
+                        val d = drops[k]
+                        val bx = if (look < 0 && hx >= 0f) g.left + (hx + 0.5f) * p else g.x(k)
+                        if (d != null) {
+                            val to = d.int("to")
+                            val land = Offset(g.x(k), g.y(to / cols))
+                            drawLine(mine.copy(alpha = 0.4f), Offset(g.x(k), g.hover + g.r), Offset(g.x(k), land.y - g.r), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
+                            seatShape(me, land, g.r, if (look == k) c.danger else mine, Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
+                            val y = if (look == k) land.y + (g.hover - land.y) * lift.value else g.hover
+                            drawLine(c.text.copy(alpha = 0.5f), Offset(bx, g.rail + 0.15f * p), Offset(bx, y - g.r), 1.2f.dp.toPx())
+                            bead(me, Offset(bx, y), g.r * 1.08f, mine)
+                        } else bead(me, Offset(bx, g.hover), g.r, mine, 0.35f)
+                    } else {
+                        drawLine(c.text.copy(alpha = 0.5f), Offset(g.restL, g.rail + 0.15f * p), Offset(g.restL, g.hover - g.r * 0.8f), 1.2f.dp.toPx())
+                        bead(me, Offset(g.restL, g.hover), g.r * 0.8f, mine)
+                    }
+                }
+                if (theirs && (ms == REST || plan.dropTo < 0 || ms >= plan.landAt)) {
+                    drawLine(c.text.copy(alpha = 0.5f), Offset(g.restR, g.rail + 0.15f * p), Offset(g.restR, g.hover - g.r * 0.8f), 1.2f.dp.toPx())
+                    bead(other, Offset(g.restR, g.hover), g.r * 0.8f, dye(other), 0.9f)
                 }
             }
-
-            // The bead in hand: it waits under the rail, shows where it would land, or is held back for a second look.
-            if (!over && drops.isNotEmpty() && !pulling) {
-                val k = if (look >= 0) look else if (aim >= 0) aim else -1
-                val hx = hand.value
-                if (k >= 0) {
-                    val d = drops[k]
-                    val bx = if (look < 0 && hx >= 0f) g.left + (hx + 0.5f) * p else g.x(k)
-                    if (d != null) {
-                        val to = d.int("to")
-                        val land = Offset(g.x(k), g.y(to / cols))
-                        // The landing place, and a faint fall line down to it.
-                        drawLine(mine.copy(alpha = 0.35f), Offset(g.x(k), g.hover + g.r), Offset(g.x(k), land.y - g.r), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
-                        seatShape(me, land, g.r, if (look == k) c.danger else mine, Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-                        val y = if (look == k) land.y + (g.hover - land.y) * lift.value else g.hover
-                        bead(me, Offset(bx, y), g.r * 1.08f, mine)
-                    } else bead(me, Offset(bx, g.hover), g.r, mine, 0.35f)
-                } else {
-                    // Waiting in my hand at my end of the rail, small: touch the board to take it.
-                    bead(me, Offset(g.left - 0.05f * p, g.hover), g.r * 0.7f, mine, 0.85f)
+            // One tap surface per thread for screen readers and tests; touch goes to the board above.
+            Row(Modifier.padding(start = box.first, top = box.third).fillMaxHeight()) {
+                for (k in 0 until cols) Spacer(
+                    Modifier.width(box.second).fillMaxHeight().semantics {
+                        contentDescription = "Thread ${k + 1}"
+                        stateDescription = (0 until rows).count { cells[it * cols + k] >= 0 }.let { n -> if (n == rows) "full" else "$n of $rows" }
+                        onClick(if (pulling) "Pull from here" else "Drop here") { choose(k); true }
+                    },
+                )
+            }
+        } },
+        controls = {
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().height(48.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    val who = if (shownTurn >= 0) shownTurn else me
+                    val color = dye(who)
+                    Canvas(Modifier.size(32.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
+                    Say(if (over) "The game is over" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
+                }
+                // The same row on every turn: what can be done now, resting when it cannot.
+                Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    when {
+                        look >= 0 -> { Button("Drop it anyway", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Choose again", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
+                        pulling -> { Button("Pull it", Modifier.weight(1f), enabled = !busy && pulls[pick] != null) { pull(pick) }; Button("Cancel", Modifier.weight(1f), Btn.TEXT) { pulling = false; pick = -1; note = null } }
+                        twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null }
+                        else -> Spacer(Modifier.weight(1f))
+                    }
                 }
             }
-            if (theirs) {
-                val sl = slide.value
-                val home = g.left + cols * p + 0.05f * p // their end of the rail
-                bead(other, Offset(home + (1f - sl) * p, g.hover), g.r * 0.7f, dye(other), 0.85f * sl.coerceIn(0f, 1f))
-            }
-        }
-        // One tap surface per thread for screen readers and tests; touch goes to the board above.
-        Row(Modifier.padding(start = box.first, top = box.third).fillMaxHeight()) {
-            for (k in 0 until cols) Spacer(
-                Modifier.width(box.second).fillMaxHeight().semantics {
-                    contentDescription = "Thread ${k + 1}"
-                    stateDescription = (0 until rows).count { cells[it * cols + k] >= 0 }.let { n -> if (n == rows) "full" else "$n of $rows" }
-                    onClick(if (pulling) "Pull from here" else "Drop here") { choose(k); true }
-                },
-            )
-        }
-    } }, controls = {
-        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth().height(48.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                val who = if (turn >= 0) turn else me
-                val color = dye(who)
-                Canvas(Modifier.size(32.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
-                Say(if (over) "The game is over" else if (mineNow) "Your turn" else if (turn >= 0) turnWords(names, turn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
-            }
-            // The same row on every turn: what can be done now, resting when it cannot.
-            Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                when {
-                    look >= 0 -> { Button("Drop it anyway", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Choose again", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
-                    pulling -> { Button("Pull it", Modifier.weight(1f), enabled = !busy && pulls[pick] != null) { pull(pick) }; Button("Cancel", Modifier.weight(1f), Btn.TEXT) { pulling = false; pick = -1; note = null } }
-                    twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null }
-                    else -> Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    })
-}
-
-@Composable
-private fun Card(edge: Color, content: @Composable () -> Unit) = Column(
-    Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).border(2.dp, edge, Shape.l).padding(16.dp).semantics(mergeDescendants = false) { liveRegion = LiveRegionMode.Polite },
-    Arrangement.spacedBy(8.dp),
-) { content() }
-
-@Composable
-private fun Ending(tied: Boolean, lastSeat: Int, winner: Int, names: List<String>, places: Int, tie: () -> Float) {
-    val c = Ui.c
-    val seat = if (winner >= 0) winner else lastSeat
-    if (tied && seat >= 0) {
-        val dye = c.dyes[1] // the game's own colour
-        val on = dye.onCloth
-        Column(
-            Modifier.fillMaxWidth().clip(Shape.l).cloth(dye.cloth).padding(vertical = 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
-        ) {
-            Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-                val s = size.height / 7.6f
-                Knot.running(size.width / 2, size.height / 2 - s * 0.4f, s, 5.dp.toPx(), 0f, size.width).upTo(tie()).forEach { cord(it, on, 5.dp.toPx()) }
-            }
-            val name = nameAt(names, seat)
-            Say(if (name == "You") "You tied four" else "$name tied four", Type.headline, color = on)
-            Say("Four beads in a line, held by one thread.", Type.bodySmall, color = on, align = TextAlign.Center)
-        }
-    } else Column(
-        Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
-    ) {
-        val ink = c.text
-        Canvas(Modifier.size(36.dp)) { knot(center, ink, Color.Transparent, size.minDimension * 0.28f, open = true, ring = 3.dp.toPx()) }
-        Say(if (winner < 0) "A draw" else "${nameAt(names, winner)} won", Type.title)
-        Say(if (winner < 0) "All $places places are full, and nobody tied four." else "The game is over.", Type.bodySmall, color = c.text2, align = TextAlign.Center)
-    }
-}
-
-/** A cord with a bead taken off its foot. */
-private fun DrawScope.pullGlyph(color: Color) {
-    val w = size.minDimension
-    drawLine(color, Offset(w * 0.4f, w * 0.04f), Offset(w * 0.4f, w * 0.9f), w * 0.07f, StrokeCap.Round)
-    drawCircle(color, w * 0.13f, Offset(w * 0.4f, w * 0.28f))
-    drawCircle(color, w * 0.13f, Offset(w * 0.4f, w * 0.56f))
-    drawCircle(color, w * 0.13f, Offset(w * 0.8f, w * 0.82f), style = Stroke(w * 0.07f))
-    drawLine(color, Offset(w * 0.52f, w * 0.82f), Offset(w * 0.62f, w * 0.82f), w * 0.06f, StrokeCap.Round)
+        },
+    )
 }
 
 // ---- the emblem: three cords on a rail, beads of two players, one on its way down
@@ -493,12 +535,4 @@ internal fun runs(cells: List<Int>, cols: Int, rows: Int): List<List<Int>> {
             .map { first -> generateSequence(0) { it + 1 }.map { n -> at(first % cols + n * dx, first / cols + n * dy) }.takeWhile { it != null }.filterNotNull().toList() }
             .filter { it.size >= 4 }
     }
-}
-
-/** Beadfall through the reel: a bead of somebody else's is seen falling before the turn passes. */
-fun beadfallScript(t: app.relay.core.Room): Script {
-    val e = t.events.orEmpty()
-    val fell = e.any { it.type == "drop" || it.type == "pull" }
-    val four = e.any { it.type == "four" }
-    return Script(if (four) 1400 else if (fell) 700 else 0)
 }
