@@ -133,6 +133,7 @@ test("TestForfeitAnywhere", () => {
 
 test("TestOnlyOneLeft", () => {
   for (const k of Kinds) {
+    if (k.id === "words") continue; // whoever stays there may go on guessing
     const g = newGame(k.id, 2, new Splitmix(1));
     g.forfeit(0);
     const r = g.result();

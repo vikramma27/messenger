@@ -86,7 +86,7 @@ def main():
     head = doc.read_text(encoding="utf-8").split("<!-- generated -->")[0] if doc.exists() else "# Dependency licences\n\n"
     doc.write_text(head + "<!-- generated -->\n## App: parts by licence\n\n" + table([("Licence", "Parts"), ("---", "---")] + [(k, str(v)) for k, v in sorted(counts.items())])
                    + "\n\n## App: every part in the release build\n\n" + table([("Part", "Version", "Licence"), ("---", "---", "---")] + [(f"{g}:{n}", v, s) for g, n, v, s, _ in parts])
-                   + "\n\n## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only.\n", encoding="utf-8", newline="\n")
+                   + "\n\n## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. The word list of Hushword (`cloud/src/games/wordlist.ts`) is made from SCOWL (its full notice: `docs/licences/SCOWL.txt`) and from ENABLE (public domain).\n", encoding="utf-8", newline="\n")
     print(f"{len(parts)} parts in the app: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
 
 

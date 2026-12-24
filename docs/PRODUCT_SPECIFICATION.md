@@ -29,7 +29,7 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Calls.** Voice up to 6 people, video up to 4. Switch camera, mute, speaker/earpiece/headset/Bluetooth, small window over other apps, on the lock screen, call quality, reconnection, history, "hide my internet address".
 
-**Games.** Homeward (a race home), Shades (a card game), Bazaar (a trading game). Homeward for 2 to 4, the others for 2 to 6 people; with computer players; during a call too. The service rolls and shuffles, and keeps the game when phones go away.
+**Games.** Hushword (find a hidden word of five letters, all at the same time, 1 to 6 people), Beadfall (four in a line, 2 people), Homeward (a race home, 2 to 4), Shades (a card game, 2 to 6), Bazaar (a trading game, 2 to 6). The first three have small helpers and a twist that the host can switch off: a lamp and a count of words that still fit; pulling a bead out from below and a second look; patience, which turns three useless rolls into a number of your choice. With computer players; during a call too. The service rolls and shuffles, and keeps the game when phones go away.
 
 **Assistant.** Sums up chats, translates between English, Tamil and Tanglish, rewrites, explains, suggests replies, writes down voice. Runs on the phone with the phone's own or a downloaded model. Off until switched on.
 

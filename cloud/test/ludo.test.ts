@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LudoGame, ludoMoves, ludoRingOf, ludoSafe, newLudo, validateLudo } from "../src/games/ludo.ts";
+import { LudoGame, ludoMoves, ludoSafe, newLudo, restoreLudo, validateLudo } from "../src/games/ludo.ts";
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn } from "../src/games/types.ts";
 import type { Game, RNG } from "../src/games/types.ts";
-import { apply, dice, evTypes, hasEvent, reject, simulate } from "./gamehelp.ts";
+import { Splitmix, apply, dice, evTypes, hasEvent, midGame, reject, simulate, snap } from "./gamehelp.ts";
 
 function newL(seats: number, rng: RNG | null): LudoGame {
   return newLudo(seats, rng) as LudoGame;
@@ -64,7 +64,7 @@ test("TestLudoCapture", () => {
   g.s.tok[1]![0] = 1; // both on ring 14
   apply(g, 0, '{"type":"roll"}');
   const ev = apply(g, 0, '{"type":"move","token":0}');
-  assert.ok(hasEvent(ev, "capture") && g.s.tok[1]![0] === -1 && g.turn() === 0 && g.s.phase === "roll", `capture + extra roll expected: ${evTypes(ev)} ${JSON.stringify(g.s.tok)}`);
+  assert.ok(hasEvent(ev, "capture") && g.s.tok[1]![0] === -1 && g.turn() === 1 && g.s.phase === "roll", `capture expected, and no extra roll: ${evTypes(ev)} ${JSON.stringify(g.s.tok)}`);
 });
 
 test("TestLudoSafeSquareNoCapture", () => {
@@ -82,47 +82,109 @@ test("TestLudoSafeSquareNoCapture", () => {
   assert.ok(g.s.tok[1]![0] === 39 && g.s.tok[0]![0] === 0, "start squares are safe");
 });
 
-test("TestLudoBlock", () => {
-  for (const d of [4, 5]) {
-    // land on the block / pass over it
+test("TestLudoOnlyASingleTokenIsCaught", () => {
+  // two of one seat: landing beside them or passing them is allowed and sends nobody back
+  for (const [d, turn] of [[4, 1], [5, 1]] as const) {
     const g = newL(4, null);
     g.s.tok[0]![0] = 10;
-    g.s.tok[1]![0] = 1;
-    g.s.tok[1]![1] = 1; // ring 14, two tokens
+    g.s.tok[1]![0] = g.s.tok[1]![1] = 1; // ring 14, two tokens
     g.s.phase = "move";
     g.s.dice = d;
-    reject(g, 0, '{"type":"move","token":0}', ErrIllegal);
+    const ev = apply(g, 0, '{"type":"move","token":0}');
+    assert.ok(!hasEvent(ev, "capture") && g.s.tok[0]![0] === 10 + d && g.s.tok[1]![0] === 1 && g.s.tok[1]![1] === 1 && g.turn() === turn, evTypes(ev));
   }
-  // a single token is not a block
+  // one each of two seats: again two tokens
   let g = newL(4, null);
   g.s.tok[0]![0] = 10;
   g.s.tok[1]![0] = 1;
-  g.s.phase = "move";
-  g.s.dice = 5;
-  apply(g, 0, '{"type":"move","token":0}');
-  // own block does not stop its owner
-  g = newL(4, null);
-  g.s.tok[0]![0] = 10;
-  g.s.tok[0]![1] = 12;
-  g.s.tok[0]![2] = 12;
+  g.s.tok[2]![0] = 40; // ring 26 + 40 = 14
   g.s.phase = "move";
   g.s.dice = 4;
-  apply(g, 0, '{"type":"move","token":0}');
-  // entering a start square held by an opposing block is refused
+  assert.ok(!hasEvent(apply(g, 0, '{"type":"move","token":0}'), "capture"));
+  // a base can always be left with a six
   g = newL(4, null);
-  g.s.tok[1]![0] = 39;
-  g.s.tok[1]![1] = 39; // ring 0
+  g.s.tok[1]![0] = g.s.tok[1]![1] = 39; // ring 0
   g.s.phase = "move";
   g.s.dice = 6;
-  reject(g, 0, '{"type":"move","token":0}', ErrIllegal);
-  // the block rule is for the ring only: home column squares are never blocked
-  g = newL(4, null);
-  g.s.tok[0]![0] = 49;
-  g.s.tok[0]![1] = 52;
-  g.s.tok[0]![2] = 52;
-  g.s.phase = "move";
-  g.s.dice = 4;
   apply(g, 0, '{"type":"move","token":0}');
+  assert.equal(g.s.tok[0]![0], 0);
+});
+
+test("TestLudoOnlyASixRollsAgain", () => {
+  for (const d of [1, 2, 3, 4, 5, 6]) {
+    const g = newL(4, null);
+    g.s.tok[0] = [56 - d, 1, -1, -1];
+    g.s.tok[2]![0] = 27 + d; // ring 26 + 27 + d = 1 + d: stands where token 1 lands
+    for (const token of [0, 1]) {
+      const c = restoreLudo(JSON.stringify({ ...g.s, phase: "move", dice: d }), null) as LudoGame;
+      const ev = apply(c, 0, `{"type":"move","token":${token}}`);
+      assert.ok(hasEvent(ev, token === 0 ? "home" : "capture"), `${d}/${token}: ${evTypes(ev)}`);
+      assert.equal(c.turn(), d === 6 ? 0 : 1, `die ${d}`);
+    }
+  }
+});
+
+test("TestLudoPatience", () => {
+  const g = newL(2, dice(1, 1, 2, 2, 3, 3));
+  for (let i = 1; i <= 3; i++) {
+    for (const seat of [0, 1]) {
+      reject(g, seat, '{"type":"choose","dice":6}', ErrIllegal);
+      const ev = apply(g, seat, '{"type":"roll"}');
+      assert.ok(hasEvent(ev, "stitch") && g.s.stitches[seat] === i, evTypes(ev));
+    }
+  }
+  assert.deepEqual(g.legal(0), [{ type: "roll" }, { type: "choose", dice: 6 }], "in base only a six moves something");
+  reject(g, 0, '{"type":"choose","dice":5}', ErrIllegal);
+  reject(g, 0, '{"type":"choose"}', ErrIllegal);
+  const ev = apply(g, 0, '{"type":"choose","dice":6}');
+  assert.ok(evTypes(ev) === "choose,roll" && g.s.stitches[0] === 0 && g.s.phase === "move" && g.s.sixes === 1, evTypes(ev));
+  // never more than three, and a six that would end the turn is not offered
+  const h = newL(2, dice(1));
+  h.s.stitches[0] = 3;
+  assert.ok(!hasEvent(apply(h, 0, '{"type":"roll"}'), "stitch") && h.s.stitches[0] === 3);
+  h.s.turn = 0;
+  h.s.sixes = 2;
+  h.s.tok[0]![0] = 5;
+  assert.deepEqual(h.legal(0).map((x) => x.dice), [undefined, 1, 2, 3, 4, 5]);
+  // the plain rules know nothing of it
+  const p = newLudo(2, dice(1), false) as LudoGame;
+  assert.ok(evTypes(apply(p, 0, '{"type":"roll"}')) === "roll,noMove" && p.s.stitches[0] === 0);
+  p.s.turn = 0;
+  p.s.stitches[0] = 3;
+  assert.deepEqual(p.legal(0), [{ type: "roll" }]);
+});
+
+/** What the helper says about a move is what really can happen on the next roll. */
+test("TestLudoDangerIsTrue", () => {
+  const r = new Splitmix(5);
+  let seen = 0;
+  for (let n = 0; n < 400; n++) {
+    const g = midGame("ludo", 2 + (n % 3), 60 + (n % 90), n) as LudoGame;
+    if (g.s.over || g.s.phase !== "move") continue;
+    const seat = g.turn();
+    for (const m of g.legal(seat)) {
+      const c = restoreLudo(snap(g), r) as LudoGame;
+      const ev = apply(c, seat, JSON.stringify(m));
+      const hit = ev.find((e) => e.type === "capture")?.data as { victim: number } | undefined;
+      assert.equal(m.catches, hit ? hit.victim : -1);
+      if (c.s.over) continue;
+      const dice = new Set<number>();
+      for (let o = 0; o < c.s.seats; o++) {
+        if (o === seat || c.s.out[o]) continue;
+        for (let d = 1; d <= 6; d++) {
+          for (const token of ludoMoves(c.s, o, d)) {
+            if (c.s.tok[o]![token] === -1) continue;
+            const x = restoreLudo(JSON.stringify({ ...c.s, turn: o, phase: "move", dice: d }), r) as LudoGame;
+            const got = apply(x, o, JSON.stringify({ type: "move", token })).filter((e) => e.type === "capture").map((e) => e.data as { victim: number; token: number });
+            if (got.some((y) => y.victim === seat && y.token === m.token)) dice.add(d);
+          }
+        }
+      }
+      assert.deepEqual(m.danger, [...dice].sort(), `match ${n}`);
+      if (dice.size > 0) seen++;
+    }
+  }
+  assert.ok(seen > 20, `only ${seen} dangerous moves seen`);
 });
 
 test("TestLudoHomeColumnAndExactFinish", () => {
@@ -133,7 +195,8 @@ test("TestLudoHomeColumnAndExactFinish", () => {
   reject(g, 0, '{"type":"move","token":0}', ErrIllegal);
   g.s.dice = 2;
   const ev = apply(g, 0, '{"type":"move","token":0}');
-  assert.ok(hasEvent(ev, "home") && g.s.tok[0]![0] === 56 && g.turn() === 0, `home gives an extra roll: ${evTypes(ev)}`);
+  assert.ok(hasEvent(ev, "home") && g.s.tok[0]![0] === 56 && g.turn() === 1, `home, and no extra roll: ${evTypes(ev)}`);
+  g.s.turn = 0;
   g.s.tok[0]![0] = 50;
   g.s.phase = "move";
   g.s.dice = 3;
@@ -186,17 +249,10 @@ test("TestLudoSimulation", () => {
     const g = gm as LudoGame;
     n++;
     if (n % 8 === 0 || g.s.over) validateLudo(g.s);
-    const at = new Map<number, number>(); // ring square -> seat owning it
     g.s.tok.forEach((toks, seat) => {
       for (const p of toks) {
         assert.ok(p >= -1 && p <= 56, `token out of bounds ${p}`);
         if (g.s.out[seat] && p !== -1) assert.fail("forfeited seat keeps tokens");
-        const sq = ludoRingOf(g.s, seat, p);
-        if (sq >= 0 && !ludoSafe(sq)) {
-          const o = at.get(sq);
-          if (o !== undefined && o !== seat) assert.fail(`two seats share non-safe square ${sq}`);
-          at.set(sq, seat);
-        }
       }
     });
   };

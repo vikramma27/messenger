@@ -1,4 +1,7 @@
 // Ludo: 52-square ring, 6-square home column, 4 tokens per seat.
+// A six brings a token out and gives another roll; a third six in a row ends the turn. Landing on a single opposing token
+// sends it back, except on the safe squares; two or more together are left alone. The centre needs the exact number.
+// With the twist, a roll that moves nothing earns a stitch, and three stitches buy one roll of your own choice.
 // Token position: -1 base, 0..50 ring progress from own start, 51..56 home column (56 = home).
 import { copyInts, entry, getOptInt, getString, isBoolArray, isInt, isIntArray, parseObject, pick, rngOrDefault } from "./common.ts";
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver } from "./types.ts";
@@ -20,10 +23,14 @@ export interface LudoState {
   ranks: number[]; // seats that finished, in order
   left: number[]; // seats that forfeited, in order
   over: boolean;
+  twist: boolean;
+  stitches: number[];
   result?: Result;
 }
 
-export function newLudo(seats: number, rng: RNG | null | undefined): Game {
+const STITCHES = 3;
+
+export function newLudo(seats: number, rng: RNG | null | undefined, twist = true): Game {
   const s: LudoState = {
     seats,
     corner: [],
@@ -36,6 +43,8 @@ export function newLudo(seats: number, rng: RNG | null | undefined): Game {
     ranks: [],
     left: [],
     over: false,
+    twist,
+    stitches: new Array<number>(seats).fill(0),
   };
   for (let i = 0; i < seats; i++) {
     s.corner.push(i);
@@ -111,6 +120,8 @@ function decode(o: Record<string, unknown>): LudoState {
     ranks: ints(o, "ranks"),
     left: ints(o, "left"),
     over: (overRaw as boolean | undefined | null) ?? false,
+    twist: o["twist"] === true,
+    stitches: ints(o, "stitches"),
   };
   const r = o["result"];
   if (r !== undefined && r !== null) {
@@ -125,7 +136,8 @@ function decode(o: Record<string, unknown>): LudoState {
 }
 
 function validate(s: LudoState): void {
-  if (s.seats < 2 || s.seats > 4 || s.corner.length !== s.seats || s.tok.length !== s.seats || s.out.length !== s.seats) bad();
+  if (s.seats < 2 || s.seats > 4 || s.corner.length !== s.seats || s.tok.length !== s.seats || s.out.length !== s.seats || s.stitches.length !== s.seats) bad();
+  if (s.stitches.some((x) => x < 0 || x > STITCHES)) bad();
   const seenC = new Set<number>();
   for (let i = 0; i < s.seats; i++) {
     const c = s.corner[i]!;
@@ -181,32 +193,13 @@ function ring(s: LudoState, seat: number, p: number): number {
   return (s.corner[seat]! * 13 + p) % ludoRing;
 }
 
-/** Whether an opposing block (>=2 tokens of one seat) sits on ring square sq. */
-function blocked(s: LudoState, sq: number, seat: number): boolean {
-  for (let o = 0; o < s.seats; o++) {
-    if (o === seat) continue;
-    let n = 0;
-    for (const p of s.tok[o]!) {
-      if (ring(s, o, p) === sq) n++;
-    }
-    if (n >= 2) return true;
-  }
-  return false;
-}
-
 /** Where token t of seat would go with dice, if the move is legal. */
 function target(s: LudoState, seat: number, t: number, dice: number): [number, boolean] {
   if (t < 0 || t > 3 || dice < 1 || dice > 6) return [0, false];
   const pos = s.tok[seat]![t]!;
-  if (pos === -1) {
-    if (dice !== 6 || blocked(s, ring(s, seat, 0), seat)) return [0, false];
-    return [0, true];
-  }
+  if (pos === -1) return [0, dice === 6];
   const to = pos + dice;
   if (pos === ludoHomePos || to > ludoHomePos) return [0, false];
-  for (let q = pos + 1; q <= to && q <= ludoLastRing; q++) {
-    if (blocked(s, ring(s, seat, q), seat)) return [0, false];
-  }
   return [to, true];
 }
 
@@ -218,7 +211,7 @@ function moves(s: LudoState, seat: number, dice: number): number[] {
   return m;
 }
 
-/** (seat, token) of opposing tokens captured by landing on progress `to`. */
+/** (seat, token) of the opposing token captured by landing on progress `to`: only one that stands alone. */
 function victims(s: LudoState, seat: number, to: number): [number, number][] {
   const sq = ring(s, seat, to);
   if (sq < 0 || ludoSafe(sq)) return [];
@@ -229,7 +222,27 @@ function victims(s: LudoState, seat: number, to: number): [number, number][] {
       if (ring(s, o, p) === sq) v.push([o, t]);
     });
   }
-  return v;
+  return v.length === 1 ? v : [];
+}
+
+/** The numbers with which an opponent could send token t back right after it has gone to progress `to`. */
+function danger(s: LudoState, seat: number, t: number, to: number): number[] {
+  const sq = ring(s, seat, to);
+  if (sq < 0 || ludoSafe(sq)) return [];
+  const caught = victims(s, seat, to)[0];
+  const on: number[] = []; // who else stands there then
+  s.tok.forEach((ps, o) => ps.forEach((p, i) => {
+    if (ring(s, o, p) === sq && !(o === seat && i === t) && !(caught && caught[0] === o && caught[1] === i)) on.push(o);
+  }));
+  const dice = new Set<number>();
+  for (let o = 0; o < s.seats; o++) {
+    if (o === seat || on.some((x) => x !== o)) continue;
+    s.tok[o]!.forEach((p, i) => {
+      if (p < 0 || (caught && caught[0] === o && caught[1] === i)) return;
+      for (let d = 1; d <= 6; d++) if (ring(s, o, p + d) === sq) dice.add(d);
+    });
+  }
+  return [...dice].sort((a, b) => a - b);
 }
 
 export class LudoGame implements Game {
@@ -270,13 +283,21 @@ export class LudoGame implements Game {
     const o = parseObject(raw);
     const type = getString(o, "type");
     const token = getOptInt(o, "token");
-    if (type !== "roll" && type !== "move") throw ErrBadAction;
+    const dice = getOptInt(o, "dice");
+    if (type !== "roll" && type !== "move" && type !== "choose") throw ErrBadAction;
     if (seat !== s.turn) throw ErrNotYourTurn;
     switch (type) {
       case "roll":
         if (s.phase !== "roll") throw ErrIllegal;
         this.ev = [];
-        this.roll();
+        this.roll(pick(this.rng, 6) + 1);
+        break;
+      case "choose":
+        if (s.phase !== "roll" || !this.choices(seat).includes(dice ?? 0)) throw ErrIllegal;
+        this.ev = [];
+        s.stitches[seat] = 0;
+        this.emit("choose", seat, { dice });
+        this.roll(dice!);
         break;
       case "move": {
         if (s.phase !== "move") throw ErrIllegal;
@@ -291,9 +312,15 @@ export class LudoGame implements Game {
     return this.ev;
   }
 
-  private roll(): void {
+  /** The numbers three stitches can buy now: those that move something and do not end the turn. */
+  private choices(seat: number): number[] {
     const s = this.s;
-    const d = pick(this.rng, 6) + 1;
+    if (!s.twist || s.stitches[seat]! < STITCHES) return [];
+    return [1, 2, 3, 4, 5, 6].filter((d) => moves(s, seat, d).length > 0 && !(d === 6 && s.sixes === 2));
+  }
+
+  private roll(d: number): void {
+    const s = this.s;
     s.dice = d;
     this.emit("roll", s.turn, { dice: d });
     if (d === 6) {
@@ -308,6 +335,7 @@ export class LudoGame implements Game {
     }
     if (moves(s, s.turn, d).length === 0) {
       this.emit("noMove", s.turn, { dice: d });
+      if (s.twist && s.stitches[s.turn]! < STITCHES) this.emit("stitch", s.turn, { count: ++s.stitches[s.turn]! });
       this.next();
       return;
     }
@@ -333,7 +361,7 @@ export class LudoGame implements Game {
       return;
     }
     if (to === ludoHomePos) this.emit("home", seat, { token: t });
-    if (s.dice === 6 || caught.length > 0 || to === ludoHomePos) {
+    if (s.dice === 6) {
       s.phase = "roll";
       return;
     }
@@ -386,7 +414,10 @@ export class LudoGame implements Game {
   auto(seat: number): string | null {
     const s = this.s;
     if (s.over || seat !== s.turn) return null;
-    if (s.phase === "roll") return '{"type":"roll"}';
+    if (s.phase === "roll") {
+      const buy = this.choices(seat);
+      return buy.length > 0 ? JSON.stringify({ type: "choose", dice: Math.max(...buy) }) : '{"type":"roll"}';
+    }
     let best = -1;
     let bestScore = -(1 << 30);
     for (const t of moves(s, seat, s.dice)) {
@@ -398,8 +429,9 @@ export class LudoGame implements Game {
       const sq = ring(s, seat, to);
       if ((sq >= 0 && ludoSafe(sq)) || to > ludoLastRing) sc += 150;
       s.tok[seat]!.forEach((p, u) => {
-        if (u !== t && p === to && to >= 0 && to <= ludoLastRing) sc += 100; // forms a block
+        if (u !== t && p === to && to >= 0 && to <= ludoLastRing) sc += 100; // two together are safe
       });
+      sc -= danger(s, seat, t, to).length * 30;
       if (sc > bestScore) {
         best = t;
         bestScore = sc;
@@ -415,11 +447,17 @@ export class LudoGame implements Game {
     if (s.over || seat !== s.turn) return l;
     if (s.phase === "roll") {
       l.push(entry("roll"));
+      for (const d of this.choices(seat)) l.push(entry("choose", "dice", d));
       return l;
     }
     for (const t of moves(s, seat, s.dice)) {
       const [to] = target(s, seat, t, s.dice);
-      l.push(entry("move", "token", t, "to", to));
+      const m = entry("move", "token", t, "to", to);
+      if (s.twist) {
+        m.catches = victims(s, seat, to)[0]?.[0] ?? -1;
+        m.danger = danger(s, seat, t, to);
+      }
+      l.push(m);
     }
     return l;
   }
@@ -448,6 +486,7 @@ export class LudoGame implements Game {
         out: s.out[i]!,
         finished: finished(s, i),
         rank,
+        stitches: s.stitches[i]!,
         start: s.corner[i]! * 13,
       });
     }
@@ -458,6 +497,7 @@ export class LudoGame implements Game {
       seat,
       dice: s.dice,
       sixes: s.sixes,
+      twist: s.twist,
       safe: [0, 8, 13, 21, 26, 34, 39, 47],
       players,
       legal: this.legal(seat),

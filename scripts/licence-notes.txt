@@ -23,6 +23,10 @@ This font is licensed under the SIL Open Font License, Version 1.1: https://open
 Material Symbols by Google are used under the Apache License, Version 2.0.
 App icon, sounds, game boards and cards are original work of this project.
 
+WORD LIST
+
+The words of Hushword come from SCOWL, Copyright 2000-2016 by Kevin Atkinson, and from ENABLE, which is in the public domain. Permission to use, copy, modify, distribute and sell the SCOWL word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is granted without fee, provided that this copyright notice and permission notice appear in all copies and in supporting documentation. The lists are provided "as is" without express or implied warranty.
+
 MAP DATA
 
 Map pictures and place search, when "Maps" is switched on in the app: (c) OpenStreetMap contributors. The data is available under the Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright. The app loads single pictures when a person looks at a place; it neither contains nor redistributes the data.

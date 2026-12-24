@@ -2,7 +2,7 @@
 
 Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md](../cloud/README.md)). JSON over HTTPS; bytes as standard base64. Sign-in: `Authorization: Bearer <token>`. The number is the limit of calls per minute, for each account (or internet address before sign-in).
 
-**Errors** always look like `{"error":"code","detail":…}` with a fitting HTTP status. Codes: `unauthorized auth_failed device_removed rate_limited signup_today not_found method_not_allowed invite_invalid handle_taken handle_invalid too_many_devices quota_exceeded too_large device_mismatch wrong_offset upload_busy upload_interrupted pow_required pow_invalid signup_full internal room_full game_started need_players host_only too_many_rooms not_your_turn illegal_action bad_action game_over not_playing already_used` and `bad` codes that name the wrong field. `game_unknown` (room kind not known) also exists. `quota_exceeded` is `507` and covers four limits: the daily file allowance per account, the file store (all together, and a quarter of it for one account), 6,000 stored messages per account and UTC day, and a full message database (400,000,000 bytes).
+**Errors** always look like `{"error":"code","detail":…}` with a fitting HTTP status. Codes: `unauthorized auth_failed device_removed rate_limited signup_today not_found method_not_allowed invite_invalid handle_taken handle_invalid too_many_devices quota_exceeded too_large device_mismatch wrong_offset upload_busy upload_interrupted pow_required pow_invalid signup_full internal room_full game_started need_players host_only too_many_rooms not_your_turn illegal_action bad_action unknown_word game_over not_playing already_used` and `bad` codes that name the wrong field. `game_unknown` (room kind not known) also exists. `quota_exceeded` is `507` and covers four limits: the daily file allowance per account, the file store (all together, and a quarter of it for one account), 6,000 stored messages per account and UTC day, and a full message database (400,000,000 bytes).
 
 ## Without signing in
 
@@ -79,7 +79,7 @@ The id is a random secret. It travels with the key inside the encrypted message.
 
 ## Games
 
-`GET /v1/rooms`, `POST /v1/rooms {kind}`, `GET /v1/rooms/{id}`, `POST /v1/rooms/{id}/{op}` with `join leave addBot removeBot start action rematch`. Kinds `ludo`, `vannam`, `santhai`. A room is `{id, kind, secret, host, status, rev, seats[], you, minSeats, maxSeats, timeLeft, game, events[]}`; `game` holds only what this player may see. Moves: [GAMES_PROTOCOL.md](GAMES_PROTOCOL.md).
+`GET /v1/rooms`, `POST /v1/rooms {kind}`, `GET /v1/rooms/{id}`, `POST /v1/rooms/{id}/{op}` with `join leave addBot removeBot set start action rematch`. `set {twist}` chooses, before the start, between a game's twist and its plain rules. Kinds `words`, `beads`, `ludo`, `vannam`, `santhai`. A room is `{id, kind, secret, host, status, rev, seats[], you, minSeats, maxSeats, twist, timeLeft, game, events[]}`; `game` holds only what this player may see. Moves: [GAMES_PROTOCOL.md](GAMES_PROTOCOL.md).
 
 ## Links
 

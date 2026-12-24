@@ -17,9 +17,13 @@ export interface Result {
   winner: number;
   ranks: number[];
   scores?: number[];
+  /** By seat, 1 is the best; equal places are shared. Only where a draw or a tie is possible. */
+  places?: number[];
+  /** Everybody on the first place who has really won; empty for a draw. */
+  winners?: number[];
 }
 
-export type GameCode = "not_your_turn" | "illegal_action" | "game_over" | "bad_action";
+export type GameCode = "not_your_turn" | "illegal_action" | "game_over" | "bad_action" | "unknown_word";
 
 /** An error a client may see: the code is the API error code. */
 export class GameError extends Error {
@@ -34,6 +38,7 @@ export const ErrNotYourTurn = new GameError("not_your_turn");
 export const ErrIllegal = new GameError("illegal_action");
 export const ErrOver = new GameError("game_over");
 export const ErrBadAction = new GameError("bad_action");
+export const ErrUnknownWord = new GameError("unknown_word");
 
 /**
  * One running match. Actions are raw JSON text,
@@ -46,6 +51,8 @@ export interface Game {
   view(seat: number): Record<string, unknown>;
   /** The seat that must act now, or -1 when the game is over. */
   turn(): number;
+  /** Only in games where everybody plays at the same time: all seats that can act now. */
+  waiting?(): number[];
   /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. */
   auto(seat: number): string | null;
   /** Remove a seat that left for good. */
@@ -60,4 +67,6 @@ export interface Kind {
   id: string;
   minSeats: number;
   maxSeats: number;
+  /** The table can be set to the plain rules or to the rules with helpers and a twist. */
+  twist?: boolean;
 }

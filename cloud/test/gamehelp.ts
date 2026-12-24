@@ -120,6 +120,7 @@ export function inLegal(g: Game, seat: number, act: string): void {
         case "type":
         case "last":
         case "suit":
+        case "word":
           break;
         case "amount":
           if (e["min"] !== undefined && e["min"] !== null) {
@@ -169,10 +170,10 @@ export function hostile(r: Splitmix): string {
     return odd[r.intn(odd.length)]!;
   }
   const types = ["roll", "move", "play", "draw", "pass", "call", "catch", "buy", "decline", "bid", "build", "sellBuilding",
-    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "", "ROLL", "x"];
+    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "choose", "drop", "pull", "guess", "lamp", "", "ROLL", "x"];
   const vals = ["-1", "0", "1", "2", "3", "5", "6", "9", "10", "35", "36", "99", "107", "108", "1000000", "-5", "1.5", "1e30",
-    '"kaavi"', '"x"', "null", "true", "false", "[]", "[1,2]", "[0]", "{}", "[1,1]", '["a"]', "[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]"];
-  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins"];
+    '"kaavi"', '"x"', '"crane"', '"house"', '"zzzzz"', "null", "true", "false", "[]", "[1,2]", "[0]", "{}", "[1,1]", '["a"]', "[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]"];
+  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins", "dice", "col", "word"];
   let sb = `{"type":${JSON.stringify(types[r.intn(types.length)])}`;
   for (let i = r.intn(4); i > 0; i--) {
     sb += `,${JSON.stringify(keys[r.intn(keys.length)])}:${vals[r.intn(vals.length)]}`;
@@ -227,7 +228,8 @@ export function simulate(kind: string, seats: number, matches: number, maxSteps:
     }
     check(g);
     const r = g.result()!;
-    if (r.winner < 0 || r.winner >= seats || r.ranks.length === 0 || r.ranks[0] !== r.winner) {
+    const nobody = r.winner === -1 && r.winners?.length === 0; // a draw, or a word nobody found in time
+    if (!nobody && (r.winner < 0 || r.winner >= seats || r.ranks.length === 0 || r.ranks[0] !== r.winner)) {
       assert.fail(`${kind}/${seats} match ${m}: bad result ${JSON.stringify(r)}`);
     }
     assert.equal(g.turn(), -1, "turn must be -1 after the end");

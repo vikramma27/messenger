@@ -1,4 +1,4 @@
-# Games protocol (ludo, vannam, santhai)
+# Games protocol (words, beads, ludo, vannam, santhai)
 
 Server-authoritative. The client contains no rules: it draws `View`, offers exactly the entries in `legal`, and sends one action JSON per tap. Seats are numbers `0..n-1`; spectators use seat `-1` (their `legal` is always `[]`). All JSON below is what `View(seat)` marshals and what `Apply(seat, action)` accepts.
 
@@ -8,30 +8,36 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"ludo"`, `"vannam"` or `"santhai"` |
-| `turn` | seat that must act now, `-1` when over (santhai: the bidder in an auction, the addressee of a pending offer) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades) or `"santhai"` (Bazaar) |
+| `turn` | seat that must act now, `-1` when over (santhai: the bidder in an auction, the addressee of a pending offer; words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
 | `players` | array indexed by seat, each has `seat` and `out` (true after leaving/forfeit/bankruptcy) plus public status |
 | `legal` | actions this viewer may send right now; send an entry back as the action (add the extra fields named below). `[]` when it is not your move |
-| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` absent in ludo) |
+| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam and santhai). Words and beads add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
 
-Errors (codes, no text): `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
+**Twist or plain rules.** `ludo`, `words` and `beads` have helpers and a twist that the host can switch off in the lobby (`op` `set` with `{"twist":false}`; the room shows `twist`). Plain rules are exactly the classic ones; the fields named "twist" below are then missing or empty.
 
-Timeouts and bots call `Auto(seat)`. Only a table with two or more people has a time limit (60 seconds for a turn, 20 for somebody who is offline); a person alone against the app is never hurried. `Forfeit(seat)` removes a seat that left.
+Errors (codes, no text): `unknown_word` (words: not in the list, costs nothing), `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
+
+Timeouts and bots call `Auto(seat)`. Only a table with two or more people has a time limit (60 seconds for a turn, 20 for somebody who is offline); a person alone against the app is never hurried. In `words` there is no limit while all people still guess; when one of them has finished, the others have ten turns' time (ten minutes), then their round is closed. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.
 
 ---
 
 ## 1. Ludo (`"ludo"`, 2-4 seats)
 
+Rules: a token leaves its base only with a six; a six gives another roll, the third six in a row ends the turn (it is not played); landing on exactly one opposing token sends it back, except on safe squares; two or more tokens together are never sent back and block nobody; the centre needs the exact number; the first with all four home wins, the others play on for the places.
+
+Twist, "patience": a roll that moves nothing earns a stitch (at most three). Three stitches buy one roll of a chosen number, offered as `choose` for every number that moves something (never the third six). Helpers: `catches` and `danger` on each move.
+
 Phases: `roll`, `move`, `over`.
 
 ```json
-{"kind":"ludo","turn":1,"phase":"move","seat":1,"dice":4,"sixes":0,
+{"kind":"ludo","turn":1,"phase":"move","seat":1,"dice":4,"sixes":0,"twist":true,
  "safe":[0,8,13,21,26,34,39,47],
  "players":[{"seat":0,"corner":0,"start":0,"tokens":[-1,5,-1,20],"ring":[-1,5,-1,20],
-             "home":0,"out":false,"finished":false,"rank":0}, ...],
- "legal":[{"type":"move","token":1,"to":9}],"result":null}
+             "home":0,"out":false,"finished":false,"rank":0,"stitches":2}, ...],
+ "legal":[{"type":"move","token":1,"to":9,"catches":-1,"danger":[2,5]}],"result":null}
 ```
 
 * Ring = 52 squares `0..51` (clockwise). `players[i].corner` is the board corner (0-3); `start = corner*13` is the ring square where that seat's tokens enter. With 2 seats the corners are 0 and 2.
@@ -39,9 +45,9 @@ Phases: `roll`, `move`, `over`.
 * `safe` = the 8 safe squares (starts and the star 8 after each start). `dice` is the last roll (0 before the first); `sixes` the current run of sixes.
 * `rank` 1-based finishing order, 0 while still playing; `home` = number of tokens already home.
 
-Actions: `{"type":"roll"}` (legal in `roll`), `{"type":"move","token":0-3}` (legal in `move`; `legal` lists each movable token with its target `to`).
+Actions: `{"type":"roll"}` (legal in `roll`), `{"type":"move","token":0-3}` (legal in `move`; `legal` lists each movable token with its target `to`, the seat it would send back in `catches` (`-1` none) and in `danger` the numbers with which an opponent could send it back on the next roll), `{"type":"choose","dice":1-6}` (legal in `roll` with three stitches).
 
-Events (`seat` = mover): `roll {dice}`; `tripleSix` (turn forfeited); `noMove {dice}` (turn passes automatically); `move {token,from,to,ring}`; `capture {victim,token}` (seat of the captured token and its index; it is now `-1`); `home {token}`; `finish {rank}`; `forfeit`; `gameOver {ranks}`. After `move`, an extra roll shows as `turn` unchanged with `phase:"roll"`.
+Events (`seat` = mover): `choose {dice}` (followed by `roll`); `stitch {count}`; `roll {dice}`; `tripleSix` (turn forfeited); `noMove {dice}` (turn passes automatically); `move {token,from,to,ring}`; `capture {victim,token}` (seat of the captured token and its index; it is now `-1`); `home {token}`; `finish {rank}`; `forfeit`; `gameOver {ranks}`. After `move`, an extra roll shows as `turn` unchanged with `phase:"roll"`.
 
 ---
 
@@ -192,3 +198,47 @@ Totals: 36 squares = 1 Threshold + 22 towns (8 colour groups: 2,3,3,3,3,3,3,2) +
 | 15 | `caravan-guide` | nearestWorkshop | A caravan guide leads you on. Advance to the nearest workshop. |
 
 Effects: `collect n`, `pay n` (to bank), `perBuilding stall/warehouse` (pay per building owned), `moveTo sq` (forward; passing Threshold pays 200), `back n` (no bonus), `nearestFerry`/`nearestWorkshop` (forward), `holdPass`, `customs`. After any move the new square is resolved normally.
+
+---
+
+## 4. Words (`"words"`, 1-6 seats)
+
+One hidden everyday word of five letters, the same for the whole table. Everybody guesses at the same time on their own eight rows. Six guesses are the game (`par`); a word found on row seven or eight is found in extra time and is no win. Fewest rows win, equal numbers share the place.
+
+Colours: all greens first; then, from left to right, yellow only while the word still has an unused copy of that letter; further copies are grey.
+
+```json
+{"kind":"words","turn":0,"phase":"play","seat":0,"twist":true,"tries":8,"par":6,
+ "players":[{"seat":0,"out":false,"done":false,"found":false,"used":2,
+             "rows":[{"word":"stone","marks":"---yg"},{"pos":2,"letter":"a"}]},
+            {"seat":1,"out":false,"done":false,"found":false,"used":1,"rows":[{"marks":"g--y-"}]}],
+ "lamp":false,"fit":14,"legal":[{"type":"guess"},{"type":"stop"}],"result":null}
+```
+
+* `marks`: `g` right place, `y` elsewhere in the word, `-` not (or no longer) in the word. A row with `pos` was spent on the lamp.
+* Other seats' `word` and `letter`, and `answer`, are sent only to a seat that has nothing left to guess, or when the game is over. Somebody who left is not told.
+* Twist: `lamp` (may the lamp still be used), `fit` (how many everyday words agree with everything this seat knows).
+
+Actions: `{"type":"guess","word":"crane"}`; `{"type":"lamp"}` shows one letter not yet known, costs a row, once a game, never the last row; `{"type":"stop"}` gives up and shows the word. A word twice is `illegal_action`.
+
+Events: `guess {row,marks}`; `lamp {row}`; `found {used}`; `missed`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
+
+The hidden word is one of 1,920 everyday words, without plurals, names or rude words; 8,839 words are accepted as guesses (`cloud/src/games/wordlist.ts`). Computer players guess words that fit, but one time in three remember only the green letters; they need about 4.5 guesses.
+
+---
+
+## 5. Beads (`"beads"`, 2 seats)
+
+Seven threads, six beads high, 69 possible lines of four. A bead falls to the lowest free place. Four or more in an unbroken line win at once; 42 beads without four are a draw.
+
+```json
+{"kind":"beads","turn":0,"phase":"play","seat":0,"twist":true,"cols":7,"rows":6,
+ "cells":[42 numbers],"last":17,"count":5,"players":[{"seat":0,"out":false,"pull":true}, ...],
+ "line":[],"legal":[{"type":"drop","col":3,"to":17,"risk":false},{"type":"pull","col":2,"risk":true}],"result":null}
+```
+
+* `cells[row*7+col]`, row 0 is the bottom; `-1` empty, otherwise the seat. `line` = every cell of the finished line.
+* Twist: once a game a player may pull out their own bead at the bottom of a thread; all above come down by one. If both have four then, the one who pulled wins; if only the other has, the other wins. `pull` in `players` = still possible.
+* `risk` = after this move the other could finish four at once. It is not set when every move has that problem.
+
+Actions: `{"type":"drop","col":0-6}`, `{"type":"pull","col":0-6}`. Events: `drop {col,to}`; `pull {col}`; `four {cells}`; `full`; `forfeit`; `gameOver {ranks}`. The computer player looks five moves ahead (about 4 ms a move).

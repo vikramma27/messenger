@@ -201,6 +201,8 @@ class TourTest {
         rule.work { other.e.media.free(other.e.dao.files(old)); e.media.free(e.dao.files(old)) }
         rule.see("Tap to load")
         rule.tap("Photo")
+        rule.see("No phone has it any more")
+        rule.tap("Photo")
         rule.see("No phone in this chat has this file any more")
         assertEquals(FileState.GONE, state())
         rule.shot("15-old-photo-gone")

@@ -464,6 +464,111 @@ describe("rooms", () => {
   });
 });
 
+describe("the games with a twist", () => {
+  const none = {};
+  const open = async (s: Server, kind: string, people: number, vars: { bots?: number; twist?: boolean } = {}) => {
+    const all: Awaited<ReturnType<typeof joined>>[] = [];
+    for (let i = 0; i < people; i++) all.push(await joined(s, `guest_${i}`));
+    const rm = (await all[0]!.do("POST", "/v1/rooms", { kind })).json;
+    const path = `/v1/rooms/${rm.id}`;
+    for (const x of all.slice(1)) await x.want(200, x.do("POST", `${path}/join`, { secret: rm.secret }));
+    for (let i = 0; i < (vars.bots ?? 0); i++) await all[0]!.want(200, all[0]!.do("POST", `${path}/addBot`, none));
+    if (vars.twist !== undefined) await all[0]!.want(200, all[0]!.do("POST", `${path}/set`, { twist: vars.twist }));
+    return { all, path, act: (i: number, action: object) => all[i]!.do("POST", `${path}/action`, { action }), see: async (i: number) => (await all[i]!.do("GET", path)).json };
+  };
+
+  it("the host chooses between the twist and the plain rules, only before the start", async () => {
+    for (const kind of ["ludo", "words", "beads"]) {
+      const s = await Server.start();
+      try {
+        const { all: [a, b], path, see } = await open(s, kind, 2);
+        assert.equal((await see(1)).twist, true);
+        await b!.want(403, b!.do("POST", `${path}/set`, { twist: false }));
+        await a!.want(400, a!.do("POST", `${path}/set`, none));
+        await a!.want(400, a!.do("POST", `${path}/set`, { twist: "no" }));
+        await a!.want(200, a!.do("POST", `${path}/set`, { twist: false }));
+        await s.restart();
+        assert.equal((await see(1)).twist, false);
+        await a!.want(200, a!.do("POST", `${path}/start`, none));
+        const v = await see(1);
+        assert.ok(v.game.twist === false && v.twist === false, kind);
+        await a!.want(409, a!.do("POST", `${path}/set`, { twist: true }));
+      } finally {
+        await s.stop();
+      }
+    }
+  });
+
+  it("the hidden word: all at once, words stay secret, the last ones get a time limit", async () => {
+    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "300", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "100000" } });
+    try {
+      const { all: [a, , c], path, act, see } = await open(s, "words", 3);
+      await a!.want(200, a!.do("POST", `${path}/start`, none));
+      await a!.want(200, act(2, { type: "guess", word: "stone" }));
+      await a!.want(200, act(0, { type: "guess", word: "about" }));
+      await a!.fails(409, "unknown_word", "POST", `${path}/action`, { action: { type: "guess", word: "zzzzz" } });
+      await new Promise((r) => setTimeout(r, 500)); // longer than a turn: nobody is hurried while all still guess
+      const quiet = await see(1);
+      assert.ok(quiet.status === "playing" && quiet.timeLeft === undefined && quiet.game.turn === 1 && quiet.game.answer === undefined);
+      assert.ok(!JSON.stringify(quiet).includes("stone") && quiet.game.players[2].rows[0].marks.length === 5);
+      await c!.want(200, act(2, { type: "stop" }));
+      const later = await see(0);
+      assert.ok(later.timeLeft > 1500 && later.timeLeft <= 3000 && !JSON.stringify(later).includes("stone"), JSON.stringify(later));
+      await s.restart();
+      await new Promise((r) => setTimeout(r, 300));
+      await a!.want(200, act(0, { type: "guess", word: "crane" })); // does not make the time longer
+      const left = (await see(0)).timeLeft;
+      assert.ok(left === undefined || left < later.timeLeft - 250, `${left} of ${later.timeLeft}`);
+      const end = Date.now() + 20_000;
+      let v = await see(1);
+      while (v.status !== "done") { assert.ok(Date.now() < end, "it never ends"); await new Promise((r) => setTimeout(r, 50)); v = await see(1); }
+      assert.ok(v.game.answer.length === 5 && v.game.result.places.length === 3 && JSON.stringify(v).includes("stone"));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the hidden word: alone, and against computers that finish by themselves", async () => {
+    const s = await Server.start({ vars: { BOT_DELAY_MS: "1" } });
+    try {
+      for (const bots of [0, 3]) {
+        const a = await joined(s, `solo_${bots}`);
+        const rm = (await a.do("POST", "/v1/rooms", { kind: "words" })).json;
+        const path = `/v1/rooms/${rm.id}`;
+        for (let i = 0; i < bots; i++) await a.want(200, a.do("POST", `${path}/addBot`, none));
+        await a.want(200, a.do("POST", `${path}/start`, none));
+        const see = async () => (await a.do("GET", path)).json;
+        const end = Date.now() + 20_000;
+        const until = async (ok: (v: any) => boolean) => { for (;;) { const v = await see(); if (ok(v)) return v; assert.ok(Date.now() < end, JSON.stringify(v)); await new Promise((r) => setTimeout(r, 50)); } };
+        const v = await until((x) => x.game.players.slice(1).every((p: any) => p.done));
+        assert.ok(v.status === "playing" && v.timeLeft === undefined && v.game.turn === 0, "it waits for its only person");
+        await a.want(200, a.do("POST", `${path}/action`, { action: { type: "stop" } }));
+        await until((x) => x.status === "done");
+      }
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("four in a row: the other one begins the next round, and timeouts finish a game", async () => {
+    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
+    try {
+      const { all: [a, b], path, see } = await open(s, "beads", 2);
+      await a!.want(409, a!.do("POST", `${path}/addBot`, none)); // two people are a full table
+      for (const begins of [0, 1]) {
+        assert.equal((await see(begins)).you, 0);
+        await a!.want(200, a!.do("POST", `${path}/start`, none));
+        const end = Date.now() + 30_000;
+        while ((await see(0)).status !== "done") { assert.ok(Date.now() < end); await new Promise((r) => setTimeout(r, 25)); }
+        await b!.want(403, b!.do("POST", `${path}/rematch`, none));
+        await a!.want(200, a!.do("POST", `${path}/rematch`, none));
+      }
+    } finally {
+      await s.stop();
+    }
+  });
+});
+
 describe("page, headers, pairing", () => {
   it("the page escapes the name; unknown paths 404; headers are set", async () => {
     const s = await Server.start({ vars: { NAME: "<script>alert(1)</script>" } });

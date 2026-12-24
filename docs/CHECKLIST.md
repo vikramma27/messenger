@@ -26,8 +26,8 @@ Updated with every step of the work. Three columns, because they are different t
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | no | yes | messages, calls, permanent connection |
-| Files leave the service when everybody has them; old files come from another phone of the chat | yes | yes | open | EMU_OLD |
-| Messages straight to connected phones, not stored | yes | yes | open | EMU_DIRECT |
+| Files leave the service when everybody has them; old files come from another phone of the chat | yes | yes | yes | `OldFilesTest`, page tour; emulator: photo gone from the service once received, back 5.3 seconds after the other phone came online |
+| Messages straight to connected phones, not stored | yes | yes | yes | `live.test.ts`, `meter.test.ts`; emulator: four messages with receipts and typing hints, 0 rows written |
 | Encrypted backup and restore | yes | yes | yes | file written, app wiped, wrong key refused, everything back, messages in both directions afterwards |
 
 ## Calls
@@ -75,7 +75,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Homeward, Shades, Bazaar: rules | yes | yes | yes | in the service |
+| Hushword, Beadfall, Homeward, Shades, Bazaar: rules | yes | yes | yes | in the service |
 | Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; only tables with two or more people have a time limit |
 | Chat and calls during a game | yes | no | part | the game page opens the chat; the call screen offers "Play a game together" |
 
@@ -190,6 +190,10 @@ The engine and app tests run the real Android client (Robolectric) against the r
 | App wiped, restored from the backup file | everything back; a wrong key is refused |
 | Flight mode | the message waits and goes out afterwards |
 | Text of messages in the app's files | none found |
+| Messages between two connected phones | 4 messages with receipts and typing hints: 24 frames, no row written, nothing left on the service |
+| A photo after both have it | gone from the service |
+| Restored without photos, other phone switched off | blurred preview, "Asking the other phones" by itself; the photo is back 5.3 seconds after the other phone comes online |
+| Document of 95 MB through the app | received, service empty again, no crash |
 | Crash log | empty |
 
 Found and fixed in these runs, each with a test where one is possible: calls answered from Android's own button, a lost camera, a moved clock, search that opened the wrong place, long press inside a message, permissions after a restore, messages that never disappeared or kept the wrong time when a receipt overtook the service's answer, the place page that was blocked while looking for the position, games against the app that went on without the person, and a black clock on the coloured top of a call. The last two were fixed after the emulator run: tests cover them, the emulator has not shown them again.

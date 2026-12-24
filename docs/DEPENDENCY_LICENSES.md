@@ -236,4 +236,4 @@
 
 ## Service
 
-The program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only.
+The program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. The word list of Hushword (`cloud/src/games/wordlist.ts`) is made from SCOWL (its full notice: `docs/licences/SCOWL.txt`) and from ENABLE (public domain).
