@@ -131,13 +131,13 @@ class Notifier(private val graph: Graph) {
         if (chat == null || who == null) return
         if (chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return
         if (chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention) return
-        suspend fun post() = manager.notify(chat.id, MESSAGE, withContext(Dispatchers.IO) { talk(e, chat, who, list) })
-        try { post() } catch (_: SecurityException) {
+        suspend fun post() = try { manager.notify(chat.id, MESSAGE, withContext(Dispatchers.IO) { talk(e, chat, who, list) }); true } catch (_: SecurityException) { false }
+        if (!post()) {
             // Android refuses the whole notification if the app may no longer read the sound picked for it: a message is worth more than its sound.
             val kind = if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
             if (!s.tone(kind).startsWith("content:")) return // not allowed at all: the chat list still shows it
             e.save { it.withTone(kind, Tone.PHONE) }; voiced(kind, e.settings.value)
-            try { post() } catch (_: SecurityException) {}
+            post()
         }
     }
 

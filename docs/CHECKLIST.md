@@ -136,7 +136,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 7 | one setup command; few accounts | part | `scripts/setup` exists, not run by the author of this page; deployment needs a Cloudflare account, a token and a GitHub secret |
 | 7 | automated database migrations | part | service: a migration list; phone: Room, version 1, no migration needed yet |
 | 8 | original design, dark and light, tablets, accessibility | ok | Loom; TalkBack and tablets untested on devices |
-| 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and osv-scanner are in `build.yml`, never run on GitHub; security tests are partial |
+| 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
 | 12 | all listed documents | ok | |
 | 12 | repository under the owner's account, push, Actions installers, immersive Pages site | part | all but publishing the site |
 | 13 | builds, installs, passes tests | ok | see Test status; installed on an emulator with the size and Android version of a Galaxy S26 Ultra, not on a real phone |
