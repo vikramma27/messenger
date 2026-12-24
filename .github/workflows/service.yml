@@ -21,9 +21,9 @@ jobs:
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
           else echo "::warning::The secret CLOUDFLARE_API_TOKEN is not set, so nothing was deployed."; fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: steps.ready.outputs.yes
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         if: steps.ready.outputs.yes
         with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
       - name: Look at the running service
@@ -45,6 +45,7 @@ jobs:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
           TURN_KEY_TOKEN: ${{ secrets.TURN_KEY_TOKEN }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
         run: node deploy.mjs
       - name: Build the app with the new address
         if: steps.deploy.outputs.changed == 'true'

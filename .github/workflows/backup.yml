@@ -1,0 +1,36 @@
+# Every day a backup of the service, locked by the service to the owner's key before it leaves Cloudflare.
+# GitHub keeps only the locked file (90 days). Needs the secrets ADMIN_TOKEN and, on the service, BACKUP_KEY.
+# Open or restore it on your own computer: node cloud/recovery.mjs open|restore FILE backup-private.jwk [HOST]
+name: Backup
+on:
+  schedule: [{ cron: "17 2 * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: backup, cancel-in-progress: false }
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Is the token there?
+        id: ready
+        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}" }
+        run: |
+          if [ -n "$ADMIN_TOKEN" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::The secret ADMIN_TOKEN is not set, so no backup was made."; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.ready.outputs.yes
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.ready.outputs.yes
+        with: { node-version: 24 }
+      - name: Backup
+        if: steps.ready.outputs.yes
+        env: { ADMIN_TOKEN: "${{ secrets.ADMIN_TOKEN }}" }
+        run: |
+          HOST=$(sed -n 's/^server=//p' brand.properties)
+          [ -n "$HOST" ] || { echo "::error::brand.properties has no server address yet: deploy the service first."; exit 1; }
+          node cloud/recovery.mjs fetch "$HOST" "backup-$(date -u +%Y-%m-%d).json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.ready.outputs.yes
+        with: { name: "backup-${{ github.run_number }}", path: "backup-*.json", if-no-files-found: error, retention-days: 90 }
