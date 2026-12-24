@@ -116,6 +116,11 @@ import app.relay.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
+import android.util.Log
+import androidx.compose.runtime.snapshotFlow
+import androidx.paging.LoadState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 
 /** Text that gives Tamil its taller line. Used for everything a person wrote or could write. */
 @Composable
@@ -200,7 +205,16 @@ fun <T : Any> pages(key: Any?, config: PagingConfig, source: () -> PagingSource<
     val all = remember(key) { InvalidatingPagingSourceFactory(source) }
     val from = remember(key) { shown.value }
     LaunchedEffect(all) { shown.collect { if (it != from) all.invalidate() } }
-    return remember(key) { Pager(config, pagingSourceFactory = all).flow }.collectAsLazyPagingItems()
+    val items = remember(key) { Pager(config, pagingSourceFactory = all).flow }.collectAsLazyPagingItems()
+    // When the database is busy for too long, Room reports an error and the list stays as it is, which can be empty. Ask again.
+    LaunchedEffect(items) {
+        snapshotFlow { with(items.loadState) { listOf(refresh, prepend, append).firstNotNullOfOrNull { (it as? LoadState.Error)?.error } } }.filterNotNull().collect {
+            Log.w("Pages", "a page could not be read", it)
+            delay(250)
+            items.retry()
+        }
+    }
+    return items
 }
 
 const val FILE_ASKED = "Asking the other phones"
