@@ -181,7 +181,7 @@ private fun Look(f: FileRow, front: Boolean, bars: Boolean, pull: (Float) -> Uni
                 share != null -> ProgressRing(share, 48.dp, Color.White)
                 f.state == FileState.ASKED -> word(FILE_ASKED, true) { Asking(48.dp, Color.White) }
                 f.state == FileState.GONE -> word(FILE_GONE, !f.once)
-                f.state == FileState.FAILED -> word("Could not be loaded. Tap to try again", true)
+                f.state == FileState.FAILED -> { val why by remember(f.id) { a.engine.media.why(f.id) }.collectAsStateWithLifecycle(null); word(notLoaded(why), true) }
                 else -> Spinner(48.dp, Color.White)
             }
         }
