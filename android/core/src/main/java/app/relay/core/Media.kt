@@ -190,7 +190,7 @@ class Media internal constructor(private val e: Engine) {
      * Makes the parts one after the other in the background, also after the page that asked has closed, and posts each when it is made, so
      * that they keep their order. A failure stops there and goes to [onFail] with a way to go on from the part that failed.
      */
-    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}): String {
+    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
         val mark = newId()
         fun from(k: Int) {
             val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
