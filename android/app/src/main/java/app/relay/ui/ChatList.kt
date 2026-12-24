@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -47,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
@@ -59,7 +56,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -127,7 +123,6 @@ fun ChatList() {
     var filter by remember { mutableStateOf<Filter>(Filter.All) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var you by remember { mutableStateOf(false) }
     var fresh by remember { mutableStateOf(false) }
     var folder by remember { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
@@ -149,12 +144,11 @@ fun ChatList() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (picked.isNotEmpty()) PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() }
-            else TopRow(lifted, { searching = true }, { you = true })
+            else TopRow(lifted) { searching = true }
             ConnectionBanner()
             when {
                 all == null -> Skeleton()
                 else -> LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 88.dp)) {
-                    if (s.showStatus) item("status") { StatusStrip() }
                     item("chips") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
                             Chip("All", filter == Filter.All) { filter = Filter.All }
@@ -197,7 +191,6 @@ fun ChatList() {
         }
         if (picked.isEmpty() && open.isNotEmpty() && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
     }
-    if (you) YouSheet { you = false }
     if (fresh) Sheet({ fresh = false }) {
         fun go(p: Page) { fresh = false; nav.go(p) }
         Item("New chat", "With somebody in your circle", R.drawable.ic_chat_bubble) { go(Page.NewChat) }
@@ -215,16 +208,15 @@ private fun archive(a: Acts, x: ChatItem, on: Boolean) {
 }
 
 @Composable
-private fun TopRow(line: Boolean, onSearch: () -> Unit, onYou: () -> Unit) {
+private fun TopRow(line: Boolean, onSearch: () -> Unit) {
     val s by LocalActs.current.engine.settings.collectAsStateWithLifecycle()
     val nav = LocalNav.current
-    TopBar("", line = line, modifier = Modifier, actions = {
+    HomeBar("", line) {
         Box(Modifier.weight(100f)) {
             Text(stringResource(R.string.app_name), Modifier.then(if (s.vaultHidden) Modifier.combinedClickable(quiet(), null, onLongClick = { nav.go(Page.Vault) }) { } else Modifier).semantics { heading() }, style = Type.tab, maxLines = 1)
         }
         IconBtn(R.drawable.ic_search, "Search", onClick = onSearch)
-        MyFace(38, onYou)
-    })
+    }
 }
 
 /** What connection there is, in words, and only when something is wrong. */
@@ -422,50 +414,6 @@ fun PickRow(id: String, name: String, picture: String?, note: String?, on: Boole
         Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.border(2.dp, Ui.c.lineStrong, Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
     },
 )
-
-@Composable
-private fun StatusStrip() {
-    val a = LocalActs.current
-    val nav = LocalNav.current
-    val now = rememberNow(60_000)
-    val all by remember(now / 60_000) { a.dao.storyGroupsFlow(now) }.collectAsStateWithLifecycle(emptyList())
-    val me by a.engine.me.collectAsStateWithLifecycle()
-    val mine = all.find { it.contact.id == me?.id }
-    val rail = Ui.c.lineStrong
-    LazyRow(Modifier.fillMaxWidth().padding(bottom = 6.dp).drawBehind { drawLine(rail, Offset(0f, 4.dp.toPx()), Offset(size.width, 4.dp.toPx()), 1.2.dp.toPx()) }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-        item("me") {
-            if (mine != null) Face("You", mine.contact.id, me?.name.orEmpty(), me?.picture, false, null, { nav.go(Page.NewStatus(false)) }) { nav.go(Page.Status(mine.contact.id)) }
-            else Face("You", null, "", null, false, null) { nav.go(Page.NewStatus(false)) }
-        }
-        items(all.filter { it.contact.id != me?.id }, { it.contact.id }) { g -> Face(g.contact.shown, g.contact.id, g.contact.shown, g.contact.avatar, g.fresh > 0, g.latest) { nav.go(Page.Status(g.contact.id)) } }
-    }
-}
-
-/** Somebody's status, hung on the rail. How low is their own, so the row looks hung by hand; new ones hang on a coloured thread. */
-@Composable
-private fun Face(label: String, id: String?, name: String, picture: String?, fresh: Boolean, newest: Long?, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    val c = Ui.c
-    val drop = if (id == null) 22 else 14 + Math.floorMod(id.hashCode() ushr 3, 21)
-    val dye = id?.let { dyeOf(it) }
-    val still = Ui.still
-    val pluck = rememberPluck()
-    val seen = remember(id) { arrayOf(newest) }
-    LaunchedEffect(newest) { if (newest != seen[0] && !still) pluck.go(); seen[0] = newest }
-    Column(
-        Modifier.width(66.dp).combinedClickable(quiet(), null, role = Role.Button, onLongClick = onLong, onLongClickLabel = if (onLong != null) "New status" else null, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = if (id == null) "Add a status" else if (fresh) "$label, new status" else "$label, status" }
-            .drawBehind {
-                val x = size.width / 2; val top = 4.dp.toPx(); val end = top + drop.dp.toPx(); val r = 27.dp.toPx(); val sway = 4.5.dp.toPx() * pluck.at(0.5f, 1f)
-                val color = if (fresh) dye!!.solid else c.lineStrong; val w = (if (fresh) 2.6f else 1.2f).dp.toPx()
-                thread(Offset(x, top), Offset(x + sway, end), color, w)
-                drawCircle(color, r, Offset(x + sway, end + r), style = Stroke(w, pathEffect = if (id == null) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())) else null))
-            }.padding(top = (4 + drop + 2).dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.graphicsLayer { translationX = 4.5.dp.toPx() * pluck.at(0.5f, 1f) }.size(50.dp), Alignment.Center) { if (id == null) Glyph(R.drawable.ic_add, tint = c.text) else Avatar(id, name, picture, 48.dp) }
-        Say(label, Type.labelSmall.copy(fontWeight = FontWeight(if (fresh) 640 else 520)), Modifier.fillMaxWidth().padding(top = 6.dp).clearAndSetSemantics { }, if (fresh) c.text else c.text2, 1, TextAlign.Center)
-    }
-}
 
 @Composable
 fun ArchivePage(locked: Boolean) {

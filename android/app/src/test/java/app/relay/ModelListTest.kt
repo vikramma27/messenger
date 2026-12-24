@@ -7,6 +7,7 @@ import app.relay.ai.Models
 import app.relay.ai.offered
 import app.relay.core.Relay
 import app.relay.ui.Page
+import app.relay.ui.Spot
 import com.sun.net.httpserver.HttpServer
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -44,7 +45,7 @@ class ModelListTest {
     @After fun tearDown() { app.phone.close(); relay.close(); site.stop(0); modelSite = "http://127.0.0.1:9" }
 
     @Test fun aModelIsChosenAndFetched() {
-        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = 3 }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = Spot.ASSISTANT }
         rule.tap("Choose a model") // did nothing once
         rule.see("could not be reached").performScrollTo(); rule.see("Qwen3 0.6B")
         there = true; rule.tap("Try again")

@@ -120,7 +120,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
 @Composable
 private fun Pages(host: MainActivity, door: Door?) {
     val stack = rememberNavBackStack(Page.Home)
-    val nav = remember(stack) { Nav(stack).also { host.nav = it } }
+    val spot = rememberSaveable { mutableStateOf(Spot.CHATS) } // turning the phone must not lead back to the chats
+    val nav = remember(stack) { Nav(stack, spot).also { host.nav = it } }
     val acts = LocalActs.current
     var link by remember { mutableStateOf<Invite?>(null) }
     LaunchedEffect(door) {
@@ -130,11 +131,12 @@ private fun Pages(host: MainActivity, door: Door?) {
             is Door.Open -> door.target.split('/', limit = 2).let { t ->
                 when (t[0]) {
                     "chat" -> if (acts.engine.tx { chat(t[1]) } != null) nav.talk(t[1])
-                    "game" -> { nav.home(); nav.tab = 2; nav.go(Page.Game(t[1])) }
+                    "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
-                    "calls" -> { nav.home(); nav.tab = 1 }
-                    "play" -> { nav.home(); nav.tab = 2 }
+                    "calls" -> { nav.home(); nav.tab = Spot.CALLS }
+                    "status" -> { nav.home(); nav.tab = Spot.STATUS }
+                    "play" -> { nav.home(); nav.tab = Spot.PLAY }
                     else -> nav.home()
                 }
             }

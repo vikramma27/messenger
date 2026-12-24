@@ -127,9 +127,8 @@ fun AssistantTab() {
     LaunchedEffect(fresh) { if (fresh > 0 && s.ai) { val n = fresh; brain.fresh.value = 0; scope?.let { send(Task.SUM, "", it, n) } } }
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Assistant") {
-            if (s.ai) (mind as? Mind.Ready)?.let { Chip(it.name, false) { nav.go(Page.Settings("assistant")) } }
-            Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem("Settings", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
+        HomeBar("Assistant") {
+            Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
         Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
