@@ -10,6 +10,7 @@ import app.relay.core.Phone
 import app.relay.core.Quote
 import app.relay.core.Relay
 import app.relay.core.befriend
+import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
 import app.relay.ui.Attach
@@ -38,12 +39,12 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 class PicturesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
-    private val e get() = app.phone.e
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
     private var relay: Relay? = null
     private var other: Phone? = null
 
-    @After fun tearDown() { other?.close(); app.phone.close(); relay?.close() }
+    @After fun tearDown() { other?.close(); bench.phone.close(); relay?.close() }
 
     // ---- status videos: up to 90 seconds as they are, longer ones cut to a window or split in order
 
@@ -185,7 +186,7 @@ class PicturesTest {
         rule.work { e.account.join(r.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         rule.see("Chats")
         val o = rule.work { r.join("Contact", "contact_one") }.also { other = it }
-        rule.work { befriend(app.phone, o) }
+        rule.work { befriend(bench.phone, o) }
         return o
     }
 
@@ -196,16 +197,16 @@ class PicturesTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Status(o.id)) }
         rule.see("Morning")
         rule.tap("React with a heart")
-        rule.work { until("the heart is in their chat") { o.text(app.phone.id).any { it.body == "❤️" } } }
-        val got = o.text(app.phone.id).first { it.body == "❤️" }
+        rule.work { until("the heart is in their chat") { o.text(bench.phone.id).any { it.body == "❤️" } } }
+        val got = o.text(bench.phone.id).first { it.body == "❤️" }
         val q = json.decodeFromString(Quote.serializer(), got.reply)
         assertTrue("it quotes the status", q.status)
         assertTrue(q.text.contains("Morning"))
-        assertTrue("and stays in this chat too", app.phone.text(o.id).any { it.body == "❤️" && it.mine })
+        assertTrue("and stays in this chat too", bench.phone.text(o.id).any { it.body == "❤️" && it.mine })
         rule.see("Take back the heart")
         rule.shot("status-reacted")
         rule.tap("Take back the heart")
-        rule.work { until("taken back on both sides") { o.text(app.phone.id).none { it.body == "❤️" && !it.deleted } && app.phone.text(o.id).none { it.body == "❤️" && !it.deleted } } }
+        rule.work { until("taken back on both sides") { o.text(bench.phone.id).none { it.body == "❤️" && !it.deleted } && bench.phone.text(o.id).none { it.body == "❤️" && !it.deleted } } }
         rule.see("React with a heart")
     }
 
