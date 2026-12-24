@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Looper
@@ -140,7 +141,7 @@ class ProofsAppTest {
         val f = File(app.cacheDir, name)
         f.outputStream().use { Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         // The first use of the picture library loads parts of Java; from a background thread the test's Java cannot find them and ends the run.
-        rule.runOnUiThread { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) }
+        rule.runOnUiThread { ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) }
         return Uri.fromFile(f)
     }
 
