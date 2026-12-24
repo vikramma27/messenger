@@ -93,7 +93,7 @@ def play():
     faces('after some turns'); pair('two-9-played')
 def states():
     """A face made large, a camera switched off and on, the app left and opened again."""
-    on(1); tap('Contact, in the call'); time.sleep(1.5); pair('two-10-large'); back(); time.sleep(1)
+    on(1); tap('Contact, in the call'); time.sleep(1.5); pair('two-10-large'); time.sleep(4); faces('after the large face') # it grows small again by itself after 2.5 s: a back here would leave the table
     on(2); tap('Stop video', exact=True); time.sleep(3); pair('two-11-camera-off'); tap('Video', exact=True); time.sleep(4); faces('camera on again')
     on(1); sh('input keyevent 3'); time.sleep(3); pair('two-12-left'); e2e.front(A); time.sleep(3); pair('two-13-back'); print('after coming back:', words()[:20])
 def end():

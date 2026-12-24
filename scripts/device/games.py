@@ -72,6 +72,47 @@ def loose():
     sh('am start -a android.settings.SETTINGS'); time.sleep(4); tap(next(x for x in ('Search settings', 'Search Settings', 'Search') if find(x))); time.sleep(4)
     def field(): t = next((n[1] for n in nodes() if 'EditText' in (n[4] or '')), ''); return '' if t.lower().startswith('search') else t.lower()
     run("Android's keyboard", lambda c: (KEY[c][0] * w0 // 720, KEY[c][1] * h0 // 1560), '<', field); sh('input keyevent 3')
+def early():
+    """Every touch of a key, in the moments the measurement above leaves out: right after the opening of a new game, right after a refused word, and with two
+    people at the table. Where one is missing, the phone's own list of touches says whether it ever reached the app."""
+    tally = {}
+    def row():
+        d = next((n[2] for n in nodes() if 'typing: ' in (n[2] or '')), 'typing: nothing yet.').split('typing: ')[1].split('.')[0]; return '' if d == 'nothing yet' else d.replace(' ', '').lower()
+    def why(what, want, have, since):
+        print(f'MISSING {what}: wanted {want!r}, there is {have!r}', flush=True); shot(f'g-early-{sum(len(v[1]) for v in tally.values())}')
+        print(sh(f"logcat -d -v time -T '{since}' | grep -iE 'InputDispatcher|InputManager|InputFilter|AccessibilityManagerS|UiAutomation|WindowManager|Skipped|GC freed|Choreographer|ANR' | tail -40", ok=False)[:5000])
+        print(sh("dumpsys input | sed -n '/RecentQueue/,/PendingEvent/p' | tail -40", ok=False)[:5000], flush=True)
+    def check(what, want, since):
+        have = row(); n = tally.setdefault(what, [0, []]); n[0] += 1
+        if have != want: n[1].append((want, have)); why(what, want, have, since)
+        return have
+    def now(): return sh("date '+%m-%d %H:%M:%S.000'")
+    def empty():
+        k = keys()
+        for _ in range(8): at(k['Delete the last letter']); time.sleep(.1)
+        time.sleep(.6); assert row() == '', row()
+    def press(k, w):
+        for c in w.upper(): at(k[c]); time.sleep(.15)
+    end = time.time() + 420; n = 0
+    while time.time() < end:
+        play(A); tap('Hushword'); time.sleep(1); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
+        if len(have) < 5: empty(); k = keys(); press(k, 'zzzzz'); time.sleep(.8)
+        t = now(); at(k['Send the guess']); time.sleep(2.2)
+        for _ in range(5):
+            if row() == 'zzzzz': break # the refused word is back
+            time.sleep(1)
+        k = keys(); assert row() == 'zzzzz', row()
+        for _ in range(5): at(k['Delete the last letter']); time.sleep(.1)
+        time.sleep(.8); have = check('deleting a refused word', '', t)
+        if have: empty()
+        t = now(); press(keys(), 'stone'); time.sleep(.8); check('right after deleting', 'stone', t); n += 1
+        maybe('Give up'); tap('Give up', exact=True); time.sleep(3)
+    print('new games:', n, {w: (v[0], v[1]) for w, v in tally.items()}, flush=True)
+    end = time.time() + 300
+    while time.time() < end:
+        invite('Hushword'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
+        for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
+    for w, v in tally.items(): print(f'EARLY {w}: {len(v[1])} of {v[0]} words not whole: {v[1]}', flush=True)
 def hints(on):
     """The switch stays as it was left, also from one game to the next: it may stand right already."""
     tap('More', exact=True); see('Rules', exact=True)
@@ -103,7 +144,7 @@ def beads():
         front(A); thread(a); shot(f'g-beads-a{i}'); front(B); thread(b); shot(f'g-beads-b{i}')
     front(A); thread(4); time.sleep(2); shot('g-beads-won'); print(words()[:12]); front(B); time.sleep(1.5); shot('g-beads-lost'); print(words()[:12])
 def bot():
-    play(A); tap('Beadfall'); time.sleep(1); tap('Play against the app'); tap('Hints', exact=True); time.sleep(1); shot('g-beads-table'); start_game(); time.sleep(2)
+    play(A); tap('Beadfall'); time.sleep(1); tap('Play against the app'); down('do not see your hints'); tap('Hints', exact=True); time.sleep(1); shot('g-beads-table'); start_game(); time.sleep(2)
     for i in range(24):
         w = ' | '.join(words())
         if 'Play again' in w: break
@@ -136,8 +177,9 @@ def pair():
                 print([w for w in words() if 'rolled' in w or 'turn' in w or 'six' in w.lower()][:4])
 def shades():
     """Two people with the new cards. Whoever may play does."""
-    invite('Shades'); time.sleep(3); shot('g-shades-start'); seen = set()
-    for i in range(26):
+    invite('Shades'); time.sleep(3); shot('g-shades-start'); seen = set(); missed = []
+    def face(b): return f'input tap {b[0] + (b[2] - b[0]) // 4} {(b[1] + b[3]) // 2}' # well on the part of the card that no other covers; its place is that of a tilted card
+    for i in range(36):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p); time.sleep(.6)
             w = ' | '.join(words())
@@ -145,16 +187,17 @@ def shades():
             c = [x for x in nodes() if ', can be played' in (x[2] or '')]
             if c:
                 c.sort(key=lambda x: 0 if any(k in x[2] for k in ('X-ray', 'Gift', 'Trade') if k not in seen) else 1)
-                name = c[0][2]; b = c[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(.9)
+                name = c[0][2]; sh(face(c[0][3])); time.sleep(.9)
+                if name in [x[2] for x in nodes()] and find('Your turn'): missed.append(name); print('a card did not go:', name, words()[-12:], flush=True); assert len(missed) < 4, missed
                 for k in ('X-ray', 'Gift', 'Trade'):
                     if k in name and k not in seen: seen.add(k); shot(f'g-shades-{k}-1'); time.sleep(1); shot(f'g-shades-{k}-2'); front(B if p == A else A); shot(f'g-shades-{k}-other'); front(p)
                 for _ in range(3):
                     if find('Choose a colour'): at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1)
                     g = [x for x in nodes() if ', can be given' in (x[2] or '')]
-                    if g: b = g[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(1.2)
+                    if g: sh(face(g[0][3])); time.sleep(1.2)
             elif find('Draw a card', exact=True): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1)
             if i % 5 == 0: shot(f'g-shades-{i:02}{n}')
-    print('new cards played:', seen)
+    print('new cards played:', seen, 'touches not taken:', missed)
 def side():
     """Both apps on one wide screen at the same moment: A on the left, B on the right, as two people at one table."""
     import re
