@@ -155,13 +155,13 @@ class TourTest {
         begin()
         rule.work {
             befriend(app.phone, other)
-            for (i in 1..24) other.e.chats.send(me, if (i == 9) "Can you bring the tickets tomorrow at 7?" else "Line number $i")
+            for (i in 1..24) other.e.chats.send(me, "Line number $i")
             until("all lines") { e.tx { unread(other.id).size } >= 24 }
         }
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
         rule.see("new messages"); rule.waitForIdle()
         assertEquals("offered while the assistant is off", 0, rule.onAllNodesWithText("Sum up").fetchSemanticsNodes(false).size)
-        rule.work { for (i in 25..48) other.e.chats.send(me, "Line number $i"); e.save { it.copy(ai = true) } }
+        rule.work { for (i in 25..48) other.e.chats.send(me, if (i == 33) "Can you bring the tickets tomorrow at 7?" else "Line number $i"); e.save { it.copy(ai = true) } }
         rule.runOnUiThread { rule.activity.nav!!.home() }
         rule.work { until("more lines") { e.tx { unread(other.id).size } >= 24 } }
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }

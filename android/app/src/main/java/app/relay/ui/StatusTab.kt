@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -299,9 +300,9 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
             }
         }
         if (s.mine.any { it.failed }) Say("A part did not reach the others. Tap it to send it again.", Type.caption, color = c.danger)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Chip("Camera", false, R.drawable.ic_photo_camera) { on.camera() }
-            Chip("Photos and videos", false, R.drawable.ic_photo_library) { on.gallery() }
+            Chip("Gallery", false, R.drawable.ic_photo_library) { on.gallery() }
             Chip("Words", false, R.drawable.ic_edit) { on.words() }
             if (s.mine.isNotEmpty()) Chip("Viewers", false, R.drawable.ic_visibility) { on.openMine() }
         }

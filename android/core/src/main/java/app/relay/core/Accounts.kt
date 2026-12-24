@@ -9,6 +9,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
@@ -156,16 +158,24 @@ class Accounts internal constructor(private val e: Engine) {
         e.tx { e.crypto.forget(e.need().id, id) }
     }
 
+    /** Whether this person's other phones were asked for since the connection came up. */
+    @Volatile internal var known = false
+    private val asking = Mutex()
+    internal suspend fun knowDevices() = asking.withLock { if (!known) learnDevices() }
+
     /** Learns about this person's other phones, so that they get copies of what is sent. */
-    internal suspend fun syncDevices() {
+    internal suspend fun syncDevices() = asking.withLock { learnDevices() }
+
+    private suspend fun learnDevices() {
         val m = e.need()
         val ids = e.net().devices().devices.map { it.id }.filter { it != m.device }
-        val (gone, new) = e.tx { val have = devices(m.id).map { it.device }; (have - ids.toSet()) to ids.filter { it !in have || session(m.id, it) == null } }
+        val (gone, new) = e.tx { val have = devices(m.id).map { it.device }; (have - ids.toSet()) to ids.filter { it !in have || !e.crypto.ready(m.id, it) } }
         if (gone.isNotEmpty()) e.tx { gone.forEach { e.crypto.forget(m.id, it) } }
-        if (new.isEmpty()) return
+        if (new.isEmpty()) { known = true; return }
         // Only devices that still have no session: one that wrote meanwhile keeps its own, or its next message could not be read.
         val b = e.net().bundles(m.id, new)
-        e.tx { e.crypto.meet(m.id, m.device, m.id, b.copy(devices = b.devices?.filter { session(m.id, it.device) == null })) }
+        e.tx { e.crypto.meet(m.id, m.device, m.id, b.copy(devices = b.devices?.filter { !e.crypto.ready(m.id, it.device) })) }
+        known = true
     }
 
     /**

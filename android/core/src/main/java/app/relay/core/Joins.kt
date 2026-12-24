@@ -50,7 +50,7 @@ class Joins internal constructor(private val e: Engine) {
         val admin = requireNotNull(i.user) { "not_a_group" }
         val secret = requireNotNull(i.secret) { "not_a_group" }
         require(admin != e.need().id) { "yourself" }
-        val known = e.tx { e.crypto.identityOf(admin) != null && devices(admin).let { d -> d.isNotEmpty() && d.all { session(admin, it.device) != null } } }
+        val known = e.tx { e.crypto.identityOf(admin) != null && devices(admin).let { d -> d.isNotEmpty() && d.all { e.crypto.ready(admin, it.device) } } }
         if (!known && !e.meet(admin, emptyList())) throw Refused(404, "not_found")
         e.tx {
             check(i.key == null || i.key == Crypto.fingerprint(e.crypto.identityOf(admin)!!)) { "wrong_key" }
@@ -65,7 +65,7 @@ class Joins internal constructor(private val e: Engine) {
     /** Lets a person in who asked. */
     suspend fun approve(group: String, who: String) {
         // Who asked has written to this phone: that session stays, or the next message from them could not be read.
-        val known = e.tx { e.crypto.identityOf(who) != null && devices(who).let { d -> d.isNotEmpty() && d.all { session(who, it.device) != null } } }
+        val known = e.tx { e.crypto.identityOf(who) != null && devices(who).let { d -> d.isNotEmpty() && d.all { e.crypto.ready(who, it.device) } } }
         if (!known && !e.meet(who, emptyList())) { e.tx { dropKv(ASK + group + "/" + who) }; throw Refused(404, "not_found") }
         e.tx {
             val c = chat(group)

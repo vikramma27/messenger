@@ -242,6 +242,7 @@ class Engine(
                 }
             } finally {
                 socket?.close()
+                account.known = false
                 online.value = Online.OFF
                 live.value = emptyMap()
             }
@@ -305,10 +306,20 @@ class Engine(
         }
     }
 
+    /** The message on its way at this moment: the others may have it before this phone hears so. */
+    @Volatile private var leaving: String? = null
+    private val begun = now()
+
+    /** Whether nobody can have this message yet. In doubt it is no: then taking it back is told to the others as well. */
+    internal fun Tx.stillHere(m: Message): Boolean {
+        val row = outboxOf(m.guid) ?: return false
+        return m.state != SendState.SENT && row.tries == 0 && (!row.ready || leaving != m.guid && m.at >= begun)
+    }
+
     private suspend fun drain() {
         var after = 0L
         while (me.value != null) {
-            val row = tx { nextOutbox(now(), after) } ?: return
+            val row = tx { nextOutbox(now(), after)?.also { leaving = it.guid } } ?: return
             after = row.id
             try {
                 deliver(row)
@@ -322,6 +333,8 @@ class Engine(
             } catch (_: IOException) {
                 tx { later(row) }
                 return // no network: everything else waits as well
+            } finally {
+                leaving = null
             }
         }
     }
@@ -380,12 +393,17 @@ class Engine(
         val a = net()
         var people = to
         val gone = ArrayList<String>()
+        // A phone that was just linked, or was away while another one was: that one gets its copy as well.
+        if (chat != null && !account.known && tx { devices(m.id).none { it.device != m.device } }) account.knowDevices()
         repeat(6) {
             val asked = people
-            people = people.filter { who -> who == m.id || tx { devices(who).isNotEmpty() && devices(who).all { session(who, it.device) != null } } || meet(who, emptyList()) }
+            people = people.filter { reach(it) }
             gone += asked - people.toSet()
+            val all = if (chat == null) people else (people + m.id).distinct()
+            if (chat != null) reach(m.id)
             var held = emptyList<String>()
             val envelopes = tx {
+                if (all.any { cold(it).isNotEmpty() }) return@tx null // a session ended in this very moment
                 held = people.filter { (contact(it)?.changedAt ?: 0) > 0 }
                 val plain = packet.toBytes()
                 fun copies(who: String, bytes: ByteArray) = devices(who).filter { who != m.id || it.device != m.device }.map {
@@ -393,7 +411,7 @@ class Engine(
                     Envelope(wire, who, it.device, it.registration, s.kind, s.body.std(), ttl = ttl)
                 }
                 (people - held.toSet()).flatMap { copies(it, plain) } + if (chat == null) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
-            }
+            } ?: return@repeat
             if (envelopes.isEmpty()) return Pushed(now(), held, gone)
             try {
                 beforeSend(envelopes)
@@ -411,6 +429,18 @@ class Engine(
         throw IOException("devices keep changing")
     }
 
+    /** The phones of [who], without this one, for which nothing can be encrypted at the moment. */
+    private fun Tx.cold(who: String) = need().let { m -> devices(who).map { it.device }.filter { (who != m.id || it != m.device) && !crypto.ready(who, it) } }
+
+    /** Sees to it that every known phone of [who] can get something. False when the account no longer exists. */
+    private suspend fun reach(who: String): Boolean {
+        val (known, cold) = tx { devices(who).size to cold(who) }
+        if (who == need().id) { if (cold.isNotEmpty()) meet(who, cold); return true }
+        if (known == 0 || cold.size == known) return meet(who, emptyList())
+        if (cold.isNotEmpty()) meet(who, cold)
+        return true
+    }
+
     /** Fetches keys and starts sessions. False when the account no longer exists. */
     internal suspend fun meet(who: String, devices: List<Int>): Boolean {
         val b = try {
@@ -419,7 +449,12 @@ class Engine(
             if (e.status == 404) return false
             throw e
         }
-        tx { crypto.meet(need().id, need().device, who, b) }
+        tx {
+            val m = need()
+            crypto.meet(m.id, m.device, who, b)
+            val there = b.devices.orEmpty().map { it.device }.toSet() // asked for and not there any more: removed meanwhile
+            devices.ifEmpty { this.devices(who).map { it.device } }.filter { it !in there && (who != m.id || it != m.device) }.forEach { crypto.forget(who, it) }
+        }
         return !b.devices.isNullOrEmpty() || who == need().id
     }
 
@@ -432,7 +467,7 @@ class Engine(
                 val p = Packet(newId(), now(), body, group)
                 val e = tx {
                     val plain = p.toBytes()
-                    to.filter { it != m.id }.flatMap { who -> devices(who).filter { session(who, it.device) != null }.map {
+                    to.filter { it != m.id }.flatMap { who -> devices(who).filter { crypto.ready(who, it.device) }.map {
                         val s = crypto.seal(m.id, m.device, who, it.device, plain)
                         Envelope(p.id, who, it.device, it.registration, s.kind, s.body.std(), ephemeral = true)
                     } }

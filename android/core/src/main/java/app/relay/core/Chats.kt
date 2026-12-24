@@ -218,7 +218,7 @@ class Chats internal constructor(private val e: Engine) {
         for (m in all.mapNotNull { message(it.guid) }) {
             val c = chat(m.chat) ?: continue
             val may = m.mine || c.kind == ChatKind.GROUP && member(c.id, e.need().id)?.admin == true
-            val unsent = m.mine && m.state != SendState.SENT && outboxOf(m.guid)?.tries == 0
+            val unsent = m.mine && with(e) { stillHere(m) }
             if (everywhere && may && !m.deleted && !unsent) {
                 dropOutboxOf(m.guid)
                 tombstone(m)
