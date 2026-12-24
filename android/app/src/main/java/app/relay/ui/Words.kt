@@ -126,6 +126,7 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.LIST -> "List: ${m.body}"
     m.kind == MessageKind.CARD -> "Contact: ${m.body}"
     m.kind == MessageKind.MEET -> "Event: ${m.body}"
+    m.kind == MessageKind.NEWER -> "Update the app to see this message"
     m.kind == MessageKind.LOST -> "Waiting for this message"
     m.body.isNotBlank() -> m.body.replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }

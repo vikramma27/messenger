@@ -147,6 +147,7 @@ internal class Inbox(private val e: Engine) {
         fun mineOrTheirs(target: String) = message(target)?.takeIf { it.chat == chat && it.sender == from && !it.deleted }
 
         when (val b = p.body) {
+            is Newer -> if (!mine && message(p.id) == null) insert(MessageKind.NEWER, "")
             is Text -> {
                 // Named, named with everybody (where the sender may), or answered: all three count as being named.
                 val mention = !mine && (b.mentions.any { it.who == m.id } || b.reply?.let { q -> q.who == m.id && message(q.id)?.mine == true } == true ||

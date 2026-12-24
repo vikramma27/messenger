@@ -293,7 +293,7 @@ class Engine(
         body: Content, to: Collection<String>, guid: String = newId(), group: String? = null, chat: String? = null,
         shows: Boolean = false, ttl: Long = 0, ready: Boolean = true, again: Boolean = false,
     ) {
-        val p = Packet(guid, now(), body, group)
+        val p = Packet(guid, now(), body, group, shows = shows)
         val targets = to.filter { it != need().id || to.size == 1 }
         add(Outbox(guid = guid, wire = guid, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready, again = again))
         after { wakeSender() }

@@ -20,6 +20,8 @@ data class Packet(
     val group: String? = null,
     /** Set only on copies for the sender's own other devices: the conversation it belongs to. */
     val chat: String? = null,
+    /** Something a person sees. An app too old for its kind shows "a newer app is needed" instead of nothing. */
+    val shows: Boolean = false,
 )
 
 @Serializable
@@ -54,6 +56,8 @@ fun LinkCard.safeIn(text: String): LinkCard? =
 
 @Serializable @SerialName("edit") data class EditText(val target: String, val text: String, val mentions: List<Mention> = emptyList()) : Content
 @Serializable @SerialName("delete") data class Delete(val target: String) : Content
+/** Stands in for a kind of message that only a newer app knows. Never sent. */
+@Serializable @SerialName("newer") data object Newer : Content
 /** A view-once photo or video was shown: to its sender, and to the other phones of the one who looked. Older apps leave it out. */
 @Serializable @SerialName("onceOpened") data class OnceOpened(val target: String) : Content
 /** A null emoji takes the reaction back. */
@@ -186,8 +190,10 @@ fun packetOf(bytes: ByteArray): Packet? {
     require(end >= 0 && bytes[end] == 0x80.toByte()) { "bad padding" }
     val text = bytes.decodeToString(0, end)
     return runCatching { json.decodeFromString(Packet.serializer(), text) }.getOrElse {
-        json.parseToJsonElement(text) // not even JSON: throw
-        null
+        val o = json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject // not even JSON: throw
+        fun f(k: String) = (o?.get(k) as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString || k == "at" || k == "shows" }?.content
+        if (o == null || f("shows") != "true") return null
+        Packet(f("id") ?: return null, f("at")?.toLongOrNull() ?: return null, Newer, f("group"), f("chat"), true)
     }
 }
 

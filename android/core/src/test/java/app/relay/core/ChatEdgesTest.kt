@@ -194,4 +194,13 @@ class ChatEdgesTest {
         until("the new words there") { b.e.dao.itemsFlow(l).first().single().text == "Oat milk" }
         assertTrue("the tick stays", b.e.dao.itemsFlow(l).first().single().done && a.e.dao.itemsFlow(l).first().single().done)
     }
+
+    @Test fun aKindOfMessageOnlyANewerAppKnowsSaysSoInsteadOfNothing() = runBlocking {
+        fun bytes(s: String): ByteArray { val raw = s.encodeToByteArray(); return raw.copyOf((raw.size / 160 + 1) * 160).also { it[raw.size] = 0x80.toByte() } }
+        val seen = packetOf(bytes("""{"id":"x1","at":5,"body":{"t":"hologram","depth":3},"shows":true}"""))
+        assertEquals(Newer, seen?.body)
+        assertEquals("x1", seen?.id)
+        assertNull("an unknown signal nobody sees stays unseen", packetOf(bytes("""{"id":"x2","at":5,"body":{"t":"hologramSync"}}""")))
+        assertTrue("what this app sends to be seen is marked so", Packet("x3", 1, Text("hi"), shows = true).toBytes().decodeToString().contains("\"shows\":true"))
+    }
 }

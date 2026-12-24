@@ -276,6 +276,7 @@ private fun Inside(x: MessageItem, t: Thread) {
     val quiet = if (m.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     if (m.deleted) return Words("Message deleted", x, t, italic = true)
     when (m.kind) {
+        MessageKind.NEWER -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("A kind of message this app does not know yet", Type.bubble, color = quiet); Say("Update the app to see it.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
         MessageKind.LOST -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("Waiting for this message", Type.bubble, color = quiet); Say("It could not be opened, so this phone asked for it again. It comes when the sender is online.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
         MessageKind.CALL -> CallPiece(x, t)
         MessageKind.PLACE -> PlacePiece(x, t)
@@ -636,6 +637,8 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val p = remember(x.message.extra) { json.decodeFromString(Content.serializer(), x.message.extra) as Poll }
     val c = Ui.c
     val mine = x.message.mine
+    var closing by remember { mutableStateOf(false) }
+    if (closing) Ask("Close the poll?", "Nobody can choose any more, also you. This cannot be undone.", "Close", onNo = { closing = false }) { closing = false; a.run { chats.closePoll(x.message) } }
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val votes = remember(x.ballots, p) { counted(p, x.ballots) }
     val my = votes[t.me].orEmpty()
@@ -657,7 +660,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
-            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { a.run { chats.closePoll(x.message) } }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }
