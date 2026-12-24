@@ -8,7 +8,7 @@
 | 4 | Screens for everything the engine can do | done |
 | 5 | Calls | done |
 | 6 | Games in the app | done |
-| 6a | Cloud service, open sign-up with proof of work, free-plan limits, deployment workflow | done in code; deployment rehearsed against a pretend Cloudflare only |
+| 6a | Cloud service, open sign-up with proof of work, free-plan limits, deployment workflow | done; the service has run since 24 December 2026 |
 | 6b | Scheduled messages, maps, contact cards, events, stickers, drawings, audio files, new design (Loom) | done in code; see CHECKLIST for what was tested |
 | 7 | Assistant | done |
 | 8 | Tests, analysis, emulator, real screenshots | see [CHECKLIST.md](CHECKLIST.md) |

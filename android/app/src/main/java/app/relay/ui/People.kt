@@ -274,7 +274,7 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
             Avatar(who, invite.who, null, 72.dp)
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline)
             Say("wants to connect with you", color = Ui.c.text2)
-            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned); onClose(); nav.home(); nav.tab = 0; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
+            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
         Button("Close", kind = Btn.TEXT, onClick = onClose)
     }
