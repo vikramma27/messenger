@@ -1,0 +1,306 @@
+package app.relay.calls
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.relay.R
+import app.relay.games.LocalTurnClock
+import app.relay.games.Mark
+import app.relay.games.RoomCard
+import app.relay.games.cheer
+import app.relay.games.seatColor
+import app.relay.games.signOf
+import app.relay.ui.Avatar
+import app.relay.ui.Btn
+import app.relay.ui.Button
+import app.relay.ui.Glyph
+import app.relay.ui.Say
+import app.relay.ui.Shape
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+/*
+ * The room at the table. In a call the people are not small circles beside their names: each one has a picture as large as
+ * the phone allows while the board and the controls stay whole. Whose turn it is shows as light and a thread in their seat's
+ * colour round their picture, and the thread shortens as their turn clock runs; name and score stand on the picture.
+ * A touch makes a picture large, a second touch gives the board its room back. My own picture carries the call's buttons.
+ * Every state of the call (camera off, weak connection, reconnecting, ringing, on hold) is told in the same place, so
+ * nothing jumps. Pictures are never made anew when the turn changes: only what is drawn round them changes.
+ */
+
+/** Who holds the phone, as the room shows them; [picture] gives this phone's own camera picture when there is one. */
+class Me(val id: String, val name: String, val avatar: String?, val picture: () -> Any?)
+
+/** What the call's buttons in the room do. [route] null: only one way to hear. [fit]: the largest picture shown, in pixels. */
+class RoomActs(
+    val mute: () -> Unit = {},
+    val camera: () -> Unit = {},
+    val route: (() -> Unit)? = null,
+    @DrawableRes val routeIcon: Int = R.drawable.ic_volume_up,
+    val routeWords: String = "Sound from the phone",
+    val end: () -> Unit = {},
+    val page: () -> Unit = {},
+    val resume: () -> Unit = {},
+    val fit: (Int) -> Unit = {},
+)
+
+/** How a live picture is shown: the call's own view; the pictures of the tests give a drawn one. */
+val LocalFilm = staticCompositionLocalOf<@Composable (Any?, Boolean, Modifier) -> Unit> { { t, mirror, m -> Film(t, mirror, m) } }
+
+/** At most this many pictures; with more people in the call, those who spoke last stand in front. */
+private const val MOST = 4
+
+@Composable
+fun CallRoom(c: Call, me: Me, cards: List<RoomCard>, wide: Boolean, grown: MutableState<String?>, acts: RoomActs, modifier: Modifier) {
+    val others = c.seats.filter { it.place != Place.GONE }
+    // Who spoke last, for a call of more than four: read once a second and a half, never per voice level.
+    val spoke = remember { mutableStateMapOf<String, Long>() }
+    if (others.size > MOST - 1) LaunchedEffect(c) {
+        while (true) { val t = android.os.SystemClock.elapsedRealtime(); others.filter { it.level > 0.08f }.forEach { spoke[it.who] = t }; delay(1_500) }
+    }
+    val seatOf = { who: String -> cards.firstOrNull { it.account == who }?.seat?.takeIf { it >= 0 } ?: 99 }
+    val chosen = (if (others.size > MOST - 1) others.sortedByDescending { spoke[it.who] ?: 0L }.take(MOST - 1) else others)
+    // Seat order, me among them where I sit: the room is the table seen from above.
+    val shown: List<Seat?> = (chosen + listOf<Seat?>(null)).sortedBy { s -> seatOf(s?.who ?: me.id) }
+    val more = others.size - chosen.size
+    val onTile = shown.size <= 2
+    // The size each picture is shown at, so the others send no more than that.
+    val sizes = remember { mutableStateMapOf<String, Int>() }
+    LaunchedEffect(Unit) { snapshotFlow { sizes.values.maxOrNull() ?: 0 }.collectLatest { delay(300); if (it > 0) acts.fit(it) } }
+    val big = grown.value
+    val still = Ui.still
+
+    Box(modifier.testTag("call-room")) {
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+            if (!onTile) Box(Modifier.fillMaxWidth().height(40.dp).clip(Shape.s)) { TableStrip(c) }
+            val tiles: @Composable ((Float) -> Modifier, Int) -> Unit = { weigh, i ->
+                val s = shown[i]
+                val who = s?.who ?: me.id
+                key(who) {
+                    val w by animateFloatAsState(if (big == null) 1f else if (big == who) 3f else 0.9f, if (still) snap() else tween(260), label = "share")
+                    Tile(
+                        c, s, me, cards.firstOrNull { it.account == who }, onTile && s == null, acts, if (i == shown.lastIndex) more else 0,
+                        big == who, { grown.value = if (grown.value == who) null else who },
+                        weigh(w).onSizeChanged { if (s != null) sizes[who] = maxOf(it.width, it.height) }, w,
+                    )
+                }
+            }
+            if (wide && shown.size > 2) {
+                // A column beside the table: two rows of two.
+                shown.indices.chunked(2).forEach { row -> Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) { row.forEach { i -> tiles({ Modifier.weight(it).fillMaxHeight() }, i) } } }
+            } else if (wide) Column(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) { shown.indices.forEach { i -> tiles({ Modifier.weight(it).fillMaxWidth() }, i) } }
+            else Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(6.dp)) { shown.indices.forEach { i -> tiles({ Modifier.weight(it).fillMaxHeight() }, i) } }
+        }
+        // On hold: the pictures stay where they are under a veil that says so, with the way back.
+        if (c.held) Column(
+            Modifier.matchParentSize().clip(Shape.m).background(Color.Black.copy(alpha = 0.55f)).semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.Center, Alignment.CenterHorizontally,
+        ) {
+            Say("On hold", Type.titleSmall, color = Color.White, lines = 1)
+            Say("Another call is active. The game goes on.", Type.caption, Modifier.padding(horizontal = 12.dp), Color.White.copy(alpha = 0.85f), 2, TextAlign.Center)
+            Button("Back to this call", Modifier.padding(top = 6.dp), kind = Btn.TONAL, small = true, onClick = acts.resume)
+        }
+    }
+}
+
+/** One person in the room. [controls]: the call's buttons, on my own picture. [w] the share it is given, for the words that fit. */
+@Composable
+private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, acts: RoomActs, more: Int, large: Boolean, onTap: () -> Unit, modifier: Modifier, w: Float) {
+    val p = Ui.c
+    val still = Ui.still
+    val who = s?.who ?: me.id
+    val name = card?.name?.takeIf { it.isNotEmpty() && s != null } ?: s?.name ?: "You"
+    val camera = if (s == null) c.camera else s.camera
+    val picture = if (s == null) me.picture() else s.picture
+    val filmed = camera && picture != null
+    val seat = card?.seat ?: -1
+    val color = if (seat >= 0) seatColor(seat) else p.lineStrong
+    val active = card?.active == true
+    val shape = RoundedCornerShape(16.dp)
+    val state = when {
+        s == null -> null
+        s.place == Place.LOST -> "Reconnecting"
+        s.place == Place.ASKED || s.place == Place.RINGING -> "Ringing"
+        s.place == Place.JOINING || !s.here -> "Joining"
+        else -> null
+    }
+    // The turn clock, as a thread that shortens round the picture of whose turn it is. Redrawn per frame only while it runs.
+    val clock = LocalTurnClock.current?.takeIf { active && it.total > 0 }
+    val ms = remember { mutableLongStateOf(app.relay.core.mono()) }
+    if (clock != null) LaunchedEffect(clock) { while (true) { if (still) delay(1_000) else withFrameMillis { }; ms.longValue = app.relay.core.mono() } }
+    // The win: a thread is thrown once round the winner's picture and tied at the top.
+    val win = remember(who) { Animatable(if (card?.won == true) 1f else 0f) }
+    LaunchedEffect(card?.won) { if (card?.won == true && win.value < 1f) { if (still) win.snapTo(1f) else win.animateTo(1f, tween(1_400, easing = LinearEasing)) } else if (card?.won != true) win.snapTo(0f) }
+    val cheered = if (s != null && seat >= 0) signOf(seat, "cheer") else null
+    val words = buildList {
+        add(if (s == null) "You" else name)
+        if (card?.note?.isNotEmpty() == true) add(card.note)
+        if (active) add("playing now")
+        if (card?.won == true) add("won")
+        if (state != null) add(state.lowercase())
+        if (s != null && s.muted) add("microphone off")
+        if (s != null && s.here && c.video && !s.camera) add("camera off")
+        if (s?.weak == true) add("weak connection")
+    }.joinToString(", ")
+
+    BoxWithConstraints(
+        modifier
+            .drawWithContent {
+                drawContent()
+                val inset = 1.5f.dp.toPx()
+                val r = 16.dp.toPx()
+                val path = Path().apply { addRoundRect(RoundRect(inset, inset, size.width - inset, size.height - inset, CornerRadius(r - inset))) }
+                if (!active && win.value <= 0f) { drawPath(path, p.line, style = Stroke(1.dp.toPx())); return@drawWithContent }
+                val thick = Stroke(3.5f.dp.toPx(), cap = StrokeCap.Round)
+                if (active) {
+                    val left = clock?.let { ((it.left - (ms.longValue - it.at)).toFloat() / it.total).coerceIn(0f, 1f) } ?: 1f
+                    if (left >= 1f) drawPath(path, color, style = thick) else {
+                        drawPath(path, color.copy(alpha = 0.28f), style = Stroke(3.5f.dp.toPx()))
+                        val m = PathMeasure().apply { setPath(path, false) }
+                        val part = Path(); m.getSegment(0f, m.length * left, part, true)
+                        drawPath(part, color, style = thick)
+                    }
+                }
+                val k = win.value
+                if (k > 0f) {
+                    val m = PathMeasure().apply { setPath(path, false) }
+                    val part = Path(); m.getSegment(0f, m.length * k, part, true)
+                    drawPath(part, color, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round))
+                    if (k >= 1f) drawCircle(color, 6.dp.toPx(), Offset(size.width / 2, inset))
+                }
+            }
+            .padding(2.dp)
+            .clip(shape)
+            .background(if (filmed) Color.Black else p.surface2)
+            .clickable(onClickLabel = if (large) "Show smaller" else "Show larger", onClick = onTap)
+            .semantics { contentDescription = words },
+        Alignment.Center,
+    ) {
+        val small = minOf(maxWidth, maxHeight)
+        if (filmed) LocalFilm.current(picture, s == null && c.front, Modifier.fillMaxSize())
+        else Box(
+            Modifier.size(small * 0.62f).drawBehind {
+                val level = (s?.level ?: 0f).coerceIn(0f, 1f) // read while drawing: the voice redraws the ring, nothing recomposes
+                if (level > 0.02f) drawCircle(color.takeIf { seat >= 0 } ?: p.text2, size.minDimension / 2f + 3.dp.toPx() + level * 6.dp.toPx(), style = Stroke(2.dp.toPx() + level * 3.dp.toPx()))
+            },
+            Alignment.Center,
+        ) { Avatar(who, name, s?.avatar ?: me.avatar.takeIf { s == null }, small * 0.62f) }
+        // The light of whose turn it is falls in from the top of their picture.
+        if (active) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), 0f, with(androidx.compose.ui.platform.LocalDensity.current) { (maxHeight * 0.35f).toPx() })))
+        if (state != null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (filmed) 0.45f else 0.18f)), Alignment.Center) {
+            Say(state + if (state == "Reconnecting") "\u2026" else "", Type.labelSmall, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).padding(horizontal = 10.dp, vertical = 4.dp), p.text, 1)
+        }
+        // What the call says of them, small, in the top corner.
+        val flag = when {
+            s == null -> null
+            s.weak && state == null -> R.drawable.ic_wifi_off to "Weak connection"
+            s.here && c.video && !s.camera -> R.drawable.ic_videocam_off to "Camera off"
+            else -> null
+        }
+        if (flag != null && !controls) Row(
+            Modifier.align(Alignment.TopStart).padding(6.dp).clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).padding(horizontal = 8.dp, vertical = 3.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            Glyph(flag.first, size = 14.dp, tint = p.text2)
+            if (maxWidth >= 120.dp) Say(flag.second, Type.meta, color = p.text, lines = 1)
+        }
+        if (cheered != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.94f))) {
+            Canvas(Modifier.fillMaxSize().padding(7.dp)) { cheer(cheered.value, Offset.Zero, size.width, p.text, color) }
+        }
+        if (controls) Buttons(c, acts, maxWidth, Modifier.align(Alignment.TopCenter))
+        // Name and score on the picture, in their seat's colour while it is their turn.
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = maxWidth - 12.dp).clip(Shape.s)
+                .background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            if (seat >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, 13.dp) }
+            val ink = if (active) Color.White else p.text
+            Column(Modifier.weight(1f, fill = false)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Say(if (s == null) "You" else name, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 1)
+                    if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
+                }
+                val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
+                if (note.isNotEmpty() && maxHeight >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+            }
+        }
+    }
+}
+
+/** The call's buttons on my own picture: the time (it opens the call page), microphone, camera, sound and hang up. */
+@Composable
+private fun Buttons(c: Call, acts: RoomActs, width: Dp, modifier: Modifier) {
+    val p = Ui.c
+    Row(modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        val room = 4 * 40 + if (acts.route != null) 40 else 0
+        if (width >= (room + 60).dp) Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        Round(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) p.danger else p.text, acts.mute)
+        Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", p.text, acts.camera)
+        acts.route?.let { Round(acts.routeIcon, acts.routeWords, p.text, it) }
+        Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger)
+    }
+}
+
+@Composable
+private fun Round(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit, bg: Color = Ui.c.surface.copy(alpha = 0.92f)) =
+    Box(Modifier.size(40.dp).clip(CircleShape).background(bg).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), Alignment.Center) {
+        Glyph(icon, size = 20.dp, tint = tint, label = label)
+    }

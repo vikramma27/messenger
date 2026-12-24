@@ -192,7 +192,7 @@ fun CallStrip(graph: Graph) {
     if (TableStrips.shown > 0) return // the table shows its own strip for the call
     val context = LocalContext.current
     // Asked to a table: the line says so, with both answers, as long as the ask stands
-    val t = x.table?.takeIf { !it.mine && x.atTable != it.room }
+    val t = openAsk(x)
     if (t != null) {
         Row(Modifier.fillMaxWidth().background(Ui.c.success).statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Glyph(R.drawable.ic_casino, size = 18.dp, tint = Ui.c.onSuccess)
@@ -354,7 +354,7 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         }
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Waiting()
-            c.table?.takeIf { !it.mine }?.let { TableInvite(it, onTable) }
+            openAsk(c)?.let { TableInvite(it, onTable) } ?: c.table?.takeIf { c.atTable == null && (it.mine || c.sat == it.room) }?.let { BackToTable(it, onTable) }
             if (c.sharing) Sharing { onShare(false) }
             if (c.held) Row(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Say("On hold while another call is active", Type.bodySmall, Modifier.weight(1f).padding(vertical = 10.dp), Ui.c.text)
@@ -393,6 +393,19 @@ private fun TableInvite(t: TableAsk, onTable: (String) -> Unit) {
             Button("Not now", kind = Btn.TEXT, small = true) { a.graph.calls.notNow() }
             Button("Join", kind = Btn.TEXT, small = true, busy = busy) { busy = true; a.run(onDone = { busy = false }) { graph.tables.join(t.room, t.secret); onTable(t.room) } }
         }
+    }
+}
+
+/** An ask to a table that still waits for this phone's answer: not once it sat down there, nor while it shows that table. */
+internal fun openAsk(c: Call): TableAsk? = c.table?.takeIf { !it.mine && c.atTable != it.room && c.sat != it.room }
+
+/** This phone sits at a table of this call and shows the call page: one touch goes back to the game. */
+@Composable
+private fun BackToTable(t: TableAsk, onTable: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
+        Say("At the table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
+        Button("Back to the table", kind = Btn.TEXT, small = true) { onTable(t.room) }
     }
 }
 

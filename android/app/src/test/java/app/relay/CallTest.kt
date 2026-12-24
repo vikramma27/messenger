@@ -559,11 +559,16 @@ class CallTest {
         val wires = a.studio.wires.size to b.studio.wires.size
         val room = setTable()
         a.calls.sitAt(room); b.sit(room)
-        wait("small pictures both ways") { a.studio.wires.last().shared?.second == true && b.studio.wires.last().shared?.second == true }
+        wait("small pictures both ways") { a.studio.wires.last().fitted == 480 && b.studio.wires.last().fitted == 480 }
+        assertTrue("the voices stay whole at the table", a.studio.wires.last().shared?.second != true && b.studio.wires.last().shared?.second != true)
+        a.calls.fit(350) // the table measured its pictures: B sends no more than that
+        wait("B sends what A shows") { b.studio.wires.last().fitted == 360 }
+        assertNull("B sat down: the ask is answered", app.relay.calls.openAsk(b.call!!))
         work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
         wait("the table starts by itself when both sit") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
         b.calls.sitAt(null) // B leaves the table: the call page again
-        wait("B's pictures large again") { a.studio.wires.last().shared?.second == false }
+        wait("B's pictures large again") { a.studio.wires.last().fitted == 0 }
+        assertNull("on the call page the game is not asked again", app.relay.calls.openAsk(b.call!!))
         assertEquals("the talk never broke", wires, a.studio.wires.size to b.studio.wires.size)
         assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
         assertTrue(b.call!!.video)

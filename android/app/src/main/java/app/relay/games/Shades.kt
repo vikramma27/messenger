@@ -575,7 +575,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
         ending = if (over && t.status == "done") finishOf("vannam", game.obj("result"), names, me, "Out of cards.") else null,
         ready = !reel.playing,
         header = header,
-        seats = { CallFaces(accounts, players.map { it.int("seat") }, if (over) -1 else turn, me) }, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, controls = {
+        seats = { CallFaces(accounts, players.map { it.int("seat") }, if (over) -1 else turn, me, names) }, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, controls = {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val goBack = choosing != null || aim != null
             when {

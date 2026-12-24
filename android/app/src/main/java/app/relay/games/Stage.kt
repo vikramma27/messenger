@@ -104,6 +104,46 @@ val LocalCallStrip = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 private val STRIP = 44.dp
 
+/** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
+@androidx.compose.runtime.Immutable
+class RoomCard(val account: String, val seat: Int, val name: String, val note: String, val active: Boolean, val won: Boolean = false)
+
+/**
+ * During a call the table is a room with everybody in the call in it: their live pictures (or faces with a ring that moves
+ * with the voice) stay above the table, or beside it on a wide screen, from the lobby to the end of the game. Given by the
+ * calls builder; null: no call. [accounts]: who is in the call, me too. [grown]: the account whose picture was touched to see
+ * it large. [room] draws the room in the place the page gives it ([wide]: a column beside the table).
+ */
+class CallRoomUi(
+    val accounts: Set<String>,
+    val grown: androidx.compose.runtime.MutableState<String?>,
+    val room: @Composable (cards: List<RoomCard>, wide: Boolean, modifier: Modifier) -> Unit,
+    /** Whether the phone of this account in the call shows this table now (it said so to the call). */
+    val atTable: (String) -> Boolean = { false },
+)
+
+val LocalCallRoom = compositionLocalOf<CallRoomUi?> { null }
+
+/** The seats of a game tell the page what the room says of each person (score, turn); the page gives where to tell it. */
+val LocalRoomCards = compositionLocalOf<androidx.compose.runtime.MutableState<List<SeatChip>>?> { null }
+
+/** Tells the page's room the seats as the game shows them, once each time they change. */
+@Composable
+private fun Publish(list: List<SeatChip>) {
+    val to = LocalRoomCards.current ?: return
+    androidx.compose.runtime.SideEffect {
+        fun k(x: List<SeatChip>) = x.map { "${it.seat}|${it.name}|${it.note}|${it.active}" }
+        if (k(to.value) != k(list)) to.value = list
+    }
+}
+
+/** The seats whose person is not in the room of the call (somebody played by the app, or not in the call): they keep their places. */
+@Composable
+private fun outsideRoom(seats: List<Int>, accounts: List<String>): List<Int> {
+    val room = LocalCallRoom.current ?: return seats
+    return seats.filter { accounts.getOrElse(it) { "" } !in room.accounts }
+}
+
 /** A seat's face: the live picture in a call, else the seat's mark on its colour. */
 @Composable
 fun SeatFace(account: String, modifier: Modifier, seat: Int = -1) {
@@ -117,7 +157,9 @@ fun SeatFace(account: String, modifier: Modifier, seat: Int = -1) {
  * large enough to see a reaction; the one whose turn it is wears their colour. Nothing outside a call.
  */
 @Composable
-fun CallFaces(accounts: List<String>, seats: List<Int>, turn: Int, me: Int) {
+fun CallFaces(accounts: List<String>, all: List<Int>, turn: Int, me: Int, names: List<String> = emptyList()) {
+    Publish(all.map { SeatChip(it, nameAt(names, it), "", it == turn) })
+    val seats = outsideRoom(all, accounts)
     if (LocalSeatVideo.current == null || seats.isEmpty()) return
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("call-faces")) {
@@ -143,7 +185,12 @@ fun CallFaces(accounts: List<String>, seats: List<Int>, turn: Int, me: Int) {
  * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
  */
 @Composable
-fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier) {
+fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier) {
+    Publish(all)
+    // In a call the room above the table carries the faces, names and scores of everybody in it; the rest keep their places here.
+    val out = outsideRoom(all.map { it.seat }, accounts)
+    val list = all.filter { it.seat in out }
+    if (list.isEmpty()) return
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
     BoxWithConstraints(modifier.fillMaxWidth()) {
