@@ -87,7 +87,7 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `OPEN_SIGNUP` | true | Allow sign-up without invitation |
 | `ACCOUNT_CEILING` | 500 | Accounts at which open sign-up stops |
 | `POW_DIFFICULTY` | 16 | Leading zero bits; 0 turns the work off |
-| `SIGNUP_PER_ADDRESS_PER_DAY` | 5 | Sign-ups per address per UTC day |
+| `SIGNUP_PER_ADDRESS_PER_DAY` | 20 | Sign-ups per address per UTC day |
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 25, 30 | Largest file, days kept (daily allowance is 20 times the largest file) |
 | `BLOB_QUOTA_BYTES` | 4,500,000,000 | Refuse new uploads beyond this total; one account holds at most a quarter of it |
 | `SENDER_PER_DAY` | 6000 | Stored messages per account and UTC day (one per receiving device) |

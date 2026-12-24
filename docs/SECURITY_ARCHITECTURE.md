@@ -41,7 +41,7 @@ Deleting destroys the key of a file and the row of a message (SQLite `secure_del
 
 ## Signing in and signing up
 
-There is no password that could be guessed or stolen. Making an account needs no invitation, phone number or e-mail: the phone asks for a challenge tied to its internet address and finds a proof of work (SHA-256 with 18 leading zero bits) that names the chosen handle; the service accepts each challenge once and at most 5 accounts per address and day. This slows down mass sign-up; it does not prove that a person is real. To sign in, the service gives out a random number, valid once and for a short time, and the phone signs it with the key in its chip. The session token lives 24 hours at most and the service stores only its hash. After a restore all earlier phones of the account are signed out.
+There is no password that could be guessed or stolen. Making an account needs no invitation, phone number or e-mail: the phone asks for a challenge tied to its internet address and finds a proof of work (SHA-256 with 16 leading zero bits) that names the chosen handle; the service accepts each challenge once and at most 5 accounts per address and day. This slows down mass sign-up; it does not prove that a person is real. To sign in, the service gives out a random number, valid once and for a short time, and the phone signs it with the key in its chip. The session token lives 24 hours at most and the service stores only its hash. After a restore all earlier phones of the account are signed out.
 
 ## Transport
 

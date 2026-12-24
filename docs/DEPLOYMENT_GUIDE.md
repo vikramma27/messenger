@@ -46,7 +46,7 @@ Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The fu
 | `OPEN_SIGNUP` | `true` | `false`: joining needs an administrator invitation from `POST /admin/invite` |
 | `ACCOUNT_CEILING` | 500 | open sign-up stops at this many accounts (`403 signup_full`) |
 | `POW_DIFFICULTY` | 16 | bits of proof of work at sign-up; 0 turns it off |
-| `SIGNUP_PER_ADDRESS_PER_DAY` | 5 | accounts per internet address and UTC day |
+| `SIGNUP_PER_ADDRESS_PER_DAY` | 20 | accounts per internet address and UTC day |
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 25, 30 | largest file, days a file or message waits |
 | `SENDER_PER_DAY` | 6000 | stored messages per account and UTC day |
 | `MAIL_QUOTA_BYTES` | 400,000,000 | no new stored messages beyond this database size |
@@ -79,7 +79,7 @@ On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charge
 | Photos and files fail, text works | all files together reached 4,500,000,000 bytes, or this account holds a quarter of it, or sent more than 2 GB today | files leave when everybody has them, after 30 days at the latest; deleting a message for everybody frees its file at once |
 | Everything fails for some hours | Cloudflare's daily allowance is used up | wait for 00:00 UTC |
 | "The service takes no new accounts" | 2,000 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
-| "Too many tries" at sign-up | 5 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
+| "Too many tries" at sign-up | 20 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
 
 ## When something does not work
 

@@ -31,7 +31,7 @@ Limits are per UTC day and end at 00:00 UTC. When one is reached the service sto
 | All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
 | Largest file; per account and day | 100 MB; 2 GB | `MAX_BLOB_MB`; 20 times that |
 | Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; fixed |
-| Accounts | 2,000; 5 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
+| Accounts | 2,000; 20 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
 | TURN credentials a month | 300 | `TURN_MONTHLY_GRANTS` |
 
 Not verifiable without a real account: how Cloudflare counts rows, how soon an idle object hibernates, the TURN interface, and CPU time with 100 MB uploads.
