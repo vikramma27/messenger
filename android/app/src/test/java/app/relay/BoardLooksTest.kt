@@ -23,7 +23,19 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.hasContentDescription as described
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import app.relay.core.Duel
 import app.relay.core.GameEvent
+import app.relay.games.ClockNow
+import app.relay.games.EndScore
+import app.relay.games.LocalTurnClock
+import app.relay.games.paced
+import app.relay.games.score
+import app.relay.ui.Button
 import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.games.Beadfall
@@ -67,8 +79,10 @@ class BoardLooksTest {
 
     private fun json(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
     private fun ev(type: String, seat: Int, data: String = "{}") = GameEvent(type, seat, Json.parseToJsonElement(data))
-    private fun table(kind: String, rev: Long, game: String, events: List<GameEvent> = emptyList(), seats: Int = 2, done: Boolean = false) = Table(
+    /** A finished table carries the score between the two people, with this game's result already in it ([past] ends with it). */
+    private fun table(kind: String, rev: Long, game: String, events: List<GameEvent> = emptyList(), seats: Int = 2, done: Boolean = false, past: String = "wldwlww") = Table(
         "t$rev", kind, "", 0, if (done) "done" else "playing", rev, List(seats) { Seat("a$it", bot = it > 0, online = true) }, 0, 1, 6, 0, game = json(game), events = events,
+        duels = if (done) listOf(Duel("a1", kind, past.count { it == 'w' }, past.count { it == 'l' }, past.count { it == 'd' }, past)) else null,
     )
 
     // ---- Hushword
@@ -115,6 +129,7 @@ class BoardLooksTest {
         val h = heightsOf(*mid)
         val pulls = """,{"type":"pull","col":3,"risk":false},{"type":"pull","col":4,"risk":true},{"type":"pull","col":5,"risk":false}"""
         val won = arrayOf(3 to 0, 10 to 0, 17 to 0, 24 to 0, 4 to 1, 11 to 1, 2 to 1, 5 to 1, 9 to 1)
+        val lost = arrayOf(4 to 1, 11 to 1, 18 to 1, 25 to 1, 3 to 0, 10 to 0, 2 to 0, 5 to 0, 9 to 1, 1 to 0)
         val full = (0 until 42).map { it to listOf(0, 1, 1, 0, 0, 1)[(it % 7 + it / 7 * 2) % 6] }.toTypedArray()
         return listOf(
             "bead-empty" to table("beads", 11, beads(cells(), drops(heights = IntArray(7)))),
@@ -122,7 +137,8 @@ class BoardLooksTest {
             "bead-second-look" to table("beads", 13, beads(cells(*mid), drops(heights = h, risk = setOf(1)) + pulls, last = 5)),
             "bead-pull" to table("beads", 14, beads(cells(*mid), drops(heights = h) + pulls, last = 5)),
             "bead-won" to table("beads", 15, beads(cells(*won), "", ""","result":{"winner":0,"ranks":[0,1],"places":[1,2]}""", "over", -1, last = 24).replace("\"line\":[]", "\"line\":[3,10,17,24]"), listOf(ev("drop", 0, """{"col":3,"to":24}"""), ev("four", 0, """{"cells":[3,10,17,24]}"""), ev("gameOver", -1)), done = true),
-            "bead-draw" to table("beads", 16, beads(cells(*full), "", ""","result":{"winner":-1,"ranks":[0,1],"places":[1,1]}""", "over", -1, false, 41), listOf(ev("full", -1)), done = true),
+            "bead-lost" to table("beads", 17, beads(cells(*lost), "", ""","result":{"winner":1,"ranks":[1,0],"places":[2,1]}""", "over", -1, last = 25).replace("\"line\":[]", "\"line\":[4,11,18,25]"), listOf(ev("drop", 1, """{"col":4,"to":25}"""), ev("four", 1, """{"cells":[4,11,18,25]}"""), ev("gameOver", -1)), done = true, past = "wldwlwl"),
+            "bead-draw" to table("beads", 16, beads(cells(*full), "", ""","result":{"winner":-1,"ranks":[0,1],"places":[1,1]}""", "over", -1, false, 41), listOf(ev("full", -1)), done = true, past = "wldwlwd"),
         )
     }
 
@@ -152,6 +168,7 @@ class BoardLooksTest {
     // ---- the stage: the page's top bar above the board, and a result card as the page draws it
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
+    private var clock by mutableStateOf<ClockNow?>(null)
     private var actions: (String) -> Unit = {}
 
     // ---- Shades: ids 0..107, suit s owns s*25..s*25+24; 100..103 any, 104..107 any4
@@ -168,6 +185,8 @@ class BoardLooksTest {
         "hand":[${hand.joinToString(",") { card(it) }}],"drawn":-1,"catch":-1,"players":[$players],"legal":[$legal],"result":null$extra}"""
     private fun plays(vararg ids: Int) = ids.joinToString(",") { """{"type":"play","card":$it,"leavesOne":false${if (it >= 100) ""","suits":["neelam","manjal","pachai","kaavi"]""" else ""}}""" }
     private val hand7 = listOf(3, 12, 27, 33, 47, 60, 101)
+    private fun shadesLost() = "shades-lost" to table("vannam", 49, shades(listOf(3, 12, 27), 33, "", vp(0, 3) + "," + vp(1, 0) + "," + vp(2, 5), turn = -1, phase = "over", extra = ""","result":{"winner":1,"ranks":[1,0,2]}""").replace("\"result\":null", "\"r0\":null"),
+        listOf(ev("play", 1, """{"card":${card(33)},"suit":"manjal"}"""), ev("gameOver", 1, """{"ranks":[1,0,2],"scores":[22,0,61]}""")), 3, done = true, past = "wlwl")
     private fun shadesSet(): List<Pair<String, Table>> = listOf(
         "shades-deal" to table("vannam", 41, shades(hand7, 5, plays(3, 101) + """,{"type":"draw"}""", vp(0, 7) + "," + vp(1, 7) + "," + vp(2, 7), discard = 1), seats = 3),
         "shades-middle" to table("vannam", 42, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5)),
@@ -189,13 +208,15 @@ class BoardLooksTest {
     private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
+                        // The page's result card as people see it: the score between the two, turning over, and Play again.
                         val header: @Composable () -> Unit = {
-                            if (t.status == "done") Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp)) {
-                                Say("Result card of the page", Type.titleSmall); Say("Drawn by GamePage, not by the board.", Type.bodySmall, color = Ui.c.text2)
+                            if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()) }
+                                Button("Play again") {}
                             }
                         }
                         val send: (JsonObject) -> Unit = { actions(it.toString()) }
@@ -257,6 +278,13 @@ class BoardLooksTest {
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun small() = shoot("small", hush() + bead() + homeward() + shadesSet(), listOf(false))
 
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun landscape() = shoot("land", bead().filterIndexed { i, _ -> i in setOf(1, 4) } + homeward().filterIndexed { i, _ -> i in setOf(1, 8) } + hush().filterIndexed { i, _ -> i in setOf(1) } + shadesSet().filterIndexed { i, _ -> i in setOf(1) })
+
+    /** A big phone at its own sharpness (412 x 892 dp at about 3.5 pixels to the dp). */
+    @Config(qualifiers = "w412dp-h892dp-xxxhdpi")
+    @Test fun s26() = shoot("s26", bead().filterIndexed { i, _ -> i in setOf(1) } + homeward().filterIndexed { i, _ -> i in setOf(1) } + hush().filterIndexed { i, _ -> i in setOf(1) } + shadesSet().filterIndexed { i, _ -> i in setOf(1) })
+
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     @Test fun narrow() = shoot("narrow", homeward().filterIndexed { i, _ -> i in setOf(1, 6, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 2, 6) }.filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false, true))
 
@@ -275,7 +303,8 @@ class BoardLooksTest {
             "Beadfall" to listOf(b[0].second, b[1].second, b[2].second, b[3].second),
         )
         rule.setContent { Stage(false) }
-        for ((game, list) in sets) {
+        // The seat room is fixed for a game; four people stand in two rows, so tables are compared with others of their size.
+        for ((game, all) in sets) for (list in all.groupBy { it.seats?.size }.values) {
             var first: List<androidx.compose.ui.geometry.Rect>? = null
             for (t in list) for (ms in listOf(0L, 300L, 2500L)) {
                 shown = t to false
@@ -311,7 +340,7 @@ class BoardLooksTest {
             Triple("shades-deal", v.getValue("shades-deal"), 420L), Triple("shades-play", v.getValue("shades-middle"), 600L), Triple("shades-skip", v.getValue("shades-skip"), 330L),
             Triple("shades-penalty", v.getValue("shades-penalty"), 640L), Triple("shades-reverse", v.getValue("shades-reverse"), 620L), Triple("shades-won", v.getValue("shades-won"), 900L),
         )
-        for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L)) + ludo + more) {
+        for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 950L), Triple("bead-won", bead()[4].second, 1150L)) + ludo + more) {
             shown = null
             rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
             shown = t to false
@@ -320,4 +349,116 @@ class BoardLooksTest {
             captureScreenRoboImage("build/shots/boards/moment-$state.png")
         }
     }
+
+    /**
+     * The cinema, each movement at three moments on a stopped clock: the openings, the light walking to the next seat,
+     * a bead travelling and falling, four tied, the finales (won, lost, a draw), the die gathered and thrown, a key going down.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun cinema() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        shown = bead()[3].second to false
+        repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        val h = homeward().toMap(); val b = bead().toMap(); val v = (shadesSet() + shadesLost()).toMap(); val w = hush().toMap()
+        fun end(t: Table) = paced(t, null).script.length
+        fun hand(t: Table) = paced(t, null).handAt
+        fun at(name: String, t: Table, vararg ms: Long, dark: Boolean = false) {
+            shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to dark
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            var now = 0L
+            ms.forEachIndexed { i, m ->
+                rule.mainClock.advanceTimeBy(m - now); rule.waitForIdle(); now = m
+                captureScreenRoboImage("build/shots/boards/cinema-$name-${i + 1}.png")
+            }
+        }
+        at("open-ludo", h.getValue("ludo-start"), 250, 800, 1300)
+        at("open-bead", b.getValue("bead-empty"), 250, 800, 1300, dark = true)
+        at("open-hush", w.getValue("hush-start"), 800)
+        at("open-shades", v.getValue("shades-deal"), 800, 1700, 2600)
+        h.getValue("ludo-capture").let { at("hand-ludo", it, hand(it) + 120, hand(it) + 330, hand(it) + 560) }
+        b.getValue("bead-middle").let { at("hand-bead", it, hand(it) + 120, hand(it) + 330, hand(it) + 560) }
+        at("fall-bead", b.getValue("bead-middle"), 400, 950, 1250)
+        at("four-bead", b.getValue("bead-won"), 900, 1150, 1600)
+        b.getValue("bead-won").let { at("won-bead", it, end(it) + 300, end(it) + 800, end(it) + 2100) }
+        b.getValue("bead-lost").let { at("lost-bead", it, end(it) + 500, end(it) + 1000, end(it) + 2100) }
+        b.getValue("bead-draw").let { at("draw-bead", it, end(it) + 400, end(it) + 900, end(it) + 2100, dark = true) }
+        h.getValue("ludo-won").let { at("won-ludo", it, end(it) + 600, end(it) + 2100, dark = true) }
+        v.getValue("shades-won").let { at("won-shades", it, end(it) - 700, end(it) + 2100) }
+        v.getValue("shades-lost").let { at("lost-shades", it, end(it) + 2100) }
+        at("won-hush", w.getValue("hush-found"), 1700 + 2100)
+        // The die one wants to throw: pressed, gathered, thrown.
+        shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+        shown = h.getValue("ludo-choose") to false
+        repeat(4) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        val pad = rule.onNode(described("Roll the die"))
+        pad.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(32); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-throw-1.png")
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-throw-2.png")
+        pad.performTouchInput { moveBy(Offset(120f, 0f)); up() }
+        rule.mainClock.advanceTimeBy(110); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-throw-3.png")
+        // A letter key under the finger goes down onto its lip.
+        shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+        shown = w.getValue("hush-middle") to false
+        repeat(4) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        val key = rule.onAllNodes(described("R")).onFirst()
+        key.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(48); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-key-1.png")
+        key.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(48); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-key-2.png")
+    }
+
+    /**
+     * The turn clock in each world, on my turn and on the other's: at the start, in the last third (the warp draws tight),
+     * in the last seconds (the plucked warp, the pulse) and the moment time is up. The stage must not move for it.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun turnClock() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        val h = homeward().toMap(); val b = bead().toMap()
+        val set = listOf("ludo" to h.getValue("ludo-choose"), "bead" to b.getValue("bead-middle"), "hush" to hush()[1].second, "shades" to shadesSet()[1].second)
+        fun bounds() = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+        for ((name, t) in set) for (mine in listOf(true, false)) {
+            clock = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to !mine
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } // the act and the opening are over
+            val before = bounds()
+            clock = ClockNow(30_000, 30_000, mine, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            var now = 0L
+            for ((moment, at) in listOf("start" to 1_000L, "third" to 22_000L, "rush" to 27_700L, "up" to 30_250L)) {
+                rule.mainClock.advanceTimeBy(at - now); rule.waitForIdle(); now = at
+                captureScreenRoboImage("build/shots/boards/clock-$name-${if (mine) "mine" else "theirs"}-$moment.png")
+            }
+            assertEquals("the clock moves nothing on the $name table", before, bounds())
+        }
+        clock = null
+    }
+
+    /** The clock in its last seconds on a small phone, a phone on its side and a tablet. */
+    private fun clockRush(dir: String) {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        for ((name, t) in listOf("ludo" to homeward().toMap().getValue("ludo-choose"), "shades" to shadesSet()[1].second, "hush" to hush()[1].second)) {
+            clock = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to false
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+            clock = ClockNow(15_000, 3_400, true, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+            captureScreenRoboImage("build/shots/boards/clock-$dir-$name.png")
+        }
+        clock = null
+    }
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun clockSmall() = clockRush("small")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun clockLand() = clockRush("land")
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun clockTablet() = clockRush("tablet")
 }

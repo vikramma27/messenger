@@ -455,7 +455,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
     val p = all[f.id]
     when {
         p != null || waiting && f.state == FileState.READY || f.state == FileState.LOADING -> if (p == null) Spinner(36.dp, color) else ProgressRing(p, 40.dp, color)
-        f.state == FileState.FAILED -> Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = "Tap to retry")
+        f.state == FileState.FAILED -> { val why by remember(f.id) { e.media.why(f.id) }.collectAsStateWithLifecycle(null); Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = notLoaded(why)) }
         f.state == FileState.REMOTE -> Glyph(R.drawable.ic_download, size = 28.dp, tint = color, label = "Tap to load")
         f.state == FileState.ASKED -> Asking(36.dp, color)
         f.state == FileState.GONE -> Glyph(R.drawable.ic_visibility_off, size = 28.dp, tint = color, label = FILE_GONE)

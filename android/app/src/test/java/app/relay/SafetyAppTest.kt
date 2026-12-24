@@ -5,6 +5,8 @@ import android.app.RemoteInput
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.hardware.biometrics.BiometricManager as FingerLock
@@ -97,7 +99,7 @@ class SafetyAppTest {
     }
 
     @Test fun aMessageIsAnsweredFromTheNotification() {
-        assertEquals("as the app comes", Preview.NAME, e.settings.value.preview)
+        assertEquals("as the app comes", Preview.ALL, e.settings.value.preview)
         rule.work { b.e.chats.send(app.phone.id, "Lunch at one?") }
         waitFor("a notification") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
         val n = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)

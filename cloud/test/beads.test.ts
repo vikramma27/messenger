@@ -193,3 +193,13 @@ test("whole matches keep the board sound", () => {
     if (!g.s.over) legalAccepted(g, "beads", g.turn());
   }, null);
 });
+
+/** Hints are each person's own choice on their phone: the facts come in the plain rules too. */
+test("the plain rules still say which drop lets the other finish four", () => {
+  const g = fresh(false);
+  play(g, "606152"); // the other one has three on the floor, the fourth place is free
+  const legal = g.legal(0);
+  assert.ok(legal.every((m) => m.type === "drop"), "no pull in the plain rules");
+  assert.equal(legal.find((m) => m.col === 3)!.risk, false, "blocking is safe");
+  assert.equal(legal.find((m) => m.col === 4)!.risk, true, "anything else lets them finish");
+});

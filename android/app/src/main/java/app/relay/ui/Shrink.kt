@@ -12,6 +12,7 @@ import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -77,7 +78,9 @@ object Shrink {
                         }).build()
                         t = x
                         k.invokeOnCancellation { android.os.Handler(android.os.Looper.getMainLooper()).post { x.cancel() } } // only on the thread it was made on
-                        x.start(item(u, best, cut, size.first, size.second), out.path)
+                        // Phones film in HDR; as such the video would look pale or stay black on many others.
+                        @Suppress("DEPRECATION") val one = EditedMediaItemSequence.Builder(item(u, best, cut, size.first, size.second)).build()
+                        x.start(Composition.Builder(one).setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build(), out.path)
                     }
                 } finally { ticker.cancel() }
             }

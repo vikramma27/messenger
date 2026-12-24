@@ -9,6 +9,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -372,17 +373,30 @@ class Media internal constructor(private val e: Engine) {
             val s = slots.withPermit { load(id) }
             if (s != FileState.GONE) return s
         }
-        return e.tx { with(e.finder) { ask(id) } }
+        return e.tx { with(e.finder) { ask(id) }.also { if (it == FileState.GONE) failedBecause(id, LoadTrouble.GONE) } }
     }
+
+    /** Why a file could not be loaded, one of [LoadTrouble]; null while nothing went wrong. */
+    fun why(id: Long): kotlinx.coroutines.flow.Flow<String?> = e.dao.kvFlow(LoadTrouble.KEY + id).map { it?.decodeToString() }
+    suspend fun whyNow(id: Long): String? = e.tx { kv(LoadTrouble.KEY + id) }?.decodeToString()
+
+    private fun Tx.failedBecause(id: Long, why: String) = put(Kv(LoadTrouble.KEY + id, why.encodeToByteArray()))
+
+    /** Tests: called with the file just downloaded, before it is checked. */
+    internal var downloaded: (File) -> Unit = {}
 
     private suspend fun load(id: Long): Int {
         val f = e.tx { file(id)?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return FileState.GONE
         val state = try {
-            if (download(f.ref(), f.path!!) { n -> show(id, n, f.size) }) FileState.READY else FileState.FAILED
+            if (download(f.ref(), f.path!!) { n -> show(id, n, f.size) }) FileState.READY.also { e.tx { dropKv(LoadTrouble.KEY + id) } }
+            else FileState.FAILED.also { e.tx { failedBecause(id, LoadTrouble.DAMAGED) } }
         } catch (x: CancellationException) {
             throw x
         } catch (x: IOException) {
-            if (x is Refused && x.status == 404) FileState.GONE else { e.tx { fileState(id, FileState.FAILED) }; return FileState.FAILED }
+            if (x is Refused && x.status == 404) FileState.GONE else {
+                e.tx { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)) }
+                return FileState.FAILED
+            }
         } finally {
             progress.update { it - id }
         }
@@ -399,6 +413,7 @@ class Media internal constructor(private val e: Engine) {
     private suspend fun download(r: FileRef, path: String, progress: (Long) -> Unit = {}): Boolean {
         for (attempt in 0..1) {
             e.net().download(r.blob, e.files.part(path), progress)
+            downloaded(e.files.part(path))
             if (withContext(Dispatchers.IO) { e.files.accept(path, r.hash) }) return true
         }
         return false

@@ -32,6 +32,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.MainActivity
 import app.relay.R
+import app.relay.core.Preview
 import app.relay.core.Settings
 import app.relay.core.Vault
 import app.relay.graph
@@ -111,6 +112,7 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (!on) { finger.off(); quick = false } else host?.confirm("Fingerprint instead of the code") { finger.enable(host, 0, byteArrayOf(1), "Your fingerprint") { quick = true } }
         } }
     }
+    if (s.lock) { Line(); Toggle("Show content in notifications", "Who wrote and what. Off: only “New message”.", s.preview == Preview.ALL, icon = R.drawable.ic_notifications) { on -> set { it.copy(preview = if (on) Preview.ALL else Preview.NOTHING) } } }
     if (how) Sheet({ how = false }) {
         Say("What opens the app?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val (_, seen) = rememberAccess()

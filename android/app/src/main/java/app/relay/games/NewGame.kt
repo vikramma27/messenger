@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import app.relay.ui.Sheet
+import app.relay.ui.Spinner
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +91,39 @@ fun NewGamePage(kind: String, chat: String?) {
                 } else {
                     Say("An invitation is posted in this chat. Start the game when everyone has joined.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                     Button("Open a table", Modifier.padding(horizontal = 20.dp), busy = busy) { open(chat) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * "Play" on a person's page: the four games for this chat. One tap on a game opens a table at the calm pace, posts the
+ * invitation in the chat and goes to the table, so a person is two taps from a game. Over a call, calls/TableCall.kt does it.
+ */
+@Composable
+fun PlayWith(chat: String, name: String, onClose: () -> Unit) {
+    val acts = LocalActs.current
+    val nav = LocalNav.current
+    var busy by remember { mutableStateOf<String?>(null) }
+    Sheet(onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+            Say("Play with $name", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+            Say("An invitation is posted in your chat. Each turn can take up to a day; you can make it quick at the table.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), Ui.c.text2)
+            gameKinds.forEach { kind ->
+                Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", enabled = busy == null, end = { if (busy == kind) Spinner(24.dp) else Emblem(kind, 36.dp, gameDye(kind).solid) }) {
+                    if (busy != null) return@Item
+                    busy = kind
+                    acts.run {
+                        try {
+                            val t = graph.tables.create(kind)
+                            chats.inviteToGame(chat, t)
+                            onClose()
+                            nav.go(Page.Game(t.id, t.secret))
+                        } finally {
+                            busy = null
+                        }
+                    }
                 }
             }
         }

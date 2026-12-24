@@ -300,13 +300,15 @@ private fun Inside(v: Vault) {
     fun close() { a.graph.scope.launch { v.close() } }
     LaunchedEffect(touched, busy) { if (busy.isEmpty()) { delay(IDLE); v.close() } }
 
-    fun bring(uris: List<Uri>, own: Boolean) {
+    fun bring(all: List<Uri>, own: Boolean) {
+        val uris = if (own) all.filter(Taken::claim) else all
+        if (uris.isEmpty()) return
         busy = "Encrypting…"
         a.run {
             try {
                 uris.forEachIndexed { i, u -> if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"; bringIn(c, v, u, folder?.id ?: 0) }
                 if (own) uris.forEach(::drop) else originals = withContext(Dispatchers.IO) { uris.filter { mayDelete(c, it) } }
-            } finally { busy = "" }
+            } finally { busy = ""; if (own) uris.forEach(Taken::release) }
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { a.graph.vaultStays = false; if (it.isNotEmpty() && v.space != null) bring(it, false) }
@@ -317,7 +319,9 @@ private fun Inside(v: Vault) {
     }
     fun choose(vararg types: String) { a.graph.vaultStays = true; pick.launch(arrayOf(*types)) }
 
-    if (shoot) return Shutter({ shoot = false }) { shoot = false; bring(listOf(it), true) }
+    // Closed while the camera was open: the photo waits, and goes in the next time the vault is opened.
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Taken.waiting(c) }.let { if (it.isNotEmpty()) bring(it, true) } }
+    if (shoot) return Shutter({ shoot = false }, vault = true) { shoot = false; a.graph.vaultStays = false; if (v.space != null) bring(listOf(it), true) else a.say("The vault has locked itself. What you took goes in when you open it.") }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched++ } } }) {
         val shown = open?.let { id -> all?.find { it.id == id } }
         if (note != null) { NoteEditor(v, note!!, { touched++ }) { note = null } }
@@ -359,7 +363,7 @@ private fun Inside(v: Vault) {
     }
     if (add) Sheet({ add = false }) {
         Item("Note", "Passwords, numbers, thoughts", R.drawable.ic_edit_note) { add = false; note = VaultItem(kind = VaultKind.NOTE, folder = folder?.id ?: 0, createdAt = System.currentTimeMillis(), changedAt = 0) }
-        Item("Take a photo or video", "It goes straight into the vault", R.drawable.ic_photo_camera) { add = false; shoot = true }
+        Item("Take a photo or video", "With your phone's camera", R.drawable.ic_photo_camera) { add = false; shoot = true }
         Item("Photos and videos from this phone", null, R.drawable.ic_photo_library) { add = false; choose("image/*", "video/*") }
         Item("Documents", null, R.drawable.ic_description) { add = false; choose("*/*") }
     }
