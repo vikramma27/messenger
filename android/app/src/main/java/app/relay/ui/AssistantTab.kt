@@ -327,6 +327,6 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 /** What the settings say about voice into text: Android's own recogniser, the model's ears, or neither and what would help. */
 internal fun hearing(android: Boolean, any: Boolean) = when {
     android -> "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person."
-    any -> "Gemma 4 writes voice messages down on this phone, as Android's own recognition needs Android 13. Tap the text sign on a voice message. It takes some seconds and may make mistakes, more often in Tamil."
-    else -> "This phone cannot turn voice into text by itself: that needs Android 13. Gemma 4 E2B, from the list above, can write voice messages down instead."
+    any -> "Gemma 4 writes voice messages down on this phone, as Android's own recognition needs Android 13. Tap the text sign on a voice message. It takes some seconds and may make mistakes."
+    else -> "This phone cannot turn voice into text by itself: that needs Android 13. Gemma 4 E2B, from the list of models, can write voice messages down instead."
 }

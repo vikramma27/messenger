@@ -426,4 +426,18 @@ class AssistantTest {
         assertEquals("The answer", app.relay.ai.Rules.clean("<think>short</think>The answer"))
         assertTrue(app.relay.ai.Rules.system("Qwen3 0.6B", "Rules.").endsWith("/no_think")); assertEquals("Rules.", app.relay.ai.Rules.system("Gemma 4 E2B", "Rules."))
     }
+    /** Below Android 13 (and here: Robolectric has no recogniser) voice becomes text only with a model that hears; the settings say which, never a dead button (row 214). */
+    @Test fun withoutAndroidsRecogniserAModelThatHearsWritesVoiceDown() { val echo = Echo(); bench(echo) { _, a ->
+        assertFalse(a.ears.can)
+        assertFalse("Qwen3 is here, it does not hear", a.canHear)
+        assertTrue(app.relay.ui.hearing(false, false), "Gemma 4 E2B" in app.relay.ui.hearing(false, false))
+        val large = MODELS.first { it.name == "Gemma 4 E2B" }
+        assertTrue(large.hears); assertFalse(MODELS.first { it.name == "Qwen3 0.6B" }.hears)
+        a.models.file(large).apply { parentFile!!.mkdirs(); writeText("model") }
+        try {
+            assertTrue(a.canHear)
+            assertTrue(app.relay.ui.hearing(false, true).startsWith("Gemma 4 writes voice messages down"))
+        } finally { a.models.drop(large) }
+        assertTrue(app.relay.ai.Rules.hear("ta").contains("Tamil script") && !app.relay.ai.Rules.hear("en").contains("Tamil"))
+    } }
 }
