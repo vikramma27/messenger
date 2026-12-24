@@ -34,6 +34,8 @@
 
     <!-- Only the download of an assistant model -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <!-- A voice message goes on playing with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
 
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
@@ -112,6 +114,7 @@
         <service android:name=".work.LinkService" android:exported="false" android:foregroundServiceType="remoteMessaging"/>
         <service android:name=".calls.CallService" android:exported="false" android:foregroundServiceType="phoneCall|microphone|camera"/>
         <service android:name=".work.PlaceService" android:exported="false" android:foregroundServiceType="location"/>
+        <service android:name=".work.VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge"/>
 
         <receiver android:name=".work.BootReceiver" android:exported="false">
