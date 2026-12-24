@@ -532,8 +532,13 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun block(id: String, on: Boolean) = e.tx {
         val c = contact(id) ?: Contact(id)
-        val next = c.copy(bond = if (on) Bond.BLOCKED else Bond.STRANGER)
+        if (on == (c.bond == Bond.BLOCKED)) return@tx
+        // A contact who was blocked is a contact again after unblocking, as before: they were never told.
+        val was = kv(BLOCKED_FROM + id)?.decodeToString()?.toIntOrNull()
+        if (on && c.bond == Bond.FRIEND) put(Kv(BLOCKED_FROM + id, c.bond.toString().encodeToByteArray())) else dropKv(BLOCKED_FROM + id)
+        val next = c.copy(bond = if (on) Bond.BLOCKED else if (was == Bond.FRIEND) Bond.FRIEND else Bond.STRANGER)
         put(next)
+        if (next.bond == Bond.FRIEND) ensure(id)
         syncContact(next)
         after { e.emit(Event.Quiet(id)) }
     }
@@ -542,7 +547,8 @@ class Chats internal constructor(private val e: Engine) {
         val c = contact(id) ?: return@tx
         with(e) { post(Bye, listOf(id)) }
         put(c.copy(bond = Bond.STRANGER, favourite = false, verified = false))
-        eraseChat(id, true)
+        dropKv(BLOCKED_FROM + id)
+        // The chat stays readable, as the question before said; deleting it is a choice of its own.
         syncContact(c.copy(bond = Bond.STRANGER))
     }
 
@@ -839,6 +845,8 @@ class Chats internal constructor(private val e: Engine) {
         const val MAX_TEXT = 20_000
         /** How long a message can be edited. */
         const val EDIT_TIME = 24 * 3_600_000L
+        /** Before an account id: what the person was before they were blocked. */
+        internal const val BLOCKED_FROM = "blockedFrom/"
         private const val TOO_LATE = 12 * 3_600_000L
         /** How long "Delete for me" can be taken back. */
         const val UNDO = 6_000L

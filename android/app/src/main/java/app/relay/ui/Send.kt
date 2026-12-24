@@ -221,7 +221,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                         chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f), reply)
                     } else {
                         val files = list.map { Attach.file(app, engine, it.p, asDocs, once, Attach.Edits(it.steps.now), it.cut()) }
-                        val t = at!!; chats.schedule(chat, due(t), words.trim(), files, reply); say("It goes out ${dayAndTimeIn(app, t)}.")
+                        val t = at!!; chats.schedule(chat, due(t), words.trim(), files, reply); if (s.sounds) Sounds.later(app); say("It goes out ${dayAndTimeIn(app, t)}.")
                     }
                 } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; say(Attach.words(x) ?: explain(x)) } finally { busy = "" }
             }

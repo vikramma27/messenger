@@ -264,6 +264,7 @@ class Engine(
         attempt { account.renewPictures() }
         scope.launch { attempt { moves.settle() } } // contacts who opened a new account
         scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
+        scope.launch { try { account.handOver() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (x !is IOException) fault("chats of a linked phone", x) } }
     }
 
     internal suspend fun topUpKeys() {
