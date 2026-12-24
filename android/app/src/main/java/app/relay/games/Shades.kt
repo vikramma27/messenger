@@ -291,6 +291,8 @@ private class Ray(val from: Int, val to: Int, val at: Long)
 private class Focus(val seat: Int, val at: Long, val ms: Long, val push: Float)
 
 private const val SWEEP = 700L
+/** The deal waits while the opening cloth of the stage lifts away. */
+private const val OPENING_HOLD = 1300L
 private const val GLASS = 200L
 private const val TURN_OVER = 300L
 
@@ -392,7 +394,8 @@ private class ShadesPlan(t: Table) {
                 "gameOver" -> {
                     winAt = x; winner = g?.obj("result")?.int("winner") ?: e.seat
                     focus += Focus(winner, x, 1600, 0.05f)
-                    for (k in 0 until 5) flights += Flight(Fly.GATHER, -3, winner, x + 260 + k * 80, 560, null, 0f)
+                    // The cards gather to the winner; my own place is inside the table's edge, above my (empty) hand.
+                    for (k in 0 until 5) flights += Flight(Fly.GATHER, -3, if (winner == me) -4 else winner, x + 260 + k * 80, 560, null, 0f, 24f)
                     stamps += StampAt(x + 200, winner, "Out of cards", 2, long = true)
                     beats += Beat(x + 200, if (winner == me) R.raw.won else R.raw.ended, tap = if (winner == me) Tap.LOCK else null)
                     x += 1600
@@ -401,13 +404,14 @@ private class ShadesPlan(t: Table) {
         }
         // The opening: the lamp comes up, the deck lands, seven to everybody round the table, the first card turns over.
         if (events.isEmpty() && g != null && g.int("discardCount", 0) <= 1 && g.str("phase") != "over" && order.isNotEmpty()) {
-            lampUp = 0
+            // The stage's opening cloth lifts first (about 1.5 s); then the lamp comes up over the table.
+            lampUp = OPENING_HOLD
             val cards = 7 * order.size
             val gap = (1100L / cards).coerceIn(26L, 70L)
-            val start = 620L
+            val start = OPENING_HOLD + 620L
             for (k in 0 until cards) flights += Flight(Fly.DEAL, -2, order[k % order.size], start + k * gap, 320, null, 0f, 24f)
             for (k in 0 until cards step 3) beats += Beat(start + k * gap + 280, R.raw.pluck, 2.2f, 0.18f)
-            beats += Beat(240, R.raw.bead, 0.8f, 0.45f)
+            beats += Beat(OPENING_HOLD + 240, R.raw.bead, 0.8f, 0.45f)
             val end = start + cards * gap + 320
             flights += Flight(Fly.FLIP, -2, -3, end, 460, g.obj("top")?.let(::PlayCard), 3f, 30f)
             beats += Beat(end + 440, R.raw.bead, 1.5f, 0.6f, Tap.START)
@@ -558,9 +562,15 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
         else -> listOfNotNull(told(act, names, me, game, can("pass")), if (mineNow && game.str("phase") == "drawn" && can("pass")) "Play the new card if it fits, or pass." else turnWords(names, turn) + ".").joinToString(" ")
     }
 
-    GameStage(seats = {}, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, over = {
-        if (t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) { header() } }
-    }, controls = {
+    val over = game.str("phase") == "over"
+    GameStage(
+        kind = "vannam",
+        opening = if (plan.dealing && reel.playing) t.id else null,
+        cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
+        ending = if (over && t.status == "done") finishOf("vannam", game.obj("result"), names, me, "Out of cards.") else null,
+        ready = !reel.playing,
+        header = header,
+        seats = {}, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, controls = {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val goBack = choosing != null || aim != null
             when {
@@ -579,7 +589,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
             BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.l)) {
                 val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
                 val W = maxWidth.value; val H = maxHeight.value
-                val cwH = minOf(W * 0.17f, H * 0.19f).coerceIn(44f, 86f)
+                val cwH = minOf(W * 0.2f, H * 0.2f).coerceIn(52f, 90f) // my own cards: big enough to read and touch on a small phone
                 val handH = cwH * 1.5f + 24f
                 val tH = H - handH
                 val n = others.size.coerceAtLeast(1)
@@ -601,7 +611,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val handAt = Offset(W / 2, tH + handH * 0.5f)
                 fun fanAt(seat: Int) = seatAt[seat]?.let { Offset(it.x, it.y - seatH / 2 + fanH * 0.55f) }
                 fun place(seat: Int): Offset = when (seat) {
-                    -2 -> drawAt; -3 -> playedAt
+                    -2 -> drawAt; -3 -> playedAt; -4 -> Offset(W / 2, tH - cardW * 0.95f)
                     me -> handAt
                     else -> fanAt(seat) ?: Offset(W / 2, -40f)
                 }
