@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +36,7 @@ import app.relay.ui.LocalHaptics
 import app.relay.ui.LocalLooks
 import app.relay.ui.Looks
 import app.relay.ui.LocalPictures
+import app.relay.ui.Ui
 import kotlinx.coroutines.launch
 
 /** The page of a call. It can show over the lock screen, and shows nothing but the call there. */
@@ -58,6 +60,10 @@ class CallActivity : ComponentActivity() {
             val marks by remember { open.engine.dao.looksFlow() }.collectAsState(emptyList())
             val looks = remember(marks) { Looks.of(marks) }
             AppTheme(s.theme, s.textScale, s.reduceMotion) {
+                val night = Ui.c.dark
+                LaunchedEffect(night) { // white marks on the dyed top; below, the controls follow the app's own theme
+                    enableEdgeToEdge(SystemBarStyle.dark(0), if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000))
+                }
                 CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }

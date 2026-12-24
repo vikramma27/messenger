@@ -40,6 +40,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.core.view.WindowCompat
+import app.relay.calls.CallActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -141,6 +146,23 @@ class TourTest {
     }
 
     private val me get() = e.me.value!!.id
+
+    /** The top of a call is dyed, in day and night: clock and battery must be white there. The controls below follow the app's own theme, not the phone's. */
+    @Test fun marksOnACallAreWhite() {
+        begin()
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
+            runBlocking { e.save { it.copy(theme = theme) } }
+            app.graph.calls.now.value = Call("c1", other.id, false, true, other.id, "Contact", null, e.now(), false).also { it.seats += Seat(other.id, "Contact", null) }
+            val page = Robolectric.buildActivity(CallActivity::class.java).setup()
+            rule.waitForIdle()
+            val w = page.get().window
+            val c = WindowCompat.getInsetsController(w, w.decorView)
+            assertFalse("clock, theme $theme", c.isAppearanceLightStatusBars)
+            assertEquals("below, theme $theme", theme == Theme.LIGHT, c.isAppearanceLightNavigationBars)
+            app.graph.calls.now.value = null
+            page.pause().stop().destroy()
+        }
+    }
 
     /** Opens every page with real data in it, in the light and the dark theme. A page that fails does not hide the next one. */
     private fun sweep(theme: Int, prefix: String) {
