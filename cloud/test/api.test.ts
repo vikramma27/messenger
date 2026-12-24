@@ -427,6 +427,7 @@ describe("rooms", () => {
           assert.ok(Date.now() < end, `still running at revision ${rm.rev}`);
           await new Promise((r) => setTimeout(r, 25));
           rm = (await a.do("GET", path)).json;
+          if (rm.resting) await a.want(200, a.do("POST", `${path}/back`, {})); // nobody moves: the table rests until one is back
         }
       } finally {
         await s.stop();
@@ -574,7 +575,12 @@ describe("the games with a twist", () => {
       await a.want(200, a.do("POST", `${path}/start`, none));
       const end = Date.now() + 30_000;
       let v = (await b.do("GET", path)).json;
-      while (v.status !== "done") { assert.ok(Date.now() < end, JSON.stringify(v)); await new Promise((r) => setTimeout(r, 25)); v = (await b.do("GET", path)).json; }
+      while (v.status !== "done") {
+        assert.ok(Date.now() < end, JSON.stringify(v));
+        await new Promise((r) => setTimeout(r, 25));
+        v = (await b.do("GET", path)).json;
+        if (v.resting) await b.want(200, b.do("POST", `${path}/back`, none)); // nobody moves: the table rests until one is back
+      }
       assert.ok(v.seats.some((x: any) => x.played > 0), "the app played for somebody: " + JSON.stringify(v.seats));
       assert.ok(v.seats.every((x: any) => !x.left), "a quick table takes nobody out");
       await c.want(404, c.do("POST", `${path}/again`, none));
@@ -624,7 +630,11 @@ describe("the games with a twist", () => {
         assert.equal((await see(begins)).you, 0);
         await a!.want(200, a!.do("POST", `${path}/start`, none));
         const end = Date.now() + 30_000;
-        while ((await see(0)).status !== "done") { assert.ok(Date.now() < end); await new Promise((r) => setTimeout(r, 25)); }
+        for (let v = await see(0); v.status !== "done"; v = await see(0)) {
+          assert.ok(Date.now() < end);
+          if (v.resting) await a!.want(200, a!.do("POST", `${path}/back`, none)); // nobody moves: the table rests until one is back
+          await new Promise((r) => setTimeout(r, 25));
+        }
         await b!.want(403, b!.do("POST", `${path}/rematch`, none));
         await a!.want(200, a!.do("POST", `${path}/rematch`, none));
       }
