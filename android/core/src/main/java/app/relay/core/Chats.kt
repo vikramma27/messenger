@@ -377,10 +377,11 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Finds words in all shown chats, or in one; [who] keeps only what that person wrote, also without words. */
-    suspend fun search(text: String, chat: String? = null, who: String? = null): List<Hit> {
+    /** The newest [most] matches. */
+    suspend fun search(text: String, chat: String? = null, who: String? = null, most: Int = 200): List<Hit> {
         val words = text.split(Regex("[\\s\"*]+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return if (who == null) emptyList() else e.tx { bySender(who, chat) }
-        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who) }
+        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who, most) }
     }
 
     /** The days of a chat that have messages, as days since 1970 in the phone's time zone. */

@@ -138,6 +138,18 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     var lit by remember { mutableStateOf(jump) }
     val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft).apply { named += Writing.pairs(start.names) } } // also the answer or the change in progress, after the lock or turning
     LaunchedEffect(w) { w.reread { g -> a.engine.tx { message(g) } } }
+    // A hidden chat closes when the app goes, as its list does; not for the camera or a picker opened from here.
+    val host = LocalHost.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (x.chat.locked && host != null && !a.graph.lock.tripping && !host.isChangingConfigurations) nav.home() }
+    // The answered message was deleted meanwhile, here or by its sender: the bar goes too (a status answered is not a message).
+    val answering = w.reply?.guid
+    LaunchedEffect(answering) {
+        if (answering != null) a.dao.messageFlow(answering).collect { x ->
+            val m = x?.message
+            val went = if (m == null) a.engine.tx { story(answering) } == null else m.deleted || m.away > 0
+            if (went && w.reply?.guid == answering) w.reply = null
+        }
+    }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
     var actions by remember { mutableStateOf<MessageItem?>(null) }
     var files by rememberSaveable { mutableStateOf<List<Uri>?>(null) } // what was picked is still here after the lock
@@ -207,7 +219,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val dye = Ui.dye
     Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
-            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin) { picked = emptyMap() }
+            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, { seeking = false }) { jumpTo(it) }
             !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
         }
@@ -273,7 +285,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     }
     actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
-    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop); shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { files = null; shot = false; w.done() } }
+    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
 
 private const val SWING = 6f
@@ -334,9 +346,10 @@ private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String)
     var i by remember { mutableIntStateOf(0) }
     if (all.isEmpty()) return
     val m = all[i % all.size]
+    val kind by produceState(-1, m.guid) { value = a.engine.tx { files(m.guid).firstOrNull()?.kind } ?: -1 } // a voice message is not called a photo
     Row(Modifier.fillMaxWidth().background(Ui.c.surface).clickable(onClickLabel = "Go to the message") { onJump(m.guid); i++ }.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_push_pin_fill, size = 18.dp, tint = Ui.dye.solid)
-        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.dye.solid); Say(preview(m, FileKind.IMAGE.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
+        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.dye.solid); Say(preview(m, kind.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
         if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = Ui.c.text3, style = Type.meta)
     }
     Line()
@@ -471,7 +484,7 @@ private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, on
 private fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
 
 @Composable
-private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, onDone: () -> Unit) {
+private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -481,7 +494,15 @@ private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, onD
     TopBar("${all.size}", onDone, line = true) {
         val star = list.any { !it.starred }
         IconBtn(R.drawable.ic_star, if (star) "Star" else "Remove the stars") { onDone(); a.run { chats.star(list, star) } }
-        IconBtn(R.drawable.ic_content_copy, "Copy", enabled = text.isNotEmpty()) { copy(c, text.joinToString("\n") { it.body }); onDone() }
+        IconBtn(R.drawable.ic_content_copy, "Copy", enabled = text.isNotEmpty()) {
+            // Read again: words changed since they were picked are copied as they are now. Several get who and when.
+            val ids = text.map { it.guid }
+            onDone()
+            a.run {
+                val now = engine.tx { ids.mapNotNull { message(it) }.filter { it.body.isNotBlank() && !it.deleted } }
+                if (now.isNotEmpty()) copy(c, if (now.size == 1) now[0].body else now.joinToString("\n") { m -> "${if (m.mine) "You" else name(m.sender)}, ${dayAndTime(c, m.at)}: ${m.body}" })
+            }
+        }
         IconBtn(R.drawable.ic_forward, "Forward", enabled = list.all { forwards(it) && !it.deleted } && all.none { m -> m.files.any { it.once } }) { onDone(); nav.go(Page.Forward(list.map { it.guid })) }
         IconBtn(R.drawable.ic_delete, "Delete") { delete = true }
     }

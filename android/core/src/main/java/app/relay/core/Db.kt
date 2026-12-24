@@ -45,7 +45,7 @@ data class Chat(
 @Entity(primaryKeys = ["chat", "who"], indices = [Index("who")])
 data class Member(val chat: String, val who: String, val admin: Boolean)
 
-object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9 }
+object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9; const val NEWER = 10 }
 object SendState { const val WAITING = 0; const val SENT = 1; const val DELIVERED = 2; const val READ = 3; const val FAILED = 4 }
 
 @Entity(indices = [Index("guid", unique = true), Index("chat", "at", "id"), Index("chat", "read"), Index("expiresAt")])
@@ -271,6 +271,8 @@ interface Dao {
     /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
+    /** A chat from its start, a part at a time: what comes after [at] and [id]. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE AND (at>:at OR at=:at AND id>:id) ORDER BY at, id LIMIT :n") fun onwards(chat: String, at: Long, id: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>
     /** The invitation that brought a game table into a chat. */
@@ -308,8 +310,8 @@ interface Dao {
     @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
         FROM MessageText JOIN Message ON Message.id=MessageText.rowid JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
         WHERE MessageText.body MATCH :match AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat)
-        AND (:who IS NULL OR Message.sender=:who) ORDER BY Message.at DESC LIMIT 200""")
-    fun search(match: String, chat: String?, who: String?): List<Hit>
+        AND (:who IS NULL OR Message.sender=:who) ORDER BY Message.at DESC LIMIT :most""")
+    fun search(match: String, chat: String?, who: String?, most: Int = 200): List<Hit>
     /** Everything somebody wrote, newest first, when no words are given. */
     @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
         FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
@@ -469,6 +471,8 @@ interface Dao {
     @Query("SELECT * FROM Reminder WHERE message=:m AND done=0") fun remindersOf(m: String): List<Reminder>
     @Query("DELETE FROM Reminder WHERE message=:m") fun dropRemindersOfMessage(m: String): Int
     @Query("SELECT COUNT(*) FROM Reminder WHERE done=0 AND missed=1") fun untoldFlow(): Flow<Int>
+    /** Those of hidden chats: shown only after the person confirmed it is them. */
+    @Query("SELECT * FROM Reminder WHERE done=0 AND chat IN (SELECT id FROM Chat WHERE locked=1) ORDER BY missed=0, at") fun hiddenRemindersFlow(): Flow<List<Reminder>>
     @Query("UPDATE Reminder SET missed=2 WHERE missed=1") fun told()
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 

@@ -240,11 +240,13 @@ private fun ClearItem(x: ChatItem) {
     val a = LocalActs.current
     val nav = LocalNav.current
     var ask by remember { mutableStateOf(false) }
+    val later by remember(x.chat.id) { a.dao.laterFlow(x.chat.id) }.collectAsStateWithLifecycle(emptyList())
+    val also = when (later.size) { 0 -> ""; 1 -> " The message waiting to be sent goes too."; else -> " The ${later.size} messages waiting to be sent go too." }
     Item("Delete messages", "On all your devices. The others keep theirs.", R.drawable.ic_delete, danger = true) { ask = true }
     if (ask) Sheet({ ask = false }) {
         Say("Delete the messages with ${x.title.ifEmpty { "yourself" }}?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        Item("Empty the chat", "It stays in your list", R.drawable.ic_restart_alt, danger = true) { ask = false; a.run { chats.clear(x.chat.id, false) } }
-        if (x.chat.kind != ChatKind.GROUP || x.chat.left) Item("Delete the chat", "Messages and files go, the contact stays", R.drawable.ic_delete, danger = true) { ask = false; nav.home(); a.run { chats.clear(x.chat.id, true) } }
+        Item("Empty the chat", "It stays in your list.$also", R.drawable.ic_restart_alt, danger = true) { ask = false; a.run { chats.clear(x.chat.id, false) } }
+        if (x.chat.kind != ChatKind.GROUP || x.chat.left) Item("Delete the chat", "Messages and files go, the contact stays.$also", R.drawable.ic_delete, danger = true) { ask = false; nav.home(); a.run { chats.clear(x.chat.id, true) } }
         Item("Cancel", icon = R.drawable.ic_close) { ask = false }
     }
 }
@@ -264,6 +266,7 @@ private fun Shared(chat: String) {
             repeat(4 - last.size) { Spacer(Modifier.weight(1f)) }
         }
         Item("Photos, files and links", icon = R.drawable.ic_photo_library, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Gallery(chat)) }
+        Line(); ExportItem(chat)
         lists.forEach { l -> Line(); Item(l.title, "List", R.drawable.ic_checklist) { nav.go(Page.OneList(l.id)) } }
     }
 }
@@ -285,7 +288,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         WallpaperItem(x.chat.id); Line()
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()
-        Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
+        Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { mute = true } // the sheet also has "Not muted": one tap never undoes a mute by mistake
         Line()
         Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
         Line()
@@ -309,7 +312,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
 fun GalleryPage(chat: String?) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // the same tab after a photo was opened
     val kinds = when (tab) { 0 -> listOf(FileKind.IMAGE, FileKind.VIDEO); 1 -> listOf(FileKind.FILE); 2 -> listOf(FileKind.VOICE, FileKind.AUDIO); else -> emptyList() }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (chat == null) "Photos and files" else "Shared here", { nav.back() })
