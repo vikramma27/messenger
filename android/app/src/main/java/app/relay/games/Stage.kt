@@ -39,6 +39,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -386,7 +387,7 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val on = dye.onCloth
     val name = gameName(kind)
     Box(
-        Modifier.fillMaxSize().testTag("opening")
+        Modifier.fillMaxSize().clipToBounds().testTag("opening")
             .graphicsLayer {
                 val ms = (t.value * OPEN).toLong()
                 val lift = if (still) 0f else inOut(span(ms, 1000, OPEN))
@@ -461,23 +462,30 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
     val rising by remember(t) { derivedStateOf { t.value >= 0.42f } }
     val moving by remember(t) { derivedStateOf { t.value < 1f } }
     fun ms() = (t.value * FINALE).toLong()
-    Box(
-        Modifier.fillMaxSize().testTag("finale")
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clipToBounds().testTag("finale")
             .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) } } }
             .drawBehind {
                 val k = out3(span(ms(), 0, 600))
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = 0.92f * k)), 0f, size.height))
             },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Banner(e, { ms() }, moving)
-            Spacer(Modifier.weight(1f))
+        val rise: @Composable (Modifier) -> Unit = { m ->
             if (rising) Box(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
+                m.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
                     val k = out3(span(ms(), 840, 1500))
                     translationY = (1f - k) * 90.dp.toPx(); alpha = k
                 }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp),
             ) { header() }
+        }
+        // On a wide, low screen the banner hangs on the left and the result rises on the right, so neither covers the other.
+        if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.weight(1f)) { Banner(e, { ms() }, moving) }
+            Column(Modifier.weight(1f).fillMaxHeight()) { Spacer(Modifier.weight(1f)); rise(Modifier) }
+        } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Banner(e, { ms() }, moving)
+            Spacer(Modifier.weight(1f))
+            rise(Modifier)
         }
     }
 }
