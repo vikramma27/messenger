@@ -58,10 +58,19 @@ if (wish && wish !== sub) {
   if (!all.ok) stop(`The Workers of this account could not be read (${all.status}). ${all.text}`);
   const others = all.result.filter((w) => w.id !== WORKER).length;
   if (others > 0) stop(`${others} other Workers on this account would get a new address too. Nothing was changed.`);
-  const made = await api("PUT", `/accounts/${account}/workers/subdomain`, { subdomain: wish });
-  if (!made.ok) stop(`The name "${wish}" was not accepted (${made.status}). ${made.text} Nothing was changed.`);
-  sub = (await api("GET", `/accounts/${account}/workers/subdomain`)).result?.subdomain;
-  if (sub !== wish) stop(`Cloudflare still says "${sub}".`);
+  // A name cannot be changed, only given up and taken anew. If the new one is not to be had, the old one comes back.
+  const path = `/accounts/${account}/workers/subdomain`;
+  const old = sub;
+  const freed = await api("DELETE", path);
+  if (!freed.ok) stop(`The name "${old}" could not be given up (${freed.status}). ${freed.text} Nothing was changed.`);
+  sub = "";
+  for (const name of [wish, `${wish}-app`, old]) {
+    const made = await api("PUT", path, { subdomain: name });
+    if (made.ok) { sub = name; break; }
+    console.error(`The name "${name}" was not accepted (${made.status}). ${made.text}`);
+  }
+  if (!sub) stop("The account has no workers.dev name now. Run this again.");
+  if (sub === old) stop(`"${wish}" is taken. The old name is back.`);
 }
 const host = `${WORKER}.${sub}.workers.dev`;
 
