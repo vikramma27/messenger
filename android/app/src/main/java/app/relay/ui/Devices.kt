@@ -43,6 +43,7 @@ import app.relay.core.DeviceInfo
 import app.relay.core.DeviceList
 import app.relay.work.Backups
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val DAY = 86_400_000L
 
@@ -92,7 +93,9 @@ private fun LinkPage(onClose: () -> Unit) {
     var bad by remember { mutableStateOf<String?>(null) }
     var turn by remember { mutableIntStateOf(0) }
     Private()
-    BackHandler(onBack = { if (!busy) onClose() })
+    // Stopping tells the new phone at once; it would otherwise wait out its five minutes.
+    fun stop() { code?.let { c -> a.graph.scope.launch { runCatching { a.engine.account.refuse(c) } } }; onClose() }
+    BackHandler(onBack = { if (!busy) stop() })
     LaunchedEffect(turn) {
         bad = null; who = null; code = null
         try {
@@ -103,7 +106,7 @@ private fun LinkPage(onClose: () -> Unit) {
         } catch (x: CancellationException) { throw x } catch (x: Exception) { code = null; bad = explain(x) }
     }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Link a device", { if (!busy) onClose() })
+        TopBar("Link a device", { if (!busy) stop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp).safeBottom(), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
             val c = code; val n = who
             when {
@@ -115,7 +118,7 @@ private fun LinkPage(onClose: () -> Unit) {
                     Card(out = 0.dp) { Toggle("Copy my chats", "Chats appear on the new device at once. Photos and files follow in the background while this phone is online.", history, enabled = !busy) { history = it } }
                     if (busy) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(); Say("Copying. Keep both apps open.", Type.body) }
                     else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                        Button("Stop", Modifier.weight(1f), Btn.TONAL, onClick = onClose)
+                        Button("Stop", Modifier.weight(1f), Btn.TONAL) { stop() }
                         Button("They match", Modifier.weight(1f)) { busy = true; a.run({ a.say(if (history) "“${n.name}” is linked. Keep this phone online while it gets the photos and files." else "“${n.name}” is linked"); onClose() }) { try { engine.account.admit(c, n, history) } finally { busy = false } } }
                     }
                 }

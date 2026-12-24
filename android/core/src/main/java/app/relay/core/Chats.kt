@@ -52,9 +52,16 @@ class Chats internal constructor(private val e: Engine) {
         return c
     }
 
+    /** Where this person may write something new: in a group where only admins write, only admins. */
+    private fun Tx.speakable(id: String): Chat = writable(id).also { c -> check(!quietFor(c, e.need().id)) { "admins_write" } }
+
+    /** Whether [who] may not write in [c] at the moment. */
+    internal fun Tx.quietFor(c: Chat, who: String) = c.kind == ChatKind.GROUP && Everyone.quiet(c.everyone) && member(c.id, who)?.admin != true
+
     private fun Tx.show(c: Chat, guid: String, kind: Int, body: String, extra: String = "", reply: String = "", forwarded: Int = 0) {
         add(Message(guid = guid, chat = c.id, sender = e.need().id, mine = true, at = e.now(), kind = kind, body = body, extra = extra, reply = reply, forwarded = forwarded, timer = c.timer))
-        if (c.archived || c.draft.isNotEmpty() || c.markedUnread) put(c.copy(archived = false, draft = "", markedUnread = false))
+        // The draft stays: what is being written in the box is the composer's to clear, not a forward's, a shared file's or a planned message's.
+        if (c.archived || c.markedUnread) put(c.copy(archived = false, markedUnread = false))
         refresh(c.id)
     }
 
@@ -108,7 +115,7 @@ class Chats internal constructor(private val e: Engine) {
         link: LinkCard? = null, forwarded: Int = 0,
     ): String = e.tx {
         fits(text, files)
-        val c = writable(chat)
+        val c = speakable(chat)
         everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
@@ -117,7 +124,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Whether this person may name everybody in [c] at once. */
-    internal fun Tx.mayNameAll(c: Chat, who: String) = c.kind == ChatKind.GROUP && (c.everyone != Everyone.ADMINS || member(c.id, who)?.admin == true)
+    internal fun Tx.mayNameAll(c: Chat, who: String) = c.kind == ChatKind.GROUP && (Everyone.naming(c.everyone) != Everyone.ADMINS || member(c.id, who)?.admin == true)
     private fun Tx.everyone(c: Chat, mentions: List<Mention>) = check(mentions.none { it.who == Everyone.WHO } || mayNameAll(c, e.need().id)) { "admin_only" }
 
     private fun fits(text: String, files: List<FileRow>) {
@@ -125,7 +132,9 @@ class Chats internal constructor(private val e: Engine) {
         require(text.length <= MAX_TEXT) { "too_long" }
     }
 
-    private fun Tx.quote(m: Message?) = m?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
+    /** Read again: a message that was deleted or ran out while the answer was being written is not quoted any more. */
+    // A status is no message: it is quoted as it was.
+    private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
     private fun Extra.text() = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), this)
     private fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
 
@@ -141,6 +150,7 @@ class Chats internal constructor(private val e: Engine) {
 
     /** Keeps a copy of a sticker, so it stays when the message goes. */
     suspend fun keepSticker(f: FileRow) {
+        if (f.hash.isNotEmpty() && e.tx { onShelf(f.hash) } > 0) return // kept already: once is enough
         val own = if (f.message.isEmpty()) f else e.media.copy(f)
         e.tx { add(own.copy(id = 0, message = SHELF, name = f.hash.ifEmpty { f.name }, state = FileState.READY)) }
     }
@@ -154,7 +164,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun schedule(chat: String, at: Long, text: String, files: List<FileRow> = emptyList(), reply: Message? = null, mentions: List<Mention> = emptyList(), link: LinkCard? = null): String = e.tx {
         fits(text, files)
         require(at > e.now()) { "past" }
-        val c = writable(chat)
+        val c = speakable(chat)
         everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
@@ -168,14 +178,18 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun reschedule(guid: String, at: Long) = e.tx {
         require(at > e.now()) { "past" }
-        later(guid)?.let { put(it.copy(at = at, failed = "")) }
+        val l = later(guid) ?: error("already_sent") // it went out while the time was being chosen
+        put(l.copy(at = at, failed = ""))
         planned()
     }
 
     suspend fun rewriteLater(guid: String, text: String) = e.tx {
-        val l = later(guid) ?: return@tx
+        val l = later(guid) ?: error("already_sent")
         fits(text, files(guid))
-        put(l.copy(body = text, extra = if (l.extra.isEmpty()) "" else json.decodeFromString(Extra.serializer(), l.extra).copy(mentions = emptyList()).text()))
+        // Who it names stays named where the name is still in the words; a link card goes with its link.
+        val old = if (l.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), l.extra)
+        val kept = old.mentions.mapNotNull { m -> l.body.takeIf { m.from >= 0 && m.from < m.to && m.to <= it.length }?.substring(m.from, m.to)?.let { tag -> text.indexOf(tag).takeIf { it >= 0 }?.let { Mention(m.who, it, it + tag.length) } } }
+        put(l.copy(body = text, extra = old.edited(text, kept)))
         planned()
     }
 
@@ -189,7 +203,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     private fun Tx.release(l: Later) {
-        val c = writable(l.chat)
+        val c = speakable(l.chat)
         dropLater(l.guid)
         val extra = if (l.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), l.extra)
         deliver(c, l.guid, l.body, files(l.guid), if (l.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), l.reply), extra)
@@ -214,7 +228,7 @@ class Chats internal constructor(private val e: Engine) {
         val row = outboxOf(guid)
         if (row != null) update(row.copy(tries = 0, nextAt = 0))
         else if (m.kind == MessageKind.TEXT) {
-            val c = writable(m.chat)
+            val c = speakable(m.chat)
             val files = files(guid).filter { it.path != null }
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
@@ -230,8 +244,12 @@ class Chats internal constructor(private val e: Engine) {
     fun why(guid: String) = e.dao.kvFlow(Engine.WHY + guid).map { it?.decodeToString() }
 
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
-        val now = message(m.guid) ?: return@tx
-        if (!now.mine || now.deleted || now.kind != MessageKind.TEXT || now.body == text || text.isBlank() || text.length > MAX_TEXT || e.now() - now.at > EDIT_TIME) return@tx
+        // Said, never silent: the composer gives the words back when this fails.
+        val now = message(m.guid)?.takeIf { !it.deleted } ?: error("gone")
+        if (!now.mine || now.kind != MessageKind.TEXT || now.body == text) return@tx
+        require(text.isNotBlank()) { "empty" }
+        require(text.length <= MAX_TEXT) { "too_long" }
+        check(e.now() - now.at <= EDIT_TIME) { "too_late" }
         add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         val old = if (now.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), now.extra)
         val c = writable(now.chat)
@@ -286,6 +304,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     suspend fun react(m: Message, emoji: String?) = e.tx {
+        if (message(m.guid)?.let { it.deleted || it.away > 0 } != false) return@tx // deleted (also only here) or run out while the sheet was open: nothing to react to
         val c = writable(m.chat)
         if (emoji == null) dropReaction(m.guid, e.need().id) else put(Reaction(m.guid, e.need().id, emoji, e.now()))
         say(c, React(m.guid, emoji))
@@ -312,14 +331,14 @@ class Chats internal constructor(private val e: Engine) {
      * What forwarding did: [sent] messages per chat; [lost] files that no phone has any more, by [FileKind], and
      * [messages] that went nowhere because nothing of them was left.
      */
-    data class Forwarded(val sent: Int, val lost: Map<Int, Int> = emptyMap(), val messages: Int = 0)
+    data class Forwarded(val sent: Int, val lost: Map<Int, Int> = emptyMap(), val messages: Int = 0, val refused: Int = 0)
 
     /**
      * Forwards messages, with their files, to several chats. Files that are not on this phone are fetched first;
      * [getting] tells how many are still on their way. What cannot be had is counted, never sent as if it were there.
      */
     suspend fun forward(all: List<Message>, to: List<String>, getting: (Int) -> Unit = {}): Forwarded {
-        val list = all.filter { !it.deleted }.sortedBy { it.at }
+        val list = e.tx { all.mapNotNull { message(it.guid) } }.filter { !it.deleted }.sortedBy { it.at } // as they are now: deleted or run out meanwhile, they stay here
         // first everything that has to come from elsewhere, once for all chats
         val wanted = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { !it.once && it.state != FileState.READY }
         val lost = HashMap<Int, Int>()
@@ -335,7 +354,8 @@ class Chats internal constructor(private val e: Engine) {
         }
         var sent = 0
         var empty = 0
-        for (chat in to) for (m in list) {
+        var refused = 0
+        for (chat in to) try { for (m in list) {
             if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); sent++; continue } // where it was, not a live share
             if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); sent++; continue }
             if (m.kind != MessageKind.TEXT) continue
@@ -344,8 +364,9 @@ class Chats internal constructor(private val e: Engine) {
             val link = m.extra.ifEmpty { null }?.let { json.decodeFromString(Extra.serializer(), it).link }
             send(chat, m.body, files, link = link, forwarded = m.forwarded + 1)
             sent++
-        }
-        return Forwarded(if (to.isEmpty()) 0 else sent / to.size, lost, empty)
+        } } catch (x: IllegalStateException) { refused++ } // left or no longer connected: the other chats still get theirs
+        val took = to.size - refused
+        return Forwarded(if (took <= 0) 0 else sent / took, lost, empty, refused)
     }
 
     /** Finds words in all shown chats, or in one; [who] keeps only what that person wrote, also without words. */
@@ -572,7 +593,7 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
-        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, next.everyone)
+        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, Everyone.naming(next.everyone), Everyone.quiet(next.everyone))
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
         if (picture != null) { // the picture has to be on the server before the news about it
@@ -620,18 +641,37 @@ class Chats internal constructor(private val e: Engine) {
         put(Member(id, who, on))
         // This phone may give up its own right; it was an admin a moment ago, so the news still goes out.
         publish(c, checked = true)
+        if (on) with(e.joins) { handTo(id, listOf(who)) } // the link and who asks to join
     }
 
     /** Who may name everybody at once, see [Everyone]. */
     suspend fun setEveryone(id: String, mode: Int) = e.tx {
         val c = writable(id)
         require(mode == Everyone.ALL || mode == Everyone.ADMINS) { "mode" }
-        if (c.kind == ChatKind.GROUP && c.everyone != mode) publish(c.copy(everyone = mode))
+        val next = mode or (c.everyone and Everyone.QUIET)
+        if (c.kind == ChatKind.GROUP && c.everyone != next) publish(c.copy(everyone = next))
+    }
+
+    /** Only admins write, or everybody again. The others can still read, react, vote and leave. */
+    suspend fun setQuiet(id: String, on: Boolean) = e.tx {
+        val c = writable(id)
+        check(c.kind == ChatKind.GROUP && member(id, e.need().id)?.admin == true) { "admin_only" }
+        val next = if (on) c.everyone or Everyone.QUIET else c.everyone and Everyone.QUIET.inv()
+        if (next == c.everyone) return@tx
+        notice(id, Notice(if (on) "quiet" else "loud", listOf(e.need().id)))
+        publish(c.copy(everyone = next))
+        if (on) put(Kv(QUIET_AT + id, chat(id)!!.rev.toString().encodeToByteArray()))
     }
 
     suspend fun leave(id: String) = e.tx {
         val c = chat(id) ?: return@tx
         if (c.left) return@tx
+        // An admin who leaves hands the link and the waiting people on: to the other admins, or to whom every phone makes admin.
+        val me = e.need().id
+        if (c.kind == ChatKind.GROUP && member(id, me)?.admin == true) {
+            val rest = members(id).filter { it != me }.sorted()
+            with(e.joins) { handTo(id, rest.filter { member(id, it)?.admin == true }.ifEmpty { rest.take(1) }) }
+        }
         say(c, Leave)
         dropMember(id, e.need().id)
         notice(id, Notice("left", listOf(e.need().id)))
@@ -676,7 +716,7 @@ class Chats internal constructor(private val e: Engine) {
     // ---- places, polls, games, lists
 
     suspend fun sendPlace(chat: String, p: Place): String = e.tx {
-        val c = writable(chat)
+        val c = speakable(chat)
         val guid = newId()
         show(c, guid, MessageKind.PLACE, p.label, json.encodeToString(Content.serializer(), p))
         say(c, p, guid, shows = true)
@@ -703,7 +743,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun sendPoll(chat: String, p: Poll) = e.tx {
         require(p.question.isNotBlank() && p.options.size in 2..12) { "empty" }
-        val c = writable(chat)
+        val c = speakable(chat)
         val guid = newId()
         show(c, guid, MessageKind.POLL, p.question, json.encodeToString(Content.serializer(), p))
         say(c, p, guid, shows = true)
@@ -711,7 +751,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun sendCard(chat: String, k: PersonCard) = e.tx {
         require(k.name.isNotBlank() && (k.phones.isNotEmpty() || k.mails.isNotEmpty() || k.person != null)) { "empty" }
-        val c = writable(chat)
+        val c = speakable(chat)
         val guid = newId()
         show(c, guid, MessageKind.CARD, k.name, json.encodeToString(Content.serializer(), k))
         say(c, k, guid, shows = true)
@@ -725,7 +765,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun sendMeet(chat: String, x: Meet): String = e.tx {
         require(x.title.isNotBlank() && x.from > 0 && (x.to == 0L || x.to >= x.from)) { "empty" }
-        val c = writable(chat)
+        val c = speakable(chat)
         val guid = newId()
         show(c, guid, MessageKind.MEET, x.title, json.encodeToString(Content.serializer(), x))
         put(Ballot(guid, e.need().id, "0")) // who calls a meeting comes to it
@@ -752,6 +792,18 @@ class Chats internal constructor(private val e: Engine) {
         after { e.emit(Event.Planned) }
     }
 
+    /** One tap on a choice, against what is stored: two quick taps both count, whatever the screen showed between them. */
+    suspend fun pick(m: Message, option: Int) = e.tx {
+        val now = message(m.guid)?.takeIf { !it.deleted && it.kind == MessageKind.POLL } ?: return@tx
+        val poll = runCatching { json.decodeFromString(Content.serializer(), now.extra) as Poll }.getOrNull() ?: return@tx
+        if (option !in poll.options.indices) return@tx
+        val my = ballot(now.guid, e.need().id)?.picks.orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in poll.options.indices }.distinct()
+        val next = if (poll.many) { if (option in my) my - option else my + option } else if (option in my) emptyList() else listOf(option)
+        check(!closed(now)) { "closed" }
+        put(Ballot(now.guid, e.need().id, next.joinToString(",")))
+        say(writable(now.chat), Vote(now.guid, next))
+    }
+
     suspend fun vote(m: Message, picks: List<Int>) = e.tx {
         val now = message(m.guid) ?: return@tx
         check(!closed(now)) { "closed" }
@@ -775,7 +827,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun closed(m: Message) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.closed == true
 
     suspend fun inviteToGame(chat: String, r: Room) = e.tx {
-        val c = writable(chat)
+        val c = speakable(chat)
         val g = GameInvite(r.id, r.kind, r.secret, r.clock)
         val guid = newId()
         show(c, guid, MessageKind.GAME, "", json.encodeToString(Content.serializer(), g))
@@ -784,7 +836,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun createList(chat: String, title: String): String = e.tx {
         require(title.isNotBlank()) { "empty" }
-        val c = writable(chat)
+        val c = speakable(chat)
         val id = newId()
         val guid = newId()
         val t = e.now()
@@ -823,6 +875,8 @@ class Chats internal constructor(private val e: Engine) {
         const val MAX_TEXT = 20_000
         /** How long a message can be edited. */
         const val EDIT_TIME = 24 * 3_600_000L
+        /** Before a group id: from when on only admins write, in the time of the service. */
+        internal const val QUIET_AT = "quietAt/"
         /** Before an account id: what the person was before they were blocked. */
         internal const val BLOCKED_FROM = "blockedFrom/"
         private const val TOO_LATE = 12 * 3_600_000L

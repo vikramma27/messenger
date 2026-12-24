@@ -222,7 +222,9 @@ class Walls(private val c: Context, private val secrets: Secrets) {
         if (weave == Wallcloth.PHOTO && photo != null) {
             dir.mkdirs()
             val o = ByteArrayOutputStream(); photo.compress(Bitmap.CompressFormat.JPEG, 86, o)
-            file(key).writeBytes(secrets.seal(o.toByteArray()))
+            // Written aside first: a full phone leaves the old wallpaper whole, and the person is told.
+            val f = file(key); val next = File(dir, f.name + ".new")
+            try { next.writeBytes(secrets.seal(o.toByteArray())); if (!next.renameTo(f)) { f.delete(); check(next.renameTo(f)) { "full" } } } catch (x: Exception) { next.delete(); throw x }
             version++
         } else if (weave != Wallcloth.PHOTO) file(key).delete()
         prefs.edit().putString(key, "${weave.name}:$version").apply()
@@ -322,8 +324,8 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
         }
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(4.dp)) {
             Button(if (chat != null) "Set for this chat" else "Set for all chats", Modifier.fillMaxWidth(), enabled = pick != Wallcloth.PHOTO || photo != null) {
-                val w = pick; val p = fresh
-                scope.launch { walls.set(key, w, p); onClose() }
+                val w = pick; val p = fresh ?: photo.takeIf { all[key]?.weave != Wallcloth.PHOTO } // the photo of all chats, now this chat's own
+                scope.launch { try { walls.set(key, w, p) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (_: Exception) { a.say("The wallpaper could not be saved. The phone may be full.") }; onClose() }
             }
             if (chat != null && all[key] != null) Button("Use the one for all chats", Modifier.fillMaxWidth(), kind = Btn.TEXT) { scope.launch { walls.clear(key); onClose() } }
         }

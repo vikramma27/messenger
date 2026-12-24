@@ -1,0 +1,128 @@
+package app.relay.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The edges of a chat: what was typed, answered, changed or chosen stays right when something else happens at the same time. */
+@RunWith(RobolectricTestRunner::class)
+class ChatEdgesTest {
+    private lateinit var relay: Relay
+    private val phones = ArrayList<Phone>()
+
+    @Before fun up() { relay = Relay() }
+    @After fun down() { phones.forEach { it.close() }; relay.close() }
+
+    private suspend fun person(name: String, handle: String = name.lowercase()) = relay.join(name, handle).also { phones += it }
+    private suspend fun pair(): Pair<Phone, Phone> { val a = person("Host"); val b = person("Guest"); befriend(a, b); return a to b }
+    private suspend fun said(block: suspend () -> Unit): String? = try { block(); null } catch (x: Exception) { x.message }
+
+    @Test fun aDraftStaysWhenAForwardArrivesInTheChat() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "worth passing on")
+        a.e.chats.change(b.id) { it.copy(draft = "half a thought") }
+        a.e.chats.forward(listOf(a.e.dao.message(g)!!), listOf(b.id))
+        assertEquals("what was being written is still there", "half a thought", a.e.dao.chat(b.id)!!.draft)
+    }
+
+    @Test fun anAnswerToADeletedMessageDoesNotQuoteIt() = runBlocking {
+        val (a, b) = pair()
+        b.e.chats.send(a.id, "my address is secret")
+        until("it arrives") { a.text(b.id).isNotEmpty() }
+        val seen = a.text(b.id).single()
+        b.e.chats.delete(listOf(b.text(a.id).single()), everywhere = true)
+        until("deleted here too") { a.e.dao.message(seen.guid)?.deleted != false }
+        val g = a.e.chats.send(b.id, "what?", reply = seen) // the answer was begun before it went
+        assertEquals("nothing of the deleted words is sent again", "", a.e.dao.message(g)!!.reply)
+        until("the answer arrives") { b.text(a.id).any { it.body == "what?" } }
+        assertTrue(b.text(a.id).none { it.reply.contains("secret") })
+    }
+
+    @Test fun aChangeThatCannotBeMadeSaysWhy() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "first words")
+        val m = a.e.dao.message(g)!!
+        assertEquals("too_long", said { a.e.chats.edit(m, "x".repeat(Chats.MAX_TEXT + 1)) })
+        assertEquals("empty", said { a.e.chats.edit(m, "   ") })
+        a.e.chats.delete(listOf(m), everywhere = true)
+        assertEquals("gone", said { a.e.chats.edit(m, "second words") })
+        assertTrue(a.e.dao.message(g)!!.deleted)
+    }
+
+    @Test fun noReactionOnAMessageThatWent() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "soon gone")
+        val m = a.e.dao.message(g)!!
+        a.e.chats.delete(listOf(m), everywhere = false)
+        a.e.chats.react(m, "👍")
+        assertTrue(a.e.dao.messageFlow(g).first()?.reactions.orEmpty().isEmpty())
+    }
+
+    @Test fun twoQuickTapsOnAPollBothCount() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.sendPoll(b.id, Poll("Which days?", listOf("Monday", "Tuesday", "Wednesday"), many = true))
+        val m = a.e.dao.latest(b.id, 5).first { it.message.kind == MessageKind.POLL }.message
+        listOf(0, 2).map { i -> async(Dispatchers.IO) { a.e.chats.pick(m, i) } }.awaitAll() // the screen showed the same old choice to both taps
+        assertEquals(setOf(0, 2), a.e.dao.ballot(m.guid, a.id)!!.picks.split(',').map { it.toInt() }.toSet())
+        a.e.chats.pick(m, 0)
+        assertEquals("a tap on a choice takes it back", "2", a.e.dao.ballot(m.guid, a.id)!!.picks)
+        a.e.chats.sendPoll(b.id, Poll("Tea or coffee?", listOf("Tea", "Coffee")))
+        val one = a.e.dao.latest(b.id, 5).first { it.message.kind == MessageKind.POLL && it.message.body == "Tea or coffee?" }.message
+        a.e.chats.pick(one, 0); a.e.chats.pick(one, 1)
+        assertEquals("one choice only", "1", a.e.dao.ballot(one.guid, a.id)!!.picks)
+    }
+
+    @Test fun aStickerIsKeptOnce() = runBlocking {
+        val a = person("Host")
+        val f = FileRow(message = "", kind = FileKind.STICKER, mime = "image/webp", size = 3, key = "", hash = "same-sticker", state = FileState.READY)
+        a.e.chats.keepSticker(f); a.e.chats.keepSticker(f)
+        assertEquals(1, a.e.dao.onShelf("same-sticker"))
+    }
+
+    @Test fun forwardingTakesWhatIsThereNowAndTheOtherChatsStillGetIt() = runBlocking {
+        val (a, b) = pair()
+        val c = person("Contact", "contact_one")
+        befriend(a, c)
+        val keep = a.e.dao.message(a.e.chats.send(b.id, "this one stays"))!!
+        val gone = a.e.dao.message(a.e.chats.send(b.id, "this one went"))!!
+        a.e.chats.delete(listOf(gone), everywhere = true)
+        a.e.tx { put(contact(c.id)!!.copy(bond = Bond.STRANGER)) } // no longer connected with this one
+        val r = a.e.chats.forward(listOf(keep, gone), listOf(c.id, b.id))
+        assertEquals(1, r.refused)
+        assertEquals(1, r.sent)
+        assertEquals("the deleted one is not sent again", listOf("this one stays", "this one stays"), a.text(b.id).filter { !it.deleted }.map { it.body })
+    }
+
+    @Test fun aPlannedMessageChangedAfterItWentSaysSo() = runBlocking {
+        val (a, b) = pair()
+        val link = LinkCard("https://example.com/a", "A page")
+        val g = a.e.chats.schedule(b.id, a.e.now() + 3_600_000, "@Guest look https://example.com/a", mentions = listOf(Mention(b.id, 0, 6)), link = link)
+        a.e.chats.rewriteLater(g, "@Guest never mind the page")
+        val x = json.decodeFromString(Extra.serializer(), a.e.dao.later(g)!!.extra)
+        assertEquals("who it names stays named", listOf(Mention(b.id, 0, 6)), x.mentions)
+        assertNull("the card goes with its link", x.link)
+        a.e.chats.sendLaterNow(g)
+        assertEquals("already_sent", said { a.e.chats.rewriteLater(g, "too late") })
+        assertEquals("already_sent", said { a.e.chats.reschedule(g, a.e.now() + 60_000) })
+    }
+
+    @Test fun aLinkCardFromElsewhereIsOnlyAWebPageInTheWords() {
+        val text = "see https://example.com/x"
+        assertNull(LinkCard("javascript:alert(1)", "t").safeIn("see javascript:alert(1)"))
+        assertNull(LinkCard("intent://scan/#Intent;scheme=x;end", "t").safeIn("intent://scan/#Intent;scheme=x;end"))
+        assertNull("a card for another address than the words show", LinkCard("https://other.example/", "t").safeIn(text))
+        val ok = LinkCard("https://example.com/x", "T".repeat(5000), "A".repeat(5000)).safeIn(text) ?: return fail("a real link stays")
+        assertEquals(200, ok.title.length); assertEquals(400, ok.about.length)
+    }
+}

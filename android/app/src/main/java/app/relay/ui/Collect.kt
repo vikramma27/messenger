@@ -148,7 +148,7 @@ fun ListPage(id: String) {
         val t = text.trim().take(500)
         if (t.isEmpty() || list == null) return
         text = ""
-        a.run { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) }
+        a.run { try { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) } catch (x: Exception) { if (text.isEmpty()) text = t; throw x } } // what was typed comes back
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
@@ -227,7 +227,7 @@ fun RemindersPage() {
             else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
                 items(list, { it.id }) { r ->
                     Item(r.text, listOfNotNull(if (r.missed != app.relay.core.Missed.NO) "Missed" else null, dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
-                        IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it)) } }
+                        IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } }
                         IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.ink) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }
                     }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } }
                 }
@@ -334,9 +334,10 @@ fun ForwardPage(guids: List<String>) {
                     try {
                         val r = chats.forward(list!!, to) { getting = it }
                         val missing = forwardWords(r)
-                        if (r.sent == 0) return@run say(missing ?: "Nothing could be forwarded.")
+                        val refused = if (r.refused == 0) null else if (r.refused == to.size) "You are no longer in ${if (to.size == 1) "this chat" else "these chats"} or connected, so nothing went." else "${plural(r.refused, "chat")} could not take it: you are no longer in it or connected."
+                        if (r.sent == 0) return@run say(refused ?: missing ?: "Nothing could be forwarded.")
                         if (to.size == 1) nav.talk(to.first()) else nav.back()
-                        say(missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
+                        say(refused ?: missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
                     } finally { getting = -1 }
                 }
             }
