@@ -147,6 +147,7 @@ class CardsAndWordsTest {
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
     private val sent = ArrayList<String>()
+    private var waits by mutableStateOf(false) // something of this phone is still on its way to the service
 
     @Composable
     private fun Stage(still: Boolean) {
@@ -164,7 +165,7 @@ class CardsAndWordsTest {
                             }
                         }
                         val send: (JsonObject) -> Unit = { sent += it.toString() }
-                        if (t.kind == "words") Hushword(t, names, false, send, header, hints = true) else Shades(t, names, false, send, header)
+                        if (t.kind == "words") Hushword(t, names, waits, send, header, hints = true) else Shades(t, names, false, send, header)
                     }
                 }
             }
@@ -356,5 +357,34 @@ class CardsAndWordsTest {
         rule.onRoot().performTouchInput { up((word.length - 1) % 2) }
         rule.waitForIdle()
         assertTrue("overlapping fingers: ${typing()}", "C R A N E" in typing())
+    }
+
+    /**
+     * The host's board opens while the start is still on its way. The key for sending kept that first moment for ever, under a finger only
+     * (a screen reader's click was right), so the host's first guess waited for a guess that did not exist.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun aGuessGoesOutUnderTheFingerAfterABusyMoment() {
+        rule.setContent { Stage(false) }
+        waits = true
+        show(hush().toMap().getValue("start"))
+        rule.mainClock.advanceTimeBy(4000); rule.waitForIdle()
+        fun touch(name: String) {
+            val at = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).fetchSemanticsNodes().first().boundsInRoot.center
+            rule.onRoot().performTouchInput { down(at); up() }
+            rule.mainClock.advanceTimeBy(150); rule.waitForIdle()
+        }
+        fun type(w: String) = w.forEach { touch("$it") }
+        fun guesses() = sent.filter { "\"guess\"" in it }.map { it.substringAfter("\"word\":\"").substringBefore('"') }
+        fun quiet(on: Boolean) { waits = !on; rule.mainClock.advanceTimeBy(150); rule.waitForIdle() }
+
+        quiet(true); type("STONE"); touch("Send the guess")
+        assertEquals("typed and sent after the start was through: ${said()}", listOf("stone"), guesses())
+        quiet(false); type("CRANE"); quiet(true); touch("Send the guess")
+        assertEquals("typed during a busy moment, sent after it: ${said()}", listOf("stone", "crane"), guesses())
+        quiet(false); type("LIGHT"); touch("Send the guess")
+        assertEquals("kept while the last one is on its way", listOf("stone", "crane"), guesses())
+        quiet(true)
+        assertEquals("and sent by itself: ${said()}", listOf("stone", "crane", "light"), guesses())
     }
 }
