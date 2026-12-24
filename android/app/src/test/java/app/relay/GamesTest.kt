@@ -148,7 +148,7 @@ class GamesTest {
         rule.waitForIdle()
         return a.label
     }
-    private fun until(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${table()}. There is: ${rule.words()}", x) }
+    private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) = try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${table()}. There is: ${rule.words()}", x) }
     private fun rows(seat: Int = 0) = table().game!!.objs("players")[seat].objs("rows")
 
     @Test fun theHiddenWordAlone() {
@@ -398,7 +398,7 @@ class GamesTest {
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret); if (clock > 0) app.graph.tables.clock(t.id, clock) }
         if (contactHere) other.e.net().at(t.id)
-        until("who is at the table") { table().here == if (contactHere) listOf(0, 1) else listOf(0) }
+        until("who is at the table", 60) { // the first test of a run starts slowly table().here == if (contactHere) listOf(0, 1) else listOf(0) }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
         return table()
