@@ -13,22 +13,38 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'device'))
 from album_list import LIST, NEVER, RUNS, file_name
 
-REPO = 'vikramma27/messenger'
 QUIET = {'creationflags': 0x08000000} if os.name == 'nt' else {}
+_at = {}
+
+
+def said_by(*a, env=None, t=600):
+    return subprocess.run(['gh', *a], cwd=HERE, capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=t, **QUIET)
+
+
+def repo():
+    """Which repository this is: from the environment at GitHub, else from gh and the copy's own remote."""
+    if 'name' not in _at:
+        name = os.environ.get('GITHUB_REPOSITORY') or said_by('repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner').stdout.strip()
+        if not name:
+            raise SystemExit('which repository is this? set GITHUB_REPOSITORY, or sign gh in')
+        _at['name'] = name
+    return _at['name']
 
 
 def gh(*a, ok=True, t=600):
     env = dict(os.environ)
-    if not env.get('GH_TOKEN'):
-        env['GH_TOKEN'] = subprocess.run(['gh', 'auth', 'token', '-u', REPO.split('/')[0]], capture_output=True, text=True, **QUIET).stdout.strip()
-    r = subprocess.run(['gh', *a], capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, timeout=t, **QUIET)
+    if not env.get('GH_TOKEN'):  # several accounts may be signed in: the owner's is used where there is one
+        token = said_by('auth', 'token', '-u', repo().split('/')[0]).stdout.strip()
+        if token:
+            env['GH_TOKEN'] = token
+    r = said_by(*a, env=env, t=t)
     if ok and r.returncode:
         raise SystemExit(f'gh {" ".join(a[:4])}: {r.stderr[:400]}')
     return r.stdout
 
 
 def runs_of(ref):
-    return json.loads(gh('run', 'list', '--repo', REPO, '--branch', ref, '--event', 'workflow_dispatch', '--limit', '30', '--json', 'databaseId,status,conclusion'))
+    return json.loads(gh('run', 'list', '--repo', repo(), '--branch', ref, '--event', 'workflow_dispatch', '--limit', '30', '--json', 'databaseId,status,conclusion'))
 
 
 def take(a):
@@ -37,7 +53,7 @@ def take(a):
     wanted = [int(x) for x in a.only.split(',')] if a.only else list(range(1, len(RUNS) + 1))
     for i in wanted:
         before = {r['databaseId'] for r in runs_of(a.ref)}
-        said = gh('workflow', 'run', 'build.yml', '--repo', REPO, '--ref', a.ref, '-f', f'play={RUNS[i - 1]}', '-f', f'build={a.build}',
+        said = gh('workflow', 'run', 'build.yml', '--repo', repo(), '--ref', a.ref, '-f', f'play={RUNS[i - 1]}', '-f', f'build={a.build}',
                   '-f', 'size=1080x2340/450', '-f', f'dark={"true" if a.dark else "false"}')
         m = re.search(r'/runs/(\d+)', said)
         if m:
@@ -57,14 +73,14 @@ def collect(a, ids):
     while waiting:
         time.sleep(60)
         for i, n in list(waiting.items()):
-            r = json.loads(gh('run', 'view', str(n), '--repo', REPO, '--json', 'status,conclusion', ok=False) or '{}')
+            r = json.loads(gh('run', 'view', str(n), '--repo', repo(), '--json', 'status,conclusion', ok=False) or '{}')
             if r.get('status') != 'completed':
                 continue
             del waiting[i]
             d = os.path.join(a.out, f'run{i}')
             if os.path.isdir(d):
                 shutil.move(d, f'{d}-before-{int(time.time())}')
-            gh('run', 'download', str(n), '--repo', REPO, '-n', 'pictures', '-D', d, ok=False)
+            gh('run', 'download', str(n), '--repo', repo(), '-n', 'pictures', '-D', d, ok=False)
             print(f'run {i} ({n}) ended {r.get("conclusion")}, {len(glob.glob(d + "/*.png"))} files', flush=True)
 
 
