@@ -48,10 +48,9 @@ object Rings {
     fun tag(id: String) = "nudge-$id"
 
     /** Rings what is due now. A time missed by far too long does not ring; it shows as not answered for the one who set it. */
-    suspend fun ring(c: Context, e: Engine) {
+    suspend fun ring(c: Context, e: Engine, now: Long = System.currentTimeMillis()) {
         if (e.me.value == null) return
         channel(c)
-        val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val n = c.graph.notifier
         val s = e.settings.value

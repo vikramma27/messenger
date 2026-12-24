@@ -162,6 +162,9 @@ class SharedTest {
         b.e.together.plan(System.currentTimeMillis(), zone)
         val at = b.nudge(r)!!.next
         assertTrue("an alarm of its own, at that minute", at > System.currentTimeMillis() && at <= soon.toInstant().toEpochMilli())
+        b.down(); b.up() // the receiver's phone restarted, offline
+        b.e.together.plan(System.currentTimeMillis(), zone)
+        assertEquals("the same time after a restart", at, b.nudge(r)!!.next)
         assertTrue("nothing rings before", b.e.together.due(at - 1, zone).isEmpty())
         val due = b.e.together.due(at, zone).single()
         b.e.together.rung(due, true, at, zone)
