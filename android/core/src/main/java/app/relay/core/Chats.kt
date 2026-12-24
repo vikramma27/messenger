@@ -297,7 +297,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     suspend fun react(m: Message, emoji: String?) = e.tx {
-        if (message(m.guid)?.deleted != false) return@tx // deleted or run out while the sheet was open: nothing to react to
+        if (message(m.guid)?.let { it.deleted || it.away > 0 } != false) return@tx // deleted (also only here) or run out while the sheet was open: nothing to react to
         val c = writable(m.chat)
         if (emoji == null) dropReaction(m.guid, e.need().id) else put(Reaction(m.guid, e.need().id, emoji, e.now()))
         say(c, React(m.guid, emoji))

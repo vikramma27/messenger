@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
+import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.Quote
 import app.relay.core.until
