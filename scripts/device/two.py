@@ -43,7 +43,16 @@ def bars():
         if lit(): return
         w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input tap {w // 2} {h // 2}'); time.sleep(.5)
     shot('FAIL-bars'); raise AssertionError('the buttons of the call do not come back when the video is touched')
-def knob(name): bars(); sh('input tap %d %d' % SPOT[name])
+def knob(name, then):
+    """Touches a button of the running call and waits for what it opens. The buttons step aside after four seconds, and a look at the screen takes about
+    as long: so they are left to go first, then called back by a touch and used at once, both in one go on the phone."""
+    w, h = map(int, sh('wm size').split()[-1].split('x'))
+    for again in range(4):
+        end = time.time() + 15
+        while lit() and time.time() < end: time.sleep(.3)
+        sh(f'input tap {w // 2} {h // 2}; sleep 0.7; input tap %d %d' % SPOT[name]); time.sleep(1)
+        if any(then in x for x in words()): print(name, 'opened, try', again + 1, flush=True); return
+    shot(f'FAIL-{name}'); raise AssertionError(f'{name} does not open: {words()}')
 
 def join():
     on(1); e2e.join(A, 'Local User', 'local_user' + e2e.TAG, 'a-'); on(2); e2e.join(A, 'Contact', 'contact_one' + e2e.TAG, 'b-')
@@ -69,7 +78,7 @@ def call():
         time.sleep(.5)
     else: raise AssertionError(f'nothing to answer with: {words()[:30]}')
     time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
-    knob('More'); time.sleep(1.2); pair('two-3-more'); print('more:', words()[:16])
+    knob('More', 'Play a game together'); pair('two-3-more'); print('more:', words()[:16])
     time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
 def table():
     on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
