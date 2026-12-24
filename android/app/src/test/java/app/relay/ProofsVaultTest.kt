@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Relay
 import app.relay.core.Vault
 import app.relay.core.VaultItem
 import app.relay.core.VaultKind
@@ -38,15 +39,18 @@ class ProofsVaultTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val vault get() = app.graph.vault
+    private lateinit var relay: Relay
 
     @Before fun setUp() {
-        rule.work { app.phone.e.save { it.copy(introDone = true) } }
+        relay = Relay()
+        rule.work { app.phone.e.wanted.value = true; app.phone.e.account.join(relay.door(), "local_user", "Local User"); app.phone.e.save { it.copy(introDone = true) } }
+        rule.see("Chats")
         shadowOf(MimeTypeMap.getSingleton()).apply { addExtensionMimeTypeMapping("jpg", "image/jpeg"); addExtensionMimeTypeMapping("mp4", "video/mp4"); addExtensionMimeTypeMapping("pdf", "application/pdf") }
         rule.work { vault.create("481516") }
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Vault) }
         rule.see("Nothing here yet")
     }
-    @After fun tearDown() { app.phone.close() }
+    @After fun tearDown() { app.phone.close(); relay.close() }
 
     private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: ${rule.words()}", x) }
     private fun items(folder: Long = 0): List<VaultItem> = rule.work { vault.space!!.dao.items(folder, -1, "").first() }

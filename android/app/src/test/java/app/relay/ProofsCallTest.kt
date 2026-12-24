@@ -32,8 +32,9 @@ class ProofsCallTest {
 
     private fun show(): Call {
         val c = Call("c1", "x", false, true, "x", "Contact", null, app.phone.e.now(), false)
-        c.seats += Seat("x", "Contact", null).also { it.place = Place.ON }
+        c.seats += Seat("x", "Contact", null).also { it.place = Place.ON; it.device = 1 }
         c.stage = Stage.ON
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(100)) // the clock of a test starts near nothing
         c.since = SystemClock.elapsedRealtime() - 64_000
         val acts = Acts(app.graph, app.graph.scope)
         rule.runOnUiThread { rule.activity.setContent { AppTheme(app.phone.e.settings.value.theme, 1f, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { CallScreen(c, false, false, {}, {}, {}) } } } }
