@@ -2,7 +2,10 @@ package app.relay
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.ai.MODELS
 import app.relay.core.Phone
+import app.relay.ui.Page
+import app.relay.ui.Spot
 import app.relay.core.Relay
 import app.relay.core.join
 import kotlinx.coroutines.runBlocking
@@ -52,7 +55,7 @@ class PeopleAppTest {
     /** A download that failed says why on the Assistant tab too, not only in the settings. */
     @Test fun theAssistantTabSaysWhyADownloadFailed() {
         signedIn()
-        rule.runOnUiThread { rule.activity.nav!!.tab = app.relay.ui.Spot.ASSISTANT }
+        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.ASSISTANT }
         rule.see("Simple helpers are on")
         app.graph.assistant.failed.value = IllegalStateException("no_space")
         rule.see("There is not enough free space on this phone.")
@@ -61,9 +64,9 @@ class PeopleAppTest {
     /** What was downloaded of a model before "Stop" can be removed, and the space comes back. */
     @Test fun aHalfDownloadedModelCanBeRemoved() {
         signedIn()
-        val m = app.relay.ai.MODELS.first()
+        val m = MODELS.first()
         val part = java.io.File(app.noBackupFilesDir, "models/${m.id}.part").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
-        rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.Settings("assistant")) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("assistant")) }
         rule.tap("Remove ${m.name}")
         rule.see("Remove ${m.name}?")
         rule.tap("Remove")
