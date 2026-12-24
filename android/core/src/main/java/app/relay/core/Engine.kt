@@ -108,6 +108,9 @@ class Engine(
     private val upkeepWake = Channel<Unit>(Channel.CONFLATED)
     private val expressLock = Mutex()
 
+    /** Goes up with every change to what a chat shows; see `pages` in the app. */
+    val shown = MutableStateFlow(0L)
+
     /** The server's clock, so that every phone sorts messages the same way. */
     fun now() = clock() + offset
 
@@ -135,6 +138,7 @@ class Engine(
         s?.let { settings.value = it }
         m?.let(::use)
         ready.value = true
+        scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
         scope.launch { sendLoop() }
         scope.launch { connectLoop() }
         scope.launch { upkeepLoop() }

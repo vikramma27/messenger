@@ -63,9 +63,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.paging.Pager
 import androidx.paging.PagingConfig
-import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -128,7 +126,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val who = remember(everyone) { everyone.associateBy { it.id } }
     val names by rememberUpdatedState(who)
     fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
-    val items = remember { Pager(PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }.flow }.collectAsLazyPagingItems()
+    val items = pages(chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }

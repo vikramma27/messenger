@@ -41,9 +41,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.paging.Pager
 import androidx.paging.PagingConfig
-import androidx.paging.compose.collectAsLazyPagingItems
 import app.relay.R
 import app.relay.calls.rememberCaller
 import app.relay.core.Bond
@@ -298,7 +296,7 @@ fun GalleryPage(chat: String?) {
         TopBar(if (chat == null) "Photos and files" else "Shared here", { nav.back() })
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { listOf("Photos", "Documents", "Voice", "Links").forEachIndexed { i, n -> Chip(n, tab == i) { tab = i } } }
         if (tab == 3) Links(chat) else {
-            val items = remember(tab) { Pager(PagingConfig(60)) { a.dao.gallery(chat, kinds) }.flow }.collectAsLazyPagingItems()
+            val items = pages(tab, PagingConfig(60)) { a.dao.gallery(chat, kinds) }
             if (items.itemCount == 0 && !items.loadState.refresh.let { it is androidx.paging.LoadState.Loading }) Empty("Nothing yet", when (tab) { 0 -> "Photos and videos from this chat appear here."; 1 -> "Documents from this chat appear here."; else -> "Voice messages from this chat appear here." })
             else if (tab == 0) LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(items.itemCount) { i -> items[i]?.let { f ->

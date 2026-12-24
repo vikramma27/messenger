@@ -149,6 +149,28 @@ class TourTest {
 
     private val me get() = e.me.value!!.id
 
+    /** "Sent" and "delivered" can be milliseconds apart: the chat must never stay on the first of two changes. */
+    @Test fun theChatFollowsEveryChange() {
+        begin()
+        val g = rule.work {
+            befriend(app.phone, other)
+            val first = e.chats.send(other.id, "Start")
+            // A longer chat, so that reading its first page takes a while.
+            e.tx { val m = message(first)!!; repeat(150) { add(m.copy(id = 0, guid = newId(), body = "Line $it", at = m.at - 1 - it)) } }
+            first
+        }
+        rule.tap("Contact"); rule.see("Start")
+        val stale = (0 until 80).filter { i ->
+            rule.work {
+                e.tx { update(message(g)!!.copy(body = "First $i")) }
+                kotlinx.coroutines.delay(i.toLong())
+                e.tx { update(message(g)!!.copy(body = "Then $i")) }
+            }
+            runCatching { rule.see("Then $i", 2) }.isFailure
+        }
+        assertEquals("changes the screen did not show", emptyList<Int>(), stale)
+    }
+
     /** The service forgets a photo when everybody has it. Months later a tap still gets it back, from the other phone. */
     @Test fun anOldPhotoComesBackFromTheOtherPhone() {
         begin()

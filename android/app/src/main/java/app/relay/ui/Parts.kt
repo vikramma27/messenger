@@ -73,6 +73,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.paging.InvalidatingPagingSourceFactory
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingSource
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -184,6 +190,19 @@ fun Asking(size: Dp, color: Color) {
         drawCircle(color, dot * 1.4f, m)
     }
 }
+/**
+ * A paged list that follows every change. Room's own list (2.8.5) forgets a change that comes while its first page is
+ * being read, and would show the old state until the next one: "sent" for a message that was delivered at once.
+ */
+@Composable
+fun <T : Any> pages(key: Any?, config: PagingConfig, source: () -> PagingSource<Int, T>): LazyPagingItems<T> {
+    val shown = LocalActs.current.engine.shown
+    val all = remember(key) { InvalidatingPagingSourceFactory(source) }
+    val from = remember(key) { shown.value }
+    LaunchedEffect(all) { shown.collect { if (it != from) all.invalidate() } }
+    return remember(key) { Pager(config, pagingSourceFactory = all).flow }.collectAsLazyPagingItems()
+}
+
 const val FILE_ASKED = "Asking the other phones"
 const val FILE_GONE = "No phone has it any more"
 
