@@ -10,4 +10,6 @@ Service: no server to host. A cloud service on Cloudflare's free plan (Workers a
 
 Design: "Loom" (docs/design/v2/DESIGN.md) replaces the first design.
 
+Viewer: photos, videos, sounds and PDFs open in the app's own light box. The room takes the picture's colours; the chat's other pictures hang on a thread below it; two fingers or two taps look closer; pulling the picture away puts it back in its bubble. Videos have a time thread with a scene preview while dragging, 10-second skips by double tap, double speed while holding, brightness and sound along the edges, loop, speeds from 0.5x to 2x, full screen turned the film's way, they go on where they were left, keep playing in a small window when the app is left, and answer headphone and car keys. Sound files play in their own room; PDFs are read page by page (Android 11 and later) without ever being written readable to the phone. The vault uses the same light box, without remembering places or small windows.
+
 Known limits: AGPL-3.0 (whoever gets the APK may ask for the source); the library for the phone's own AI model is not open source (`-PphoneAi=false` leaves it out); no outside security audit; billing counts, hibernation and the TURN interface are not measured on the real service.
