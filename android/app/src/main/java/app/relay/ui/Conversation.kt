@@ -519,6 +519,22 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
 }
 
 /** Saves decrypted copies where the person chooses. */
+/** Writes each file; one that fails is removed again, never left cut. Returns how many are whole. */
+internal suspend fun saveAll(all: List<FileRow>, create: (FileRow) -> Uri?, write: suspend (FileRow, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
+    var n = 0
+    for (f in all) {
+        val u = runCatching { create(f) }.getOrNull() ?: continue
+        try { write(f, u); n++ } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) { unmake(u); throw x }; unmake(u) }
+    }
+    return n
+}
+
+internal fun savedWords(n: Int, of: Int) = when {
+    n == of -> "Saved ${plural(n, "file")}"
+    n == 0 -> "Nothing could be saved. The phone may be full, or the files are not on it."
+    else -> "Saved $n of $of files. The others could not be written."
+}
+
 class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
 
 @Composable
@@ -528,12 +544,14 @@ fun rememberSaver(): Saver {
     var all by remember { mutableStateOf(emptyList<FileRow>()) }
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { write(f, u); say("Saved") } } }
+    fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
-            all.forEach { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f))?.let { write(f, it) } }
-            say("Saved ${plural(all.size, "file")}")
+            val list = all
+            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
+            say(savedWords(n, list.size))
         }
     }
     return remember { Saver({ all = listOf(it); one.launch(fileName(it)) }, { all = it; many.launch(null) }) }

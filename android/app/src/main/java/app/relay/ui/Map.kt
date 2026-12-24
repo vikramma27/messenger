@@ -355,7 +355,9 @@ fun PickPlacePage(chat: String) {
             } finally { sending = false }
         }
     }
+    val weak = remember { PlaceService.weak(c) }
     PlacePicker("Location", null, { nav.back() }, more = { go, busy ->
+        if (weak != null) Say(weak, Type.caption, Modifier.padding(bottom = 6.dp), Ui.c.text2)
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Button("Where I am", kind = Btn.TONAL, small = true, enabled = !busy && !sending, icon = R.drawable.ic_navigation) { go { send(Place(it.latitude, it.longitude, it.accuracy)) } }
             listOf("Live 15 min" to 15L, "Live 1 h" to 60L, "Live 8 h" to 480L).forEach { (n, m) -> Button(n, kind = Btn.TONAL, small = true, enabled = !busy && !sending) { go { send(Place(it.latitude, it.longitude, it.accuracy), m * 60_000) } } }
@@ -378,7 +380,7 @@ fun SeePlacePage(guid: String) {
     val others by remember(x.chat) { a.dao.placesFlow(x.chat) }.collectAsStateWithLifecycle(emptyList())
     val me = a.engine.me.collectAsStateWithLifecycle().value?.id
     fun name(id: String) = if (id == me) "You" else people.find { it.id == id }?.shown ?: "Somebody"
-    val live = others.mapNotNull { o -> (json.decodeFromString(Content.serializer(), o.extra) as? Place)?.takeIf { it.until > now }?.let { o to it } }.filter { it.first.guid != guid }
+    val live = others.mapNotNull { o -> (runCatching { json.decodeFromString(Content.serializer(), o.extra) }.getOrNull() as? Place)?.takeIf { it.until > now }?.let { o to it } }.filter { it.first.guid != guid }
     val sight = remember { Sight(p.lat, p.lon, 16f) }
     LaunchedEffect(p.lat, p.lon) { if (!sight.moved) sight.look(p.lat, p.lon) }
     val main = p.until > now
@@ -388,6 +390,7 @@ fun SeePlacePage(guid: String) {
         if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
         else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
         Column(Modifier.fillMaxWidth().safeBottom().padding(vertical = 8.dp)) {
+            if (main && x.mine && p.until > now) remember { PlaceService.weak(c) }?.let { Say(it, Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Ui.c.text2) }
             pins.filter { it.live }.forEach { q -> Item(q.name, "Live now", end = { Box(Modifier.size(14.dp).clip(Shape.full).background(q.color)) }) { sight.look(q.lat, q.lon) } }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 Button("Get directions", Modifier.weight(1f), icon = R.drawable.ic_open_in_new) { if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${p.lat},${p.lon}?q=${p.lat},${p.lon}"))) }.isFailure) { copy(c, "${p.lat}, ${p.lon}"); a.say("There is no map app. The position was copied.") } }

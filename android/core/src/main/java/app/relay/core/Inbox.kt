@@ -17,7 +17,7 @@ internal class Inbox(private val e: Engine) {
                 }
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
             }
-            "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))) }
+            "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))); socket.fresh() }
             "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
             "clock" -> socket.clocked()
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
@@ -218,12 +218,12 @@ internal class Inbox(private val e: Engine) {
                 }
             }
             is StorySeen -> story(b.target)?.takeIf { it.who == m.id }?.let { put(StoryViewer(it.guid, from, ts)) }
-            is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b.tidy()))
+            is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b.tidy().capped(ts)))
             is PersonCard -> insert(MessageKind.CARD, b.name.take(120), json.encodeToString(Content.serializer(), b.copy(name = b.name.take(120), phones = b.phones.take(10).map { it.take(40) }, mails = b.mails.take(10).map { it.take(120) })))
             is Meet -> if (insert(MessageKind.MEET, b.title.take(200), json.encodeToString(Content.serializer(), b.tidy()))) put(Ballot(p.id, from, "0"))
             is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy()) } }
-            is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE }?.let {
-                val old = json.decodeFromString(Content.serializer(), it.extra) as Place
+            is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE && !it.deleted && ts >= it.edited }?.let { // an older position that arrives late is not shown over a newer one
+                val old = runCatching { json.decodeFromString(Content.serializer(), it.extra) as Place }.getOrNull() ?: return@let
                 // [edited] says when the position came: the others see how old it is.
                 update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until))), edited = ts))
             }
@@ -382,5 +382,8 @@ internal fun FileRef.row(message: String) = FileRow(message = message, kind = ki
 internal fun FileRow.ref() = FileRef(kind, mime, size, blob, key, hash, name, width, height, millis, wave, thumb?.b64().orEmpty(), once)
 
 // What others send is cut to sensible sizes before it is kept.
+/** A live location from another app ends at the latest as long after it began as this app allows its own. */
+internal fun Place.capped(at: Long) = if (until > 0) copy(until = minOf(until, at + LONGEST_LIVE)) else this
+internal const val LONGEST_LIVE = 9 * 3_600_000L
 private fun Place.tidy() = copy(label = label.take(200), map = map.takeIf { it.length <= 60_000 }.orEmpty())
 private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200), note = note.take(2000), place = place?.tidy())

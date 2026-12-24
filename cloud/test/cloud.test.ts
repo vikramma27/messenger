@@ -389,6 +389,7 @@ describe("hibernation and alarms", () => {
         assert.ok(Date.now() < end, "the game stalled after the restart");
         await new Promise((r) => setTimeout(r, 100));
         rm = (await a.do("GET", path)).json;
+        if (rm.resting) await a.want(200, a.do("POST", `${path}/back`, {})); // nobody moves: the table rests until one is back
       }
     } finally {
       await s.stop();

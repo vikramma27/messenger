@@ -45,7 +45,8 @@ sealed interface Page : NavKey {
     @Serializable data class Sketch(val chat: String) : Page
     @Serializable data class Status(val who: String) : Page
     @Serializable data class NewStatus(val camera: Boolean) : Page
-    @Serializable data class Camera(val chat: String) : Page
+    /** [file]: a photo or video taken already, whose message could not be made: its last look again. */
+    @Serializable data class Camera(val chat: String, val file: String? = null) : Page
     @Serializable data object Profile : Page
     @Serializable data class Settings(val section: String = "") : Page
     /** Which voice messages, groups or calls have: one of the kinds of Notifier. */
