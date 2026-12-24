@@ -334,10 +334,9 @@ private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, la
 private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onShrink: () -> Unit, onTable: (String) -> Unit) {
     val a = LocalActs.current
     var bars by remember { mutableStateOf(true) }
-    var busy by remember { mutableStateOf(false) } // a sheet opened from the buttons is a part of them: they stay as long as it is open
     val reader = (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     val calm = filmed && barsMayHide(c, reader)
-    LaunchedEffect(bars, calm, busy) { if (calm && bars && !busy) { delay(4_000); bars = false } else if (!calm) bars = true }
+    LaunchedEffect(bars, calm) { if (calm && bars) { delay(4_000); bars = false } else if (!calm) bars = true }
     val live = c.others
     val ink = if (filmed) Color.White else Ui.dye.onCloth
     var low by remember { mutableStateOf(150.dp) }
@@ -362,7 +361,7 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
                 Button("Back to this call", kind = Btn.TEXT, small = true) { a.graph.calls.resume() }
             }
         }
-        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare, onTable) { busy = it; if (it) bars = true } } }
+        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare, onTable) } }
     }
 }
 
@@ -481,7 +480,7 @@ private fun Corner(content: @Composable () -> Unit) = BoxWithConstraints(Modifie
 }
 
 @Composable
-private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onTable: (String) -> Unit, onBusy: (Boolean) -> Unit) {
+private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onTable: (String) -> Unit) {
     val a = LocalActs.current
     val calls = a.graph.calls
     val context = LocalContext.current
@@ -491,8 +490,6 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     var more by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var games by remember { mutableStateOf(false) }
-    val open = pick || more || games || adding != null // every sheet below
-    LaunchedEffect(open) { onBusy(open) }
     val p = Ui.c
     fun home(target: String) { context.startActivity(a.graph.notifier.intent(target)) }
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
