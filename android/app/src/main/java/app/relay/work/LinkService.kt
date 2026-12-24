@@ -41,6 +41,8 @@ class LinkService : Service() {
         return START_STICKY
     }
 
+    override fun onDestroy() { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); super.onDestroy() }
+
     companion object {
         const val CHECK = "check"
         /** The own line was asked for (and with it its quiet notification); for tests and the settings. */
