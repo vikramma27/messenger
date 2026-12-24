@@ -1,0 +1,60 @@
+// The tables of the stored part, as steps from an empty store to the present one.
+// The service is in use: never change a step that is here, add a new one at the end.
+export const migrations: string[] = [
+  `CREATE TABLE settings (k TEXT PRIMARY KEY, v BLOB NOT NULL) WITHOUT ROWID;
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    handle TEXT NOT NULL COLLATE NOCASE,
+    identity_key BLOB NOT NULL,
+    recovery_key BLOB NOT NULL,
+    discoverable INTEGER NOT NULL DEFAULT 0,
+    admin INTEGER NOT NULL DEFAULT 0,
+    next_device INTEGER NOT NULL DEFAULT 2,
+    created INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE UNIQUE INDEX accounts_handle ON accounts(handle);
+  CREATE TABLE devices (
+    account TEXT NOT NULL,
+    id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    auth_key BLOB NOT NULL,
+    registration_id INTEGER NOT NULL,
+    signed_prekey TEXT NOT NULL,
+    kyber_prekey TEXT NOT NULL,
+    token_hash BLOB,
+    token_expires INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL,
+    seen_day INTEGER NOT NULL,
+    PRIMARY KEY (account, id)
+  ) WITHOUT ROWID;
+  CREATE TABLE prekeys (
+    account TEXT NOT NULL, device INTEGER NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (account, device, kind)
+  ) WITHOUT ROWID;
+  CREATE TABLE messages (
+    account TEXT NOT NULL, device INTEGER NOT NULL, id INTEGER NOT NULL,
+    sender TEXT NOT NULL, sender_device INTEGER NOT NULL,
+    guid TEXT NOT NULL, kind TEXT NOT NULL,
+    body BLOB NOT NULL, ts INTEGER NOT NULL, expires INTEGER NOT NULL,
+    PRIMARY KEY (account, device, id)
+  ) WITHOUT ROWID;
+  CREATE TABLE blobs (
+    id TEXT PRIMARY KEY, owner TEXT NOT NULL, size INTEGER NOT NULL,
+    complete INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX blobs_owner ON blobs(owner, size);
+  CREATE TABLE blob_day (owner TEXT PRIMARY KEY, day INTEGER NOT NULL, bytes INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE invites (
+    code TEXT PRIMARY KEY, creator TEXT, uses_left INTEGER NOT NULL,
+    admin INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE rooms (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE pairs (id TEXT PRIMARY KEY, made INTEGER NOT NULL, new_note BLOB, old_note BLOB) WITHOUT ROWID;
+  CREATE TABLE used_nonces (n TEXT PRIMARY KEY, exp INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE signups (addr TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;`,
+  // due: the phones that were told about a file and do not have it yet. Empty: nobody was told, it stays until it expires.
+  `ALTER TABLE blobs ADD COLUMN due TEXT NOT NULL DEFAULT '';`,
+  // head to head: one row for each side, so that each person's scores lie together
+  `CREATE TABLE duels (me TEXT NOT NULL, other TEXT NOT NULL, kind TEXT NOT NULL, won INTEGER NOT NULL, lost INTEGER NOT NULL, drawn INTEGER NOT NULL,
+    past TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (me, other, kind)) WITHOUT ROWID;`,
+];

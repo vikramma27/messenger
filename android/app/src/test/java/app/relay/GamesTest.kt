@@ -143,7 +143,7 @@ class GamesTest {
         go(Page.NewGame("words"))
         rule.shot("words-new")
         rule.tap("Play alone")
-        rule.see("Only on this phone")
+        rule.see("The others do not see your hints")
         assertFalse("hints are off when the app is new", e.settings.value.gameHints)
         rule.shot("words-table")
         rule.tap("Start the game")
@@ -181,7 +181,7 @@ class GamesTest {
     @Test fun aFriendGuessesTheSameWord() {
         go(Page.NewGame("words", other.id))
         rule.tap("Open a table")
-        rule.see("Only on this phone")
+        rule.see("The others do not see your hints")
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")

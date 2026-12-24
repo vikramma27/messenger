@@ -1,8 +1,10 @@
 // Open sign-up protection, the quota guard, TURN,
 // the admin door, state that survives the object being evicted, and alarms.
 import { describe, it } from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { ADMIN, Phone, Server, b64, joined, randomData, solve } from "./harness.ts";
+import { migrations } from "../src/schema.ts";
 
 const withIp = (p: Phone, ip: string): Phone => {
   const raw = p.raw.bind(p);
@@ -10,6 +12,15 @@ const withIp = (p: Phone, ip: string): Phone => {
   return p;
 };
 const phoneAt = (s: Server, ip: string): Phone => withIp(new Phone(s), ip);
+
+describe("the stored data", () => {
+  // The service in use has done these steps already. A change in one of them, or a new one between them, would stop it:
+  // that happened on 24 December 2026. New steps go to the end, and their fingerprint goes to the end of this list.
+  it("database steps that are in use never change", () => {
+    const now = migrations.map((s) => createHash("sha256").update(s).digest("hex").slice(0, 16));
+    assert.deepEqual(now, ["da8747db8412c24f", "3a01dc32df7ea206", "5918db4a9b5d7650"]);
+  });
+});
 
 describe("sign-up protection", () => {
   it("proof of work: required, checked, single use, bound to the address", async () => {

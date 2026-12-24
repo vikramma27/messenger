@@ -224,7 +224,7 @@ export class Phone {
   async want(status: number, r: Reply | Promise<Reply> | number | Promise<number>): Promise<void> {
     const v = await r;
     const got = typeof v === "number" ? v : v.status;
-    assert.equal(got, status, typeof v === "number" ? undefined : v.bytes.toString());
+    assert.equal(got, status, typeof v === "number" ? `answered ${got}, wanted ${status}` : v.bytes.toString());
   }
 
   async register(handle: string, invite = "", pow?: { nonce: string; solution: string }): Promise<number> {
