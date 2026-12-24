@@ -333,7 +333,7 @@ class Notifier(private val graph: Graph) {
         val b = NotificationCompat.Builder(app, all.first().channelId).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).setContentText(lines.firstOrNull())
             .setStyle(style).setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true).setNumber(n)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open("home")).setAutoCancel(true)
-        manager.notify(SUMMARY, MESSAGE, b.build())
+        post(SUMMARY, b)
     }
 
     /** Lets Android show the chat as a conversation, with its own settings. Holds no message text; never for a hidden chat. */
