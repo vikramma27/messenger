@@ -278,6 +278,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
     val dye = s.me?.let { dyeOf(it.id) } ?: Ui.dye
     val seen = r?.viewers.orEmpty()
     val felt = s.mine.sumOf { it.reactions }
+    val known = remember { mutableStateOf<Set<String>?>(null) }
     Column(Modifier.testTag("my-status").fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(60.dp), Alignment.Center) {
@@ -302,14 +303,17 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
         Column(Modifier.fillMaxWidth().heightIn(min = 124.dp), Arrangement.spacedBy(8.dp)) {
             if (up || s.making.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    s.mine.forEachIndexed { i, p ->
-                        Box(Modifier.size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
+                    val before = known.value
+                    androidx.compose.runtime.SideEffect { known.value = s.mine.map { it.guid }.toSet() }
+                    s.mine.forEachIndexed { i, p -> androidx.compose.runtime.key(p.guid) {
+                        val new = remember { before != null && p.guid !in before } // posted while the place is open: it is woven in
+                        Box(Modifier.arrive(true, new).size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
                             .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
                             when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Say(p.text.take(40), Type.caption, Modifier.padding(4.dp), Color.White, lines = 4) }
                             if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
                             if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
                         }
-                    }
+                    } }
                     s.making.forEach { m -> Spool(m, dye.solid) { on.stop(m.mark) } }
                 }
                 when {
