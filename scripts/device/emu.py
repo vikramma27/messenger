@@ -65,6 +65,23 @@ def shot(name):
     os.makedirs(OUT, exist_ok=True); p = f'{OUT}{name}.png'
     open(p, 'wb').write(adb('exec-out', 'screencap -p', raw=True)); return p
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
+def calm(most=240):
+    """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""
+    end = time.time() + most; quiet = 0
+    while time.time() < end and quiet < 3:
+        busy = [float(x) for x in re.findall(r'(\d+)%idle', sh('top -b -n 1 -d 3 | head -8', ok=False, t=30))]
+        cores = float(sh('nproc', ok=False) or 1) * 100
+        quiet = quiet + 1 if busy and busy[-1] > cores * 0.6 else 0
+        time.sleep(3)
+    print('calm' if quiet >= 3 else 'still busy', round(most - (end - time.time())), 's', flush=True)
+def stuck():
+    """Every time an app did not answer for five seconds: which one, why, and what its main thread did then."""
+    l = [x for x in adb('logcat', '-d', '-s', 'ActivityManager:E', ok=False).splitlines() if 'ANR in' in x or 'Reason:' in x]
+    adb('root', ok=False); time.sleep(3)
+    for f in sh('ls /data/anr', ok=False).split()[:3]:
+        t = sh(f'cat /data/anr/{f}', ok=False); i = t.find('"main"')
+        if i >= 0: l += ['-- ' + f] + t[i:i + 2500].splitlines()
+    return l
 def stop(): adb('emu', 'kill', ok=False)
 def open_link(pkg, link): sh(f"am start -W -a android.intent.action.VIEW -d '{link}' {pkg}"); time.sleep(1)
 if __name__ == '__main__': globals()[sys.argv[1]](*sys.argv[2:])

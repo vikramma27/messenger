@@ -6,8 +6,9 @@ from emu import adb, sh, shot, words, crashes
 
 emu.start()
 size, _, dpi = os.environ.get('SIZE', '1080x2340/450').partition('/')
-sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0")
+sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1")
 e2e.install()
+emu.calm()
 bad = []
 def step(name, f):
     t = time.time(); print('==', name, flush=True)
@@ -20,6 +21,8 @@ for part in os.environ.get('STEPS', '').split():
     for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
 c = [l for l in crashes() if 'relay' in l or 'wagtongue' in l]
+slow = emu.stuck()
+print('stuck:', len(slow)); print('\n'.join(slow[:60]))
 print('crashes:', len(c)); print('\n'.join(c[:30]))
 print('not right:', bad or 'nothing')
 emu.stop(); sys.exit(1 if bad or c else 0)

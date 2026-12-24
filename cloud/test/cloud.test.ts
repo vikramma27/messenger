@@ -18,7 +18,7 @@ describe("the stored data", () => {
   // that happened on 24 December 2026. New steps go to the end, and their fingerprint goes to the end of this list.
   it("database steps that are in use never change", () => {
     const now = migrations.map((s) => createHash("sha256").update(s).digest("hex").slice(0, 16));
-    assert.deepEqual(now, ["da8747db8412c24f", "3a01dc32df7ea206", "5918db4a9b5d7650"]);
+    assert.deepEqual(now, ["da8747db8412c24f", "3a01dc32df7ea206", "5918db4a9b5d7650", "f6c36b9f9e536f5a"]);
   });
 });
 
@@ -374,7 +374,7 @@ describe("hibernation and alarms", () => {
     try {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");
-      let rm = (await a.do("POST", "/v1/rooms", { kind: "ludo" })).json;
+      let rm = (await a.do("POST", "/v1/rooms", { kind: "ludo", quick: true })).json;
       const path = `/v1/rooms/${rm.id}`;
       await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
       await a.want(200, a.do("POST", `${path}/addBot`, {}));
