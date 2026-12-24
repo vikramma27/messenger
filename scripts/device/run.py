@@ -1,10 +1,10 @@
 """A whole visit to the app on an emulator: start it, sign two people up, play the steps, remove both accounts again.
 STEPS="e2e:connect,talk games:alone new:lock" python run.py. A step that fails is written down and the next one still runs."""
 import os, sys, time, traceback
-import emu, e2e, games, new
+import emu, e2e, games, new, minds
 from emu import adb, sh, shot, words, crashes
 
-emu.start()
+emu.start(6144 if 'minds:' in os.environ.get('STEPS', '') else 3072) # a language model needs a phone with 4 GB or more
 size, _, dpi = os.environ.get('SIZE', '1080x2340/450').partition('/')
 sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1")
 e2e.install()
@@ -18,7 +18,7 @@ def step(name, f):
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
-    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new}[m], n))
+    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'minds': minds}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
 c = [l for l in crashes() if 'relay' in l or 'wagtongue' in l]
 slow = emu.stuck()
