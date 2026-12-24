@@ -363,4 +363,36 @@ class AssistantTest {
             assertTrue(Models(app).file(m).readBytes().contentEquals(data))
         } finally { offered = was; server.stop(0); Models(app).drop(m) }
     }
+    /** Translation (requirements 4.5): the text goes to the model as it is, with the order to translate into the chosen language. */
+    @Test fun aTranslationIsAskedIntoTheChosenLanguage() { val echo = Echo(); bench(echo) { _, a ->
+        for ((to, said) in listOf("ta" to "Tamil script", "tl" to "Tanglish", "en" to "Write in English")) {
+            assertEquals("answer", a.ask(Assistant.Task.TRANSLATE, "Naalaiku office leave", to)!!.last())
+            assertTrue(echo.rules, echo.rules.startsWith("Translate the text. Give only the translation.") && said in echo.rules)
+            assertEquals("the text itself, nothing added", "Naalaiku office leave", echo.given)
+        }
+    } }
+
+    private fun licences() = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "docs/DEPENDENCY_LICENSES.md") }.first { it.exists() }.readText()
+
+    /** The licences of the models stand apart from those of the engine, in the document and in the app (requirements 6). */
+    @Test fun theModelsAndTheirLicencesAreNamedApartFromTheEngine() {
+        val doc = licences()
+        val part = doc.substringAfter("<!-- models -->").substringBefore("<!-- /models -->")
+        val shown = ApplicationProvider.getApplicationContext<Application>().assets.open("licences.txt").bufferedReader().readText()
+        for (m in MODELS) {
+            assertTrue("${m.name} in DEPENDENCY_LICENSES.md", part.lines().any { m.name in it && ("Apache-2.0" in it) == (m.licence == "apache-2.0") })
+            assertTrue("${m.name} in the app's licences", m.name in shown)
+        }
+        assertTrue("the engine is a part of the app", Regex("\\| com\\.google\\.ai\\.edge\\.litertlm:litertlm-android \\| [^|]+ \\| Apache-2\\.0 \\|").containsMatchIn(doc))
+    }
+
+    /** No paid and no cloud model is a part of the app (requirements 4.5): only engines that run on the phone. */
+    @Test fun noPaidOrCloudModelIsPartOfTheApp() {
+        val parts = Regex("^\\| ([\\w.-]+:[\\w.-]+) \\|", RegexOption.MULTILINE).findAll(licences()).map { it.groupValues[1] }.toList()
+        assertTrue(parts.size.toString(), parts.size > 100)
+        val cloud = Regex("openai|anthropic|generativeai|firebase-ai|vertexai|aiplatform|cohere|mistral|langchain|ollama", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList<String>(), parts.filter { cloud.containsMatchIn(it) })
+        val ai = parts.filter { Regex("litertlm|mlkit:genai", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        assertTrue(ai.toString(), ai.isNotEmpty() && ai.all { it.startsWith("com.google.ai.edge.litertlm:") || it.startsWith("com.google.mlkit:genai-") })
+    }
 }
