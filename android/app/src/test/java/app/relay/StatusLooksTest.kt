@@ -1,0 +1,105 @@
+package app.relay
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import app.relay.core.FileKind
+import app.relay.core.FileRow
+import app.relay.core.Theme
+import app.relay.ui.AppTheme
+import app.relay.ui.LocalHaptics
+import app.relay.ui.Making
+import app.relay.ui.MyPart
+import app.relay.ui.StatusActs
+import app.relay.ui.StatusBoard
+import app.relay.ui.StatusBoardState
+import app.relay.ui.StatusCard
+import app.relay.ui.TopBar
+import app.relay.ui.Ui
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The status place drawn from hand-written cards, at 360 and 412 dp, day and night: pictures in build/shots/status. */
+@RunWith(RobolectricTestRunner::class)
+class StatusLooksTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val hour = 3_600_000L
+    private val now = System.currentTimeMillis()
+    private fun video(millis: Long) = FileRow(id = 7, message = "", kind = FileKind.VIDEO, mime = "video/mp4", size = 1, key = "", hash = "h", millis = millis)
+    private val people = listOf(
+        StatusCard("c1", "Contact", null, 3, 2, now - hour, false, "Morning by the river", 2),
+        StatusCard("c2", "Guest with a rather long name that does not fit on one line at all", null, 1, 1, now - 2 * hour, false, file = video(75_000)),
+        StatusCard("c3", "Host", null, 2, 0, now - 5 * hour, false, "Seen already", 4),
+        StatusCard("c4", "Player", null, 1, 1, now - 3 * hour, true, "Muted one", 1),
+    )
+    private val mine = listOf(MyPart("m1", "Hello", 3, null, 4, 2, false), MyPart("m2", "", 0, video(60_000), 0, 0, true))
+
+    private fun draw(s: StatusBoardState, night: Boolean, acts: StatusActs = StatusActs()) {
+        rule.setContent {
+            AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) {
+                CompositionLocalProvider(LocalHaptics provides false) {
+                    Box(Modifier.fillMaxSize().background(Ui.c.bg)) { StatusBoard(s, acts, head = { TopBar("Status", line = it) }) }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun shoot(name: String, s: StatusBoardState, night: Boolean) { draw(s, night); captureScreenRoboImage("build/shots/status/$name-${if (night) "night" else "day"}.png") }
+
+    private val full = StatusBoardState(mine, listOf(Making("k", 0.4f, 2)), people, "All contacts except 1")
+
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun everythingAt360Day() {
+        shoot("360-all", full, false)
+        rule.onNode(hasText("NEW")).assertExists(); rule.onNode(hasText("SEEN")).assertExists()
+        rule.onNode(hasText("Muted")).assertExists()
+        assertTrue("muted people are folded in", rule.onAllNodes(hasContentDescription("Player", substring = true)).fetchSemanticsNodes().isEmpty())
+        rule.onNode(hasContentDescription("video 01:15", substring = true)).assertExists()
+        rule.onNode(hasText("Sending, 2 parts left")).assertExists()
+        rule.onNode(hasContentDescription("not sent", substring = true)).assertExists()
+    }
+    @Config(qualifiers = "w360dp-h800dp-night-xhdpi") @Test fun everythingAt360Night() = shoot("360-all", full, true)
+    @Config(qualifiers = "w412dp-h900dp-xxhdpi") @Test fun everythingAt412Day() = shoot("412-all", full, false)
+    @Config(qualifiers = "w412dp-h900dp-night-xxhdpi") @Test fun everythingAt412Night() = shoot("412-all", full, true)
+    @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun emptyDay() {
+        shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), false)
+        rule.onNode(hasText("Nothing from your contacts yet")).assertExists()
+        rule.onNode(hasText("Add a photo, a video or some words", substring = true)).assertExists()
+    }
+    @Config(qualifiers = "w360dp-h800dp-night-xhdpi") @Test fun emptyNight() = shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), true)
+
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun mutedUnfoldAndActions() {
+        var opened = ""; var muted = ""
+        draw(full, false, StatusActs(open = { opened = it }, mute = { id, on -> if (on) muted = id }))
+        rule.onNode(hasText("Muted")).performClickAction()
+        rule.onNode(hasContentDescription("Player", substring = true)).assertExists()
+        rule.onNode(hasContentDescription("Contact, 2 new", substring = true)).performClickAction()
+        assertEquals("c1", opened)
+        rule.onNode(hasContentDescription("Contact, 2 new", substring = true)).performA11yAction("Mute their status")
+        assertEquals("c1", muted)
+        captureScreenRoboImage("build/shots/status/360-muted-open-day.png")
+    }
+
+    @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f) @Test fun largeText() = shoot("360-large-text", full, false)
+    @Config(qualifiers = "w800dp-h360dp-xhdpi") @Test fun landscape() = shoot("landscape", full, false)
+}
+
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAction() = performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.performA11yAction(label: String) {
+    performCustomAccessibilityActionWithLabel(label)
+}

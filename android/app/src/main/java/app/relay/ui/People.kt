@@ -182,6 +182,7 @@ fun EditGroupPage(chat: String) {
         TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), modifier = Modifier.padding(end = 12.dp)) { a.run { chats.editGroup(chat, title.trim(), about.trim(), picture, drop, if (g.hue < 0 && dye == natural) -1 else dye); nav.back() } } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             PicturePick(chat, title, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else g.avatar, true, { picture = it; drop = false }, { picture = null; drop = true })
+            Refused("group:$chat") // the service did not take the new picture: why, and try again
             Field(title, { title = it.take(80) }, "Name", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             Swatches(dye) { dye = it }
             Field(about, { about = it.take(500) }, "About", hint = "What this group is for", single = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))

@@ -295,7 +295,8 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 @Composable
 private fun linkCard(text: String, on: Boolean): LinkCard? {
     val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) } else null
-    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url) } }.value
+    val media = LocalActs.current.engine.media
+    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url, media) } }.value
 }
 
 // ---- the round button: send, or talk
