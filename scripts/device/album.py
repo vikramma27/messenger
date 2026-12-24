@@ -200,7 +200,7 @@ def _land(x, y, sun=(0.72, 0.24), warm=0.0, shift=0.0):
         return (46, 92, 66)
     if y > far:
         return (92, 138, 104)
-    return (int(125 + 110 * y + 90 * warm), int(175 + 60 * y), int(232 - 60 * y - 80 * warm))
+    return (min(255, int(125 + 110 * y + 90 * warm)), int(175 + 60 * y), int(232 - 60 * y - 80 * warm))
 
 
 def _film(path):
@@ -444,7 +444,7 @@ def groups():
     def talk():
         say('Who brings the food on Sunday?', 'Weekend circle'); say('I can bring the bread', 'Weekend circle', B); say('Then I bring the fruit', 'Weekend circle')
         take('groups-group-chat', 'I can bring the bread')
-        tap('Weekend circle'); time.sleep(1.5); take('groups-group-info', 'Members'); press('Link'); time.sleep(2); take('groups-group-link', 'Copy', private=True)
+        tap('Weekend circle'); time.sleep(1.5); take('groups-group-info', 'Members'); press('Link'); time.sleep(1.5); tap('Make a link', exact=True); time.sleep(6); take('groups-group-link', 'Copy', private=True)
     do('groups-group-chat groups-group-info groups-group-link', talk)
 
     def call():
@@ -452,8 +452,8 @@ def groups():
     do('groups-group-call', call)
 
     def short():
-        home(A); tap('New chat'); time.sleep(1); tap('Temporary group', exact=True); time.sleep(1.5); take('groups-temporary', 'Ends after')
-        back(); tap('Notes to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
+        home(A); tap('New chat'); time.sleep(1); tap('Temporary chat', exact=True); time.sleep(1.5); take('groups-temporary', 'Ends after')
+        home(A); tap('New chat'); time.sleep(1); tap('With somebody in your circle'); time.sleep(1.5); tap('Notes to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
     do('groups-temporary groups-notes-to-self', short)
 
 
@@ -472,7 +472,7 @@ def status():
     do('status-view', view)
 
     def seen():
-        tab('Status'); time.sleep(3); press('Show my status', exact=False); time.sleep(1.5); maybe('Seen by 1', 4); take('status-seen-by', 'Seen by')
+        tab('Status'); time.sleep(3); press('seen by', exact=False); time.sleep(1.5); maybe('Seen by 1', 4); take('status-seen-by', 'Seen by')
     do('status-seen-by', seen)
 
     def photo():
@@ -503,7 +503,7 @@ def notify():
     do('notify-notification notify-reply', answer)
 
     def settings():
-        section('Notifications'); take('notify-settings', 'What they show'); down('Loom'); tap('Loom', exact=True); time.sleep(1.5); take('notify-sounds', 'Calls')
+        section('Notifications and sounds'); take('notify-settings', 'What they show'); down('Loom'); tap('Loom', exact=True); time.sleep(1.5); take('notify-sounds', 'Calls')
     do('notify-settings notify-sounds', settings)
 
     def icon():
