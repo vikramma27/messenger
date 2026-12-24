@@ -1,6 +1,6 @@
 // Puts the service on Cloudflare: node deploy.mjs
 // Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN.
-// It gives the account a workers.dev name if it has none, deploys, stores the secrets, waits until the
+// It gives the account a workers.dev name if it has none (or the one in ADDRESS, if no other Worker would move with it), deploys, stores the secrets, waits until the
 // service answers, and writes its address into brand.properties, from where the app is built.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -50,6 +50,18 @@ if (!sub) {
   sub = `relay-${randomBytes(4).toString("hex")}`;
   const made = await api("PUT", `/accounts/${account}/workers/subdomain`, { subdomain: sub });
   if (!made.ok) stop(`No workers.dev name could be made (${made.status}). ${made.text} Open "Workers & Pages" once in the Cloudflare dashboard, then run this again.`);
+}
+const wish = process.env.ADDRESS ?? "";
+if (wish && wish !== sub) {
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(wish)) stop("ADDRESS may have small letters, digits and dashes only.");
+  const all = await api("GET", `/accounts/${account}/workers/scripts`);
+  if (!all.ok) stop(`The Workers of this account could not be read (${all.status}). ${all.text}`);
+  const others = all.result.filter((w) => w.id !== WORKER).length;
+  if (others > 0) stop(`${others} other Workers on this account would get a new address too. Nothing was changed.`);
+  const made = await api("PUT", `/accounts/${account}/workers/subdomain`, { subdomain: wish });
+  if (!made.ok) stop(`The name "${wish}" was not accepted (${made.status}). ${made.text} Nothing was changed.`);
+  sub = (await api("GET", `/accounts/${account}/workers/subdomain`)).result?.subdomain;
+  if (sub !== wish) stop(`Cloudflare still says "${sub}".`);
 }
 const host = `${WORKER}.${sub}.workers.dev`;
 

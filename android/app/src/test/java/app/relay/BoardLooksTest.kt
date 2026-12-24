@@ -62,23 +62,30 @@ class BoardLooksTest {
 
     // ---- Hushword
 
-    private fun row(w: String, m: String) = """{"word":"$w","marks":"$m"}"""
-    private fun mark(m: String) = """{"marks":"$m"}"""
+    /** Marks as the service gives them for the answer RHYME: greens first, then yellow while copies of the letter remain. */
+    private fun mk(w: String, answer: String = "rhyme"): String {
+        val m = CharArray(5) { '-' }; val left = answer.groupingBy { it }.eachCount().toMutableMap()
+        for (i in 0 until 5) if (w[i] == answer[i]) { m[i] = 'g'; left[w[i]] = left.getValue(w[i]) - 1 }
+        for (i in 0 until 5) if (m[i] != 'g' && (left[w[i]] ?: 0) > 0) { m[i] = 'y'; left[w[i]] = left.getValue(w[i]) - 1 }
+        return String(m)
+    }
+    private fun row(w: String) = """{"word":"$w","marks":"${mk(w)}"}"""
+    private fun mark(w: String) = """{"marks":"${mk(w)}"}"""
     private fun words(rows: String, others: String, extra: String = "", legal: String = """[{"type":"guess"},{"type":"lamp"},{"type":"stop"}]""", phase: String = "play", me: String = """"out":false,"done":false,"found":false""") =
         """{"kind":"words","turn":0,"phase":"$phase","seat":0,"twist":true,"tries":8,"par":6,
            "players":[{"seat":0,$me,"used":${rows.count { it == '{' }},"rows":[$rows]}$others],
            "legal":$legal $extra}"""
-    private val two = """,{"seat":1,"out":false,"done":false,"found":false,"used":2,"rows":[${mark("-y---")},${mark("gy--g")}]},
-                         {"seat":2,"out":false,"done":true,"found":true,"used":3,"rows":[${mark("--y--")},${mark("g-yg-")},${mark("ggggg")}]}"""
-    private val r3 = listOf(row("crane", "-y--g"), row("eerie", "--y-g"), row("route", "g-y-g")).joinToString(",")
+    private val two = """,{"seat":1,"out":false,"done":false,"found":false,"used":2,"rows":[${mark("salty")},${mark("hello")}]},
+                         {"seat":2,"out":false,"done":true,"found":true,"used":3,"rows":[${mark("story")},${mark("rhino")},${mark("rhyme")}]}"""
+    private val r3 = listOf(row("crane"), row("merry"), row("hymns")).joinToString(",")
 
     private fun hush(): List<Pair<String, Table>> = listOf(
         "hush-start" to table("words", 1, words("", "", ""","fit":2315,"lamp":true""")),
-        "hush-middle" to table("words", 2, words(r3, two, ""","fit":37,"lamp":true"""), listOf(ev("guess", 0, """{"row":2,"marks":"g-y-g"}"""), ev("found", 2, """{"used":3}""")), 3),
+        "hush-middle" to table("words", 2, words(r3, two, ""","fit":37,"lamp":true"""), listOf(ev("guess", 0, """{"row":2,"marks":"${mk("hymns")}"}"""), ev("found", 2, """{"used":3}""")), 3),
         "hush-lamp" to table("words", 3, words("$r3,{\"pos\":1,\"letter\":\"h\"}", two, ""","fit":4,"lamp":false""", """[{"type":"guess"},{"type":"stop"}]"""), listOf(ev("lamp", 0, """{"row":3}""")), 3),
-        "hush-extra" to table("words", 4, words(listOf(r3, row("roast", "g--yg"), row("rouse", "g-y-g"), row("rogue", "gg--g")).joinToString(","), two, ""","fit":2,"lamp":true"""), seats = 3),
-        "hush-found" to table("words", 5, words("$r3,${row("rhyme", "ggggg")}", two, ""","answer":"rhyme"""", "[]", me = """"out":false,"done":true,"found":true"""), listOf(ev("guess", 0, """{"row":3,"marks":"ggggg"}"""), ev("found", 0, """{"used":4}""")), 3),
-        "hush-missed" to table("words", 6, words(listOf(r3, row("roast", "g--yg"), row("rouse", "g-y-g"), row("rogue", "gg--g"), row("ridge", "g---g"), row("rinse", "g---g")).joinToString(","), two,
+        "hush-extra" to table("words", 4, words(listOf(r3, row("rhino"), row("thyme"), row("chyme")).joinToString(","), two, ""","fit":2,"lamp":true"""), seats = 3),
+        "hush-found" to table("words", 5, words("$r3,${row("rhyme")}", two, ""","answer":"rhyme"""", "[]", me = """"out":false,"done":true,"found":true"""), listOf(ev("guess", 0, """{"row":3,"marks":"ggggg"}"""), ev("found", 0, """{"used":4}""")), 3),
+        "hush-missed" to table("words", 6, words(listOf(r3, row("rhino"), row("thyme"), row("chyme"), row("whine"), row("shine")).joinToString(","), two,
             ""","answer":"rhyme","result":{"winner":2,"ranks":[2,1,0],"places":[3,2,1]}""", "[]", "over", """"out":false,"done":true,"found":false"""), listOf(ev("missed", 0), ev("gameOver", -1)), 3, done = true),
     )
 
@@ -194,9 +201,11 @@ class BoardLooksTest {
         shown = bead()[0].second to false // the first frames only load fonts and measure
         repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
         for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L))) {
+            shown = null
+            rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
             shown = t to false
-            rule.mainClock.advanceTimeByFrame()
-            rule.mainClock.advanceTimeBy(at)
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(at); rule.waitForIdle()
             captureScreenRoboImage("build/shots/boards/moment-$state.png")
         }
     }
