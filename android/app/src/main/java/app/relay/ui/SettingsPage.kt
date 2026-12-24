@@ -316,14 +316,14 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val used by remember { a.dao.storageFlow() }.collectAsStateWithLifecycle(0L)
     var which by remember { mutableStateOf<Boolean?>(null) }
     var free by remember { mutableStateOf(false) }
-    var look by remember { mutableStateOf<Look?>(null) }
+    var look by remember { mutableStateOf<StoreLook?>(null) }
     val room = remember(used) { phoneFree(c) }
     Card {
         Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_storage) { nav.go(Page.Gallery(null)) }; Line()
         Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
-        Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = Look.Chats }; Line()
-        Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = Look.Files("Large files", null, BIG, 0) }; Line()
-        Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = Look.Files("Forwarded often", null, 0, OFTEN) }; Line()
+        Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
+        Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
+        Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = StoreLook.Files("Forwarded often", null, 0, OFTEN) }; Line()
         Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
     }
     look?.let { l -> StorageSheet(l, { look = it }) { look = null } }
@@ -351,9 +351,9 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 }
 
 /** What the storage sheet shows. */
-private sealed interface Look {
-    data object Chats : Look
-    data class Files(val title: String, val chat: String?, val least: Long, val forwards: Int) : Look
+private sealed interface StoreLook {
+    data object Chats : StoreLook
+    data class Files(val title: String, val chat: String?, val least: Long, val forwards: Int) : StoreLook
 }
 
 private const val BIG = 5L * 1024 * 1024
@@ -364,11 +364,11 @@ internal fun phoneFree(c: android.content.Context): Long? = runCatching { androi
 
 /** Chats by the room they take, or files to choose and take off this phone. */
 @Composable
-private fun StorageSheet(l: Look, go: (Look) -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val c = LocalContext.current
     when (l) {
-        Look.Chats -> {
+        StoreLook.Chats -> {
             val all by remember { a.dao.sizesFlow(false) }.collectAsStateWithLifecycle(null)
             val names = titles()
             Say("By chat", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -376,10 +376,10 @@ private fun StorageSheet(l: Look, go: (Look) -> Unit, onClose: () -> Unit) = She
             val list = all
             if (list == null) Skeleton(4) else if (list.isEmpty()) Say("No files on this phone.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
             else LazyColumn(Modifier.weight(1f, false)) {
-                items(list, { it.chat }) { x -> Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(Look.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) } }
+                items(list, { it.chat }) { x -> Item(names[x.chat] ?: "Chat", "${size(c, x.bytes)} · ${plural(x.count, "file")}", end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { go(StoreLook.Files(names[x.chat] ?: "Chat", x.chat, 0, 0)) } }
             }
         }
-        is Look.Files -> {
+        is StoreLook.Files -> {
             val all by remember(l) { a.dao.heavyFlow(l.chat, l.least, l.forwards) }.collectAsStateWithLifecycle(null)
             var picked by remember(l) { mutableStateOf(emptySet<Long>()) }
             var ask by remember { mutableStateOf(false) }
