@@ -67,10 +67,15 @@ def write(label, text):
     l = find(label); assert f, f'no field; {words()}'
     b = min(f, key=lambda n: abs(n[3][1] - (l[3][1] if l else 0)))[3]
     sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
-    sh("input text '" + text.replace(' ', '%s').replace("'", "") + "'")
-    for _ in range(30):
-        if any(text.replace("'", "") in n[1] for n in nodes() if 'EditText' in (n[4] or '')): return
-        time.sleep(0.4)
+    want = text.replace("'", "")
+    for again in (False, True):
+        sh("input text '" + want.replace(' ', '%s') + "'")
+        for _ in range(12 if not again else 30):
+            have = [n[1] for n in nodes() if 'EditText' in (n[4] or '')]
+            if any(want in h for h in have): return
+            time.sleep(0.4)
+        print(f'   NOT WHOLE: typed {want!r}, there is {have}', flush=True) # new:typing measures whether the app or the typing loses it
+        if not again: shot('typed-not-whole'); sh('input keycombination 113 29; input keyevent 67'); time.sleep(.5)
     raise AssertionError(f'typed text did not arrive: {text!r}')
 def back(): sh('input keyevent 4'); time.sleep(0.5)
 def shot(name):

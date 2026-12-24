@@ -11,6 +11,26 @@ def digits(c):
     k = {n[0]: n[3] for n in nodes() if n[0] and n[0] in '0123456789'}
     for d in c: at(k[d]); time.sleep(.12)
     tap('Continue', exact=True); time.sleep(1.6)
+def typing():
+    """Are letters lost while typing fast? The same words, typed by the same means, into a field of the app and into one of Android itself."""
+    def field(): return next((n for n in nodes() if 'EditText' in (n[4] or '')), None)
+    def times(where, most=230):
+        f = field(); assert f, f'{where}: no field; {words()}'
+        at(f[3]); time.sleep(1.5); end = time.time() + most; n = 0; wrong = []
+        while time.time() < end and n < 60:
+            w = ('Local User', 'DELETE', 'Contact', 'River Stone')[n % 4]; n += 1
+            sh('input keycombination 113 29; input keyevent 67'); time.sleep(.3)
+            sh("input text '" + w.replace(' ', '%s') + "'"); time.sleep(.6); have = (field() or ('', ''))[1]
+            if have != w: time.sleep(2); have = (field() or ('', ''))[1]
+            if have != w: wrong.append((w, have)); shot(f'typing-{where}-{len(wrong)}')
+        print(f'TYPED {where}: {n} words, {len(wrong)} not whole: {wrong}', flush=True); return n
+    e2e.section(A, 'Privacy'); e2e.down('Delete my account'); tap('Delete my account'); see('Delete your account?'); times('app'); e2e.hide(); back(); home(A)
+    sh('am start -a android.settings.SETTINGS'); time.sleep(4)
+    if not field():
+        n = next((x for x in ('Search settings', 'Search Settings', 'Search') if find(x)), None); print('settings:', n or words()[:20])
+        if n: tap(n); time.sleep(4)
+    shot('typing-android-field'); times('android'); sh('input keyevent 3')
+
 def lock():
     e2e.section(A, 'Privacy'); tap('Lock the app'); see('What opens the app?'); shot('l-1-choice'); tap('A code of your own'); see('Choose a code'); shot('l-2-new')
     digits(CODE); see('The same code again'); digits(CODE); see('Lock after'); shot('l-3-settings')
