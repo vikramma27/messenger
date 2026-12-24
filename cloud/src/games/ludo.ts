@@ -453,10 +453,9 @@ export class LudoGame implements Game {
     for (const t of moves(s, seat, s.dice)) {
       const [to] = target(s, seat, t, s.dice);
       const m = entry("move", "token", t, "to", to);
-      if (s.twist) {
-        m.catches = victims(s, seat, to)[0]?.[0] ?? -1;
-        m.danger = danger(s, seat, t, to);
-      }
+      // Facts for the hints. Whether they are shown is each person's own choice, on their own phone.
+      m.catches = victims(s, seat, to)[0]?.[0] ?? -1;
+      m.danger = danger(s, seat, t, to);
       l.push(m);
     }
     return l;
