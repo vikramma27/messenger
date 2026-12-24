@@ -95,7 +95,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; 127 tests, see Test status |
+| Service code and its tests | done; <!--n:service-->143<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -127,7 +127,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 4.4 | vault: images, videos, documents, notes, biometric, encryption, folders, import and export, secure deletion, automatic lock, second PIN | ok | |
 | 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | ok | quality of real models not tested |
 | 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer |
-| 4.6 | Ludo, UNO-style, Business-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
+| 4.6 | Ludo, UNO-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
 | 4.7 | privacy controls, contact labels, notification choices, status, galleries, shared lists, location with consent, temporary chats, devices, productivity (reminders, scheduled messages) | ok | |
 | 5, 5.2 | no mandatory paid service | part | free plans only; the limits stop the service instead of charging; Cloudflare is an outside service that sees metadata |
 | 5.3 | cost analysis | ok | [COST_AND_MAINTENANCE](COST_AND_MAINTENANCE.md) |
@@ -163,19 +163,14 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 
 ## Test status
 
-Last run of everything: 24 December 2026, on the build computer (Windows) and on GitHub (Linux). All passed.
+Written tests, counted from the source by `scripts/counts.py`; the rule check `test-counts` fails when a number here differs from the source. Whether they pass is shown by the last run of `build.yml`, not claimed here.
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | 127 | `cloud/test`, `npm test` |
-| Engine | 43 | `android/core/src/test` (`TalkTest` 19, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 10) |
-| Assistant | 5 | `AssistantTest` |
-| Calls | 13 | `CallTest` |
-| Games screens | 11 | `GamesTest`, three of them in the dark theme |
-| Game boards, drawn in each state | 5 | `BoardLooksTest`: day, night, tablet, large text |
-| Page tour | 9 | `TourTest` |
-| Vault screens | 1 | `VaultTest` |
-| Times | 1 | `TimesTest` |
+| Service | <!--n:service-->143<!--/n--> | `cloud/test`, `npm test` |
+| Engine | <!--n:engine-->134<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->275<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->552<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
