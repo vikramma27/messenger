@@ -273,8 +273,9 @@ class TableRoomTest {
         clock = null
         // The turn passes: the pictures are not made anew.
         val made = films
-        show(fx.homeward().toMap().getValue("ludo-stitch").human())
-        show(fx.homeward().toMap().getValue("ludo-out").human())
+        // the table changes in place, as the service sends it: the page stays, only the turn moves on
+        shown = fx.homeward().toMap().getValue("ludo-stitch").human(); rule.mainClock.advanceTimeBy(2_500); rule.waitForIdle()
+        shown = fx.homeward().toMap().getValue("ludo-out").human(); rule.mainClock.advanceTimeBy(2_500); rule.waitForIdle()
         assertTrue("pictures made anew on a turn change: ${films - made}", films - made <= 2)
         assertTrue("both people are in the room", rule.onAllNodes(hasContentDescription("Contact", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         // The call's buttons are on my own picture, named for a screen reader.
