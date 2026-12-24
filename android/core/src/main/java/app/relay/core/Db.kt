@@ -235,9 +235,9 @@ interface Dao {
     @Query("UPDATE Message SET state=4 WHERE guid=:guid AND mine=1 AND state=0") fun failed(guid: String)
     @Query("UPDATE Message SET state=0 WHERE guid=:guid AND mine=1 AND state=4") fun waiting(guid: String)
     /** Accepted by the server: its clock orders the message the same way on every phone. */
-    // The other phone may confirm a message before this answer of the server is written down: the state then stays, but its time to disappear is set all the same.
-    @Query("""UPDATE Message SET at=CASE WHEN state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
-        state=CASE WHEN state IN (0,4) THEN 1 ELSE state END WHERE guid=:guid AND mine=1""") fun sentAt(guid: String, at: Long)
+    // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
+    @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
+        state=CASE WHEN state IN (0,4) THEN 1 ELSE state END WHERE guid=:guid AND mine=1""") fun sentAt(guid: String, at: Long, first: Boolean)
     @Query("SELECT * FROM Message WHERE expiresAt>0 AND expiresAt<=:now") fun expired(now: Long): List<Message>
     @Query("SELECT MIN(expiresAt) FROM Message WHERE expiresAt>0") fun nextExpiry(): Long?
     @Query("DELETE FROM Message WHERE guid=:guid") fun dropMessage(guid: String)

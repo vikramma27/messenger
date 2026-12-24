@@ -78,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -296,16 +297,22 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Compo
     var refused by remember { mutableStateOf(false) }
     var here by remember { mutableStateOf<Pin?>(null) }
     var then by remember { mutableStateOf<((android.location.Location) -> Unit)?>(null) }
+    var finding by remember { mutableStateOf<Job?>(null) }
+    var waiting by remember { mutableStateOf(false) } // a tapped button needs the phone's place; the first look at it blocks nothing
     val color = Ui.c.ink
-    fun locate(go: (android.location.Location) -> Unit) = scope.launch {
-        busy = true
-        val l = try { PlaceService.once(c) } finally { busy = false }
-        if (l == null) return@launch a.say("This phone cannot tell where it is. Turn on location and try again.")
-        here = Pin(l.latitude, l.longitude, "", color, true, l.accuracy); go(l)
+    fun locate(asked: Boolean, go: (android.location.Location) -> Unit) {
+        finding?.cancel()
+        waiting = asked
+        finding = scope.launch {
+            val l = PlaceService.once(c)
+            waiting = false
+            if (l == null) { if (asked) a.say("This phone cannot tell where it is. Turn on location and try again.") }
+            else { here = Pin(l.latitude, l.longitude, "", color, true, l.accuracy); go(l) }
+        }
     }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) then?.let(::locate) else refused = true; then = null }
-    fun go(what: (android.location.Location) -> Unit) { if (PlaceService.allowed(c)) locate(what) else { then = what; ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }
-    LaunchedEffect(Unit) { if (start == null && on && PlaceService.allowed(c)) locate { if (!sight.moved) sight.look(it.latitude, it.longitude, 16f) } }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> if (r.values.any { it }) then?.let { locate(true, it) } else refused = true; then = null }
+    fun go(what: (android.location.Location) -> Unit) { if (PlaceService.allowed(c)) locate(true, what) else { then = what; ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }
+    LaunchedEffect(Unit) { if (start == null && on && PlaceService.allowed(c)) locate(false) { if (!sight.moved) sight.look(it.latitude, it.longitude, 16f) } }
     fun seek() { if (words.isBlank()) return; scope.launch { busy = true; val r = Atlas.find(c, words.trim()); busy = false; found = r; if (r == null) a.say("The place search did not answer. Try again.") else if (r.isEmpty()) a.say("Nothing found. Try the name of the town as well.") } }
     BackHandler { if (found != null) found = null else onClose() }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -323,8 +330,9 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Compo
         Column(Modifier.fillMaxWidth().background(Ui.c.bg).padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
             if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
             Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
-            if (on) Button("Send this point", Modifier.fillMaxWidth(), enabled = sight.moved || start != null || here != null, busy = busy) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
-            more?.invoke({ f -> go(f) }, busy)
+            if (on) Button("Send this point", Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
+            if (waiting) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(16.dp); Say("Finding where you are\u2026", Type.bodySmall, color = Ui.c.text2) }
+            more?.invoke({ f -> go(f) }, waiting)
         }
     }
 }

@@ -299,9 +299,10 @@ class Engine(
         val to = row.targets.split(',').filter { it.isNotEmpty() }
         val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl)
         tx {
+            val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
             if (row.shows) {
-                if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts) else failed(row.guid)
+                if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
             if (held.isEmpty()) dropOutbox(row.id) else update(row.copy(targets = held.joinToString(","), nextAt = Outbox.NEVER, chat = null))

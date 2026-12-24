@@ -67,7 +67,7 @@ class TalkTest {
         assertEquals("hello வணக்கம்", m.body)
         assertFalse(m.read)
         assertEquals(1, b.e.dao.chat(a.id)!!.unread)
-        assertEquals("both phones sort by the server's clock", a.e.dao.message(g)!!.at, m.at)
+        until("both phones sort by the server's clock") { a.e.dao.message(g)!!.at == m.at }
 
         b.e.chats.read(a.id)
         until("read") { a.state(g) == SendState.READ }
@@ -246,9 +246,13 @@ class TalkTest {
 
         // The receipt of a fast phone overtakes the server's answer.
         a.e.tx {
-            add(Message(guid = "overtaken", chat = b.id, sender = a.id, mine = true, at = a.e.now(), body = "gone too", state = SendState.DELIVERED, timer = 1))
-            sentAt("overtaken", a.e.now())
+            add(Message(guid = "overtaken", chat = b.id, sender = a.id, mine = true, at = 1, body = "gone too", state = SendState.DELIVERED, timer = 1))
+            val t = a.e.now()
+            sentAt("overtaken", t, first = true)
             assertEquals(SendState.DELIVERED, message("overtaken")!!.state)
+            assertEquals("the server's clock counts", t, message("overtaken")!!.at)
+            sentAt("overtaken", t + 5, first = false)
+            assertEquals("a repeated sending moves nothing", t, message("overtaken")!!.at)
         }
         a.e.upkeep()
         until("gone although it was overtaken") { a.e.dao.message("overtaken") == null }
