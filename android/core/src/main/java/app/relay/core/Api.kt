@@ -171,9 +171,9 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     // ---- attachments; both directions continue where they stopped
 
-    /** [copies]: how many phones it is for, when that is known already. */
-    suspend fun createBlob(size: Long, copies: Int = 0): String =
-        ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size); if (copies > 0) put("copies", copies) }).getValue("id").jsonPrimitive.content
+    /** [to] and [device]: the one phone it is for, when no message names it. The service forgets it once that one has it. */
+    suspend fun createBlob(size: Long, to: String = "", device: Int = 0): String =
+        ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size); if (to.isNotEmpty()) { put("to", to); put("device", device) } }).getValue("id").jsonPrimitive.content
     suspend fun dropBlob(id: String) { ask<JsonObject>("DELETE", "/v1/blobs/$id") }
 
     suspend fun upload(id: String, file: File, progress: (Long) -> Unit) {
@@ -326,7 +326,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     companion object {
         private const val CHUNK = 8L shl 20
         private const val LIVE_MAX = 400_000
-        private val BLOB = Regex("[A-Za-z0-9_-]{8,64}")
+        internal val BLOB = Regex("[A-Za-z0-9_-]{8,64}")
 
         fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())
 

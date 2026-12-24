@@ -3,6 +3,7 @@ package app.relay.core
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -34,7 +35,15 @@ class Media internal constructor(private val e: Engine) {
 
     internal fun start() {
         e.scope.launch { for (x in uploads) uploadAll(false) }
-        e.scope.launch { for (x in repeats) uploadAll(true) }
+        e.scope.launch {
+            var alarm: Job? = null
+            for (x in repeats) {
+                uploadAll(true)
+                alarm?.cancel()
+                val next = e.tx { againRows().minOfOrNull { it.nextAt } } ?: continue
+                if (e.online.value == Online.ON) alarm = launch { delay((next - e.now()).coerceIn(5 * 60_000L, Engine.HOUR)); repeats.trySend(Unit) } // else the next connection continues
+            }
+        }
     }
 
     fun resume() { uploads.trySend(Unit); repeats.trySend(Unit) }
@@ -101,10 +110,10 @@ class Media internal constructor(private val e: Engine) {
     }
 
     /** Brings a file to the service. [remember] keeps its place there before the first byte, so an interrupted upload goes on. */
-    private suspend fun bring(file: File, known: String, show: (Long) -> Unit = {}, copies: Int = 0, remember: suspend (String) -> Unit = {}): String {
+    private suspend fun bring(file: File, known: String, show: (Long) -> Unit = {}, to: String = "", device: Int = 0, remember: suspend (String) -> Unit = {}): String {
         var blob = known
         for (attempt in 0..1) {
-            if (blob.isEmpty()) blob = e.net().createBlob(file.length(), copies).also { remember(it) }
+            if (blob.isEmpty()) blob = e.net().createBlob(file.length(), to, device).also { remember(it) }
             try {
                 e.net().upload(blob, file, show)
                 break
@@ -121,12 +130,13 @@ class Media internal constructor(private val e: Engine) {
         val p = json.decodeFromString(Packet.serializer(), row.packet)
         val answer = p.body as Have
         fun packet(b: Have) = json.encodeToString(Packet.serializer(), p.copy(body = b))
+        if (!e.tx { with(e.finder) { may(row.targets, p.group) } }) { e.tx { dropOutbox(row.id) }; return } // blocked or removed since
         val f = e.tx { with(e.finder) { held(answer.target, answer.hash) } }
         if (f != null && metered() && f.kind !in e.settings.value.autoMobile) {
             e.tx { update(row.copy(nextAt = e.now() + 15 * 60_000)) } // big files for others do not cost this person's mobile data
             return
         }
-        val blob = f?.let { bring(e.files.file(it.path!!), answer.blob, copies = 1) { b -> e.tx { update(row.copy(packet = packet(answer.copy(blob = b)))) } } }
+        val blob = f?.let { bring(e.files.file(it.path!!), answer.blob, to = row.targets, device = answer.device) { b -> e.tx { update(row.copy(packet = packet(answer.copy(blob = b)))) } } }
         e.tx {
             outboxRow(row.id)?.let { update(it.copy(packet = packet(answer.copy(has = blob != null, blob = blob.orEmpty())), ready = true, again = false, nextAt = 0)) }
             after { e.wakeSender() }
@@ -160,7 +170,7 @@ class Media internal constructor(private val e: Engine) {
 
     /** The service may forget this file as far as this phone is concerned; with [everywhere] it has to. */
     internal fun Tx.letGo(blob: String, everywhere: Boolean = false) {
-        if (blob.isEmpty()) return
+        if (!Api.BLOB.matches(blob)) return // none, or nonsense from another phone
         put(Held(blob, everywhere))
         after { tell() }
     }
@@ -203,7 +213,7 @@ class Media internal constructor(private val e: Engine) {
         // Here, forgotten by the service, or not what the sender described: in every case its place there is of no use any more.
         e.tx {
             if (file(id) == null) after { e.files.drop(f.path) } // the message was deleted meanwhile
-            else update(f.copy(blob = "", state = if (state == FileState.GONE) FileState.REMOTE else state))
+            else update(f.copy(blob = if (state == FileState.READY && message(f.message)?.mine == true) f.blob else "", state = if (state == FileState.GONE) FileState.REMOTE else state))
             if (state != FileState.GONE) letGo(f.blob)
         }
         return state

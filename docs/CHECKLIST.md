@@ -94,7 +94,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; 96 tests, see Test status |
+| Service code and its tests | done; 98 tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | written; rehearsed against a pretend Cloudflare, never against a real account |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified, cannot be without an account |
@@ -166,8 +166,8 @@ Last run of everything: 24 December 2026, on the build computer (Windows) and on
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | 96 | `cloud/test`, `npm test` |
-| Engine | 40 | `android/core/src/test` (`TalkTest` 18, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 8) |
+| Service | 98 | `cloud/test`, `npm test` |
+| Engine | 42 | `android/core/src/test` (`TalkTest` 18, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 10) |
 | Assistant | 5 | `AssistantTest` |
 | Calls | 13 | `CallTest` |
 | Games screens | 6 | `GamesTest`, two of them in the dark theme |

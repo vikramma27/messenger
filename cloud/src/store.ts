@@ -82,10 +82,13 @@ const migrations: string[] = [
   CREATE TABLE pairs (id TEXT PRIMARY KEY, made INTEGER NOT NULL, new_note BLOB, old_note BLOB) WITHOUT ROWID;
   CREATE TABLE used_nonces (n TEXT PRIMARY KEY, exp INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE signups (addr TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;`,
-  // copies: how many phones were told about a file; got: a short mark of each one that has it.
-  `ALTER TABLE blobs ADD COLUMN copies INTEGER NOT NULL DEFAULT 0;
-  ALTER TABLE blobs ADD COLUMN got TEXT NOT NULL DEFAULT '';`,
+  // due: the phones that were told about a file and do not have it yet. Empty: nobody was told, it stays until it expires.
+  `ALTER TABLE blobs ADD COLUMN due TEXT NOT NULL DEFAULT '';`,
 ];
+
+const words = (s: string): string[] => s.split(" ").filter(Boolean);
+/** One phone on the list of a file. */
+export const phone = (account: string, device: number | ""): string => `${account.slice(0, 10)}.${device}`;
 
 export interface Prekey {
   id: number;
@@ -185,7 +188,7 @@ export class Store {
   private queueLens = new Map<string, number>();
   private tallies = new Map<string, Tally>();
   private accountCount = -1;
-  private recent = new Map<string, number>(); // what was handed over lately, so a repeated request is not delivered twice
+  private recent = new Map<string, number>(); // what was accepted lately, so a repeated request does nothing
 
   constructor(
     private readonly storage: DurableObjectStorage,
@@ -549,7 +552,7 @@ export class Store {
     this.setSetting(`sent:${account}`, utf8(`${t.day}|${t.n}`));
   }
 
-  private mark(sender: string, senderDevice: number, e: Envelope): string {
+  mark(sender: string, senderDevice: number, e: Envelope): string {
     return `${sender}|${senderDevice}|${e.to}|${e.device}|${e.guid}`;
   }
 
@@ -563,6 +566,7 @@ export class Store {
     const ts = Date.now();
     const added = new Map<string, number>();
     const passed: Passed[] = [];
+    const taken: Envelope[] = [];
     const mis: Mismatch[] = [];
     for (const [k, at] of this.recent) {
       if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
@@ -594,6 +598,7 @@ export class Store {
           if (waiting === 0 && live(e.to, e.device)) {
             if (today + stored * STORED + passed.length + 1 > perDay * STORED) throw errFull();
             passed.push({ id: this.nextMessageId(e.to, e.device), env: e });
+            taken.push(e);
             continue;
           }
           if (waiting >= MAILBOX_LIMIT || today + ++stored * STORED + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
@@ -604,17 +609,22 @@ export class Store {
           );
           if (dup) continue;
           this.insertMessage(sender, senderDevice, this.nextMessageId(e.to, e.device), e, ts);
+          taken.push(e);
           const k = `${e.to}|${e.device}`;
           added.set(k, (added.get(k) ?? 0) + 1);
         }
-        const copies = passed.length + [...added.values()].reduce((a, b) => a + b, 0);
-        if (copies > 0) for (const id of blobs) this.run("UPDATE blobs SET copies=copies+? WHERE id=? AND owner=?", copies, id, sender);
+        if (taken.length > 0) for (const id of blobs) {
+          const r = this.one("SELECT due FROM blobs WHERE id=? AND owner=?", id, sender);
+          if (r) this.run("UPDATE blobs SET due=? WHERE id=?", [...new Set([...words(str(r.due)), ...taken.map((e) => phone(e.to, e.device))])].join(" "), id);
+        }
       });
     } catch (e) {
       if (e instanceof Rollback) return { mismatch: mis, ts, passed: [] };
       throw e;
     }
     this.countKept(sender, added, passed.length);
+    const straight = new Set(passed.map((p) => p.env));
+    this.remember(sender, senderDevice, taken.filter((e) => !straight.has(e))); // the others once they are safe
     return { mismatch: [], ts, passed };
   }
 
@@ -636,9 +646,9 @@ export class Store {
     }
   }
 
-  /** Remembers what reached a connected phone, so that the same request sent again does nothing. */
-  handedOver(sender: string, senderDevice: number, list: Passed[]): void {
-    for (const p of list) this.recent.set(this.mark(sender, senderDevice, p.env), Date.now());
+  /** Remembers what was stored or has reached a connected phone, so that the same request sent again does nothing. */
+  remember(sender: string, senderDevice: number, list: Envelope[]): void {
+    for (const e of list) this.recent.set(this.mark(sender, senderDevice, e), Date.now());
   }
 
   /** Stores what a connected phone did not confirm in time. The id stays, so a late confirmation still removes it. */
@@ -723,7 +733,7 @@ export class Store {
   }
 
   /** Reserves space for a new file. quota_exceeded over the daily allowance or the total quota. */
-  createBlob(owner: string, size: number, dailyLimit: number, totalQuota: number, copies = 0): string {
+  createBlob(owner: string, size: number, dailyLimit: number, totalQuota: number, due = ""): string {
     return this.tx(() => {
       // Nobody may fill the store alone: a quarter of it is the most one account can hold.
       if (int(this.one("SELECT COALESCE(SUM(size),0) AS n FROM blobs WHERE owner=?", owner)!.n) + size > Math.max(totalQuota / 4, size)) throw errFull();
@@ -733,7 +743,7 @@ export class Store {
       if (used + size > dailyLimit) throw errFull();
       if (this.blobBytes() + size > totalQuota) throw errFull();
       const id = randomId(24);
-      this.run("INSERT INTO blobs(id,owner,size,created,copies) VALUES(?,?,?,?,?)", id, owner, size, Date.now(), copies);
+      this.run("INSERT INTO blobs(id,owner,size,created,due) VALUES(?,?,?,?,?)", id, owner, size, Date.now(), due);
       this.run("INSERT INTO blob_day(owner,day,bytes) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET day=excluded.day, bytes=excluded.bytes", owner, day, used + size);
       this.addBlobBytes(size);
       return id;
@@ -754,26 +764,31 @@ export class Store {
     if (r.length) this.addBlobBytes(-size);
   }
 
-  /**
-   * Phones say that they need these files no longer; mark is a short fingerprint of the phone per
-   * file. Returns the files everybody has: they are off the ledger and their bytes can go.
-   */
-  gotBlobs(list: { id: string; mark: string }[]): string[] {
-    return this.tx(() => {
-      const gone: string[] = [];
-      for (const { id, mark } of list) {
-        const r = this.one("SELECT size,copies,got FROM blobs WHERE id=?", id);
-        if (!r) continue;
-        const marks = str(r.got).split(" ").filter(Boolean);
-        if (marks.includes(mark)) continue;
-        marks.push(mark);
-        if (int(r.copies) > 0 && marks.length >= int(r.copies)) {
-          this.deleteBlob(id, int(r.size));
-          gone.push(id);
-        } else this.run("UPDATE blobs SET got=? WHERE id=?", marks.join(" "), id);
-      }
-      return gone;
-    });
+  /** A phone needs these files no longer. Returns those that nobody else waits for: they are off the ledger and their bytes can go. */
+  gotBlobs(account: string, device: number, ids: string[]): string[] {
+    const me = phone(account, device);
+    return this.tx(() => ids.filter((id) => {
+      const r = this.one("SELECT size,due FROM blobs WHERE id=?", id);
+      return r !== undefined && this.excuse(id, r, (p) => p !== me);
+    }));
+  }
+
+  /** Phones that were removed will never fetch what waits for them. Returns the files that nobody else waits for. */
+  phonesGone(account: string): string[] {
+    const here = new Set(this.devices(account).map((d) => phone(account, d.id)));
+    const mine = phone(account, "");
+    return this.tx(() => this.all("SELECT id,size,due FROM blobs WHERE instr(due,?)>0", mine)
+      .filter((r) => this.excuse(str(r.id), r, (p) => !p.startsWith(mine) || here.has(p))).map((r) => str(r.id)));
+  }
+
+  /** Leaves only some phones on the list of a file. True when that emptied it and the file is off the ledger. */
+  private excuse(id: string, r: Record<string, SqlStorageValue>, stays: (phone: string) => boolean): boolean {
+    const due = words(str(r.due));
+    const left = due.filter(stays);
+    if (left.length === due.length) return false;
+    if (left.length === 0) this.deleteBlob(id, int(r.size));
+    else this.run("UPDATE blobs SET due=? WHERE id=?", left.join(" "), id);
+    return left.length === 0;
   }
 
   /** The owner takes files back, for example with a message deleted for everybody. */

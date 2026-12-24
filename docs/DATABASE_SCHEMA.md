@@ -13,7 +13,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **devices** — the phones of an account; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
 - **prekeys** — one list row for each device and kind. Columns: `account`, `device`, `kind`, `data`
 - **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
-- **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`, `copies` (how many phones shall have it; 0: until it expires), `got` (short marks of those that have it)
+- **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`, `due` (the phones that were told about it and do not have it yet, as short marks; empty: nobody was told, it stays until it expires)
 - **blob_day** — bytes uploaded today per account. Columns: `owner`, `day`, `bytes`
 - **invites** — open invitations. Columns: `code`, `creator`, `uses_left`, `admin`, `expires`
 - **rooms** — running games. Columns: `id`, `data`, `updated`

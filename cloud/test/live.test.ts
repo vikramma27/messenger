@@ -220,8 +220,10 @@ describe("files leave once everybody has them", () => {
       assert.deepEqual([f.blobs, f.chunks], [0, 0]);
       await c.want(404, c.raw("GET", `/v1/blobs/${id}`));
 
-      // Sent again to one phone: one report is enough.
-      const again = await upload(a, 1000, { copies: 1 });
+      // Sent again to one phone: only that one counts.
+      const again = await upload(a, 1000, { to: b.account, device: b.device });
+      await got(c, [again]);
+      assert.equal((await s.stats()).blobs, 1);
       await got(b, [again]);
       assert.equal((await s.stats()).blobs, 0);
       // A picture of a person is never counted: it stays for those who come later.
@@ -237,7 +239,61 @@ describe("files leave once everybody has them", () => {
     }
   });
 
-  it("a message sent twice, or later to somebody else, keeps the count right", async () => {
+  it("asked twice while the phone is slow, it is still waited for only once", async () => {
+    const { s, a, b } = await pair({ HAND_MS: "600" });
+    try {
+      const c = await joined(s, "guest_three");
+      await online(b, false); // connected, but does not confirm
+      const id = await upload(a, 1000);
+      const m = { envelopes: [a.env("guid-slowly", b, "photo"), a.env("guid-slowly", c, "photo")], blobs: [id] };
+      await Promise.all([1, 2, 3].map(async () => a.want(200, a.do("POST", "/v1/messages", m))));
+      assert.equal((await s.stats()).queued, 2);
+      for (const p of [b, c]) {
+        p.eager = true;
+        await p.connect();
+        assert.deepEqual((await p.next("msgs")).msgs.map(text), ["photo"]);
+        await p.next("idle");
+      }
+      // Both have the message, and the answer to the sender was lost once more.
+      assert.equal((await s.stats()).queued, 0);
+      b.ws!.send(JSON.stringify({ t: "got", ids: [id] }));
+      await b.next("got");
+      await a.want(200, a.do("POST", "/v1/messages", m));
+      await pause(100);
+      assert.deepEqual([b.texts(), c.texts(), (await s.stats()).blobs], [[], [], 1]); // nothing arrives twice
+      c.ws!.send(JSON.stringify({ t: "got", ids: [id] }));
+      await c.next("got");
+      assert.equal((await s.stats()).blobs, 0);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("nobody waits for a phone that is gone, and a phone that was not told does not count", async () => {
+    const { s, a, b } = await pair();
+    try {
+      const c = await joined(s, "guest_three");
+      const one = await upload(a, 1000);
+      const two = await upload(a, 1000);
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-photo-1", b, "photo"), a.env("guid-photo-1", c, "photo")], blobs: [one] }));
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-photo-2", b, "photo")], blobs: [two] }));
+      await online(a);
+      a.ws!.send(JSON.stringify({ t: "got", ids: [one, two] })); // the sender's own phone
+      await a.next("got");
+      await online(c);
+      c.ws!.send(JSON.stringify({ t: "got", ids: [one, two] })); // two was never for this one
+      await c.next("got");
+      assert.equal((await s.stats()).blobs, 2);
+      await b.want(200, b.do("DELETE", "/v1/accounts/me"));
+      assert.deepEqual([(await s.stats()).blobs, (await s.stats()).blobBytes], [0, 0]);
+      await pause(200);
+      assert.equal((await s.filesMeter()).blobs, 0);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a message sent twice, or later to somebody else, keeps the list right", async () => {
     const { s, a, b } = await pair();
     try {
       const c = await joined(s, "guest_three");
@@ -261,7 +317,8 @@ describe("files leave once everybody has them", () => {
       await b.next("got");
       assert.equal((await s.stats()).blobs, 1);
       await a.fails(400, "blobs", "POST", "/v1/messages", { envelopes: [a.env("guid-foreign2", b, "x")], blobs: [7] });
-      await a.fails(400, "copies", "POST", "/v1/blobs", { size: 5, copies: -1 });
+      await a.fails(400, "to", "POST", "/v1/blobs", { size: 5, to: b.account });
+      await a.fails(400, "to", "POST", "/v1/blobs", { size: 5, to: "nobody", device: 1 });
     } finally {
       await s.stop();
     }

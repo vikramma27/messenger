@@ -139,6 +139,47 @@ class OldFilesTest {
         a.e.media.metered = { false }
         a.offline(); a.back() // the phone changes to another network
         b.has(g)
+        // Somebody who was blocked between the question and the answer gets nothing.
+        b.loses(g)
+        a.e.media.metered = { true }
+        b.e.media.fetch(b.file(g).id)
+        until("promised again") { a.e.dao.againRows().singleOrNull()?.let { it.nextAt > a.e.now() } == true }
+        a.e.chats.block(b.id, true)
+        a.e.media.metered = { false }
+        a.offline(); a.back()
+        until("dropped") { a.e.dao.againRows().isEmpty() }
+        assertEquals(0, relay.count("blobs"))
+        assertEquals(FileState.ASKED, b.file(g).state)
+    }
+
+    @Test fun theSenderLoadingItAgainTakesItFromNobody() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.offline()
+        val g = a.e.chats.send(b.id, "", listOf(a.video()))
+        until("sent") { a.e.dao.message(g)!!.state == SendState.SENT }
+        a.loses(g)
+        assertEquals(FileState.READY, a.e.media.fetch(a.file(g).id))
+        until("said so") { a.e.dao.held().isEmpty() }
+        assertEquals("still there for the other one", 1, relay.count("blobs"))
+        b.back()
+        b.has(g)
+        until("forgotten") { relay.count("blobs") == 0 }
+    }
+
+    @Test fun aFileWaitsForSomebodyWhoIsHeldBack() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b); befriend(a, c)
+        val id = a.e.chats.createGroup("Family group", listOf(b.id, c.id))
+        until("group") { listOf(b, c).all { it.e.dao.chat(id) != null } }
+        a.e.tx { put(contact(c.id)!!.copy(changedAt = a.e.now())) } // another key, not looked at yet
+        val g = a.e.chats.send(id, "", listOf(a.video(once = true)))
+        until("the first has it") { b.e.dao.files(g).size == 1 }
+        assertEquals(FileState.READY, b.e.media.fetch(b.file(g).id))
+        until("said so") { b.e.dao.held().isEmpty() }
+        assertEquals("not forgotten", 1, relay.count("blobs"))
+        a.e.acceptIdentity(c.id, verified = false)
+        until("the second gets the message") { c.e.dao.files(g).size == 1 }
+        assertEquals(FileState.READY, c.e.media.fetch(c.file(g).id))
+        assertArrayEquals(bytes, c.content(g))
     }
 
     @Test fun aSecondPhoneGetsOldFilesFromTheFirst() = runBlocking {
@@ -176,7 +217,7 @@ class OldFilesTest {
         // The other phone answers with something else under the name of this file.
         val f = b.file(g)
         val other = a.e.files.store { it.write(ByteArray(1000)) }
-        val blob = a.e.net().createBlob(a.e.files.file(other.path).length(), 1).also { a.e.net().upload(it, a.e.files.file(other.path)) {} }
+        val blob = a.e.net().createBlob(a.e.files.file(other.path).length(), b.id, b.e.need().device).also { a.e.net().upload(it, a.e.files.file(other.path)) {} }
         a.offline()
         assertEquals(FileState.ASKED, b.e.media.fetch(f.id))
         b.e.tx { with(b.e.finder) { found(a.id, 1, Have(g, f.hash, b.e.need().device, true, blob)) } }

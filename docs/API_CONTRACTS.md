@@ -42,7 +42,7 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 
 ## Messages
 
-`POST /v1/messages` (1200) `{envelopes:[…], blobs:[…]}`, at most 500 envelopes, answers `{ts}`. `blobs` names the files this message brings (at most 100, own ones): the service adds the number of phones addressed, and forgets a file when that many have said `got`.
+`POST /v1/messages` (1200) `{envelopes:[…], blobs:[…]}`, at most 500 envelopes, answers `{ts}`. `blobs` names the files this message brings (at most 100, own ones): the service lists the phones addressed, and forgets a file when each of them has said `got`.
 
 ```json
 {"guid":"random, 8–64 characters","to":"account","device":1,"registrationId":123,"kind":"pre | msg","body":"base64, at most 256 KB","ephemeral":false,"ttl":0}
@@ -57,7 +57,7 @@ Three more run over the same connection and save a request each:
 | From the phone | Answer | |
 |---|---|---|
 | `{"t":"send","n":1,"envelopes":[…],"blobs":[…]}` | `{"t":"sent","n":1,"ts":…}` or `{"t":"no","n":1,"status":409,"error":"…","detail":…}` | the same as `POST /v1/messages`, with the same refusals; without an answer the phone asks again by POST |
-| `{"t":"got","ids":[…],"drop":[…]}` | `{"t":"got","ids":[…]}` | `ids`: this phone needs these files no longer; counted once for each phone. `drop`: the owner takes them back at once. At most 100 each |
+| `{"t":"got","ids":[…],"drop":[…]}` | `{"t":"got","ids":[…]}` | `ids`: this phone needs these files no longer; a phone that was not told about a file changes nothing. `drop`: the owner takes them back at once. At most 100 each |
 
 A message for a connected phone is handed over without being stored; it is stored only when the phone does not confirm it within 2.5 s. The sender gets its answer after one of the two, so nothing is lost in between.
 
@@ -67,7 +67,7 @@ A message for a connected phone is handed over without being stored; it is store
 
 | Call | Per min. | |
 |---|---|---|
-| `POST /v1/blobs` | 240 | `{size, copies}` → `{id}`. `copies` (optional): how many phones will fetch it, when no message names it; without it and without a message the file stays until it expires |
+| `POST /v1/blobs` | 240 | `{size, to, device}` → `{id}`. `to` and `device` (optional): the one phone it is for, when no message names it; without them and without a message the file stays until it expires |
 | `HEAD /v1/blobs/{id}` | 600 | header `Upload-Offset`: how much has arrived (own files) |
 | `PATCH /v1/blobs/{id}` | 1200 | bytes from `Upload-Offset` on; goes on after a break |
 | `GET /v1/blobs/{id}` | 1200 | bytes, ranges allowed |
@@ -75,7 +75,7 @@ A message for a connected phone is handed over without being stored; it is store
 
 The id is a random secret. It travels with the key inside the encrypted message.
 
-**Old files.** The service does not keep them, so phones ask each other, inside encrypted messages (`Want`, `Have` in `core/Content.kt`): who of this chat still has the file with this checksum? One of those that have it is asked to send the same encrypted bytes again, as a new blob with `copies` 1.
+**Old files.** The service does not keep them, so phones ask each other, inside encrypted messages (`Want`, `Have` in `core/Content.kt`): who of this chat still has the file with this checksum? One of those that have it is asked to send the same encrypted bytes again, as a new blob for that one phone.
 
 ## Games
 

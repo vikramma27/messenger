@@ -104,6 +104,11 @@ internal class Finder(private val e: Engine) {
         after { e.media.resume() }
     }
 
+    /** Asked again right before a file goes up: that can be hours after the question. */
+    fun Tx.may(who: String, group: String?): Boolean = who == e.need().id || contact(who)?.bond.let { bond ->
+        if (group == null) bond == Bond.FRIEND else bond != Bond.BLOCKED && chat(group)?.left == false && who in members(group)
+    }
+
     /** Nobody can keep this phone busy or use up its share of the service for the day. */
     private fun fair(who: String, size: Long): Boolean {
         val t = e.now()

@@ -301,7 +301,7 @@ class Engine(
     private suspend fun deliver(row: Outbox) {
         val packet = json.decodeFromString(Packet.serializer(), row.packet)
         val to = row.targets.split(',').filter { it.isNotEmpty() }
-        val files = if (row.wire != row.guid) emptyList() else when (val b = packet.body) { // sent again to one phone: counted already
+        val files = if (row.wire != row.guid || tx { sent(row.wire) != null }) emptyList() else when (val b = packet.body) { // sent again, or to somebody who was held back
             is Text -> b.files.map { it.blob }
             is StoryPost -> listOfNotNull(b.file?.blob)
             else -> emptyList()
@@ -342,7 +342,8 @@ class Engine(
             }
             if (envelopes.isEmpty()) return Pushed(now(), held)
             try {
-                return Pushed(a.send(envelopes, files), held)
+                // While somebody is held back the service must not forget the files after the others: they stay their thirty days.
+                return Pushed(a.send(envelopes, if (held.isEmpty()) files else emptyList()), held)
             } catch (e: Refused) {
                 if (e.code != "device_mismatch") throw e
                 for (x in Api.mismatches(e)) {

@@ -10,6 +10,7 @@ import { Rooms, type RoomHost } from "./rooms.ts";
 import {
   DAY_MS, Store, TOKEN_LIFETIME_MS,
   type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
+  phone,
 } from "./store.ts";
 import { TurnSource, turnGrants } from "./turn.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
@@ -124,6 +125,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private readonly routes: Route[];
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly closed = new WeakSet<WebSocket>();
+  private readonly underway = new Map<string, Promise<void>>(); // messages that wait for a phone's confirmation right now
   private readonly handing = new Map<string, Handing>(); // by "account|device|message id"
   private readonly silent = new WeakSet<WebSocket>(); // did not confirm in time: nothing goes straight there until it speaks again
   private macKey: CryptoKey | null = null;
@@ -522,7 +524,10 @@ export class Home extends DurableObject<Env> implements RoomHost {
       if (!this.store.useNonce(`l:${nonce}`, exp + 60000)) throw errAuth();
       return this.store.addDevice(account, device, replace, t.hash, t.expires);
     });
-    if (replace) this.drop(account, 0);
+    if (replace) {
+      this.drop(account, 0);
+      this.dropFiles(this.store.phonesGone(account));
+    }
     return this.session(account, id, t.secret, t.expires);
   }
 
@@ -547,8 +552,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private removeAccount(account: string): void {
     this.rooms.leaveAll(account);
-    const blobs = this.store.deleteAccount(account);
-    this.dropFiles(blobs);
+    this.dropFiles([...this.store.deleteAccount(account), ...this.store.phonesGone(account)]);
     this.drop(account, 0);
   }
 
@@ -572,6 +576,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const id = Number(r.params.id);
     if (!/^-?\d+$/.test(r.params.id!) || !Number.isSafeInteger(id)) throw bad("device_id");
     this.store.removeDevice(r.account, id);
+    this.dropFiles(this.store.phonesGone(r.account));
     this.drop(r.account, id);
     return json(200, {});
   }
@@ -642,6 +647,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
     for (const e of envs) {
       if ((e.kind !== "pre" && e.kind !== "msg") || e.body.length === 0 || e.body.length > MAX_BODY || e.guid.length < 8 || e.guid.length > 64 || e.ttl < 0) throw bad("envelope");
     }
+    // The same message again while the first request still waits for a phone: its outcome is this one's, too.
+    const marks = envs.filter((e) => !e.ephemeral).map((e) => this.store.mark(account, device, e));
+    for (let busy; (busy = marks.map((m) => this.underway.get(m)).filter((x) => x !== undefined)).length > 0; ) await Promise.all(busy);
     const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
       perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, blobs: this.ids(q, "blobs"),
       live: (to, d) => this.ready(to, d),
@@ -658,18 +666,31 @@ export class Home extends DurableObject<Env> implements RoomHost {
       }
     }
     if (passed.length > 0) {
-      const ok = await answers;
-      this.store.handedOver(account, device, passed.filter((_, i) => ok[i]));
-      const late = passed.filter((_, i) => !ok[i]);
-      if (late.length > 0) {
-        this.store.keep(account, device, late, ts);
-        for (const { env } of late) for (const ws of this.sockets(`d:${env.to}:${env.device}`)) {
-          ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
-          this.pump(ws); // it may have connected anew
-        }
+      let done = (): void => undefined;
+      const outcome = new Promise<void>((r) => { done = r; });
+      const own = passed.map((p) => this.store.mark(account, device, p.env));
+      for (const m of own) this.underway.set(m, outcome);
+      try {
+        await this.settle(account, device, passed, await answers, ts);
+      } finally {
+        for (const m of own) this.underway.delete(m);
+        done();
       }
     }
     return ts;
+  }
+
+  /** What was confirmed is done; the rest is stored. */
+  private settle(account: string, device: number, passed: Passed[], ok: boolean[], ts: number): void {
+    const late = passed.filter((_, i) => !ok[i]);
+    if (late.length > 0) {
+      this.store.keep(account, device, late, ts);
+      for (const { env } of late) for (const ws of this.sockets(`d:${env.to}:${env.device}`)) {
+        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
+        this.pump(ws); // it may have connected anew
+      }
+    }
+    this.store.remember(account, device, passed.map((p) => p.env));
   }
 
   private ids(q: Obj, k: string): string[] {
@@ -846,15 +867,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 
   /** {t:"got", ids, drop}: this phone needs the files in ids no longer; the owner takes back those in drop. */
-  private async got(ws: WebSocket, att: Att, q: unknown): Promise<void> {
+  private got(ws: WebSocket, att: Att, q: unknown): void {
     try {
       const o = Obj.from(q);
       const ids = this.ids(o, "ids");
       const drop = this.ids(o, "drop");
       if (!this.limiter.allow(`got|${att.account}`, 600)) throw errLimited();
-      // The mark tells phones apart without writing down who they are.
-      const marks = await Promise.all(ids.map(async (id) => ({ id, mark: b64((await sha256(`${id}|${att.account}|${att.device}`)).slice(0, 6)) })));
-      const gone = [...this.store.gotBlobs(marks), ...this.store.dropBlobs(att.account, drop)];
+      const gone = [...this.store.gotBlobs(att.account, att.device, ids), ...this.store.dropBlobs(att.account, drop)];
       if (gone.length > 0) this.dropFiles(gone);
       this.send(ws, { t: "got", ids: [...ids, ...drop] });
     } catch (e) {
@@ -945,9 +964,11 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const size = q.int("size");
     if (size < 1) throw bad("size");
     if (size > this.cfg.maxBlob) throw errTooLarge();
-    const copies = q.int("copies"); // known at once when a file is sent again to one phone; otherwise the message says it
-    if (copies < 0 || copies > MAX_ENVELOPES) throw bad("copies");
-    const id = this.store.createBlob(r.account, size, this.cfg.dailyBlobs, this.cfg.blobQuotaBytes, copies);
+    // A file sent again to one phone names it here; otherwise the message says who gets it.
+    const to = q.str("to");
+    const device = q.int("device");
+    if (to && (!this.store.account(to) || device < 1)) throw bad("to");
+    const id = this.store.createBlob(r.account, size, this.cfg.dailyBlobs, this.cfg.blobQuotaBytes, to ? phone(to, device) : "");
     return json(200, { id });
   }
 
