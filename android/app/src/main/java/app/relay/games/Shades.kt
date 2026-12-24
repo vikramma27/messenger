@@ -559,7 +559,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     }
 
     GameStage(seats = {}, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, over = {
-        Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) { header() } }
+        if (t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp)) { header() } }
     }, controls = {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val goBack = choosing != null || aim != null

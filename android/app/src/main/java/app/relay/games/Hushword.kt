@@ -316,7 +316,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 }
             },
             over = {
-                Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                if (ask != 0 && playing || done && shown || t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(10.dp)) {
                         if (ask != 0 && playing) Controls(ask, busy, { asked = it }, ::lamp, ::stop)
                         if (done && shown) Ending(found, rows.size, par, gaveUp, answer, over, { glory.value })
