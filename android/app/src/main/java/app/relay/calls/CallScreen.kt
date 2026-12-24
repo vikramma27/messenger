@@ -371,7 +371,7 @@ internal fun tableWords(t: TableAsk) = "${t.by} wants to play ${app.relay.ui.gam
 
 /** What the one who set a table hears back: who comes and who said not now. */
 internal fun answerWords(c: Call): String? {
-    if (!c.answered || c.table?.mine != true || c.answers.isEmpty()) return null
+    if (c.table?.mine != true || c.answers.isEmpty()) return null
     fun named(yes: Boolean) = c.answers.filterValues { it == yes }.keys.map { id -> c.seats.find { it.who == id }?.name ?: "Somebody" }
     val come = named(true); val not = named(false)
     return listOfNotNull(

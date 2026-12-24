@@ -252,7 +252,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (last in cells.indices && cells[last] >= 0) append("Last bead: ${beadWords(cells[last])} on thread ${last % cols + 1}. ")
         if (line.isNotEmpty()) append("Tied in a line: " + line.joinToString(", ") { "thread ${it % cols + 1} ${place(it)}" } + ".")
     }
-    val actions = if (busy) emptyList() else drops.values.map { d -> // while a move or the start is on its way nothing is offered that would not be done
+    val actions = drops.values.map { d ->
         val k = d.int("col")
         CustomAccessibilityAction("Drop on thread ${k + 1}, ${place(d.int("to"))}" + if (risky(d)) ". This lets $them finish four" else "") { drop(k); true }
     } + pulls.values.map { d ->
