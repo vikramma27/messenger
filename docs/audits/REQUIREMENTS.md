@@ -141,7 +141,7 @@ Verdicts: **done, tested** / **done, untested** (built and reachable, no automat
 |---|---|---|---|
 | 231 | Ludo (Homeward) | done, tested | `cloud/games/ludo.ts`; `ludo.test.ts`, `GamesTest.homewardAgainstTheApp` |
 | 232 | card game (Shades) | done, tested | `vannam.ts`; `vannam.test.ts`, `GamesTest` |
-| 233 | business game (Bazaar) | done, tested | `santhai.ts`; `santhai.test.ts`, `GamesTest`. The trade sheet closes itself (F30) |
+| 233 | business game | removed on 24 December 2026 at the wish of the Maintainer | was `santhai.ts` |
 | later | Connect 4 (Beadfall) by exact rules | done, tested | `beads.ts`; `beads.test.ts` |
 | later | word game (Hushword) by exact rules | done, tested | `words.ts`, eight rows, win within six; `words.test.ts` |
 | later | hints off when new, personal | half | `Settings.gameHints=false`; the switch does nothing in Homeward and Beadfall when the host plays the plain rules (F17) |

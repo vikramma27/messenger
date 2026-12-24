@@ -516,7 +516,7 @@ describe("the games with a twist", () => {
       const at = `/v1/rooms/${beads.id}`;
       await b!.want(200, b!.do("POST", `${at}/join`, { secret: beads.secret }));
       await a!.want(200, a!.do("POST", `${at}/start`, none));
-      for (const [x, col] of [[a, 0], [b, 1], [a, 0], [b, 1], [a, 0], [b, 1], [a, 0]] as const) await x!.want(200, x!.do("POST", `${at}/action`, { action: { type: "drop", col: 3 } }));
+      for (const [x, col] of [[a, 0], [b, 1], [a, 0], [b, 1], [a, 0], [b, 1], [a, 0]] as const) await x!.want(200, x!.do("POST", `${at}/action`, { action: { type: "drop", col } }));
       const mine = (await a!.do("GET", at)).json.duels;
       const theirs = (await b!.do("GET", at)).json.duels;
       assert.deepEqual([mine[0].won, mine[0].lost, mine[0].past, theirs[0].won, theirs[0].lost, theirs[0].past], [1, 0, "w", 0, 1, "l"]);
