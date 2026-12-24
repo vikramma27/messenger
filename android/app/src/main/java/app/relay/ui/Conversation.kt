@@ -244,7 +244,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
                     val mark = m.message.guid == start.first
                     val fresh = remember(m.message.guid) { i == 0 && m.message.at >= opened && woven.add(m.message.guid) }
-                    Column(Modifier.fillMaxWidth().woven().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
+                    Column(woven().fillMaxWidth().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
