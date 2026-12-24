@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -298,6 +299,32 @@ class BoardLooksTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() = shoot("large", hush().filterIndexed { i, _ -> i in setOf(1, 4) } + bead().filterIndexed { i, _ -> i in setOf(2, 3) } + homeward().filterIndexed { i, _ -> i in setOf(1, 6) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 6) } + bazaarSet().filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false))
+
+    /** The still stage: board and controls keep their bounds before a roll, while it rolls, after a pass and on another's turn. */
+    private fun stays() {
+        val h = homeward().toMap()
+        val b = bead()
+        val sets = listOf(
+            "Homeward" to listOf(h.getValue("ludo-start"), h.getValue("ludo-middle"), h.getValue("ludo-stitch"), h.getValue("ludo-capture"), h.getValue("ludo-triple")),
+            "Beadfall" to listOf(b[0].second, b[1].second, b[2].second, b[3].second),
+        )
+        rule.setContent { Stage(false) }
+        for ((game, list) in sets) {
+            var first: List<androidx.compose.ui.geometry.Rect>? = null
+            for (t in list) for (ms in listOf(0L, 300L, 2500L)) {
+                shown = t to false
+                rule.mainClock.advanceTimeBy(ms); rule.waitForIdle()
+                val now = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+                if (first == null) first = now else assertEquals("$game ${t.rev} at $ms ms", first, now)
+            }
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun stageStaysSmall() = stays()
+
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    @Test fun stageStaysTall() = stays()
 
     /** Moments half way: a row turning, the knot being tied, a bead on its way down. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

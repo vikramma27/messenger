@@ -39,11 +39,31 @@ private val NONE = Script(0)
 fun scriptOf(t: Table): Script = when (t.kind) {
     "ludo" -> homewardScript(t)
     "vannam" -> shadesScript(t)
-    "santhai" -> bazaarScript(t)
+    "beads" -> beadfallScript(t)
     else -> NONE
 }
 
 const val REST = Long.MAX_VALUE
+
+/** Somebody else's move stays on screen at least this long, so that it can be seen and understood. */
+const val OTHERS = 850L
+/** The turn passing from one seat to the next: a light travels, a soft sound. */
+const val HANDOVER = 500L
+
+/** One pace for every game: the act's own script, at least [OTHERS] for another's move, then the handover. */
+fun paced(t: Table, before: Table?): Paced {
+    val s = scriptOf(t)
+    if (s.length <= 0L) return Paced(s, -1L, -1)
+    val others = t.events.orEmpty().any { it.seat >= 0 && it.seat != t.you }
+    val body = if (others) maxOf(s.length, OTHERS) else s.length
+    val from = before?.game?.let { if (it.str("phase") == "over") -1 else it.int("turn", -1) } ?: -1
+    val to = t.game?.let { if (it.str("phase") == "over") -1 else it.int("turn", -1) } ?: -1
+    if (to < 0 || to == from && t.events.orEmpty().none { it.seat >= 0 && it.seat != to }) return Paced(Script(body, s.beats), -1L, -1)
+    return Paced(Script(body + HANDOVER, s.beats + Beat(body, app.relay.R.raw.pluck, if (to == t.you) 1.5f else 1.2f, 0.35f, if (to == t.you) Tap.PICK else null)), body, to)
+}
+
+/** A paced act: its script, and when and to whom the turn is handed over (-1: it is not). */
+class Paced(val script: Script, val handAt: Long, val handTo: Int)
 
 @Stable
 class Reel internal constructor(first: Table, still: Boolean) {
@@ -55,6 +75,9 @@ class Reel internal constructor(first: Table, still: Boolean) {
         private set
     /** Milliseconds into the act, or [REST]. Read it in a drawing only. */
     var ms by mutableLongStateOf(if (still || scriptOf(first).length == 0L) REST else 0L)
+        private set
+    /** The pace of the act on screen: its sounds and the handover of the turn. */
+    var pace by mutableStateOf(paced(first, null))
         private set
     /** True while an act plays: for what the page decides once per act, never per frame. */
     var playing by mutableStateOf(ms != REST)
@@ -69,6 +92,7 @@ class Reel internal constructor(first: Table, still: Boolean) {
     private val queue = ArrayDeque<Table>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     internal var away = false
+    private var calm = still
 
     /** The newest table: behind it the board may still be playing older acts. */
     val latest: Table get() = newest
@@ -83,9 +107,11 @@ class Reel internal constructor(first: Table, still: Boolean) {
             return
         }
         // Back after a while, or too many answers at once: the present at once.
-        val jump = still || away || t.rev > seen + 3 || scriptOf(t).length == 0L
+        // Reduced motion still waits as long, so there is the same time to read.
+        calm = still
+        val jump = away || t.rev > seen + 3 || scriptOf(t).length == 0L
         seen = t.rev; newest = t; away = false
-        if (jump) { queue.clear(); before = act; act = t; rest(); return }
+        if (jump) { queue.clear(); before = act; act = t; pace = paced(t, before); rest(); return }
         queue.addLast(t)
         while (queue.size > 3) queue.removeFirst()
         wake.trySend(Unit)
@@ -95,7 +121,7 @@ class Reel internal constructor(first: Table, still: Boolean) {
     fun skip() {
         if (!playing && queue.isEmpty()) return
         queue.clear()
-        if (act.rev != newest.rev) { before = act; act = newest }
+        if (act.rev != newest.rev) { before = act; act = newest; pace = paced(newest, before) }
         rest()
     }
 
@@ -114,14 +140,22 @@ class Reel internal constructor(first: Table, still: Boolean) {
     }
 
     private suspend fun play(t: Table) {
-        val length = scriptOf(t).length
+        pace = paced(t, before)
+        val length = pace.script.length
         if (length <= 0) { rest(); return }
-        ms = 0; playing = true; take++
+        playing = true; take++
         val mine = take
+        if (calm) { // no movement: the end of the act stands for as long as it would have played
+            ms = REST
+            kotlinx.coroutines.delay(length)
+            if (take == mine) rest()
+            return
+        }
+        ms = 0
         val start = withFrameMillis { it }
         while (take == mine) {
             val now = withFrameMillis { it }
-            val hurry = if (queue.isEmpty()) 1f else 1.6f // behind: catch up a little faster
+            val hurry = if (queue.size >= 2) 1.3f else 1f // far behind: catch up a little, never at lightning speed
             ms = (((now - start) * hurry).toLong()).coerceAtLeast(0L)
             if (ms >= length) break
         }
