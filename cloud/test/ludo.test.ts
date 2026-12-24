@@ -260,3 +260,24 @@ test("TestLudoSimulation", () => {
     simulate("ludo", seats, 300, 30000, check, null);
   }
 });
+
+/** Hints are each person's own choice on their phone: the facts come in the plain rules too. */
+test("TestLudoPlainRulesKeepTheHints", () => {
+  let dangerous = 0;
+  for (let n = 0; n < 40; n++) {
+    const g = newLudo(2 + (n % 3), new Splitmix(100 + n), false) as LudoGame;
+    for (let k = 0; k < 400 && g.result() === null; k++) {
+      const seat = g.turn();
+      const legal = g.legal(seat);
+      for (const m of legal.filter((x) => x.type === "move")) {
+        assert.ok(typeof m.catches === "number" && Array.isArray(m.danger), JSON.stringify(m));
+        if ((m.danger as number[]).length > 0) dangerous++;
+      }
+      assert.ok(!legal.some((x) => x.type === "choose"), "no chosen numbers in the plain rules");
+      const a = legal.length > 0 ? legal[k % legal.length]! : null;
+      if (a === null) break;
+      apply(g, seat, JSON.stringify(a));
+    }
+  }
+  assert.ok(dangerous > 20, `only ${dangerous} dangerous moves seen`);
+});
