@@ -54,7 +54,7 @@ The service is the referee: its `Home` object rolls the dice, shuffles, checks e
 
 ### Assistant
 
-`Assistant` asks a `Brain`: the phone's own model (AICore) if there is one, else a model file the person downloaded (LiteRT-LM), else none. Without a model it only picks out questions, dates and links, and offers ready-made replies. It reads what a tap hands to it. Nothing runs before the person switches it on.
+`Assistant` asks a `Brain`: the phone's own model (Gemini Nano through AICore, in whichever of its four versions Android offers; on Wi-Fi it is fetched by itself once the assistant is on) if there is one, else a model file the person downloaded (LiteRT-LM), else none. `Catalogue` lists the models on Hugging Face that write text, run on any phone, need no account and fit this phone's memory; the size and the SHA-256 of a file come from the site before the download and are checked after it. Without a model it only picks out questions, dates and links, and offers ready-made replies. It reads what a tap hands to it. Nothing runs before the person switches it on.
 
 ### Maps
 
