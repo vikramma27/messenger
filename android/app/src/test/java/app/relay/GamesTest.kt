@@ -515,6 +515,22 @@ class GamesTest {
         assertTrue("the call back is heard once", titled("The others are waiting for you at the table").isEmpty())
     }
 
+    /**
+     * The race behind a lobby that showed nothing (or "closed"): the list of tables was asked for, a table was joined and started
+     * while the answer was on its way, and the older answer took it away again.
+     */
+    @Test fun aListAskedForBeforeATableWasJoinedDoesNotTakeItAway() {
+        until("the list", 60) { app.graph.tables.fresh.value }
+        val asked = app.relay.core.mono()
+        val stale = runBlocking { e.net().rooms().rooms }
+        val t = runBlocking { other.e.net().createRoom("beads") }
+        runBlocking { app.graph.tables.join(t.id, t.secret); other.e.net().roomOp(t.id, "start") }
+        until("started here") { app.graph.tables.rooms.value[t.id]?.status == "playing" }
+        rule.runOnUiThread { app.graph.tables.take(stale, asked) }
+        assertTrue("the table stays", t.id in app.graph.tables.rooms.value)
+        assertFalse("and is not said to be closed", t.id in app.graph.tables.closed.value)
+    }
+
     // ---- games without a connection (F18)
 
     /** A table exists, the service goes away and the app starts anew: the table is still listed, with the time it is from. */
