@@ -48,6 +48,16 @@ class JoinTest {
         assertNull("nothing is waited for any more", b.e.tx { kv(Joins.WAIT + g) })
     }
 
+    @Test fun aGroupLinkOpenedBeforeHavingAnAccountAsksAfterwards() = runBlocking {
+        val a = person("Host"); val c = person("Contact"); befriend(a, c)
+        val g = a.e.chats.createGroup("Family group", listOf(c.id))
+        val i = shared(a.e.joins.make(g))
+        val b = Phone("Guest phone").also { phones += it; it.e.account.join(i, "guest", "Guest"); it.online() }
+        until("the admin sees who asks") { a.e.joins.asking(g).first().singleOrNull()?.who == b.id }
+        a.e.joins.approve(g, b.id)
+        until("in the group") { b.e.dao.chat(g)?.left == false }
+    }
+
     @Test fun aNewLinkEndsTheOldOneAndALinkCanBeSwitchedOff() = runBlocking {
         val a = person("Host"); val c = person("Contact"); befriend(a, c)
         val g = a.e.chats.createGroup("Family group", listOf(c.id))

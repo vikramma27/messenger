@@ -49,7 +49,9 @@ class Accounts internal constructor(private val e: Engine) {
         val m = Me(s.accountId, s.deviceId, server.copy(name = info.name), s.handle, name.trim().take(60), mark = Mark.checked(mark))
         e.tx { settle(m) }
         // The person who sent the link becomes the first contact. If that fails now, the link still works later.
-        if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
+        // A group's link asks to be let into the group.
+        if (invite?.group != null) e.attempt { e.joins.ask(invite) }
+        else if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
         return m
     }
 
