@@ -30,6 +30,7 @@ import app.relay.MainActivity
 import app.relay.R
 import app.relay.core.Settings
 import app.relay.core.Vault
+import app.relay.graph
 import kotlinx.coroutines.launch
 
 /** The finger that stands in for the person's own code. */
