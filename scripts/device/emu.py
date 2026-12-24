@@ -35,6 +35,10 @@ def nodes():
                 w = n.get('text') or n.get('content-desc')
                 b = list(map(int, re.findall(r'\d+', n.get('bounds'))))
                 out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package')))
+            # Android's own apps stand still now and then on a busy machine, and their message covers ours: wait, as a person would. Our own app never gets this help.
+            m = next((w[1] for w in out if "isn't responding" in w[1]), ''); wait = next((w[3] for w in out if w[1] == 'Wait'), None)
+            if m and wait and 'agtongue' not in m:
+                print('   Android says:', m, flush=True); sh(f'input tap {(wait[0] + wait[2]) // 2} {(wait[1] + wait[3]) // 2}'); time.sleep(2); continue
             return out
         time.sleep(0.6)
     print('   the screen could not be read:', x.strip()[:200] or 'no answer', flush=True)
