@@ -83,6 +83,8 @@ class FakeOutside : Calls.Outside {
     override fun resume(c: Call, done: () -> Unit) { log += "resume"; done() }
     override fun outgoing(c: Call) { log += "outgoing" }
     override fun answered(c: Call) { log += "answered" }
-    override fun ended(c: Call, end: Int) { log += "ended" }
+    /** What each end screen said. */
+    val notes = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun ended(c: Call, end: Int) { log += "ended"; notes += c.note }
     override fun missed(row: CallRow, title: String) { log += "missed" }
 }

@@ -10,7 +10,10 @@ import app.relay.calls.Place
 import app.relay.calls.Route
 import app.relay.calls.Saver
 import app.relay.calls.Stage
+import app.relay.calls.callTable
 import app.relay.calls.liveLine
+import app.relay.calls.setTable
+import app.relay.calls.startWhenAllSit
 import app.relay.calls.rates
 import app.relay.core.Bond
 import app.relay.core.CallEnd
@@ -390,7 +393,8 @@ class CallTest {
             connect()
             c.ring(b.phone.id, false)
             wait("it waits") { b.calls.waiting.value != null }
-            pass("given up", 240, 250) { c.call?.stage == Stage.OVER } // slower, so that the word "busy" has time to arrive
+            pass("B gives up first", 60) { b.calls.waiting.value == null }
+            wait("the word busy arrives before the caller gives up") { c.call?.stage == Stage.OVER }
             assertEquals("On another call", c.call!!.note)
             assertEquals(Stage.ON, b.call?.stage)
             wait("noted as missed") { b.rows().any { it.chat == c.phone.id && it.end == CallEnd.MISSED } }
@@ -437,8 +441,8 @@ class CallTest {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(false)
-        pass("given up", 60) { a.call?.stage == Stage.OVER && b.call?.stage == Stage.OVER }
-        for (s in listOf(a, b)) assertEquals("These two networks do not let the phones reach each other. Try Wi-Fi on one side.", s.call!!.note)
+        pass("given up", 60) { "ended" in a.log && "ended" in b.log }
+        for (s in listOf(a, b)) assertEquals("These two networks do not let the phones reach each other. Try Wi-Fi on one side.", s.graph.outside.notes.last())
     }
 
     /** "Use less data for calls": always, or by itself on mobile data; the rates really go down. */
@@ -496,5 +500,92 @@ class CallTest {
         Side(a.phone) // the app starts again
         wait("closed") { a.rows().any { it.id == id && it.endedAt > 0 } }
         wait("in the chat") { a.phone.e.dao.message("c-$id") != null }
+    }
+
+    // ---- the call sits down at a game table
+
+    /** Sets a table from A's call and waits until B is asked to sit down. */
+    private fun setTable(kind: String = "ludo", vararg asked: Side = arrayOf(b)): String {
+        val room = work { a.graph.setTable(kind) }
+        wait("asked to sit down") { asked.all { s -> s.call?.table?.room == room && s.call?.table?.mine == false } }
+        assertEquals("Host", b.call!!.table!!.by)
+        return room
+    }
+
+    private fun Side.sit(room: String) { val t = call!!.table!!; work { graph.tables.join(t.room, t.secret) }; calls.sitAt(room) }
+
+    /** Call, table, back: the pictures get small at the table and large again, and the connection is never made anew. */
+    @Test fun theCallGoesToTheTableAndBack() {
+        connect(video = true)
+        val wires = a.studio.wires.size to b.studio.wires.size
+        val room = setTable()
+        a.calls.sitAt(room); b.sit(room)
+        wait("small pictures both ways") { a.studio.wires.last().shared?.second == true && b.studio.wires.last().shared?.second == true }
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("the table starts by itself when both sit") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+        b.calls.sitAt(null) // B leaves the table: the call page again
+        wait("B's pictures large again") { a.studio.wires.last().shared?.second == false }
+        assertEquals("the talk never broke", wires, a.studio.wires.size to b.studio.wires.size)
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        assertTrue(b.call!!.video)
+    }
+
+    /** The call ends at the table: the table stays and goes on. */
+    @Test fun theCallEndsAtTheTable() {
+        connect()
+        val room = setTable()
+        a.calls.sitAt(room); b.sit(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("playing") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+        a.calls.hangUp()
+        wait("over") { a.free() && b.free() }
+        work { b.graph.tables.load(room) }
+        assertEquals("the game goes on without the call", "playing", b.graph.tables.rooms.value[room]?.status)
+    }
+
+    /** The other one says "Not now": the call goes on, the table waits, nothing starts by itself. */
+    @Test fun theSecondPersonDeclinesTheTable() {
+        connect()
+        val room = setTable("beads")
+        b.calls.notNow()
+        assertNull(b.call!!.table)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        assertEquals("lobby", a.graph.tables.rooms.value[room]?.status)
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON && a.call!!.table?.mine == true)
+    }
+
+    /** A group call of four sits down at one table, and it starts when all four are there. */
+    @Test fun aGroupCallOfFourSitsDown() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        val d = Side(work { relay.join("Fourth", "fourth_one") })
+        try {
+            work { for (x in listOf(c, d)) befriend(a.phone, x.phone); befriend(b.phone, c.phone); befriend(b.phone, d.phone); befriend(c.phone, d.phone) }
+            val g = work { a.phone.e.chats.createGroup("Circle", listOf(b.phone.id, c.phone.id, d.phone.id)) }
+            wait("group everywhere") { listOf(b, c, d).all { it.phone.e.dao.chat(g) != null } }
+            a.ring(g, false)
+            wait("three ring") { listOf(b, c, d).all { it.call?.stage == Stage.ASKING } }
+            listOf(b, c, d).forEach { it.calls.answer(false) }
+            wait("all four", 40) { talking(a, b, c, d) }
+            val room = setTable("ludo", b, c, d)
+            a.calls.sitAt(room)
+            listOf(b, c).forEach { it.sit(room) }
+            work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+            assertEquals("not before the fourth", "lobby", a.graph.tables.rooms.value[room]?.status)
+            d.sit(room)
+            wait("all four sit, it starts") { work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+            assertTrue(talking(a, b, c, d))
+        } finally { c.phone.close(); d.phone.close() }
+    }
+
+    /** From a table without a call: "Call the table" rings the other, and on answering both are in their seats at once. */
+    @Test fun theTableCallsItsPeople() {
+        val t = work { a.graph.tables.create("beads") }
+        work { a.phone.e.chats.inviteToGame(b.phone.id, t); b.graph.tables.join(t.id, t.secret) }
+        work { a.graph.tables.load(t.id) }
+        assertNull(work { a.graph.callTable(t.id, false) })
+        wait("B rings, from the table") { b.call?.stage == Stage.ASKING && b.call?.table?.seated == true && b.call?.table?.room == t.id }
+        assertEquals(t.id, a.call?.atTable)
+        b.calls.answer(false)
+        wait("talking") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
     }
 }
