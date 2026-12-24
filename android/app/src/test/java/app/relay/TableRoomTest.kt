@@ -246,7 +246,9 @@ class TableRoomTest {
         press("Show larger")
         rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
         assertTrue("the picture grew", bounds("call-room").height > before * 1.3f)
-        assertTrue("the board is still there", bounds("board").height > 100 * dens())
+        // The board folds smaller under the large face but stays on the screen, and the controls stay whole.
+        assertTrue("the board is still there: ${bounds("board").height / dens()} dp", bounds("board").height > 60 * dens())
+        whole("grown", 110f)
         shoot("phone-grown")
         press("Show smaller")
         rule.mainClock.advanceTimeBy(600); rule.waitForIdle()

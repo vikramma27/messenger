@@ -682,7 +682,7 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @C
     } else Column(Modifier.fillMaxSize()) {
         if (room != null) {
             val base = (mh * 0.23f).coerceIn(112.dp, 230.dp)
-            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(mh * 0.46f, mw * 0.95f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
+            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(mh * 0.46f, mw * 0.95f, base * 1.7f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
