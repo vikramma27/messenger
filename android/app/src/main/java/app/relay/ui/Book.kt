@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
 import androidx.compose.material3.LocalContentColor
@@ -115,7 +116,7 @@ fun PdfBook(key: Any, title: String, src: () -> InputStream, onClose: () -> Unit
         when {
             bad -> Box(Modifier.fillMaxSize(), Alignment.Center) { Trouble(DOC_CANNOT, onOutside?.let { "Open with another app" }) { onOutside?.invoke() } }
             d == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(40.dp, LocalContentColor.current) }
-            else -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 72.dp)) {
+            else -> Box(Modifier.fillMaxSize().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 60.dp, bottom = with(androidx.compose.ui.platform.LocalDensity.current) { below.toDp() })) {
                 Photo("$key/$i", { side -> d.page(i, side) }, this@Lightbox, label = "Page ${i + 1} of $n", damaged = DOC_CANNOT)
             }
         }

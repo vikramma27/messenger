@@ -107,17 +107,18 @@ class ViewerLooksTest {
     }
 
     private fun settle() = repeat(6) { Thread.sleep(60); rule.waitForIdle() }
-    private fun shot(name: String) = captureScreenRoboImage("build/shots/viewer/$name${if (dark) "-dark" else ""}.png")
+    private fun shot(name: String) = captureScreenRoboImage("build/shots/viewer/$prefix-$name${if (dark) "-dark" else ""}.png")
 
     private val warm = listOf(0xFFE9A15A.toInt() to 0xFF2C3C5A.toInt(), 0xFF8FB8D8.toInt() to 0xFF3D6B4A.toInt(), 0xFFD8C6B0.toInt() to 0xFF6B4A3A.toInt(), 0xFF4A6A8A.toInt() to 0xFF1A2430.toInt(), 0xFFE8D0D8.toInt() to 0xFF8A5A6A.toInt())
     private var frame: Frame? = null
+    private var prefix = "phone"
 
     @Composable
     private fun Photos(start: Int = 1, words: String = "") = Lightbox(
         warm.size, start, key = { "p$it" }, onClose = {},
         glow = { i -> Glow.of(photo(64, warm[i].first, warm[i].second)) },
         head = { Say("Contact", Type.titleSmall, color = LocalContentColor.current); Say("Yesterday, 19:42", Type.caption, color = LocalContentColor.current) },
-        foot = { if (words.isNotEmpty()) Say(words, Type.body, color = LocalContentColor.current) },
+        foot = { if (words.isNotEmpty()) app.relay.ui.PictureWords(words) },
         thumb = { i -> androidx.compose.foundation.Image(photo(80, warm[i].first, warm[i].second).asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) },
     ) { i, _ -> frame = this; Photo("p$i", { side -> photo(side, warm[i].first, warm[i].second, tall = i == 2) }, this) }
 
@@ -135,7 +136,8 @@ class ViewerLooksTest {
     ) { i, _ -> Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 72.dp)) { Photo("d$i", { side -> page(side, i) }, this@Lightbox, label = "Page ${i + 1} of 6") } }
 
 
-    private fun all(themes: List<Boolean> = listOf(false, true), states: List<Pair<String, @Composable () -> Unit>>) {
+    private fun all(themes: List<Boolean> = listOf(false, true), states: List<Pair<String, @Composable () -> Unit>>, at: String = "phone") {
+        prefix = at
         rule.setContent { Stage() }
         for ((name, body) in states) for (d in themes) {
             shown = null; rule.waitForIdle()
@@ -167,11 +169,12 @@ class ViewerLooksTest {
         shown = { FilmPage(FakePlayback()) }; settle()
         val pos = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.StateDescription) }
         println("FILM POSITION WORDS: $pos")
-        assertTrue("the place in the film is said in words", pos.any { it == "0:31 of 1:35" })
+        assertTrue("the place in the film is said in words", pos.any { it == "00:31 of 01:35" })
     }
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun moments() {
+        prefix = "moment"
         rule.setContent { Stage() }
         // Pulled half way down: the picture gets smaller and the room fades.
         dark = false; shown = { Photos() }; settle()
@@ -185,28 +188,30 @@ class ViewerLooksTest {
         // A film playing with the controls shown, then a double tap forward.
         val pb = FakePlayback(playing = false)
         shown = null; rule.waitForIdle(); shown = { FilmPage(pb) }; settle()
+        rule.mainClock.autoAdvance = false
         rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Video")), useUnmergedTree = true)[0].performSemanticsActionCustom("Forward 10 seconds")
-        settle(); shot("film-skip")
+        rule.mainClock.advanceTimeBy(120); rule.waitForIdle(); shot("film-skip")
+        rule.mainClock.autoAdvance = true
         assertEquals("ten seconds on", 41_000L, pb.at)
     }
 
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
-    @Test fun landscape() = all(listOf(false, true), states().filter { it.first in setOf("photo", "film", "pdf", "sound") })
+    @Test fun landscape() = all(listOf(false, true), states().filter { it.first in setOf("photo", "film", "pdf", "sound") }, "wide")
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun small() = all(listOf(false), states().filter { it.first in setOf("photo-words", "film", "sound", "pdf") })
+    @Test fun small() = all(listOf(false), states().filter { it.first in setOf("photo-words", "film", "sound", "pdf") }, "small")
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
-    @Test fun tablet() = all(listOf(true), states().filter { it.first in setOf("photo", "film", "pdf") })
+    @Test fun tablet() = all(listOf(true), states().filter { it.first in setOf("photo", "film", "pdf") }, "tablet")
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
-    @Test fun largeText() = all(listOf(false), states().filter { it.first in setOf("photo-words", "film", "sound", "pdf") })
+    @Test fun largeText() = all(listOf(false), states().filter { it.first in setOf("photo-words", "film", "sound", "pdf") }, "large")
 
     /** With movement on: the page turn half way, the next picture coming over the last one. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun turning() {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
-        still = false
+        still = false; prefix = "moment"
         rule.setContent { Stage() }
         shown = { Photos(1) }; settle()
         rule.mainClock.autoAdvance = false

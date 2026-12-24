@@ -62,6 +62,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -174,6 +175,8 @@ class Frame internal constructor(private val close: () -> Unit, private val enou
     val pulled: Float get() = (pull.getDistance() / height.coerceAtLeast(1f)).coerceIn(0f, 1f)
     /** Keys for the picture in front (a film takes the arrows); false: the light box handles the key. */
     var keys: ((KeyEvent) -> Boolean)? = null
+    /** Height in pixels of what the light box shows below the picture (words, the thread), so a film's controls sit above it. */
+    var below by mutableStateOf(0)
     private var back: Job? = null
 
     fun tap() { bars = !bars }
@@ -262,7 +265,7 @@ fun Lightbox(
                 pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { key(it) },
                 userScrollEnabled = frame.pull == Offset.Zero && !frame.immersed,
             ) { i ->
-                Box(Modifier.fillMaxSize().graphicsLayer {
+                Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer {
                     if (still) return@graphicsLayer
                     // Depth: the page on the left of the present place sinks back while the next one slides over it.
                     val d = i - (pager.currentPage + pager.currentPageOffsetFraction)
@@ -306,7 +309,8 @@ fun Lightbox(
                 Column(
                     Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(low.copy(alpha = 0f), low.copy(alpha = 0.94f), low)))
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                        .padding(top = 28.dp),
+                        .padding(top = 28.dp)
+                        .onSizeChanged { frame.below = it.height },
                 ) {
                     foot(now)
                     if (thumb != null && count > 1) Strip(pager, count, thumb, what, ink)

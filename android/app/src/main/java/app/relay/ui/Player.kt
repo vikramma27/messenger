@@ -394,7 +394,7 @@ fun VideoStage(
         Alignment.Center,
     ) {
         val wide = maxWidth > maxHeight
-        if (sound) Record(art, title, pb.playing, Modifier.clearAndSetSemantics { }) else AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+        if (sound) Record(art, title, pb.playing, minOf(220.dp, maxHeight * (if (wide) 0.3f else 0.36f)), wide, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 64.dp else 112.dp).clearAndSetSemantics { }) else AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(s: android.graphics.SurfaceTexture, x: Int, y: Int) { pb.surface(Surface(s)) }
             override fun onSurfaceTextureSizeChanged(s: android.graphics.SurfaceTexture, x: Int, y: Int) = Unit
             override fun onSurfaceTextureDestroyed(s: android.graphics.SurfaceTexture): Boolean { pb.surface(null); return true }
@@ -412,14 +412,14 @@ fun VideoStage(
         level?.let { l -> LevelThread(l, Modifier.align(if (l.light) Alignment.CenterStart else Alignment.CenterEnd)) }
         if (hold) Say("2× while you hold", Type.captionBold, Modifier.align(Alignment.TopCenter).padding(top = 96.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 6.dp), Color.White)
 
-        val visible = (shown || !pb.playing || reader) && pb.ready && !pb.failed && !hold
+        val visible = (shown || !pb.playing || reader || sound) && pb.ready && !pb.failed && !hold // a sound has nothing else to look at
         AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(tween(if (still) 0 else 160)), exit = fadeOut(tween(if (still) 0 else 220))) {
             Box(Modifier.fillMaxSize()) {
-                Knob(pb, Modifier.align(Alignment.Center)) { pb.toggle(); poke() }
+                if (!sound) Knob(pb, Modifier.align(Alignment.Center)) { pb.toggle(); poke() }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))))
-                        .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = if (full || frame == null) 24.dp else 180.dp),
+                        .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = if (full || frame == null) 24.dp else with(androidx.compose.ui.platform.LocalDensity.current) { frame.below.toDp() } + 4.dp), // above what the light box shows below the picture
                 ) {
                     resumed?.let { r ->
                         Row(Modifier.padding(start = 4.dp, bottom = 6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -433,6 +433,7 @@ fun VideoStage(
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Pick(speedWord(pb.speed), false, "Speed") { speeds = true; poke() }
                         Box(Modifier.weight(1f))
+                        if (sound) { Knob(pb, Modifier, 64.dp) { pb.toggle(); poke() }; Box(Modifier.weight(1f)) }
                         PlayGlyph(Drawn.LOOP, if (pb.loop) "Play once" else "Play again and again", pb.loop) { pb.loop(!pb.loop); poke() }
                         IconBtn(if (pb.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up, if (pb.muted) "Sound on" else "Sound off", tint = Color.White) { pb.mute(!pb.muted); poke() }
                         if (frame != null && !sound) PlayGlyph(if (full) Drawn.SMALL else Drawn.FULL, if (full) "Leave full screen" else "Full screen", false) { full = !full; poke() }
@@ -448,13 +449,13 @@ const val CANNOT_PLAY = "This cannot be played on this phone."
 
 /** A sound has no picture of its own: its cover, or a spool of thread that turns while it plays. */
 @Composable
-private fun Record(art: ImageBitmap?, title: String, playing: Boolean, modifier: Modifier) {
+private fun Record(art: ImageBitmap?, title: String, playing: Boolean, side: androidx.compose.ui.unit.Dp, wide: Boolean, modifier: Modifier) {
     val still = Ui.still
     var turn by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(playing, still) { if (!playing || still) return@LaunchedEffect; var last = withFrameMillis { it }; while (true) { val t = withFrameMillis { it }; turn = (turn + (t - last).coerceAtLeast(0) * 0.012f) % 360f; last = t } }
     val dye = Ui.dye.solid
-    Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Box(Modifier.size(220.dp), Alignment.Center) {
+    Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp)) {
+        Box(Modifier.size(side), Alignment.Center) {
             if (art != null) Image(art, null, Modifier.fillMaxSize().clip(Shape.m), contentScale = ContentScale.Crop)
             else Canvas(Modifier.fillMaxSize()) {
                 val c = center; val r = size.minDimension / 2
@@ -469,7 +470,7 @@ private fun Record(art: ImageBitmap?, title: String, playing: Boolean, modifier:
                 cord(end, dye, 3.dp.toPx(), shadow = false)
             }
         }
-        Say(title, Type.title, color = Color.White, lines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Say(title, if (wide) Type.titleSmall else Type.title, color = Color.White, lines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -478,9 +479,9 @@ private data class Level(val light: Boolean, val share: Float, val held: Boolean
 
 /** Play and pause: a ring of thread around the sign, quiet on the picture. */
 @Composable
-private fun Knob(pb: Playback, modifier: Modifier, onClick: () -> Unit) {
+private fun Knob(pb: Playback, modifier: Modifier, side: androidx.compose.ui.unit.Dp = 76.dp, onClick: () -> Unit) {
     val label = if (pb.playing) "Pause" else if (pb.ended) "Play again" else "Play"
-    Box(modifier.size(76.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.42f)).border(1.5.dp, Color.White.copy(alpha = 0.5f), Shape.full).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
+    Box(modifier.size(side).clip(Shape.full).background(Color.Black.copy(alpha = 0.42f)).border(1.5.dp, Color.White.copy(alpha = 0.5f), Shape.full).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) {
         Glyph(if (pb.playing) R.drawable.ic_pause else if (pb.ended) R.drawable.ic_replay else R.drawable.ic_play_arrow, size = 36.dp, tint = Color.White, label = label)
     }
 }
@@ -581,8 +582,11 @@ fun PlayGlyph(kind: Drawn, label: String, on: Boolean, tint: Color = Color.White
             val w = 2.dp.toPx(); val s = size.width; val k = s * 0.3f
             when (kind) {
                 Drawn.LOOP -> {
-                    drawArc(tint, 200f, 300f, false, Offset(s * 0.12f, s * 0.12f), androidx.compose.ui.geometry.Size(s * 0.76f, s * 0.76f), style = Stroke(w, cap = StrokeCap.Round))
-                    knot(Offset(s * 0.17f, s * 0.36f), tint, Color.Transparent, w * 1.3f, ring = 0f)
+                    // A thread that goes round and comes back through itself: a figure of eight.
+                    val p = Path(); val n = 48
+                    for (i in 0..n) { val t = 2 * Math.PI * i / n; val d = 1 + Math.sin(t) * Math.sin(t); val x = s / 2 + (s * 0.46f * Math.cos(t) / d).toFloat(); val y = s / 2 + (s * 0.46f * Math.sin(t) * Math.cos(t) / d).toFloat(); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
+                    drawPath(p, tint, style = Stroke(w, cap = StrokeCap.Round))
+                    knot(Offset(s / 2, s / 2), tint, Color.Transparent, w * 1.2f, ring = 0f)
                 }
                 Drawn.FULL, Drawn.SMALL -> {
                     val out = kind == Drawn.FULL
