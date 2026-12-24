@@ -300,6 +300,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
         Box {
             val edge = if (picked) Modifier.border(2.dp, c.ink, Shape.full) else Modifier
             if (chat.kind == ChatKind.SELF) Box(Modifier.size(52.dp).clip(Shape.full).background(dye.tint).then(edge), Alignment.Center) { Glyph(R.drawable.ic_edit_note, tint = dye.solid) }
+            else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, edge) } // a ring while they have a status; a tap on it opens it
             else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge, group = chat.kind == ChatKind.GROUP)
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }
         }

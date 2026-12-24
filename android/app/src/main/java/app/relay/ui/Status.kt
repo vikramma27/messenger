@@ -81,7 +81,7 @@ fun NewStatusPage(camera: Boolean) {
     val nav = LocalNav.current
     val a = LocalActs.current
     var shoot by rememberSaveable { mutableStateOf(camera) }
-    val files = rememberSaveable(saver = listSaver<MutableList<Uri>, Uri>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<Uri>() }
+    val files = rememberSaveable(saver = listSaver<MutableList<Uri>, Uri>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<Uri>().apply { addAll(StatusDraft.picked); StatusDraft.picked = emptyList() } } // chosen on the status place
     var words by rememberSaveable { mutableStateOf("") }
     var style by rememberSaveable { mutableIntStateOf(0) }
     var hours by rememberSaveable { mutableIntStateOf(24) }
@@ -89,6 +89,8 @@ fun NewStatusPage(camera: Boolean) {
     var who by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
+    var primed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(friends) { if (!primed && friends.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.clear(); hidden.addAll(StatusWho.hidden(w, friends.map { it.id })); primed = true } } // as chosen under "Who sees my status"
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) { files.clear(); files.addAll(it) } }
     var gone by remember { mutableStateOf(false) }
     fun leave(keep: Boolean = false) { if (gone) return; gone = true; if (!keep) files.forEach(::drop); nav.back() } // what is sent is still being made from the camera's file
@@ -237,6 +239,8 @@ fun StatusPage(who: String) {
             val seen by remember(s.guid) { a.dao.viewersFlow(s.guid) }.collectAsStateWithLifecycle(emptyList())
             val felt by androidx.compose.runtime.produceState(emptyMap<String, Pair<Long, String?>>(), seen) { value = a.engine.tx { Stories.viewers(this, s.guid, seen.map { it.contact.id }) } }
             Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { sheet = true }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
+            val saver = rememberSaver()
+            if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
             IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { a.run { chats.deleteStory(s) } }
             if (sheet) Sheet({ sheet = false }) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
