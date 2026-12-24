@@ -135,6 +135,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         val key = IdentityKey(b.identityKey.unstd())
         for (d in b.devices.orEmpty()) {
             val to = SignalProtocolAddress(account, d.device)
+            println("TRACE ${System.currentTimeMillis()%1000000} ${me.take(4)}.$myDevice meet ${account.take(4)}.${d.device} ec ${d.preKey?.id} kem ${d.kyberPreKey.id} had ${dao.session(account, d.device) != null}")
             dao.dropSession(account, d.device)
             SessionBuilder(store, to, SignalProtocolAddress(me, myDevice)).process(PreKeyBundle(
                 d.registrationId, d.device,
@@ -155,6 +156,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
 
     fun seal(me: String, myDevice: Int, account: String, device: Int, plain: ByteArray): Sealed {
         val m = SessionCipher(store, SignalProtocolAddress(me, myDevice), SignalProtocolAddress(account, device)).encrypt(plain)
+        println("TRACE ${System.currentTimeMillis()%1000000} ${me.take(4)}.$myDevice seal -> ${account.take(4)}.$device ${if (m.type == CiphertextMessage.PREKEY_TYPE) "pre " + PreKeySignalMessage(m.serialize()).let { it.preKeyId.toString() + " " + it.baseKey.hashCode() } else "msg"}")
         return Sealed(if (m.type == CiphertextMessage.PREKEY_TYPE) "pre" else "msg", m.serialize())
     }
 
@@ -169,6 +171,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         try {
             if (d.kind != "pre") return cipher.decrypt(SignalMessage(d.body.unstd()))
             val m = PreKeySignalMessage(d.body.unstd())
+            println("TRACE ${System.currentTimeMillis()%1000000} ${me.take(4)}.$myDevice open <- ${d.from.take(4)}.${d.fromDevice} pre ${m.preKeyId} ${m.baseKey.hashCode()}")
             return cipher.decrypt(m).also { dao.put(PeerDevice(d.from, d.fromDevice, m.registrationId)) }
         } catch (_: DuplicateMessageException) {
             throw Seen()
@@ -242,6 +245,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         override fun containsKyberPreKey(id: Int) = dao.key(Type.KYBER_ONCE, id) != null || dao.key(Type.KYBER_LAST, id) != null
 
         override fun markKyberPreKeyUsed(kyberId: Int, signedId: Int, baseKey: ECPublicKey) {
+            println("TRACE ${ownAccount.take(4)} used kem $kyberId once ${dao.key(Type.KYBER_ONCE, kyberId) != null} last ${dao.key(Type.KYBER_LAST, kyberId) != null}")
             if (dao.key(Type.KYBER_ONCE, kyberId) != null) return dao.dropKey(Type.KYBER_ONCE, kyberId)
             // The key of last resort may serve many people, but the same greeting only once.
             val seen = "used/$kyberId/$signedId/${MessageDigest.getInstance("SHA-256").digest(baseKey.serialize()).b64()}"
