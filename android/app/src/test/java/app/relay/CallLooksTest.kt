@@ -7,7 +7,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.setContent
@@ -105,6 +110,24 @@ class CallLooksTest {
         rule.work { e.chats.change(b.id) { it.copy(locked = false) }; e.save { it.copy(preview = Preview.NOTHING) } }
         assertTrue("ringing at Nothing", rule.work { app.graph.veiled(call(Stage.ASKING), true) })
         assertFalse("answered, the person knows whom they talk to", rule.work { app.graph.veiled(call(), true) })
+    }
+
+    /** A running video hides the buttons after four seconds. What was opened from them stays until the person closes it: it used to go with them. */
+    @Test fun aSheetStaysOpenWhileTheVideoRuns() {
+        val c = call().also { it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        fun later(ms: Long = 10_000) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+        fun shown(name: String) = rule.onAllNodes(hasText(name)).fetchSemanticsNodes(false).isNotEmpty()
+        later()
+        assertFalse("the buttons step aside: ${rule.words()}", shown("End"))
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
+        rule.tap("More"); rule.see("Play a game together")
+        later()
+        assertTrue("More is still open: ${rule.words()}", shown("Play a game together"))
+        rule.tap("Play a game together"); rule.see("Play over the call")
+        later()
+        assertTrue("the games are still open: ${rule.words()}", shown("Play over the call"))
+        rule.shot("call-games-over-video")
     }
 
     /** Android 8 to 12: with the app lock on, the window is secure while the app is away, and ordinary again on return. */
