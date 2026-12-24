@@ -142,8 +142,7 @@ def reply():
 def camera():
     """A photo with the phone's own camera app: out of the chat, back with the picture, and over to B."""
     for p in (A, B): sh(f'pm grant {p} android.permission.CAMERA', ok=False)
-    home(A); tap('Contact'); tap('Camera', exact=True); see("Take it with your phone's camera"); shot('a-camera-1-choice')
-    tap('Photo', exact=True); time.sleep(4)
+    home(A); tap('Contact'); tap('Camera', exact=True); time.sleep(5); shot('a-camera-1-opens') # the camera chosen last opens at once
     for _ in range(4): # what the camera app asks when it is opened for the first time
         n = next((w for w in ('While using the app', 'Allow', 'NEXT', 'Next', 'Got it', 'Continue', "Don’t allow", 'No thanks') if find(w, exact=True)), None)
         if not n: break
@@ -171,22 +170,43 @@ def press(name):
 def hang():
     callpage(A); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
 
+def typed(minutes=4):
+    """In the sheet 'Send later': types a time some minutes from now, and gives that moment. The waiting is real, because a clock
+    moved by hand moves nothing in the app: both phones keep the common time."""
+    sh('settings put system time_12_24 24')
+    today = next(n for n in nodes() if n[2].lower() == 'today'); b = today[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5)
+    tap('Type a time'); time.sleep(1.5); shot('later-day'); tap('OK', exact=True); time.sleep(1.5)
+    tap('Switch to text input mode for the time input.'); time.sleep(1)
+    due = (int(sh('date +%s')) // 60 + minutes) * 60; want = sh(f'date -d @{due} +%H:%M').split(':')
+    for k in (0, 1):
+        b = [n for n in nodes() if 'EditText' in (n[4] or '')][k][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
+        sh('input keyevent 123 67 67'); sh(f'input text {want[k]}'); time.sleep(0.6)
+    have = [n[1] for n in nodes() if 'EditText' in (n[4] or '')]; shot('later-time')
+    assert [int(x) for x in have] == [int(x) for x in want], f'typed {want}, there is {have}'
+    tap('OK', exact=True); time.sleep(2); return due
+
+def comes(text, due):
+    """It arrives, and not before its time."""
+    see(text, max(due - int(sh('date +%s')), 0) + 120); over = int(sh('date +%s')) - due
+    print(f'arrived {over} s after its time'); assert over >= -2, 'it came before its time'
+
 def later():
-    """A message for in one hour; the app is ended; the clock moves on; the message must still arrive."""
-    home(A); tap('Contact'); write('Message', 'This was written an hour ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])
-    tap('In 1 hour'); time.sleep(2); shot('a-later-waiting'); print('waits:', [w for w in words() if 'Sends' in w])
+    """A message for in some minutes; the app is left and Android may end it; the message must arrive, at its time."""
+    home(A); tap('Contact'); write('Message', 'This was written a while ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])
+    due = typed(); shot('a-later-waiting'); waits = [w for w in words() if 'Sends' in w]; print('waits:', waits); assert waits, 'nothing waits'
     sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); time.sleep(2); print('A is', pid(A) or 'ended')
-    now = int(sh('date +%s')); print('clock:', sh(f'cmd alarm set-time {(now + 3660) * 1000}', ok=False) or 'moved', sh('date'))
-    front(B); t = time.time(); see('This was written an hour ago', 150); print(f'arrived after {time.time() - t:.0f}s, A runs again as', pid(A)); time.sleep(1); shot('b-later-arrived')
+    home(B); tap('Local User', exact=True); comes('This was written a while ago', due); print('A runs as', pid(A)); time.sleep(1); shot('b-later-arrived')
 
 def hard():
-    """The same from B, whose process is ended by force: only Android's alarm can bring it back."""
-    home(B); tap('Local User', exact=True); write('Message', 'Written before the process was ended'); tap('Send later', exact=True); time.sleep(1.5); tap('In 1 hour'); time.sleep(2); print('waits:', [w for w in words() if 'Sends' in w])
+    """The same from B, whose process is ended by force: only Android can bring it back."""
+    home(B); tap('Local User', exact=True); write('Message', 'Written before the process was ended'); tap('Send later', exact=True); time.sleep(1.5)
+    due = typed(); waits = [w for w in words() if 'Sends' in w]; print('waits:', waits); assert waits, 'nothing waits'
     sh('input keyevent 3'); time.sleep(1); was = pid(B); sh(f'run-as {B} kill -9 {was}', ok=False); time.sleep(1); print('B was', was, 'now', pid(B) or 'ended')
-    now = int(sh('date +%s')); sh(f'cmd alarm set-time {(now + 3660) * 1000}', ok=False); print(sh('date'))
-    home(A); tap('Contact', exact=True); t = time.time(); see('Written before the process was ended', 150); print(f'arrived after {time.time() - t:.0f}s, B runs as', pid(B)); shot('a-hard')
+    home(A); tap('Contact', exact=True); comes('Written before the process was ended', due); print('B runs as', pid(B)); shot('a-hard')
+
 def voice():
     """Hold the button, speak, let go."""
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
     home(A); tap('Contact', exact=True); b = see('Record a voice message', 20)[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2
     import threading; h = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 5000')); h.start(); time.sleep(2.5); shot('a-recording'); h.join(); time.sleep(3); shot('a-voice-sent'); print('A:', words()[6:12])
     home(B); tap('Local User', exact=True); time.sleep(4); shot('b-voice'); print('B:', [w for w in words() if 'oice' in w or 'Play' in w])
