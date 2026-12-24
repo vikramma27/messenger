@@ -125,4 +125,24 @@ class ChatEdgesTest {
         val ok = LinkCard("https://example.com/x", "T".repeat(5000), "A".repeat(5000)).safeIn(text) ?: return fail("a real link stays")
         assertEquals(200, ok.title.length); assertEquals(400, ok.about.length)
     }
+
+    @Test fun aViewOnceLookCountsTheMomentItIsShownAndTellsTheSender() = runBlocking {
+        val (a, b) = pair()
+        val bytes = randomBytes(5000)
+        val once = a.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(bytes) }
+        val h = a.e.chats.send(b.id, "", listOf(once))
+        until("it arrives") { b.e.dao.files(h).size == 1 }
+        val o = b.e.dao.files(h).single()
+        assertEquals(FileState.READY, b.e.media.fetch(o.id))
+        val ready = b.e.dao.file(o.id)!!
+        val shown = b.e.media.lookOnce(ready)
+        assertTrue("what is shown comes from memory", shown!!.contentEquals(bytes))
+        // As if the app ended now, with the photo on screen: nothing gives a second look.
+        val after = b.e.dao.file(o.id)!!
+        assertTrue("seen already", after.opened)
+        assertEquals(FileState.GONE, after.state)
+        until("the file cannot be read again") { runCatching { b.e.media.open(ready).use { it.readBytes() } }.isFailure }
+        assertNull("no second look", b.e.media.lookOnce(ready))
+        until("the sender reads Opened") { a.e.dao.files(h).single().opened }
+    }
 }

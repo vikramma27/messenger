@@ -54,6 +54,8 @@ fun LinkCard.safeIn(text: String): LinkCard? =
 
 @Serializable @SerialName("edit") data class EditText(val target: String, val text: String, val mentions: List<Mention> = emptyList()) : Content
 @Serializable @SerialName("delete") data class Delete(val target: String) : Content
+/** A view-once photo or video was shown: to its sender, and to the other phones of the one who looked. Older apps leave it out. */
+@Serializable @SerialName("onceOpened") data class OnceOpened(val target: String) : Content
 /** A null emoji takes the reaction back. */
 /** Pinned for everybody in the chat. */
 @Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean, /** The pin ends by itself at this time; 0: never. */ val until: Long = 0) : Content

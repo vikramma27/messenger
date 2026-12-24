@@ -123,16 +123,40 @@ private fun Tools(now: FileItem) {
     }
 }
 
-/** Opened exactly once. The file is gone as soon as this page closes, and the page cannot be captured. */
+/**
+ * Opened exactly once, and the page cannot be captured. It counts as seen the moment it is shown: before the first frame it is read
+ * into memory and gone from storage, so ending the app, the lock, a call or a crash never gives a second look.
+ */
 @Composable
 private fun Once(f: FileRow) {
     val a = LocalActs.current
     val nav = LocalNav.current
     Private()
-    if (f.opened && f.state == FileState.GONE) { LaunchedEffect(Unit) { nav.back() }; return }
-    DisposableEffect(f.id) { onDispose { a.run { engine.media.burn(f) } } }
+    // Read once per showing, never again when the page is composed anew: the bytes live in this page's memory only.
+    val held = remember(f.id) { arrayOfNulls<ByteArray>(1) }
+    val shown by produceState<ByteArray?>(held[0], f.id) { if (value == null) value = (a.engine.media.lookOnce(f) ?: ByteArray(0)).also { held[0] = it } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { nav.back() }
-    Stage(true, { nav.back() }, { Column(Modifier.weight(1000f)) { Say("Opened once", Type.titleSmall, color = Color.White); Say("It is erased when you close it", Type.caption, color = Color.White.copy(alpha = 0.8f)) } }, "") { shut -> Look(f, true, true, shut) { } }
+    val bytes = shown
+    if (bytes != null && bytes.isEmpty()) { LaunchedEffect(Unit) { a.say("This was opened already."); nav.back() }; return }
+    Stage(true, { nav.back() }, { Column(Modifier.weight(1000f)) { Say("Opened once", Type.titleSmall, color = Color.White); Say("It is gone from this phone when you close it", Type.caption, color = Color.White.copy(alpha = 0.8f)) } }, "") { shut ->
+        if (bytes == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(48.dp, Color.White) }
+        else if (f.kind == FileKind.VIDEO) VideoPlayer({ InMemory(bytes) }, f.width, f.height, true, true, { }, shut)
+        else ZoomPicture(f.id, { bytes.inputStream() }, f.mime, shut) { }
+    }
+}
+
+/** A video held in memory only, for the player. */
+private class InMemory(private val b: ByteArray) : SeekableByteChannel {
+    private var at = 0L
+    private var open = true
+    override fun read(dst: java.nio.ByteBuffer): Int { if (at >= b.size) return -1; val n = minOf(dst.remaining().toLong(), b.size - at).toInt(); dst.put(b, at.toInt(), n); at += n; return n }
+    override fun write(src: java.nio.ByteBuffer): Int = throw java.nio.channels.NonWritableChannelException()
+    override fun position() = at
+    override fun position(p: Long): SeekableByteChannel { at = p; return this }
+    override fun size() = b.size.toLong()
+    override fun truncate(size: Long): SeekableByteChannel = throw java.nio.channels.NonWritableChannelException()
+    override fun isOpen() = open
+    override fun close() { open = false }
 }
 
 /** Black, with bars over the picture; pulling down closes. */

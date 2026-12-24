@@ -491,7 +491,7 @@ private fun OncePiece(x: MessageItem, f: FileRow, t: Thread) {
     val open = !x.message.mine && !f.opened && f.state != FileState.GONE
     Row(Modifier.then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp), Alignment.Center) { if (open && f.state != FileState.READY && f.state != FileState.REMOTE) Loading(f, false, LocalTint()) else Glyph(if (open || x.message.mine) R.drawable.ic_looks_one else R.drawable.ic_visibility_off) }
-        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) "Can be opened once" else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
+        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
     }
 }
 

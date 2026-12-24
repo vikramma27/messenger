@@ -169,6 +169,13 @@ internal class Inbox(private val e: Engine) {
                 with(e.chats) { tombstone(it) }
                 after { e.emit(Event.Quiet(chat)) }
             } ?: story(b.target)?.takeIf { it.who == from }?.let { with(e.chats) { eraseStory(it.guid) } }
+            is OnceOpened -> message(b.target)?.takeIf { it.chat == chat }?.let { x ->
+                // On the sender's phone it reads "Opened"; on another phone of the one who looked, it goes there too.
+                files(x.guid).filter { it.once && !it.opened }.forEach { f ->
+                    if (x.mine && from != x.sender) update(f.copy(opened = true))
+                    else if (!x.mine && mine) { update(f.copy(opened = true, path = null, state = FileState.GONE, thumb = null, key = "")); after { e.files.drop(f.path) } }
+                }
+            }
             is Pin -> message(b.target)?.takeIf { it.chat == chat && !it.deleted && (chat(chat)?.kind != ChatKind.GROUP || member(chat, from)?.admin == true) }?.let {
                 update(it.copy(pinned = if (b.on) ts else 0, pinUntil = if (b.on && b.until > ts) b.until else 0))
                 if (b.on && b.until > ts) after { e.chats.unpinAt(b.until) }
