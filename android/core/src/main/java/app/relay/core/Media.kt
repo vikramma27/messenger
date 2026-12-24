@@ -19,6 +19,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.channels.SeekableByteChannel
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 
 /** Attachments: encrypt, upload, download, open, forget. Everything resumes where it stopped. */
 class Media internal constructor(private val e: Engine) {
@@ -75,8 +77,16 @@ class Media internal constructor(private val e: Engine) {
             } catch (x: CancellationException) {
                 throw x
             } catch (x: Refused) {
-                if (x.status == 401 || x.status == 403 || x.status >= 500 && x.status != 507) return // later
+                if (x.status == 401 || x.status == 403) return // later
+                if (x.status >= 500 && x.status != 507) { soon(); return } // the service has a problem now: it is asked again in a minute
                 if (again) { e.tx { update(row.copy(nextAt = e.now() + Engine.HOUR)) }; continue }
+                val what = e.tx { pictureOf(row) }
+                if (what != null) {
+                    // Not part of a chat, so no message can say it: the page of the picture does, and it is tried again after a while.
+                    e.tx { update(row.copy(nextAt = e.now() + AGAIN)) } // first the row, so that a quick "Try again" is not undone
+                    refused.update { it + (what to Refusal(row.id, x)) }
+                    continue
+                }
                 e.tx { failed(row.guid); with(e) { because(row.guid, if (x.status == 413 || x.code == "too_large") Engine.WHY_LARGE else if (x.status == 507 || x.code == "quota_exceeded") Engine.WHY_LIMIT else Engine.WHY_UPLOAD) }; update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
             } catch (x: IOException) {
                 return // no network: the next connection continues
@@ -84,16 +94,181 @@ class Media internal constructor(private val e: Engine) {
         }
     }
 
-    private suspend fun upload(row: Outbox) {
+    private var waking: Job? = null
+    private fun soon() { if (waking?.isActive != true) waking = e.scope.launch { delay(60_000); uploads.trySend(Unit) } }
+
+    // ---- refused pictures of people, groups and status
+
+    /** Why the service did not take [Refusal.row]. */
+    class Refusal(val row: Long, val why: Refused)
+
+    /** Uploads the service refused that belong to no message: "profile", "group:<id>" or "story:<guid>". */
+    val refused = MutableStateFlow<Map<String, Refusal>>(emptyMap())
+
+    private fun Tx.pictureOf(row: Outbox): String? {
+        val p = runCatching { json.decodeFromString(Packet.serializer(), row.packet) }.getOrNull() ?: return null
+        return when (p.body) { is ProfileCard -> "profile"; is GroupState -> "group:${p.group}"; is StoryPost -> "story:${row.guid}"; else -> null }
+    }
+
+    /** Tries a refused picture again now. */
+    fun retry(what: String) {
+        val r = refused.value[what] ?: return
+        refused.update { it - what }
+        e.scope.launch { e.tx { outboxRow(r.row)?.let { update(it.copy(nextAt = 0)) } }; uploads.trySend(Unit) }
+    }
+
+    // ---- attachments that are still being made
+
+    /** What is known of an attachment before it is made: enough to show it in the chat at once. */
+    class Part(val kind: Int, val mime: String, val name: String = "", val size: Long = 0, val width: Int = 0, val height: Int = 0, val millis: Long = 0, val thumb: ByteArray? = null, val once: Boolean = false)
+
+    /** Stand-ins of attachments being made, by their mark; null until the work has started. */
+    private val makers = HashMap<String, Job?>()
+    private val makerOf = HashMap<String, Job>()
+
+    /**
+     * Sends a message at once with stand-ins for its attachments. [make] turns each into the real one in the background, also after the page that
+     * asked has closed; its share shows on the picture like an upload. A failure takes the message back and goes to [onFail]; so does [cancel].
+     */
+    suspend fun sendMaking(chat: String, text: String, parts: List<Part>, reply: Message? = null, onFail: (Throwable) -> Unit = {}, make: suspend (Int, (Float) -> Unit) -> FileRow): String {
+        val stand = parts.map { p -> FileRow(message = "", kind = p.kind, mime = p.mime, size = p.size, name = p.name, width = p.width, height = p.height, millis = p.millis, thumb = p.thumb, key = "", hash = MAKING + newId(), once = p.once) }
+        synchronized(makers) { stand.forEach { makers[it.hash] = null } }
+        val guid = try { e.chats.send(chat, text, stand, reply) } catch (x: Exception) { synchronized(makers) { stand.forEach { makers -= it.hash } }; throw x }
+        val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            val made = ArrayList<FileRow>()
+            try {
+                stand.forEachIndexed { i, s ->
+                    val id = e.tx { files(guid).firstOrNull { it.hash == s.hash }?.id } ?: throw CancellationException("taken back")
+                    var real: FileRow? = null
+                    try {
+                        val r = make(i) { share -> progress.update { it + (id to share.coerceIn(0f, 1f)) } }
+                        real = r
+                        val kept = e.tx { if (file(id)?.hash == s.hash) { update(r.copy(id = id, message = guid, state = FileState.READY)); true } else false }
+                        if (!kept) throw CancellationException("taken back")
+                        made += r.copy(id = id)
+                    } catch (x: Throwable) {
+                        real?.path?.let(e.files::drop)
+                        throw x
+                    } finally {
+                        progress.update { it - id }
+                    }
+                }
+                val byMark = stand.zip(made).associate { (s, r) -> s.hash to r.ref() }
+                e.tx {
+                    val out = outboxOf(guid) ?: return@tx
+                    val p = json.decodeFromString(Packet.serializer(), out.packet)
+                    val body = (p.body as? Text)?.let { b -> b.copy(files = b.files.map { byMark[it.hash] ?: it }) } ?: p.body
+                    update(out.copy(packet = json.encodeToString(Packet.serializer(), p.copy(body = body)), nextAt = 0))
+                }
+                synchronized(makers) { stand.forEach { makers -= it.hash }; makerOf -= guid } // made: the uploads may take it now
+                resume()
+            } catch (x: Throwable) {
+                made.forEach { f -> e.files.drop(f.path) }
+                withContext(kotlinx.coroutines.NonCancellable) { takeBack(guid) }
+                if (x !is CancellationException) onFail(x)
+            } finally {
+                synchronized(makers) { stand.forEach { makers -= it.hash }; makerOf -= guid }
+            }
+        }
+        synchronized(makers) { stand.forEach { makers[it.hash] = job }; makerOf[guid] = job }
+        job.start()
+        return guid
+    }
+
+    // ---- status parts that are still being made
+
+    /** One part of a status: its words, and how its file is made. */
+    class Piece(val text: String, val make: suspend ((Float) -> Unit) -> FileRow)
+
+    /** Status posts being made, by their mark: how far, from 0 to 1, and how many parts are left. */
+    data class Posting(val share: Float, val left: Int)
+    val posting = MutableStateFlow<Map<String, Posting>>(emptyMap())
+    private val posters = HashMap<String, Job>()
+
+    /**
+     * Makes the parts one after the other in the background, also after the page that asked has closed, and posts each when it is made, so
+     * that they keep their order. A failure stops there and goes to [onFail] with a way to go on from the part that failed.
+     */
+    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
+        val mark = newId()
+        fun from(k: Int) {
+            val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                var i = k
+                try {
+                    while (i < pieces.size) {
+                        posting.update { it + (mark to Posting(0f, pieces.size - i)) }
+                        var made: FileRow? = null
+                        try {
+                            val f = pieces[i].make { share -> posting.update { m -> m + (mark to Posting(share.coerceIn(0f, 1f), pieces.size - i)) } }
+                            made = f
+                            e.chats.postStory(pieces[i].text, style, f, hours, hideFrom)
+                        } catch (x: Throwable) { made?.path?.let(e.files::drop); throw x }
+                        i++
+                    }
+                } catch (x: CancellationException) {
+                    throw x
+                } catch (x: Throwable) {
+                    val at = i
+                    onFail(x) { from(at) }
+                } finally {
+                    posting.update { it - mark }
+                    synchronized(posters) { posters -= mark }
+                }
+            }
+            synchronized(posters) { posters[mark] = job }
+            job.start()
+        }
+        from(0)
+        return mark
+    }
+
+    /** Stops a status that is being made; the parts already posted stay. */
+    fun stopPosting(mark: String) { synchronized(posters) { posters[mark] }?.cancel() }
+
+    /** True while the message is still on this phone only, so that it can be taken back without a trace. */
+    suspend fun cancellable(guid: String): Boolean = e.tx { outboxOf(guid)?.ready == false && message(guid)?.mine == true }
+
+    /** Stops the work on a message that has not left yet and takes it back: no file and no message stay. */
+    suspend fun cancel(guid: String): Boolean {
+        if (!cancellable(guid)) return false
+        synchronized(makers) { makerOf[guid] }?.let { it.cancel(); it.join() }
+        takeBack(guid)
+        return true
+    }
+
+    private suspend fun takeBack(guid: String) = e.tx {
+        val m = message(guid) ?: return@tx
+        if (outboxOf(guid)?.ready == true) return@tx // gone out meanwhile
+        files(guid).forEach { f -> letGo(f.blob, true) }
+        with(e.chats) { erase(guid) }
+        refresh(m.chat)
+    }
+
+    private suspend fun upload(first: Outbox) {
+        // Asked before the row is read again: once the work on it is over, the row read next has the real attachments.
+        val busy = synchronized(makers) { first.guid in makerOf }
+        val row = e.tx { outboxRow(first.id) } ?: return
+        val stand = e.tx { files(row.guid) }.filter(::making)
+        if (busy || stand.isNotEmpty()) {
+            // Still being made: it goes when it is ready. Made by an app that was ended meanwhile: it cannot be finished any more.
+            val alive = busy || synchronized(makers) { stand.any { it.hash in makers } }
+            e.tx {
+                outboxRow(row.id)?.takeIf { it.packet == row.packet }?.let { update(it.copy(nextAt = Outbox.NEVER)) } // unless it was finished just now
+                if (!alive) { failed(row.guid); message(row.guid)?.let { refresh(it.chat) } }
+            }
+            return
+        }
+        val brought = ArrayList<String>()
         for (f in e.tx { files(row.guid) }) {
             val file = e.files.file(f.path ?: continue)
             try {
-                bring(file, f.blob, { n -> show(f.id, n, file.length()) }) { blob -> e.tx { update(f.copy(blob = blob)) } }
+                brought += bring(file, f.blob, { n -> show(f.id, n, file.length()) }) { blob -> e.tx { update(f.copy(blob = blob)) } }
             } finally {
                 progress.update { it - f.id }
             }
         }
         e.tx {
+            if (outboxRow(row.id) == null) { brought.forEach { letGo(it, true) }; return@tx } // taken back meanwhile: the service may forget it
             val refs = files(row.guid).associateBy { it.hash }
             fun FileRef.sent() = copy(blob = refs.getValue(hash).blob)
             val p = json.decodeFromString(Packet.serializer(), row.packet)
@@ -107,6 +282,7 @@ class Media internal constructor(private val e: Engine) {
             outboxRow(row.id)?.let { update(it.copy(packet = json.encodeToString(Packet.serializer(), p.copy(body = body)), ready = true, nextAt = 0)) }
             after { e.wakeSender() }
         }
+        if (refused.value.values.any { it.row == row.id }) refused.update { m -> m.filterValues { it.row != row.id } }
     }
 
     /** Brings a file to the service. [remember] keeps its place there before the first byte, so an interrupted upload goes on. */
@@ -276,9 +452,45 @@ class Media internal constructor(private val e: Engine) {
     }
 
     internal suspend fun sweep() {
-        val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() }
+        val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }
         withContext(Dispatchers.IO) { e.files.sweep(known, System.currentTimeMillis() - Engine.DAY) }
     }
 
-    private companion object { const val MAX_PICTURE = 2L shl 20 }
+    // ---- pictures of link previews
+
+    /** Encrypts the small picture of a link preview and puts it on the service, for those who get the message. */
+    suspend fun linkPicture(width: Int, height: Int, thumb: ByteArray?, write: (OutputStream) -> Unit): FileRef {
+        val f = prepare(FileKind.IMAGE, "image/jpeg", width = width, height = height, thumb = thumb, write = write)
+        try {
+            val blob = bring(e.files.file(f.path!!), "")
+            keepLink(f.hash, "${f.path}:${f.key}")
+            return f.copy(blob = blob).ref()
+        } catch (x: Exception) { e.files.drop(f.path); throw x }
+    }
+
+    /** The picture of a link preview as "path:key": kept here, or fetched once. Null while it cannot be had. */
+    suspend fun linkPicture(r: FileRef): String? {
+        links()[r.hash]?.takeIf { e.files.file(it.substringBefore(':')).exists() }?.let { return it }
+        if (r.blob.isEmpty() || r.size > MAX_PICTURE || !Api.BLOB.matches(r.blob)) return null
+        val path = e.files.newPath()
+        return try {
+            if (download(r, path)) "$path:${r.key}".also { keepLink(r.hash, it) } else { e.files.drop(path); null }
+        } catch (x: IOException) { e.files.drop(path); null }
+    }
+
+    private suspend fun links(): Map<String, String> = e.tx { kv(LINKS) }?.let { runCatching { json.decodeFromString(LINK_MAP, it.decodeToString()) }.getOrNull() }.orEmpty()
+
+    /** The newest few hundred stay; older ones are fetched again when they are looked at. */
+    private suspend fun keepLink(hash: String, picture: String) = linkLock.withPermit {
+        val all = LinkedHashMap(links()); all.remove(hash); all[hash] = picture
+        while (all.size > 300) { val old = all.keys.first(); e.files.drop(all.remove(old)!!.substringBefore(':')) }
+        e.tx { put(Kv(LINKS, json.encodeToString(LINK_MAP, all.toMap()).encodeToByteArray())) }
+    }
+    private val linkLock = Semaphore(1)
+
+    /** A stand-in for an attachment that is still being made. */
+    fun making(f: FileRow) = f.hash.startsWith(MAKING)
+
+    private companion object { const val MAX_PICTURE = 2L shl 20; const val MAKING = "making:"; const val AGAIN = 10 * 60_000L; const val LINKS = "links"
+        val LINK_MAP = MapSerializer(String.serializer(), String.serializer()) }
 }

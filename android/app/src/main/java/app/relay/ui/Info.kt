@@ -49,6 +49,7 @@ import app.relay.core.ChatItem
 import app.relay.core.ChatKind
 import app.relay.core.Contact
 import app.relay.core.Engine
+import app.relay.core.Everyone
 import app.relay.core.FileItem
 import app.relay.core.FileKind
 import app.relay.core.FileState
@@ -82,7 +83,7 @@ fun ChatInfo(chat: String) {
 
 @Composable
 private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Avatar(id, name, ref, 96.dp, group = group)
+    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp) }
     Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
@@ -105,6 +106,8 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     var edit by remember { mutableStateOf(false) }
     var block by remember { mutableStateOf(false) }
     var drop by remember { mutableStateOf(false) }
+    var play by remember { mutableStateOf(false) }
+    if (play) app.relay.games.PlayWith(p.id, p.shown) { play = false }
     Face(p.id, p.shown, p.avatar, listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (friend && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" · "))
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
@@ -112,7 +115,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Quick(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }
             Quick(R.drawable.ic_call, "Call") { call(p.id, false) }
             Quick(R.drawable.ic_videocam, "Video") { call(p.id, true) }
-            if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = Spot.PLAY }
+            if (x != null) Quick(R.drawable.ic_casino, "Play") { play = true }
         } else when (p.bond) {
             Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
             Bond.ASKED -> Say("Waiting for an answer", color = Ui.c.text2)
@@ -195,6 +198,9 @@ private fun GroupInfo(x: ChatItem) {
     if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
+    if (admin && !x.chat.left) Card(Modifier.padding(top = 12.dp)) {
+        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", x.chat.everyone == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+    }
     Section(plural(people.size, "member"))
     Card {
         people.forEachIndexed { i, p ->
@@ -202,7 +208,7 @@ private fun GroupInfo(x: ChatItem) {
             Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) who = p }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
                 Column(Modifier.weight(1f)) { Say(if (p.contact.id == me?.id) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-                if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
+                if (p.contact.id == x.chat.creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
             }
         }
     }
@@ -214,7 +220,8 @@ private fun GroupInfo(x: ChatItem) {
         fun act(b: suspend Acts.() -> Unit) { who = null; a.run(block = b) }
         Item(p.contact.shown, "Open details", R.drawable.ic_person) { who = null; nav.go(Page.Info(p.contact.id)) }
         if (p.contact.bond == Bond.FRIEND) Item("Message", icon = R.drawable.ic_chat_bubble) { act { chats.change(p.contact.id) { it }; nav.talk(p.contact.id) } }
-        if (admin) {
+        // The one who made the group stays, with their right, whatever later admins do.
+        if (admin && p.contact.id != x.chat.creator) {
             Item(if (p.admin) "No longer an admin" else "Make admin", "Admins change the group and its members", R.drawable.ic_shield_person) { act { chats.setAdmin(id, p.contact.id, !p.admin) } }
             Item("Remove from the group", icon = R.drawable.ic_block, danger = true) { act { chats.removePerson(id, p.contact.id) } }
         }
@@ -265,8 +272,10 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     val c = LocalContext.current
     val now = rememberNow(30_000)
     val host = LocalHost.current
+    val nav = LocalNav.current
     var timer by remember { mutableStateOf(false) }
     var mute by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf(false) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
     Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
@@ -276,11 +285,14 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
         Line()
+        Item("Sound", if (x.chat.tone.isEmpty()) "The same as all chats" else app.relay.work.Tone.title(c, x.chat.tone, false), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(CHAT_SOUND + x.chat.id)) }
+        Line()
         Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
-            else a.say("Set a screen lock in Android's settings first, or a code of your own under Privacy.")
+            else if (on) code = true else a.run { chats.change(x.chat.id) { it.copy(locked = false) } }
         }
     }
+    if (code) CodeFirst({ code = false }) { code = false; a.run { chats.change(x.chat.id) { it.copy(locked = true, pinned = 0) } } }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
     if (timer) Sheet({ timer = false }) {
         Say("Disappearing messages", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -393,7 +405,8 @@ fun SafetyPage(who: String) {
     val nav = LocalNav.current
     val p by remember { a.dao.contactFlow(who) }.collectAsStateWithLifecycle(null)
     val me by a.engine.me.collectAsStateWithLifecycle()
-    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull() }
+    var looked by remember { mutableStateOf(false) }
+    val s by produceState<app.relay.core.Crypto.Safety?>(null, p?.changedAt) { value = runCatching { a.engine.safety(who) }.getOrNull(); looked = true }
     var scan by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     val x = p ?: return
@@ -411,7 +424,8 @@ fun SafetyPage(who: String) {
             if (x.changedAt > 0) Say("The code with ${x.shown} has changed. This happens when they move to a new phone without a backup. It could also mean that somebody has put themselves in between.", Type.body, Modifier.clip(Shape.m).background(Ui.c.surface2).padding(16.dp), Ui.c.warn)
             Say("Meet ${x.shown}, or read the digits to each other in a call. If both phones show the same, nobody can read along.", Type.body, Modifier.padding(vertical = 16.dp), Ui.c.text2, align = TextAlign.Center)
             val code = s
-            if (code == null) Spinner() else {
+            if (code == null && looked) Say("There is no code yet. It is made with the first message between you and ${x.shown}.", Type.body, Modifier.padding(vertical = 16.dp), align = TextAlign.Center)
+            else if (code == null) Spinner() else {
                 Qr("safety:" + android.util.Base64.encodeToString(code.code, android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE), Modifier.size(220.dp), "Safety code for ${x.shown}")
                 Column(Modifier.padding(vertical = 20.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp)) {
                     code.digits.chunked(5).chunked(4).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { row.forEach { Text(it, color = Ui.c.text, style = Type.title.copy(fontFeatureSettings = "tnum")) } } }

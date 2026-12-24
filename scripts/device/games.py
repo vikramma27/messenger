@@ -86,6 +86,47 @@ def ludo():
         time.sleep(.8)
         if chosen and i > 30: break
     shot('g-ludo'); print('chose a number:', chosen, words()[-12:])
+def pair():
+    """Four corners with two people: they sit across, and every turn is understood on both phones."""
+    invite('Homeward'); shot('g-pair-start')
+    for i in range(14):
+        for p, n in ((A, 'a'), (B, 'b')):
+            front(p)
+            if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(2.2)
+            elif find('Roll', exact=True):
+                tap('Roll', exact=True); time.sleep(.5); shot(f'g-pair-{i:02}{n}-rolling'); time.sleep(1.6); shot(f'g-pair-{i:02}{n}')
+                print([w for w in words() if 'rolled' in w or 'turn' in w or 'six' in w.lower()][:4])
+def shades():
+    """Two people with the new cards. Whoever may play does."""
+    invite('Shades'); time.sleep(3); shot('g-shades-start'); seen = set()
+    for i in range(26):
+        for p, n in ((A, 'a'), (B, 'b')):
+            front(p); time.sleep(.6)
+            w = ' | '.join(words())
+            if 'Play again' in w or 'wins' in w: shot(f'g-shades-end-{n}'); print(words()[:12]); return
+            c = [x for x in nodes() if ', can be played' in (x[2] or '')]
+            if c:
+                c.sort(key=lambda x: 0 if any(k in x[2] for k in ('X-ray', 'Gift', 'Trade') if k not in seen) else 1)
+                name = c[0][2]; b = c[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(.9)
+                for k in ('X-ray', 'Gift', 'Trade'):
+                    if k in name and k not in seen: seen.add(k); shot(f'g-shades-{k}-1'); time.sleep(1); shot(f'g-shades-{k}-2'); front(B if p == A else A); shot(f'g-shades-{k}-other'); front(p)
+                for _ in range(3):
+                    if find('Choose a colour'): at((find('Ink', exact=True) or find('Ink'))[3]); time.sleep(1)
+                    g = [x for x in nodes() if ', can be given' in (x[2] or '')]
+                    if g: b = g[0][3]; sh(f'input tap {b[0] + 24} {(b[1] + b[3]) // 2}'); time.sleep(1.2)
+            elif find('Draw a card', exact=True): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1)
+            if i % 5 == 0: shot(f'g-shades-{i:02}{n}')
+    print('new cards played:', seen)
+def atcall():
+    """A voice call, a table in it, both at the table, the call page and back, hang up: the game stays."""
+    from e2e import press, answer, callpage
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
+    callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks')
+    front(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
+    if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(2); shot('g-call-rolled')
+    back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
 if __name__ == '__main__':
     for f in sys.argv[1:]:
         t = time.time(); print('==', f, flush=True)

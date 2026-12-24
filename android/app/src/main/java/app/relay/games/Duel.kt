@@ -178,7 +178,8 @@ object Tally {
     private val all = MutableStateFlow<List<Duel>?>(null)
 
     suspend fun refresh(engine: Engine) {
-        try { all.value = engine.net().duels() } catch (x: CancellationException) { throw x } catch (_: Exception) { /* offline: keep what we have */ }
+        try { all.value = engine.net().duels().also { Tables.keepScores(engine, it) } } catch (x: CancellationException) { throw x }
+        catch (_: Exception) { if (all.value == null) all.value = Tables.lastScores(engine) /* offline: what the phone last knew */ }
     }
 
     /** A table that just ended brings the new score with it. */

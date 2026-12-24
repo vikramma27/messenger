@@ -43,6 +43,7 @@ import app.relay.BuildConfig
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.Contact
@@ -182,6 +183,7 @@ fun EditGroupPage(chat: String) {
         TopBar("Edit group", { nav.back() }) { Button("Save", small = true, enabled = title.isNotBlank(), modifier = Modifier.padding(end = 12.dp)) { a.run { chats.editGroup(chat, title.trim(), about.trim(), picture, drop, if (g.hue < 0 && dye == natural) -1 else dye); nav.back() } } }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             PicturePick(chat, title, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else g.avatar, true, { picture = it; drop = false }, { picture = null; drop = true })
+            Refused("group:$chat") // the service did not take the new picture: why, and try again
             Field(title, { title = it.take(80) }, "Name", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             Swatches(dye) { dye = it }
             Field(about, { about = it.take(500) }, "About", hint = "What this group is for", single = false, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -232,7 +234,8 @@ fun InvitePage() {
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say("Good for one person, for 7 days. They install the app, scan this or open the link, and you are connected.", Type.body, Modifier.padding(bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
-                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, c.getString(R.string.app_name)), null)) } }
+                val app = stringResource(R.string.app_name)
+                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, app), null)) } }
                 Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
                 Say("Whoever has the code can connect with you. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
             }

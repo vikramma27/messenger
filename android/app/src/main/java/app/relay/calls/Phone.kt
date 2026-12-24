@@ -103,7 +103,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         soft()
         scope.launch {
             val e = graph.engine
-            val hide = e.settings.value.preview == Preview.NOTHING
+            val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
             val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
             fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val who = Person.Builder().setName(if (hide) "Contact" else c.title.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
@@ -280,9 +280,12 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     private companion object { const val WAITING = 31 }
 
+    /** A call in a hidden chat never says outside the app whose it is. */
+    private suspend fun secret(c: Call) = graph.engine.tx { chat(c.chat) }?.locked == true
+
     internal suspend fun notification(c: Call): Notification {
         val e = graph.engine
-        val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING
+        val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING || secret(c)
         val name = if (hide) "Contact" else c.title
         val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
         return build(c, name, face)

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +30,7 @@ import kotlinx.coroutines.launch
 sealed interface Door {
     data class Link(val text: String) : Door
     data class Open(val target: String) : Door
-    data class Share(val text: String, val files: List<Uri>) : Door
+    data class Share(val text: String, val files: List<Uri>, val chat: String? = null) : Door
 }
 
 class MainActivity : FragmentActivity() {
@@ -69,8 +70,8 @@ class MainActivity : FragmentActivity() {
                 BuildConfig.SCHEME -> Door.Link(u.toString())
                 else -> null
             }
-            Intent.ACTION_SEND -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign))
-            Intent.ACTION_SEND_MULTIPLE -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign).take(30))
+            Intent.ACTION_SEND -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+            Intent.ACTION_SEND_MULTIPLE -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign).take(30), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
             else -> null
         } ?: door.value
     }

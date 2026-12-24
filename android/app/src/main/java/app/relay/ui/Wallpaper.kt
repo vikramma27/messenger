@@ -297,6 +297,7 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
     val walls = rememberWalls()
     val scope = rememberCoroutineScope()
     val key = chat ?: ""
+    val all by walls.choice.collectAsStateWithLifecycle()
     val start = remember { walls.choice.value[key] ?: chat?.let { walls.choice.value[""] } }
     var pick by remember { mutableStateOf(start?.weave ?: Wallcloth.NONE) }
     var fresh by remember { mutableStateOf<Bitmap?>(null) } // chosen now, not set yet
@@ -324,7 +325,7 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
                 val w = pick; val p = fresh
                 scope.launch { walls.set(key, w, p); onClose() }
             }
-            if (chat != null && walls.choice.value[key] != null) Button("Use the one for all chats", Modifier.fillMaxWidth(), kind = Btn.TEXT) { scope.launch { walls.clear(key); onClose() } }
+            if (chat != null && all[key] != null) Button("Use the one for all chats", Modifier.fillMaxWidth(), kind = Btn.TEXT) { scope.launch { walls.clear(key); onClose() } }
         }
     }
 }

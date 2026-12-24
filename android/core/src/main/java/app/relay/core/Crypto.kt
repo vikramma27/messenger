@@ -42,7 +42,7 @@ import java.util.UUID
  */
 class Crypto(private val dao: Dao, private val now: () -> Long, private val onNewIdentity: (account: String) -> Unit) {
 
-    private object Type { const val ONE_TIME = 0; const val SIGNED = 1; const val KYBER_ONCE = 2; const val KYBER_LAST = 3 }
+    internal object Type { const val ONE_TIME = 0; const val SIGNED = 1; const val KYBER_ONCE = 2; const val KYBER_LAST = 3 }
 
     // ---- this account
 
@@ -130,12 +130,14 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         if (dao.identity(account) == null) dao.put(IdentityRow(account, IdentityKey(key).serialize()))
     }
 
-    /** Builds sessions with devices for which there is none yet. */
+    /**
+     * Starts sessions with devices. An earlier session stays readable beside the new one: the other phone may have written under it
+     * already, and when both start at the same moment the library lets one of the two win and expects that nobody threw it away.
+     */
     fun meet(me: String, myDevice: Int, account: String, b: Bundles) {
         val key = IdentityKey(b.identityKey.unstd())
         for (d in b.devices.orEmpty()) {
             val to = SignalProtocolAddress(account, d.device)
-            dao.dropSession(account, d.device)
             SessionBuilder(store, to, SignalProtocolAddress(me, myDevice)).process(PreKeyBundle(
                 d.registrationId, d.device,
                 d.preKey?.id ?: PreKeyBundle.NULL_PRE_KEY_ID, d.preKey?.let { ECPublicKey(it.key.unstd()) },
@@ -144,6 +146,16 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
             ))
             dao.put(PeerDevice(account, d.device, d.registrationId))
         }
+    }
+
+    /** Whether something can be encrypted for this device now. The library retires a session by itself when two phones keep using different ones. */
+    fun ready(account: String, device: Int) = runCatching { dao.session(account, device)?.let { SessionRecord(it.record).hasSenderChain() } == true }.getOrDefault(false)
+
+    /** The next message starts a new session. What is on its way under the old one can still be opened. */
+    fun renew(account: String, device: Int) {
+        val old = dao.session(account, device) ?: return
+        val r = try { SessionRecord(old.record).also { it.archiveCurrentState() } } catch (_: Exception) { return dao.dropSession(account, device) } // damaged
+        dao.put(SessionRow(account, device, r.serialize()))
     }
 
     fun forget(account: String, device: Int) {

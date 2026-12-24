@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -141,10 +142,11 @@ fun DayMark(at: Long) = Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), A
 }
 
 @Composable
-fun NewMark(n: Int) = Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun NewMark(n: Int, onSum: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val c = Ui.dye.solid
     Box(Modifier.weight(1f).height(1.dp).background(c.copy(alpha = 0.45f)))
     Say(if (n == 1) "1 new message" else "$n new messages", Type.captionBold, color = c)
+    if (onSum != null) Text("Sum up", Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Let the assistant sum up what is new", onClick = onSum).border(1.dp, c, Shape.full).padding(horizontal = 12.dp, vertical = 8.dp), color = c, style = Type.captionBold)
     Box(Modifier.weight(1f).height(1.dp).background(c.copy(alpha = 0.45f)))
 }
 
@@ -284,7 +286,8 @@ private fun Inside(x: MessageItem, t: Thread) {
         MessageKind.GAME -> Column(Modifier.padding(6.dp)) { app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }); Meta(x, t, Modifier.align(Alignment.End).padding(end = 6.dp)) }
         else -> {
             if (m.forwarded > 0) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_forward, size = 14.dp, tint = quiet); Say(if (m.forwarded > 4) "Forwarded many times" else "Forwarded", Type.caption, color = quiet) }
-            if (m.reply.isNotEmpty()) QuoteBlock(remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { t.onQuote(it) }
+            if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
+                QuoteBlock(q, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
             x.files.filter { it !in looks }.forEach { f -> when {
@@ -396,10 +399,11 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
     val rule = if (mine) c.bubbleOutMeta else senderColor(q.who)
     Row(modifier.clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)).then(if (onClick != null) Modifier.clickable { onClick(q.id) } else Modifier).height(IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
-        Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Column(Modifier.weight(1f, false).padding(horizontal = 8.dp, vertical = 5.dp)) {
             Say(name(q.who), Type.captionBold, color = if (mine) c.onBubbleOut else rule, lines = 1)
             Say(q.text.replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.bubbleOutMeta else c.text2, lines = 1)
         }
+        QuoteThumb(q)
     }
 }
 
@@ -408,6 +412,7 @@ private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
     Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
         .clickable { runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) {
+        LinkPicture(l, Modifier.padding(bottom = 8.dp))
         Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
         Say(l.title, Type.titleSmall, lines = 2)
         if (l.about.isNotEmpty()) Say(l.about, Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 2)
@@ -460,10 +465,12 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 @Composable
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
+    val media = LocalActs.current.engine.media
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
+        if (busy) Stop(x.message.guid) // a cross over the share: takes it back while it has not left this phone
         val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
         if (word != null && all.size < 3) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
         if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
@@ -519,9 +526,11 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
     var text by remember(f.id) { mutableStateOf<String?>(null) }
+    var tongue by remember(f.id) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val can = a.graph.assistant.canHear
-    fun hear() { if (!busy && text == null) { busy = true; a.run { try { text = graph.assistant.transcribe(f) } finally { busy = false } } } }
+    /** An empty text: listened, but nothing was understood. A [language] picked here is kept for this person. */
+    fun hear(language: String? = null) { if (!busy && (text == null || language != null)) { busy = true; a.run { try { tongue = language ?: graph.assistant.tongue(f); text = graph.assistant.transcribe(f, language).orEmpty() } finally { busy = false } } } }
     LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
     Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -542,7 +551,15 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             Spacer(Modifier.weight(1f))
         }
-        text?.let { Say(it, Type.bodySmall); Say("Transcript may contain mistakes", Type.caption, Modifier.padding(bottom = 4.dp), quiet) }
+        text?.let {
+            Say(it.ifEmpty { "Nothing could be understood." }, Type.bodySmall)
+            if (it.isNotEmpty()) Say("Transcript may contain mistakes", Type.caption, color = quiet)
+            Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                if (busy) Text("Listening…", Modifier.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
+                else for ((code, word) in listOf("en" to "In English", "ta" to "In Tamil")) if (code != tongue)
+                    Text(word, Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Listen again") { hear(code) }.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
+            }
+        }
     }
 }
 
@@ -583,7 +600,7 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
             Box(Modifier.size(40.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 10.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 24.dp) }
             Column(Modifier.weight(1f)) {
                 Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
-                Say(when { live -> "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
+                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -606,11 +623,11 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     var who by remember { mutableStateOf(false) }
     Column(Modifier.width(280.dp).padding(12.dp), Arrangement.spacedBy(6.dp)) {
         Say(p.question, Type.titleSmall)
-        Say(if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
+        Say(if (p.closed) "Closed" else if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
         p.options.forEachIndexed { i, o ->
             val n = votes.count { i in it.value }
             val on = i in my
-            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !p.closed) { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.ink else c.onInk) }
                     Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)
@@ -620,6 +637,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { a.run { chats.closePoll(x.message) } }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }

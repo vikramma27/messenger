@@ -106,6 +106,7 @@ fun ProfilePage() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom()) {
             CompositionLocalProvider(LocalLooks provides Looks(mapOf(m.id to mark))) { Dyed(m.id) {
             PicturePick(m.id, name, picture?.let { "${it.path}:${it.key}" } ?: if (drop) null else m.picture, onPick = { picture = it; drop = false }, onDrop = { picture = null; drop = true })
+            Refused("profile") // the service did not take the new picture: why, and try again
             Say("Your mark", Type.label, Modifier.padding(bottom = 8.dp), Ui.c.text2)
             MarkPad(drawn, dye) { drawn = it }
             Swatches(dye) { dye = it }

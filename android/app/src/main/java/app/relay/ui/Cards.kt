@@ -273,3 +273,9 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         if (mine && !m.off && !over) Item("Change or call off", null, R.drawable.ic_edit) { who = false; nav.go(Page.Meeting(x.message.chat, x.message.guid)) }
     }
 }
+
+/** How old the last position of a live share is, when it is old enough to say; null while it is fresh. */
+fun placeAge(now: Long, moved: Long): String? {
+    val min = (now - moved) / 60_000
+    return when { now <= 0 || min < 2 -> null; min < 60 -> "Last position $min minutes ago"; else -> "Last position ${min / 60} h ago" }
+}

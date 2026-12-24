@@ -43,7 +43,8 @@ data class FileRef(
     val wave: String = "", val thumb: String = "", val once: Boolean = false,
 )
 
-@Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1)
+/** [thumb]: the tiny picture of a quoted photo, video or status, so the answer shows what it answers. */
+@Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1, val thumb: String = "", /** It quotes a status, not a message. */ val status: Boolean = false)
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 
@@ -51,7 +52,7 @@ data class FileRef(
 @Serializable @SerialName("delete") data class Delete(val target: String) : Content
 /** A null emoji takes the reaction back. */
 /** Pinned for everybody in the chat. */
-@Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean) : Content
+@Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean, /** The pin ends by itself at this time; 0: never. */ val until: Long = 0) : Content
 @Serializable @SerialName("react") data class React(val target: String, val emoji: String? = null) : Content
 @Serializable @SerialName("receipt") data class Receipts(val read: Boolean, val ids: List<String>) : Content
 @Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false) : Content
@@ -83,10 +84,15 @@ data class Person(val id: String, val name: String, val handle: String, val key:
 data class GroupState(
     val rev: Long, val title: String, val people: List<Person>, val about: String = "", val avatar: FileRef? = null,
     val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, val dye: Int = -1,
+    /** Who made the group; no later admin can remove them or take their right. Empty in groups from older apps. */ val creator: String = "",
+    /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int = Everyone.ALL,
 ) : Content
 
+object Everyone { const val ALL = 0; const val ADMINS = 1; /** The [Mention.who] that names everybody in a group. */ const val WHO = "*" }
+
 @Serializable @SerialName("leave") data object Leave : Content
-@Serializable @SerialName("timer") data class Timer(val seconds: Int) : Content
+/** [default]: the sender's choice for every new chat, sent when the chat began; where both sides have one, the shorter counts. */
+@Serializable @SerialName("timer") data class Timer(val seconds: Int, val default: Boolean = false) : Content
 
 @Serializable @SerialName("call")
 data class CallSignal(
@@ -119,8 +125,10 @@ data class Meet(val title: String, val from: Long, val to: Long = 0, val where: 
 @Serializable @SerialName("meetMove") data class MeetMove(val target: String, val meet: Meet) : Content
 
 @Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String) : Content
-@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false) : Content
+@Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false) : Content
 @Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
+/** The one who asked closes the poll: no more votes count. */
+@Serializable @SerialName("pollEnd") data class PollEnd(val target: String) : Content
 
 /** Shared lists: every item carries its own time and the newest change wins, so phones agree without a server. */
 @Serializable @SerialName("list") data class ListState(val list: String, val title: String, val at: Long, val gone: Boolean = false) : Content
