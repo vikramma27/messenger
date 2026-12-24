@@ -144,7 +144,7 @@ class SharedTest {
         b.e.together.answer(r, slot, Answer.DONE)
         until("done, as the sender sees") { a.seen(r, b.id)?.let { it.state == Answer.DONE && it.slot == slot && it.stateAt > 0 } == true }
         // Changed by the one it is for, stopped by the one who set it: both reach the other phone.
-        b.e.together.remind(b.id, "Take the tablets after food", listOf(b.id), listOf(8 * 60, 20 * 60), Repeat.DAILY, 0, today, 0, id = r)
+        b.e.together.remind(a.id, "Take the tablets after food", listOf(b.id), listOf(8 * 60, 20 * 60), Repeat.DAILY, 0, today, 0, id = r)
         until("changed") { a.nudge(r)?.text == "Take the tablets after food" && a.nudge(r)?.clock == listOf(480, 1200) }
         a.e.together.stop(r)
         until("stopped") { b.nudge(r)?.gone == true }

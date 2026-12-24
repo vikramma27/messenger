@@ -98,7 +98,7 @@ class TogetherAppTest {
         waitFor("set again after the restart") { nextAlarm() == six }
 
         // Six o'clock.
-        rule.work { Rings.ring(bench, e, six) }
+        rule.work { Rings.ring(bench, e, six); app.relay.work.Timers.plan(bench, e) } // as the alarm's receiver does
         val n = ringing(r)
         assertNotNull("it rings", n)
         assertTrue(n!!.words(), n.words().contains("Host reminds you") && n.words().contains("Take the tablets"))

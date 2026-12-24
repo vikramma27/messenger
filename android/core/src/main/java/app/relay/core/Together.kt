@@ -140,9 +140,9 @@ class Together internal constructor(private val e: Engine) {
 
     /** Turns one reminder off or on, on this person's phones only. The one who set it sees it. */
     suspend fun turnOff(id: String, off: Boolean) = e.tx {
-        val n = nudge(id) ?: return@tx
-        put(n.copy(off = off, snooze = 0))
-        tell(n, n.rang, -1)
+        val n = (nudge(id) ?: return@tx).copy(off = off, snooze = 0)
+        put(n)
+        tell(n, n.rang, -1) // with the new state: the one who set it sees it is off
         after { e.emit(Event.Planned) }
     }
 
