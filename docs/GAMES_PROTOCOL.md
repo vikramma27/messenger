@@ -18,7 +18,7 @@ View header, identical in all games:
 
 Errors (codes, no text): `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
 
-Timeouts and bots call `Auto(seat)`; `Forfeit(seat)` removes a seat that left.
+Timeouts and bots call `Auto(seat)`. Only a table with two or more people has a time limit (60 seconds for a turn, 20 for somebody who is offline); a person alone against the app is never hurried. `Forfeit(seat)` removes a seat that left.
 
 ---
 

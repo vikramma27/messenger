@@ -416,8 +416,10 @@ describe("rooms", () => {
       const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
       try {
         const a = await joined(s, "guest_one");
+        const b = await joined(s, "guest_two");
         let rm = (await a.do("POST", "/v1/rooms", { kind })).json;
         const path = `/v1/rooms/${rm.id}`;
+        await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
         await a.want(200, a.do("POST", `${path}/addBot`, {}));
         await a.want(200, a.do("POST", `${path}/start`, {}));
         const end = Date.now() + 120_000;
@@ -431,6 +433,35 @@ describe("rooms", () => {
       }
     });
   }
+
+  it("a game against computers waits for its only person, also when the other person left", async () => {
+    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
+    try {
+      const a = await joined(s, "guest_one");
+      const b = await joined(s, "guest_two");
+      for (const together of [false, true]) {
+        let rm = (await a.do("POST", "/v1/rooms", { kind: "vannam" })).json;
+        const path = `/v1/rooms/${rm.id}`;
+        if (together) await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
+        await a.want(200, a.do("POST", `${path}/addBot`, {}));
+        await a.want(200, a.do("POST", `${path}/start`, {}));
+        if (together) await b.want(200, b.do("POST", `${path}/leave`, {}));
+        const end = Date.now() + 20_000;
+        do {
+          assert.ok(Date.now() < end, "it is never the person's turn");
+          await new Promise((r) => setTimeout(r, 50));
+          rm = (await a.do("GET", path)).json;
+        } while (rm.status === "playing" && rm.game.turn !== rm.you);
+        if (rm.status === "done") continue; // the computers were faster than the leaving
+        await new Promise((r) => setTimeout(r, 400));
+        const later = (await a.do("GET", path)).json;
+        assert.equal(later.rev, rm.rev, "nobody moves for the person");
+        assert.equal(later.timeLeft, undefined);
+      }
+    } finally {
+      await s.stop();
+    }
+  });
 });
 
 describe("page, headers, pairing", () => {

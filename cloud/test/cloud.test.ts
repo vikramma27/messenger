@@ -362,8 +362,10 @@ describe("hibernation and alarms", () => {
     const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "40" } });
     try {
       const a = await joined(s, "guest_one");
+      const b = await joined(s, "guest_two");
       let rm = (await a.do("POST", "/v1/rooms", { kind: "ludo" })).json;
       const path = `/v1/rooms/${rm.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
       await a.want(200, a.do("POST", `${path}/addBot`, {}));
       await a.want(200, a.do("POST", `${path}/start`, {}));
       await new Promise((r) => setTimeout(r, 300));

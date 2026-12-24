@@ -183,7 +183,10 @@ export class Rooms {
     this.announce(r);
   }
 
-  /** Arms the clock for the seat that has to act: quick for computers, short for people offline, the full time for the rest. */
+  /**
+   * Arms the clock for the seat that has to act: quick for computers, short for people offline, the full time for the rest.
+   * A person who plays only against computers keeps nobody waiting, so the game waits for them.
+   */
   private schedule(r: Room): void {
     r.due = 0;
     r.deadline = 0;
@@ -194,6 +197,7 @@ export class Rooms {
     let wait = cfg.turnTimeoutMs;
     const s = r.seats[t]!;
     if (s.bot || s.left) wait = cfg.botDelayMs;
+    else if (r.seats.filter((x) => !x.bot && !x.left).length === 1) return;
     else if (!this.h.online(s.account ?? "")) wait = cfg.awayTimeoutMs;
     if (!s.bot) r.deadline = Date.now() + wait;
     r.due = Date.now() + wait;
