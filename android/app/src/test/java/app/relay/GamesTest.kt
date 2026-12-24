@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -30,7 +31,12 @@ import app.relay.games.objs
 import app.relay.games.str
 import app.relay.ui.Page
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -205,7 +211,7 @@ class GamesTest {
         assertTrue(offers().toString(), rule.words().contains("Contact"))
         assertEquals(0, table().timeLeft)
         theirs("stop")
-        until("the clock runs") { table().timeLeft > 0 }
+        assertEquals("without a timer nobody is hurried", 0 to 0L, table().clock to table().timeLeft)
         rule.shot("words-two")
         rule.tap("Give up"); rule.tap("Give up")
         until("end") { table().status == "done" }
@@ -273,44 +279,111 @@ class GamesTest {
         assertEquals("playing", table().status)
     }
 
-    // ---- the time for a turn (F2)
+    // ---- the turn timer
 
-    /** A table from a chat is calm: a day for a turn, said in words, in the lobby and in the rules. */
-    @Test fun aDayForATurnIsSaidInWords() {
+    /** The service with short timers: [v] are its settings (tests only), the rest stays as it was. */
+    private fun timers(vararg v: Pair<String, String>) {
+        relay.down()
+        val f = File(relay.dir, "config.json")
+        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        f.writeText(JsonObject(o + ("vars" to JsonObject(v.associate { it.first to JsonPrimitive(it.second) }))).toString())
+        relay.up(); e.kick(); other.e.kick()
+    }
+    private fun has(tag: String) = rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes(false).isNotEmpty()
+    /** Where the board begins: it must never move while a game runs. */
+    private fun boardTop() = rule.onAllNodes(hasTestTag("table-board")).fetchSemanticsNodes(false).single().boundsInRoot.top
+
+    /** Off unless the host switches it on: the lobby, the invitation and the rules say so; the choice is kept on this phone. */
+    @Test fun theTurnTimerIsOffUntilTheHostSwitchesItOn() {
         go(Page.NewGame("beads", other.id))
         rule.tap("Open a table")
-        rule.see("In your own time: a day for a turn")
-        rule.see("At least 2 players are needed to start.") // the lobby with one person
-        rule.see("Three missed turns in a row take a person out of the game.")
+        rule.see("No timer")
+        rule.see("Nobody is hurried and the app never plays for anyone.")
         val t = table()
+        assertEquals(0, t.clock)
+        until("the invitation says it") { runBlocking { e.dao.latest(other.id, 10) }.any { it.message.kind == MessageKind.GAME && t.id in it.message.extra && "\"clock\":0" in it.message.extra } }
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
+        rule.tap("Turn timer")
+        until("on") { table().clock == 30 }
+        assertEquals("the guest sees it", 30, runBlocking { other.e.net().room(t.id) }.clock)
+        rule.tap("15 s")
+        until("15") { table().clock == 15 }
+        rule.see("15 seconds a turn")
+        rule.see("When the time is up, the app makes a simple move for that person")
+        assertEquals("kept for the next table", 15, runBlocking { app.graph.tables.lastClock() })
+        rule.shot("lobby-timer")
         rule.tap("Start the game")
-        until("start") { table().status == "playing" }
-        until("a calm clock") { rule.words().let { "24 hours left" in it || "23 hours left" in it } }
-        assertFalse("no seconds at a calm pace", rule.words().contains("seconds left"))
+        until("start") { table().status == "playing" && table().myTurn() }
+        rule.see("Your time:")
+        assertTrue("the clock is shown", has("turn-clock"))
+        val top = boardTop()
+        offer("Drop on thread 4,", "Drop on thread")
+        until("Contact's turn") { !table().myTurn() }
+        rule.see("Contact's time:")
+        assertEquals("the board does not move when the turn passes", top, boardTop(), 0.5f)
+        rule.shot("game-timer")
         rule.tap("More"); rule.tap("Rules")
-        rule.see("This table is played in your own time: a day for a turn.")
-        rule.shot("game-calm-rules")
+        rule.see("15 seconds a turn. When the time is up")
     }
 
-    /** The host makes it quick; when a person is away, the app plays for them and the table says so. */
+    /** A guest who looks at the lobby sees the host's change at once. */
+    @Test fun theGuestSeesTheTimerChangeAtOnce() {
+        val t = runBlocking { other.e.net().createRoom("ludo") }
+        go(Page.Game(t.id, t.secret))
+        rule.see("Waiting for the host to start.")
+        rule.see("No timer")
+        runBlocking { other.e.net().setClock(t.id, 60) }
+        rule.see("60 seconds a turn")
+        runBlocking { other.e.net().setClock(t.id, 0) }
+        rule.see("No timer")
+    }
+
+    /** With a timer, a person without a connection is not trapped: the table says so, and after a while the app plays for them. */
     @Test fun theAppPlaysForSomebodyWhoIsAway() {
+        timers("CLOCK_SECOND_MS" to "200", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "ABSENT_MS" to "1500")
         go(Page.NewGame("beads", other.id))
         rule.tap("Open a table")
-        rule.tap("Quick: a minute for a turn")
-        rule.see("Somebody who is offline has 20 seconds.")
+        rule.tap("Turn timer")
+        until("on") { table().clock == 30 }
+        rule.see("Somebody without a connection gets their time when they are back.")
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
         rule.tap("Start the game")
         until("start") { table().status == "playing" && table().myTurn() }
         other.e.wanted.value = false // Contact puts the phone away
+        until("Contact is away") { !table().seats!![1].online }
         offer("Drop on thread 4,", "Drop on thread")
-        until("Contact's turn") { !table().myTurn() }
-        try { rule.waitUntil(60_000) { rule.waitForIdle(); "The app played for Contact" in rule.words() } }
+        try { rule.waitUntil(30_000) { rule.waitForIdle(); "The app played for Contact" in rule.words() } }
         catch (x: Throwable) { throw AssertionError("nobody played for Contact: ${table()}. There is: ${rule.words()}", x) }
         rule.shot("game-played-for")
+    }
+
+    /** Without a timer nobody is hurried; after a long wait the others can nudge, and the host can let the app play that turn. */
+    @Test fun withoutATimerTheTableCanNudgeAndLetTheAppPlay() {
+        timers("NUDGE_AFTER_MS" to "1500")
+        go(Page.NewGame("beads", other.id))
+        rule.tap("Open a table")
+        val t = table()
+        runBlocking { other.e.net().joinRoom(t.id, t.secret) }
+        rule.see("Contact")
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" && table().myTurn() }
+        assertFalse("no clock without a timer", has("turn-clock"))
+        val top = boardTop()
+        offer("Drop on thread 4,", "Drop on thread")
+        until("Contact's turn") { !table().myTurn() }
+        rule.see("The table has waited a whole day.")
+        rule.shot("game-waited")
+        rule.tap("Let the app play this turn")
+        until("played for") { table().myTurn() }
+        rule.see("The app played for Contact.")
+        assertEquals("the board does not move", top, boardTop(), 0.5f)
+        until("Contact may nudge") { runBlocking { other.e.net().room(t.id) }.canNudge }
+        runBlocking { other.e.net().roomOp(t.id, "nudge") }
+        rule.see("The others nudged you.")
+        assertEquals(1, table().nudged)
     }
 
     // ---- games without a connection (F18)
@@ -345,7 +418,7 @@ class GamesTest {
         rule.see("Play with Contact")
         rule.tap("Beadfall")
         rule.see("Waiting for someone to join")
-        rule.see("In your own time: a day for a turn")
+        rule.see("No timer")
         val t = table()
         runBlocking { until("invitation") { other.e.dao.latest(e.me.value!!.id, 20).any { it.message.kind == MessageKind.GAME } } }
     }
@@ -396,7 +469,7 @@ class GamesTest {
         go(Page.NewGame("ludo", other.id))
         rule.tap("Open a table")
         rule.see("Start the game")
-        rule.see("In your own time: a day for a turn")
+        rule.see("No timer")
         rule.shot("lobby-land")
     }
 
