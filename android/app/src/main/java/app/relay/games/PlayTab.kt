@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.core.GameInvite
 import app.relay.core.Message
+import app.relay.core.Online
+import app.relay.ui.Skeleton
+import androidx.compose.ui.platform.LocalContext
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.HomeBar
@@ -73,6 +76,12 @@ fun PlayTab() {
     val acts = LocalActs.current
     val nav = LocalNav.current
     val all by acts.graph.tables.rooms.collectAsStateWithLifecycle()
+    val asOf by acts.graph.tables.asOf.collectAsStateWithLifecycle()
+    val fresh by acts.graph.tables.fresh.collectAsStateWithLifecycle()
+    val failed by acts.graph.tables.failed.collectAsStateWithLifecycle()
+    val closed by acts.graph.tables.closed.collectAsStateWithLifecycle()
+    val online by acts.engine.online.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val chats by remember { acts.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
     val homes by produceState(emptyMap<String, String>(), all.keys) {
         value = acts.engine.tx { all.keys.mapNotNull { id -> gameMessage(id)?.let { id to it.chat } }.toMap() }
@@ -85,14 +94,28 @@ fun PlayTab() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }
+                // What is shown is only as good as the last word of the service: say when that was, never "no games" when it is unknown.
+                val again: () -> Unit = { acts.run { graph.tables.refresh() } }
+                val known = fresh || asOf > 0
+                if (!fresh) when {
+                    asOf > 0 && online != Online.ON -> Note("Not connected. As of ${asOfWords(context, asOf)}.")
+                    asOf > 0 && failed -> Note("Your games could not be updated. As of ${asOfWords(context, asOf)}.", again)
+                    online != Online.ON -> Note("Not connected. Your games appear here when the app is back online.")
+                    failed -> Note("Your games could not be loaded.", again)
+                    asOf == 0L -> Skeleton(3)
+                }
                 val mine = tables.filter { it.myTurn() }
                 if (mine.isNotEmpty()) Section("Your turn")
                 mine.forEach { t -> Dyed(homes[t.id] ?: t.id) { TurnCard(t, place(t)) { nav.go(Page.Game(t.id)) } } }
                 listOf("Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() }, "Waiting to start" to tables.filter { it.status == "lobby" }).forEach { (title, list) ->
                     if (list.isNotEmpty()) Section(title)
-                    list.forEach { t -> TableRow(t, place(t), if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
+                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
                 }
-                Section(if (tables.isEmpty()) "Start a game with people you know" else "Start a game")
+                if (closed.isNotEmpty()) Section("Closed")
+                closed.forEach { (id, x) ->
+                    ClosedRow(x.kind, if (x.out) "You missed three turns in a row, so the app took you out of this game." else "Closed or left while this phone was away.") { acts.graph.tables.forget(id) }
+                }
+                Section(if (tables.isEmpty() && fresh) "Start a game with people you know" else "Start a game")
                 val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
                 @Composable fun tile(kind: String, modifier: Modifier) = Dyed(gameDye(kind)) {
                     val ink = Ui.dye.onCloth
@@ -104,7 +127,7 @@ fun PlayTab() {
                 else Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                     listOf(2, 3).fold(gameKinds) { left, n -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { left.take(n).forEach { tile(it, Modifier.weight(1f)) } }; left.drop(n) }
                 }
-                if (tables.isEmpty()) Say("Everybody plays on their own phone and in their own time. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+                if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: a turn can take up to a day. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)
                 if (done.isNotEmpty()) Section("Finished")
@@ -116,6 +139,39 @@ fun PlayTab() {
             }
         }
     }
+}
+
+/** The line under a table in the list when there is something to say about it. */
+@Composable
+private fun noteOf(t: Table): String? = closing(LocalContext.current, t)
+    ?: t.seats?.getOrNull(t.you)?.takeIf { it.played > 0 && t.status == "playing" }?.let { "The app played for you" }
+
+private fun asOfWords(c: android.content.Context, at: Long) =
+    if (android.text.format.DateUtils.isToday(at)) app.relay.ui.clock(c, at) else app.relay.ui.dayAndTimeIn(c, at)
+
+/** A quiet line about the state of the list, with "Try again" where trying helps. */
+@Composable
+private fun Note(text: String, onAgain: (() -> Unit)? = null) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Shape.l).background(Ui.c.surface2).padding(horizontal = 14.dp, vertical = 8.dp),
+    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+) {
+    Say(text, Type.bodySmall, Modifier.weight(1f), Ui.c.warn)
+    if (onAgain != null) Button("Try again", kind = Btn.TEXT, small = true, onClick = onAgain)
+}
+
+/** A table that was closed: said once, then put away. */
+@Composable
+private fun ClosedRow(kind: String, note: String, onRemove: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 72.dp).clip(Shape.l).background(Ui.c.surface)
+        .border(1.dp, Ui.c.line, Shape.l).padding(horizontal = 14.dp, vertical = 10.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Emblem(kind, 40.dp, Ui.c.text2)
+    Column(Modifier.weight(1f)) {
+        Say(gameName(kind), Type.titleSmall, lines = 1)
+        Say(note, Type.bodySmall, color = Ui.c.text2)
+    }
+    Button("Remove", kind = Btn.TEXT, small = true, onClick = onRemove)
 }
 
 /** A game that waits for this person. */

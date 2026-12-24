@@ -82,7 +82,8 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 
 @Serializable data class GameKind(val id: String, val minSeats: Int, val maxSeats: Int)
 @Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
-@Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false)
+/** [played]: turns in a row the app played for this person; [again]: this person asks for another round. */
+@Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false, val played: Int = 0, val again: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
 /** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
 @Serializable data class Duel(val with: String, val kind: String, val won: Int = 0, val lost: Int = 0, val drawn: Int = 0, val past: String = "")
@@ -93,6 +94,8 @@ data class Room(
     val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
     val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val twist: Boolean? = null, val game: JsonObject? = null, val events: List<GameEvent>? = null,
     val duels: List<Duel>? = null,
+    /** [quick]: a minute for a turn instead of a day; [until]: when the service removes the table if nothing happens (0: not told). */
+    val quick: Boolean = false, val until: Long = 0,
 )
 
 private val JSON = "application/json".toMediaType()
@@ -174,6 +177,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
+    suspend fun setPace(id: String, quick: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("quick", quick) })
     suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
     suspend fun play(id: String, action: JsonObject): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action) })
 

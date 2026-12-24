@@ -361,7 +361,7 @@ class GamesTest {
         until("end") { table().status == "done" }
         rule.tap("Ask for another round")
         rule.see("You asked for another round. The host decides.")
-        assertTrue(runBlocking { other.e.net().room(t.id) }.seats!![1].toString().contains("again=true"))
+        assertTrue("the host is told", runBlocking { other.e.net().room(t.id) }.seats!![1].again)
     }
 
     // ---- every way leads somewhere sensible
