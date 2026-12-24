@@ -268,9 +268,10 @@ fun WaitingPage(chat: String?) {
     val (access, _) = rememberAccess()
     val all by remember(chat) { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(null)
     val names = titles()
-    var open by remember { mutableStateOf<LaterItem?>(null) }
-    var part by remember { mutableStateOf("") }
-    fun close() { open = null; part = "" }
+    // Which message and which sheet are open stays through the lock; the message is read again from the list.
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    fun close() { opened = null; part = "" }
     Column(Modifier.fillMaxSize()) {
         val list = all
         TopBar("Sends later", { nav.back() })
@@ -283,17 +284,17 @@ fun WaitingPage(chat: String?) {
             LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {
                 list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
                     item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
-                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { open = x; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { open = x; part = what } } } }
+                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
                 item("end") { Text("NOTHING AFTER THIS", Modifier.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
             }
         }
     }
-    val x = open ?: return
+    val x = all?.firstOrNull { it.later.guid == opened } ?: return
     val guid = x.later.guid
     when (part) {
         "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
-        "text" -> RewriteSheet(x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
+        "text" -> RewriteSheet(guid, x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
         "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); a.run { chats.cancelLater(guid) } }
         else -> close()
     }
@@ -325,8 +326,9 @@ private fun Tied(x: LaterItem, name: String, onNow: () -> Unit, onTime: () -> Un
 }
 
 @Composable
-private fun RewriteSheet(start: String, needed: Boolean, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(onClose) {
-    var t by remember { mutableStateOf(start) }
+private fun RewriteSheet(guid: String, start: String, needed: Boolean, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(onClose) {
+    val kept = rememberKept("rewrite/$guid", kotlinx.serialization.serializer<String>()) { start }
+    var t by kept::value
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("Change the words", Type.title)
         Field(t, { t = it }, "", hint = "Message", single = false, lines = 8)

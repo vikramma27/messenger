@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import kotlinx.serialization.builtins.nullable
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,14 +83,15 @@ fun GiveCardPage(chat: String) {
     val nav = LocalNav.current
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
-    var card by remember { mutableStateOf<PersonCard?>(null) }
+    val kept = rememberKept("card/$chat", PersonCard.serializer().nullable) { null } // what is being filled in waits through the lock
+    var card by kept::value
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(null)
     val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
     androidx.activity.compose.BackHandler(card != null) { card = null }
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
-        if (k != null) return@Column CardForm(k) { done -> a.run({ nav.back() }) { chats.sendCard(chat, done) } }
+        if (k != null) return@Column CardForm(k, { card = it }) { done -> a.run({ kept.done(); nav.back() }) { chats.sendCard(chat, done) } }
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -103,16 +106,16 @@ fun GiveCardPage(chat: String) {
 }
 
 @Composable
-private fun CardForm(k: PersonCard, onSend: (PersonCard) -> Unit) {
-    var name by remember { mutableStateOf(k.name) }
-    var phone by remember { mutableStateOf(k.phones.firstOrNull().orEmpty()) }
-    var mail by remember { mutableStateOf(k.mails.firstOrNull().orEmpty()) }
+private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, onSend: (PersonCard) -> Unit) {
+    val name = k.name
+    val phone = k.phones.firstOrNull().orEmpty()
+    val mail = k.mails.firstOrNull().orEmpty()
     val done = PersonCard(name.trim(), listOf(phone.trim()).filter { it.isNotEmpty() }, listOf(mail.trim()).filter { it.isNotEmpty() }, k.person)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
         if (k.person != null) Say("They can connect with @${k.person!!.handle} straight from your message. Ask first if you are not sure that is welcome.", Type.bodySmall, color = Ui.c.text2)
-        Field(name, { name = it.take(80) }, "Name")
-        Field(phone, { phone = it.take(40) }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        Field(mail, { mail = it.take(120) }, "Email", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
+        Field(name, { onChange(k.copy(name = it.take(80))) }, "Name")
+        Field(phone, { onChange(k.copy(phones = listOf(it.take(40)))) }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))
+        Field(mail, { onChange(k.copy(mails = listOf(it.take(120)))) }, "Email", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
         Button("Send", Modifier.fillMaxWidth(), enabled = done.name.isNotEmpty() && (done.phones.isNotEmpty() || done.mails.isNotEmpty() || done.person != null)) { onSend(done) }
     }
 }
@@ -185,26 +188,26 @@ fun MeetingPage(chat: String, guid: String?) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val old by produceState<Meet?>(null, guid) { if (guid != null) value = a.engine.tx { message(guid) }?.let { json.decodeFromString(Content.serializer(), it.extra) as? Meet } }
-    if (guid != null && old == null) return Column(Modifier.fillMaxSize()) { TopBar("Change the event", { nav.back() }); Skeleton(3) }
-    val o = old
-    var title by remember { mutableStateOf(o?.title.orEmpty()) }
-    var from by remember { mutableLongStateOf(o?.from ?: nextGoodHour()) }
-    var last by remember { mutableLongStateOf(o?.takeIf { it.to > 0 }?.let { (it.to - it.from) / 3_600_000 } ?: 0) }
-    var where by remember { mutableStateOf(o?.where.orEmpty()) }
-    var note by remember { mutableStateOf(o?.note.orEmpty()) }
-    var place by remember { mutableStateOf(o?.place) }
-    var map by remember { mutableStateOf(false) }
-    if (map) return PlacePicker("Where is it?", place, { map = false }) { p -> place = p; if (where.isBlank()) where = p.label; map = false }
+    // Read once: an event deleted meanwhile (also from another phone) says so and closes, instead of waiting for ever.
+    val old by produceState<Pair<Boolean, Meet?>>(guid == null to null, guid) { if (guid != null) value = true to a.engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { runCatching { json.decodeFromString(Content.serializer(), it.extra) as? Meet }.getOrNull() } }
+    if (guid != null && !old.first) return Column(Modifier.fillMaxSize()) { TopBar("Change the event", { nav.back() }); Skeleton(3) }
+    val o = old.second
+    if (guid != null && o == null) { LaunchedEffect(Unit) { a.say("This event is not there any more."); nav.back() }; return }
+    val kept = rememberKept("meet/$chat/${guid.orEmpty()}", MeetDraft.serializer()) {
+        MeetDraft(Meet(o?.title.orEmpty(), o?.from ?: nextGoodHour(), 0, o?.where.orEmpty(), o?.note.orEmpty(), o?.place), o?.takeIf { it.to > 0 }?.let { (it.to - it.from) / 3_600_000 } ?: 0)
+    }
+    fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
+    val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
+    if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }) { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
-            Field(title, { title = it.take(120) }, "What is it?", hint = "Dinner, match, call with everyone…")
-            Item(dayAndTime(c, from), "Tap to change the time", R.drawable.ic_schedule, Modifier.clip(Shape.m).background(Ui.c.surface)) { askTime(c, from) { from = it } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { last = h } } }
-            Field(where, { where = it.take(120) }, "Where?", hint = "A place or a link")
-            Item(if (place == null) "Add a point on the map" else "Point on the map added", if (place == null) null else "Tap to move it", R.drawable.ic_map, Modifier.clip(Shape.m).background(Ui.c.surface), end = if (place == null) null else { { IconBtn(R.drawable.ic_close, "Take the point away") { place = null } } }) { map = true }
-            Field(note, { note = it.take(500) }, "Anything to know?", hint = "What to bring, how to get there…", single = false, lines = 5)
+            Field(title, { t -> change { it.copy(m = it.m.copy(title = t.take(120))) } }, "What is it?", hint = "Dinner, match, call with everyone…")
+            Item(dayAndTime(c, from), "Tap to change the time", R.drawable.ic_schedule, Modifier.clip(Shape.m).background(Ui.c.surface)) { askTime(c, from) { t -> change { it.copy(m = it.m.copy(from = t)) } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { LENGTHS.forEach { (n, h) -> Chip(n, last == h) { change { it.copy(last = h) } } } }
+            Field(where, { t -> change { it.copy(m = it.m.copy(where = t.take(120))) } }, "Where?", hint = "A place or a link")
+            Item(if (place == null) "Add a point on the map" else "Point on the map added", if (place == null) null else "Tap to move it", R.drawable.ic_map, Modifier.clip(Shape.m).background(Ui.c.surface), end = if (place == null) null else { { IconBtn(R.drawable.ic_close, "Take the point away") { change { it.copy(m = it.m.copy(place = null)) } } } }) { change { it.copy(map = true) } }
+            Field(note, { t -> change { it.copy(m = it.m.copy(note = t.take(500))) } }, "Anything to know?", hint = "What to bring, how to get there…", single = false, lines = 5)
             val good = title.isNotBlank() && from > System.currentTimeMillis()
             if (!good && title.isNotBlank()) Say("Choose a time that is still to come.", Type.bodySmall, color = Ui.c.danger)
             Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good) {
@@ -279,3 +282,6 @@ fun placeAge(now: Long, moved: Long): String? {
     val min = (now - moved) / 60_000
     return when { now <= 0 || min < 2 -> null; min < 60 -> "Last position $min minutes ago"; else -> "Last position ${min / 60} h ago" }
 }
+
+/** An event being written or changed, and whether the map is open: it waits through the lock and turning the phone. */
+@kotlinx.serialization.Serializable internal data class MeetDraft(val m: Meet, val last: Long = 0, val map: Boolean = false)

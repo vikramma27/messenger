@@ -7,10 +7,16 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.FileKind
+import app.relay.core.FileState
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -145,5 +151,89 @@ class ChatEdgesAppTest {
         assertTrue(around(long, "needle").take(60).contains("needle"))
         val words = "word ".repeat(40) + "needle at the end"
         assertTrue(around(words, "needle").startsWith(" ").not() && around(words, "needle").take(50).contains("needle"))
+    }
+
+    @Test fun aViewOnceLookIsSpentTheMomentItIsShownEvenIfTheAppEnds() {
+        val jpg = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        val h = rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(jpg) })) }
+        val id = rule.work { until("it arrives") { e.dao.files(h).size == 1 }; e.dao.files(h).single().id }
+        rule.work { e.media.fetch(id) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Viewer(id, null)) }
+        rule.see("Opened once")
+        // Still on screen: if the app ended now, nothing on the phone could show it again.
+        val f = rule.work { e.dao.file(id)!! }
+        assertTrue("counted as seen while it is shown", f.opened)
+        assertEquals(FileState.GONE, f.state)
+        rule.work { until("the sender reads Opened") { other.e.dao.files(h).single().opened } }
+        turn() // Android makes the page anew, as after the app was ended
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Viewer(id, null)) }
+        rule.see("This was opened already.")
+        assertFalse(rule.words().contains("Opened once"))
+    }
+
+    @Test fun aPhotoFromTheCameraGoesAsTheAnswerInProgress() {
+        shadowOf(bench).grantPermissions(Manifest.permission.CAMERA)
+        rule.work { other.e.chats.send(me, "Show me the cake") }
+        talk()
+        rule.see("Show me the cake").performTouchInput { longClick() }
+        rule.tap("Reply")
+        rule.see("Replying to")
+        rule.tap("Camera")
+        var i: Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        val out = androidx.core.content.IntentCompat.getParcelableExtra(i!!, android.provider.MediaStore.EXTRA_OUTPUT, Uri::class.java)!!
+        bench.contentResolver.openOutputStream(out)!!.use { Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF8A5A2B.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, null) }
+        rule.tap("Send")
+        rule.work { until("the photo arrives as the answer") { other.text(me).any { it.reply.isNotEmpty() && other.e.dao.files(it.guid).isNotEmpty() } } }
+        val q = json.decodeFromString(Quote.serializer(), other.text(me).first { it.reply.isNotEmpty() }.reply)
+        assertEquals("Show me the cake", q.text)
+        rule.gone("Replying to")
+    }
+
+    @Test fun aPollBeingWrittenComesBackAfterTheLock() {
+        talk()
+        rule.tap("Attach"); rule.tap("Poll")
+        rule.write("Question", "Lunch where?")
+        lockAndOpen()
+        rule.see("Lunch where?")
+        rule.see("Several choices")
+    }
+
+    @Test fun anEventACardAndADrawingComeBackAfterTheLock() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Meeting(other.id)) }
+        rule.write("What is it?", "Team dinner")
+        lockAndOpen()
+        rule.see("Team dinner")
+
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.GiveCard(other.id)) }
+        rule.tap("Type it in")
+        rule.write("Name", "Contact Two")
+        lockAndOpen()
+        rule.see("Check before sending"); rule.see("Contact Two")
+
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Sketch(other.id)) }
+        rule.onNodeWithContentDescription("Drawing sheet").performTouchInput { swipe(Offset(width * 0.2f, height * 0.2f), Offset(width * 0.8f, height * 0.7f), 300) }
+        rule.onNodeWithContentDescription("Take the last line back").assertIsEnabled()
+        lockAndOpen()
+        rule.onNodeWithContentDescription("Take the last line back").assertIsEnabled()
+    }
+
+    @Test fun chatsChosenToForwardToAndNewWordsForAPlannedMessageComeBackAfterTheLock() {
+        val g = rule.work { e.chats.send(other.id, "Pass this on") }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Forward(listOf(g))) }
+        rule.tap("Contact")
+        rule.see("Chosen")
+        lockAndOpen()
+        rule.see("Chosen")
+
+        rule.work { e.chats.schedule(other.id, System.currentTimeMillis() + 3 * 3_600_000, "See you at noon") }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Waiting(other.id)) }
+        rule.see("See you at noon")
+        rule.tap("More"); rule.tap("Change the words")
+        rule.see("Save")
+        rule.write("", "See you at one") // the field of the sheet, the last one on screen
+        lockAndOpen()
+        rule.see("See you at one")
     }
 }

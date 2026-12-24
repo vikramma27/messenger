@@ -116,9 +116,12 @@ private val PENS = listOf("Thin" to 0.012f, "Medium" to 0.03f, "Thick" to 0.07f)
 fun SketchPage(chat: String) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    val lines = remember { mutableStateListOf<Stroke2>() }
-    var ink by remember { mutableIntStateOf(2) }
-    var pen by remember { mutableIntStateOf(1) }
+    // The drawing waits through the lock, turning the phone and Android ending the app.
+    val kept = rememberKept("sketch/$chat", SketchDraft.serializer()) { SketchDraft() }
+    val lines = remember { mutableStateListOf<Stroke2>().also { l -> l += kept.value.lines.map { Stroke2(Color(it.color), it.wide, mutableStateListOf<Offset>().apply { addAll(it.points.chunked(2).filter { p -> p.size == 2 }.map { p -> Offset(p[0], p[1]) }) }) } } }
+    var ink by remember { mutableIntStateOf(kept.value.ink) }
+    var pen by remember { mutableIntStateOf(kept.value.pen) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { SketchDraft(lines.map { l -> SketchLine(l.color.toArgb(), l.wide, l.points.flatMap { listOf(it.x, it.y) }) }, ink, pen) }.collect { kept.value = it } }
     var leave by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun out(paper: Boolean): Bitmap {
@@ -132,7 +135,7 @@ fun SketchPage(chat: String) {
     fun send(sticker: Boolean) {
         if (lines.isEmpty() || busy) return
         busy = true
-        a.run({ nav.back() }) {
+        a.run({ kept.done(); nav.back() }) {
             try {
                 if (sticker) { val f = Cut.sticker(engine, out(false)) ?: return@run; chats.keepSticker(engine.media.copy(f)); chats.send(chat, "", listOf(f)) }
                 else chats.send(chat, "", listOf(Attach.image(engine, out(true), engine.settings.value)))
@@ -192,3 +195,6 @@ fun StickerShelf(chat: String, reply: () -> Message?, modifier: Modifier, onSent
     }
     drop?.let { f -> Ask("Remove this sticker?", "It stays in chats where you sent it.", "Remove", onNo = { drop = null }) { drop = null; a.run { chats.dropSticker(f) } } }
 }
+
+@kotlinx.serialization.Serializable internal data class SketchLine(val color: Int, val wide: Float, val points: List<Float>)
+@kotlinx.serialization.Serializable internal data class SketchDraft(val lines: List<SketchLine> = emptyList(), val ink: Int = 2, val pen: Int = 1)

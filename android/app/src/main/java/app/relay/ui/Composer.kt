@@ -217,15 +217,15 @@ internal fun pictures(t: TransferableContent, take: Boolean, onPictures: (List<U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onSent: () -> Unit) {
+fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onCamera: (() -> Unit)? = null, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val tap = haptics()
     val nav = LocalNav.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
-    var attach by remember { mutableStateOf(false) }
+    var attach by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) } // open sheets come back after the lock
     var emoji by remember { mutableStateOf(false) }
-    var later by remember { mutableStateOf(false) }
+    var later by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var shelf by remember { mutableStateOf(false) }
     val here = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
@@ -296,7 +296,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                         )
                     }
                     IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
-                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { nav.go(Page.Camera(chat)) }
+                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
                     else if (text.isNotBlank() && !embedded && w.edit == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); later = true }
                 }
                 val writes = text.isNotBlank() || w.edit != null
@@ -309,7 +309,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         }
     }
     if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
-    if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles)
+    if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles, onCamera)
     if (rec.leaving) KeepAsk({ rec.leaving = false; rec.review(); nav.back() }, { rec.leaving = false; rec.cancel(); nav.back() }) { rec.leaving = false }
     rec.Permission()
 }
@@ -641,9 +641,9 @@ fun EmojiPad(modifier: Modifier, onPick: (String) -> Unit) {
 // ---- attach
 
 @Composable
-private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit) {
+private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit, onCamera: (() -> Unit)?) {
     val nav = LocalNav.current
-    var part by remember { mutableStateOf("") }
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { onClose(); if (it.isNotEmpty()) onFiles(it, false) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), true) }
     val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), false) }
@@ -659,7 +659,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     Sheet(onClose) {
         val all = listOf(
             Way("Gallery", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-            Way("Camera", R.drawable.ic_photo_camera) { onClose(); nav.go(Page.Camera(chat)) },
+            Way("Camera", R.drawable.ic_photo_camera) { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) },
             Way("Document", R.drawable.ic_description) { docs.launch(arrayOf("*/*")) },
             Way("Location", R.drawable.ic_location_on) { onClose(); nav.go(Page.PickPlace(chat)) },
             Way("Contact", R.drawable.ic_contact) { onClose(); nav.go(Page.GiveCard(chat)) },
@@ -702,16 +702,16 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
 @Composable
 private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
-    var q by remember { mutableStateOf("") }
-    val options = remember { mutableStateListOf("", "") }
-    var many by remember { mutableStateOf(false) }
+    val k = rememberKept("poll/$chat", PollDraft.serializer()) { PollDraft() }
+    val d = k.value
+    val q = d.q; val options = d.options; val many = d.many
     val good = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     LazyColumn(Modifier.padding(horizontal = 20.dp).weight(1f, false).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Say("Poll", Type.title) }
-        item { Field(q, { q = it.take(200) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        items(options.size) { i -> Field(options[i], { options[i] = it.take(100); if (i == options.lastIndex && it.isNotEmpty() && options.size < 12) options += "" }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { many = it } } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
+        item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+        items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+        item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
+        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
     }
 }
 
@@ -719,7 +719,8 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
 fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    var t by remember { mutableStateOf("") }
+    val k = rememberKept("list/$chat", kotlinx.serialization.serializer<String>()) { "" }
+    var t by k::value
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("New list", Type.title)
         Say("Everybody in this chat can add to it and tick things off.", Type.bodySmall, color = Ui.c.text2)
@@ -727,3 +728,6 @@ fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
         Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(chats.createList(chat, t.trim()))) } }
     }
 }
+
+/** A poll being written: it waits through the lock and turning the phone. */
+@kotlinx.serialization.Serializable internal data class PollDraft(val q: String = "", val options: List<String> = listOf("", ""), val many: Boolean = false)

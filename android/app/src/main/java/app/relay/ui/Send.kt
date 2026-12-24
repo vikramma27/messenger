@@ -95,7 +95,6 @@ import app.relay.core.Message
 import app.relay.core.Secrets
 import app.relay.core.json
 import kotlinx.serialization.Serializable
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -146,7 +145,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     var each by remember { mutableStateOf(false) }
     var once by remember { mutableStateOf(false) }
     // What was written, drawn, cut and chosen here outlives the lock, turning the phone and Android ending the app. It goes when the page is left.
-    val desk = remember(chat) { Desk(c, a.graph.secrets, chat) }
+    val desk = remember(chat) { SendDesk(c, a.graph.secrets, chat) }
     var finished by remember { mutableStateOf(false) }
     fun keepDesk() { if (loaded && !finished) desk.put(uris, drafts, words, each, once) }
     LaunchedEffect(uris) {
@@ -651,23 +650,16 @@ fun Stop(guid: String) {
     }
 }
 
-/** One page per chat, sealed with this phone's key, outside backups. */
-private class Desk(c: android.content.Context, private val secrets: Secrets, chat: String) {
-    private val f = File(File(c.noBackupFilesDir, "send-page"), java.security.MessageDigest.getInstance("SHA-256").digest("page:$chat".toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+/** One send page per chat, sealed with this phone's key, outside backups. */
+private class SendDesk(c: android.content.Context, secrets: Secrets, chat: String) {
+    private val d = Desk(c, secrets, chat)
 
     fun put(uris: List<Uri>, drafts: List<Draft>, words: String, each: Boolean, once: Boolean) {
-        runCatching {
-            val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { d -> KeptPart(d.p.uri.toString(), d.caption, d.from, d.to, d.mute, d.window, d.split, KeptLook.of(d.steps.now)) })
-            f.parentFile!!.mkdirs()
-            val next = File(f.parentFile, f.name + ".new")
-            next.writeBytes(secrets.seal(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray()))
-            if (!next.renameTo(f)) { f.delete(); next.renameTo(f) }
-        } // a full phone: the page itself still works, only this copy is missing
+        val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { x -> KeptPart(x.p.uri.toString(), x.caption, x.from, x.to, x.mute, x.window, x.split, KeptLook.of(x.steps.now)) })
+        d.put(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray())
     }
 
-    fun get(uris: List<Uri>): KeptPage? = runCatching {
-        if (!f.exists()) null else json.decodeFromString(KeptPage.serializer(), secrets.open(f.readBytes()).decodeToString()).takeIf { it.uris == uris.map(Uri::toString) }
-    }.getOrNull()
+    fun get(uris: List<Uri>): KeptPage? = d.get()?.let { runCatching { json.decodeFromString(KeptPage.serializer(), it.decodeToString()) }.getOrNull() }?.takeIf { it.uris == uris.map(Uri::toString) }
 
-    fun drop() { f.delete() }
+    fun drop() = d.drop()
 }

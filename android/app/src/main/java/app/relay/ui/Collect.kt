@@ -283,11 +283,12 @@ fun SharePage(id: Int) {
     val nav = LocalNav.current
     val c = LocalContext.current
     val x = remember { Outside[id] }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val kept = rememberKept("share/$id", kotlinx.serialization.builtins.SetSerializer(kotlinx.serialization.serializer<String>())) { emptySet() } // the chats chosen wait through the lock
+    var picked by kept::value
     // Picked in Android's share sheet: chosen already, unless it is hidden or closed by now.
     LaunchedEffect(x?.chat) { x?.chat?.let { id -> if (a.engine.tx { chat(id) }?.let { !it.locked && !it.left } == true) picked = setOf(id) } }
     var words by rememberSaveable { mutableStateOf(x?.text.orEmpty()) }
-    var one by remember { mutableStateOf(false) }
+    var one by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(x) { if (x == null) nav.back() } // the app was restarted meanwhile; the other app's files are out of reach
     if (x == null) return
@@ -318,7 +319,8 @@ fun ForwardPage(guids: List<String>) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val all by produceState<List<Message>?>(null) { value = a.engine.tx { guids.mapNotNull { message(it) }.filter { !it.deleted }.sortedBy { it.at } } }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
+    val kept = rememberKept("forward/" + guids.joinToString(","), kotlinx.serialization.builtins.SetSerializer(kotlinx.serialization.serializer<String>())) { emptySet() }
+    var picked by kept::value
     var getting by remember { mutableIntStateOf(-1) } // files still on their way; -1: not sending
     val list = all
     LaunchedEffect(list) { if (list?.isEmpty() == true) nav.back() }
