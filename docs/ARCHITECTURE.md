@@ -70,8 +70,10 @@ TypeScript on Cloudflare Workers and Durable Objects with SQLite storage, free p
 | `Home` (`src/home.ts`, `store.ts`, `rooms.ts`, `games/`) | One object: accounts, devices, keys, invitations, handles, mailboxes, pairing boxes, game rooms, TURN counter. WebSocket Hibernation API; one alarm for computer moves, game timeouts and housekeeping. |
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB, in 16 objects chosen by the file id. |
 
-- **Open sign-up with proof of work.** No invitation is needed: the phone asks for a challenge, finds a 16-bit proof of work (some ten thousand hashes), and registers. Limits: 5 accounts per internet address per day, ceiling 500 accounts.
+- **Open sign-up with proof of work.** No invitation is needed: the phone asks for a challenge, finds a 16-bit proof of work (some ten thousand hashes), and registers. Limits: 5 accounts per internet address per day, ceiling 2,000 accounts.
 - **Free-plan limits stop the service instead of billing.** Each account may store 6,000 messages a day (`SENDER_PER_DAY`), the message database stops growing at 400,000,000 bytes (`MAIL_QUOTA_BYTES`), files stop at 4,500,000,000 bytes in all and a quarter of that for one account. All answer `507 quota_exceeded`. Cloudflare's own daily limits end at 00:00 UTC.
+- **Messages pass through.** A message for a connected phone is handed over on its connection and not stored; only without a confirmation within 2.5 s, or for a phone that is away, it is. Sending uses the same connection.
+- **Files leave when everybody has them.** Each phone reports a file once it has it (`Held` keeps the report until the service confirms). For old files the phones ask each other (`core/Finder.kt`).
 - **Transport** is ordinary HTTPS and WSS with public certificates. The app pins no key by default (a test build can: `-PserverPin`).
 - **Deployment** is the workflow `.github/workflows/service.yml`: tests, deploy, check `/healthz`.
 - The app's tests run the real Android client against the real service through `cloud/dev-server.mjs` (Miniflare/workerd on the build computer).

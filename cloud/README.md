@@ -20,9 +20,9 @@ no paid feature, no card. On the free plan the limits stop the service until 00:
 
 | Limit | Default | What it stops |
 |---|---|---|
-| `SENDER_PER_DAY` | 6,000 | Stored messages one account may send in a UTC day. Counted one per receiving device; typing and call signals (`ephemeral`) are not stored and not counted. One account cannot use up the daily allowance of everybody. The count is kept in memory and written to storage every 25 messages, so an evicted object may forget up to 24. |
+| `SENDER_PER_DAY` | 6,000 | Stored messages one account may send in a UTC day. Counted one per receiving device; a message handed straight to a connected phone counts a tenth, so 60,000 of those; typing and call signals (`ephemeral`) are not counted. One account cannot use up the daily allowance of everybody. The count is kept in memory and written to storage every 25 messages, so an evicted object may forget up to 24. |
 | `MAIL_QUOTA_BYTES` | 400,000,000 | New stored messages once the `Home` database is larger than this. Messages already stored are still delivered. |
-| `BLOB_QUOTA_BYTES` | 4,500,000,000 | New uploads once all files together reach this. One account may hold at most a quarter of it (1,125,000,000 bytes) at a time, and 20 times the largest file (500 MB) per UTC day. |
+| `BLOB_QUOTA_BYTES` | 4,500,000,000 | New uploads once all files together reach this. One account may hold at most a quarter of it (1,125,000,000 bytes) at a time, and 20 times the largest file (2 GB) per UTC day. |
 
 With `NO_LIMITS` (tests only) the per-day message count is off; the database size limit stays.
 
@@ -33,24 +33,35 @@ Measured in workerd with the real code (`test/meter.test.ts`; rows are SQL curso
 | Action | Worker requests | DO requests | WS in | Rows read | Rows written |
 |---|---|---|---|---|---|
 | Sign-up (challenge + register) | 2 | 2 | 0 | 1 | 7 |
-| One-to-one message sent and acknowledged | 1 | 1 | 1 | 8 | 2 |
-| Group message to 10 (all online, all acknowledge) | 1 | 1 | 10 | 89 | 20 |
-| 5 MB photo, uploaded once, downloaded once (message not included) | 3 | 6 | 0 | 13 | 11 |
+| One-to-one message **with its two receipts**, both phones connected | 0 | 0 | 6 | 6 | **0** |
+| One-to-one message to a phone that is away, and its delivery when it connects | 1 | 2 | 1 | 11 | 2 |
+| Group message to 10, all connected | 0 | 0 | 11 | 19 | **0** |
+| 5 MB photo with its message: sent, fetched, forgotten by the service | 3 | 7 | 3 | 53 | 21 |
+| 100 MB video, the same way | 15 | 31 | 3 | 294 | 223 |
 | One game move (two players online) | 1 | 1 | 0 | 1 | 1 |
-| One hour connected | 0 | 2 (connect, close) | 0 measured; 80 if each 45 s ping were a billed text message | 2 | 2 |
+| Connecting and disconnecting, however long in between | 0 | 2 | 0 | 2 | 2 |
 
-Not measurable here: whether Cloudflare bills the client's protocol-level pings (the Android client sends those, not text `ping`). The capacity below assumes the worst case, 80 per hour.
+Pings cost nothing: Cloudflare charges neither for outgoing WebSocket messages nor for incoming protocol pings, which are what the app sends (Durable Objects pricing page, read on 24 December 2026).
 
 ### Capacity on the free plan
 
-Daily limits: 100,000 DO requests (WS messages 20:1), 100,000 rows written, 5,000,000 rows read.
+Daily limits: 100,000 requests (WebSocket messages 20:1), 100,000 rows written, 5,000,000 rows read. Everything below is worked out from the table; it was not tried with real traffic.
 
-- One-to-one message: 1.05 DO requests, 2 writes, 8 reads. Writes bind: **100,000 / 2 = 50,000 messages a day**. Requests allow 95,000 and reads 625,000. If every message also causes one stored receipt, expect about 25,000 chat messages. At `SENDER_PER_DAY` 6,000 one account cannot reach that alone: it takes at least nine busy accounts.
-- Always-connected phones use requests: 2 each if pings are free, about 96 each if billed (80 pings x 24 h / 20). With 500 phones (the default ceiling) that is 48,000 requests, which leaves about 49,000 messages a day, still about the same.
-- Group message to 10: 20 writes, **5,000 a day**.
-- 5 MB photo with its message: 13 writes and 7 DO requests, so about 7,600 a day by requests and writes. Storage binds long before: 4.5 GB of files held for 30 days is about 900 photos of 5 MB, so about **30 photos a day** in steady state.
-- Game move: 1 write, so up to about 100,000 moves a day (an alarm re-arm adds a write about once a minute per active room).
-- Sign-up: 7 writes, so 14,000 a day; the account ceiling (500) is reached first.
+| If the whole day were only this | A day | Bound by |
+|---|---|---|
+| One-to-one messages with receipts between connected phones | about 330,000 | requests |
+| Messages to phones that are away | about 50,000 | rows written |
+| Half and half | about 100,000 | rows written |
+| Group messages to 10 connected people, without receipts | about 180,000 | requests |
+| Photos of 5 MB | about 4,700 | rows written |
+| Videos of 100 MB | about 440 | rows written |
+| Game moves | about 100,000 | rows written |
+
+- These share one allowance: a day of 2,000 photos leaves a little over half of it for messages.
+- Nothing fills up over the years. Messages leave when they are delivered, files when everybody has them; what stays for good is a few small rows for each account.
+- 2,000 accounts (the ceiling) that connect ten times a day use 40,000 requests and 40,000 rows written. That leaves about 100 messages between connected phones, or 30 to phones that are away, for each account and day.
+- `Home` may be awake all day: 86,400 s with 128 MB are 11,059 GB-s of the 13,000 a day.
+- Only files that somebody has not fetched take up space: 4.5 GB, about 900 photos of 5 MB, for up to 30 days.
 
 ## Sign-up protection
 
@@ -110,13 +121,15 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (87 tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (96 tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 
 ## Behaviour worth knowing
 
-- Open sign-up is on by default; largest file 25 MB.
+- Open sign-up is on by default; largest file 100 MB, sent by the phone in pieces of 8 MB.
+- A message for a connected phone is not stored: `Home` hands it over and waits up to `HAND_MS` (2.5 s) for the confirmation. Without one it is stored under the same id, and that phone is not waited for again until it confirms something. The sender is answered only after one of the two.
+- A file leaves as soon as every phone it was sent to has said `got`. `BLOB_DAYS` (30) is only for files that somebody has not fetched.
 - Unknown path answers JSON `{"error":"not_found"}`, wrong method `405 method_not_allowed`.
 - Mailbox duplicate check covers the last hour of the queue, not the whole queue. Message ids are time based.
 - The daily file allowance resets at UTC midnight. Unfinished uploads are dropped after 2 days; a broken upload keeps what arrived and answers `400 upload_interrupted`. Files are removed by a daily alarm.
@@ -128,4 +141,4 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Not verified without a real account
 
-Billing counts (including WebSocket pings and rows), hibernation timing, the Realtime TURN API and Worker CPU time with 25 MB uploads cannot be checked without a real Cloudflare account. In detail: billing counts (what Cloudflare counts as a row, a request or a WebSocket message, and whether protocol pings count); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `new_sqlite_classes` migration and `apac` placement on the real service; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 25 MB uploads; behaviour with real TLS and the real Android client. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).
+Billing counts of rows, hibernation timing, the Realtime TURN API and Worker CPU time with 100 MB uploads cannot be checked without a real Cloudflare account. In detail: billing counts (what Cloudflare counts as a row, a request or a WebSocket message); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `new_sqlite_classes` migration and `apac` placement on the real service; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 100 MB uploads; behaviour with real TLS and the real Android client. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).

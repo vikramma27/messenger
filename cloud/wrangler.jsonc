@@ -15,10 +15,10 @@
   "vars": {
     "NAME": "Private relay",
     "OPEN_SIGNUP": "true",
-    "ACCOUNT_CEILING": "500",
+    "ACCOUNT_CEILING": "2000",
     "POW_DIFFICULTY": "16",
     "SIGNUP_PER_ADDRESS_PER_DAY": "5",
-    "MAX_BLOB_MB": "25",
+    "MAX_BLOB_MB": "100",
     "BLOB_DAYS": "30",
     "BLOB_QUOTA_BYTES": "4500000000",
     "SENDER_PER_DAY": "6000",

@@ -25,7 +25,7 @@ What protects what, exactly, and what does not. This product has **not been audi
 
 ## Files
 
-Each file has its own random key and is encrypted while it is written. The service stores the same encrypted bytes and deletes them after 30 days (`BLOB_DAYS`). A file whose bytes were changed is refused when it is opened. Pictures are sent without place, camera and time data unless "as a file" is chosen.
+Each file has its own random key and is encrypted while it is written. The service stores the same encrypted bytes and deletes them as soon as every phone they were sent to has them, after 30 days at the latest (`BLOB_DAYS`). A phone that needs an old file asks the others of the chat inside encrypted messages; a phone answers only members of that chat who name the right checksum, and never for photos to be seen once or deleted messages. A file whose bytes were changed is refused when it is opened. Pictures are sent without place, camera and time data unless "as a file" is chosen.
 
 ## Calls
 

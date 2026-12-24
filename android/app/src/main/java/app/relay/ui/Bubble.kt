@@ -466,7 +466,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 @Composable
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier) = Box(modifier.clip(Shape.m).clickable(onClickLabel = "Open") { t.onFile(x, f) }, Alignment.Center) {
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }

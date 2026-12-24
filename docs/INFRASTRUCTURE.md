@@ -24,21 +24,23 @@ Limits are per UTC day and end at 00:00 UTC. When one is reached the service sto
 
 | Limit | Value | Set by |
 |---|---|---|
-| Durable Object requests a day | 100,000 (WebSocket messages count 1 in 20) | Cloudflare free plan, as cited in cloud/README.md |
+| Durable Object requests a day | 100,000 (WebSocket messages count 1 in 20, pings not at all) | Cloudflare free plan, as cited in cloud/README.md |
 | Rows written a day / read a day | 100,000 / 5,000,000 | Cloudflare free plan, as cited there |
-| Stored messages per account and day | 6,000 | `SENDER_PER_DAY` |
+| Messages per account and day | 6,000 stored; one handed straight to a connected phone counts a tenth | `SENDER_PER_DAY` |
 | Message database size | 400,000,000 bytes | `MAIL_QUOTA_BYTES` |
 | All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
-| Largest file; per account and day | 25 MB; 500 MB | `MAX_BLOB_MB`; 20 times that |
-| Time a message or file waits | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; fixed |
-| Accounts | 500; 5 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
+| Largest file; per account and day | 100 MB; 2 GB | `MAX_BLOB_MB`; 20 times that |
+| Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; fixed |
+| Accounts | 2,000; 5 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
 | TURN credentials a month | 300 | `TURN_MONTHLY_GRANTS` |
 
-Not verifiable without a real account: how Cloudflare bills WebSocket pings and rows, how soon an idle object hibernates, the TURN interface, and CPU time with 25 MB uploads.
+Not verifiable without a real account: how Cloudflare counts rows, how soon an idle object hibernates, the TURN interface, and CPU time with 100 MB uploads.
 
 ## Storage
 
-Messages leave the service when they are delivered, so `Home` stays small. Files are kept up to 30 days for phones that are away. About 900 photos of 5 MB fill the file store; in steady state that is about 30 photos a day over 30 days.
+Messages for connected phones are not stored at all, others leave when they are delivered, so `Home` stays small. A file leaves as soon as everybody it was sent to has it, usually within a minute. Only files somebody has not fetched stay, for 30 days at most; about 900 of 5 MB fit at the same time.
+
+Old photos and videos live on the phones. If one phone has lost a file, it asks the others of the chat, and one that has it sends it again through the service.
 
 ## Watching it
 

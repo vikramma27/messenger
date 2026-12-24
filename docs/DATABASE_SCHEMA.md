@@ -8,12 +8,12 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 **`Home` (one object)**
 
-- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of stored messages today)
+- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages today, in tenths)
 - **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
 - **devices** — the phones of an account; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
 - **prekeys** — one list row for each device and kind. Columns: `account`, `device`, `kind`, `data`
 - **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
-- **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`
+- **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`, `copies` (how many phones shall have it; 0: until it expires), `got` (short marks of those that have it)
 - **blob_day** — bytes uploaded today per account. Columns: `owner`, `day`, `bytes`
 - **invites** — open invitations. Columns: `code`, `creator`, `uses_left`, `admin`, `expires`
 - **rooms** — running games. Columns: `id`, `data`, `updated`
@@ -36,11 +36,13 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **Later** — scheduled messages that wait for their time; attachments hang on `guid` in FileRow: `guid`, `chat`, `at`, `body`, `extra`, `reply`, `made`, `failed`. Key: guid
 - **MessageText** — full-text search index over the messages: `body`
 - **FileRow** — attachments: key, hash, where the encrypted bytes are: `id`, `message`, `kind`, `mime`, `size`, `name`, `width`, `height`, `millis`, `wave`, `thumb`, `blob`, `key`, `hash`, `path`, `state`, `once`, `opened`. Key: id
+- **Ask** — a file the other phones were asked for: `file`, `at`, `asked`, `yes`, `no`, `source`, `since`. Key: file
+- **Held** — files the service may forget, until it has confirmed: `blob`, `everywhere`. Key: blob
 - **Reaction** — emoji reactions: `message`, `who`, `emoji`, `at`. Key: message, who
 - **Receipt** — who has got and read a message in a group: `message`, `who`, `delivered`, `read`. Key: message, who
 - **OldText** — earlier versions of edited messages: `id`, `message`, `body`, `at`. Key: id
 - **Ballot** — votes in polls: `message`, `who`, `picks`. Key: message, who
-- **Outbox** — what still has to be sent: `id`, `guid`, `wire`, `packet`, `targets`, `ttl`, `chat`, `shows`, `ready`, `tries`, `nextAt`. Key: id
+- **Outbox** — what still has to be sent: `id`, `guid`, `wire`, `packet`, `targets`, `ttl`, `chat`, `shows`, `ready`, `tries`, `nextAt`, `again` (an old file for one phone). Key: id
 - **Sent** — plain contents of the last 3 days, to send again when decryption failed: `wire`, `guid`, `packet`, `targets`, `chat`, `at`. Key: wire
 - **Parked** — messages of a group this phone does not know yet: `id`, `group`, `who`, `packet`, `at`. Key: id
 - **PeerDevice** — the phones of the people you write to: `account`, `device`, `registration`. Key: account, device

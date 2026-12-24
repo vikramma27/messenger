@@ -15,6 +15,7 @@ keystore.properties
 # server data
 /data/
 *.db
+!android/core/schemas/*.Db/
 *.db-wal
 *.db-shm
 .idea/

@@ -147,6 +147,42 @@ class TourTest {
 
     private val me get() = e.me.value!!.id
 
+    /** The service forgets a photo when everybody has it. Months later a tap still gets it back, from the other phone. */
+    @Test fun anOldPhotoComesBackFromTheOtherPhone() {
+        begin()
+        val old = rule.work {
+            befriend(app.phone, other)
+            val px = java.io.ByteArrayOutputStream().also { o -> picture(640, 480).compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o) }.toByteArray()
+            val g = other.e.chats.send(me, "The place", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 640, height = 480) { it.write(px) }))
+            until("here") { e.dao.files(g).singleOrNull()?.state == app.relay.core.FileState.READY }
+            until("forgotten by the service") { relay.count("blobs") == 0 }
+            other.e.wanted.value = false
+            until("away") { other.e.online.value == app.relay.core.Online.OFF }
+            e.media.free(e.dao.files(g))
+            g
+        }
+        fun state() = e.dao.files(old).single().state
+        rule.tap("Contact")
+        rule.tap("Photo")
+        rule.see("asked")
+        assertEquals(app.relay.core.FileState.ASKED, state())
+        rule.shot("12-old-photo-asked")
+        rule.work { other.e.wanted.value = true; until("back") { state() == app.relay.core.FileState.READY } }
+        rule.waitForIdle()
+        rule.shot("13-old-photo-back")
+        rule.tap("Photo")
+        rule.shot("14-old-photo-open")
+        rule.tap("Back")
+        // Now nobody has it any more, and that is what it says.
+        rule.work { other.e.media.free(other.e.dao.files(old)); e.media.free(e.dao.files(old)) }
+        rule.tap("Photo")
+        rule.see("No phone has it any more")
+        assertEquals(app.relay.core.FileState.GONE, state())
+        rule.shot("15-old-photo-gone")
+        rule.tap("Photo")
+        rule.see("No phone in this chat has this file any more")
+    }
+
     /** The top of a call is dyed, in day and night: clock and battery must be white there. The controls below follow the app's own theme, not the phone's. */
     @Test fun marksOnACallAreWhite() {
         begin()

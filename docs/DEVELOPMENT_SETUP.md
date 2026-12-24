@@ -12,7 +12,7 @@ It checks for Node 22 or newer, JDK 21 and the Android SDK, says exactly what is
 ## By hand
 
 ```sh
-(cd cloud && npm ci && npm run check && npm test)          # the service, 87 tests
+(cd cloud && npm ci && npm run check && npm test)          # the service, 96 tests
 (cd android && ./gradlew :core:testDebugUnitTest)           # engine, against the real service
 (cd android && ./gradlew :app:testDebugUnitTest)            # screens, calls, vault, assistant
 (cd android && ./gradlew :app:assembleDebug)                # app/build/outputs/apk/debug

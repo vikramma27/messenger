@@ -108,7 +108,7 @@ internal class Finder(private val e: Engine) {
     private fun fair(who: String, size: Long): Boolean {
         val t = e.now()
         val list = served.getOrPut(who) { ArrayList() }.apply { removeAll { t - it.first > Engine.DAY } }
-        if (list.size >= 200 || list.sumOf { it.second } + size > 250L shl 20) return false
+        if (list.size >= 200 || list.sumOf { it.second } + size > 1024L shl 20) return false
         return list.add(t to size)
     }
 

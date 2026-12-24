@@ -26,6 +26,8 @@ Updated with every step of the work. Three columns, because they are different t
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | no | yes | messages, calls, permanent connection |
+| Files leave the service when everybody has them; old files come from another phone of the chat | yes | yes | open | EMU_OLD |
+| Messages straight to connected phones, not stored | yes | yes | open | EMU_DIRECT |
 | Encrypted backup and restore | yes | yes | yes | file written, app wiped, wrong key refused, everything back, messages in both directions afterwards |
 
 ## Calls
@@ -92,10 +94,10 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; 87 tests, see Test status |
+| Service code and its tests | done; 96 tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | written; rehearsed against a pretend Cloudflare, never against a real account |
-| Real Cloudflare: billing of rows and WebSocket pings, hibernation timing, TURN interface, CPU time with 25 MB uploads | not verified, cannot be without an account |
+| Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified, cannot be without an account |
 | TURN | off until the Maintainer adds `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
 
 ## Delivery
@@ -150,7 +152,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 - Nobody outside has audited the app.
 - The service, and Cloudflare, see who writes to whom and when, and the moves in games. With "Maps" on, OpenStreetMap sees the map area and the phone's internet address.
 - Free-plan limits can stop the service until 00:00 UTC.
-- One person with many internet addresses can fill the 500 places or spam.
+- One person with many internet addresses can fill the 2,000 places or spam.
 - AGPL-3.0: whoever gets the APK may ask for the source.
 - Somebody who holds the unlocked phone sees what its owner sees.
 - Deleting for all and view once depend on the other phone playing along.
@@ -164,12 +166,12 @@ Last run of everything: 24 December 2026, on the build computer (Windows) and on
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | 87 | `cloud/test`, `npm test` |
-| Engine | 32 | `android/core/src/test` (`TalkTest` 18, `PartsTest` 9, `MoveTest` 5) |
+| Service | 96 | `cloud/test`, `npm test` |
+| Engine | 40 | `android/core/src/test` (`TalkTest` 18, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 8) |
 | Assistant | 5 | `AssistantTest` |
 | Calls | 13 | `CallTest` |
 | Games screens | 6 | `GamesTest`, two of them in the dark theme |
-| Page tour | 7 | `TourTest` |
+| Page tour | 8 | `TourTest` |
 | Vault screens | 1 | `VaultTest` |
 | Times | 1 | `TimesTest` |
 

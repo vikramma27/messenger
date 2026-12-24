@@ -75,14 +75,14 @@ function num(v: string | undefined, def: number, min = 0): number {
 const flag = (v: string | undefined, def: boolean): boolean => (v === undefined || v === "" ? def : v === "true" || v === "1");
 
 export function loadConfig(env: Env): Config {
-  const maxBlob = Math.floor(num(env.MAX_BLOB_MB, 25, 1) * 1048576);
+  const maxBlob = Math.floor(num(env.MAX_BLOB_MB, 100, 1) * 1048576);
   return {
     name: env.NAME || "Private relay",
     version: env.VERSION || "dev",
     scheme: env.SCHEME || "relayapp",
     publicHost: env.PUBLIC_HOST ?? "",
     openSignup: flag(env.OPEN_SIGNUP, true),
-    accountCeiling: Math.floor(num(env.ACCOUNT_CEILING, 500, 1)),
+    accountCeiling: Math.floor(num(env.ACCOUNT_CEILING, 2000, 1)),
     powDifficulty: Math.min(40, Math.floor(num(env.POW_DIFFICULTY, 16))),
     signupPerAddressPerDay: Math.floor(num(env.SIGNUP_PER_ADDRESS_PER_DAY, 5, 1)),
     maxBlob,

@@ -74,11 +74,11 @@ On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charge
 
 | Seen | Meaning | Do |
 |---|---|---|
-| Messages from one account fail, others work | that account stored 6,000 messages today | wait for 00:00 UTC |
+| Messages from one account fail, others work | that account sent 6,000 messages today to phones that were away (or 60,000 to connected ones) | wait for 00:00 UTC |
 | Nobody can send; messages already waiting still arrive | the message database is over 400,000,000 bytes | it falls as messages are delivered (each waits 30 days at most); check `/admin/stats`; remove accounts that are no longer used |
-| Photos and files fail, text works | all files together reached 4,500,000,000 bytes, or this account holds a quarter of it, or sent more than 500 MB today | files expire after 30 days; the owner can delete files in the app |
+| Photos and files fail, text works | all files together reached 4,500,000,000 bytes, or this account holds a quarter of it, or sent more than 2 GB today | files leave when everybody has them, after 30 days at the latest; deleting a message for everybody frees its file at once |
 | Everything fails for some hours | Cloudflare's daily allowance is used up | wait for 00:00 UTC |
-| "The service takes no new accounts" | 500 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
+| "The service takes no new accounts" | 2,000 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
 | "Too many tries" at sign-up | 5 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
 
 ## When something does not work

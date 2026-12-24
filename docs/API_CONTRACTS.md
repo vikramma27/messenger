@@ -10,7 +10,7 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 |---|---|---|
 | `GET /healthz` | – | → `{"status":"ok"}` |
 | `GET /` | 60 | → page for people who open an invitation in a browser. The invitation is behind `#`, so it is not sent to the service |
-| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (500 accounts) is reached. `turn` is true only when both TURN secrets are set; without them `/v1/turn` returns STUN only |
+| `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (2,000 accounts) is reached. `turn` is true only when both TURN secrets are set; without them `/v1/turn` returns STUN only |
 | `GET /v1/accounts/challenge` | 60 | → `{nonce, difficulty, expires}`; the nonce is tied to the caller's address, valid 10 minutes, once |
 | `POST /v1/accounts` | 10 | `{handle, identityKey, recoveryKey, invite, device, pow}` → session. `invite` may be empty while sign-up is open. `pow` = `{nonce, solution}`: SHA-256 of `relay-signup-v1\|<nonce>\|<handle>\|<solution>` starts with `difficulty` zero bits; `solution` is 1 to 32 characters of `A-Za-z0-9_-`. Errors `pow_required`, `pow_invalid`, `signup_full` (all 403), `rate_limited` after 5 sign-ups from one address in a UTC day |
 | `POST /v1/auth/challenge` | 60 | → `{nonce}`, valid once |
@@ -42,7 +42,7 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 
 ## Messages
 
-`POST /v1/messages` (1200) `{envelopes:[…]}`, at most 500, answers `{ts}`.
+`POST /v1/messages` (1200) `{envelopes:[…], blobs:[…]}`, at most 500 envelopes, answers `{ts}`. `blobs` names the files this message brings (at most 100, own ones): the service adds the number of phones addressed, and forgets a file when that many have said `got`.
 
 ```json
 {"guid":"random, 8–64 characters","to":"account","device":1,"registrationId":123,"kind":"pre | msg","body":"base64, at most 256 KB","ephemeral":false,"ttl":0}
@@ -50,19 +50,32 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 
 All or nothing. If the devices of a receiver changed: `409 device_mismatch` with the missing, extra and stale ones; the phone fetches keys and tries again. The same `guid` from the same device is stored once. `ephemeral` (typing, call signals) goes only to phones that are connected now. Waiting messages are kept 30 days, at most 10 000 for each device.
 
-`GET /v1/ws` (WebSocket). From the service: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. `body` is readable only by the receiving phone; what is inside is described in `core/Content.kt`.
+`GET /v1/ws` (WebSocket). From the service: `{"t":"msgs","msgs":[{id?,guid,from,fromDevice,kind,body,ts}]}`, `{"t":"idle"}` when nothing waits, `{"t":"room","room":…}`. From the phone: `{"t":"ack","ids":[…]}`. At most 50 unacknowledged; the rest follows. Frames are at most 64 KB, `send` 512 KB; a larger one closes the connection (1009).
+
+Three more run over the same connection and save a request each:
+
+| From the phone | Answer | |
+|---|---|---|
+| `{"t":"send","n":1,"envelopes":[…],"blobs":[…]}` | `{"t":"sent","n":1,"ts":…}` or `{"t":"no","n":1,"status":409,"error":"…","detail":…}` | the same as `POST /v1/messages`, with the same refusals; without an answer the phone asks again by POST |
+| `{"t":"got","ids":[…],"drop":[…]}` | `{"t":"got","ids":[…]}` | `ids`: this phone needs these files no longer; counted once for each phone. `drop`: the owner takes them back at once. At most 100 each |
+
+A message for a connected phone is handed over without being stored; it is stored only when the phone does not confirm it within 2.5 s. The sender gets its answer after one of the two, so nothing is lost in between.
+
+ `body` is readable only by the receiving phone; what is inside is described in `core/Content.kt`.
 
 ## Files
 
 | Call | Per min. | |
 |---|---|---|
-| `POST /v1/blobs` | 240 | `{size}` → `{id}` |
+| `POST /v1/blobs` | 240 | `{size, copies}` → `{id}`. `copies` (optional): how many phones will fetch it, when no message names it; without it and without a message the file stays until it expires |
 | `HEAD /v1/blobs/{id}` | 600 | header `Upload-Offset`: how much has arrived (own files) |
 | `PATCH /v1/blobs/{id}` | 1200 | bytes from `Upload-Offset` on; goes on after a break |
 | `GET /v1/blobs/{id}` | 1200 | bytes, ranges allowed |
 | `DELETE /v1/blobs/{id}` | 240 | own files |
 
-The id is a random secret of 128 bits. It travels with the key inside the encrypted message.
+The id is a random secret. It travels with the key inside the encrypted message.
+
+**Old files.** The service does not keep them, so phones ask each other, inside encrypted messages (`Want`, `Have` in `core/Content.kt`): who of this chat still has the file with this checksum? One of those that have it is asked to send the same encrypted bytes again, as a new blob with `copies` 1.
 
 ## Games
 

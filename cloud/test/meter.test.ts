@@ -41,7 +41,7 @@ async function measure(s: Server, name: string, filesCalls: () => number, run: (
 
 describe("cost of everyday actions", () => {
   it("measures", async () => {
-    const s = await Server.start({ vars: { MAX_BLOB_MB: "25", TURN_TIMEOUT_MS: "600000", AWAY_TIMEOUT_MS: "600000" } });
+    const s = await Server.start({ vars: { MAX_BLOB_MB: "100", TURN_TIMEOUT_MS: "600000", AWAY_TIMEOUT_MS: "600000" } });
     let filesCalls = 0; // Files object invocations: one per file request that passes the gate
     const fc = () => filesCalls;
     try {
@@ -54,48 +54,74 @@ describe("cost of everyday actions", () => {
         await p.want(200, p.register("guest_new"));
       });
 
-      await b.connect();
-      await b.next("idle");
-      await measure(s, "one-to-one message, sent and acknowledged", fc, async () => {
+      await measure(s, "one-to-one message to a phone that is away, and its delivery later", fc, async () => {
         await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-one-0001", b, "hello")] }));
-        const f = await b.next("msgs");
-        b.ack(f.msgs);
+        b.eager = true;
+        await b.connect();
         await b.next("idle");
       });
+
+      a.eager = true;
+      await a.connect();
+      await a.next("idle");
+      const direct = await measure(s, "one-to-one message with its two receipts, both phones connected", fc, async () => {
+        assert.equal((await a.live([a.env("guid-one-0002", b, "hello")])).t, "sent");
+        assert.equal((await b.live([b.env("guid-one-0003", a, "arrived")])).t, "sent");
+        assert.equal((await b.live([b.env("guid-one-0004", a, "read")])).t, "sent");
+      });
+      assert.equal(direct.rowsWritten, 0);
+      assert.equal(direct.clientRequests, 0);
 
       const group: Phone[] = [];
       for (let i = 0; i < 10; i++) {
         const g = await joined(s, `group_${i}`);
+        g.eager = true;
         await g.connect();
         await g.next("idle");
         group.push(g);
       }
-      await measure(s, "group message to 10 people", fc, async () => {
-        await a.want(200, a.do("POST", "/v1/messages", { envelopes: group.map((g) => a.env("guid-group-01", g, "hello all")) }));
-        for (const g of group) {
-          const f = await g.next("msgs");
-          g.ack(f.msgs);
-          await g.next("idle");
-        }
+      await measure(s, "group message to 10 people, all connected", fc, async () => {
+        assert.equal((await a.live(group.map((g) => a.env("guid-group-01", g, "hello all")))).t, "sent");
       });
       group.forEach((g) => g.close());
 
       const photo = randomData(5 * 1024 * 1024);
-      await measure(s, "5 MB photo, uploaded once and downloaded once", fc, async () => {
+      await measure(s, "5 MB photo with its message, both connected, downloaded and forgotten", fc, async () => {
         const id = (await a.do("POST", "/v1/blobs", { size: photo.length })).json.id as string;
         await a.want(200, a.raw("PATCH", `/v1/blobs/${id}`, photo, { "Upload-Offset": "0" }));
         filesCalls++;
+        assert.equal((await a.live([a.env("guid-photo-01", b, "look")], [id])).t, "sent");
         const got = await b.raw("GET", `/v1/blobs/${id}`);
         filesCalls++;
         assert.equal(got.status, 200);
         assert.ok(got.bytes.equals(photo));
+        b.ws!.send(JSON.stringify({ t: "got", ids: [id] }));
+        await b.next("got");
+        for (let i = 0; (await s.stats()).blobs > 0; i++) { assert.ok(i < 50, "the file is still there"); await new Promise((r) => setTimeout(r, 50)); }
       });
+
+      // The largest file, sent the way a phone sends it: in pieces of 8 MB.
+      const film = randomData(100 * 1024 * 1024);
+      const t0 = Date.now();
+      await measure(s, "100 MB video with its message, both connected, downloaded and forgotten", fc, async () => {
+        const id = (await a.do("POST", "/v1/blobs", { size: film.length })).json.id as string;
+        for (let at = 0; at < film.length; at += 8 << 20) {
+          await a.want(200, a.raw("PATCH", `/v1/blobs/${id}`, film.subarray(at, at + (8 << 20)), { "Upload-Offset": String(at) }));
+          filesCalls++;
+        }
+        assert.equal((await a.live([a.env("guid-film-001", b, "look")], [id])).t, "sent");
+        const got = await b.raw("GET", `/v1/blobs/${id}`);
+        filesCalls++;
+        assert.ok(got.bytes.equals(film));
+        b.ws!.send(JSON.stringify({ t: "got", ids: [id] }));
+        await b.next("got");
+        for (let i = 0; (await s.stats()).blobs > 0; i++) { assert.ok(i < 50, "the file is still there"); await new Promise((r) => setTimeout(r, 50)); }
+      });
+      console.log(`100 MB took ${Date.now() - t0} ms`);
 
       const rm = (await a.do("POST", "/v1/rooms", { kind: "ludo" })).json;
       await b.want(200, b.do("POST", `/v1/rooms/${rm.id}/join`, { secret: rm.secret }));
       await a.want(200, a.do("POST", `/v1/rooms/${rm.id}/start`, {}));
-      await a.connect();
-      await a.next("idle");
       const turn = (await a.do("GET", `/v1/rooms/${rm.id}`)).json.game.turn as number;
       const mover = [a, b][turn]!;
       await measure(s, "one game move (a dice roll), two players online", fc, async () => {
