@@ -1,6 +1,24 @@
 package app.relay.games
 
 import android.os.SystemClock
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.drawBehind
+import app.relay.ui.Motion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -29,6 +47,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,9 +128,11 @@ fun GamePage(room: String, secret: String) {
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" }
     DisposableEffect(room) { onDispose { engine.open.value = null } }
     TurnSound(t?.takeIf { it.kind != "words" }?.myTurn())
-    if (t != null) GameSounds(t)
+    val reel = t?.let { rememberReel(it) }
+    if (t != null) GameSounds(t, reel)
 
     val tap = haptics()
+    val still = Ui.still
     fun run(block: suspend () -> Unit) {
         if (sending) return
         sending = true
@@ -143,16 +164,20 @@ fun GamePage(room: String, secret: String) {
         }
         if (!connected) Say("Offline. The game goes on when you are back.", Type.bodySmall, Modifier.fillMaxWidth().background(Ui.c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), Ui.c.warn)
         if (t != null) TimeThread(t)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalReel provides reel) {
             val why = failed
             when {
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
-                t.status == "lobby" -> Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { inviting = true }, { leaving = true }, hints, ::hint)
-                else -> {
+                // The start is one movement: the lobby steps back and the board comes forward in its place.
+                else -> AnimatedContent(t.status == "lobby", transitionSpec = {
+                    if (still) EnterTransition.None togetherWith ExitTransition.None
+                    else (fadeIn(tween(300, 140)) + scaleIn(tween(460, 140, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), 0.9f)) togetherWith (fadeOut(tween(200)) + scaleOut(tween(300), 1.05f))
+                }, label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
-                    val header: @Composable () -> Unit = { if (t.status == "done") Finished(t, names, sending || !connected) { run { tables.op(room, "rematch") } } }
+                    // The result waits until the board has played the last move: never two big scenes at once.
+                    val header: @Composable () -> Unit = { if (t.status == "done" && reel?.playing != true) Finished(t, names, sending || !connected) { run { tables.op(room, "rematch") } } }
                     when (t.kind) {
                         "words" -> Hushword(t, names, busy, ::send, header, hints)
                         "beads" -> Beadfall(t, names, busy, ::send, header, hints)
@@ -161,9 +186,9 @@ fun GamePage(room: String, secret: String) {
                         "santhai" -> Bazaar(t, names, busy, ::send, header)
                         else -> Empty("Unknown game", "Update the app to play it.")
                     }
-                }
+                } }
             }
-        }
+        } }
     }
 
     val home = chat
@@ -200,9 +225,13 @@ fun GamePage(room: String, secret: String) {
 @Composable
 private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit) {
     val names = seatNames(t)
+    val still = Ui.still
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+    val c = Ui.c
+    // The start stays in a bar at the bottom: on a tall phone the seats, rules and hints would push it out of sight.
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
             GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
             LobbyScore(t, names)
@@ -210,15 +239,18 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (
             Card {
                 for (i in 0 until t.maxSeats) {
                     val s = seats.getOrNull(i)
+                    // Somebody sits down: their row slides in and their mark is set down with a little bounce.
+                    val sat = remember(i) { Animatable(if (s != null) 1f else 0f) }
+                    LaunchedEffect(s != null) { if (s == null) sat.snapTo(0f) else if (still) sat.snapTo(1f) else sat.animateTo(1f, Motion.tie()) }
                     if (s == null) Item("Open seat", "Waiting for someone to join")
-                    else Item(
+                    else Box(Modifier.graphicsLayer { val k = sat.value; translationX = (1 - k) * 48.dp.toPx(); alpha = k.coerceIn(0f, 1f) }) { Item(
                         nameAt(names, i),
                         listOf(if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", t.presence(i)).filter { it.isNotEmpty() }.joinToString(" · "),
                         end = {
                             if (host && s.bot) Button("Remove", kind = Btn.TEXT, small = true, enabled = !busy) { op("removeBot", i) }
-                            Mark(i, 20.dp)
+                            Box(Modifier.graphicsLayer { val k = settle(sat.value.coerceIn(0f, 1f)); scaleX = 0.3f + 0.7f * k; scaleY = 0.3f + 0.7f * k }) { Mark(i, 20.dp) }
                         },
-                    )
+                    ) }
                 }
             }
             if (t.twist != null && t.kind != "words") {
@@ -234,15 +266,25 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (
                 Card { Toggle("Hints", "$it The others do not see your hints.", hints, onChange = onHints) }
             }
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-                if (host) {
-                    if (seats.size < t.minSeats) Say("At least ${t.minSeats} players are needed to start.", Type.bodySmall, color = Ui.c.text2)
-                    Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) }
-                    if (seats.size < t.maxSeats) Button("Add a computer player", kind = Btn.TONAL, enabled = !busy) { op("addBot", 0) }
-                } else Say("Waiting for the host to start.", Type.body, color = Ui.c.text2)
+                if (host && seats.size < t.maxSeats) Button("Add a computer player", kind = Btn.TONAL, enabled = !busy) { op("addBot", 0) }
                 if (seats.size < t.maxSeats) Button("Send an invitation", kind = Btn.TONAL, onClick = onInvite)
                 Button("Leave table", kind = Btn.TEXT, onClick = onLeave)
             }
         }
+    }
+    Column(
+        Modifier.fillMaxWidth().background(Ui.c.bg).drawBehind { drawLine(c.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.padding(horizontal = 16.dp, vertical = 10.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+    ) {
+        val why = when {
+            !host -> "Waiting for the host to start."
+            seats.size < t.minSeats -> "At least ${t.minSeats} players are needed to start."
+            busy -> "Waiting for the connection."
+            else -> null
+        }
+        if (why != null) Say(why, Type.bodySmall, Modifier.widthIn(max = 640.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
+        if (host) Box(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) } }
+    }
     }
 }
 
@@ -307,15 +349,20 @@ private fun TimeThread(t: Table) {
     val whole = remember(t.game?.int("turn"), t.kind) { mutableLongStateOf(t.timeLeft) }
     if (t.timeLeft > whole.longValue) whole.longValue = t.timeLeft
     val secs = ((left + 999) / 1000).toInt()
-    val mine = t.myTurn()
+    val mine = t.myTurn() || (t.kind == "words" && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val c = Ui.c
     val color = if (mine && secs <= 15) c.danger else if (mine) c.ink else c.lineStrong
+    // The last fifteen seconds: the burning end beats once a second.
+    val beat = remember { Animatable(0f) }
+    val still = Ui.still
+    LaunchedEffect(secs, mine) { if (mine && secs in 1..15 && !still) { beat.snapTo(1f); beat.animateTo(0f, tween(520)) } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clearAndSetSemantics { contentDescription = "${secs / 60} minutes ${secs % 60} seconds left" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Canvas(Modifier.weight(1f).height(6.dp)) {
             val y = size.height / 2; val x = size.width * (left.toFloat() / whole.longValue).coerceIn(0f, 1f)
             drawLine(c.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
             drawLine(color, Offset(0f, y), Offset(x, y), 2.4f.dp.toPx(), StrokeCap.Round)
-            drawCircle(color, 3.dp.toPx(), Offset(x, y))
+            drawCircle(color, 3.dp.toPx() * (1f + 0.8f * beat.value), Offset(x, y))
+            if (beat.value > 0.01f) drawCircle(color.copy(alpha = beat.value * 0.5f), 3.dp.toPx() * (1f + 3f * (1f - beat.value)), Offset(x, y))
         }
         Say("%d:%02d".format(secs / 60, secs % 60), Type.labelSmall, color = if (mine) color else c.text2)
     }
@@ -323,7 +370,7 @@ private fun TimeThread(t: Table) {
 
 /** What happens on the table can be heard: beads on wood, the die, and one string for each letter of a guess, higher the better it fits. */
 @Composable
-private fun GameSounds(t: Table) {
+private fun GameSounds(t: Table, reel: Reel?) {
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     val pool = remember { SoundPool.Builder().setMaxStreams(6).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }
@@ -331,7 +378,28 @@ private fun GameSounds(t: Table) {
     DisposableEffect(pool) { onDispose { pool.release() } }
     val still = Ui.still
     var seen by remember(t.id) { mutableLongStateOf(t.rev) }
+    // Games on the reel: each sound and touch falls where its act shows it, and a skipped act falls silent.
+    val tap = haptics()
+    val opened = remember(t.id) { t.rev }
+    val take = reel?.take
+    LaunchedEffect(take) {
+        if (reel == null || !reel.playing || reel.act.rev <= opened || !life.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        val loud = context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
+        var at = 0L
+        for (b in scriptOf(reel.act).beats.sortedBy { it.at }) {
+            if (b.at > at) { delay(b.at - at); at = b.at }
+            if (loud) pool.play(sound.getValue(b.sound), b.loud, b.loud, 1, 0, b.rate)
+            b.tap?.let { tap.play(it) }
+        }
+    }
+    var sitting by remember(t.id) { mutableIntStateOf(t.seats?.size ?: 0) }
+    LaunchedEffect(t.seats?.size) {
+        val n = t.seats?.size ?: 0
+        if (t.status == "lobby" && n > sitting && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL) pool.play(sound.getValue(R.raw.pluck), 0.7f, 0.7f, 1, 0, 1.5f)
+        sitting = n
+    }
     LaunchedEffect(t.rev) {
+        if (t.kind == "ludo" || t.kind == "vannam" || t.kind == "santhai") { seen = t.rev; return@LaunchedEffect }
         val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
         seen = t.rev
         if (!news) return@LaunchedEffect
@@ -392,10 +460,10 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "Once a game, instead of dropping a bead, you may pull your own bead off the bottom of a thread. Everything above comes down by one. If that gives both of you four, you win.".takeIf { twist },
     )
     "ludo" -> listOfNotNull(
-        "Roll a six to bring a piece out of its base. Move it clockwise round the ring of 52 squares and up your own lane to the centre.",
-        "Landing on another player's piece that stands alone sends it back to base. On the safe squares, the diamonds and the starts, nobody is sent back, and neither are two pieces that stand together.",
+        "Roll a six to bring a piece out of its yard. Move it clockwise round the 52 squares of the cross and up your own coloured column to the middle.",
+        "Landing on another player's piece that stands alone sends it back to its yard. On the safe squares, the stars and the starts, nobody is sent back, and neither are two pieces that stand together.",
         "A six gives you another roll. The third six in a row ends your turn.",
-        "The centre needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
+        "The middle needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
         "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
     )
     "vannam" -> listOf(

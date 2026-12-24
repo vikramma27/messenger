@@ -153,6 +153,13 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val tie = remember(t.rev) { Animatable(if (still || line.isEmpty() || events.none { it.type == "four" }) 1f else 0f) }
     val pluck = rememberPluck()
     var plucked by remember { mutableIntStateOf(-1) }
+    // A new round: the cords unroll from the rail. The other's turn: their bead slides in under the rail and waits there.
+    val empty = cells.all { it < 0 }
+    val unroll = remember(t.id, empty) { Animatable(if (empty && events.isEmpty() && !still) 0f else 1f) }
+    LaunchedEffect(unroll) { if (unroll.value < 1f) unroll.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
+    val theirs = !over && turn >= 0 && turn != me && me >= 0
+    val slide = remember(t.rev) { Animatable(if (theirs && !still) 0f else 1f) }
+    LaunchedEffect(t.rev) { if (slide.value < 1f) { delay(if (fallTo >= 0) 520 else 120); slide.animateTo(1f, Motion.soft()) } }
 
     LaunchedEffect(t.rev) {
         suspend fun land(col: Int) { tap.play(Tap.PICK); plucked = col; pluck.go() }
@@ -249,9 +256,13 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             if (lit >= 0) drawRoundRect(if (look >= 0 && !pulling) c.danger.copy(alpha = 0.10f) else c.surface2, Offset(g.x(lit) - 0.46f * p, g.rail), Size(0.92f * p, g.floor - g.rail + 0.3f * p), CornerRadius(0.46f * p))
 
             // Cords, each with a stop knot at its foot.
+            val un = unroll.value
             for (k in 0 until cols) {
-                thread(Offset(g.x(k), g.rail), Offset(g.x(k), g.floor + 0.12f * p), c.lineStrong, 2.dp.toPx(), if (k == plucked) pluck else null, 3.dp.toPx(), 1f)
-                knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
+                val f = (un * 1.45f - k * 0.065f).coerceIn(0f, 1f)
+                val reach = g.rail + (g.floor + 0.12f * p - g.rail) * (1f - (1f - f) * (1f - f))
+                thread(Offset(g.x(k), g.rail), Offset(g.x(k), reach), c.lineStrong, 2.dp.toPx(), if (k == plucked) pluck else null, 3.dp.toPx(), 1f)
+                if (f >= 1f) knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
+                else drawCircle(c.text, 0.07f * p, Offset(g.x(k), reach))
             }
             // The rail.
             cord(Path().apply { moveTo(g.left - 0.05f * p, g.rail); lineTo(g.left + cols * p + 0.05f * p, g.rail) }, c.text, 0.12f * p)
@@ -308,6 +319,11 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         bead(me, Offset(g.x(k), y), g.r, mine)
                     } else bead(me, Offset(g.x(k), g.hover), g.r, mine, 0.35f)
                 } else bead(me, Offset(g.x(cols / 2), g.hover), g.r, mine, 0.9f)
+            }
+            if (theirs) {
+                val sl = slide.value
+                val home = g.x(if (last in cells.indices) last % cols else cols / 2)
+                bead(other, Offset(home + (1f - sl) * (g.left + cols * p - home + p), g.hover), g.r, dye(other), 0.6f * sl.coerceIn(0f, 1f))
             }
         }
         // One tap surface per thread for screen readers and tests; touch goes to the board above.

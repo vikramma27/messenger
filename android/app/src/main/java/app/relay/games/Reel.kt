@@ -1,0 +1,161 @@
+package app.relay.games
+
+import androidx.annotation.RawRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.util.lerp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.relay.ui.Tap
+import app.relay.ui.Ui
+import kotlinx.coroutines.channels.Channel
+import app.relay.core.Room as Table
+
+// The reel: every answer of the service is one act, and the acts are played one after the other.
+// A board draws [Reel.act] and reads [Reel.ms] only while drawing, so that a moving piece repeats
+// the drawing and nothing else. When nothing moves, ms is REST and nothing is drawn again.
+
+/** A sound or a touch at a moment of an act. */
+class Beat(val at: Long, @RawRes val sound: Int, val rate: Float = 1f, val loud: Float = 0.8f, val tap: Tap? = null)
+
+/** How long the events of a table take on screen, and where their sounds fall. */
+class Script(val length: Long, val beats: List<Beat> = emptyList())
+
+private val NONE = Script(0)
+
+/** The script of each game that plays through the reel; the others animate on their own. */
+fun scriptOf(t: Table): Script = when (t.kind) {
+    "ludo" -> homewardScript(t)
+    "vannam" -> shadesScript(t)
+    "santhai" -> bazaarScript(t)
+    else -> NONE
+}
+
+const val REST = Long.MAX_VALUE
+
+@Stable
+class Reel internal constructor(first: Table, still: Boolean) {
+    /** The table whose events are on screen now. */
+    var act by mutableStateOf(first)
+        private set
+    /** The act before it: where things stood when it began. */
+    var before by mutableStateOf<Table?>(null)
+        private set
+    /** Milliseconds into the act, or [REST]. Read it in a drawing only. */
+    var ms by mutableLongStateOf(if (still || scriptOf(first).length == 0L) REST else 0L)
+        private set
+    /** True while an act plays: for what the page decides once per act, never per frame. */
+    var playing by mutableStateOf(ms != REST)
+        private set
+    /** Changes when an act starts or is skipped: sounds follow it. */
+    var take by mutableIntStateOf(0)
+        private set
+    val id: String get() = act.id
+
+    private var newest = first
+    private var seen = first.rev
+    private val queue = ArrayDeque<Table>()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    internal var away = false
+
+    /** The newest table: behind it the board may still be playing older acts. */
+    val latest: Table get() = newest
+    /** The board is showing the newest table. */
+    val current: Boolean get() = act.rev == newest.rev
+
+    internal fun feed(t: Table, still: Boolean) {
+        if (t.id != newest.id) { queue.clear(); seen = t.rev; newest = t; before = null; act = t; rest(); return }
+        if (t.rev <= seen) { // the same table again, with fresher seats or time
+            newest = t
+            if (act.rev == t.rev) act = t
+            return
+        }
+        // Back after a while, or too many answers at once: the present at once.
+        val jump = still || away || t.rev > seen + 3 || scriptOf(t).length == 0L
+        seen = t.rev; newest = t; away = false
+        if (jump) { queue.clear(); before = act; act = t; rest(); return }
+        queue.addLast(t)
+        while (queue.size > 3) queue.removeFirst()
+        wake.trySend(Unit)
+    }
+
+    /** A tap: everything that waits is shown as it is now. */
+    fun skip() {
+        if (!playing && queue.isEmpty()) return
+        queue.clear()
+        if (act.rev != newest.rev) { before = act; act = newest }
+        rest()
+    }
+
+    private fun rest() { ms = REST; if (playing) playing = false; take++ }
+
+    internal suspend fun run() {
+        if (ms != REST) play(act)
+        while (true) {
+            wake.receive()
+            while (queue.isNotEmpty()) {
+                val next = queue.removeFirst()
+                before = act; act = next
+                play(next)
+            }
+        }
+    }
+
+    private suspend fun play(t: Table) {
+        val length = scriptOf(t).length
+        if (length <= 0) { rest(); return }
+        ms = 0; playing = true; take++
+        val mine = take
+        val start = withFrameMillis { it }
+        while (take == mine) {
+            val now = withFrameMillis { it }
+            val hurry = if (queue.isEmpty()) 1f else 1.6f // behind: catch up a little faster
+            ms = (((now - start) * hurry).toLong()).coerceAtLeast(0L)
+            if (ms >= length) break
+        }
+        if (take == mine) rest()
+    }
+}
+
+/** The reel the page keeps for its table; boards outside a page make their own. */
+val LocalReel = compositionLocalOf<Reel?> { null }
+
+@Composable
+fun rememberReel(t: Table): Reel {
+    val still = Ui.still
+    val reel = remember(t.id) { Reel(t, still) }
+    SideEffect { reel.feed(t, still) }
+    LaunchedEffect(reel) { reel.run() }
+    val life = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(life, reel) {
+        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) reel.away = true }
+        life.addObserver(watch)
+        onDispose { life.removeObserver(watch) }
+    }
+    return reel
+}
+
+@Composable
+fun reelFor(t: Table): Reel = LocalReel.current?.takeIf { it.id == t.id } ?: rememberReel(t)
+
+// ---- small helpers for keyframes
+
+/** 0 before [a], 1 after [b], straight between. */
+fun span(ms: Long, a: Long, b: Long): Float = if (ms <= a) 0f else if (ms >= b) 1f else (ms - a).toFloat() / (b - a)
+fun out3(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
+fun inOut(x: Float) = if (x < 0.5f) 4 * x * x * x else 1 - (-2 * x + 2).let { it * it * it } / 2
+/** Overshoots a little and settles, like the app's tie spring. */
+fun settle(x: Float): Float { if (x >= 1f) return 1f; val c = 1.7f; val y = x - 1; return 1 + (c + 1) * y * y * y + c * y * y }
+fun mix(a: Float, b: Float, x: Float) = lerp(a, b, x)
