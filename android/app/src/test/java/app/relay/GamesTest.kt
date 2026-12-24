@@ -151,6 +151,11 @@ open class GamesTest {
         rule.waitForIdle()
         return a.label
     }
+    /** A move that must be made: the board may not offer it yet (it is still busy right after the start), so this waits for the offer instead of doing nothing. */
+    private fun play(vararg starts: String) {
+        until("the board offers ${starts.first()}") { starts.any { s -> offers().any { it.label.startsWith(s) } } }
+        offer(*starts)
+    }
     private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) = try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${table()}. There is: ${rule.words()}", x) }
     private fun rows(seat: Int = 0) = table().game!!.objs("players")[seat].objs("rows")
 
@@ -322,7 +327,7 @@ open class GamesTest {
         until("start") { table().status == "playing" && table().myTurn() }
         rule.see("Your turn, 15 seconds.") // the clock on the stage
         val top = boardTop()
-        offer("Drop on thread 4,", "Drop on thread")
+        play("Drop on thread 4,", "Drop on thread")
         until("Contact's turn") { !table().myTurn() }
         rule.see("Contact's turn, 15 seconds.")
         assertEquals("the board does not move when the turn passes", top, boardTop(), 0.5f)
@@ -361,7 +366,7 @@ open class GamesTest {
         until("start") { table().status == "playing" && table().myTurn() }
         other.e.wanted.value = false // Contact puts the phone away
         until("Contact is away") { !table().seats!![1].online }
-        offer("Drop on thread 4,", "Drop on thread")
+        play("Drop on thread 4,", "Drop on thread")
         try { rule.waitUntil(30_000) { rule.waitForIdle(); "The app played for Contact" in rule.words() } }
         catch (x: Throwable) { throw AssertionError("nobody played for Contact: ${table()}. There is: ${rule.words()}", x) }
         rule.shot("game-played-for")
@@ -380,7 +385,7 @@ open class GamesTest {
         until("start") { table().status == "playing" && table().myTurn() }
         assertFalse("no clock without a timer", rule.words().contains(" seconds."))
         val top = boardTop()
-        offer("Drop on thread 4,", "Drop on thread")
+        play("Drop on thread 4,", "Drop on thread")
         until("Contact's turn") { !table().myTurn() }
         rule.see("The table has waited a whole day.")
         rule.shot("game-waited")
@@ -424,7 +429,7 @@ open class GamesTest {
         runBlocking { other.e.net().tell(t.id, "aim", 5) }
         until("Contact's aim") { app.graph.tables.live.value[t.id]?.get(1)?.let { it.what == "aim" && it.value == 5 } == true }
         // the time from Contact's move to this phone's table
-        offer("Drop on thread 4,", "Drop on thread")
+        play("Drop on thread 4,", "Drop on thread")
         until("Contact's turn") { !table().myTurn() }
         val before = table().rev
         val sent = System.nanoTime()
