@@ -270,9 +270,10 @@ internal class Inbox(private val e: Engine) {
     }
 
     private fun Tx.resend(d: Delivery, b: Resend) {
-        // They cannot read what this phone writes under the session it uses, so the same once more would not help: a new one, once for a whole burst.
-        val t = e.now(); val who = "${d.from}/${d.fromDevice}"
-        if (t - (renewed[who] ?: 0L) !in 0L..60_000L) { renewed[who] = t; e.crypto.renew(d.from, d.fromDevice) }
+        // They cannot read what this phone writes under the session it uses, so the same once more would not help: a new one. What was written
+        // before the last new one, as with several messages lost in a row, needs no other.
+        val who = "${d.from}/${d.fromDevice}"
+        if (b.ids.take(50).any { id -> sent(id)?.let { it.at >= (renewed[who] ?: 0L) } == true }) { renewed[who] = e.now(); e.crypto.renew(d.from, d.fromDevice) }
         for (id in b.ids.take(50)) {
             val s = sent(id) ?: continue
             val copyForMe = d.from == e.need().id && s.chat != null
