@@ -200,7 +200,9 @@ private class Shuttle {
     private var off0 = 0L
     private var first = true
     fun arrive(left: Long) {
-        if (t0 >= 0) { off0 = rest(frame) - left; first = false } else off0 = 0
+        val was = rest(frame)
+        off0 = if (t0 >= 0 && was > 0) was - left else 0 // only a running clock is mended: one that is up starts anew, or it would end at once
+        if (t0 >= 0) first = false
         left0 = left; t0 = -1
     }
     fun tick(f: Long) { if (t0 < 0) t0 = f; frame = f }
