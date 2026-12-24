@@ -471,6 +471,9 @@ class BoardLooksTest {
      * Live at the table: the other person here and aiming a bead, shaking the die, holding a card up in the fan, typing
      * blank tiles into their row; the same tables with the other away; a cheer in flight. None of it moves the stage.
      */
+    private fun said(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false)
+        .flatMap { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text } }
+
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun live() {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -495,8 +498,8 @@ class BoardLooksTest {
             when (what) {
                 "aim" -> { sign(1, "aim", 2); shot("$name-aim-1", 120); shot("$name-aim-2", 500); sign(1, "aim", 5); shot("$name-aim-3", 180) }
                 "shake" -> { sign(1, "shake", 1); shot("$name-shake-1", 40); shot("$name-shake-2", 100) }
-                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300) }
-                else -> { signs = mapOf(1 to Sign("typing", 3, app.relay.games.signNow()), 2 to Sign("typing", 1, app.relay.games.signNow())); shot("$name-typing", 100) }
+                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300); assertTrue("their held card is said: ${said()}", said().any { "holding a card up" in it }) }
+                else -> { signs = mapOf(1 to Sign("typing", 3, app.relay.games.signNow()), 2 to Sign("typing", 1, app.relay.games.signNow())); shot("$name-typing", 100); assertTrue("their typing is said: ${said()}", said().any { ", typing" in it }) }
             }
             assertEquals("signs move nothing on the $name table", before, bounds())
             // Old signs are dropped: two seconds on, the table is as it was.

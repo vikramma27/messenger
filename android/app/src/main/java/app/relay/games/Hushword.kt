@@ -669,7 +669,7 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
             (if (r.word.isNotEmpty()) ", ${r.word.uppercase()}" else "")
     }.joinToString("; ")
     Column(
-        Modifier.widthIn(min = 52.dp).alpha(if (p.flag("out")) 0.45f else if (away) 0.55f else 1f).semantics(mergeDescendants = true) { contentDescription = "$name, ${shapeNames[seat.coerceIn(0, 5)]}: $state. $told" },
+        Modifier.widthIn(min = 52.dp).alpha(if (p.flag("out")) 0.45f else if (away) 0.55f else 1f).semantics(mergeDescendants = true) { contentDescription = "$name, ${shapeNames[seat.coerceIn(0, 5)]}: $state${if (typing > 0) ", typing" else ""}. $told" },
         Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.size(32.dp, if (compact) 44.dp else 54.dp)) {

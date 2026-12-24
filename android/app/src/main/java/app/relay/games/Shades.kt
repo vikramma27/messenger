@@ -737,12 +737,12 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val open = cardsOf(p, "open")
                         val target = a != null && a.target < 0 && s in a.targets
                         val catchMe = s == catchable
-                        val words = "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
+                        val away = isAway(s)
+                        val hold = if (s == restTurn) signOf(s, "hold")?.value ?: -1 else -1
+                        val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
                             (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
-                        val away = isAway(s)
-                        val hold = if (s == restTurn) signOf(s, "hold")?.value ?: -1 else -1
                         Column(
                             Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
