@@ -10,10 +10,12 @@ def adb(*a, raw=False, ok=True, t=60):
     if ok and r.returncode: raise RuntimeError(f"adb {a}: {(r.stderr or r.stdout)[:300]}")
     return r.stdout if raw else r.stdout.decode('utf-8', 'replace').strip()
 def sh(c, **k): return adb('shell', c, **k)
-def start():
-    a = [SDK + 'emulator/emulator' + EXE, '-avd', os.environ.get('AVD', 'relay_s26u'), '-port', '5580', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', '3072', '-cores', '4']
-    os.makedirs(OUT, exist_ok=True)
-    p = subprocess.Popen(a, stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT, **QUIET)
+def start(avd=None, port=5580, face=None):
+    """[face]: what the front camera sees, for example videofile:/path.mp4."""
+    a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', '3072', '-cores', '4']
+    if face: a += ['-camera-front', face]
+    os.makedirs(OUT, exist_ok=True); log = f'{OUT}emulator{"" if port == 5580 else port}.log'
+    p = subprocess.Popen(a, stdout=open(log, 'w'), stderr=subprocess.STDOUT, **QUIET)
     end = time.time() + 600
     while time.time() < end:
         try:
@@ -21,7 +23,7 @@ def start():
         except Exception: pass
         if p.poll() is not None: break
         time.sleep(4)
-    print(open(OUT + 'emulator.log', encoding='utf-8', errors='replace').read()[-1500:])
+    print(open(log, encoding='utf-8', errors='replace').read()[-1500:])
     sys.exit('did not boot')
 def nodes():
     for _ in range(4):

@@ -156,13 +156,18 @@ jobs:
           "$SDK/sdkmanager" "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n phone -k "system-images;android-36;google_apis;x86_64"
-          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=4G; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=4G; echo hw.camera.front=emulated; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          case "$STEPS" in two:*) # two phones, each with a drawn person before its camera
+            echo no | "$SDK/avdmanager" create avd -n phone2 -k "system-images;android-36;google_apis;x86_64"
+            cp "$ANDROID_AVD_HOME/phone.avd/config.ini" /tmp/one.ini; sed 's/phone\b/phone2/g' /tmp/one.ini > "$ANDROID_AVD_HOME/phone2.avd/config.ini"
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pil > /dev/null; /usr/bin/python3 scripts/device/people.py "$RUNNER_TEMP/people"; ls -l "$RUNNER_TEMP/people";;
+          esac
       - name: Play
         working-directory: scripts/device
         env: { REL: "${{ github.workspace }}/dist/app-x86_64.apk", SECOND: "${{ github.workspace }}/second/app-x86_64-debug.apk" }
         run: |
           export TAG="_$(tr -dc a-z < /dev/urandom | head -c 5)"
-          python3 run.py
+          case "$STEPS" in two:*) PEOPLE="$RUNNER_TEMP/people" /usr/bin/python3 two.py;; *) python3 run.py;; esac
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: pictures, path: pictures, retention-days: 7 }
