@@ -117,6 +117,42 @@ def shades():
             elif find('Draw a card', exact=True): tap('Draw a card', exact=True); time.sleep(1.2); maybe('Pass', 1)
             if i % 5 == 0: shot(f'g-shades-{i:02}{n}')
     print('new cards played:', seen)
+def side():
+    """Both apps on one wide screen at the same moment: A on the left, B on the right, as two people at one table."""
+    import re
+    def task(p): return re.search(r'#(\d+) type=standard A=\d+:' + re.escape(p) + r'[ }]', sh('dumpsys activity activities')).group(1)
+    sh('wm size 1640x1560; wm density 300'); time.sleep(2)
+    for p in (A, B): front(p); time.sleep(1)
+    sh(f'dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage {task(B)} 1', t=40); time.sleep(2); front(A); time.sleep(1); shot('live-side')
+def drag(p, up=True): x = 400 if p == A else 1240; sh(f'input swipe {x} {1150 if up else 500} {x} {500 if up else 1150} 300'); time.sleep(.8)
+def bring(p, name):
+    front(p)
+    for _ in range(6):
+        if find(name, exact=True): return
+        drag(p)
+    see(name, 1, True)
+def table(kind, seconds):
+    """A opens a table with a timer for B; both sit and see it."""
+    play(A); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
+    tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
+    home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A)
+    for _ in range(4):
+        if find('Start the game', exact=True): break
+        drag(A)
+    tap('Start the game', exact=True)
+    for i in range(6): shot(f'live-{kind}-count-{i}'); time.sleep(.5)
+def live():
+    """The timer with two people who are both here: a common count-in, moves seen at once, time that runs out on both."""
+    side(); table('Homeward', 10); print(words()[:24])
+    for i in range(3):
+        for p, n in ((A, 'a'), (B, 'b')):
+            front(p)
+            if find('Roll', exact=True):
+                tap('Roll', exact=True)
+                for k in range(3): shot(f'live-roll-{i}{n}-{k}')
+                if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(1.5)
+    print('now nobody moves:')
+    for i in range(10): shot(f'live-out-{i}'); print([w for w in words() if 'second' in w or 'turn' in w or 'Time' in w or 'rolled' in w][:5]); time.sleep(1.2)
 def atcall():
     """A voice call, a table in it, both at the table, the call page and back, hang up: the game stays."""
     from e2e import press, answer, callpage
