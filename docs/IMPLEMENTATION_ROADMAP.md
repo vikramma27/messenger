@@ -16,4 +16,4 @@
 
 ## Later, if somebody misses it
 
-In order of use for the effort: import of chats from other messengers; UnifiedPush as an additional way to wake the app; calls with more people through an optional media server with a second layer of encryption; a screen to change the service address, and a way to register again when the service lost an account; the proof of work measured on real phones; a desktop program; an outside security audit before the app is offered to people beyond the own circle.
+In order of use for the effort: import of chats from other messengers; UnifiedPush as an additional way to wake the app; calls with more people through an optional media server with a second layer of encryption; a way to change the service address; the proof of work measured on real phones; a desktop program; an outside security audit before the app is offered to people beyond the own circle.

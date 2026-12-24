@@ -511,37 +511,37 @@ Model licences and the ten cost points for each dependency (lines 326-337, 436);
 
 ## 3. Where documents claim something that is not so
 
-| Where | Claim | What is so |
-|---|---|---|
-| `CHECKLIST.md:19` | online and last seen: built yes, tested yes | going away is never told (F7); the test checks only arriving |
-| `CHECKLIST.md:18` | search: yes, yes, yes | not in hidden chats (F5) |
-| `CHECKLIST.md:20` | "mute only in tests and the page tour" | no test mutes a chat; archive and folders have none either |
-| `CHECKLIST.md:28` | notifications: built yes | status is promised and never comes (F28) |
-| `CHECKLIST.md:42,43` | tested: no | correct, but line 123 calls the same things "ok" |
-| `CHECKLIST.md:60` | "photos and documents in `VaultTest`" | `VaultTest` has one test, with a note only |
-| `CHECKLIST.md:71` | questions: built yes | without a chosen chat the model gets no messages (F10) |
-| `CHECKLIST.md:80` | "turns … saved games" yes | nothing says that the service plays for people after 60 or 20 seconds (F2); "only tables with two or more people have a time limit" is the only hint |
-| `CHECKLIST.md:81` | "the call screen offers Play a game together" | it only opens the Play tab |
-| `CHECKLIST.md:88` | temporary chats and reminders "in tests" | no such test; pages only |
-| `CHECKLIST.md:89` | several phones: built yes | most chat settings are not passed on (F26); a removed phone is a dead end (F4) |
-| `CHECKLIST.md:122-131` | the requirement lines "ok" | see the "half" rows of part 1: 101, 106-108, 110, 113, 115, 116, 118, 120, 132, 135, 141, 161, 165, 209, 210, 214, 243, 263, 265, 267, 269, 270 |
-| `CHECKLIST.md:136` | `scripts/setup` "exists, not run" | so the single command is unproven; no workflow runs it |
-| `CHECKLIST.md:139` | lint and osv-scanner "never run on GitHub" | line 110 says all green on GitHub on 24 December |
-| `CHECKLIST.md:145-149` | known faults: three | F2 to F8 and F11 to F19 are missing |
-| `CHECKLIST.md:172-178` | test table | leaves out `LockTest`, `SoundsTest`, `DuelLooksTest` |
-| `PRODUCT_SPECIFICATION.md:24` | editing for 24 hours | 15 minutes (`Conversation.kt:421`) |
-| `PRODUCT_SPECIFICATION.md:22`, `SECURITY_ARCHITECTURE.md:44`, `THREAT_MODEL.md` no. 23 | 5 new accounts per address and day | 20 (`wrangler.jsonc:20`) |
-| `PRODUCT_SPECIFICATION.md:26` | link previews "off with one switch" | off when the app is new; must be switched on |
-| `DEPLOYMENT_GUIDE.md` settings table | `ACCOUNT_CEILING` 500, `MAX_BLOB_MB` 25 | 2,000 and 100 (`wrangler.jsonc:18,21`); `cloud/README.md:88` also says 500 |
-| `TESTING_STRATEGY.md`, `DEVELOPMENT_SETUP.md`, `cloud/README.md:124` | 98 service tests | the checklist says 127 |
-| `TESTING_STRATEGY.md` "Database" | "schema files are compared at each build" | they are only uploaded (`build.yml:59`); nothing compares |
-| `DEVELOPMENT_SETUP.md`, `IMPLEMENTATION_ROADMAP.md` 6a | deployment only rehearsed against a pretend Cloudflare | the guide and the checklist say it runs since 24 December |
-| `IMPLEMENTATION_ROADMAP.md` 4 | "Screens for everything the engine can do: done" | `moveServer`, the summary of unread, "gone" of presence, a group invitation have none |
-| `README.md` | "The product name (still to be chosen)" | chosen |
-| App, `PlayTab.kt:107`, and the site | "in their own time" | 60 seconds (F2) |
-| App, `Devices.kt:79` | deleted at the next connection | nothing is deleted (F4) |
-| App, `AssistantTab.kt:124,144` | reads your chats, "Ask about your chats" | not without a chosen chat (F10) |
-| App, `Notifier.kt:64` | "new status" | no such notification |
-| Service page `cloud/page.ts` | "This private server is running" | there is no private server any more |
+| Where | Claim | What is so | Now |
+|---|---|---|---|
+| `CHECKLIST.md:19` | online and last seen: built yes, tested yes | going away is never told (F7); the test checks only arriving | already right: going away is told and tested (`TalkTest`) |
+| `CHECKLIST.md:18` | search: yes, yes, yes | not in hidden chats (F5) | already right: search in a hidden chat finds |
+| `CHECKLIST.md:20` | "mute only in tests and the page tour" | no test mutes a chat; archive and folders have none either | put right (CHECKLIST.md:20) |
+| `CHECKLIST.md:28` | notifications: built yes | status is promised and never comes (F28) | already right: a status notification exists |
+| `CHECKLIST.md:42,43` | tested: no | correct, but line 123 calls the same things "ok" | already right: line 123 "ok" means the code has it (line 118) |
+| `CHECKLIST.md:60` | "photos and documents in `VaultTest`" | `VaultTest` has one test, with a note only | put right (CHECKLIST.md:60) |
+| `CHECKLIST.md:71` | questions: built yes | without a chosen chat the model gets no messages (F10) | not looked at: assistant, changed elsewhere |
+| `CHECKLIST.md:80` | "turns … saved games" yes | nothing says that the service plays for people after 60 or 20 seconds (F2); "only tables with two or more people have a time limit" is the only hint | put right (CHECKLIST.md:80); GAMES_PROTOCOL.md:27 |
+| `CHECKLIST.md:81` | "the call screen offers Play a game together" | it only opens the Play tab | already right: the call screen now asks everybody in the call to sit down |
+| `CHECKLIST.md:88` | temporary chats and reminders "in tests" | no such test; pages only | put right (CHECKLIST.md:88) |
+| `CHECKLIST.md:89` | several phones: built yes | most chat settings are not passed on (F26); a removed phone is a dead end (F4) | already right: chat settings are passed on; a removed phone has its own page |
+| `CHECKLIST.md:122-131` | the requirement lines "ok" | see the "half" rows of part 1: 101, 106-108, 110, 113, 115, 116, 118, 120, 132, 135, 141, 161, 165, 209, 210, 214, 243, 263, 265, 267, 269, 270 | already right: the parts named are now in the code (assistant lines not looked at) |
+| `CHECKLIST.md:136` | `scripts/setup` "exists, not run" | so the single command is unproven; no workflow runs it | already right: the line says "part" and claims no run |
+| `CHECKLIST.md:139` | lint and osv-scanner "never run on GitHub" | line 110 says all green on GitHub on 24 December | already right: both lines say they passed |
+| `CHECKLIST.md:145-149` | known faults: three | F2 to F8 and F11 to F19 are missing | put right (CHECKLIST.md:147); F2 to F8 and F11 to F19 are repaired in the code, so not listed |
+| `CHECKLIST.md:172-178` | test table | leaves out `LockTest`, `SoundsTest`, `DuelLooksTest` | already right: the table comes from a script |
+| `PRODUCT_SPECIFICATION.md:24` | editing for 24 hours | 15 minutes (`Conversation.kt:421`) | already right: the code now allows 24 hours |
+| `PRODUCT_SPECIFICATION.md:22`, `SECURITY_ARCHITECTURE.md:44`, `THREAT_MODEL.md` no. 23 | 5 new accounts per address and day | 20 (`wrangler.jsonc:20`) | put right (PRODUCT_SPECIFICATION.md:22); the other two already right |
+| `PRODUCT_SPECIFICATION.md:26` | link previews "off with one switch" | off when the app is new; must be switched on | put right (PRODUCT_SPECIFICATION.md:26) |
+| `DEPLOYMENT_GUIDE.md` settings table | `ACCOUNT_CEILING` 500, `MAX_BLOB_MB` 25 | 2,000 and 100 (`wrangler.jsonc:18,21`); `cloud/README.md:88` also says 500 | already right |
+| `TESTING_STRATEGY.md`, `DEVELOPMENT_SETUP.md`, `cloud/README.md:124` | 98 service tests | the checklist says 127 | already right: counted by script |
+| `TESTING_STRATEGY.md` "Database" | "schema files are compared at each build" | they are only uploaded (`build.yml:59`); nothing compares | already right: says the files are kept as evidence |
+| `DEVELOPMENT_SETUP.md`, `IMPLEMENTATION_ROADMAP.md` 6a | deployment only rehearsed against a pretend Cloudflare | the guide and the checklist say it runs since 24 December | already right; the same claim in cloud/README.md:118 put right |
+| `IMPLEMENTATION_ROADMAP.md` 4 | "Screens for everything the engine can do: done" | `moveServer`, the summary of unread, "gone" of presence, a group invitation have none | already right: the screens exist or the function is gone; "Later" list put right (IMPLEMENTATION_ROADMAP.md:19) |
+| `README.md` | "The product name (still to be chosen)" | chosen | already right: says Wagtongue |
+| App, `PlayTab.kt:107`, and the site | "in their own time" | 60 seconds (F2) | already right: the app now says a turn can take up to a day, the site no longer says it |
+| App, `Devices.kt:79` | deleted at the next connection | nothing is deleted (F4) | already right: the words now match what happens |
+| App, `AssistantTab.kt:124,144` | reads your chats, "Ask about your chats" | not without a chosen chat (F10) | not looked at: assistant, changed elsewhere |
+| App, `Notifier.kt:64` | "new status" | no such notification | already right: the notification exists |
+| Service page `cloud/page.ts` | "This private server is running" | there is no private server any more | already right: the words are gone |
 
 Not checked: anything that needs running (builds, tests, the real service, GitHub, a phone), the pictures of the site one by one, the look of the pages, the inner rules of Shades and Bazaar beyond the names of their tests.

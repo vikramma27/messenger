@@ -115,7 +115,7 @@ npm ci
 CLOUDFLARE_API_TOKEN=... npm run deploy
 ```
 
-Optional: `CLOUDFLARE_ACCOUNT_ID` (needed if the token reaches several accounts), `ADMIN_TOKEN`, `TURN_KEY_ID`, `TURN_KEY_TOKEN`. The deployment was rehearsed against a pretend Cloudflare on the build computer, not against a real account.
+Optional: `CLOUDFLARE_ACCOUNT_ID` (needed if the token reaches several accounts), `ADMIN_TOKEN`, `TURN_KEY_ID`, `TURN_KEY_TOKEN`. The service has been deployed to a real account this way since 24 December 2026.
 
 The deployed Worker has a normal certificate; the app trusts public certificates and no pinned key.
 
