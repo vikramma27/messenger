@@ -462,7 +462,7 @@ private fun Record(art: ImageBitmap?, title: String, playing: Boolean, side: and
                 // The spool: rings of thread wound round, turning slowly, the loose end hanging from it.
                 for (k in 0 until 14) {
                     val rr = r * (0.36f + 0.045f * k)
-                    drawArc(androidx.compose.ui.graphics.lerp(dye, Color.White, 0.08f + 0.04f * (k % 3)), turn + k * 23f, 300f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                    drawArc(androidx.compose.ui.graphics.lerp(dye, Color.White, 0.08f + 0.04f * (k % 3)), turn + k * 23f, 300f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = Stroke(minOf(3.dp.toPx(), r * 0.026f), cap = StrokeCap.Round)) // thinner on a small spool, so the rings stay apart
                 }
                 drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.28f, c)
                 knot(c, Color.White, dye, 7.dp.toPx(), ring = 2.dp.toPx())

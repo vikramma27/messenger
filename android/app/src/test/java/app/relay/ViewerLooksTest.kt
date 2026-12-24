@@ -181,7 +181,7 @@ class ViewerLooksTest {
         frame!!.drag(Offset(0f, 520f)); settle(); shot("photo-pulled")
         // Closer: two taps on the sun.
         shown = null; rule.waitForIdle(); shown = { Photos() }; settle()
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Photo")), useUnmergedTree = true)[0].performSemanticsActionCustom("Look closer")
+        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Photo")), useUnmergedTree = true)[1].performSemanticsActionCustom("Look closer") // [1]: the one in front; its neighbours wait beside it
         settle(); shot("photo-close")
         // Bars hidden: only the picture.
         frame!!.tap(); settle(); shot("photo-bare")
@@ -190,7 +190,7 @@ class ViewerLooksTest {
         shown = null; rule.waitForIdle(); shown = { FilmPage(pb) }; settle()
         rule.mainClock.autoAdvance = false
         rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Video")), useUnmergedTree = true)[0].performSemanticsActionCustom("Forward 10 seconds")
-        rule.mainClock.advanceTimeBy(120); rule.waitForIdle(); shot("film-skip")
+        repeat(6) { rule.mainClock.advanceTimeByFrame() }; rule.waitForIdle(); shot("film-skip")
         rule.mainClock.autoAdvance = true
         assertEquals("ten seconds on", 41_000L, pb.at)
     }
