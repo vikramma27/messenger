@@ -44,6 +44,32 @@ class PeopleAppTest {
         rule.see("The other phone stopped the linking")
     }
 
+    private fun signedIn() {
+        rule.work { e.account.join(relay.door(), "guest_one", "Guest"); e.save { it.copy(introDone = true, ai = true) } }
+        rule.see("Chats")
+    }
+
+    /** A download that failed says why on the Assistant tab too, not only in the settings. */
+    @Test fun theAssistantTabSaysWhyADownloadFailed() {
+        signedIn()
+        rule.runOnUiThread { rule.activity.nav!!.tab = app.relay.ui.Spot.ASSISTANT }
+        rule.see("Simple helpers are on")
+        app.graph.assistant.failed.value = IllegalStateException("no_space")
+        rule.see("There is not enough free space on this phone.")
+    }
+
+    /** What was downloaded of a model before "Stop" can be removed, and the space comes back. */
+    @Test fun aHalfDownloadedModelCanBeRemoved() {
+        signedIn()
+        val m = app.relay.ai.MODELS.first()
+        val part = java.io.File(app.noBackupFilesDir, "models/${m.id}.part").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4096)) }
+        rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.Settings("assistant")) }
+        rule.tap("Remove ${m.name}")
+        rule.see("Remove ${m.name}?")
+        rule.tap("Remove")
+        rule.waitUntil(10_000) { !part.exists() }
+    }
+
     @Test fun aDeviceCodeOnAPhoneWithAnAccountSaysWhereItBelongs() {
         rule.work { e.account.join(relay.door(), "guest_one", "Guest"); e.save { it.copy(introDone = true) } }
         rule.see("Chats")
