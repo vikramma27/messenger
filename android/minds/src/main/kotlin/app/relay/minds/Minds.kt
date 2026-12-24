@@ -45,7 +45,29 @@ private val json = Json { prettyPrint = true; encodeDefaults = true }
 /** Arguments: models (ids, comma between; "look" for the engine's classes), questions file, folder for answers, start of question ids. Peak memory is right only for one model per run. */
 fun main(a: Array<String>) {
     val out = File(a[2]).apply { mkdirs() }
-    for (id in a[0].split(',')) if (id == "look") look(out) else measure(PICKS.first { it.id == id }, a, out)
+    for (id in a[0].split(',')) when (id) { "look" -> look(out); "hear" -> hear(a, out); else -> measure(PICKS.first { it.id == id }, a, out) }
+}
+
+@Serializable
+class Heard(val file: String, val said: String, val written: String, val seconds: Double)
+
+/** Speech to text with the large model's own ears (Gemma 4 E2B takes sound), the way the app does it below Android 13. Files: sounds/<lang>-<name>.wav with sounds/<lang>-<name>.txt = what is said. */
+fun hear(a: Array<String>, out: File) {
+    val pick = PICKS.first { it.id == "large" }
+    val file = fetch(pick, File("models"))
+    val engine = Engine(EngineConfig(file.path, Backend.CPU(), null, Backend.CPU(), null, null, File("cache").apply { mkdirs() }.path)).also { it.initialize() }
+    val heard = File(File(a[1]).parentFile, "sounds").listFiles { f -> f.name.endsWith(".wav") }!!.sorted().map { w ->
+        val t0 = System.nanoTime(); var all = ""
+        runBlocking {
+            engine.createConversation(ConversationConfig(Contents.of(Rules.hear(w.name.substringBefore('-'))))).use { talk ->
+                talk.sendMessageAsync(Contents.of(Content.AudioBytes(w.readBytes()), Content.Text("Write down this voice message."))).collect { r -> all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text } }
+            }
+        }
+        Heard(w.name, File(w.path.removeSuffix(".wav") + ".txt").takeIf { it.exists() }?.readText(Charsets.UTF_8)?.trim().orEmpty(), Rules.clean(all).trim(), (System.nanoTime() - t0) / 1e9).also { println("${it.file}: ${"%.1f".format(it.seconds)} s | ${it.written}") }
+    }
+    engine.close()
+    File(out, "hear.json").writeText(json.encodeToString(heard), Charsets.UTF_8)
+    println("memory: ${memory("VmHWM")} MB at most")
 }
 
 fun measure(pick: Pick, a: Array<String>, out: File) {

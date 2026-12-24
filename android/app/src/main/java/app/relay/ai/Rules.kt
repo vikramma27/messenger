@@ -21,6 +21,10 @@ object Rules {
         else -> "Write in English."
     }
 
+    /** For a model that hears: a voice message written down word for word. [language] en or ta. */
+    fun hear(language: String) = "Write down word for word what is said in the voice message, in the language it is spoken" +
+        (if (language == "ta") ", Tamil in Tamil script." else ".") + " Give only the words. If nothing can be understood, write nothing."
+
     /** The question for three smart replies; [chat] as lines "Name: text". */
     fun replies(chat: String) = "Give three different short replies, one per line, no numbers.\n$chat"
 
