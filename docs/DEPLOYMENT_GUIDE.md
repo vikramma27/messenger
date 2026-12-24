@@ -26,7 +26,7 @@ You need a GitHub repository with this code and a free Cloudflare account (no ca
 
 ### Optional: calls behind strict networks (TURN)
 
-Calls always get STUN. Without TURN two phones behind strict mobile networks may fail to connect a call. To add it: in the Cloudflare dashboard create a Realtime TURN key, then add two more repository secrets, `TURN_KEY_ID` and `TURN_KEY_TOKEN`, and run **Service** again. The service hands out at most 300 TURN credentials a month (`TURN_MONTHLY_GRANTS`) so that Cloudflare's free 1,000 GB is not passed; after that calls fall back to STUN. The TURN interface was not tested against the real service.
+Calls always get STUN. Without TURN two phones behind strict mobile networks may fail to connect a call. To add it: in the Cloudflare dashboard create a Realtime TURN key, then add two more repository secrets, `TURN_KEY_ID` and `TURN_KEY_TOKEN`, and run **Service** again. The service hands out at most 300 TURN credentials a month (`TURN_MONTHLY_GRANTS`) so that Cloudflare's free 1,000 GB is not passed; after that calls fall back to STUN. Before each deployment `deploy.mjs` asks Cloudflare for one credential with the two secrets: a refused or missing one stops the deployment with the reason, it is never left out in silence. The running service keeps the last refusal; `node cloud/recovery.mjs check <address>` (or `npm run integrations -- <address>` in `cloud/`) shows it with the state of every optional part. The TURN interface was tried only against a stand-in, not against the real Cloudflare.
 
 ### Optional: the admin door
 
@@ -80,6 +80,27 @@ On the free plan Cloudflare stops the service until 00:00 UTC; nothing is charge
 | Everything fails for some hours | Cloudflare's daily allowance is used up | wait for 00:00 UTC |
 | "The service takes no new accounts" | 2,000 accounts, or `OPEN_SIGNUP` is off | raise `ACCOUNT_CEILING` (and watch the daily allowance) |
 | "Too many tries" at sign-up | 20 accounts from one internet address today, or too many tries in a minute | wait; the day limit ends at 00:00 UTC |
+
+### Optional: backups of the service
+
+1. On your own computer, in `cloud/`: `node recovery.mjs key` makes `backup-public.jwk` and `backup-private.jwk`.
+2. Put the content of `backup-public.jwk` into the repository secret `BACKUP_KEY` and run **Service** again.
+3. Keep `backup-private.jwk` off this computer and off GitHub: on a USB stick and in a password manager. Without it no backup can be opened; with it anyone can.
+
+The workflow **Backup** runs every day (it needs `ADMIN_TOKEN`). The service locks the backup to your public key before it leaves Cloudflare, and GitHub keeps only the locked file, for 90 days. A backup holds the accounts, their phones and public keys, open invitations and game scores; not waiting messages or files, which are end-to-end locked, short-lived, and sent again by the phones. `node recovery.mjs open FILE backup-private.jwk` shows what one holds.
+
+Cloudflare's own point-in-time recovery of Durable Objects keeps 30 days, but only inside the same Cloudflare account and Worker: it is gone with a closed account or a deleted Worker, so it does not replace this backup.
+
+## Recovery
+
+| What was lost | Do |
+|---|---|
+| Your computer | Nothing runs on it. Clone the repository on any computer; the secrets are in GitHub. Keep using the workflows. |
+| The service is broken or was deleted | Run `scripts/recover.sh` (Linux, macOS) or `scripts\recover.ps1` (Windows). It checks the optional parts, deploys anew, sets the secrets, checks that every step of the stored part was taken (`stored part: all N steps taken`) and, given `BACKUP.json PRIVATE.jwk`, puts the accounts back. |
+| The Cloudflare account | Make a new free account and an API token, then run the same script with the token, the newest backup (from the workflow **Backup**) and `backup-private.jwk`. The address changes: commit `brand.properties`, the workflow **Build** makes the app with it, install it over the old app. |
+| The backups or the private key | The service starts empty. Each phone says that the service no longer knows its account and offers to open a new one with its chats ("Open a new account with these chats"); contacts learn it by themselves. |
+
+A restore goes only into a service without accounts, so nothing present is overwritten. Phones sign in again with their own keys; messages that were waiting come again from the phones that sent them. The scripts were tested against a service on the build computer (`cloud/test/recovery.test.ts`), not against a real loss of a Cloudflare account.
 
 ## When something does not work
 
