@@ -58,6 +58,36 @@ class GroupEdgesTest {
         until("arrives") { c.text(g).any { it.body == "Thank you" } }
     }
 
+    /** An admin's older app sends the group's news without the settings it does not know: they stay as they were. */
+    @Test fun anOlderAppOfAnAdminChangesNoSettingItDoesNotKnow() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("News", listOf(b.id, c.id), dye = 3)
+        until("all are in") { c.e.dao.chat(g) != null && b.e.dao.chat(g) != null }
+        a.e.chats.setQuiet(g, true); a.e.chats.setEveryone(g, Everyone.ADMINS)
+        until("set everywhere") { c.e.dao.chat(g)?.let { Everyone.quiet(it.everyone) && Everyone.naming(it.everyone) == Everyone.ADMINS } == true }
+        // What an older app writes: the fields it knows, the new title among them.
+        a.e.tx {
+            val people = members(g).map { Person(it, contact(it)?.name.orEmpty(), contact(it)?.handle.orEmpty(), "", member(g, it)?.admin == true) }
+            with(a.e) { post(GroupState(a.e.now() + 60_000, "News again", people, creator = a.id), members(g).filter { it != a.id }, group = g) }
+        }
+        until("the news arrives") { c.e.dao.chat(g)?.title == "News again" }
+        val x = c.e.dao.chat(g)!!
+        assertTrue("only admins write, still", Everyone.quiet(x.everyone))
+        assertEquals("only admins name everybody, still", Everyone.ADMINS, Everyone.naming(x.everyone))
+        assertEquals("the colour stays", 3, x.hue)
+    }
+
+    /** A contact's older phone sends the profile without the mark it does not know: the mark stays. */
+    @Test fun anOlderPhoneOfAContactKeepsTheirMark() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.account.setProfile("Guest", "", mark = "2|10,10 20,20")
+        until("the mark arrives") { a.e.dao.contact(b.id)?.mark == "2|10,10 20,20" }
+        b.e.tx { with(b.e) { post(ProfileCard("Guest", "guest", "On holiday"), listOf(a.id)) } }
+        until("the profile arrives") { a.e.dao.contact(b.id)?.about == "On holiday" }
+        assertEquals("2|10,10 20,20", a.e.dao.contact(b.id)?.mark)
+    }
+
     @Test fun anotherAdminAnswersWhileTheOneWhoSharedTheLinkIsAway() = runBlocking {
         val a = person("Host"); val c = person("Contact"); befriend(a, c)
         val g = a.e.chats.createGroup("Club", listOf(c.id))
