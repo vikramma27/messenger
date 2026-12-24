@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -95,10 +97,14 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
     var refused by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok = it; refused = !it }
     var miss by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
-        if (u != null) { val b = runCatching { c.contentResolver.openInputStream(u)!!.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
-            val t = b?.let { val px = IntArray(it.width * it.height); it.getPixels(px, 0, it.width, 0, 0, it.width, it.height); readQr(RGBLuminanceSource(it.width, it.height, px)) }
-            miss = t == null; if (t != null) onText(t) }
+        if (u != null) scope.launch {
+            val t = withContext(Dispatchers.IO) { // a photo of 200 megapixels must neither stop the page nor fill the memory
+                runCatching { decode({ c.contentResolver.openInputStream(u)!! }, 1600) }.getOrNull()?.let { val px = IntArray(it.width * it.height); it.getPixels(px, 0, it.width, 0, 0, it.width, it.height); readQr(RGBLuminanceSource(it.width, it.height, px)) }
+            }
+            miss = t == null; if (t != null) onText(t)
+        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ok = access.has(Manifest.permission.CAMERA) }
     Column(modifier.fillMaxWidth()) {

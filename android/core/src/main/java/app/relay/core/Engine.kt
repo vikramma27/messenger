@@ -167,9 +167,8 @@ class Engine(
     }
 
     suspend fun save(change: (Settings) -> Settings) {
-        val s = change(settings.value)
-        settings.value = s
-        tx { put(Kv(SETTINGS, json.encodeToString(Settings.serializer(), s).encodeToByteArray())) }
+        settings.update(change) // two changes at the same moment: neither is lost
+        tx { put(Kv(SETTINGS, json.encodeToString(Settings.serializer(), settings.value).encodeToByteArray())) }
     }
 
     internal fun Tx.saveMe(m: Me) {

@@ -138,7 +138,7 @@ internal class Inbox(private val e: Engine) {
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT }?.let { x ->
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = json.encodeToString(Extra.serializer(), old.copy(mentions = b.mentions))))

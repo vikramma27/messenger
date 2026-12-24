@@ -267,6 +267,7 @@ private fun Inside(v: Vault) {
     var add by remember { mutableStateOf(false) }
     var shoot by remember { mutableStateOf(false) }
     var newFolder by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var acts by remember { mutableStateOf<VaultItem?>(null) }
     var gone by remember { mutableStateOf<VaultItem?>(null) }
@@ -307,7 +308,7 @@ private fun Inside(v: Vault) {
                 TopBar(folder?.name ?: "Vault", { if (folder != null) folder = null else { close(); nav.back() } }) {
                     IconBtn(R.drawable.ic_search, "Search") { text = if (text == null) "" else null }
                     IconBtn(R.drawable.ic_fingerprint, "Lock now") { close() }
-                    Menu(listOfNotNull(MenuItem("New folder", R.drawable.ic_create_new_folder) { newFolder = true }, folder?.let { f -> MenuItem("Remove this folder", R.drawable.ic_delete) { folder = null; a.run { space.dao.emptyFolder(f.id); space.dao.dropFolder(f.id) } } }, MenuItem("PIN and fingerprint", R.drawable.ic_settings) { settings = true }))
+                    Menu(listOfNotNull(MenuItem("New folder", R.drawable.ic_create_new_folder) { newFolder = true }, folder?.let { MenuItem("Rename this folder", R.drawable.ic_edit) { rename = true } }, folder?.let { f -> MenuItem("Remove this folder", R.drawable.ic_delete) { folder = null; a.run { space.dao.emptyFolder(f.id); space.dao.dropFolder(f.id) } } }, MenuItem("PIN and fingerprint", R.drawable.ic_settings) { settings = true }))
                 }
                 text?.let { t -> Field(t, { text = it }, "Search names and notes", Modifier.padding(horizontal = 16.dp), start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) }) }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -342,6 +343,7 @@ private fun Inside(v: Vault) {
         Item("Photos and videos from this phone", null, R.drawable.ic_photo_library) { add = false; choose("image/*", "video/*") }
         Item("Documents", null, R.drawable.ic_description) { add = false; choose("*/*") }
     }
+    folder?.takeIf { rename }?.let { f -> Words2("Name of the folder", f.name, 60, { rename = false }) { t -> rename = false; folder = f.copy(name = t); a.run { space.dao.update(f.copy(name = t)) } } }
     if (newFolder) Words2("Name of the folder", "", 60, { newFolder = false }) { t -> newFolder = false; a.run { space.dao.add(VaultFolder(name = t)) } }
     acts?.let { x -> Sheet({ acts = null }) {
         Say(x.title.ifEmpty { "Without a name" }, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), lines = 1)

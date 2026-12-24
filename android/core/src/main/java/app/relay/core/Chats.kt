@@ -190,7 +190,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         val now = message(m.guid) ?: return@tx
-        if (!now.mine || now.deleted || now.kind != MessageKind.TEXT || now.body == text || text.isBlank() || text.length > MAX_TEXT) return@tx
+        if (!now.mine || now.deleted || now.kind != MessageKind.TEXT || now.body == text || text.isBlank() || text.length > MAX_TEXT || e.now() - now.at > EDIT_TIME) return@tx
         add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         val old = if (now.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), now.extra)
         update(now.copy(body = text, edited = e.now(), extra = json.encodeToString(Extra.serializer(), old.copy(mentions = mentions))))
@@ -646,6 +646,8 @@ class Chats internal constructor(private val e: Engine) {
 
     companion object {
         const val MAX_TEXT = 20_000
+        /** How long a message can be edited. */
+        const val EDIT_TIME = 24 * 3_600_000L
         private const val TOO_LATE = 12 * 3_600_000L
     }
 }
