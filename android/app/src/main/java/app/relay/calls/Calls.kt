@@ -327,8 +327,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             delay(30_000)
             if (c.stage == Stage.JOINING) {
                 val there = c.others.map { it.who }
-                send(c, there, signal(c, "unreachable")) // newer phones give the reason, older ones only hear the hangup
-                send(c, there, signal(c, "hangup"))
+                unreachable(c, there)
                 end(c, CallEnd.FAILED, apart())
             }
         }
@@ -577,6 +576,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         waitAlarm = scope.launch {
             delay(RING - 5_000) // before the caller gives up, so that it hears "busy"
             if (waiting.value !== c) return@launch
+            waitAlarm = null // stopWaiting would cancel this very job before "busy" is out
             stopWaiting()
             express(x, "busy")
             record(c, CallEnd.MISSED, true)
@@ -706,7 +706,14 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** The caller waits as long for a connection as the answering phone, and then knows why it did not come. */
-    private fun watch(c: Call) = scope.launch { delay(32_000); if (now.value === c && c.stage == Stage.JOINING) { send(c, c.others.map { it.who }, signal(c, "hangup")); end(c, CallEnd.FAILED, apart()) } }
+    private fun watch(c: Call) = scope.launch { delay(32_000); if (now.value === c && c.stage == Stage.JOINING) { val there = c.others.map { it.who }; end(c, CallEnd.FAILED, apart()); unreachable(c, there) } }
+
+    /** Newer phones hear the reason, older ones only the hangup; the reason goes first, and has a moment to be read first. */
+    private fun unreachable(c: Call, to: List<String>) = scope.launch {
+        send(c, to, signal(c, "unreachable"))
+        delay(1_000)
+        send(c, to, signal(c, "hangup"))
+    }
 
     private suspend fun offer(c: Call, s: Seat, restart: Boolean) { val w = s.wire ?: return; send(c, listOf(s.who), signal(c, "offer", s, w.offer(restart))) }
     private fun drain(s: Seat) { s.waiting.forEach { s.wire?.add(it) }; s.waiting.clear() }

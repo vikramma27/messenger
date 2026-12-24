@@ -73,7 +73,7 @@ class CallTest {
     private fun tick(real: Long, moved: Long = real) { Thread.sleep(real); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(moved)) }
 
     /** Like [wait], with the main thread's clock running fifty times as fast: for the time limits of a call. */
-    private fun pass(what: String, most: Int, step: Long = 1000, ok: () -> Boolean) { repeat(most) { if (ok()) return; tick(20, step) }; check(ok()) { "not within $most steps: $what; A ${a.call?.stage} ${a.log}, B ${b.call?.stage} ${b.log}" } }
+    private fun pass(what: String, most: Int, step: Long = 1000, real: Long = 20, ok: () -> Boolean) { repeat(most) { if (ok()) return; tick(real, step) }; check(ok()) { "not within $most steps: $what; A ${a.call?.stage} ${a.log}, B ${b.call?.stage} ${b.log}" } }
 
     private fun Side.free() = call.let { it == null || it.stage == Stage.OVER }
 
@@ -441,7 +441,7 @@ class CallTest {
         a.ring(b.phone.id, false)
         wait("ringing") { b.call?.stage == Stage.ASKING }
         b.calls.answer(false)
-        pass("given up", 60) { "ended" in a.log && "ended" in b.log }
+        pass("given up", 60, real = 200) { "ended" in a.log && "ended" in b.log } // slower: the reason has to arrive before the hangup
         for (s in listOf(a, b)) assertEquals("These two networks do not let the phones reach each other. Try Wi-Fi on one side.", s.graph.outside.notes.last())
     }
 
