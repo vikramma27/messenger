@@ -56,7 +56,7 @@ def thumbs():
 
 def lock():
     e2e.section(A, 'Privacy'); tap('Lock the app'); see('What opens the app?'); shot('l-1-choice'); tap('A code of your own'); see('Choose a code'); shot('l-2-new')
-    digits(CODE); see('The same code again'); digits(CODE); see('Lock after'); shot('l-3-settings')
+    digits(CODE); see('The same code again'); digits(CODE); time.sleep(2); e2e.down('Lock after'); shot('l-3-settings')
     tap('Lock after'); tap('At once', exact=True); time.sleep(1)
     sh('input keyevent 3'); time.sleep(2); front(A); see('Your code for this app'); shot('l-4-locked')
     digits('111111'); see('Wrong code'); digits(CODE); see('Lock after'); print('back where the person was: yes')

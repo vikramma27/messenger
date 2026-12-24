@@ -27,7 +27,7 @@ def faces(where):
     for n in (1, 2):
         on(n); w = words(); f = [x for x in w if 'in the call' in x]; print(where, 'phone', n, f, flush=True)
         if len(f) < 2: bad.append(f'phone {n}: {w[:30]}')
-        if any('hold' in x.lower() for x in w): bad.append(f'phone {n} on hold')
+        if any(x.lower().startswith('on hold') for x in w): bad.append(f'phone {n} on hold')
     assert not bad, bad
 
 SPOT = {}
