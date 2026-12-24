@@ -37,6 +37,7 @@ def nodes():
                 out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package')))
             return out
         time.sleep(0.6)
+    print('   the screen could not be read:', x.strip()[:200] or 'no answer', flush=True)
     return []
 def words(): return [n[0] for n in nodes() if n[0]]
 def high():

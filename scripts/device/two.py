@@ -30,6 +30,21 @@ def faces(where):
         if any('hold' in x.lower() for x in w): bad.append(f'phone {n} on hold')
     assert not bad, bad
 
+SPOT = {}
+def spots():
+    """Where the call's round buttons are, read while it rings: once the video runs they step aside after four seconds, faster than the words of a screen are read."""
+    for name in ('Stop video', 'More', 'End'): b = see(name, 20, True)[3]; SPOT[name] = ((b[0] + b[2]) // 2, b[1] - 110)
+def lit():
+    """Are the buttons shown? The red of End says so."""
+    import io
+    r, g, b = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('RGB').getpixel(SPOT['End']); return r > 140 and g < 80 and b < 80
+def bars():
+    for _ in range(8):
+        if lit(): return
+        w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input tap {w // 2} {h // 2}'); time.sleep(.5)
+    shot('FAIL-bars'); raise AssertionError('the buttons of the call do not come back when the video is touched')
+def knob(name): bars(); sh('input tap %d %d' % SPOT[name])
+
 def join():
     on(1); e2e.join(A, 'Local User', 'local_user' + e2e.TAG, 'a-'); on(2); e2e.join(A, 'Contact', 'contact_one' + e2e.TAG, 'b-')
 def connect():
@@ -44,11 +59,12 @@ def connect():
 def call():
     """A video call: rings on the second phone, is taken there, both see each other."""
     both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
-    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings')
+    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings'); spots()
     on(2)
     if not e2e.maybe('Answer', 6): sh('cmd statusbar expand-notifications'); time.sleep(1.5); e2e.answer()
-    time.sleep(8); on(1); see('End', 20, True); time.sleep(4); pair('two-2-call')
-    on(1); e2e.press('More'); time.sleep(1.2); pair('two-3-more'); print('more:', words()[:16])
+    time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
+    knob('More'); time.sleep(1.2); pair('two-3-more'); print('more:', words()[:16])
+    time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
 def table():
     on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
