@@ -107,7 +107,7 @@ fun fetch(p: Pick, dir: File): File {
     repeat(5) {
         val r = http.send(HttpRequest.newBuilder(URI(p.url)).header("Range", "bytes=${part.length()}-").build(), HttpResponse.BodyHandlers.ofInputStream())
         if (r.statusCode() == 200) part.delete()
-        runCatching { r.body().use { i -> java.io.FileOutputStream(part, true).use { i.copyTo(it, 1 shl 20) } } }
+        r.body().runCatching { use { i -> java.io.FileOutputStream(part, true).use { i.copyTo(it, 1 shl 20) } } }
         if (part.length() >= p.size) {
             val md = MessageDigest.getInstance("SHA-256")
             part.inputStream().use { i -> val b = ByteArray(1 shl 20); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
