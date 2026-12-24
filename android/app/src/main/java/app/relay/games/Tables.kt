@@ -80,7 +80,7 @@ class Tables(private val graph: Graph) {
     }
 
     fun start(e: Engine) {
-        graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room) else if (it is Event.Signal) heard(it) } }
+        graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room, null) else if (it is Event.Signal) heard(it) } }
         // This person is at a table while its page is in front and the app is seen; the service tells the others.
         graph.scope.launch {
             combine(e.open, graph.visible, shown) { open, seen, page -> if (seen && page && open?.startsWith("game/") == true) open.removePrefix("game/") else "" }
@@ -123,6 +123,15 @@ class Tables(private val graph: Graph) {
 
     /** When each table was last heard of on its own (a join, a move, a push), by [mono]. */
     private val keptAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** When the service last told of each table by itself, by [mono]. */
+    private val pushedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * Whether what this phone has of a table stays although an answer says otherwise. Who is at a table changes without a new
+     * revision: with the same one, what the service told after the question was asked is newer than the answer that comes late.
+     */
+    private fun stays(old: Table?, answer: Table, asked: Long?) =
+        old != null && (old.rev > answer.rev || asked != null && old.rev == answer.rev && (pushedAt[answer.id] ?: -1L) >= asked)
 
     /**
      * The whole list as the service gave it to a question asked at [asked]. A table heard of after the question was asked (just
@@ -133,7 +142,7 @@ class Tables(private val graph: Graph) {
         val ids = list.mapTo(HashSet()) { it.id }
         val before = all.value
         val newer = { id: String -> (keptAt[id] ?: 0L) >= asked }
-        all.update { old -> list.associate { r -> r.id to (old[r.id]?.takeIf { it.rev > r.rev } ?: r) } + old.filterKeys { it !in ids && newer(it) } }
+        all.update { old -> list.associate { r -> r.id to (old[r.id]?.takeIf { stays(it, r, asked) } ?: r) } + old.filterKeys { it !in ids && newer(it) } }
         // A game that was on and is not any more: it was closed while this phone did not listen. Say so once.
         gone.update { m -> m + before.values.filter { it.id !in ids && !newer(it.id) && it.status == "playing" && it.you >= 0 }.associate { it.id to Closed(it.kind) } }
         heard.value = System.currentTimeMillis()
@@ -146,7 +155,8 @@ class Tables(private val graph: Graph) {
         signals.update { all -> (all + (x.room to ((all[x.room] ?: emptyMap()) + (x.seat to Live(x.what, x.value, now))))).mapValues { (_, m) -> m.filterValues { now - it.at < OLD } }.filterValues { it.isNotEmpty() } }
     }
 
-    private fun keep(answer: Table) {
+    /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
+    internal fun keep(answer: Table, asked: Long?) {
         val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
@@ -157,16 +167,20 @@ class Tables(private val graph: Graph) {
             }
             return
         }
-        keptAt[r.id] = mono()
-        all.update { m -> if ((m[r.id]?.rev ?: 0) > r.rev) m else m + (r.id to r) }
+        all.update { m -> if (stays(m[r.id], r, asked)) m else m + (r.id to r) }
+        val now = mono()
+        keptAt[r.id] = now
+        if (asked == null) pushedAt[r.id] = now
         heard.value = System.currentTimeMillis()
     }
+
+    private suspend fun ask(question: suspend () -> Table): Table { val asked = mono(); return question().also { keep(it, asked) } }
 
     /** The person has read that the table is closed. */
     fun forget(id: String) = gone.update { it - id }
 
-    suspend fun load(id: String) = keep(net().room(id))
-    suspend fun join(id: String, secret: String) = keep(net().joinRoom(id, secret))
+    suspend fun load(id: String) { ask { net().room(id) } }
+    suspend fun join(id: String, secret: String) { ask { net().joinRoom(id, secret) } }
     /**
      * Makes a move. It shows at once ([pending]); a second one while it is on its way is not sent. A lost connection does not lose
      * it and cannot make it count twice: it is sent again with the same key when the connection is back, and the service takes it once.
@@ -179,7 +193,7 @@ class Tables(private val graph: Graph) {
         try {
             var tries = 0
             while (true) {
-                try { keep(net().play(id, action, key)); return }
+                try { ask { net().play(id, action, key) }; return }
                 catch (x: Refused) { throw x }
                 catch (x: IOException) {
                     if (++tries >= 3) throw x
@@ -190,12 +204,12 @@ class Tables(private val graph: Graph) {
             moving.update { it - id }
         }
     }
-    suspend fun op(id: String, op: String, seat: Int = 0) = keep(net().roomOp(id, op, seat))
+    suspend fun op(id: String, op: String, seat: Int = 0) { ask { net().roomOp(id, op, seat) } }
 
-    suspend fun twist(id: String, on: Boolean) = keep(net().setRoom(id, on))
+    suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
     /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
     suspend fun clock(id: String, seconds: Int) {
-        keep(net().setClock(id, seconds))
+        ask { net().setClock(id, seconds) }
         graph.engine.tx { put(Kv(CLOCK, seconds.toString().encodeToByteArray())) }
     }
 
@@ -215,7 +229,7 @@ class Tables(private val graph: Graph) {
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */
-    suspend fun create(kind: String, clock: Int? = null): Table = net().createRoom(kind, clock ?: lastClock()).also(::keep)
+    suspend fun create(kind: String, clock: Int? = null): Table { val seconds = clock ?: lastClock(); return ask { net().createRoom(kind, seconds) } }
 
     companion object {
         private const val KEY = "games/tables"
