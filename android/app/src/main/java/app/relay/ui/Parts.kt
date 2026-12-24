@@ -98,6 +98,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -455,14 +457,19 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
 
 /** What an empty page says: what belongs here and how to begin. A loose thread waits to be tied. */
 @Composable
-fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {}, onClick: () -> Unit = {}) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
+fun Empty(
+    title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {},
+    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie. */
+    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, onClick: () -> Unit = {},
+) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
     val dye = Ui.dye.solid
     // The thread is drawn out from the edge once, then its loose end swings and rests: it waits to be tied.
     val still = Ui.still
-    val drawn = remember { Animatable(if (still) 1f else 0f) }
+    val drawn = remember { Animatable(if (still || LocalLanded.current) 1f else 0f) } // just after the start the thread is already there
     val pluck = rememberPluck()
     LaunchedEffect(Unit) { if (drawn.value < 1f) { drawn.animateTo(1f, tween(Film.DRAW, easing = Film.glide)); pluck.go() } }
-    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp)) { // two buttons need the room
+    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier)) { // two buttons need the room
+        if (!cord) return@Canvas
         val w = size.width; val k = size.height / 190
         val sway = 7.dp.toPx() * pluck.at(0.5f, 1f)
         val p = androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f + sway / 2, 184 * k, w * 0.44f + sway, 166 * k); cubicTo(w * 0.4f + sway, 152 * k, w * 0.47f + sway, 128 * k, w * 0.55f + sway, 138 * k) }

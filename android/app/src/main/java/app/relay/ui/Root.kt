@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,13 +88,14 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
+                    var started by remember { mutableStateOf(false) }
                     when {
                         locked -> LockScreen(host)
                         me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
                         // The last picture of the start is the empty chat list: the real one takes its place without a cut.
                         else -> Crossfade(me == null || !s.introDone, animationSpec = if (Ui.still) snap() else tween(200), label = "start") { begins ->
-                            if (begins) Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
-                            else kept.SaveableStateProvider("pages") { Pages(host, door) }
+                            if (begins) { SideEffect { started = true }; Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null } }
+                            else CompositionLocalProvider(LocalLanded provides started) { kept.SaveableStateProvider("pages") { Pages(host, door) } }
                         }
                     }
                     if (!locked) {
