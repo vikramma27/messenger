@@ -13,6 +13,7 @@ import {
   phone,
 } from "./store.ts";
 import { TurnSource, relayOpen, turnGrants } from "./turn.ts";
+import { Waker, readKey } from "./wake.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
 const MAX_BODY = 256 << 10; // one encrypted envelope
@@ -124,6 +125,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private readonly limiter: Limiter;
   private rooms: Rooms;
   private readonly turnSource: TurnSource;
+  readonly waker: Waker;
   private readonly routes: Route[];
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly closed = new WeakSet<WebSocket>();
@@ -144,6 +146,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     this.limiter = new Limiter(this.cfg.noLimits);
     this.rooms = new Rooms(this);
     this.turnSource = new TurnSource(env, this.cfg, this.store);
+    this.waker = new Waker(readKey(env.FCM_KEY), this.store, (p) => ctx.waitUntil(p));
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     this.routes = this.buildRoutes();
     ctx.blockConcurrencyWhile(async () => {
@@ -361,6 +364,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
       auth("POST", "/v1/messages", 1200, (r) => this.sendMessages(r)),
       auth("GET", "/v1/ws", 60, (r) => this.socket(r)),
       auth("GET", "/v1/turn", 60, (r) => this.turn(r)),
+      auth("PUT", "/v1/wake", 20, (r) => this.putWake(r)),
+      auth("DELETE", "/v1/wake", 20, (r) => { this.store.dropWake(r.account, r.device); return json(200, {}); }),
 
       auth("POST", "/v1/blobs", 240, (r) => this.createBlob(r)),
 
@@ -611,6 +616,20 @@ export class Home extends DurableObject<Env> implements RoomHost {
     return json(200, await this.turnSource.credentials(r.account));
   }
 
+  // ---- wake-ups through Google
+
+  /** {address}: where Google can wake this phone. Checked with Google first (without waking anybody). */
+  private async putWake(r: Req): Promise<Response> {
+    const address = (await readJson(r.req, 8 << 10)).str("address");
+    if (address.length < 8 || address.length > 4096 || /\s/.test(address)) throw bad("address");
+    if (!this.waker.on) throw new Fail(409, "wake_off");
+    const o = await this.waker.send(address, true);
+    if (o === "dead") throw bad("address");
+    if (o === "refused") throw new Fail(503, "wake_refused");
+    this.store.setWake(r.account, r.device, address); // "later": Google is away for a moment; the address is still kept
+    return json(200, { ok: true });
+  }
+
   // ---- keys
 
   private keyCounts(r: Req): Response {
@@ -655,6 +674,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       return {
         guid: o.str("guid"), to: o.str("to"), device: o.int("device"), registrationId: o.int("registrationId"), kind: o.str("kind"),
         body: o.bytes("body"), ephemeral: o.bool("ephemeral"), ttl: o.int("ttl"),
+        wake: o.has("wake") ? Math.max(0, Math.min(2, o.int("wake"))) : 1,
       };
     });
     if (envs.length === 0 || envs.length > MAX_ENVELOPES) throw bad("envelopes");
@@ -674,10 +694,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const answers = this.hand(passed, wire);
     for (const e of envs) {
       if (straight.has(e)) continue;
-      for (const ws of this.sockets(`d:${e.to}:${e.device}`)) {
+      const there = this.sockets(`d:${e.to}:${e.device}`);
+      for (const ws of there) {
         if (e.ephemeral) this.send(ws, { t: "msgs", msgs: [wire(e)] });
         else this.pump(ws);
       }
+      // Nobody listens there: Google wakes the phone (if it gave an address), which then fetches.
+      if (!e.ephemeral && there.every((ws) => this.silent.has(ws))) this.waker.want(e.to, e.device, e.wake ?? 1);
     }
     if (passed.length > 0) {
       let done = (): void => undefined;
@@ -699,9 +722,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const late = passed.filter((_, i) => !ok[i]);
     if (late.length > 0) {
       this.store.keep(account, device, late, ts);
-      for (const { env } of late) for (const ws of this.sockets(`d:${env.to}:${env.device}`)) {
-        ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
-        this.pump(ws); // it may have connected anew
+      for (const { env } of late) {
+        for (const ws of this.sockets(`d:${env.to}:${env.device}`)) {
+          ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
+          this.pump(ws); // it may have connected anew
+        }
+        this.waker.want(env.to, env.device, env.wake ?? 1); // the line was open but did not answer
       }
     }
     this.store.remember(account, device, passed.map((p) => p.env));
@@ -780,6 +806,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
     this.ctx.acceptWebSocket(server, [`a:${r.account}`, `d:${r.account}:${r.device}`]);
     const att: Att = { account: r.account, device: r.device, after: 0, flight: 0, idle: false };
     server.serializeAttachment(att);
+    this.waker.came(r.account, r.device);
+    // Whether this service can wake this phone through Google: the phone keeps its own line open until it knows it can.
+    this.send(server, { t: "wake", known: this.waker.on && this.store.wakeAddress(r.account, r.device) !== "" });
     this.pump(server);
     this.rooms.presence(r.account);
     return new Response(null, { status: 101, webSocket: client });
@@ -1073,6 +1102,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       return json(200, {
         ...s, turnGrants: g.count, turnMonth: g.month, turnMonthlyGrants: this.cfg.turnMonthlyGrants,
         accountCeiling: this.cfg.accountCeiling, blobQuotaBytes: this.cfg.blobQuotaBytes,
+        wakeOn: this.waker.on, wakePhones: this.store.wakeCount(), wakeSends: this.waker.sends, wakeLast: this.waker.last,
       });
     }
     if (req.method === "GET" && p === "/admin/meter") {
@@ -1090,6 +1120,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       this.limiter.clear();
       this.store.forgetMemory();
       this.turnSource.forget();
+      this.waker.forgetMemory();
       this.macKey = null;
       this.rooms = new Rooms(this);
       return json(200, {});

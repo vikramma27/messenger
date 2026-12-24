@@ -87,6 +87,8 @@ export interface Envelope {
   body: Uint8Array;
   ephemeral: boolean;
   ttl: number;
+  /** Whether it may wake a sleeping phone: 0 never, 1 yes, 2 urgent (a call). Older apps do not say: 1. */
+  wake?: number;
 }
 
 export interface Delivery {
@@ -309,6 +311,7 @@ export class Store {
     const rows = this.all("DELETE FROM devices WHERE account=? RETURNING id", account);
     this.run("DELETE FROM prekeys WHERE account=?", account);
     this.run("DELETE FROM messages WHERE account=?", account);
+    this.run("DELETE FROM wake WHERE account=?", account);
     for (const r of rows) this.queueLens.delete(`${account}|${int(r.id)}`);
   }
 
@@ -367,8 +370,31 @@ export class Store {
       if (r.length === 0) throw errNotFound();
       this.run("DELETE FROM prekeys WHERE account=? AND device=?", account, id);
       this.run("DELETE FROM messages WHERE account=? AND device=?", account, id);
+      this.run("DELETE FROM wake WHERE account=? AND device=?", account, id);
       this.queueLens.delete(`${account}|${id}`);
     });
+  }
+
+  // ---- wake-up addresses
+
+  wakeAddress(account: string, device: number): string {
+    return str(this.one("SELECT address FROM wake WHERE account=? AND device=?", account, device)?.address);
+  }
+
+  /** Stores the address; nothing is written when it is the same. */
+  setWake(account: string, device: number, address: string): void {
+    if (this.wakeAddress(account, device) === address) return;
+    this.run("INSERT INTO wake(account,device,address,at) VALUES(?,?,?,?) ON CONFLICT(account,device) DO UPDATE SET address=excluded.address, at=excluded.at", account, device, address, Date.now());
+  }
+
+  /** Forgets the address; with [only], only if it is still that one (a newer one may have come meanwhile). */
+  dropWake(account: string, device: number, only = ""): void {
+    if (only) this.run("DELETE FROM wake WHERE account=? AND device=? AND address=?", account, device, only);
+    else this.run("DELETE FROM wake WHERE account=? AND device=?", account, device);
+  }
+
+  wakeCount(): number {
+    return int(this.one("SELECT COUNT(*) AS n FROM wake")!.n);
   }
 
   authKey(account: string, device: number): Uint8Array | undefined {

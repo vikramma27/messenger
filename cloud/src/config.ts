@@ -9,6 +9,8 @@ export interface Env {
   ADMIN_TOKEN?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_TOKEN?: string;
+  /** The key file of a Firebase service account: wake-up signals through Google. Optional. */
+  FCM_KEY?: string;
   // variables
   NAME?: string;
   VERSION?: string;

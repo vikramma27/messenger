@@ -59,4 +59,6 @@ export const migrations: string[] = [
     past TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (me, other, kind)) WITHOUT ROWID;`,
   // the business board game is gone, and with it its tables and its scores
   `DELETE FROM duels WHERE kind = 'santhai'; DELETE FROM rooms WHERE data LIKE '%"kind":"santhai"%';`,
+  // where Google can wake a phone whose own line is closed (an FCM registration); one per phone, gone with the phone
+  `CREATE TABLE wake (account TEXT NOT NULL, device INTEGER NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
 ];
