@@ -362,7 +362,7 @@ private class Stage {
             val f = n.from(k); val round = (f / lap).toInt()
             val m = if (round % 2 == 0) outerM else innerM
             val len = if (round % 2 == 0) lap else lapIn
-            val grown = if (still) 1f else ease(((t - n.born(k)) / 150f).coerceIn(0f, 1f))
+            val grown = if (still) 1f else sewEase(((t - n.born(k)) / 150f).coerceIn(0f, 1f))
             val a = place(m, len, f); val b = a + n.len(k) * d * grown
             val fade = if (near) ((k + 1) / 3f).coerceAtMost(1f) else 1f
             seg.reset()
@@ -414,7 +414,7 @@ private class Stage {
             }
             Writes.PHOTO -> {
                 val round = age / 2_200; val ph = (age % 2_200) / 2_200f
-                val p = if (still) 1f else if (ph < 0.6f) ease(ph / 0.6f) else if (ph < 0.82f) 1f else 1f - (ph - 0.82f) / 0.18f
+                val p = if (still) 1f else if (ph < 0.6f) sewEase(ph / 0.6f) else if (ph < 0.82f) 1f else 1f - (ph - 0.82f) / 0.18f
                 val side = 22.dp.toPx(); val tilt = ((round * 7919 + (sl.seed * 100).toInt()) % 11 - 5).toFloat()
                 rotate(tilt, Offset(cx, cy)) {
                     line.reset()
@@ -434,7 +434,7 @@ private class Stage {
             }
             Writes.DRAW -> {
                 val round = age / 2_400; val ph = (age % 2_400) / 2_400f
-                val p = if (still) 1f else ease((ph / 0.75f).coerceAtMost(1f))
+                val p = if (still) 1f else sewEase((ph / 0.75f).coerceAtMost(1f))
                 val a = if (still) 0.6f else 1f - ((ph - 0.8f) / 0.2f).coerceIn(0f, 1f)
                 val phi = (round * 2.399f + sl.seed * 6f); val b = 2 + (round % 2)
                 line.reset()
@@ -449,7 +449,7 @@ private class Stage {
             }
             Writes.STICKER -> {
                 val round = age / 2_000; val ph = (age % 2_000) / 2_000f
-                val p = if (still) 1f else ease((ph / 0.7f).coerceAtMost(1f))
+                val p = if (still) 1f else sewEase((ph / 0.7f).coerceAtMost(1f))
                 val a = if (still) 1f else 1f - ((ph - 0.82f) / 0.18f).coerceIn(0f, 1f)
                 line.reset()
                 val n = (60 * p).toInt().coerceAtLeast(1)
@@ -470,7 +470,7 @@ private class Stage {
 private val DX = floatArrayOf(1f, 0f, -1f, 0f) // the four sides of a frame, as steps and corners
 private val CX = floatArrayOf(0f, 1f, 1f, 0f)
 
-private fun ease(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
+private fun sewEase(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
 
 /**
  * The small strand, for the list of chats, the bar of a chat and the button to the newest messages: three stitches sewn
@@ -503,7 +503,7 @@ private fun DrawScope.mark(n: Needle, kind: Writes, color: Color, t: Long, still
     when (kind) {
         Writes.TEXT -> {
             for (k in 0 until n.count) {
-                val grown = if (still) 1f else ease(((t - n.born(k)) / 150f).coerceIn(0f, 1f))
+                val grown = if (still) 1f else sewEase(((t - n.born(k)) / 150f).coerceIn(0f, 1f))
                 var a = (n.from(k) % long) * density
                 if (still) a = (k * 7.5f) * density
                 val b = (a + (if (still) 4.5f else n.len(k)) * density * grown).coerceAtMost(w)
