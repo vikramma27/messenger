@@ -5,15 +5,17 @@
 // with a self-signed certificate listens on the address from config.json, and invitation links
 // carry the key pin of that certificate, A deployed Worker has
 // normal certificates and needs no pin.
+// Google is played by a stand-in (test/standin.ts): every wake-up it would deliver is written to wakes.txt in the data folder.
 import { build } from "esbuild";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign as dsaSign } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
+import { standInGoogle } from "./test/standin.ts";
 
 process.env.WRANGLER_SEND_METRICS = "false";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -188,6 +190,8 @@ async function serve(dir) {
   const { cert, key, pin } = identity(dir);
   const adminToken = randomBytes(24).toString("base64url");
   const bind = splitHost(cfg.listen);
+  const google = standInGoogle();
+  google.onWake = (w) => appendFileSync(join(dir, "wakes.txt"), w.address + "\n");
 
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1", port: 0, resourcePersistencePath: join(dir, "state"), verbose: false,
@@ -198,10 +202,11 @@ async function serve(dir) {
         NAME: cfg.name, VERSION: "dev", SCHEME, PUBLIC_HOST: host, OPEN_SIGNUP: "true", POW_DIFFICULTY: String(cfg.powDifficulty ?? 0),
         MAX_BLOB_MB: String(cfg.maxAttachmentMB), BLOB_DAYS: String(cfg.attachmentDays), FILE_SHARDS: "4",
         // Every phone of a test reaches the server from one address, so address limits stay off here.
-        NO_LIMITS: "true", ADMIN_TOKEN: adminToken,
+        NO_LIMITS: "true", ADMIN_TOKEN: adminToken, FCM_KEY: google.key,
         // Tests of the app may shorten the turn timer and its waits ("vars" in config.json); nothing else can be set this way.
         ...Object.fromEntries(Object.entries(cfg.vars ?? {}).filter(([k]) => TIMER_VARS.includes(k)).map(([k, v]) => [k, String(v)])),
       },
+      outboundService: (r) => google.outbound(r),
     }],
   }));
   let inner;
