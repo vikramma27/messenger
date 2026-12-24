@@ -18,6 +18,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -78,8 +79,9 @@ object Film {
         val lift = lifted(if (pop) way.from else way.to)
         if (lift) return if (!pop) fadeIn(tween(LIFT / 2, easing = LinearEasing)) togetherWith fadeOut(tween(LIFT, LIFT / 3, LinearEasing))
         else ContentTransform(fadeIn(tween(BACK, easing = LinearEasing)), fadeOut(tween(BACK - 40, easing = LinearEasing)), targetContentZIndex = -1f)
-        if (!pop) return (slideInHorizontally(tween(PAGE, easing = enter)) { it * 22 / 100 } + fadeIn(tween(PAGE * 2 / 3, easing = LinearEasing))) togetherWith
-            (slideOutHorizontally(tween(PAGE, easing = enter)) { -it * 7 / 100 } + scaleOut(tween(PAGE, easing = enter), 0.97f) + fadeOut(tween(PAGE, 60, LinearEasing)))
+        // Each page is opaque paper: the new one covers the old instead of shining through it.
+        if (!pop) return (slideInHorizontally(tween(PAGE, easing = enter)) { it * 22 / 100 } + fadeIn(tween(PAGE / 2, easing = LinearEasing))) togetherWith
+            (slideOutHorizontally(tween(PAGE, easing = enter)) { -it * 7 / 100 } + scaleOut(tween(PAGE, easing = enter), 0.97f) + fadeOut(tween(PAGE / 2, PAGE / 4, LinearEasing)))
         val ease = if (finger) LinearEasing else glide
         return ContentTransform(
             slideInHorizontally(tween(BACK, easing = ease)) { -it * 7 / 100 } + scaleIn(tween(BACK, easing = ease), 0.97f) + fadeIn(tween(BACK, easing = LinearEasing)),
@@ -144,7 +146,7 @@ fun Pane(key: NavKey, way: Course, content: @Composable () -> Unit) {
     val away = t.animateFloat({ tween(if (way.pop) Film.BACK else Film.PAGE, easing = LinearEasing) }, label = "edge") { if (it == EnterExitState.Visible) 0f else 1f }
     val lift = remember(key) { Film.lifted(key) }
     CompositionLocalProvider(LocalPane provides scope) {
-        Box(Modifier.fillMaxSize().drawWithContent {
+        Box(Modifier.fillMaxSize().then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
             drawContent()
             if (still || lift) return@drawWithContent
             val a = away.value

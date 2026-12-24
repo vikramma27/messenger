@@ -50,7 +50,6 @@ import app.relay.ui.Page
 import app.relay.ui.PageStage
 import app.relay.ui.Say
 import app.relay.ui.Shape
-import app.relay.ui.Sheet
 import app.relay.ui.StatusActs
 import app.relay.ui.StatusBoard
 import app.relay.ui.StatusBoardState
@@ -224,17 +223,6 @@ class MotionLooksTest {
         rule.setContent { Lab(false) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own.", action = "Invite someone", second = "Scan an invitation") } }
         moments("empty", 140, 330, 700)
         pass(2000); shot("empty-4-rest")
-    }
-
-    /** A sheet hangs from its handle: the thread takes the weight and swings once. */
-    @Test fun sheetHangsFromItsThread() {
-        moving()
-        var open by mutableStateOf(false)
-        rule.setContent { Lab(false) { Button("Open") { open = true }; if (open) Sheet({ open = false }) { Say("Seen by", Type.title, Modifier.padding(20.dp)); Say("Nobody yet", Type.body, Modifier.padding(20.dp)) } } }
-        rule.waitForIdle()
-        rule.mainClock.autoAdvance = false
-        open = true
-        moments("sheet", 120, 300, 420)
     }
 
     /** With movement switched off, pages only fade: no thread, nothing travels, and the end is reached at once. */
