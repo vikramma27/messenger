@@ -264,4 +264,23 @@ class ChatEdgesAppTest {
         val g = rule.work { e.dao.latest(other.id, 5).first { it.message.kind == app.relay.core.MessageKind.POLL }.message.guid }
         assertEquals("no vote", null, rule.work { e.tx { ballot(g, me) } })
     }
+
+    @Test fun anExportedChatHasTheWordsAndFilesButNeverAViewOnceLook() {
+        val jpg = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        rule.work { other.e.chats.send(me, "Here is the plan") }
+        val pic = rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(jpg) })) }
+        val once = rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(jpg) })) }
+        rule.work { until("all here") { e.dao.files(pic).singleOrNull()?.state == FileState.READY && e.dao.files(once).size == 1 } }
+        rule.work { e.media.fetch(e.dao.files(once).single().id) }
+        val out = java.io.ByteArrayOutputStream()
+        val left = rule.work { app.relay.ui.Export.write(e, other.id, out) }
+        val entries = LinkedHashMap<String, ByteArray>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { z -> while (true) { val x = z.nextEntry ?: break; entries[x.name] = z.readBytes() } }
+        val text = entries["chat.txt"]!!.decodeToString()
+        assertTrue(text, text.contains("Contact: Here is the plan"))
+        assertEquals("one photo, not the view-once one", 1, entries.keys.count { it.startsWith("media/") })
+        assertTrue(entries.values.any { it.contentEquals(jpg) })
+        assertTrue(text, text.contains("(a view-once photo, not exported)"))
+        assertEquals(0, left)
+    }
 }
