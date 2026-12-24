@@ -139,6 +139,8 @@ class ProofsAppTest {
     private fun picture(name: String, width: Int): Uri {
         val f = File(app.cacheDir, name)
         f.outputStream().use { Bitmap.createBitmap(width, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        // The first use of the picture library loads parts of Java; from a background thread the test's Java cannot find them and ends the run.
+        rule.runOnUiThread { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(f)) }
         return Uri.fromFile(f)
     }
 
