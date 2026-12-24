@@ -33,14 +33,13 @@ def faces(where):
 def join():
     on(1); e2e.join(A, 'Local User', 'local_user' + e2e.TAG, 'a-'); on(2); e2e.join(A, 'Contact', 'contact_one' + e2e.TAG, 'b-')
 def connect():
-    """The invitation is copied on the first phone, read there and typed into the second (an https link opens the web page of the invitation, not the app)."""
+    """The invitation is copied on the first phone, read there and opened on the second as the web page of the invitation opens it: with the app's own link."""
     on(1); e2e.front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); tap('Copy', exact=True); time.sleep(1); back(); time.sleep(1)
     e2e.home(A); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1.5)
     link = next(n[1] for n in nodes() if 'EditText' in (n[4] or '') and '://' in n[1]); print('invitation read,', len(link), 'signs'); e2e.home(A)
-    on(2); e2e.home(A); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
-    f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh(f"input text '{link}'"); time.sleep(2); e2e.hide()
-    tap('Continue'); see('wants to connect', 40); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 60)
+    on(2); e2e.home(A); emu.open_link(A, 'wagtongue://join?' + link.split('#', 1)[1])
+    see('wants to connect', 40); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 60)
     on(1); e2e.home(A); see('Contact', 40, True)
 def call():
     """A video call: rings on the second phone, is taken there, both see each other."""
