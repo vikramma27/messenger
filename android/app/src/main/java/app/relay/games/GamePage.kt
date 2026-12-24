@@ -1,6 +1,6 @@
 package app.relay.games
 
-import android.os.SystemClock
+import app.relay.core.mono
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -170,7 +170,7 @@ fun GamePage(room: String, secret: String) {
         }
         if (!connected) Say("Offline. The game goes on when you are back.", Type.bodySmall, Modifier.fillMaxWidth().background(Ui.c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), Ui.c.warn)
         // While a game runs, one strip of a fixed height holds the timer and one line of news: the board never moves.
-        if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }) { run { tables.playFor(room) } }
+        if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }, { seat -> run { tables.op(room, "call", seat) } }) { run { tables.playFor(room) } }
         else if (t != null) TableNotes(t, seatNames(t))
         Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel) {
             val why = failed
@@ -380,21 +380,33 @@ private fun news(t: Table, names: List<String>): List<String> {
 
 /** The strip above a running game: the timer (when the table has one) and one line of news. Its height never changes during a game. */
 @Composable
-private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onPlayFor: () -> Unit) {
+private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onPlayFor: () -> Unit) {
     val turn = t.game?.int("turn") ?: -1
     val words = t.kind == "words"
     val mine = t.myTurn() || (words && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val who = if (words || mine) "You" else nameAt(names, turn)
     // The time is the service's: what it said is counted down on the phone's steady clock, so a wrong phone clock changes nothing.
     var left by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(t.rev, t.timeLeft, connected) {
+    LaunchedEffect(t.rev, t.timeLeft, t.got, connected) {
         if (!connected || t.timeLeft <= 0) { left = 0; return@LaunchedEffect }
-        val end = SystemClock.elapsedRealtime() + t.timeLeft
-        while (true) { left = (end - SystemClock.elapsedRealtime()).coerceAtLeast(0); if (left == 0L) break; delay(minOf(250L, left)) }
+        // counted from when the news left the service: both phones show the same second
+        val end = (if (t.got > 0) t.got else mono()) + t.timeLeft
+        while (true) { left = (end - mono()).coerceAtLeast(0); if (left == 0L) break; delay(minOf(100L, left)) }
     }
+    var counting by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(t.rev, t.startsIn, t.got) {
+        if (t.startsIn <= 0) { counting = 0; return@LaunchedEffect }
+        val end = (if (t.got > 0) t.got else mono()) + t.startsIn
+        while (true) { counting = (end - mono()).coerceAtLeast(0); if (counting == 0L) break; delay(minOf(100L, counting)) }
+    }
+    // who of the people at the table does not have it open right now (only known while this phone is connected)
+    val seats = t.seats.orEmpty()
+    val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
     val total = t.clock * 1000L
     val line = when {
+        counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
         t.away && !mine -> "$who has no connection. Their time starts when they are back."
+        missing >= 0 -> "${nameAt(names, missing)} is not at the table."
         t.nudged > 0 && mine -> "The others nudged you. They are waiting for your move."
         t.nudged > 0 -> "$who was nudged."
         t.canNudge || t.canPlayFor -> "The table has waited a whole day."
@@ -407,7 +419,8 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
         }
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
-            if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)
+            if (missing >= 0 && !t.canPlayFor && !t.canNudge && t.nudged == 0 && !t.away) Button("Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
+            else if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)
             else if (t.canNudge) Button("Nudge", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onNudge)
         }
     }

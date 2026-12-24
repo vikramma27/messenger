@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
@@ -78,7 +79,12 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
     @SerialName("t") val type: String, val msgs: List<Delivery> = emptyList(), val room: Room? = null, val ids: List<String> = emptyList(),
     // the answer to one message sent over the live connection
     val n: Long = 0, val ts: Long = 0, val status: Int = 0, val error: String = "", val detail: JsonElement? = null,
+    // a fleeting signal from somebody at a table ("live"): table, seat, what and one small number
+    val id: String = "", val seat: Int = -1, val what: String = "", val value: Int = 0,
 )
+
+/** A clock that only goes forward, in ms: the phone's own time of day may be wrong or change, this one does not. */
+fun mono(): Long = System.nanoTime() / 1_000_000L
 
 @Serializable data class GameKind(val id: String, val minSeats: Int, val maxSeats: Int)
 @Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
@@ -102,6 +108,10 @@ data class Room(
      * [nudged]: how often the one waited for was nudged.
      */
     val clock: Int = 0, val away: Boolean = false, val canNudge: Boolean = false, val canPlayFor: Boolean = false, val nudged: Int = 0,
+    /** Live: [here] the seats whose person has this table open right now; [startsIn] ms of the common count-in before the first turn. */
+    val here: List<Int> = emptyList(), val startsIn: Long = 0,
+    /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
+    @Transient val got: Long = 0,
 )
 
 private val JSON = "application/json".toMediaType()
@@ -119,6 +129,17 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     private val tokenLock = Mutex()
     @Volatile var token: String? = null
     @Volatile internal var live: Socket? = null
+    /** The table this phone has open right now ("" none); said again on every new connection. */
+    @Volatile private var at = ""
+    /** Half the last round trip over the live connection, in ms: how long news from the service is on its way. */
+    @Volatile var delay = 0L
+        private set
+
+    /** This phone has the table [room] open now ("" when it does not): the others see that this person is at the table. */
+    fun at(room: String) { at = room; live?.at(room) }
+
+    /** A fleeting signal for the others at a table; dropped when there is no connection. Never stored, never queued. */
+    fun tell(room: String, what: String, value: Int): Boolean = live?.tell(room, what, value) ?: false
 
     suspend fun info(): ServerInfo = get<ServerInfo>("/v1/server", false).also { if (it.protocol > PROTOCOL) throw Refused(426, "old_app") }
     suspend fun register(handle: String, identityKey: ByteArray, recoveryKey: ByteArray, invite: String, device: NewDevice, pow: Pair<String, String>? = null): Session =
@@ -186,7 +207,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
     suspend fun setClock(id: String, clock: Int): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("clock", clock); put("quick", clock > 0) })
     suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
-    suspend fun play(id: String, action: JsonObject): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action) })
+    /** [key]: the same move sent again (after a lost answer) counts once. */
+    suspend fun play(id: String, action: JsonObject, key: String = ""): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action); if (key.isNotEmpty()) put("key", key) })
 
     // ---- attachments; both directions continue where they stopped
 
@@ -250,6 +272,12 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         private val count = AtomicLong()
 
         fun ack(ids: List<Long>) = ws.send("""{"t":"ack","ids":[${ids.joinToString(",")}]}""")
+        internal fun at(room: String) = ws.send(buildJsonObject { put("t", "at"); put("room", room) }.toString())
+        internal fun tell(room: String, what: String, value: Int) = ws.send(buildJsonObject { put("t", "tell"); put("room", room); put("what", what); put("value", value) }.toString())
+        private var asked = 0L
+        /** Measures how long news is on its way: the service answers {"t":"clock"} at once. */
+        internal fun clock() { asked = mono(); ws.send("""{"t":"clock","n":1}""") }
+        internal fun clocked() { if (asked > 0) delay = ((mono() - asked) / 2).coerceIn(0, 2_000); asked = 0 }
         fun close() { if (live === this) live = null; ws.close(1000, null) }
 
         /** These files are not needed here any more; a frame "got" confirms it. */
@@ -308,7 +336,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             ws.cancel()
             throw e
         }
-        return Socket(frames, ws, answers).also { live = it }
+        return Socket(frames, ws, answers).also { live = it; if (at.isNotEmpty()) it.at(at); it.clock() }
     }
 
     // ---- plumbing

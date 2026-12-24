@@ -39,6 +39,9 @@ import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
 import app.relay.ui.gameName
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -262,7 +265,14 @@ class Notifier(private val graph: Graph) {
         val r = x.room
         val mine = r.status == "playing" && (r.game?.get("turn") as? kotlinx.serialization.json.JsonPrimitive)?.content == r.you.toString()
         val key = "g-${r.id}"
-        if (!mine || e.open.value == "game/${r.id}" && graph.visible.value) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
+        val looking = e.open.value == "game/${r.id}" && graph.visible.value
+        // Somebody at the table calls this person back (they are not at it): said once for each call.
+        val call = r.events.orEmpty().firstOrNull { it.type == "call" && (it.data as? JsonObject)?.get("to")?.jsonPrimitive?.intOrNull == r.you }
+        if (call != null && !looking) {
+            if (e.settings.value.notify) show(key, base(GAMES, "The others are waiting for you at the table", gameName(r.kind), open = "game/${r.id}"))
+            return
+        }
+        if (!mine || looking) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
         // Without a timer, after a day of waiting, the others may nudge: said once for each nudge.
         if (r.nudged > 0 && nudges[r.id] != r.nudged.toLong()) {
             nudges[r.id] = r.nudged.toLong()

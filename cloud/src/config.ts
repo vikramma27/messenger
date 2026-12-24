@@ -32,6 +32,7 @@ export interface Env {
   CLOCK_GRACE_MS?: string;
   ABSENT_MS?: string;
   NUDGE_AFTER_MS?: string;
+  COUNT_IN_MS?: string;
   BOT_DELAY_MS?: string;
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
@@ -64,6 +65,7 @@ export interface Config {
   clockGraceMs: number;
   absentMs: number;
   nudgeAfterMs: number;
+  countInMs: number;
   botDelayMs: number;
   pairLifeMs: number;
   pairWaitMs: number;
@@ -109,6 +111,7 @@ export function loadConfig(env: Env): Config {
     clockGraceMs: num(env.CLOCK_GRACE_MS, 1500),
     absentMs: num(env.ABSENT_MS, 120000, 1),
     nudgeAfterMs: num(env.NUDGE_AFTER_MS, 86400000, 1),
+    countInMs: num(env.COUNT_IN_MS, 3000), // the common count-in before the first turn of a timed game
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
