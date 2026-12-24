@@ -309,15 +309,18 @@ class Engine(
             val row = tx { nextOutbox(now(), after) } ?: return
             after = row.id
             try {
+                println("TRACE ${System.currentTimeMillis()%1000000} ${me.value?.id?.take(4)}.${me.value?.device} deliver ${row.packet.take(90)} -> ${row.targets.split(',').map { it.take(4) }} wire ${row.wire.takeLast(6)} tries ${row.tries}")
                 deliver(row)
             } catch (e: Refused) {
+                println("TRACE refused ${e.status} ${e.code}")
                 tx {
                     // Refused for what it is: kept, so that "Try again" sends this very message once the cause is gone.
                     if (e.status == 400 || e.status == 413) { if (row.shows) { update(row.copy(nextAt = Outbox.NEVER)); failed(row.guid); because(row.guid, if (e.status == 413) WHY_LARGE else WHY_REFUSED) } else dropOutbox(row.id) }
                     else { later(row); if (row.shows && limited(e)) because(row.guid, WHY_LIMIT) }
                 }
                 if (e.status == 401 || e.status == 403) return
-            } catch (_: IOException) {
+            } catch (x: IOException) {
+                println("TRACE io $x")
                 tx { later(row) }
                 return // no network: everything else waits as well
             }
