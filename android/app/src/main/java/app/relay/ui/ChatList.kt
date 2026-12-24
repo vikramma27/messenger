@@ -287,8 +287,8 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val chat = x.chat
     val last = x.last
     val new = chat.unread > 0 || chat.markedUnread
-    val live by a.engine.live.collectAsStateWithLifecycle()
-    val typing = live.entries.any { (k, v) -> v.typingUntil > a.engine.now() && (k == chat.id || k.startsWith(chat.id + "/")) }
+    val writing = writers(chat.id) { "" }
+    val typing = writing.isNotEmpty()
     val tap = haptics()
     val dye = dyeOf(chat.id)
     val voiced by a.graph.voice.drafts.chats.collectAsStateWithLifecycle()
@@ -297,7 +297,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val newest = last?.takeIf { !it.mine }?.guid
     val seen = remember(chat.id) { arrayOf(newest) }
     LaunchedEffect(newest) { if (newest != null && newest != seen[0] && !still) pluck.go(); seen[0] = newest }
-    LaunchedEffect(typing) { while (typing && !still) { pluck.go(); delay(500) } }
+    LaunchedEffect(writing.firstOrNull()?.heard) { if (typing && !still) pluck.go() } // the thread is plucked at each of their signals, in their rhythm
     Row(
         Modifier.fillMaxWidth().background(if (picked) c.surface2 else Color.Transparent).combinedClickable(role = Role.Button, onLongClick = onLong?.let { { tap.play(Tap.LONG); it() } }, onLongClickLabel = "Select", onClick = onClick)
             .semantics { selected = picked }.drawBehind {
@@ -326,7 +326,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 val tone = if (new) c.text else c.text2
                 when {
-                    typing -> Say("typing…", Type.bodySmall, Modifier.weight(1f), dye.solid, 1)
+                    typing -> { StrandMark(writing[0], dye.solid, Modifier.padding(end = 4.dp)); Say(writingLine(writing, false), Type.bodySmall, Modifier.weight(1f), dye.solid, 1) }
                     chat.id in voiced && !new -> Say("Voice draft", Type.bodySmall, Modifier.weight(1f), c.warn, 1)
                     chat.draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(chat.draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -55,7 +57,6 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // ---- the strand: somebody's own thread, worked while they write
@@ -180,15 +181,17 @@ private class Slot {
     var id: String? = null
     var kind = Writes.TEXT
     var heard = 0L
-    var heardAt = 0L // frame time when [heard] changed
+    var heardAt = SOON // frame time when [heard] changed
     var leftAt = -1L // frame time it began to leave, or -1
-    var bornAt = 0L
+    var bornAt = SOON
     var needle = Needle(CAP, 1)
     var seed = 1f
     fun used() = id != null
     fun free() { id = null; leftAt = -1L }
 }
 
+/** A time to be set at the next frame. */
+private const val SOON = Long.MIN_VALUE
 private const val CAP = 30 // about two rounds of the edge
 private const val MAX = 3 // threads at once in a group
 private val ROW = 56.dp
@@ -217,26 +220,28 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
     val tint = if (group && writers.isNotEmpty()) dyeOf(writers[0].id).tint else Ui.dye.tint
 
     // Who is on the stage: new threads come in, those gone leave (drawn back) or are taken by their message.
+    @Suppress("UNUSED_VARIABLE") val takes = hand.taken.size // read here, so a taken thread is seen at once
+    val quiet = remember { HashMap<String, Long>() } // threads taken by a message: their older signals are over
+    val cut = remember { BooleanArray(1) }
     SideEffect {
-        val t = frame
+        hand.taken.forEach { id -> slots.forEach { s -> if (s.id == id) { quiet[id] = s.heard; s.free(); if (slots.none { it.used() }) cut[0] = true } } }
+        if (hand.taken.isNotEmpty()) hand.taken.clear()
         writers.take(MAX).forEach { w ->
+            if ((quiet[w.id] ?: Long.MIN_VALUE) >= w.heard) return@forEach
             val s = slots.firstOrNull { it.id == w.id } ?: slots.firstOrNull { !it.used() }?.also {
-                it.id = w.id; it.bornAt = t; it.heardAt = t; it.heard = w.heard; it.seed = (w.id.hashCode() and 0xffff) / 65535f
+                it.id = w.id; it.bornAt = SOON; it.heardAt = SOON; it.heard = w.heard; it.seed = (w.id.hashCode() and 0xffff) / 65535f
                 it.needle = Needle(CAP, w.id.hashCode() xor w.heard.toInt()).also { n -> if (still) n.fill(11) }
             } ?: return@forEach
             s.leftAt = -1L; s.kind = w.kind; s.needle.pace = w.pace; s.needle.undo = w.undo && !still
-            if (s.heard != w.heard) { s.heard = w.heard; s.heardAt = t }
+            if (s.heard != w.heard) { s.heard = w.heard; s.heardAt = SOON }
         }
-        slots.forEach { s -> if (s.used() && writers.none { it.id == s.id } && s.leftAt < 0) { if (still) s.free() else s.leftAt = t } }
-        slots.forEach { s -> if (s.used() && s.id in hand.taken) s.free() }
-        hand.taken.removeAll { id -> slots.none { it.id == id } && writers.none { it.id == id } }
+        slots.forEach { s -> if (s.used() && writers.none { it.id == s.id && (quiet[it.id] ?: Long.MIN_VALUE) < it.heard } && s.leftAt < 0) { if (still) s.free() else s.leftAt = SOON } }
         hand.shown.clear(); slots.forEach { s -> s.id?.let { hand.shown += it } }
         used = slots.count { it.used() }
     }
-    val taken = hand.taken.size
-    LaunchedEffect(used, taken, still) {
+    LaunchedEffect(used, still) {
         val target = if (used > 0) ROW.value else 0f
-        if (still || used == 0 && slots.none { it.used() } && taken > 0) height.snapTo(target) else height.animateTo(target, if (target > 0) Motion.soft() else tween(Film.UNPICK, easing = Film.leave))
+        if (still || cut[0]) { cut[0] = false; height.snapTo(target) } else height.animateTo(target, if (target > 0) Motion.soft() else tween(Film.UNPICK, easing = Film.leave))
     }
     LaunchedEffect(used > 0, still) {
         if (used == 0 || still) return@LaunchedEffect
@@ -246,6 +251,9 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
             slots.forEach { s ->
                 if (!s.used()) return@forEach
                 val n = s.needle
+                if (s.bornAt == SOON) s.bornAt = t
+                if (s.heardAt == SOON) s.heardAt = t
+                if (s.leftAt == SOON) s.leftAt = t
                 if (s.leftAt >= 0) {
                     val gone = t - s.leftAt
                     if (gone > 300) n.step(t, back = true)
@@ -263,14 +271,14 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
             .then(if (writers.isEmpty()) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics { contentDescription = words; liveRegion = LiveRegionMode.Polite }),
     ) {
         val stage = remember { Stage() }
-        Canvas(Modifier.fillMaxWidth().size(width = 0.dp, height = ROW)) {
+        Canvas(Modifier.fillMaxWidth().height(ROW)) {
             val t = if (still) Long.MAX_VALUE / 4 else frame
             stage.size(this)
             clipRect(top = size.height - height.value.dp.toPx() - 2.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
                 if (rtl) scale(-1f, 1f) { stage.draw(this, slots, dyes, tint, ground, c.dark, t, still) } else stage.draw(this, slots, dyes, tint, ground, c.dark, t, still)
             }
         }
-        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp), dyes[0].solid, 1)
+        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (height.value / ROW.value).coerceIn(0f, 1f) }, dyes[0].solid, 1)
     }
 }
 
@@ -290,7 +298,7 @@ private class Stage {
         fun shape(p: Path, inset: Float) {
             p.reset()
             val r = Rect(LEFT.value * d + inset, TOP.value * d + inset, (LEFT + W).value * d - inset, (TOP + H).value * d - inset)
-            p.addOutline(androidx.compose.foundation.shape.RoundedCornerShape(Shape.tie, 19.dp, 19.dp, 19.dp).createOutline(Size(r.width, r.height), LayoutDirection.Ltr, s).let { it }, )
+            p.addOutline(androidx.compose.foundation.shape.RoundedCornerShape(Shape.tie, 19.dp, 19.dp, 19.dp).createOutline(Size(r.width, r.height), LayoutDirection.Ltr, s))
             p.translate(Offset(r.left, r.top))
         }
         shape(outer, 0f); shape(inner, 2.6f * d)
@@ -316,7 +324,7 @@ private class Stage {
                 if (!sl.used()) return@forEachIndexed
                 val dye = dyes[i].solid
                 val pull = if (sl.leftAt < 0) 0f else ((t - sl.leftAt) / 300f).coerceIn(0f, 1f)
-                val grow = if (still) 1f else ((t - sl.bornAt) / 260f).coerceIn(0f, 1f)
+                val grow = if (still) 1f else if (sl.bornAt == SOON) 0f else ((t - sl.bornAt) / 260f).coerceIn(0f, 1f)
                 lead(this, knotAt, k, any, dye, grow, if (sl.kind != Writes.TEXT && sl.leftAt >= 0) 1f - pull else 1f)
                 if (grow >= 1f) when (sl.kind) {
                     Writes.TEXT -> sew(this, sl, dye, t, pull, still)
@@ -416,9 +424,8 @@ private class Stage {
                     for (e in 0 until 4) {
                         if (left <= 0) break
                         val step = minOf(side, left); left -= step
-                        val (dx, dy) = when (e) { 0 -> 1f to 0f; 1 -> 0f to 1f; 2 -> -1f to 0f; else -> 0f to -1f }
-                        val ex = when (e) { 0 -> x0; 1 -> x0 + side; 2 -> x0 + side; else -> x0 }
-                        val ey = when (e) { 0 -> y0; 1 -> y0; 2 -> y0 + side; else -> y0 + side }
+                        val dx = DX[e]; val dy = DX[(e + 3) % 4]
+                        val ex = x0 + side * CX[e]; val ey = y0 + side * CX[(e + 3) % 4]
                         line.lineTo(ex + dx * step, ey + dy * step)
                         if (step >= side) drawCircle(col, 2.3.dp.toPx(), Offset(ex + dx * side, ey + dy * side))
                     }
@@ -460,6 +467,9 @@ private class Stage {
     }
 }
 
+private val DX = floatArrayOf(1f, 0f, -1f, 0f) // the four sides of a frame, as steps and corners
+private val CX = floatArrayOf(0f, 1f, 1f, 0f)
+
 private fun ease(x: Float) = 1f - (1f - x) * (1f - x) * (1f - x)
 
 /**
@@ -471,10 +481,16 @@ fun StrandMark(w: Writer, color: Color, modifier: Modifier = Modifier) {
     val still = Ui.still
     val needle = remember(w.id) { Needle(3, w.id.hashCode()).also { it.fill(if (still) 3 else 0) } }
     var frame by remember { mutableLongStateOf(0L) }
-    var heardAt by remember(w.id) { mutableLongStateOf(0L) }
+    val heard = remember(w.id) { longArrayOf(SOON, w.heard) } // frame time of the last signal, and that signal
     needle.pace = w.pace; needle.undo = w.undo && !still
-    LaunchedEffect(w.heard) { heardAt = frame }
-    LaunchedEffect(w.id, still) { if (!still) while (true) withFrameMillis { t -> frame = t; if (w.kind == Writes.TEXT && t - heardAt < PAUSE) needle.step(t) } }
+    val now by rememberUpdatedState(w)
+    LaunchedEffect(w.id, still) {
+        if (!still) while (true) withFrameMillis { t ->
+            frame = t
+            if (heard[0] == SOON || heard[1] != now.heard) { heard[0] = t; heard[1] = now.heard }
+            if (now.kind == Writes.TEXT && t - heard[0] < PAUSE) needle.step(t)
+        }
+    }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(modifier.size(22.dp, 12.dp).clearAndSetSemantics { }) {
         if (rtl) scale(-1f, 1f) { mark(needle, w.kind, color, if (still) Long.MAX_VALUE / 4 else frame, still) } else mark(needle, w.kind, color, if (still) Long.MAX_VALUE / 4 else frame, still)
@@ -540,9 +556,9 @@ fun Modifier.pulledTight(on: Boolean, shape: Outline, color: Color): Modifier {
             if (v >= 1f) return@onDrawWithContent
             val close = (v / 0.55f).coerceAtMost(1f)
             val fade = 1f - ((v - 0.55f) / 0.45f).coerceIn(0f, 1f)
-            val on = every * (0.55f + 0.45f * close)
+            val run = every * (0.55f + 0.45f * close)
             var at = 0f
-            while (at < m.length) { piece.reset(); m.getSegment(at, (at + on).coerceAtMost(m.length), piece, true); drawPath(piece, color.copy(alpha = fade), style = stroke); at += every }
+            while (at < m.length) { piece.reset(); m.getSegment(at, (at + run).coerceAtMost(m.length), piece, true); drawPath(piece, color.copy(alpha = fade), style = stroke); at += every }
         }
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.relay.core.Writes
+import app.relay.core.Rhythm
 import app.relay.core.Extra
 import app.relay.core.FileKind
 import app.relay.core.json
@@ -263,8 +265,11 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     val card = looked?.first
     val files by rememberUpdatedState(onFiles)
 
+    val was = remember(chat) { intArrayOf(w.text.text.length) }
     LaunchedEffect(chat) { snapshotFlow { w.text.text.toString() }.drop(1).collectLatest { t ->
-        if (t.isNotEmpty()) a.chats.typing(chat, true)
+        // Only the rhythm goes out (core Rhythm): an edit, and whether it took something away. All of it erased ends the thread.
+        val back = t.length < was[0]; was[0] = t.length
+        if (t.isNotEmpty()) a.chats.typed(chat, back) else a.chats.typing(chat, false)
         if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }
     } }
     DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
@@ -272,6 +277,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     BackHandler(rec.active) { rec.leaving = true }
     BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
     if (rec.active) KeepScreenOn() // hands free for minutes: the screen must not go dark and end it
+    // What else is being made shows as its own gesture of the thread on the other side, said again every few seconds.
+    val making = when { rec.active -> Writes.VOICE; attach -> Writes.PHOTO; emoji && shelf -> Writes.STICKER; else -> null }
+    LaunchedEffect(making) { val k = making ?: return@LaunchedEffect; try { while (true) { a.chats.making(chat, k); delay(Rhythm.GAP + 100) } } finally { a.chats.typing(chat, false) } }
 
     fun send(at: Long? = null) {
         val t = w.text.text.toString().trim()

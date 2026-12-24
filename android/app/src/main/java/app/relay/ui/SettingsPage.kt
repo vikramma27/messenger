@@ -131,7 +131,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Toggle("Read receipts", "Contacts see when you have read a message. Without it you do not see theirs either.", s.readReceipts) { on -> set { it.copy(readReceipts = on) } }; Line()
         Toggle("Online and last seen", "Only for contacts. Without it you do not see theirs either.", s.presence) { on -> set { it.copy(presence = on) } }; Line()
-        Toggle("Typing", "Shows “typing…” to the other person.", s.typing) { on -> set { it.copy(typing = on) } }
+        Toggle("Typing", "Shows the others when you write, and you when they do.", s.typing) { on -> set { it.copy(typing = on) } }
     }
     Section("On this phone")
     Card {
