@@ -114,10 +114,11 @@ class CallLooksTest {
 
     /** A running video hides the buttons after four seconds. What was opened from them stays until the person closes it: it used to go with them. */
     @Test fun aSheetStaysOpenWhileTheVideoRuns() {
-        val c = call().also { it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
+        val c = call().also { it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
         show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
         fun later(ms: Long = 10_000) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
         fun shown(name: String) = rule.onAllNodes(hasText(name)).fetchSemanticsNodes(false).isNotEmpty()
+        assertTrue("the video runs: ${rule.words()}", shown("End") && !shown("Waiting for the others"))
         later()
         assertFalse("the buttons step aside: ${rule.words()}", shown("End"))
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
