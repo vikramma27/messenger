@@ -186,7 +186,8 @@ class Assistant(
         val l = lines(chat)
         if (l.isEmpty()) return kotlinx.coroutines.flow.flowOf(NOTHING_WRITTEN)
         val text = l.joinToString("\n") { "${it.first}: ${it.second}" }
-        return ask(if (reply) Task.REPLY else Task.ASK, if (question.isEmpty()) text else "$text\n\nQuestion about these messages: $question")
+        if (reply) return ask(Task.REPLY, text, Simple.language(l.takeLast(4).joinToString("\n") { it.second })) // a reply in the chat's own language
+        return ask(Task.ASK, if (question.isEmpty()) text else "$text\n\nQuestion about these messages: $question")
     }
 
     /** The end of a chat as plain lines, oldest first. */

@@ -177,6 +177,17 @@ class AssistantTest {
         a.rewrite("I will come tomorrow")!!.last(); assertTrue(echo.rules, "Write in English" in echo.rules)
     } }
 
+    /** A drafted reply is in the language the chat is written in, whatever language is chosen for answers. */
+    @Test fun aDraftedReplyIsInTheLanguageOfTheChat() { val echo = Echo(); bench(echo) { p, a ->
+        p.e.save { it.copy(aiLanguage = "en") }
+        p.chat("c7", "Contact", "நாளைக்கு வருவியா?", "Me: சரி")
+        a.aboutChat("c7", reply = true)!!.last()
+        assertTrue(echo.rules, "Tamil script" in echo.rules)
+        p.chat("c6", "Guest", "Are you coming tomorrow?")
+        a.aboutChat("c6", reply = true)!!.last()
+        assertTrue(echo.rules, "Write in English" in echo.rules)
+    } }
+
     @Test fun aChatWithoutWrittenMessagesIsNotGuessedAbout() { val echo = Echo(); bench(echo) { p, a ->
         p.e.tx { put(Contact("c9", handle = "guest", name = "Guest")); put(Chat("c9", ChatKind.DIRECT)) }
         assertEquals(app.relay.ai.NOTHING_WRITTEN, a.aboutChat("c9", reply = true)!!.last())
