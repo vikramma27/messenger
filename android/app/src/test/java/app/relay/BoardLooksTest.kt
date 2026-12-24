@@ -30,7 +30,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import app.relay.core.Duel
 import app.relay.core.GameEvent
+import app.relay.games.ClockNow
 import app.relay.games.EndScore
+import app.relay.games.LocalTurnClock
 import app.relay.games.paced
 import app.relay.games.score
 import app.relay.ui.Button
@@ -166,6 +168,7 @@ class BoardLooksTest {
     // ---- the stage: the page's top bar above the board, and a result card as the page draws it
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
+    private var clock by mutableStateOf<ClockNow?>(null)
     private var actions: (String) -> Unit = {}
 
     // ---- Shades: ids 0..107, suit s owns s*25..s*25+24; 100..103 any, 104..107 any4
@@ -205,7 +208,7 @@ class BoardLooksTest {
     private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -406,4 +409,56 @@ class BoardLooksTest {
         key.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(48); rule.waitForIdle(); captureScreenRoboImage("build/shots/boards/cinema-key-2.png")
     }
+
+    /**
+     * The turn clock in each world, on my turn and on the other's: at the start, in the last third (the warp draws tight),
+     * in the last seconds (the plucked warp, the pulse) and the moment time is up. The stage must not move for it.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun turnClock() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        val h = homeward().toMap(); val b = bead().toMap()
+        val set = listOf("ludo" to h.getValue("ludo-choose"), "bead" to b.getValue("bead-middle"), "hush" to hush()[1].second, "shades" to shadesSet()[1].second)
+        fun bounds() = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+        for ((name, t) in set) for (mine in listOf(true, false)) {
+            clock = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to !mine
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } // the act and the opening are over
+            val before = bounds()
+            clock = ClockNow(30_000, 30_000, mine, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            var now = 0L
+            for ((moment, at) in listOf("start" to 1_000L, "third" to 22_000L, "rush" to 27_700L, "up" to 30_250L)) {
+                rule.mainClock.advanceTimeBy(at - now); rule.waitForIdle(); now = at
+                captureScreenRoboImage("build/shots/boards/clock-$name-${if (mine) "mine" else "theirs"}-$moment.png")
+            }
+            assertEquals("the clock moves nothing on the $name table", before, bounds())
+        }
+        clock = null
+    }
+
+    /** The clock in its last seconds on a small phone, a phone on its side and a tablet. */
+    private fun clockRush(dir: String) {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        for ((name, t) in listOf("ludo" to homeward().toMap().getValue("ludo-choose"), "shades" to shadesSet()[1].second, "hush" to hush()[1].second)) {
+            clock = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to false
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+            clock = ClockNow(15_000, 3_400, true, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+            captureScreenRoboImage("build/shots/boards/clock-$dir-$name.png")
+        }
+        clock = null
+    }
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun clockSmall() = clockRush("small")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun clockLand() = clockRush("land")
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun clockTablet() = clockRush("tablet")
 }

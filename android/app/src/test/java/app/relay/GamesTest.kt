@@ -114,13 +114,13 @@ class GamesTest {
     }
 
     @Test fun homewardAgainstTheApp() = play("ludo", 12, "Move here", "Roll")
-    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card")
+    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card")
 
     /** The same tables in the dark theme, at the size and sharpness of the pictures on the website. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun homewardAtNight() { dark(); play("ludo", 12, "Move here", "Roll", look = "-dark") }
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
-    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card", look = "-dark") }
+    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card", look = "-dark") }
     private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
 
 
