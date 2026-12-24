@@ -132,7 +132,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
-    val w = remember { Writing(start.draft) }
+    val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft) } // also the answer or the change in progress, after the lock or turning
+    LaunchedEffect(w) { w.reread { g -> a.engine.tx { message(g) } } }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
     var actions by remember { mutableStateOf<MessageItem?>(null) }
     var files by rememberSaveable { mutableStateOf<List<Uri>?>(null) } // what was picked is still here after the lock
@@ -259,12 +260,12 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         Column(pad) {
             if (writable(x)) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
-                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; a.run { chats.send(chat, "", listOf(f), r) } }) { if (s.sounds) Sounds.sent(context) }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }) { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
     }
     actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
-    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }) { files = null; w.done() } }
+    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { files = null; w.done() } }
 }
 
 private const val SWING = 6f

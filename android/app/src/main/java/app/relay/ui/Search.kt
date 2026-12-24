@@ -57,8 +57,11 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var part by rememberSaveable { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
-    val hits by produceState<List<Hit>?>(emptyList(), text) { value = if (text.isBlank()) emptyList() else { delay(120); runCatching { a.chats.search(text) }.getOrDefault(emptyList()) } }
-    val files by produceState(emptyList<FileItem>(), text) { value = if (text.isBlank()) emptyList() else { delay(120); a.engine.tx { findFiles(text.trim()) } } }
+    // Each answer knows what it was looked for with: "Nothing found" only once the words on screen were searched, never while that runs.
+    val found by produceState("" to emptyList<Hit>(), text) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.chats.search(text) }.getOrDefault(emptyList()) } }
+    val filed by produceState("" to emptyList<FileItem>(), text) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.engine.tx { findFiles(text.trim()) } }.getOrDefault(emptyList()) } }
+    val hits = found.second; val files = filed.second
+    val searched = found.first == text && filed.first == text
     val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {
@@ -74,16 +77,16 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 item { Section("Chats") }
                 items(people, { "c" + it.chat.id }) { x -> ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }
             }
-            if (part == 0 || part == 2) hits?.takeIf { it.isNotEmpty() }?.let { found ->
+            if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 item { Section("Messages") }
-                items(found, { "m" + it.message.id }) { h -> HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } }
+                items(some, { "m" + it.message.id }) { h -> HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
                 item { Section("Files") }
                 items(files, { "f" + it.file.id }) { f -> FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } }
             }
-            val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits?.isEmpty() == true) && (part == 1 || part == 2 || files.isEmpty())
-            if (text.isNotBlank() && none) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
+            val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
+            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
             if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp)) }
         }
     }
@@ -103,9 +106,11 @@ fun HitRow(h: Hit, words: String, withChat: Boolean, onClick: () -> Unit) = Colu
 }
 
 /** The part of a long text that holds the first word found. */
-private fun around(text: String, words: String): String {
+internal fun around(text: String, words: String): String {
     val at = words.trim().split(Regex("\\s+")).map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: 0
-    val from = if (at < 60) 0 else text.lastIndexOf(' ', at - 30).coerceAtLeast(0)
+    val space = if (at < 60) -1 else text.lastIndexOf(' ', at - 30)
+    // Without a space near (a long address, Chinese or Japanese), it starts a little before the word found, never in the middle of a character.
+    val from = if (at < 60) 0 else if (space >= at - 90) space else (at - 30).let { if (Character.isLowSurrogate(text[it])) it - 1 else it }
     return (if (from > 0) "…" else "") + text.substring(from).trim().replace('\n', ' ')
 }
 

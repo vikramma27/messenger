@@ -411,7 +411,7 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
 private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
     Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
-        .clickable { runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) {
+        .clickable { if (l.url.startsWith("https://", true) || l.url.startsWith("http://", true)) runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) { // a web page, nothing else
         LinkPicture(l, Modifier.padding(bottom = 8.dp))
         Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
         Say(l.title, Type.titleSmall, lines = 2)
@@ -627,7 +627,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         p.options.forEachIndexed { i, o ->
             val n = votes.count { i in it.value }
             val on = i in my
-            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !p.closed) { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !p.closed) { a.run { chats.pick(x.message, i) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.ink else c.onInk) }
                     Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)

@@ -256,7 +256,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 8.dp, horizontal = 2.dp), color = strong, style = Type.label)
             if (!m.off && !over) { act("Remind me") { who = false; val at = maxOf(m.from - 3_600_000, System.currentTimeMillis() + 60_000)
-                a.run { engine.tx { put(Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, at)}.") } } }
+                a.run { engine.tx { val had = remindersOf(x.message.guid).firstOrNull(); put(had?.copy(at = at, text = m.title, missed = 0) ?: Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, at)}.") } } }
             if (said.isNotEmpty()) act("Answers") { who = true }
             Spacer(Modifier.weight(1f)); meta()
         }

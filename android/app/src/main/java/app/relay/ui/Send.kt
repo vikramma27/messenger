@@ -92,6 +92,10 @@ import app.relay.core.FileKind
 import java.io.IOException
 import app.relay.core.Media
 import app.relay.core.Message
+import app.relay.core.Secrets
+import app.relay.core.json
+import kotlinx.serialization.Serializable
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,8 +104,8 @@ import kotlin.math.roundToInt
 
 /** A picture, video or file about to be sent, and what the person changed on it. Positions are shares of the picture, so they fit every size. */
 @Stable
-private class Draft(val p: Attach.Picked) {
-    val steps = EditSteps()
+private class Draft(val p: Attach.Picked, start: PhotoEdit = PhotoEdit()) {
+    val steps = EditSteps(start)
     /** Decoded only while it is on screen: twenty large photos must not sit in memory at once. */
     var source by mutableStateOf<Bitmap?>(null)
     var blurred by mutableStateOf<Bitmap?>(null)
@@ -130,22 +134,32 @@ class StatusTo(val hours: Int, val hidden: Set<String>)
 
 /** The last look before pictures, videos or documents leave: words, cutting, turning, drawing, blurring, order, view once. */
 @Composable
-fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onSent: () -> Unit) {
+fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onFailed: (String) -> Unit = {}, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val drafts = remember { mutableStateListOf<Draft>() }
     var loaded by remember { mutableStateOf(false) }
+    var words by remember { mutableStateOf(text) }
+    var each by remember { mutableStateOf(false) }
+    var once by remember { mutableStateOf(false) }
+    // What was written, drawn, cut and chosen here outlives the lock, turning the phone and Android ending the app. It goes when the page is left.
+    val desk = remember(chat) { Desk(c, a.graph.secrets, chat) }
+    var finished by remember { mutableStateOf(false) }
+    fun keepDesk() { if (loaded && !finished) desk.put(uris, drafts, words, each, once) }
     LaunchedEffect(uris) {
         val all = withContext(Dispatchers.IO) { uris.map { u -> u to runCatching { Draft(Attach.look(c, u)).also { if (status != null) it.window = Shrink.STATUS_LONGEST } }.getOrNull() } }
-        drafts.clear(); drafts.addAll(all.mapNotNull { it.second })
+        val kept = withContext(Dispatchers.IO) { desk.get(uris) }
+        drafts.clear(); drafts.addAll(kept?.let { k -> k.restore(all.mapNotNull { it.second }) } ?: all.mapNotNull { it.second })
+        if (kept != null) { words = kept.words; each = kept.each; once = kept.once }
         val lost = all.count { it.second == null }
         if (lost > 0) a.say(if (lost == 1) "One file could not be read and was left out." else "$lost files could not be read and were left out.")
         loaded = true
     }
-    var words by remember { mutableStateOf(text) }
-    var each by remember { mutableStateOf(false) }
-    var once by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keepDesk() }
+    DisposableEffect(Unit) { onDispose { keepDesk() } }
+    fun leave() { finished = true; desk.drop(); onClose() }
+    fun went() { finished = true; desk.drop(); onSent() }
     var later by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
     var tool by remember { mutableStateOf(Tool.NONE) }
@@ -160,7 +174,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     val film = visual && now?.video == true // words and drawing lie over a video, nothing else
 
     fun leaveTool() { now?.let { d -> d.steps.now.labels.filter { it.text.isNotBlank() }.let { if (it.size != d.steps.now.labels.size) d.steps.set(d.steps.now.copy(labels = it)) }; d.steps.end() }; picked = -1; tool = Tool.NONE } // empty words go
-    BackHandler { if (tool != Tool.NONE) leaveTool() else if (busy.isEmpty()) onClose() }
+    BackHandler { if (tool != Tool.NONE) leaveTool() else if (busy.isEmpty()) leave() }
 
     /** Said before anything goes, never after. */
     fun trouble(list: List<Draft>): String? {
@@ -182,7 +196,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
 
     fun send(at: Long? = null, sticker: Boolean = false) {
         val list = drafts.toList()
-        if (list.isEmpty()) return onClose()
+        if (list.isEmpty()) return leave()
         trouble(list)?.let { a.say(it); return }
         val app = c.applicationContext
         if (status != null) { // each picture or part is a status of its own, made and posted in order in the background
@@ -195,11 +209,11 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                 }
             }
             a.engine.media.postMaking(pieces, to.hours, to.hidden) { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) }
-            return onSent()
+            return went()
         }
         if (sticker || at != null) { // these wait for the file on the page: a sticker is quick, a planned message keeps its files
             busy = if (list.any { it.video } && !asDocs) "Making the video smaller…" else "Preparing…"
-            a.run({ list.forEach { drop(it.p.uri) }; onSent() }) {
+            a.run({ list.forEach { drop(it.p.uri) }; went() }) {
                 try {
                     if (sticker) {
                         val b = Attach.flat(Attach.bitmap(app, list[0].p.uri, 1024), Attach.Edits(list[0].steps.now))
@@ -218,21 +232,25 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val asked = groups.map { (t, ds) -> Triple(t, ds, ds.map(::part)) }
         a.run {
             asked.forEachIndexed { n, (t, ds, parts) ->
-                engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, onFail = { x -> say(Attach.words(x) ?: explain(x)) }) { i, share ->
+                // The message is taken back when its picture cannot be made: the words go back into the box, nothing typed is lost.
+                engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, onFail = { x ->
+                    val why = Attach.words(x) ?: explain(x)
+                    if (t.isEmpty()) say(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); say("$why Your words are back in the box.") }
+                }) { i, share ->
                     val d = ds[i]
                     Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), share).also { drop(d.p.uri) }
                 }
             }
         }
-        onSent()
+        went()
     }
 
     OnBlack(visual) { Column(Modifier.fillMaxSize().background(if (visual) Color.Black else Ui.c.bg).statusBarsPadding().navigationBarsPadding().imePadding().pointerInput(Unit) { detectDragGestures { _, _ -> } }) {
         val tint = if (visual) Color.White else Ui.c.text
         if (!loaded) { Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner() }; return@Column }
-        if (drafts.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Say("Nothing left to send.", Type.body, color = tint); Button("Close", Modifier.padding(16.dp), small = true, onClick = onClose) } }; return@Column }
+        if (drafts.isEmpty()) { Box(Modifier.fillMaxSize(), Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Say("Nothing left to send.", Type.body, color = tint); Button("Close", Modifier.padding(16.dp), small = true, onClick = ::leave) } }; return@Column }
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(if (tool == Tool.NONE) R.drawable.ic_close else R.drawable.ic_check, if (tool == Tool.NONE) "Close" else "Done", tint = tint, enabled = busy.isEmpty()) { if (tool == Tool.NONE) onClose() else leaveTool() }
+            IconBtn(if (tool == Tool.NONE) R.drawable.ic_close else R.drawable.ic_check, if (tool == Tool.NONE) "Close" else "Done", tint = tint, enabled = busy.isEmpty()) { if (tool == Tool.NONE) leave() else leaveTool() }
             Say(if (drafts.size > 1 && visual) "${pager.currentPage + 1} of ${drafts.size}" else if (drafts.size > 1) "${drafts.size} files" else "", Type.label, Modifier.weight(1f), tint)
             if ((photo || film) && now != null && busy.isEmpty()) {
                 if (now.steps.canUndo || now.steps.canRedo) {
@@ -600,4 +618,50 @@ fun Stop(guid: String) {
     Box(Modifier.size(56.dp).clip(Shape.full).clickable(onClickLabel = "Stop sending") { a.run { if (!engine.media.cancel(guid)) say("It has already gone out.") } }.semantics { contentDescription = "Stop sending" }, Alignment.Center) {
         Glyph(R.drawable.ic_close, size = 18.dp, tint = Color.White)
     }
+}
+
+// ---- what the send page keeps while the person is away
+
+@Serializable private class KeptMark(val color: Int, val points: List<Float>, val blur: Boolean)
+@Serializable private class KeptWords(val text: String, val x: Float, val y: Float, val size: Float, val angle: Float, val color: Int, val pill: Boolean)
+@Serializable private class KeptLook(val turns: Int, val angle: Float, val crop: List<Float>? = null, val marks: List<KeptMark> = emptyList(), val words: List<KeptWords> = emptyList()) {
+    fun edit() = PhotoEdit(turns, angle, crop?.takeIf { it.size == 4 }?.let { Rect(it[0], it[1], it[2], it[3]) },
+        marks.map { m -> PhotoStroke(m.color, m.points.chunked(2).filter { it.size == 2 }.map { Offset(it[0], it[1]) }, m.blur) },
+        words.map { PhotoLabel(it.text, Offset(it.x, it.y), it.size, it.angle, it.color, it.pill) })
+    companion object {
+        fun of(e: PhotoEdit) = KeptLook(e.turns, e.angle, e.crop?.let { listOf(it.left, it.top, it.right, it.bottom) },
+            e.strokes.map { s -> KeptMark(s.color, s.points.flatMap { listOf(it.x, it.y) }, s.blur) }, e.labels.map { KeptWords(it.text, it.at.x, it.at.y, it.size, it.angle, it.color, it.pill) })
+    }
+}
+@Serializable private class KeptPart(val uri: String, val caption: String, val from: Long, val to: Long, val mute: Boolean, val window: Long, val split: Boolean, val look: KeptLook)
+/** [uris]: what was picked, in the order picked; [parts]: what is still on the page, in its order now. */
+@Serializable private class KeptPage(val uris: List<String>, val words: String, val each: Boolean, val once: Boolean, val parts: List<KeptPart>) {
+    /** The pages read anew, as they were left: their order, what was taken out, and every change. */
+    fun restore(fresh: List<Draft>): List<Draft> {
+        val by = fresh.associateBy { it.p.uri.toString() }
+        return parts.mapNotNull { k -> by[k.uri]?.let { d ->
+            Draft(d.p, k.look.edit()).also { n -> n.window = d.window; n.caption = k.caption; n.from = k.from; n.to = k.to; n.mute = k.mute; n.split = k.split; if (k.window > 0) n.window = k.window }
+        } }
+    }
+}
+
+/** One page per chat, sealed with this phone's key, outside backups. */
+private class Desk(c: android.content.Context, private val secrets: Secrets, chat: String) {
+    private val f = File(File(c.noBackupFilesDir, "send-page"), java.security.MessageDigest.getInstance("SHA-256").digest("page:$chat".toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+
+    fun put(uris: List<Uri>, drafts: List<Draft>, words: String, each: Boolean, once: Boolean) {
+        runCatching {
+            val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { d -> KeptPart(d.p.uri.toString(), d.caption, d.from, d.to, d.mute, d.window, d.split, KeptLook.of(d.steps.now)) })
+            f.parentFile!!.mkdirs()
+            val next = File(f.parentFile, f.name + ".new")
+            next.writeBytes(secrets.seal(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray()))
+            if (!next.renameTo(f)) { f.delete(); next.renameTo(f) }
+        } // a full phone: the page itself still works, only this copy is missing
+    }
+
+    fun get(uris: List<Uri>): KeptPage? = runCatching {
+        if (!f.exists()) null else json.decodeFromString(KeptPage.serializer(), secrets.open(f.readBytes()).decodeToString()).takeIf { it.uris == uris.map(Uri::toString) }
+    }.getOrNull()
+
+    fun drop() { f.delete() }
 }

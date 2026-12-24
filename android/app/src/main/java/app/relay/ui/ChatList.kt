@@ -451,6 +451,8 @@ fun ArchivePage(locked: Boolean) {
     var code by remember { mutableStateOf(false) }
     // Never open at once: without any lock the person first chooses a code.
     LaunchedEffect(Unit) { if (!open) { if (host == null) open = true else if (host.canLock()) host.confirm("Open hidden chats") { open = true } else code = true } }
+    // Away from the app, the hidden chats close again: whoever picks the phone up next is asked first.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (locked && host != null) open = false }
     if (code) CodeFirst({ code = false }) { code = false; open = true }
     if (locked) Private()
     Column(Modifier.fillMaxSize()) {

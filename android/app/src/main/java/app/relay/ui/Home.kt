@@ -120,7 +120,7 @@ private fun signs(): Map<Spot, Sign> {
     val stories by remember(minute / 60_000) { a.dao.storyGroupsFlow(minute) }.collectAsStateWithLifecycle(emptyList())
     val turn = rooms.values.any { it.status == "playing" && it.game?.get("turn")?.jsonPrimitive?.content == it.you.toString() }
     return mapOf(
-        Spot.CHATS to Sign(chats.count { (it.chat.unread > 0 || it.chat.markedUnread) && !it.chat.archived && it.chat.mutedUntil < now }), Spot.CALLS to Sign(missed),
+        Spot.CHATS to Sign(chats.count { (it.chat.unread > 0 || it.chat.markedUnread) && !it.chat.archived && !it.chat.locked && it.chat.mutedUntil < now }), Spot.CALLS to Sign(missed),
         Spot.STATUS to Sign(dot = "new status".takeIf { stories.any { it.fresh > 0 && it.contact.id != me?.id } }), Spot.PLAY to Sign(dot = "your turn".takeIf { turn }),
     )
 }

@@ -168,6 +168,34 @@ class Writing(start: String) {
     }
 
     fun done() { if (edit != null) unchange() else { text.clearText(); reply = null; named.clear() } }
+
+    /** Kept by guid: the messages are read again when the page comes back, and one that went meanwhile is let go. */
+    private var waiting: Triple<String, String, String>? = null // reply, edit, the reply aside
+
+    /** After the lock, turning the phone or Android ending the app: what this answered or changed comes back. */
+    suspend fun reread(find: suspend (String) -> Message?) {
+        val (r, e, ar) = waiting ?: return
+        waiting = null
+        fun alive(m: Message?) = m?.takeIf { !it.deleted }
+        if (e.isNotEmpty()) { val m = alive(find(e)); if (m != null) { edit = m; aside = aside?.copy(third = if (ar.isEmpty()) null else alive(find(ar))) } else if (aside != null) unchange() } // without a draft aside, the words stay as a new message
+        else if (r.isNotEmpty()) reply = alive(find(r))
+    }
+
+    companion object {
+        private fun pairs(l: List<Pair<String, String>>) = l.joinToString("\u0002") { it.first + "\u0001" + it.second }
+        private fun pairs(s: String) = if (s.isEmpty()) emptyList() else s.split('\u0002').mapNotNull { x -> x.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+
+        val saver = androidx.compose.runtime.saveable.listSaver<Writing, String>(
+            save = { w -> listOf(w.text.text.toString(), w.reply?.guid.orEmpty(), w.edit?.guid.orEmpty(), pairs(w.named.toList()), if (w.aside == null) "0" else "1", w.aside?.first.orEmpty(), pairs(w.aside?.second.orEmpty()), w.aside?.third?.guid.orEmpty()) },
+            restore = { l ->
+                Writing(l[0]).apply {
+                    named += pairs(l[3])
+                    if (l[4] == "1") aside = Triple(l[5], pairs(l[6]), null)
+                    waiting = Triple(l[1], l[2], l[7]).takeIf { l[1].isNotEmpty() || l[2].isNotEmpty() }
+                }
+            },
+        )
+    }
 }
 
 /** Lets a keyboard know that nothing typed here may be remembered. Keyboards are asked, not forced. */
@@ -189,7 +217,7 @@ internal fun pictures(t: TransferableContent, take: Boolean, onPictures: (List<U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: (FileRow) -> Unit, onSent: () -> Unit) {
+fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val tap = haptics()
@@ -213,6 +241,8 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     DisposableEffect(chat) { onDispose { val t = w.draft; a.run { if (engine.tx { chat(chat) } != null) chats.change(chat) { it.copy(draft = t) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
+    BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
+    if (rec.active) KeepScreenOn() // hands free for minutes: the screen must not go dark and end it
 
     fun send(at: Long? = null) {
         val t = w.text.text.toString().trim()
@@ -226,7 +256,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         a.chats.typing(chat, false)
         a.run {
             try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
-            catch (x: Exception) { if (edit != null) { w.change(edit); w.set(t) } else if (w.text.text.isEmpty()) w.set(t); throw x } // nothing typed is ever lost
+            catch (x: Exception) { if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
         }
         onSent()
     }
@@ -351,7 +381,7 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
  * A draft is kept sealed on this phone, so it waits in the chat when the person leaves it or the app.
  */
 @Stable
-class Recording(private val chat: String, private val acts: Acts, private val c: android.content.Context, private val tap: Haptics, private val scope: kotlinx.coroutines.CoroutineScope, private val onDone: (FileRow) -> Unit) {
+class Recording(private val chat: String, private val acts: Acts, private val c: android.content.Context, private val tap: Haptics, private val scope: kotlinx.coroutines.CoroutineScope, private val onDone: suspend (FileRow) -> Unit) {
     enum class Step { IDLE, HOLDING, LOCKED, DRAFT }
 
     private var r: Mic? = null
@@ -414,7 +444,13 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val done = x.finish()
         clear()
         if (done == null) return acts.say("That was too short. Hold to record and let go to send, or tap to record hands free.")
-        acts.run { onDone(Attach.voice(engine, done.first, done.second, done.third)) }
+        val g = acts.graph
+        acts.run {
+            // Sealed as a draft first: if it cannot go (left the group, no longer connected), it waits in the chat instead of being lost.
+            val d = withContext(Dispatchers.IO) { val (f, ms, wave) = done; VoiceDraft(chat, ms, wave, Recorder.MIME, f.readBytes()).also { f.delete() } }
+            try { onDone(engine.media.prepare(FileKind.VOICE, d.mime, millis = d.millis, wave = d.wave) { it.write(d.bytes) }) }
+            catch (x: Exception) { if (x !is kotlinx.coroutines.CancellationException) { g.voice.drafts.put(d); if (step == Step.IDLE) { draft = d; step = Step.DRAFT } }; throw x }
+        }
     }
 
     /** Stops and keeps what was said as a draft, to hear before it goes. */
@@ -473,7 +509,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
 }
 
 @Composable
-private fun rememberRecording(chat: String, onDone: (FileRow) -> Unit): Recording {
+private fun rememberRecording(chat: String, onDone: suspend (FileRow) -> Unit): Recording {
     val a = LocalActs.current
     val c = LocalContext.current
     val tap = haptics()
