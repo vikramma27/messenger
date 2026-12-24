@@ -38,7 +38,10 @@ def alone():
     if maybe('Give up'): tap('Give up', exact=True); time.sleep(2)
     shot('g-word-end'); print(words()[:14])
 def hints(on):
-    tap('More', exact=True); tap('Turn hints on' if on else 'Turn hints off', exact=True); time.sleep(1.2)
+    """The switch stays as it was left, also from one game to the next: it may stand right already."""
+    tap('More', exact=True); see('Rules', exact=True)
+    if not maybe('Turn hints on' if on else 'Turn hints off', 3): back()
+    time.sleep(1.2)
 def personal():
     """Hints on for one of two people at the same table: the other must see nothing of them."""
     invite('Hushword'); word('stone'); front(B); see('Send the guess'); word('stone')

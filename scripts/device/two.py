@@ -104,6 +104,7 @@ if __name__ == '__main__':
     both(ready); both(lambda n: emu.calm(180))
     if step('join', join) and step('connect', connect):
         for n in os.environ.get('STEPS', '').partition(':')[2].split(','):
+            if n in ('join', 'connect'): continue # done already; once more would throw the account of the first phone away
             if not step(n, globals()[n]) and n in ('call', 'table'): break
     for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
     def last(n):

@@ -1011,7 +1011,8 @@ describe("the turn timer in each game", () => {
   it("Shades: draw, then play with its own time; when the time runs out after a draw the app finishes the turn", async () => {
     const s = await Server.start({ vars: T });
     try {
-      const { all, rm, see, act, until } = await table(s, "vannam", { clock: 10 });
+      // three people: of two, a skip, a turn round or a penalty laid by the app gives the same person the turn again
+      const { all, rm, see, act, until } = await table(s, "vannam", { clock: 10 }, 3);
       await all[0]!.want(200, all[0]!.do("POST", `/v1/rooms/${rm.id}/start`, {}));
       const seat = onTurn(await see(0));
       const r = await act(seat, { type: "draw" });
@@ -1084,8 +1085,10 @@ describe("when the app plays for everybody", () => {
       // an older app knows nothing of "back": its move is enough
       const seat = v.game.turn as number;
       assert.ok(!v.seats[seat].bot, "it rests on a person's turn");
-      const r = await act(seat, { type: "roll" });
-      assert.equal(r.status, 200);
+      // the last thing the app did may have been the throw: then a piece waits to be moved, else the die to be thrown
+      const first = (await see(seat)).game.legal[0];
+      const r = await act(seat, first.type === "move" ? { type: "move", token: first.token } : { type: "roll" });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
       assert.ok(!auto(r.json, seat) && r.json.resting === undefined, JSON.stringify(r.json.seats));
     } finally {
       await s.stop();
