@@ -446,9 +446,14 @@ class BoardLooksTest {
         rule.setContent { Stage(false) }
         shown = homeward().toMap().getValue("ludo-choose") to false
         repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
-        fun says(words: String) = rule.onNode(hasContentDescription(words), useUnmergedTree = true).assertExists()
+        fun says(words: String) {
+            val all = rule.onAllNodes(SemanticsMatcher("described") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) }, useUnmergedTree = true)
+                .fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] }
+            assertTrue("$words is not among $all", words in all)
+        }
         repeat(2) {
             clock = ClockNow(10_000, 10_000, true, "Contact")
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() // the page takes the new time over
             rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); says("Your turn, 10 seconds.")
             rule.mainClock.advanceTimeBy(11_000); rule.waitForIdle(); says("Time is up.")
         }

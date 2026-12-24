@@ -124,6 +124,11 @@ def side():
     sh('wm size 1640x1560; wm density 300'); time.sleep(2)
     for p in (A, B): front(p); time.sleep(1)
     sh(f'dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage {task(B)} 1', t=40); time.sleep(2); front(A); time.sleep(1); shot('live-side')
+def alone_again():
+    """Ends the split screen: each app has the whole phone again."""
+    for p in (A, B): sh(f'am force-stop {p}')
+    sh('input keyevent 3; wm size 1080x2340; wm density 450'); time.sleep(2)
+    for p in (B, A): front(p); time.sleep(2)
 def drag(p, up=True): x = 400 if p == A else 1240; sh(f'input swipe {x} {1150 if up else 500} {x} {500 if up else 1150} 300'); time.sleep(.8)
 def bring(p, name):
     front(p)
@@ -163,6 +168,25 @@ def atcall():
     callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
     if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(2); shot('g-call-rolled')
     back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
+def watchplay():
+    """The scene of two friends: a video call, a game set up out of it, both play, and both faces stay at the table."""
+    from e2e import press, answer, callpage
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+    shot('w-1-call-b'); callpage(A); shot('w-1-call-a'); press('More'); time.sleep(1); shot('w-2-more'); print('more:', words()[:20])
+    tap('Play a game together'); time.sleep(1); shot('w-3-choice'); tap('Homeward'); time.sleep(4); shot('w-4-a-waits')
+    front(B); time.sleep(1.5); see('Join', 30, True); shot('w-5-b-is-asked'); tap('Join', exact=True); time.sleep(5); shot('w-6-table-b'); faces = [w for w in words() if 'in the call' in w]; print('B sees at the table:', faces)
+    front(A); time.sleep(2); shot('w-6-table-a'); mine = [w for w in words() if 'in the call' in w]; print('A sees at the table:', mine); assert len(faces) >= 2 and len(mine) >= 2, 'a face is missing at the table'
+    for i in range(3):
+        for p, n in ((A, 'a'), (B, 'b')):
+            front(p); time.sleep(1)
+            if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(.6); shot(f'w-7-{i}{n}-rolling'); time.sleep(2); shot(f'w-7-{i}{n}')
+            if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(2)
+    front(A); tap('Contact, in the call'); time.sleep(1.5); shot('w-8-larger'); print('larger:', words()[:16]); back() if not find('End the call') else None
+def bothfaces():
+    """The same moment on one wide screen: both people at the table, in the video call."""
+    side(); shot('w-9-both'); print([w for w in words() if 'in the call' in w])
 if __name__ == '__main__':
     for f in sys.argv[1:]:
         t = time.time(); print('==', f, flush=True)
