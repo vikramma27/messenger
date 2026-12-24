@@ -1,0 +1,151 @@
+package app.relay
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.json
+import app.relay.core.Quote
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.around
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** The edges of a chat on screen: what was typed, chosen and answered survives the lock, turning the phone and failures. */
+@RunWith(RobolectricTestRunner::class)
+class ChatEdgesAppTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
+        rule.see("Chats")
+        shadowOf(MimeTypeMap.getSingleton()).addExtensionMimeTypeMapping("jpg", "image/jpeg")
+    }
+    @After fun tearDown() { other.close(); bench.phone.close(); relay.close() }
+
+    private fun talk() { rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message") }
+    private fun lockAndOpen() {
+        bench.graph.lock.shown.value = true
+        rule.waitForIdle()
+        bench.graph.lock.shown.value = false
+        rule.waitForIdle()
+    }
+    private fun code(c: String) { c.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
+    private fun turn() { rule.activityRule.scenario.recreate(); rule.waitForIdle() }
+
+    /** A photo picked from the gallery, the way Android hands it back. */
+    private fun pick(): File {
+        val f = File(bench.cacheDir, "beach.jpg")
+        f.outputStream().use { Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2E6F95.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        rule.tap("Attach"); rule.tap("Gallery")
+        var i: Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }
+        rule.see("Add words")
+        return f
+    }
+
+    @Test fun theSendPageKeepsWordsAndViewOnceThroughTheLockAndTurning() {
+        talk()
+        pick()
+        rule.write("Add words", "For the album")
+        rule.tap("View once")
+        rule.see("It disappears after they close it")
+        lockAndOpen()
+        rule.see("For the album"); rule.see("It disappears after they close it")
+        turn()
+        rule.see("For the album"); rule.see("It disappears after they close it")
+        rule.shot("edges-send-page-kept")
+        rule.tap("Close")
+        assertTrue("nothing of it stays after closing", File(bench.noBackupFilesDir, "send-page").listFiles().orEmpty().none { it.length() > 0 })
+    }
+
+    @Test fun aPictureThatCannotBeMadeGivesTheWordsBack() {
+        talk()
+        val f = pick()
+        rule.write("Add words", "Look at this view")
+        f.delete() // moved away or deleted in the gallery meanwhile
+        rule.tap("Send")
+        rule.see("Your words are back in the box.")
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.words().contains("[Look at this view]") }
+        rule.work { until("the draft is kept") { e.dao.chat(other.id)!!.draft == "Look at this view" } }
+        assertTrue("nothing went out", rule.work { other.text(me).none { it.body == "Look at this view" } })
+    }
+
+    @Test fun anAnswerInProgressSurvivesTheLockAndTurning() {
+        rule.work { other.e.chats.send(me, "Are you coming tonight?") }
+        talk()
+        rule.see("Are you coming tonight?")
+        rule.onAllNodes(hasText("Are you coming tonight?"), useUnmergedTree = true).onLast().performTouchInput { longClick() }
+        rule.tap("Reply")
+        rule.see("Replying to")
+        rule.write("Message", "Yes, at eight")
+        lockAndOpen()
+        rule.see("Replying to"); rule.see("Yes, at eight")
+        turn()
+        rule.see("Replying to"); rule.see("Yes, at eight")
+        rule.tap("Send")
+        rule.work { until("the answer arrives with its quote") { other.text(me).any { it.body == "Yes, at eight" && it.reply.isNotEmpty() } } }
+        val q = json.decodeFromString(Quote.serializer(), other.text(me).first { it.body == "Yes, at eight" }.reply)
+        assertEquals("Are you coming tonight?", q.text)
+    }
+
+    @Test fun aHiddenChatGivesNothingAwayAndClosesWhenTheAppGoes() {
+        rule.work { e.chats.change(other.id) { it.copy(locked = true) } }
+        rule.work { other.e.chats.send(me, "Only for you") }
+        rule.work { until("it arrives") { e.dao.chat(other.id)!!.unread == 1 } }
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.waitForIdle()
+        assertFalse("the bar does not count the hidden chat", rule.words().contains("Chats, 1 new"))
+
+        // A code of the app's own, as a person without a lock on the phone has it; then the hidden chats are opened with it.
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("privacy")) }
+        rule.tap("Lock the app"); rule.tap("A code of your own"); rule.see("Choose a code"); code("258025"); rule.see("The same code again"); code("258025"); rule.see("A code of your own")
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Archive(true)) }
+        rule.see("Your code for this app"); rule.tap("Close")
+        rule.see("Confirm that it is you.")
+        rule.tap("Open"); code("258025")
+        rule.see("Contact")
+        // The app goes away and comes back at once: the app's lock does not come yet, the hidden chats close all the same.
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.see("Confirm that it is you.")
+        assertFalse(rule.words().contains("Only for you"))
+    }
+
+    @Test fun aFoundWordIsSeenInALongTextWithoutSpaces() {
+        val long = "x".repeat(300) + "needle" + "y".repeat(50)
+        assertTrue(around(long, "needle").take(60).contains("needle"))
+        val words = "word ".repeat(40) + "needle at the end"
+        assertTrue(around(words, "needle").startsWith(" ").not() && around(words, "needle").take(50).contains("needle"))
+    }
+}
