@@ -55,6 +55,15 @@ interface VaultDao {
 @Database(version = 1, exportSchema = true, entities = [VaultItem::class, VaultFolder::class])
 abstract class VaultDb : RoomDatabase() { abstract fun dao(): VaultDao }
 
+/** Makes each guess of a PIN slow, and impossible away from this phone's security chip. */
+internal fun stretch(secrets: Secrets, pin: String, salt: ByteArray): ByteArray {
+    val spec = PBEKeySpec(pin.toCharArray(), salt, 210_000, 256)
+    try { return secrets.mac(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded) } finally { spec.clearPassword() }
+}
+
+/** How long to wait after so many wrong tries: four are free, then 30 seconds, doubling up to about an hour. */
+internal fun pause(fails: Int): Long = if (fails < 5) 0L else 30_000L shl (fails - 5).coerceAtMost(7)
+
 /**
  * A second, separately encrypted store behind its own PIN. Its key exists only while it is open:
  * it is made from the PIN and a secret inside the phone's security chip, so a copy of the
@@ -102,7 +111,7 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         if (h.until > now()) return@work Answer.Wrong(h.until - now())
         // Counted before trying, so that switching the phone off does not give a free guess.
         val fails = h.fails + 1
-        val wait = if (fails < 5) 0L else (30_000L shl (fails - 5).coerceAtMost(7))
+        val wait = pause(fails)
         save(h.copy(fails = fails, until = if (wait > 0) now() + wait else 0))
         if (open(pin)) { save(h.copy(fails = 0, until = 0)); Answer.Open } else Answer.Wrong(wait)
     }
@@ -174,8 +183,7 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
     private fun good(pin: String) = pin.length in 4..64
 
     private fun lockKey(pin: String, salt: ByteArray): AesGcmJce {
-        val spec = PBEKeySpec(pin.toCharArray(), salt, ROUNDS, 256)
-        try { return AesGcmJce(secrets.mac(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded)) } finally { spec.clearPassword() }
+        return AesGcmJce(stretch(secrets, pin, salt))
     }
 
     private fun slot(pin: String, key: ByteArray): Slot { val salt = randomBytes(16); return Slot(salt.b64(), lockKey(pin, salt).encrypt(key, salt).b64()) }
@@ -205,5 +213,4 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         File(dir, "files$slot").deleteRecursively()
     }
 
-    private companion object { const val ROUNDS = 210_000 }
 }

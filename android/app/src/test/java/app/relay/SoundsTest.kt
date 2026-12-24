@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Settings
+import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.ui.AppTheme
 import app.relay.ui.Beats

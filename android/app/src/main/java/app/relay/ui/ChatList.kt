@@ -370,7 +370,7 @@ private fun PickedBar(all: List<ChatItem>, onDone: () -> Unit) {
         Menu(listOf(
             if (unread) MenuItem("Mark as read", R.drawable.ic_done_all) { val ids = all.map { it.chat.id }; onDone(); a.run { ids.forEach { chats.read(it) } } }
             else MenuItem("Mark as unread", R.drawable.ic_mark_chat_unread) { each { it.copy(markedUnread = true) } },
-            MenuItem("Hide behind the phone lock", R.drawable.ic_visibility_off) { each { it.copy(locked = true, pinned = 0) }; a.say("Hidden. Find them under Hidden chats.") },
+            MenuItem("Hide behind the lock", R.drawable.ic_visibility_off) { each { it.copy(locked = true, pinned = 0) }; a.say("Hidden. Find them under Hidden chats.") },
             MenuItem("Delete from this account", R.drawable.ic_delete, true) { delete = true },
         ))
     }
@@ -480,8 +480,8 @@ fun ArchivePage(locked: Boolean) {
         TopBar(if (locked) "Hidden chats" else "Archived", { nav.back() })
         val shown = all.filter { if (locked) it.chat.locked else it.chat.archived && !it.chat.locked }
         when {
-            !open -> Empty("Hidden", "Confirm with your fingerprint, face or phone PIN.", action = "Open") { host?.confirm("Open hidden chats") { open = true } }
-            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the phone's lock." else "Swipe a chat to the left to put it away.")
+            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open") { host?.confirm("Open hidden chats") { open = true } }
+            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.")
             else -> LazyColumn(Modifier.safeBottom()) {
                 items(shown, { it.chat.id }) { x ->
                     SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", true, { if (locked) a.run { chats.change(x.chat.id) { it.copy(locked = false) } } else archive(a, x, false) }) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }

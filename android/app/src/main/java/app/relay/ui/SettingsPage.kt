@@ -131,10 +131,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Section("On this phone")
     Card {
-        Toggle("Lock the app", "Opens with your fingerprint, face or screen lock.", s.lock, icon = R.drawable.ic_fingerprint) { on ->
-            if (host == null) return@Toggle
-            if (!host.canLock()) a.say("Set a screen lock in Android's settings first.") else host.confirm(if (on) "Lock the app" else "Stop locking the app") { set { it.copy(lock = on) } }
-        }
+        LockRows(s, set)
         if (s.lock) { Line(); Item("Lock after", LOCKS.find { it.first == s.lockAfter }?.second, R.drawable.ic_timer) { after = true } }
         Line()
         Toggle("Hide from screenshots", "Blocks screenshots and hides the app in the list of recent apps. The vault and keys are always hidden.", s.hideScreen, icon = R.drawable.ic_visibility_off) { on -> set { it.copy(hideScreen = on) } }; Line()

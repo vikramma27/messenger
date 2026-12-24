@@ -1,0 +1,51 @@
+package app.relay.core
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * The person's own code for the whole app, for those who do not want the phone's PIN to open it.
+ * Only a value made from the code and a secret in the phone's security chip is kept, on this phone and in no backup.
+ * It keeps people out of the app; what encrypts the data is the key in the chip.
+ */
+class AppCode(private val file: File, private val secrets: Secrets, private val now: () -> Long = System::currentTimeMillis) {
+    @Serializable private data class Head(val salt: String, val proof: String, val fails: Int = 0, val until: Long = 0)
+
+    private val lock = Mutex()
+    private val there = MutableStateFlow(file.exists())
+    val on: StateFlow<Boolean> get() = there
+
+    private fun save(h: Head) {
+        val t = File(file.path + ".new")
+        t.writeText(json.encodeToString(Head.serializer(), h))
+        check(t.renameTo(file) || file.delete() && t.renameTo(file)) { "cannot save" }
+    }
+
+    suspend fun set(code: String) = work {
+        require(code.length in 4..64) { "short_pin" }
+        val salt = randomBytes(16)
+        save(Head(salt.b64(), stretch(secrets, code, salt).b64()))
+        there.value = true
+    }
+
+    suspend fun check(code: String): Vault.Answer = work {
+        val h = json.decodeFromString(Head.serializer(), file.readText())
+        if (h.until > now()) return@work Vault.Answer.Wrong(h.until - now())
+        // Counted before trying, so that switching the phone off does not give a free guess.
+        val fails = h.fails + 1
+        val wait = pause(fails)
+        save(h.copy(fails = fails, until = if (wait > 0) now() + wait else 0))
+        if (MessageDigest.isEqual(stretch(secrets, code, h.salt.unb64()), h.proof.unb64())) { save(h.copy(fails = 0, until = 0)); Vault.Answer.Open } else Vault.Answer.Wrong(wait)
+    }
+
+    suspend fun off() = work { file.delete(); there.value = false }
+
+    private suspend fun <T> work(block: suspend () -> T): T = withContext(Dispatchers.IO) { lock.withLock { block() } }
+}

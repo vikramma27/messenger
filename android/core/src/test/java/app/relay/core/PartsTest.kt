@@ -129,6 +129,29 @@ class PartsTest {
         assertFalse(File(box.dir, "vault").exists())
     }
 
+    @Test fun theAppsOwnCode() = runBlocking {
+        val dir = folder(); val secrets = SoftSecrets(); var time = 1_000L
+        fun code() = AppCode(File(dir, "app.code"), secrets) { time }
+        val c = code()
+        assertFalse(c.on.value)
+        assertTrue("too short", runCatching { c.set("123") }.isFailure)
+        c.set("258025")
+        assertTrue(c.on.value)
+        assertFalse("the code is nowhere to be read", File(dir, "app.code").readText().contains("258025"))
+        val d = code() // the app was closed meanwhile
+        assertTrue(d.on.value)
+        repeat(4) { assertEquals(Vault.Answer.Wrong(0), d.check("000000")) }
+        assertEquals("the fifth wrong one costs half a minute", Vault.Answer.Wrong(30_000), d.check("000000"))
+        assertEquals("also after a restart, and even for the right one", Vault.Answer.Wrong(30_000), code().check("258025"))
+        time += 30_000
+        assertEquals(Vault.Answer.Open, code().check("258025"))
+        assertEquals("the count starts again", Vault.Answer.Wrong(0), d.check("1"))
+        assertTrue("worthless on another phone", AppCode(File(dir, "app.code"), SoftSecrets()) { time }.check("258025") is Vault.Answer.Wrong)
+        d.set("1470"); assertEquals(Vault.Answer.Open, d.check("1470")); assertTrue(d.check("258025") is Vault.Answer.Wrong)
+        d.off()
+        assertFalse(d.on.value || code().on.value)
+    }
+
     @Test fun guessingGetsSlower() = runBlocking {
         val box = Box(folder())
         val v = box.vault()

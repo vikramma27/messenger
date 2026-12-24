@@ -12,6 +12,7 @@ import app.relay.ai.Assistant
 import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
+import app.relay.core.AppCode
 import app.relay.core.ServerRef
 import app.relay.core.Engine
 import app.relay.core.KeystoreSecrets
@@ -73,6 +74,8 @@ open class Graph(val app: Application) {
     val tables by lazy { Tables(this) }
 
     val lock = AppLock(this)
+    /** The person's own code for the app, if they do not want the phone's lock to open it. */
+    val code by lazy { AppCode(java.io.File(app.noBackupFilesDir, "app.code"), secrets) }
 
     /** Set right before the vault opens Android's own file picker, which would otherwise lock it at once. */
     @Volatile var vaultStays = false
@@ -135,7 +138,7 @@ open class Graph(val app: Application) {
     }
 }
 
-/** Hides the app behind the phone's own fingerprint or PIN after some time away. */
+/** Hides the app after some time away. The phone's own lock opens it, or the person's own code ([Graph.code]). */
 class AppLock(private val graph: Graph) {
     val shown = MutableStateFlow(false)
     private var leftAt = 0L

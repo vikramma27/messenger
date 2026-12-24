@@ -272,9 +272,9 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
         Line()
         Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }
         Line()
-        Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with your fingerprint or screen lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
+        Toggle("Lock this chat", "Hidden from the list and from notifications. It opens with whatever locks the app, or with the phone's lock.", x.chat.locked, icon = R.drawable.ic_fingerprint) { on ->
             if (host == null || host.canLock()) { if (host == null) a.run { chats.change(x.chat.id) { it.copy(locked = on) } } else host.confirm(if (on) "Lock this chat" else "Unlock this chat") { a.run { chats.change(x.chat.id) { it.copy(locked = on) } } } }
-            else a.say("Set a screen lock in Android's settings first.")
+            else a.say("Set a screen lock in Android's settings first, or a code of your own under Privacy.")
         }
     }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
