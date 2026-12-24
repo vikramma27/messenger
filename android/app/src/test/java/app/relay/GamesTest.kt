@@ -329,7 +329,7 @@ class GamesTest {
         rule.runOnUiThread { rule.activity.nav!!.home() }
         rule.tap("Play")
         rule.see("Not connected. As of")
-        rule.see("Waiting to start")
+        rule.see("Beadfall · Against the app")
         assertFalse("never \"no games\" when it is only unknown", rule.words().contains("Start a game with people you know"))
         rule.shot("play-offline")
         relay.up(); e.kick()
