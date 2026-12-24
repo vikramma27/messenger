@@ -168,8 +168,8 @@ Last run of everything: 24 December 2026, on the build computer (Windows) and on
 | Engine | 32 | `android/core/src/test` (`TalkTest` 18, `PartsTest` 9, `MoveTest` 5) |
 | Assistant | 5 | `AssistantTest` |
 | Calls | 13 | `CallTest` |
-| Games screens | 4 | `GamesTest` |
-| Page tour | 6 | `TourTest` |
+| Games screens | 6 | `GamesTest`, two of them in the dark theme |
+| Page tour | 7 | `TourTest` |
 | Vault screens | 1 | `VaultTest` |
 | Times | 1 | `TimesTest` |
 
@@ -190,4 +190,4 @@ The engine and app tests run the real Android client (Robolectric) against the r
 | Text of messages in the app's files | none found |
 | Crash log | empty |
 
-Found and fixed in these runs, each with a test where one is possible: calls answered from Android's own button, a lost camera, a moved clock, search that opened the wrong place, long press inside a message, permissions after a restore, messages that never disappeared or kept the wrong time when a receipt overtook the service's answer, the place page that was blocked while looking for the position, and games against the app that went on without the person.
+Found and fixed in these runs, each with a test where one is possible: calls answered from Android's own button, a lost camera, a moved clock, search that opened the wrong place, long press inside a message, permissions after a restore, messages that never disappeared or kept the wrong time when a receipt overtook the service's answer, the place page that was blocked while looking for the position, games against the app that went on without the person, and a black clock on the coloured top of a call. The last two were fixed after the emulator run: tests cover them, the emulator has not shown them again.
