@@ -1,5 +1,6 @@
 package app.relay.games
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -153,6 +154,13 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val tie = remember(t.rev) { Animatable(if (still || line.isEmpty() || events.none { it.type == "four" }) 1f else 0f) }
     val pluck = rememberPluck()
     var plucked by remember { mutableIntStateOf(-1) }
+    // A new round: the cords unroll from the rail. The other's turn: their bead slides in under the rail and waits there.
+    val empty = cells.all { it < 0 }
+    val unroll = remember(t.id, empty) { Animatable(if (empty && events.isEmpty() && !still) 0f else 1f) }
+    LaunchedEffect(unroll) { if (unroll.value < 1f) unroll.animateTo(1f, tween(760, easing = FastOutSlowInEasing)) }
+    val theirs = !over && turn >= 0 && turn != me && me >= 0
+    val slide = remember(t.rev) { Animatable(if (theirs && !still) 0f else 1f) }
+    LaunchedEffect(t.rev) { if (slide.value < 1f) { delay(if (fallTo >= 0) 520 else 120); slide.animateTo(1f, Motion.soft()) } }
 
     LaunchedEffect(t.rev) {
         suspend fun land(col: Int) { tap.play(Tap.PICK); plucked = col; pluck.go() }
@@ -214,7 +222,38 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         CustomAccessibilityAction("Pull your bead off the bottom of thread ${k + 1}" + if (risky(d)) ". This lets $them finish four" else "") { pull(k); true }
     }
 
-    TableLayout(header = header, board = { BoxWithConstraints(Modifier.fillMaxSize()) {
+    val said = events.mapNotNull { e ->
+        val who2 = nameAt(names, e.seat)
+        when (e.type) {
+            "drop" -> if (e.seat == me) null else "$who2 dropped a bead on thread ${e.d.int("col") + 1}."
+            "pull" -> "$who2 pulled a bead off thread ${e.d.int("col") + 1}."
+            "forfeit" -> "$who2 left the game."
+            else -> null
+        }
+    }.lastOrNull()
+    val mineNow = drops.isNotEmpty()
+    val status = note ?: when {
+        look >= 0 -> "A bead on thread ${look + 1} lets $them finish four next turn. Tap it again to drop it anyway."
+        pulling -> pulls[pick]?.let { d -> "Pull your bead off thread ${pick + 1}? The beads above fall by one." + if (risky(d)) " This lets $them finish four." else "" } ?: "Tap a thread with a ringed bead at its foot."
+        said != null -> said
+        over -> ""
+        mineNow -> "Tap a thread, or hold the board, slide to a thread and let go."
+        else -> "Their bead is on its way."
+    }
+    GameStage(over = {
+        Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) {
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                header()
+                if (over) Ending(line.isNotEmpty(), last.takeIf { it in cells.indices }?.let { cells[it] } ?: -1, game.obj("result")?.int("winner") ?: -1, names, cols * rows) { tie.value }
+            }
+        }
+    }, controlsHeight = 112.dp, seats = {
+        SeatRow(players.map { pl ->
+            val seat = pl.int("seat")
+            val bits = listOf(if (twist) (if (pl.flag("pull")) "Pull left" else "Pull used") else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
+            SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn && !over)
+        }, t.seats.orEmpty().map { it.account })
+    }, status = { StatusLine(status, color = if (look >= 0) c.danger else c.text2) }, board = { BoxWithConstraints(Modifier.fillMaxSize()) {
         val box = with(LocalDensity.current) { BeadGeo(Size(maxWidth.toPx(), maxHeight.toPx()), cols, rows).let { g -> Triple(g.left.toDp(), g.p.toDp(), g.top.toDp()) } }
         Canvas(
             Modifier.fillMaxSize()
@@ -249,9 +288,13 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             if (lit >= 0) drawRoundRect(if (look >= 0 && !pulling) c.danger.copy(alpha = 0.10f) else c.surface2, Offset(g.x(lit) - 0.46f * p, g.rail), Size(0.92f * p, g.floor - g.rail + 0.3f * p), CornerRadius(0.46f * p))
 
             // Cords, each with a stop knot at its foot.
+            val un = unroll.value
             for (k in 0 until cols) {
-                thread(Offset(g.x(k), g.rail), Offset(g.x(k), g.floor + 0.12f * p), c.lineStrong, 2.dp.toPx(), if (k == plucked) pluck else null, 3.dp.toPx(), 1f)
-                knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
+                val f = (un * 1.45f - k * 0.065f).coerceIn(0f, 1f)
+                val reach = g.rail + (g.floor + 0.12f * p - g.rail) * (1f - (1f - f) * (1f - f))
+                thread(Offset(g.x(k), g.rail), Offset(g.x(k), reach), c.lineStrong, 2.dp.toPx(), if (k == plucked) pluck else null, 3.dp.toPx(), 1f)
+                if (f >= 1f) knot(Offset(g.x(k), g.floor + 0.16f * p), c.text, c.surface, 0.085f * p, ring = 0.04f * p)
+                else drawCircle(c.text, 0.07f * p, Offset(g.x(k), reach))
             }
             // The rail.
             cord(Path().apply { moveTo(g.left - 0.05f * p, g.rail); lineTo(g.left + cols * p + 0.05f * p, g.rail) }, c.text, 0.12f * p)
@@ -309,6 +352,11 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     } else bead(me, Offset(g.x(k), g.hover), g.r, mine, 0.35f)
                 } else bead(me, Offset(g.x(cols / 2), g.hover), g.r, mine, 0.9f)
             }
+            if (theirs) {
+                val sl = slide.value
+                val home = g.x(if (last in cells.indices) last % cols else cols / 2)
+                bead(other, Offset(home + (1f - sl) * (g.left + cols * p - home + p), g.hover), g.r, dye(other), 0.6f * sl.coerceIn(0f, 1f))
+            }
         }
         // One tap surface per thread for screen readers and tests; touch goes to the board above.
         Row(Modifier.padding(start = box.first, top = box.third).fillMaxHeight()) {
@@ -320,74 +368,25 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 },
             )
         }
-    } }) {
-        SeatChips(players.map { pl ->
-            val seat = pl.int("seat")
-            val bits = listOf(if (twist) (if (pl.flag("pull")) "Pull left" else "Pull used") else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
-            SeatChip(seat, nameAt(names, seat), bits.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn && !over)
-        })
-        if (over) Ending(line.isNotEmpty(), last.takeIf { it in cells.indices }?.let { cells[it] } ?: -1, game.obj("result")?.int("winner") ?: -1, names, cols * rows) { tie.value }
-        else if (look >= 0) Card(c.danger) {
-            Say("Second look", Type.titleSmall)
-            Say("A bead on thread ${look + 1} lets $them finish four next turn. Tap thread ${look + 1} again to drop it anyway, or choose another thread.", Type.bodySmall, color = c.text2)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button("Drop it anyway", kind = Btn.OUTLINE, small = true, enabled = !busy) { drop(look) }
-                Button("Choose again", kind = Btn.TEXT, small = true) { look = -1 }
-            }
-        } else if (pulling) Card(c.text) {
-            val d = pulls[pick]
-            Say(if (d == null) "Pull a bead" else "Pull your bead off thread ${pick + 1}?", Type.titleSmall)
-            Say(
-                if (d == null) "Tap a thread with a ringed bead at its foot. It comes off, and the beads above fall by one."
-                else "The beads above it fall by one place. You can pull only once." + if (risky(d)) " This lets $them finish four." else "",
-                Type.bodySmall, color = c.text2,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (d != null) Button("Pull it", small = true, enabled = !busy) { pull(pick) }
-                Button("Cancel", kind = Btn.TEXT, small = true) { pulling = false; pick = -1; note = null }
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(16.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
+    } }, controls = {
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(48.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 val who = if (turn >= 0) turn else me
                 val color = dye(who)
-                Canvas(Modifier.size(40.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
-                Column(Modifier.weight(1f)) {
-                    val mineNow = drops.isNotEmpty()
-                    Say(if (mineNow) "Your turn" else if (turn >= 0) turnWords(names, turn) else "Waiting", Type.title)
-                    Say(note ?: if (mineNow) "Tap a thread, or slide along the rail and let go." else "Their bead is on its way.", Type.bodySmall, color = c.text2)
-                    events.mapNotNull { e ->
-                        val who2 = nameAt(names, e.seat)
-                        when (e.type) {
-                            "drop" -> if (e.seat == me) null else "$who2 dropped on thread ${e.d.int("col") + 1}."
-                            "pull" -> "$who2 pulled a bead off thread ${e.d.int("col") + 1}."
-                            "forfeit" -> "$who2 left the game."
-                            else -> null
-                        }
-                    }.forEach { Say(it, Type.bodySmall, color = c.text2) }
-                }
+                Canvas(Modifier.size(32.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
+                Say(if (over) "The game is over" else if (mineNow) "Your turn" else if (turn >= 0) turnWords(names, turn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
             }
-            if (pulls.isNotEmpty()) {
-                val large = LocalDensity.current.fontScale >= 1.3f
-                val ink = c.text
-                val words: @Composable (Modifier) -> Unit = { m ->
-                    Row(m, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Canvas(Modifier.size(28.dp)) { pullGlyph(ink) }
-                        Column(Modifier.weight(1f)) {
-                            Say("Once a game", Type.label)
-                            Say("Take your bottom bead off a thread. The rest fall by one.", Type.caption, color = c.text2)
-                        }
-                    }
+            // The same row on every turn: what can be done now, resting when it cannot.
+            Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                when {
+                    look >= 0 -> { Button("Drop it anyway", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Choose again", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
+                    pulling -> { Button("Pull it", Modifier.weight(1f), enabled = !busy && pulls[pick] != null) { pull(pick) }; Button("Cancel", Modifier.weight(1f), Btn.TEXT) { pulling = false; pick = -1; note = null } }
+                    twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null }
+                    else -> Spacer(Modifier.weight(1f))
                 }
-                val go: @Composable () -> Unit = { Button("Pull a bead", kind = Btn.TONAL, small = true, enabled = !busy) { pulling = true; pick = -1; look = -1; note = null } }
-                val frame = Modifier.fillMaxWidth().clip(Shape.l).border(1.dp, c.line, Shape.l).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-                if (large) Column(frame, Arrangement.spacedBy(8.dp)) { words(Modifier.fillMaxWidth()); go() }
-                else Row(frame, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); go() }
             }
         }
-    }
+    })
 }
 
 @Composable
@@ -465,4 +464,12 @@ internal fun runs(cells: List<Int>, cols: Int, rows: Int): List<List<Int>> {
             .map { first -> generateSequence(0) { it + 1 }.map { n -> at(first % cols + n * dx, first / cols + n * dy) }.takeWhile { it != null }.filterNotNull().toList() }
             .filter { it.size >= 4 }
     }
+}
+
+/** Beadfall through the reel: a bead of somebody else's is seen falling before the turn passes. */
+fun beadfallScript(t: app.relay.core.Room): Script {
+    val e = t.events.orEmpty()
+    val fell = e.any { it.type == "drop" || it.type == "pull" }
+    val four = e.any { it.type == "four" }
+    return Script(if (four) 1400 else if (fell) 700 else 0)
 }

@@ -59,6 +59,7 @@ data class Settings(
     val backupLast: Long = 0,
     val backupError: String = "",
     val backupNoted: Boolean = false,
+    val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
     // first steps
     val introDone: Boolean = false,
 )

@@ -205,7 +205,7 @@ class GamesTest {
         rule.shot("words-two")
         rule.tap("Give up"); rule.tap("Give up")
         until("end") { table().status == "done" }
-        rule.see("Nobody found it in six")
+        rule.see("You stopped here"); rule.see("The word was") // both gave up: the page says where you stopped and shows the word
         assertEquals("light", rows(1).single().str("word"))
         rule.shot("words-two-end")
     }

@@ -3,6 +3,10 @@ package app.relay.ui
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings.ACTION_SECURITY_SETTINGS
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +43,11 @@ private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 /** A page over everything that is open, in a window of its own: what lies below keeps its state and cannot be read or touched. */
 @Composable
 private fun Over(onClose: () -> Unit, content: @Composable () -> Unit) =
-    Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { content() } }
+    Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val light = !Ui.c.dark
+        SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } } } // the clock must stay readable
+        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { content() } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
 @Composable

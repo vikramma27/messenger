@@ -106,6 +106,7 @@ import app.relay.ui.knot
 import app.relay.ui.rememberPluck
 import app.relay.ui.thread
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
@@ -168,9 +169,20 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val scope = rememberCoroutineScope()
 
     // Typing is local. A refused guess keeps its letters; the next own row clears them.
-    var typed by remember(rows.size) { mutableStateOf("") }
+    // A sent word leaves the typing row at once, so the next one can be typed while it travels;
+    // if the service refuses it, it comes back.
+    var typed by remember { mutableStateOf("") }
+    var travelling by remember { mutableStateOf<String?>(null) }
+    var sentAt by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(rows.size, busy) {
+        val w = travelling ?: return@LaunchedEffect
+        if (rows.size > sentAt) travelling = null
+        else if (!busy) { if (typed.isEmpty()) typed = w; travelling = null }
+    }
     var note by remember(rows.size) { mutableStateOf<String?>(null) }
     var asked by remember { mutableIntStateOf(0) } // 1: the lamp, 2: giving up
+    // A press while the last guess is still on its way is kept and sent the moment the answer is in, never dropped.
+    var waitingSend by remember { mutableStateOf<String?>(null) } // "guess", "lamp" or "stop"
     val ask = if (asked == 1 && lampOk || asked == 2 && stopOk) asked else 0
 
     // The row that was just woven turns tile after tile; a found row is tied off.
@@ -184,6 +196,10 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (reveal.value < FIVE) reveal.animateTo(FIVE.toFloat(), tween(FIVE * 170, easing = LinearEasing))
         if (tie.value < 1f) { tap.play(Tap.LOCK); tie.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
     }
+    // A new round: the warp threads run down from the beam before the first row is woven.
+    val fresh = rows.isEmpty() && events.none { it.seat == me } && !still
+    val warp = remember(t.id, rows.isEmpty()) { Animatable(if (fresh) 0f else 1f) }
+    LaunchedEffect(warp) { if (warp.value < 1f) warp.animateTo(1f, tween(820, easing = FastOutSlowInEasing)) }
     val shake = remember { Animatable(0f) }
     val pluck = rememberPluck()
     var plucked by remember { mutableIntStateOf(-1) }
@@ -195,7 +211,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (!still) scope.launch { shake.snapTo(0f); shake.animateTo(0f, keyframes { durationMillis = 380; 9f at 50; -7f at 120; 5f at 190; -2.5f at 270 }) }
     }
     fun letter(ch: Char) {
-        if (!canGuess || typed.length >= FIVE) return
+        if (!(canGuess || busy && mine != null && !done) || typed.length >= FIVE) return
         typed += ch
         note = null
         tap.play(Tap.PICK)
@@ -203,15 +219,23 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
     fun back() { if (typed.isNotEmpty()) { typed = typed.dropLast(1); note = null } }
     fun enter() {
-        if (!canGuess || busy) return
         when {
             typed.length < FIVE -> refuse("Five letters, please")
             rows.any { !it.lamp && it.word == typed } -> refuse("You tried ${typed.uppercase()} already")
-            else -> { tap.play(Tap.SEND); send(action("guess") { put("word", typed) }) }
+            busy -> { waitingSend = "guess"; note = "Sending as soon as the last guess is in"; tap.play(Tap.PICK) }
+            !canGuess -> refuse("No more rows")
+            else -> { waitingSend = null; tap.play(Tap.SEND); val w = typed; travelling = w; sentAt = rows.size; typed = ""; send(action("guess") { put("word", w) }) }
         }
     }
-    fun lamp() { if (lampOk && !busy) { asked = 0; send(action("lamp")) } }
-    fun stop() { if (stopOk && !busy) { asked = 0; send(action("stop")) } }
+    fun lamp() { asked = 0; if (busy) { waitingSend = "lamp"; note = "The lamp lights as soon as the last guess is in" } else if (lampOk) { waitingSend = null; send(action("lamp")) } else refuse("The lamp cannot be lit now") }
+    fun stop() { asked = 0; if (busy) { waitingSend = "stop"; note = "Giving up as soon as the last guess is in" } else if (stopOk) { waitingSend = null; send(action("stop")) } else refuse("This cannot be done now") }
+    LaunchedEffect(busy, rows.size) {
+        val w = waitingSend ?: return@LaunchedEffect
+        if (busy) return@LaunchedEffect
+        waitingSend = null
+        note = null
+        when (w) { "guess" -> if (typed.length == FIVE) enter(); "lamp" -> lamp(); "stop" -> stop() }
+    }
 
     val news = events.lastOrNull { it.seat != me && it.type in setOf("found", "missed", "stopped", "forfeit") }?.let { e ->
         val who = nameAt(names, e.seat)
@@ -267,14 +291,14 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val board: @Composable (Modifier) -> Unit = { m ->
             WordCloth(
                 rows, tries, par, if (canGuess) rows.size else -1, typed, found, revealRow, { reveal.value }, { tie.value }, { shake.value }, pluck, { plucked },
-                m.semantics { contentDescription = spoken; customActions = actions },
+                { warp.value }, m.semantics { contentDescription = spoken; customActions = actions },
             )
         }
         val bottom: @Composable () -> Unit = {
-            if (done && shown) Ending(found, rows.size, par, gaveUp, answer, waiting, over) { tie.value }
+            if (done && shown) Ending(found, rows.size, par, gaveUp, answer, waiting, over, others.size) { tie.value }
             else if (mine != null && !over) {
-                Controls(status, lampOk, stopOk, ask, busy, { asked = it }, ::lamp, ::stop)
-                Keys(states, keyHeight, canGuess && !busy, typed.length == FIVE, ::letter, ::enter, ::back)
+                Controls(status, lampOk, stopOk, ask, false, { asked = it }, ::lamp, ::stop)
+                Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, ::letter, ::enter, ::back)
             } else if (status.isNotEmpty()) Say(status, Type.bodySmall, color = Ui.c.text2)
         }
         if (wide) Row(Modifier.fillMaxSize()) {
@@ -329,7 +353,7 @@ private class WordGeo(size: Size, tries: Int, par: Int, max: Float) {
 @Composable
 private fun WordCloth(
     rows: List<WordRow>, tries: Int, par: Int, typingRow: Int, typed: String, found: Boolean, revealRow: Int,
-    reveal: () -> Float, tie: () -> Float, shake: () -> Float, pluck: Pluck, plucked: () -> Int, modifier: Modifier,
+    reveal: () -> Float, tie: () -> Float, shake: () -> Float, pluck: Pluck, plucked: () -> Int, warp: () -> Float, modifier: Modifier,
 ) {
     val c = Ui.c
     val h = hues()
@@ -382,12 +406,16 @@ private fun WordCloth(
             onDrawBehind {
                 // Warp: five threads from the beam to the last row; dashed through extra time.
                 val pl = plucked()
+                val wv = warp()
                 for (j in 0 until FIVE) {
                     val x = g.x(j) + u / 2
                     val split = if (tries > par) g.boundary else bottom
-                    thread(Offset(x, g.beam), Offset(x, split), c.lineStrong.copy(alpha = 0.55f), hair, if (j == pl) pluck else null, 4.dp.toPx(), 1f)
-                    if (tries > par) drawLine(c.lineStrong.copy(alpha = 0.55f), Offset(x, split), Offset(x, bottom), hair, StrokeCap.Round, future())
-                    knot(Offset(x, bottom), c.lineStrong, c.bg, 2.6.dp.toPx(), ring = 1.5.dp.toPx())
+                    val k = (wv * 1.4f - j * 0.08f).coerceIn(0f, 1f) // the threads drop one after the other
+                    val reach = g.beam + (bottom - g.beam) * (1f - (1f - k) * (1f - k))
+                    thread(Offset(x, g.beam), Offset(x, minOf(split, reach)), c.lineStrong.copy(alpha = 0.55f), hair, if (j == pl) pluck else null, 4.dp.toPx(), 1f)
+                    if (tries > par && reach > split) drawLine(c.lineStrong.copy(alpha = 0.55f), Offset(x, split), Offset(x, reach), hair, StrokeCap.Round, future())
+                    if (k >= 1f) knot(Offset(x, bottom), c.lineStrong, c.bg, 2.6.dp.toPx(), ring = 1.5.dp.toPx())
+                    else drawCircle(c.lineStrong, 2.dp.toPx(), Offset(x, reach)) // the weight that pulls it down
                 }
                 // The beam they hang from.
                 val beam = Path().apply { moveTo(g.left - 0.4f * u, g.beam); lineTo(g.right + 0.4f * u, g.beam) }
@@ -544,6 +572,13 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
         p.flag("done") -> if (used >= tries) "Out of rows" else "Gave up"
         else -> "Row ${minOf(used + 1, tries)}"
     }
+    // Live: a new row of theirs weaves in tile by tile; when they finish, a knot is tied on their swatch.
+    val still = Ui.still
+    val grown = remember(seat) { Animatable(rows.size.toFloat()) }
+    LaunchedEffect(rows.size) { if (still) grown.snapTo(rows.size.toFloat()) else grown.animateTo(rows.size.toFloat(), tween(460)) }
+    val ended = p.flag("found") || p.flag("done")
+    val tieOff = remember(seat) { Animatable(if (ended) 1f else 0f) }
+    LaunchedEffect(ended) { if (!ended) tieOff.snapTo(0f) else if (still) tieOff.snapTo(1f) else { delay(420); tieOff.animateTo(1f, tween(520)) } }
     val told = rows.mapIndexed { i, r ->
         if (r.lamp) "row ${i + 1} lamp" else "row ${i + 1}: ${r.marks.count { it == 'g' }} in place, ${r.marks.count { it == 'y' }} elsewhere" +
             (if (r.word.isNotEmpty()) ", ${r.word.uppercase()}" else "")
@@ -560,16 +595,25 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
             fun y(i: Int) = i * (cell + gap) + if (i >= par) 3.dp.toPx() else 0f
             val r = CornerRadius(cell * 0.2f)
             if (tries > par) drawLine(c.text2, Offset(0f, y(par) - gap / 2 - 1.5.dp.toPx()), Offset(size.width, y(par) - gap / 2 - 1.5.dp.toPx()), 1.dp.toPx())
+            val woven = grown.value
             for (i in 0 until tries) for (j in 0 until FIVE) {
                 val tl = Offset(left + j * (cell + gap), y(i))
                 val s = Size(cell, cell)
-                when (rows.getOrNull(i)?.mark(j)) {
+                val there = i < rows.size && (i + 1 <= woven || (woven - i) * FIVE > j)
+                when (if (there) rows.getOrNull(i)?.mark(j) else null) {
                     'g' -> drawRoundRect(h.right, tl, s, r)
                     'y' -> { drawRoundRect(h.near, tl, s, r, style = Stroke(1.dp.toPx())); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + cell); lineTo(tl.x + cell, tl.y + cell); close() }, h.near) }
                     '-' -> drawRoundRect(c.lineStrong, tl, s, r, style = Stroke(0.9.dp.toPx()))
                     ' ' -> drawRoundRect(c.lineStrong.copy(alpha = 0.5f), tl, s, r, style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 1.5.dp.toPx()))))
                     else -> drawCircle(c.line, cell * 0.22f, tl + Offset(cell / 2, cell / 2))
                 }
+            }
+            val k = tieOff.value
+            if (k > 0f) {
+                val at = Offset(size.width - 4.dp.toPx(), 4.dp.toPx())
+                val r = 4.5f.dp.toPx() * settle(k)
+                drawCircle(c.bg, r + 1.5f.dp.toPx(), at)
+                if (p.flag("found")) drawCircle(h.right, r, at) else drawCircle(c.text2, r * 0.8f, at, style = Stroke(1.5f.dp.toPx()))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, Type.meta, color = c.text, lines = 1) }
@@ -681,9 +725,10 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
 // ---- the end of my game
 
 @Composable
-private fun Ending(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, waiting: Int, over: Boolean, tie: () -> Float) {
+private fun Ending(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, waiting: Int, over: Boolean, others: Int, tie: () -> Float) {
     val c = Ui.c
     val wait = if (!over && waiting > 0) (if (waiting == 1) "Waiting for one more player." else "Waiting for $waiting more players.") else null
+    if (others > 0 && !over) Waiting(others, waiting)
     if (found) {
         val dye = c.dyes[5] // the game's own colour
         Column(
@@ -745,4 +790,29 @@ internal fun DrawScope.hushwordEmblem(color: Color) {
     drawLine(color, Offset(x0 - w * 0.04f, y), Offset(x0 + FIVE * s + 4 * g + w * 0.02f, y), w * 0.03f, StrokeCap.Round)
     drawCircle(color, w * 0.045f, Offset(x0 - w * 0.04f, y))
     drawCircle(color, w * 0.045f, Offset(x0 + FIVE * s + 4 * g + w * 0.04f, y))
+}
+
+/** Waiting for the others: one knot for each, open until they finish; the newest closes before the eyes. */
+@Composable
+private fun Waiting(total: Int, waiting: Int) {
+    val c = Ui.c
+    val still = Ui.still
+    val done = (total - waiting).coerceIn(0, total)
+    val close = remember { Animatable(1f) }
+    var seen by remember { mutableIntStateOf(done) }
+    LaunchedEffect(done) { if (done > seen && !still) { close.snapTo(0f); close.animateTo(1f, tween(480)) }; seen = done }
+    Canvas(Modifier.fillMaxWidth().height(22.dp).semantics { contentDescription = "$done of $total others have finished" }) {
+        val gap = minOf(36.dp.toPx(), size.width / (total + 1))
+        val x0 = size.width / 2 - gap * (total - 1) / 2
+        val y = size.height / 2
+        drawLine(c.lineStrong, Offset(x0 - gap * 0.6f, y), Offset(x0 + gap * (total - 1) + gap * 0.6f, y), 1.5f.dp.toPx(), StrokeCap.Round)
+        for (i in 0 until total) {
+            val at = Offset(x0 + gap * i, y)
+            val shut = i < done
+            val k = if (shut && i == done - 1) close.value else if (shut) 1f else 0f
+            drawCircle(c.bg, 7.dp.toPx(), at)
+            if (k > 0f) drawCircle(c.text, 5.dp.toPx() * settle(k), at)
+            if (k < 1f) drawCircle(c.text2, 5.dp.toPx(), at, style = Stroke(1.6f.dp.toPx()))
+        }
+    }
 }
