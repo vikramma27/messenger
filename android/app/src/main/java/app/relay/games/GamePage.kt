@@ -183,7 +183,7 @@ fun GamePage(room: String, secret: String) {
                         "beads" -> Beadfall(t, names, busy, ::send, header, hints)
                         "ludo" -> Homeward(t, names, busy, ::send, header, hints)
                         "vannam" -> Shades(t, names, busy, ::send, header)
-                        "santhai" -> Bazaar(t, names, busy, ::send, header)
+                        "santhai" -> Empty("This game is no longer part of the app", "Bazaar was taken out. The other games are on the Play page.")
                         else -> Empty("Unknown game", "Update the app to play it.")
                     }
                 } }
@@ -399,7 +399,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
         sitting = n
     }
     LaunchedEffect(t.rev) {
-        if (t.kind == "ludo" || t.kind == "vannam" || t.kind == "santhai") { seen = t.rev; return@LaunchedEffect }
+        if (t.kind == "ludo" || t.kind == "vannam") { seen = t.rev; return@LaunchedEffect }
         val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
         seen = t.rev
         if (!news) return@LaunchedEffect
