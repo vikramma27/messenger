@@ -217,7 +217,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Sketch> { SketchPage(it.chat) }
             entry<Page.Status> { StatusPage(it.who) }
             entry<Page.NewStatus> { NewStatusPage(it.camera) }
-            entry<Page.Camera> { CameraPage(it.chat) }
+            entry<Page.Camera> { CameraPage(it.chat, it.file) }
             entry<Page.Profile> { ProfilePage() }
             entry<Page.Settings> { SettingsPage(it.section) }
             entry<Page.Sounds> { SoundsPage(it.kind) }
