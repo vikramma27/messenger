@@ -29,14 +29,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Photos and videos come from the phone's own camera app. This test plays that app: it writes into the address it was given. */
 @RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(application = BenchApp::class, sdk = [36], qualifiers = "w384dp-h832dp-xxhdpi")
 class CameraTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app = ApplicationProvider.getApplicationContext<BenchApp>()

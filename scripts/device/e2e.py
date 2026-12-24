@@ -13,6 +13,9 @@ MAIN = '/app.relay.MainActivity'
 def front(pkg): sh(f'am start -W -n {pkg}{MAIN}'); time.sleep(1.2)
 def home(pkg):
     front(pkg)
+    if find('Locked', exact=True): # an earlier step has set this code
+        for d in '258025': tap(d, exact=True)
+        tap('Continue'); time.sleep(1.5)
     for _ in range(4):
         if find('Assistant', exact=True) and not find('Back', exact=True):
             n = [x for x in nodes() if x[3][1] > emu.high() * 0.85 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
@@ -133,6 +136,19 @@ def reply():
     see('Reply', exact=True); shot('a-reply-1'); tap('Reply', exact=True); time.sleep(1.5); sh('input text Yes,%ssee%syou%sthere'); time.sleep(1); shot('a-reply-2')
     sh('input keyevent 66') if not find('Send') else tap('Send'); time.sleep(3); shot('a-reply-3'); sh('cmd statusbar collapse')
     front(B); see('Yes, see you there', 30); shot('b-reply')
+
+def camera():
+    """A photo with the phone's own camera app: out of the chat, back with the picture, and over to B."""
+    for p in (A, B): sh(f'pm grant {p} android.permission.CAMERA', ok=False)
+    home(A); tap('Contact'); tap('Camera', exact=True); see("Take it with your phone's camera"); shot('a-camera-1-choice')
+    tap('Photo', exact=True); time.sleep(4)
+    for _ in range(4): # what the camera app asks when it is opened for the first time
+        n = next((w for w in ('While using the app', 'Allow', 'NEXT', 'Next', 'Got it', 'Continue', "Don’t allow", 'No thanks') if find(w, exact=True)), None)
+        if not n: break
+        tap(n, exact=True); time.sleep(1.5)
+    shot('a-camera-2-phone'); tap('Shutter'); time.sleep(4); shot('a-camera-3-taken'); tap('Done'); time.sleep(3)
+    shot('a-camera-4-last-look'); tap('Send', exact=True); time.sleep(6); shot('a-camera-5-chat')
+    home(B); tap('Local User'); time.sleep(4); shot('b-camera-6-arrived'); see('Photo')
 
 def call(video=False):
     kind = 'video' if video else 'voice'
