@@ -462,8 +462,9 @@ class Media internal constructor(private val e: Engine) {
     }
 
     /** Frees storage: the files go, the messages stay and can get them again from another phone of the chat. */
+    /** A file of an own message that has not gone yet, is planned or failed stays: nobody else has it, and it is still to be sent. */
     suspend fun free(all: List<FileRow>) = e.tx {
-        all.filter { it.path != null }.forEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }
+        all.filter { it.path != null && message(it.message)?.let { m -> m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) } != true }.forEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }
     }
 
     internal suspend fun sweep() {

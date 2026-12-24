@@ -71,6 +71,11 @@ object Taken {
     /** What was taken for the vault and could not go in, because it had locked itself or Android ended the app. */
     fun waiting(c: Context): List<Uri> = dir(c).listFiles().orEmpty().filter { it.name.startsWith("v-") && it.length() > 0 }.sortedBy { it.lastModified() }.map(Uri::fromFile)
 
+    private fun prefs(c: Context) = c.getSharedPreferences("camera", Context.MODE_PRIVATE)
+    /** Photo or video, as chosen the last time: it opens first. */
+    fun last(c: Context) = prefs(c).getBoolean("video", false)
+    fun choose(c: Context, video: Boolean) = prefs(c).edit().putBoolean("video", video).apply()
+
     private val held = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** False when this file is on its way into the vault already. */
     fun claim(u: Uri) = held.add(u.lastPathSegment.orEmpty())
@@ -82,6 +87,9 @@ object Taken {
         File(c.cacheDir, "camera").deleteRecursively()
     }
 }
+
+/** A work profile, the phone's administrator or parental controls may turn the camera off. */
+internal fun forbidden(c: Context) = runCatching { (c.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager).getCameraDisabled(null) }.getOrDefault(false)
 
 /** Removes a file that was taken for this app. Anything else, such as a picture of the gallery, stays as it is. */
 internal fun drop(u: Uri) { if (u.scheme == "file") File(u.path!!).delete() }
@@ -125,6 +133,9 @@ fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTa
         }
     }
     fun go(video: Boolean) {
+        if (file != null) return // tapped twice: the camera is opening already
+        if (forbidden(c)) { a.say("The camera is turned off on this phone, for example by a work profile or parental controls."); return }
+        Taken.choose(c, video)
         val call = a.graph.calls.now.value
         if (call != null && call.stage != Stage.OVER && call.camera) { a.say("Your call is using the camera. Stop your video in the call first."); return }
         Taken.tidy(c)
@@ -140,6 +151,10 @@ fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTa
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refused = !it; if (it) go(film) }
     fun take(video: Boolean) { film = video; if (access.has(Manifest.permission.CAMERA)) go(video) else ask.launch(Manifest.permission.CAMERA) }
 
+    // As quick as a camera button should be: the camera that was chosen last opens at once. Coming back without a picture, the
+    // choice is here. Only once per page: not again after the lock, a turn of the phone, or Android making the page anew.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!asked) { asked = true; take(Taken.last(c)) } }
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         IconBtn(R.drawable.ic_close, "Close", Modifier.padding(4.dp), onClick = onClose)

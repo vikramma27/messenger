@@ -4,12 +4,18 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Format
+import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Effect
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.container.Mp4OrientationData
+import androidx.media3.muxer.BufferInfo
+import androidx.media3.muxer.Muxer
+import androidx.media3.transformer.DefaultMuxer
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -53,6 +59,21 @@ object Shrink {
         return EditedMediaItem.Builder(media).setRemoveAudio(cut.mute).setEffects(Effects(emptyList(), video)).build()
     }
 
+    /**
+     * Writes the video and nothing about it: the encoder would copy what the camera wrote into the original, such as the place
+     * where it was filmed. Only the turn of the picture stays, which the video needs to be seen upright.
+     */
+    class Placeless(private val inner: Muxer.Factory = DefaultMuxer.Factory()) : Muxer.Factory by inner {
+        override fun create(path: String): Muxer = object : Muxer {
+            val m = inner.create(path)
+            override fun addTrack(format: Format) = m.addTrack(format.buildUpon().setMetadata(keep(format.metadata)).build())
+            override fun writeSampleData(trackId: Int, byteBuffer: java.nio.ByteBuffer, bufferInfo: BufferInfo) = m.writeSampleData(trackId, byteBuffer, bufferInfo)
+            override fun addMetadataEntry(metadataEntry: Metadata.Entry) { if (metadataEntry is Mp4OrientationData) m.addMetadataEntry(metadataEntry) }
+            override fun close() = m.close()
+        }
+        private fun keep(all: Metadata?): Metadata? = all?.let { x -> (0 until x.length()).map(x::get).filterIsInstance<Mp4OrientationData>().takeIf { it.isNotEmpty() }?.let { Metadata(it) } }
+    }
+
     /** About how large the sent video will be: what the encoder usually makes of this length, never more than the original's share. */
     fun estimate(millis: Long, original: Long, best: Boolean, cut: Cut): Long {
         val length = ((if (cut.to > cut.from) cut.to else millis) - cut.from).coerceAtLeast(0)
@@ -72,7 +93,7 @@ object Shrink {
                 val ticker = launch { val h = ProgressHolder(); while (true) { delay(250); t?.let { if (it.getProgress(h) == Transformer.PROGRESS_STATE_AVAILABLE) share(h.progress / 100f) } } }
                 try {
                     suspendCancellableCoroutine { k ->
-                        val x = Transformer.Builder(c).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC).addListener(object : Transformer.Listener {
+                        val x = Transformer.Builder(c).setMuxerFactory(Placeless()).setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC).addListener(object : Transformer.Listener {
                             override fun onCompleted(composition: Composition, exportResult: ExportResult) { if (k.isActive) k.resume(Unit) }
                             override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { if (k.isActive) k.resumeWithException(IOException(exportException)) }
                         }).build()

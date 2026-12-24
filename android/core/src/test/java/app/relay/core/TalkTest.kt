@@ -312,6 +312,13 @@ class TalkTest {
         until("seen") { a.e.dao.viewersFlow(s.guid).first().size == 1 }
         a.e.chats.deleteStory(a.e.dao.story(s.guid)!!)
         until("status gone") { b.e.dao.story(s.guid) == null }
+
+        // Whom I blocked has no status any more on my phone, also not among the muted ones.
+        a.e.chats.postStory("Evening", 0, null, 24, emptySet())
+        until("status again") { b.e.dao.storyGroupsFlow(b.e.now()).first().any { it.contact.id == a.id } }
+        b.e.chats.block(a.id, true)
+        assertTrue(b.e.dao.storyGroupsFlow(b.e.now()).first().none { it.contact.id == a.id })
+        assertTrue(b.e.dao.storyGroupsAllFlow(b.e.now()).first().none { it.contact.id == a.id })
     }
 
     @Test fun messagesWaitForTheirTime() = runBlocking<Unit> {

@@ -371,7 +371,7 @@ fun SeePlacePage(guid: String) {
     val c = LocalContext.current
     val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
     val x = remember(guid) { a.dao.messageFlow(guid) }.collectAsStateWithLifecycle(null).value?.message
-    val p = remember(x?.extra) { x?.let { json.decodeFromString(Content.serializer(), it.extra) }?.let { it as? Place ?: (it as? app.relay.core.Meet)?.place } }
+    val p = remember(x?.extra) { x?.takeIf { !it.deleted }?.let { runCatching { json.decodeFromString(Content.serializer(), it.extra) }.getOrNull() }?.let { it as? Place ?: (it as? app.relay.core.Meet)?.place } }
     if (x == null || p == null) return Column(Modifier.fillMaxSize()) { TopBar("Location", { nav.back() }) }
     val now = rememberNow(10_000)
     val people by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())

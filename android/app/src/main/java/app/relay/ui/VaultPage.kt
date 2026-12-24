@@ -292,11 +292,14 @@ private fun Inside(v: Vault) {
             } finally { busy = ""; if (own) uris.forEach(Taken::release) }
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { a.graph.vaultStays = false; if (it.isNotEmpty() && v.space != null) bring(it, false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { a.graph.vaultStays = false; if (it.isNotEmpty()) { if (v.space != null) bring(it, false) else a.say(LOCKED_MEANWHILE) } }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         a.graph.vaultStays = false
         val x = out; out = null
-        if (u != null && x != null && v.space != null) { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } finally { busy = "" } } }
+        // Nothing readable that is only half there stays outside: the empty or cut file goes again.
+        fun unmake() = runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u!!) }
+        if (u != null && (x == null || v.space == null)) { unmake(); a.say(LOCKED_MEANWHILE) } // locked, or the page was made anew meanwhile
+        else if (u != null && x != null) { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake() }; throw t } finally { busy = "" } } }
     }
     fun choose(vararg types: String) { a.graph.vaultStays = true; pick.launch(arrayOf(*types)) }
 
@@ -457,3 +460,5 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
         Button("Save", Modifier.fillMaxWidth(), enabled = all.all { it.length >= 4 }, busy = busy) { busy = true; scope.launch { try { bad = onDone(all) } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = if (x.message == "pin_taken") "Choose another PIN." else explain(x) } finally { busy = false } } }
     }
 }
+
+private const val LOCKED_MEANWHILE = "The vault locked itself meanwhile, so nothing was done. Open it and try again."

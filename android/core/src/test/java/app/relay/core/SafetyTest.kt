@@ -251,6 +251,24 @@ class SafetyTest {
         until("ended at the other side") { (json.decodeFromString(Content.serializer(), b.e.dao.message(g)!!.extra) as Place).until <= b.e.now() }
     }
 
+    /** A live location ends for good when its message is deleted, or when the other person is blocked: not one more position goes. */
+    @Test fun aLiveLocationStopsWhenDeletedOrBlocked() = runBlocking {
+        val (a, b) = pair()
+        val end = a.e.now() + 3_600_000
+        val g = a.e.chats.sendPlace(b.id, Place(13.08, 80.27, until = end))
+        b.has(g)
+        assertTrue(a.e.chats.movePlace(g, 13.09, 80.28, 5f, end))
+        until("moved") { (json.decodeFromString(Content.serializer(), b.e.dao.message(g)!!.extra) as Place).lat == 13.09 }
+        a.e.chats.block(b.id, true)
+        assertFalse("blocked: nothing more to them", a.e.chats.movePlace(g, 13.10, 80.29, 5f, end))
+        delay(1500)
+        assertEquals("the blocked side keeps the last position before the block", 13.09, (json.decodeFromString(Content.serializer(), b.e.dao.message(g)!!.extra) as Place).lat, 0.0)
+        a.e.chats.block(b.id, false)
+        val h = a.e.chats.sendPlace(b.id, Place(13.08, 80.27, until = end))
+        a.e.chats.delete(listOf(a.e.dao.message(h)!!), everywhere = true)
+        assertFalse("deleted: the share is over", a.e.chats.movePlace(h, 13.11, 80.30, 5f, end))
+    }
+
     /** "Delete for me" can be taken back for a moment, then it is gone for good. */
     @Test fun deletingForMeCanBeUndone() = runBlocking {
         val (a, b) = pair()

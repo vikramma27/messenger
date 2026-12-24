@@ -22,6 +22,8 @@ import app.relay.ui.PhotoLabel
 import app.relay.ui.PhotoStroke
 import app.relay.ui.Shrink
 import kotlinx.coroutines.flow.first
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTouchInput
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -227,6 +229,32 @@ class PicturesTest {
         rule.work { until("gone here too") { e.tx { story(s.guid) } == null } }
         rule.tap("Status · Evening")
         rule.see("This status has ended.")
+    }
+
+    /** Holding a status still to read it, then letting go, is no tap: it does not jump to the next part. */
+    @Test fun holdingAStatusAndLettingGoStaysOnThePart() {
+        val o = twoOfUs()
+        rule.work { o.e.chats.postStory("First part", 0, null, 24, emptySet()); kotlinx.coroutines.delay(20); o.e.chats.postStory("Second part", 0, null, 24, emptySet()) }
+        rule.work { until("both are here") { stories(o.id).size == 2 } }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Status(o.id)) }
+        rule.see("First part").performTouchInput { longClick(durationMillis = 1500) }
+        rule.waitForIdle()
+        assertTrue("still the first part", rule.onAllNodes(androidx.compose.ui.test.hasText("Second part")).fetchSemanticsNodes(false).isEmpty())
+    }
+
+    /** One tap on the bin took a part away for everybody. It asks first, and the part waits meanwhile. */
+    @Test fun deletingAPartOfMyStatusAsksFirst() {
+        twoOfUs()
+        rule.work { e.chats.postStory("Mine", 0, null, 24, emptySet()) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Status(e.me.value!!.id)) }
+        rule.see("Mine")
+        rule.tap("Delete this part for everybody")
+        rule.see("Delete this part?")
+        rule.tap("Cancel")
+        assertEquals(1, rule.work { stories(e.me.value!!.id) }.size)
+        rule.tap("Delete this part for everybody")
+        rule.tap("Delete")
+        rule.work { until("gone") { stories(e.me.value!!.id).isEmpty() } }
     }
 
     @Test fun theAudienceOfAStatusSurvivesANewPage() {
