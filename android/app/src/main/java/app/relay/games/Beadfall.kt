@@ -99,9 +99,9 @@ private class BeadGeo(size: Size, val cols: Int, val rows: Int) {
     /** The posts of the frame, inside of each. */
     val postL = left - 0.62f * p
     val postR = right + 0.62f * p
-    /** Where a waiting bead hangs from the beam: mine at my end, theirs at theirs, inside the posts. */
-    val restL = left - 0.12f * p
-    val restR = right + 0.12f * p
+    /** Where a waiting bead sits, strung on the beam between the posts and the outer cords: mine at my end, theirs at theirs. */
+    val restL = left
+    val restR = right
     fun x(col: Int) = left + (col + 0.5f) * p
     fun y(row: Int) = floor - 0.5f * q - row * q
     fun col(at: Float): Int = ((at - left) / p).toInt().takeIf { at >= left && it in 0 until cols } ?: -1
@@ -215,7 +215,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     var pick by remember(t.rev) { mutableIntStateOf(-1) }
     var note by remember(t.rev) { mutableStateOf<String?>(null) }
     val lift = remember(t.rev) { Animatable(0f) }
-    // My bead follows the finger from cord to cord; it hangs at my end of the beam until I touch the board.
+    // My bead follows the finger from cord to cord; it sits strung on the beam at my end until I touch the board.
     val hand = remember { Animatable(-1f) }
 
     fun drop(col: Int) { if (!busy && drops.containsKey(col)) { look = -1; tap.play(Tap.SEND); send(action("drop") { put("col", col) }) } }
@@ -408,8 +408,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                             // Their bead travels along under the beam from their end, then waits over its cord.
                             val e = inOut(span(ms, plan.aimAt, plan.aimAt + AIM))
                             x = g.restR + (x - g.restR) * e
-                            y = g.hover
-                            drawLine(c.text.copy(alpha = 0.5f), Offset(x, g.rail + 0.15f * p), Offset(x, y - g.r), 1.2f.dp.toPx())
+                            y = g.rail + (g.hover - g.rail) * e
+                            if (e > 0.05f) drawLine(c.text.copy(alpha = 0.5f), Offset(x, g.rail + 0.15f * p), Offset(x, y - g.r), 1.2f.dp.toPx())
                         } else if (fall > 0f) y -= fall * g.q
                     }
                     if (k == plan.pullCol && sinking) y -= sink * g.q
@@ -446,8 +446,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     }
                 }
 
-                // The beads in hand. Mine hangs from the beam at my end, comes to the cord under the finger and shows where it lands,
-                // or is held back for a second look. Theirs hangs at their end while they choose.
+                // The beads in hand. Mine sits on the beam at my end, comes to the cord under the finger and shows where it lands,
+                // or is held back for a second look. Theirs sits at their end while they choose.
                 if (!over && live && drops.isNotEmpty() && !pulling) {
                     val k = if (look >= 0) look else if (aim >= 0) aim else -1
                     val hx = hand.value
@@ -464,13 +464,11 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                             bead(me, Offset(bx, y), g.r * 1.08f, mine)
                         } else bead(me, Offset(bx, g.hover), g.r, mine, 0.35f)
                     } else {
-                        drawLine(c.text.copy(alpha = 0.5f), Offset(g.restL, g.rail + 0.15f * p), Offset(g.restL, g.hover - g.r * 0.8f), 1.2f.dp.toPx())
-                        bead(me, Offset(g.restL, g.hover), g.r * 0.8f, mine)
+                        bead(me, Offset(g.restL, g.rail), g.r * 0.8f, mine)
                     }
                 }
                 if (theirs && (ms == REST || plan.dropTo < 0 || ms >= plan.landAt)) {
-                    drawLine(c.text.copy(alpha = 0.5f), Offset(g.restR, g.rail + 0.15f * p), Offset(g.restR, g.hover - g.r * 0.8f), 1.2f.dp.toPx())
-                    bead(other, Offset(g.restR, g.hover), g.r * 0.8f, dye(other), 0.9f)
+                    bead(other, Offset(g.restR, g.rail), g.r * 0.8f, dye(other), 0.9f)
                 }
             }
             // One tap surface per thread for screen readers and tests; touch goes to the board above.
