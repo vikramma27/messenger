@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,29 +50,49 @@ fun copy(c: Context, text: String, private: Boolean = false) {
     c.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
 
+/**
+ * This person's own page: their picture wearing their ring while a status is up, and the way to everything that is theirs.
+ * It is a page of its own, so back from any page it leads to comes here again, scrolled as it was.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun YouSheet(onClose: () -> Unit) = Sheet(onClose) {
+fun YouPage() {
     val nav = LocalNav.current
     val e = LocalActs.current.engine
     val me by e.me.collectAsStateWithLifecycle()
     val hidden = e.settings.collectAsStateWithLifecycle().value.vaultHidden
-    fun go(p: Page) { onClose(); nav.go(p) }
-    me?.let { m ->
-        Row(Modifier.fillMaxWidth().clickable { go(Page.Profile) }.padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, lines = 1); Say("@${m.handle} \u00b7 ${dyeOf(m.id).name} thread", Type.bodySmall, color = Ui.c.text2) }
-            Glyph(R.drawable.ic_edit, tint = Ui.c.text2)
+    val ring = rememberMyRing()
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize()) {
+        TopBar("You", { nav.back() }, line = scroll.value > 0)
+        Column(Modifier.weight(1f).verticalScroll(scroll).safeBottom()) {
+            me?.let { m ->
+                val up = ring?.up == true
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(88.dp), Alignment.Center) {
+                        Box(Modifier.size(76.dp).myRing(ring, dyeOf(m.id).solid, 5.dp).clip(Shape.full)
+                            .combinedClickable(onClickLabel = if (up) "Show my status" else "Edit my profile", onLongClickLabel = if (up) "Edit my profile" else null, onLongClick = if (up) ({ nav.go(Page.Profile) }) else null) { nav.go(if (up) Page.Status(m.id) else Page.Profile) }
+                            .semantics { contentDescription = if (up) myRingWords(ring!!) else "Your picture" }) { Avatar(m.id, m.name, m.picture, 76.dp) }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Say(m.name, Type.title, lines = 2)
+                        Say("@${m.handle} \u00b7 ${dyeOf(m.id).name} thread", Type.bodySmall, color = Ui.c.text2)
+                    }
+                }
+                Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
+                if (ring != null && ring.up) Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { nav.go(Page.Status(m.id)) }
+            }
+            Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { nav.go(Page.Invite()) }
+            if (!hidden) Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }
+            Item("Lists", "Shopping, plans and tasks, shared with a chat", R.drawable.ic_checklist) { nav.go(Page.Lists) }
+            Item("Starred messages", null, R.drawable.ic_star) { nav.go(Page.Starred) }
+            Item("Scheduled messages", null, R.drawable.ic_schedule) { nav.go(Page.Waiting(null)) }
+            Item("Reminders", null, R.drawable.ic_alarm) { nav.go(Page.Reminders) }
+            Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }
+            Item("Backup", null, R.drawable.ic_backup) { nav.go(Page.Backup) }
+            Item("Settings", null, R.drawable.ic_settings) { nav.go(Page.Settings()) }
         }
     }
-    Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { go(Page.Invite()) }
-    if (!hidden) Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { go(Page.Vault) }
-    Item("Lists", "Shopping, plans and tasks, shared with a chat", R.drawable.ic_checklist) { go(Page.Lists) }
-    Item("Starred messages", null, R.drawable.ic_star) { go(Page.Starred) }
-    Item("Scheduled messages", null, R.drawable.ic_schedule) { go(Page.Waiting(null)) }
-    Item("Reminders", null, R.drawable.ic_alarm) { go(Page.Reminders) }
-    Item("Devices", null, R.drawable.ic_devices) { go(Page.Devices) }
-    Item("Backup", null, R.drawable.ic_backup) { go(Page.Backup) }
-    Item("Settings", null, R.drawable.ic_settings) { go(Page.Settings()) }
 }
 
 @Composable

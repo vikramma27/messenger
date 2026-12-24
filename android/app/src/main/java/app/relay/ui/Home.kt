@@ -103,9 +103,8 @@ fun Tab(nav: Nav) {
  */
 @Composable
 fun HomeBar(title: String, line: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
-    var you by remember { mutableStateOf(false) }
-    TopBar(title, line = line) { actions(); if (room() == Room.COMPACT) MyFace(38) { you = true } }
-    if (you) YouSheet { you = false }
+    val nav = LocalNav.current
+    TopBar(title, line = line) { actions(); if (room() == Room.COMPACT) MyFace(38) { nav.go(Page.You) } }
 }
 
 /** What the bar reports at a place: a number, or a dot with a meaning. */
@@ -160,7 +159,6 @@ private fun BottomBar(nav: Nav) {
 fun Rail(nav: Nav) {
     val c = Ui.c
     val n = signs()
-    var you by remember { mutableStateOf(false) }
     val tops = remember { mutableStateMapOf<Spot, Float>() }
     val y by animateFloatAsState(tops[nav.tab] ?: 0f, Motion.sag(Ui.still), label = "sag")
     Column(
@@ -175,9 +173,8 @@ fun Rail(nav: Nav) {
         Spacer(Modifier.height(8.dp))
         spots().forEach { s -> Place(s, nav.tab == s, n[s], Modifier.width(80.dp).height(68.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = s } }
         Spacer(Modifier.weight(1f))
-        MyFace(44) { you = true }
+        MyFace(40) { nav.go(Page.You) }
     }
-    if (you) YouSheet { you = false }
 }
 
 @Composable
@@ -197,9 +194,14 @@ private fun Place(d: Spot, on: Boolean, sign: Sign?, modifier: Modifier, onClick
     }
 }
 
-/** This person's own picture, as the way to the profile and the settings. */
+/** This person's own picture, as the way to their page. While their status is up it wears their ring, with a sign for news. */
 @Composable
 fun MyFace(side: Int, onClick: () -> Unit) {
     val me by LocalActs.current.engine.me.collectAsStateWithLifecycle()
-    Box(Modifier.size(48.dp).clip(Shape.full).clickable(onClickLabel = "Profile and settings", role = Role.Button, onClick = onClick).semantics { contentDescription = "You" }, Alignment.Center) { me?.let { Avatar(it.id, it.name, it.picture, side.dp) } }
+    val ring = rememberMyRing()
+    val dye = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
+    Box(Modifier.size(48.dp).clip(Shape.full).clickable(onClickLabel = "Profile and settings", role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "You" + (ring?.takeIf { it.up }?.let { ", " + myRingWords(it).replaceFirstChar(Char::lowercase) } ?: "") }, Alignment.Center) {
+        me?.let { Box(Modifier.size(side.dp).myRing(ring, dye, ((48 - side) / 2 - 1).coerceIn(2, 4).dp)) { Avatar(it.id, it.name, it.picture, side.dp) } }
+    }
 }

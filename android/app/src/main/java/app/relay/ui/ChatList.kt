@@ -132,7 +132,7 @@ fun ChatList() {
     var filter by rememberSaveable(stateSaver = Filter.saver) { mutableStateOf<Filter>(Filter.All) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var fresh by remember { mutableStateOf(false) }
+    val fresh = rememberHub() // the sheet of new things comes back with back from the page it opened
     var folder by remember { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
     val list = rememberLazyListState()
@@ -202,10 +202,10 @@ fun ChatList() {
                 }
             }
         }
-        if (picked.isEmpty() && (open.isNotEmpty() || archived > 0) && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
+        if (picked.isEmpty() && (open.isNotEmpty() || archived > 0) && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh.show() }
     }
-    if (fresh) Sheet({ fresh = false }) {
-        fun go(p: Page) { fresh = false; nav.go(p) }
+    if (fresh.shown) Sheet({ fresh.close() }) {
+        fun go(p: Page) = fresh.go(nav, p)
         Item("New chat", "With somebody in your circle", R.drawable.ic_chat_bubble) { go(Page.NewChat) }
         Item("New group", "Up to 50 people", R.drawable.ic_group_add) { go(Page.NewGroup()) }
         Item("Temporary chat", "A group that erases itself on every phone when its time is up", R.drawable.ic_timer) { go(Page.NewGroup(temporary = true)) }
