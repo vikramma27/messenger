@@ -1,0 +1,588 @@
+package app.relay.ui
+
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.calculateTargetValue
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp as mix
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+// "Held to the light": a photo, a film or a page is lifted out of the chat and held up on its thread. Its surroundings take a
+// quiet light from its own colours; the other pictures of the chat hang on a thread below it, the present one tied as the knot.
+// Let go, in any direction, it falls back into the place it came from.
+
+// ---- the light of a picture
+
+/** The two colours a picture gives its surroundings, measured once, off the main thread. */
+@Immutable
+data class Glow(val top: Color, val low: Color) {
+    companion object {
+        private val shelf = android.util.LruCache<Any, Glow>(160)
+        fun known(key: Any): Glow? = shelf.get(key)
+        fun keep(key: Any, g: Glow) { shelf.put(key, g) }
+
+        /** The average colour of the upper and the lower half of [b]. Cheap: [b] is shrunk to 12 x 12 first. */
+        fun of(b: Bitmap): Glow? = runCatching {
+            val s = Bitmap.createScaledBitmap(if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b, 12, 12, true)
+            fun mean(from: Int, to: Int): Color {
+                var r = 0f; var g = 0f; var u = 0f; var n = 0
+                for (y in from until to) for (x in 0 until 12) { val p = s.getPixel(x, y); r += (p shr 16 and 255); g += (p shr 8 and 255); u += (p and 255); n++ }
+                return Color(r / n / 255f, g / n / 255f, u / n / 255f)
+            }
+            Glow(mean(0, 6), mean(6, 12))
+        }.getOrNull()
+
+        /** For a little stored picture (the bytes a message carries). */
+        fun of(bytes: ByteArray?): Glow? = bytes?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.let(::of) }.getOrNull() }
+    }
+}
+
+/** A colour of the picture made quiet: deep and low for a dark room, a faint tint of paper for a light one. */
+internal fun quiet(c: Color, dark: Boolean): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.RGBToHSV((c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt(), hsv)
+    val s = minOf(hsv[1], 0.6f)
+    val v = hsv[2]
+    return if (dark) Color.hsv(hsv[0], s * 0.8f, 0.07f + 0.15f * v) else Color.hsv(hsv[0], s * 0.16f, 0.935f + 0.04f * v)
+}
+
+/** True where the room around a picture is dark (the night look, and every film). Words and signs take the matching colour. */
+val LocalDarkRoom = staticCompositionLocalOf { true }
+
+private val NIGHT_INK = Color(0xFFF1EEE7)
+private val ROOM = Color(0xFF0D0C0B)
+
+// ---- one picture in the light box
+
+/**
+ * What the light box knows about the picture in front, and what a picture can ask of it: show or hide what is around it,
+ * be pulled away, hide everything around it (a film on the whole screen, or in a small window).
+ */
+@Stable
+class Frame internal constructor(private val close: () -> Unit, private val enough: Float) {
+    var bars by mutableStateOf(true)
+    var immersed by mutableStateOf(false)
+    /** How far the finger has pulled the picture away from its place. */
+    var pull by mutableStateOf(Offset.Zero)
+        private set
+    internal var height = 1f
+    /** 0 in its place, 1 a full screen away. */
+    val pulled: Float get() = (pull.getDistance() / height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    /** Keys for the picture in front (a film takes the arrows); false: the light box handles the key. */
+    var keys: ((KeyEvent) -> Boolean)? = null
+    private var back: Job? = null
+
+    fun tap() { bars = !bars }
+    fun drag(by: Offset) { back?.cancel(); pull += by }
+
+    /** The finger let go: far or fast enough and the picture goes back into the chat from where it is now; otherwise it returns. */
+    suspend fun letGo(v: Velocity, still: Boolean) {
+        val fast = hypot(v.x, v.y) > enough && (v.x * pull.x + v.y * pull.y) > 0
+        if (pull.getDistance() > height * 0.12f || fast) { close(); return }
+        if (still) { pull = Offset.Zero; return }
+        animate(Offset.VectorConverter, pull, Offset.Zero, animationSpec = spring(0.78f, 520f)) { o, _ -> pull = o }
+    }
+}
+
+/**
+ * The light box: [count] pictures (or pages) side by side, starting at [start]. Swiping goes to the next one with depth: the one
+ * that leaves sinks back, the next one comes over it. [film]: a video, for which the room goes dark. [glow] gives the light of a
+ * picture; [thumb] draws the small picture for the thread at the bottom (none: no thread, as for a picture that opens once).
+ * [travel] is where a picture comes from and goes back to (its bubble).
+ */
+@Composable
+fun Lightbox(
+    count: Int, start: Int, key: (Int) -> Any, onClose: () -> Unit,
+    film: (Int) -> Boolean = { false },
+    glow: suspend (Int) -> Glow? = { null },
+    head: @Composable ColumnScope.(Int) -> Unit,
+    tools: @Composable RowScope.(Int) -> Unit = {},
+    foot: @Composable ColumnScope.(Int) -> Unit = {},
+    thumb: (@Composable (Int) -> Unit)? = null,
+    what: String = "Pictures",
+    travel: @Composable (Int) -> Modifier = { Modifier },
+    onPage: (Int) -> Unit = {},
+    pager: PagerState = rememberPagerState(start.coerceIn(0, (count - 1).coerceAtLeast(0))) { count },
+    page: @Composable Frame.(Int, Boolean) -> Unit,
+) {
+    val still = Ui.still
+    val scope = rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val close by rememberUpdatedState(onClose)
+    val frame = remember { Frame({ close() }, with(density) { 1400.dp.toPx() }) }
+    val now = pager.currentPage.coerceIn(0, (count - 1).coerceAtLeast(0))
+    LaunchedEffect(now) { onPage(now) }
+
+    // The light of the picture in front, mixed into the room once per picture.
+    val night = Ui.c.dark
+    val dark = night || film(now)
+    var light by remember { mutableStateOf<Glow?>(null) }
+    LaunchedEffect(now, count) { light = Glow.known(key(now)) ?: withContext(Dispatchers.Default) { runCatching { glow(now) }.getOrNull() }?.also { Glow.keep(key(now), it) } }
+    val base = if (dark) ROOM else Ui.c.bg
+    val spec = if (still) tween<Color>(0) else tween(Film.LIFT)
+    val top by animateColorAsState(light?.let { quiet(it.top, dark) } ?: base, spec, label = "top")
+    val low by animateColorAsState(light?.let { quiet(it.low, dark) } ?: base, spec, label = "low")
+    val ink = if (dark) NIGHT_INK else Ui.c.text
+    LightBars(dark)
+
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun go(by: Int) { val to = (pager.currentPage + by).coerceIn(0, count - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to) } }
+    val shown = frame.bars && !frame.immersed && frame.pull == Offset.Zero
+
+    CompositionLocalProvider(LocalDarkRoom provides dark, LocalContentColor provides ink) {
+        Box(
+            Modifier.fillMaxSize()
+                .onSizeChanged { frame.height = it.height.toFloat() }
+                .drawGround(top, low, dark) { 1f - (frame.pulled * 1.6f).coerceIn(0f, 1f) }
+                .focusRequester(focus).focusable()
+                .onKeyEvent { e ->
+                    if (frame.keys?.invoke(e) == true) return@onKeyEvent true
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (e.key) {
+                        Key.DirectionRight, Key.PageDown -> { go(1); true }
+                        Key.DirectionLeft, Key.PageUp -> { go(-1); true }
+                        Key.Escape -> { close(); true }
+                        else -> false
+                    }
+                }
+                .semantics {
+                    customActions = listOfNotNull(
+                        CustomAccessibilityAction("Next") { go(1); true }.takeIf { now < count - 1 },
+                        CustomAccessibilityAction("Previous") { go(-1); true }.takeIf { now > 0 },
+                        CustomAccessibilityAction(if (frame.bars) "Hide what is around it" else "Show what is around it") { frame.tap(); true },
+                    )
+                },
+        ) {
+            HorizontalPager(
+                pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { key(it) },
+                userScrollEnabled = frame.pull == Offset.Zero && !frame.immersed,
+            ) { i ->
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    if (still) return@graphicsLayer
+                    // Depth: the page on the left of the present place sinks back while the next one slides over it.
+                    val d = i - (pager.currentPage + pager.currentPageOffsetFraction)
+                    if (d < 0f) {
+                        val k = (-d).coerceIn(0f, 1f)
+                        translationX = k * size.width * 0.8f
+                        scaleX = 1f - 0.1f * k; scaleY = scaleX
+                        alpha = 1f - 0.75f * k
+                    }
+                }) {
+                    val mine = i == pager.currentPage
+                    Box(
+                        Modifier.fillMaxSize()
+                            .offset { if (mine) IntOffset(frame.pull.x.roundToInt(), frame.pull.y.roundToInt()) else IntOffset.Zero }
+                            .layout { m, c ->
+                                // A picture pulled away gets smaller as it goes, so that it fits back into its bubble.
+                                val k = if (mine && c.hasBoundedWidth && c.hasBoundedHeight) 1f - 0.32f * frame.pulled else 1f
+                                if (k >= 0.999f) { val p = m.measure(c); return@layout layout(p.width, p.height) { p.place(0, 0) } }
+                                val w = (c.maxWidth * k).roundToInt(); val h = (c.maxHeight * k).roundToInt()
+                                val p = m.measure(Constraints.fixed(w, h))
+                                layout(c.maxWidth, c.maxHeight) { p.place((c.maxWidth - w) / 2, (c.maxHeight - h) / 2) }
+                            }
+                            .then(travel(i)),
+                    ) { frame.page(i, mine && pager.settledPage == i) }
+                }
+            }
+
+            Fade(shown, Modifier.align(Alignment.TopCenter)) {
+                Row(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(top.copy(alpha = 0.92f), top.copy(alpha = 0f))))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBtn(app.relay.R.drawable.ic_arrow_back, "Back", tint = ink) { close() }
+                    Column(Modifier.weight(1f).padding(start = 4.dp)) { head(now) }
+                    tools(now)
+                }
+            }
+            Fade(shown, Modifier.align(Alignment.BottomCenter)) {
+                Column(
+                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(low.copy(alpha = 0f), low.copy(alpha = 0.94f), low)))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(top = 28.dp),
+                ) {
+                    foot(now)
+                    if (thumb != null && count > 1) Strip(pager, count, thumb, what, ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fade(on: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val t = if (Ui.still) 0 else 160
+    AnimatedVisibility(on, modifier, enter = fadeIn(tween(t)), exit = fadeOut(tween(t))) { content() }
+}
+
+/** The room: the picture's two colours from top to bottom, a soft shade in the corners when it is dark. Drawn only. */
+private fun Modifier.drawGround(top: Color, low: Color, dark: Boolean, alpha: () -> Float) = drawBehind {
+    val a = alpha()
+    if (a <= 0.003f) return@drawBehind
+    drawRect(Brush.verticalGradient(listOf(top, lerp(top, low, 0.5f), low)), alpha = a)
+    if (dark) drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f)), center, size.maxDimension * 0.75f), alpha = a)
+}
+
+/** The thread at the bottom: the small pictures hang from it, the one in front is the knot. Dragging along it goes through them. */
+@Composable
+private fun Strip(pager: PagerState, count: Int, thumb: @Composable (Int) -> Unit, what: String, ink: Color) {
+    val scope = rememberCoroutineScope()
+    val still = Ui.still
+    val haptic = haptics()
+    val dye = Ui.dye.solid
+    val pitch = 50.dp
+    val now = pager.currentPage
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(80.dp)
+            .pointerInput(count) {
+                detectTapGestures { o ->
+                    val pos = pager.currentPage + pager.currentPageOffsetFraction
+                    val i = (pos + (o.x - size.width / 2f) / pitch.toPx()).roundToInt().coerceIn(0, count - 1)
+                    scope.launch { if (still) pager.scrollToPage(i) else pager.animateScrollToPage(i) }
+                }
+            }
+            .pointerInput(count) {
+                var from = 0; var moved = 0f; var at = 0
+                detectHorizontalDragGestures(onDragStart = { from = pager.currentPage; moved = 0f; at = from }) { c, dx ->
+                    c.consume(); moved += dx
+                    val to = (from - moved / pitch.toPx()).roundToInt().coerceIn(0, count - 1)
+                    if (to != at) { at = to; haptic.play(Tap.PICK); scope.launch { pager.scrollToPage(to) } }
+                }
+            }
+            .semantics {
+                contentDescription = what
+                stateDescription = "${now + 1} of $count"
+                progressBarRangeInfo = ProgressBarRangeInfo(now.toFloat(), 0f..(count - 1).coerceAtLeast(1).toFloat(), (count - 2).coerceAtLeast(0))
+                setProgress("Go to") { v -> scope.launch { pager.scrollToPage(v.roundToInt().coerceIn(0, count - 1)) }; true }
+            },
+    ) {
+        val mid = constraints.maxWidth / 2f
+        val half = (maxWidth / pitch / 2).toInt() + 2
+        Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+            val pos = pager.currentPage + pager.currentPageOffsetFraction
+            val y = 14.dp.toPx(); val p = pitch.toPx()
+            thread(Offset(0f, y), Offset(size.width, y), ink.copy(alpha = 0.45f), 1.4.dp.toPx())
+            for (i in maxOf(0, now - half)..minOf(count - 1, now + half)) {
+                val x = mid + (i - pos) * p
+                drawLine(ink.copy(alpha = 0.45f), Offset(x, y), Offset(x, y + 10.dp.toPx()), 1.dp.toPx(), StrokeCap.Round)
+            }
+            knot(Offset(mid, y), dye, Color.Transparent, 5.dp.toPx(), ring = 0f)
+        }
+        for (i in maxOf(0, now - half)..minOf(count - 1, now + half)) Box(
+            Modifier.offset { IntOffset((mid + (i - (pager.currentPage + pager.currentPageOffsetFraction)) * pitch.toPx() - 20.dp.toPx()).roundToInt(), 24.dp.roundToPx()) }
+                .size(40.dp)
+                .graphicsLayer {
+                    val k = 1f - abs(i - (pager.currentPage + pager.currentPageOffsetFraction)).coerceIn(0f, 1f)
+                    scaleX = 1f + 0.28f * k; scaleY = scaleX; transformOrigin = TransformOrigin(0.5f, 0f)
+                    alpha = 0.72f + 0.28f * k
+                }
+                .clip(Shape.xs).clearAndSetSemantics { },
+        ) { thumb(i) }
+    }
+}
+
+// ---- a picture that can be looked at closely
+
+/** How close a picture is looked at. The place is kept as shares of the screen, so turning the phone keeps it. */
+@Stable
+class Zoom(scale: Float = 1f, fx: Float = 0f, fy: Float = 0f) {
+    var scale by mutableFloatStateOf(scale)
+        private set
+    private var fx by mutableFloatStateOf(fx)
+    private var fy by mutableFloatStateOf(fy)
+    /** The space the picture is shown in. */
+    var box by mutableStateOf(Size.Zero)
+        private set
+    /** Width by height of the picture; 0 while it is not known. */
+    var aspect by mutableFloatStateOf(0f)
+    internal var job: Job? = null
+
+    val zoomed get() = scale > 1.02f
+    val pan: Offset get() = Offset(fx * box.width, fy * box.height)
+    private fun place(p: Offset) { fx = if (box.width > 0) p.x / box.width else 0f; fy = if (box.height > 0) p.y / box.height else 0f }
+
+    fun fit(s: Size = box, a: Float = aspect): Size {
+        if (a <= 0f || s.width <= 0f || s.height <= 0f) return s
+        return if (a > s.width / s.height) Size(s.width, s.width / a) else Size(s.height * a, s.height)
+    }
+
+    /** How far the picture may move each way at [s] before an edge comes into the screen. */
+    fun reach(s: Float = scale): Offset { val f = fit(); return Offset(max(0f, (f.width * s - box.width) / 2), max(0f, (f.height * s - box.height) / 2)) }
+    private fun held(p: Offset, s: Float): Offset { val r = reach(s); return Offset(p.x.coerceIn(-r.x, r.x), p.y.coerceIn(-r.y, r.y)) }
+
+    /** The screen changed size (the phone turned): the same part of the picture stays in the middle, as close as before. */
+    fun resize(s: Size) { if (s == box) return; box = s; place(held(pan, scale)) }
+
+    /** Where a point of the screen lies on the picture, as shares of the fitted picture, -0.5 to 0.5 from its middle. */
+    fun onPicture(at: Offset): Offset { val f = fit(); val q = (at - box.center - pan) / scale; return Offset(q.x / f.width.coerceAtLeast(1f), q.y / f.height.coerceAtLeast(1f)) }
+
+    /** Two fingers moved: the point between them stays under them. The edges give softly when pushed further. */
+    fun move(centroid: Offset, by: Offset, factor: Float) {
+        val s0 = scale
+        val s1 = (s0 * factor).coerceIn(MIN * 0.8f, MAX * 1.25f)
+        val k = s1 / s0
+        val c = centroid - box.center
+        val p = (pan - c) * k + c
+        val r = reach(s1)
+        fun soft(v: Float, d: Float, lim: Float): Float { val q = v + d; return if (abs(q) > lim && abs(q) > abs(v)) v + d * 0.3f else q }
+        scale = s1
+        place(Offset(soft(p.x, by.x, r.x), soft(p.y, by.y, r.y)))
+    }
+
+    /** True when moving by [dx] would only push the picture against its side: then the finger turns the page instead. */
+    fun stuck(dx: Float): Boolean { val r = reach(); return dx < 0 && pan.x <= -r.x + 0.5f || dx > 0 && pan.x >= r.x - 0.5f }
+
+    /** Two taps: close in on that very point, or back to the whole picture. */
+    suspend fun toggle(at: Offset, still: Boolean) {
+        if (zoomed) return to(1f, Offset.Zero, still)
+        val f = fit()
+        val fill = if (f.width > 0 && f.height > 0) max(box.width / f.width, box.height / f.height) else 1f
+        val s1 = max(2.5f, fill).coerceAtMost(MAX)
+        val c = at - box.center
+        to(s1, held(c - (c - pan) * (s1 / scale), s1), still)
+    }
+
+    suspend fun to(s1: Float, p1: Offset, still: Boolean) {
+        val s0 = scale; val p0 = pan
+        if (still) { scale = s1; place(p1); return }
+        animate(0f, 1f, animationSpec = spring(0.9f, 420f)) { t, _ -> scale = mix(s0, s1, t); place(Offset(mix(p0.x, p1.x, t), mix(p0.y, p1.y, t))) }
+    }
+
+    /** The fingers let go: an overstretched picture comes back, a moving one glides on and comes to rest softly at its edge. */
+    suspend fun settle(v: Velocity, d: androidx.compose.ui.unit.Density, still: Boolean) {
+        val s1 = scale.coerceIn(MIN, MAX)
+        if (s1 != scale || !zoomed) return to(s1, if (s1 <= 1.01f) Offset.Zero else held(pan, s1), still)
+        val decay = splineBasedDecay<Float>(d)
+        val goal = held(Offset(decay.calculateTargetValue(pan.x, v.x), decay.calculateTargetValue(pan.y, v.y)), scale)
+        val here = pan
+        if (still) { place(held(here, scale)); return }
+        if (goal == here) return
+        animate(Offset.VectorConverter, here, goal, Offset(v.x, v.y), spring(1f, 90f)) { o, _ -> place(held(o, scale)) }
+    }
+
+    companion object {
+        const val MIN = 1f
+        const val MAX = 6f
+        val saver = listSaver<Zoom, Float>({ listOf(it.scale, it.fx, it.fy) }, { Zoom(it[0], it[1], it[2]) })
+    }
+}
+
+@Composable fun rememberZoom(key: Any) = rememberSaveable(key, saver = Zoom.saver) { Zoom() }
+
+/**
+ * A picture to look at closely: two fingers to come close (the point between them stays under them), two taps to come close
+ * exactly where the finger was, a push that glides on and stops softly at the edge, and pulled away when it is whole on screen.
+ * [load] makes the picture at a given longest side in pixels; it is asked again, sharper, when one looks closely.
+ */
+@Composable
+fun Photo(
+    key: Any, load: suspend (Int) -> Bitmap?, frame: Frame?, label: String = "Photo", small: ImageBitmap? = null,
+    onGlow: (Glow) -> Unit = {}, zoom: Zoom = rememberZoom(key), damaged: String = DAMAGED,
+) {
+    val scope = rememberCoroutineScope()
+    val still = Ui.still
+    val f by rememberUpdatedState(frame)
+    var side by remember(key) { mutableStateOf(0) }
+    var bad by remember(key) { mutableStateOf(false) }
+    val sharp = zoom.scale > 1.8f
+    val want = if (sharp) (side * 5 / 2).coerceAtMost(4096) else side
+    var shown by remember(key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(key, want) {
+        if (want <= 0) return@LaunchedEffect
+        val b = withContext(Dispatchers.IO) { runCatching { load(want) }.getOrNull() }
+        if (b == null) { if (shown == null) bad = true; return@LaunchedEffect }
+        if (b.width > 0 && b.height > 0) zoom.aspect = b.width.toFloat() / b.height
+        shown = b.asImageBitmap()
+        if (Glow.known(key) == null) withContext(Dispatchers.Default) { Glow.of(b) }?.let { Glow.keep(key, it); onGlow(it) }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .onSizeChanged { s -> if (f?.pull == Offset.Zero || f == null) { zoom.resize(Size(s.width.toFloat(), s.height.toFloat())); side = (max(s.width, s.height) / 256 + 1) * 256 } }
+            .semantics {
+                contentDescription = label
+                if (zoom.zoomed) stateDescription = "Close up, ${(zoom.scale * 100).roundToInt()} %"
+                customActions = listOf(
+                    CustomAccessibilityAction(if (zoom.zoomed) "Show the whole picture" else "Look closer") { scope.launch { zoom.toggle(zoom.box.center + zoom.pan, still) }; true },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { p -> zoom.job?.cancel(); zoom.job = scope.launch { zoom.toggle(p, still) } }, onTap = { f?.tap() })
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    zoom.job?.cancel()
+                    val speed = VelocityTracker()
+                    var mode = 0 // 0 not yet known, 1 looking closely, 2 pulled away, 3 left to the page turner
+                    var slop = Offset.Zero
+                    do {
+                        val ev = awaitPointerEvent()
+                        val fingers = ev.changes.count { it.pressed }
+                        ev.changes.firstOrNull { it.pressed }?.let { speed.addPosition(it.uptimeMillis, it.position) }
+                        val k = ev.calculateZoom(); val d = ev.calculatePan()
+                        if (mode == 0) {
+                            if (fingers > 1 || zoom.zoomed) mode = 1
+                            else { slop += d; if (slop.getDistance() > viewConfiguration.touchSlop) mode = if (abs(slop.y) > abs(slop.x) && f != null) 2 else 3 }
+                        }
+                        when (mode) {
+                            1 -> {
+                                if (fingers == 1 && !zoom.zoomed) mode = 3
+                                else if (fingers == 1 && abs(d.x) > abs(d.y) && zoom.stuck(d.x)) mode = 3
+                                else {
+                                    val c = ev.calculateCentroid(useCurrent = false).takeIf { it != Offset.Unspecified } ?: zoom.box.center
+                                    zoom.move(c, d, k)
+                                    ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            }
+                            2 -> { if (fingers == 1) f?.drag(d); ev.changes.forEach { if (it.positionChanged()) it.consume() } }
+                        }
+                    } while (ev.changes.any { it.pressed })
+                    val v = runCatching { speed.calculateVelocity() }.getOrDefault(Velocity.Zero)
+                    when (mode) {
+                        1, 3 -> if (zoom.zoomed || zoom.scale < 1f) zoom.job = scope.launch { zoom.settle(v, this@pointerInput, still) }
+                        2 -> f?.let { fr -> scope.launch { fr.letGo(v, still) } }
+                    }
+                }
+            },
+        Alignment.Center,
+    ) {
+        val b = shown ?: small
+        if (b != null) Image(b, null, Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.pan.x; translationY = zoom.pan.y }, contentScale = ContentScale.Fit)
+        if (bad) Trouble(damaged)
+        else if (shown == null) Spinner(40.dp, LocalContentColor.current)
+    }
+}
+
+const val DAMAGED = "This picture is damaged and cannot be shown."
+
+/** A short word in the middle of the room, on a quiet card, with what can be done about it. */
+@Composable
+fun Trouble(text: String, action: String? = null, above: @Composable () -> Unit = {}, onAction: () -> Unit = {}) {
+    val dark = LocalDarkRoom.current
+    Column(
+        Modifier.padding(32.dp).clip(Shape.m).background(if (dark) Color.Black.copy(alpha = 0.55f) else Ui.c.surface.copy(alpha = 0.92f)).padding(20.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
+    ) {
+        above()
+        Say(text, Type.body, color = LocalContentColor.current, align = androidx.compose.ui.text.style.TextAlign.Center)
+        if (action != null) Button(action, kind = Btn.OUTLINE, small = true, onClick = onAction)
+    }
+}
+
+/** White or dark signs on the system bars, as the room needs. */
+@Composable
+internal fun LightBars(dark: Boolean = true) {
+    val host = LocalHost.current ?: return
+    val night = Ui.c.dark
+    androidx.compose.runtime.DisposableEffect(dark, night) {
+        val c = androidx.core.view.WindowCompat.getInsetsController(host.window, host.window.decorView)
+        c.isAppearanceLightStatusBars = !dark; c.isAppearanceLightNavigationBars = !dark
+        onDispose { c.isAppearanceLightStatusBars = !night; c.isAppearanceLightNavigationBars = !night }
+    }
+}

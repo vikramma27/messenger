@@ -63,6 +63,10 @@ class MainActivity : FragmentActivity() {
     /** What the camera gave back is here before this: without an answer the lock decides as after any absence. */
     override fun onResume() { super.onResume(); graph.lock.returned(false) }
 
+    /** Set while a film plays: before Android 12, leaving the app takes it along in a small window from here. */
+    internal var leaving: (() -> Unit)? = null
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); leaving?.invoke() }
+
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
     private fun take(i: Intent) {
