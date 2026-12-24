@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,13 +88,14 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
+                    var started by remember { mutableStateOf(false) }
                     when {
                         locked -> LockScreen(host)
                         me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
                         // The last picture of the start is the empty chat list: the real one takes its place without a cut.
                         else -> Crossfade(me == null || !s.introDone, animationSpec = if (Ui.still) snap() else tween(200), label = "start") { begins ->
-                            if (begins) Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
-                            else kept.SaveableStateProvider("pages") { Pages(host, door) }
+                            if (begins) { SideEffect { started = true }; Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null } }
+                            else CompositionLocalProvider(LocalLanded provides started) { kept.SaveableStateProvider("pages") { Pages(host, door) } }
                         }
                     }
                     if (!locked) {
@@ -120,8 +122,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         SnackbarHost(host) { d ->
             // Only a message with a button takes touches; a plain one must not block what lies under it.
-            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
-            else Snackbar(d, shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
+            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
+            else Snackbar(d, Modifier.hung(Ui.dye.solid), shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
         }
     }
 }
@@ -184,12 +186,11 @@ private fun Pages(host: MainActivity, door: Door?) {
 
 @Composable
 private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> Unit) {
-    val still = Ui.still
-    fun move(way: Int): ContentTransform = if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(120)) else
-        (slideInHorizontally(Motion.page()) { way * it / 10 } + fadeIn(Motion.page())) togetherWith (slideOutHorizontally(Motion.page()) { -way * it / 10 } + fadeOut(Motion.exit()))
-    NavDisplay(
-        stack, onBack = { nav.back() }, transitionSpec = { move(1) }, popTransitionSpec = { move(-1) }, predictivePopTransitionSpec = { move(-1) },
-        entryProvider = entryProvider {
+    PageStage(stack, { nav.back() }, pages(home))
+}
+
+@Composable
+private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation3.runtime.NavEntry<NavKey> = remember(home) { entryProvider<NavKey> {
             entry<Page.Home> { home() }
             entry<Page.Talk> { Conversation(it.chat, it.jump) }
             entry<Page.Info> { ChatInfo(it.chat) }
@@ -228,9 +229,8 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.HeadToHead> { app.relay.games.HeadToHeadPage(it.with) }
             entry<Page.Share> { SharePage(it.id) }
             entry<Page.Forward> { ForwardPage(it.guids) }
-        },
-    )
-}
+        }
+    }
 
 /** No screenshots and no preview in the list of recent apps while this is shown. */
 @Composable
