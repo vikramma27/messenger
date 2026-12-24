@@ -184,6 +184,8 @@ interface Dao {
     @Query("SELECT v FROM Kv WHERE k=:k") fun kvFlow(k: String): Flow<ByteArray?>
     @Upsert fun put(x: Kv)
     @Query("DELETE FROM Kv WHERE k=:k") fun dropKv(k: String)
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStarting(prefix: String): List<Kv>
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStartingFlow(prefix: String): Flow<List<Kv>>
 
     // people
     @Upsert fun put(x: Contact)
@@ -375,6 +377,11 @@ interface Dao {
     @Upsert fun put(x: Folder): Long
     @Query("SELECT id, mark, -1 dye FROM Contact WHERE mark!='' UNION ALL SELECT id, '' mark, CASE WHEN dye>=0 THEN dye ELSE hue END dye FROM Chat WHERE dye>=0 OR hue>=0") fun looksFlow(): Flow<List<Look>>
     @Query("SELECT * FROM Folder ORDER BY position, id") fun foldersFlow(): Flow<List<Folder>>
+    @Query("SELECT * FROM Folder ORDER BY position, id") fun folders(): List<Folder>
+    /** Of [ids], the files of messages, here or still to come; then those a new phone still has to get from the other one. */
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun ofMessages(ids: List<Long>): List<Long>
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND state IN (0,3) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun toCopy(ids: List<Long>): List<Long>
+    @Query("SELECT COUNT(*) FROM FileRow WHERE id IN (:ids) AND state IN (0,1,3,5) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun leftToCopy(ids: List<Long>): Int
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: Long)
     @Query("UPDATE Chat SET folder=0 WHERE folder=:id") fun emptyFolder(id: Long)
 

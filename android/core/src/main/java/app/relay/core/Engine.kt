@@ -107,6 +107,8 @@ class Engine(
     val account = Accounts(this)
     private val inbox = Inbox(this)
     internal val finder = Finder(this)
+    internal val mirror = Mirror(this)
+    val joins = Joins(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -256,6 +258,7 @@ class Engine(
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
         attempt { account.renewPictures() }
+        scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
     }
 
     internal suspend fun topUpKeys() {

@@ -194,4 +194,74 @@ class MoveTest {
         delay(100)
         assertNull(n.e.me.value)
     }
+
+    @Test fun aLinkedPhoneGetsThePhotosAndFilesInTheBackground() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val sent = (1..3).map { i ->
+            val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note$i.txt") { it.write("text $i".encodeToByteArray()) }
+            b.e.chats.send(a.id, "", listOf(f))
+        }
+        until("on the old phone") { sent.all { a.e.dao.files(it).singleOrNull()?.state == FileState.READY } }
+        val n = phone("Tablet")
+        val count = async { n.e.account.copying.first { it != null }!! }
+        link(a, n)
+        n.online()
+        assertEquals("a count of what is to come", 3, count.await().all)
+        until("all here", 60) { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        sent.forEachIndexed { i, g -> assertEquals("text ${i + 1}", n.e.media.open(n.e.dao.files(g).single()).use { it.readBytes().decodeToString() }) }
+        assertNull("nothing left to resume", n.e.tx { kv(Accounts.COPY) })
+    }
+
+    @Test fun copyingGoesOnAfterABreak() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val sent = (1..2).map { i ->
+            val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note$i.txt") { it.write("text $i".encodeToByteArray()) }
+            b.e.chats.send(a.id, "", listOf(f))
+        }
+        until("on the old phone") { sent.all { a.e.dao.files(it).singleOrNull()?.state == FileState.READY } }
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        until("here once") { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        // As if the tablet had been switched off half way: the files are not here yet, and it knows that two are owed.
+        n.e.tx {
+            sent.forEach { g -> files(g).forEach { update(it.copy(state = FileState.REMOTE, path = null)) } }
+            put(Kv(Accounts.COPY, sent.flatMap { g -> files(g).map { it.id } }.joinToString(",").encodeToByteArray()))
+        }
+        n.down(); n.up()
+        n.online()
+        until("all here after the break", 60) { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        assertNull(n.e.tx { kv(Accounts.COPY) })
+    }
+
+    @Test fun starsMutesFoldersHiddenChatsAndNamesAreTheSameOnBothPhones() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = b.e.chats.send(a.id, "keep this")
+        until("arrives") { a.e.dao.message(g) != null }
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        until("copied") { n.e.dao.message(g) != null }
+
+        a.e.chats.star(listOf(a.e.dao.message(g)!!), true)
+        a.e.chats.change(b.id) { it.copy(pinned = 7, mutedUntil = Long.MAX_VALUE, locked = true) }
+        a.e.chats.folder("Work", listOf(b.id))
+        a.e.chats.changeContact(b.id) { it.copy(alias = "Contact", labels = "team", note = "met at work", favourite = true) }
+        until("the same on the tablet") {
+            val c = n.e.dao.chat(b.id)!!; val p = n.e.tx { contact(b.id) }!!
+            val f = n.e.tx { folders() }
+            n.e.dao.message(g)!!.starred && c.pinned == 7L && c.mutedUntil == Long.MAX_VALUE && c.locked &&
+                f.singleOrNull()?.name == "Work" && c.folder == f.single().id && p.alias == "Contact" && p.labels == "team" && p.note == "met at work" && p.favourite
+        }
+
+        // And back: a change on the tablet reaches the phone.
+        n.e.chats.change(b.id) { it.copy(locked = false, mutedUntil = 0) }
+        n.e.chats.star(listOf(n.e.dao.message(g)!!), false)
+        n.e.chats.dropFolder(n.e.tx { folders() }.single().id)
+        until("the same on the phone") {
+            val c = a.e.dao.chat(b.id)!!
+            !c.locked && c.mutedUntil == 0L && c.folder == 0L && a.e.tx { folders() }.isEmpty() && !a.e.dao.message(g)!!.starred
+        }
+        assertEquals("what did not change stays", 7L, a.e.dao.chat(b.id)!!.pinned)
+    }
 }

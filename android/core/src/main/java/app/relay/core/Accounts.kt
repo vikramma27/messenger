@@ -349,10 +349,57 @@ class Accounts internal constructor(private val e: Engine) {
             }
             e.tx { settle(m); chats().forEach { refresh(it.id, true) } }
             e.attempt { e.net().dropBlob(h.blob) }
+            e.scope.launch { e.attempt { copyFiles() } }
         } finally {
             file.delete()
         }
         return m
+    }
+
+    // ---- the files of a new phone
+
+    /** How far a new phone is with getting the photos, videos and files of its chats. Null: nothing to do. */
+    data class Copying(val done: Int, val all: Int)
+    val copying = kotlinx.coroutines.flow.MutableStateFlow<Copying?>(null)
+    private val copyLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * A linked phone, or one restored from a backup without photos, gets the files the other phone had, in the background, a few at
+     * a time: from the service while it still has them, otherwise from the other phone of the account or of the chat. Newest first,
+     * as people look at those first. It goes on after a break, and stops when all are here or none is left to get.
+     */
+    internal suspend fun copyFiles() {
+        val listed = e.tx { kv(COPY) }?.decodeToString()?.split(',')?.mapNotNull { it.toLongOrNull() } ?: return
+        if (!copyLock.tryLock()) return
+        try {
+            val ids = e.tx { listed.chunked(500).flatMap { ofMessages(it) } } // not profile pictures, nor what was deleted meanwhile
+            val all = ids.size
+            val tried = HashMap<Long, Int>()
+            var since = e.now()
+            while (true) {
+                val left = e.tx { ids.chunked(500).sumOf { leftToCopy(it) } }
+                copying.value = Copying((all - left).coerceIn(0, all), all)
+                val next = e.tx { ids.chunked(500).flatMap { toCopy(it) } }.sortedDescending().filter { (tried[it] ?: 0) < 2 }.take(4)
+                if (next.isEmpty()) {
+                    // The rest was asked of the other phone, or failed twice: after a day of waiting it is left to a tap.
+                    if (left == 0 || e.now() - since > Engine.DAY) break
+                    kotlinx.coroutines.delay(5_000)
+                    continue
+                }
+                for (id in next) {
+                    tried[id] = (tried[id] ?: 0) + 1
+                    if (e.media.fetch(id) == FileState.FAILED && e.online.value != Online.ON) return // a break: the next connection goes on
+                }
+                since = e.now()
+            }
+            e.tx { dropKv(COPY) }
+            copying.value = null
+        } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException || x is java.io.IOException) throw x
+            e.fault("copying files", x)
+        } finally {
+            copyLock.unlock()
+        }
     }
 
     private fun checkCode(c: LinkCode, pub: ByteArray): String {
@@ -366,10 +413,11 @@ class Accounts internal constructor(private val e: Engine) {
         d.digest().b64()
     }
 
-    private companion object {
+    internal companion object {
         const val PICTURES = "pictures"
         const val CODES = "codes"
         const val BACKUP_KEY = "backupKey"
+        const val COPY = "copyFiles"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
         const val KEY_LENGTH = 30
         val HELLO = "relay-link-hello".encodeToByteArray()
