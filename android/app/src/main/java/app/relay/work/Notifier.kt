@@ -142,8 +142,12 @@ class Notifier(private val graph: Graph) {
         val known = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }
         val gone = known.filter { it !in keep }
         if (gone.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(app, gone)
-        all.filter { it.hidden }.forEach { manager.cancel("r-${it.id}", MESSAGE) }
+        // A chat that has just been hidden takes its reactions along; later ones show without a name.
+        val now = all.filter { it.hidden }.map { it.id }.toSet()
+        (now - (hidden ?: now)).forEach { manager.cancel("r-$it", MESSAGE) }
+        hidden = now
     }
+    @Volatile private var hidden: Set<String>? = null
 
     /** The most recent chats appear in Android's share sheet; picking one opens it with what was shared. Never a hidden one. */
     private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
