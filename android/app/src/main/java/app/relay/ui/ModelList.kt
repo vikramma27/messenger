@@ -120,12 +120,11 @@ private fun ModelRow(m: Model, used: Boolean, here: Boolean, best: Boolean, fits
 private fun Row2(title: String, note: String, @DrawableRes icon: Int, used: Boolean, here: Boolean, chosen: Boolean, busy: Mind.Loading?, free: Boolean, onDrop: (() -> Unit)?, onClick: () -> Unit) {
     val a = LocalActs.current
     val now = when { busy == null -> note; busy.waits -> "${(busy.share * 100).toInt()} % is here. The rest follows by itself when the right connection is there."; else -> "Downloading, ${(busy.share * 100).toInt()} %. You can leave the app." }
-    Item(title, now, icon, enabled = free || here || busy != null, end = {
+    Item(title, now, icon, enabled = free || here || busy != null || onDrop != null, end = {
         when {
             busy != null -> { ProgressRing(busy.share, 28.dp); IconBtn(R.drawable.ic_close, "Stop the download") { a.graph.assistant.stopFetching() } }
             here -> { if (used || chosen) Glyph(R.drawable.ic_check, tint = Ui.c.ink, label = "In use") else Button("Use", kind = Btn.TONAL, small = true, onClick = onClick); if (onDrop != null) IconBtn(R.drawable.ic_delete, "Remove $title", onClick = onDrop) }
-            free -> { Button("Get it", kind = Btn.TONAL, small = true, onClick = onClick); if (onDrop != null) IconBtn(R.drawable.ic_delete, "Remove $title", onClick = onDrop) }
-            else -> Unit
+            else -> { if (free) Button("Get it", kind = Btn.TONAL, small = true, onClick = onClick); if (onDrop != null) IconBtn(R.drawable.ic_delete, "Remove $title", onClick = onDrop) }
         }
     })
 }
