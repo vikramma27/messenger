@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -335,6 +337,18 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         }
     }.lastOrNull().orEmpty()
     // My move waits: what waits for the chosen piece on its new square, in the status line (the turn card stays short).
+    val ludoTap = rememberUpdatedState<PointerInputScope.(Offset) -> Unit>(tap@{ tapped ->
+                            if (reel.playing || !reel.current) { reel.skip(); return@tap }
+                            val u = size.width / 15f
+                            // A finger is wider than a square on a small phone: the nearest choice within 24 dp counts.
+                            var best = -1; var target = false; var far = Float.MAX_VALUE
+                            for (m in marks) {
+                                m.own?.let { val d = (it.at * u - tapped).getDistance(); if (d < far) { far = d; best = m.token; target = false } }
+                                val d = (m.target * u - tapped).getDistance(); if (d < far) { far = d; best = m.token; target = true }
+                            }
+                            if (best < 0 || far > maxOf(24.dp.toPx(), 0.75f * u)) return@tap
+                            if (target || best == pick || marks.size == 1) move(best) else { pick = best; tap.play(Tap.PICK) }
+    })
     val outlookNow = moves.firstOrNull { hints && it.int("token") == pick && "danger" in it }?.let { outlook(it, names) }
     val toss = remember { Throw() }
     val over = game.str("phase") == "over"
@@ -386,20 +400,8 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                             CustomAccessibilityAction("Move your ${shapeNames[me.coerceIn(0, 5)]} piece ${i + 1} from ${placeWords(corner(me), steps(me, i))} to ${placeWords(corner(me), m.int("to"))}") { move(i); true }
                         }
                     }
-                    .pointerInput(t.rev, busy, live, pick) {
-                        detectTapGestures { tapped ->
-                            if (reel.playing || !reel.current) { reel.skip(); return@detectTapGestures }
-                            val u = size.width / 15f
-                            // A finger is wider than a square on a small phone: the nearest choice within 24 dp counts.
-                            var best = -1; var target = false; var far = Float.MAX_VALUE
-                            for (m in marks) {
-                                m.own?.let { val d = (it.at * u - tapped).getDistance(); if (d < far) { far = d; best = m.token; target = false } }
-                                val d = (m.target * u - tapped).getDistance(); if (d < far) { far = d; best = m.token; target = true }
-                            }
-                            if (best < 0 || far > maxOf(24.dp.toPx(), 0.75f * u)) return@detectTapGestures
-                            if (target || best == pick || marks.size == 1) move(best) else { pick = best; tap.play(Tap.PICK) }
-                        }
-                    }
+                    // Keyed on nothing: a room update never drops a tap on its way; each tap reads the newest table.
+                    .pointerInput(Unit) { detectTapGestures { ludoTap.value(this, it) } }
                     .drawWithCache {
                         val u = size.width / 15f
                         val r = 0.36f * u

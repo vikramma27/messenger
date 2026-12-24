@@ -3,6 +3,8 @@ package app.relay.games
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -269,6 +271,25 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         }
     }.lastOrNull()
     val mineNow = drops.isNotEmpty()
+    val beadGesture = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(gesture@{
+                            val down = awaitFirstDown()
+                            if (!live) { reel.skip(); return@gesture }
+                            val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
+                            var col = g.col(down.position.x)
+                            aim = col
+                            if (col >= 0) { if (drops.containsKey(col) && !pulling) tap.play(Tap.PICK); scope.launch { if (hand.value < 0f || still) hand.snapTo(col.toFloat()) else hand.animateTo(col.toFloat(), Motion.snappy()) } }
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (ch.isConsumed) { aim = -1; return@gesture }
+                                if (!ch.pressed) break
+                                val now = g.col(ch.position.x)
+                                if (now != col && now >= 0) { col = now; aim = now; scope.launch { if (still) hand.snapTo(now.toFloat()) else hand.animateTo(now.toFloat(), Motion.snappy()) }; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
+                            }
+                            aim = -1
+                            choose(col)
+                            scope.launch { hand.snapTo(-1f) }
+    })
     val theirs = !over && turn >= 0 && turn != me && me >= 0
     // Live: my aim goes to the other at once; theirs swings their bead over the thread they are aiming at.
     TellOnChange("aim", aim, live && !over && turn == me)
@@ -348,27 +369,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         if (line.isNotEmpty()) transformOrigin = TransformOrigin((line.sumOf { it % cols } / line.size + 0.5f) / cols, 1f - (line.sumOf { it / cols } / line.size + 0.5f) / rows)
                         scaleX = 1f + lean; scaleY = 1f + lean
                     }
-                    .pointerInput(t.rev, busy, pulling, look, live) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            if (!live) { reel.skip(); return@awaitEachGesture }
-                            val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
-                            var col = g.col(down.position.x)
-                            aim = col
-                            if (col >= 0) { if (drops.containsKey(col) && !pulling) tap.play(Tap.PICK); scope.launch { if (hand.value < 0f || still) hand.snapTo(col.toFloat()) else hand.animateTo(col.toFloat(), Motion.snappy()) } }
-                            while (true) {
-                                val e = awaitPointerEvent()
-                                val ch = e.changes.firstOrNull { it.id == down.id } ?: break
-                                if (ch.isConsumed) { aim = -1; return@awaitEachGesture }
-                                if (!ch.pressed) break
-                                val now = g.col(ch.position.x)
-                                if (now != col && now >= 0) { col = now; aim = now; scope.launch { if (still) hand.snapTo(now.toFloat()) else hand.animateTo(now.toFloat(), Motion.snappy()) }; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
-                            }
-                            aim = -1
-                            choose(col)
-                            scope.launch { hand.snapTo(-1f) }
-                        }
-                    },
+                    // Keyed on nothing: a room update never cancels a finger that is already on the frame; each touch reads the newest table.
+                    .pointerInput(Unit) { awaitEachGesture { beadGesture.value(this) } },
             ) {
                 val g = BeadGeo(size, cols, rows)
                 val p = g.p

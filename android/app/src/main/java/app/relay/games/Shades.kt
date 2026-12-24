@@ -1018,7 +1018,10 @@ private fun Hand(
     TellOnChange("hold", pressed, true) // the others see a card of mine rise in my fan, never which
     val now by rememberUpdatedState(hand)
     val can by rememberUpdatedState(tappable)
-    fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = left0 + step * i; if (x >= l && x <= l + cw) k = i }; return k }
+    // The gesture is keyed on nothing, so a new hand or a room update never drops a card on its way: it reads the newest of these.
+    val geo by rememberUpdatedState(floatArrayOf(left0, step, cw))
+    val useNow by rememberUpdatedState(use)
+    fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = geo[0] + geo[1] * i; if (x >= l && x <= l + geo[2]) k = i }; return k }
     val arrivals = plan.flights.filter { it.to == me && it.kind in ARRIVE }.sortedBy { it.at + it.ms }
     val handColor = Ui.dye.onCloth
     Box(
@@ -1028,7 +1031,7 @@ private fun Hand(
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent), 0f, 18.dp.toPx()))
                 if (mine) drawLine(handColor.copy(alpha = 0.9f), Offset(size.width * 0.2f, 3.dp.toPx()), Offset(size.width * 0.8f, 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
             }
-            .pointerInput(step, left0, cw) {
+            .pointerInput(Unit) {
                 val density = this
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -1045,7 +1048,7 @@ private fun Hand(
                         k = nk; pressed = k
                     }
                     pressed = -1
-                    if (k >= 0 && k < now.size) { launch.value = Offset(left0 + step * k + cw / 2, top + handH * 0.5f); use(now[k]) }
+                    if (k >= 0 && k < now.size) { launch.value = Offset(geo[0] + geo[1] * k + geo[2] / 2, top + handH * 0.5f); useNow(now[k]) }
                 }
             },
     ) {

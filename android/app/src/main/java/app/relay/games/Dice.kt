@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -195,6 +196,8 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
     LaunchedEffect(enabled) { if (enabled) { out.snapTo(0f); gather.snapTo(0f) } }
     // Live: the other person's die rattles in their hand before it falls (for as long as their sign lasts).
     val tell = LocalTell.current
+    val canNow = rememberUpdatedState(enabled)
+    val throwNow = rememberUpdatedState(onThrow)
     val rattle = remember { Animatable(0f) }
     LaunchedEffect(shaking, still) {
         if (!shaking || still) { rattle.snapTo(0f); return@LaunchedEffect }
@@ -203,10 +206,11 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
     val cube = remember { Cube() }
     Row(
         modifier.fillMaxSize().clip(Shape.l).background(body.copy(alpha = if (enabled) 0.16f else 0.07f)).border(1.dp, if (enabled) body else c.line, Shape.l)
-            .pointerInput(enabled) {
+            // Keyed on nothing: a room update or a change of [enabled] never cancels a throw already in the hand.
+            .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    if (!enabled) return@awaitEachGesture
+                    if (!canNow.value) return@awaitEachGesture
                     down.consume()
                     tap.play(Tap.PICK)
                     tell("shake", 1)
@@ -225,7 +229,7 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
                         if (!still) out.animateTo(1f, tween(220, easing = FastOutLinearInEasing))
                     }
                     tap.play(Tap.SEND)
-                    onThrow()
+                    throwNow.value()
                 }
             }
             .semantics(mergeDescendants = true) {
