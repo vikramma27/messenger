@@ -30,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -160,9 +161,10 @@ class VoicePlayTest {
         playOldest(2)
         playing(1)
         rule.idleUntil(5_000) { voice.now.value?.more == true }
-        val started = shadowOf(app).nextStartedService
-        assertEquals(VoiceService::class.java.name, started.component!!.className)
-        val s = Robolectric.buildService(VoiceService::class.java, started).create().startCommand(0, 1).get()
+        // Other parts of the app start their own services; the voice one is among them.
+        val started = generateSequence { shadowOf(app).nextStartedService }.firstOrNull { it.component?.className == VoiceService::class.java.name }
+        assertNotNull("the voice goes on in a service of its own", started)
+        val s = Robolectric.buildService(VoiceService::class.java, started!!).create().startCommand(0, 1).get()
         val nm = shadowOf(app.getSystemService(NotificationManager::class.java))
         fun actions() = (nm.getNotification(VoiceService.ID) ?: shadowOf(s).lastForegroundNotification)?.actions.orEmpty().map { it.title.toString() }
         rule.idleUntil(5_000) { actions() == listOf("Pause", "Next", "Stop") }
