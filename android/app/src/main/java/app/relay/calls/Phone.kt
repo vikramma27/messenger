@@ -33,6 +33,7 @@ import app.relay.R
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.Preview
+import app.relay.ui.gameName
 import app.relay.graph
 import app.relay.work.Notifier
 import app.relay.work.Tone
@@ -148,9 +149,25 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         }
     }
 
+    override fun asked(c: Call, t: TableAsk?) {
+        val m = app.getSystemService(NotificationManager::class.java)
+        if (t == null) { m.cancel(TABLE); return }
+        if (graph.visible.value) return // in the app the line at the top asks
+        scope.launch {
+            val e = graph.engine
+            if (!e.settings.value.notify) return@launch
+            val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
+            val join = PendingIntent.getActivity(app, 9, Calls.intent(app, CallActivity.TABLE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call")
+                .setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            if (c.table === t && c.stage != Stage.OVER) try { m.notify(TABLE, b.build()) } catch (_: SecurityException) { }
+        }
+    }
+
     override fun ended(c: Call, end: Int) {
         quiet()
         app.getSystemService(NotificationManager::class.java).cancel(Notifier.CALL)
+        app.getSystemService(NotificationManager::class.java).cancel(TABLE)
         CallService.stop(app)
         if (end != CallEnd.MISSED && end != CallEnd.ELSEWHERE && end != CallEnd.DECLINED) play(R.raw.ended, false, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
         val x = control
@@ -280,7 +297,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     // ---- notification
 
-    private companion object { const val WAITING = 31 }
+    private companion object { const val WAITING = 31; const val TABLE = 32 }
 
     /** A call in a hidden chat never says outside the app whose it is. */
     private suspend fun secret(c: Call) = graph.engine.tx { chat(c.chat) }?.locked == true

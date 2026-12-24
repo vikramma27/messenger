@@ -191,6 +191,17 @@ fun CallStrip(graph: Graph) {
     val x = c?.takeIf { it.stage != Stage.OVER } ?: return
     if (TableStrips.shown > 0) return // the table shows its own strip for the call
     val context = LocalContext.current
+    // Asked to a table: the line says so, with both answers, as long as the ask stands
+    val t = x.table?.takeIf { !it.mine && x.atTable != it.room }
+    if (t != null) {
+        Row(Modifier.fillMaxWidth().background(Ui.c.success).statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_casino, size = 18.dp, tint = Ui.c.onSuccess)
+            Say(tableWords(t), Type.label, Modifier.weight(1f), Ui.c.onSuccess, 2)
+            Button("Not now", kind = Btn.TEXT, small = true) { graph.calls.notNow() }
+            Button("Join", kind = Btn.TEXT, small = true) { context.startActivity(Calls.intent(context, CallActivity.TABLE)) }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(if (x.sharing) R.drawable.ic_screen_share else if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
         Say(x.title, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)
@@ -352,6 +363,20 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         }
         AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare, onTable) } }
     }
+}
+
+/** What the line at the top says when somebody asks to a table. */
+internal fun tableWords(t: TableAsk) = "${t.by} wants to play ${app.relay.ui.gameName(t.kind)}"
+
+/** What the one who set a table hears back: who comes and who said not now. */
+internal fun answerWords(c: Call): String? {
+    if (c.table?.mine != true || c.answers.isEmpty()) return null
+    fun named(yes: Boolean) = c.answers.filterValues { it == yes }.keys.map { id -> c.seats.find { it.who == id }?.name ?: "Somebody" }
+    val come = named(true); val not = named(false)
+    return listOfNotNull(
+        come.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")} ${if (it.size == 1) "is" else "are"} coming" },
+        not.takeIf { it.isNotEmpty() }?.let { "${it.joinToString(", ")}: not now" },
+    ).joinToString(" · ")
 }
 
 /** Somebody in the call has set a game table: one touch sits down at it, and the call goes on there. */
@@ -535,5 +560,6 @@ private fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth)
     val s = c.others.firstOrNull { it.camera && it.picture != null }
     if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.chat, c.title, c.avatar, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
+    c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })
 }
