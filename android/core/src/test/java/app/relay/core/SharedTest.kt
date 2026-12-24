@@ -141,8 +141,8 @@ class SharedTest {
         b.e.together.plan(System.currentTimeMillis())
         val slot = b.nudge(r)!!.slot
         assertTrue("rings at 18:00 on their clock", Nudges.minute(slot) == 18 * 60)
-        b.e.together.answer(r, slot, Mark.DONE)
-        until("done, as the sender sees") { a.seen(r, b.id)?.let { it.state == Mark.DONE && it.slot == slot && it.stateAt > 0 } == true }
+        b.e.together.answer(r, slot, Answer.DONE)
+        until("done, as the sender sees") { a.seen(r, b.id)?.let { it.state == Answer.DONE && it.slot == slot && it.stateAt > 0 } == true }
         // Changed by the one it is for, stopped by the one who set it: both reach the other phone.
         b.e.together.remind(b.id, "Take the tablets after food", listOf(b.id), listOf(8 * 60, 20 * 60), Repeat.DAILY, 0, today, 0, id = r)
         until("changed") { a.nudge(r)?.text == "Take the tablets after food" && a.nudge(r)?.clock == listOf(480, 1200) }
@@ -167,10 +167,10 @@ class SharedTest {
         b.e.together.rung(due, true, at, zone)
         assertEquals("once is once", 0L, b.nudge(r)!!.next)
         assertTrue(b.e.together.due(at + 60_000, zone).isEmpty())
-        b.e.together.answer(r, due.slot, Mark.LATER, at + 600_000)
+        b.e.together.answer(r, due.slot, Answer.LATER, at + 600_000)
         assertEquals("in ten minutes it rings again", due.slot, b.e.together.due(at + 600_000, zone).single().slot)
         a.up()
-        until("the sender hears it later") { a.seen(r, b.id)?.state == Mark.LATER }
+        until("the sender hears it later") { a.seen(r, b.id)?.state == Answer.LATER }
     }
 
     @Test fun theReceiverCanTurnRemindersOffAndBlockedPeopleRingNever() = runBlocking {
@@ -179,12 +179,12 @@ class SharedTest {
         val r2 = a.e.together.remind(b.id, "Stretch", emptyList(), listOf(10 * 60), Repeat.DAILY, 0, today, 0)
         until("both there") { b.nudge(r1) != null && b.nudge(r2) != null }
         b.e.together.turnOff(r1, true)
-        until("the sender sees it is off") { a.seen(r1, b.id)?.let { it.flags and Mark.OFF != 0 } == true }
+        until("the sender sees it is off") { a.seen(r1, b.id)?.let { it.flags and Answer.OFF != 0 } == true }
         b.e.together.plan(System.currentTimeMillis())
         assertEquals(0L, b.nudge(r1)!!.next)
         assertTrue("the other still rings", b.nudge(r2)!!.next > 0)
         b.e.together.refuse(a.id, true)
-        until("none from this chat, as the sender sees") { a.seen(r2, b.id)?.let { it.flags and Mark.REFUSED != 0 } == true }
+        until("none from this chat, as the sender sees") { a.seen(r2, b.id)?.let { it.flags and Answer.REFUSED != 0 } == true }
         b.e.together.plan(System.currentTimeMillis())
         assertEquals(0L, b.nudge(r2)!!.next)
         b.e.together.refuse(a.id, false)
@@ -299,9 +299,9 @@ class SharedTest {
         until("on the second phone") { t.nudge(r) != null && t.row(n)?.body == "Words" }
         t.e.together.plan(System.currentTimeMillis())
         assertTrue("rings there too", t.nudge(r)!!.next > 0)
-        t.e.together.answer(r, t.nudge(r)!!.slot, Mark.DONE)
-        until("the first phone knows it was answered") { b.seen(r, b.id)?.state == Mark.DONE }
-        until("and the sender") { a.seen(r, b.id)?.state == Mark.DONE }
+        t.e.together.answer(r, t.nudge(r)!!.slot, Answer.DONE)
+        until("the first phone knows it was answered") { b.seen(r, b.id)?.state == Answer.DONE }
+        until("and the sender") { a.seen(r, b.id)?.state == Answer.DONE }
     }
 
     @Test fun whenItRings() {

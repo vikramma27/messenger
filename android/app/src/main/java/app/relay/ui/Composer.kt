@@ -649,7 +649,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), false) }
     when (part) {
         "poll" -> return PollSheet(chat, onClose)
-        "list" -> return NewListSheet(chat, onClose)
+        "list" -> return NewSharedSheet(chat, onClose = onClose)
     }
     if (part == "game") return Sheet(onClose) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))

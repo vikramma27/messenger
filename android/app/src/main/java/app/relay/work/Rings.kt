@@ -14,7 +14,7 @@ import androidx.core.app.NotificationCompat
 import app.relay.R
 import app.relay.core.ChatKind
 import app.relay.core.Engine
-import app.relay.core.Mark
+import app.relay.core.Answer
 import app.relay.core.Nudges
 import app.relay.core.Preview
 import app.relay.graph
@@ -102,7 +102,7 @@ object Rings {
     /** Takes notifications away that were answered on another phone of this person, or stopped. */
     suspend fun tidy(c: Context, e: Engine) {
         val me = e.me.value?.id ?: return
-        val gone = e.tx { liveNudges().filter { n -> n.off || seenOf(n.id).any { it.who == me && it.slot >= n.rang && (it.state == Mark.DONE || it.state == Mark.LATER) && it.stateAt > 0 } }.map { it.id } }
+        val gone = e.tx { liveNudges().filter { n -> n.off || seenOf(n.id).any { it.who == me && it.slot >= n.rang && (it.state == Answer.DONE || it.state == Answer.LATER) && it.stateAt > 0 } }.map { it.id } }
         gone.forEach { c.graph.notifier.cancel(tag(it)) }
     }
 
@@ -121,8 +121,8 @@ class RingReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(8_000) {
                     val e = c.graph.ready()
                     c.graph.notifier.cancel(Rings.tag(id))
-                    if (i.action == Rings.LATER) e.together.answer(id, slot, Mark.LATER, System.currentTimeMillis() + Rings.SNOOZE)
-                    else e.together.answer(id, slot, Mark.DONE)
+                    if (i.action == Rings.LATER) e.together.answer(id, slot, Answer.LATER, System.currentTimeMillis() + Rings.SNOOZE)
+                    else e.together.answer(id, slot, Answer.DONE)
                     Timers.plan(c, e)
                     e.kick() // the one who set it hears it now
                 }

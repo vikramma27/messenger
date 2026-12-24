@@ -154,6 +154,7 @@ fun NewMark(n: Int, onSum: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().p
 fun SystemLine(m: Message, t: Thread) {
     val n = remember(m.extra) { json.decodeFromString(Notice.serializer(), m.extra) }
     val nav = LocalNav.current
+    if (n.what == "nudge") return NudgeLine(n.value, n.who.firstOrNull()?.let { t.name(it) } ?: "Somebody")
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Say(noticeWords(n) { t.name(it) }, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
         if (n.what == "key") Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(n.who.first())) }
@@ -656,7 +657,7 @@ private fun ListPiece(x: MessageItem, t: Thread) {
     val items by remember(id) { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     Column(Modifier.width(262.dp).clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(R.drawable.ic_checklist, size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(kindIcon(list?.kind ?: 0), size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
         items.filter { !it.done }.take(4).forEach { Say("•  ${it.text}", Type.bodySmall, lines = 1) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, Modifier.weight(1f), quiet); Meta(x, t) }
     }

@@ -43,7 +43,7 @@ class Together internal constructor(private val e: Engine) {
         check(!l.gone) { "gone" }
         val c = open(l.chat)
         val t = maxOf(e.now(), l.bodyAt + 1)
-        val n = l.copy(body = text.take(NOTE), bodyAt = t, bodyWho = e.need().id, versions = seen(l.versions, t),
+        val n = l.copy(body = text.take(NOTE), bodyAt = t, bodyWho = e.need().id, versions = withVersion(l.versions, t),
             other = if (settle) "" else l.other, otherWho = if (settle) "" else l.otherWho, otherAt = if (settle) 0 else l.otherAt)
         put(n)
         with(e.chats) { say(c, NoteState(id, n.body, t, l.bodyAt, n.other, n.otherWho, n.otherAt)) }
@@ -55,12 +55,12 @@ class Together internal constructor(private val e: Engine) {
         val text = b.text.take(NOTE)
         // The whole of it, for a newcomer or a phone that kept no notes: taken over when newer, else nothing.
         if (b.base == WHOLE) {
-            if (b.at > l.bodyAt) put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = seen(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
+            if (b.at > l.bodyAt) put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = withVersion(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
             return
         }
         // Written over what this phone has, or this phone had nothing yet: it simply follows.
         if (b.base == l.bodyAt || l.bodyAt == 0L) {
-            put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = seen(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
+            put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = withVersion(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
             return
         }
         // Written at the same time as the version here. The newer one is the note; what only the older says is kept beside it.
@@ -75,7 +75,7 @@ class Together internal constructor(private val e: Engine) {
         aside.forEach { v -> v.text.lines().filter { it.isNotBlank() && it.trim() !in kept }.forEach { lines += it } }
         val who = aside.lastOrNull { v -> v.text.lines().any { it.isNotBlank() && it.trim() !in kept } }
         val merged = maxOf(here.at, came.at) + 1
-        put(l.copy(kind = Shared.NOTE, body = newer.text, bodyAt = merged, bodyWho = newer.who, versions = seen(seen(l.versions, b.at), merged),
+        put(l.copy(kind = Shared.NOTE, body = newer.text, bodyAt = merged, bodyWho = newer.who, versions = withVersion(withVersion(l.versions, b.at), merged),
             other = lines.joinToString("\n").take(NOTE), otherWho = if (lines.isEmpty()) "" else who?.who.orEmpty(), otherAt = if (lines.isEmpty()) 0 else who?.at ?: 0))
     }
 
@@ -83,7 +83,7 @@ class Together internal constructor(private val e: Engine) {
         override fun compareTo(other: Version) = compareValuesBy(this, other, { it.at }, { it.who })
     }
 
-    private fun seen(versions: String, at: Long) = (versions.split(',').filter { it.isNotEmpty() } + "$at").takeLast(KEEP_VERSIONS).joinToString(",")
+    private fun withVersion(versions: String, at: Long) = (versions.split(',').filter { it.isNotEmpty() } + "$at").takeLast(KEEP_VERSIONS).joinToString(",")
 
     // ---- reminders of a chat
 
@@ -133,7 +133,7 @@ class Together internal constructor(private val e: Engine) {
     /** "Done" or "In 10 minutes" for the time [slot] that rang, on this phone. */
     suspend fun answer(id: String, slot: Long, state: Int, snooze: Long = 0) = e.tx {
         val n = nudge(id) ?: return@tx
-        put(n.copy(rang = maxOf(n.rang, slot), snooze = if (state == Mark.LATER) snooze else 0))
+        put(n.copy(rang = maxOf(n.rang, slot), snooze = if (state == Answer.LATER) snooze else 0))
         tell(n, slot, state)
         after { e.emit(Event.Planned) }
     }
@@ -159,7 +159,7 @@ class Together internal constructor(private val e: Engine) {
 
     /** Whether this phone can ring on time and show it; when that changes the others hear it. */
     suspend fun canRing(alarms: Boolean, notices: Boolean) = e.tx {
-        val flags = (if (alarms) 0 else Mark.NO_ALARM) or (if (notices) 0 else Mark.NO_NOTICE)
+        val flags = (if (alarms) 0 else Answer.NO_ALARM) or (if (notices) 0 else Answer.NO_NOTICE)
         val was = kv(FLAGS)?.decodeToString()?.toIntOrNull() ?: 0
         if (was == flags) return@tx
         put(Kv(FLAGS, "$flags".encodeToByteArray()))
@@ -167,7 +167,7 @@ class Together internal constructor(private val e: Engine) {
         liveNudges().filter { it.forMe(me) && it.maker != me }.forEach { tell(it, it.rang, -1) }
     }
 
-    internal fun Tx.flags(chat: String, n: Nudge) = (kv(FLAGS)?.decodeToString()?.toIntOrNull() ?: 0) or (if (n.off) Mark.OFF else 0) or (if (refused(chat)) Mark.REFUSED else 0)
+    internal fun Tx.flags(chat: String, n: Nudge) = (kv(FLAGS)?.decodeToString()?.toIntOrNull() ?: 0) or (if (n.off) Answer.OFF else 0) or (if (refused(chat)) Answer.REFUSED else 0)
 
     /** Tells the chat how this reminder stands on this person's phones; [state] -1: as before. */
     private fun Tx.tell(n: Nudge, slot: Long, state: Int) {
@@ -186,7 +186,7 @@ class Together internal constructor(private val e: Engine) {
     /** It rang here for [slot]; [shown]: Android showed it. */
     internal fun Tx.rang(n: Nudge, slot: Long, shown: Boolean, next: Long, nextSlot: Long) {
         put(n.copy(rang = maxOf(n.rang, slot), snooze = 0, next = next, slot = nextSlot))
-        if (n.maker != e.need().id) tell(n.copy(rang = slot), slot, if (shown) Mark.RANG else Mark.UNSHOWN)
+        if (n.maker != e.need().id) tell(n.copy(rang = slot), slot, if (shown) Answer.RANG else Answer.UNSHOWN)
     }
 
     private fun Tx.mayChange(n: Nudge, who: String) = who == n.maker || n.forMe(who)
@@ -236,9 +236,9 @@ class Together internal constructor(private val e: Engine) {
         if (was != null && was.seen > b.seen && was.stateAt >= b.stateAt) return // an older word overtaken
         put(NudgeSeen(n.id, from, maxOf(b.seen, was?.seen ?: 0), b.slot, b.state, b.stateAt, b.flags, b.zone.take(60), b.offset, e.now()))
         if (from == e.need().id) { // my other phone answered: this one stops ringing for that time too
-            if (b.flags and Mark.REFUSED != 0) put(Kv(REFUSED + chat, byteArrayOf(1))) else dropKv(REFUSED + chat)
-            if (b.state == Mark.DONE || b.state == Mark.LATER) put(n.copy(rang = maxOf(n.rang, b.slot), snooze = 0))
-            put((nudge(n.id) ?: n).copy(off = b.flags and Mark.OFF != 0))
+            if (b.flags and Answer.REFUSED != 0) put(Kv(REFUSED + chat, byteArrayOf(1))) else dropKv(REFUSED + chat)
+            if (b.state == Answer.DONE || b.state == Answer.LATER) put(n.copy(rang = maxOf(n.rang, b.slot), snooze = 0))
+            put((nudge(n.id) ?: n).copy(off = b.flags and Answer.OFF != 0))
             after { e.emit(Event.Planned) }
         }
         refresh(chat)
@@ -253,16 +253,16 @@ class Together internal constructor(private val e: Engine) {
         val me = e.need().id
         chats().filter { !it.left }.forEach { c ->
             when (c.kind) {
-                ChatKind.DIRECT -> if (contact(c.id)?.bond == Bond.FRIEND) ask(c.id, null)
+                ChatKind.DIRECT -> if (contact(c.id)?.bond == Bond.FRIEND) askFor(c.id, null)
                 ChatKind.GROUP -> {
                     val all = members(c.id).filter { it != me }
-                    (c.creator.takeIf { it in all } ?: all.firstOrNull())?.let { ask(it, c.id) }
+                    (c.creator.takeIf { it in all } ?: all.firstOrNull())?.let { askFor(it, c.id) }
                 }
             }
         }
     }
 
-    internal fun Tx.ask(who: String, group: String?) = with(e) { post(SharedAsk(), listOf(who), group = group) }
+    internal fun Tx.askFor(who: String, group: String?) = with(e) { post(SharedAsk(), listOf(who), group = group) }
 
     /** Somebody of the chat asked: everything shared in it goes to them alone. Newest wins on their side, so twice does no harm. */
     internal fun Tx.asked(chat: String, from: String) {
@@ -370,7 +370,7 @@ class Together internal constructor(private val e: Engine) {
 object Repeat { const val ONCE = 0; const val DAILY = 1; const val WEEKDAYS = 2; const val WEEKLY = 3; const val MONTHLY = 4 }
 
 /** What a reminded phone tells. States of the last time; flags what keeps it from ringing. */
-object Mark {
+object Answer {
     const val NONE = 0; const val RANG = 1; const val DONE = 2; const val LATER = 3; const val UNSHOWN = 4
     const val OFF = 1; const val REFUSED = 2; const val NO_ALARM = 4; const val NO_NOTICE = 8
 }

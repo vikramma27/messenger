@@ -126,7 +126,7 @@ fun ListsPage() {
         if (all?.isNotEmpty() == true) Fab(R.drawable.ic_add, "New list", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { where = true }
     }
     if (where) PickChats("Who shares the list?", 1, { where = false }) { where = false; new = it.first() }
-    new?.let { NewListSheet(it) { new = null } }
+    new?.let { NewSharedSheet(it) { new = null } }
 }
 
 @Composable
@@ -143,6 +143,8 @@ fun ListPage(id: String) {
     var rename by remember { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
     val list = l
+    if (list?.kind == app.relay.core.Shared.NOTE) return NotePage(list)
+    val bucket = list?.kind == app.relay.core.Shared.BUCKET
     LaunchedEffect(list?.gone) { if (list?.gone == true) { a.say("The list was deleted."); nav.back() } }
     fun add() {
         val t = text.trim().take(500)
@@ -151,16 +153,16 @@ fun ListPage(id: String) {
         a.run { try { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) } catch (x: Exception) { if (text.isEmpty()) text = t; throw x } } // what was typed comes back
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
+        TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { kindName(it.kind) + " · " + if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
                 MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) a.run { done.forEach { chats.putItem(list, it.copy(gone = true)) } } },
                 MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
         }
         val items = all
-        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", "Write the first thing below.", Modifier.weight(1f))
+        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f))
         else LazyColumn(Modifier.weight(1f)) {
             items(items, { it.id }) { x ->
-                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x.copy(done = !x.done)) } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else if (bucket) "Did it" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x.copy(done = !x.done)) } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.ink, Ui.c.lineStrong, Ui.c.onInk))
                     Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
                     IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { edit = x }
