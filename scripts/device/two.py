@@ -1,0 +1,111 @@
+"""Two people on two phones: two emulators on one computer, the same app on both, each with its own person before the camera.
+STEPS="two:call,table,play,states,end" python3 two.py. On one phone Android holds one of two calls, so only this shows a call as it is."""
+import os, sys, threading, time, traceback
+import emu, e2e
+from emu import sh, see, tap, shot, words, find, back, nodes
+from PIL import Image
+
+A = e2e.A
+PHONES = {1: ('phone', 5580, 'one'), 2: ('phone2', 5582, 'two')}
+PEOPLE = os.environ.get('PEOPLE', '')
+def on(n): emu.SERIAL = f'emulator-{PHONES[n][1]}'
+def both(f):
+    for n in (1, 2): on(n); f(n)
+def pair(name):
+    """Both phones at the same moment, side by side."""
+    got = {}
+    def take(n):
+        import subprocess
+        got[n] = subprocess.run([emu.SDK + 'platform-tools/adb' + emu.EXE, '-s', f'emulator-{PHONES[n][1]}', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60, **emu.QUIET).stdout
+    t = [threading.Thread(target=take, args=(n,)) for n in (1, 2)]; [x.start() for x in t]; [x.join() for x in t]
+    import io
+    a, b = (Image.open(io.BytesIO(got[n])).convert('RGB') for n in (1, 2))
+    o = Image.new('RGB', (a.width + b.width + 24, max(a.height, b.height)), (30, 30, 32)); o.paste(a, (0, 0)); o.paste(b, (a.width + 24, 0)); o.save(f'{emu.OUT}{name}.png')
+def faces(where):
+    """Both people are seen on both phones, and nobody is on hold."""
+    bad = []
+    for n in (1, 2):
+        on(n); w = words(); f = [x for x in w if 'in the call' in x]; print(where, 'phone', n, f, flush=True)
+        if len(f) < 2: bad.append(f'phone {n}: {w[:30]}')
+        if any('hold' in x.lower() for x in w): bad.append(f'phone {n} on hold')
+    assert not bad, bad
+
+SPOT = {}
+def spots():
+    """Where the call's round buttons are, read while it rings: once the video runs they step aside after four seconds, faster than the words of a screen are read."""
+    for name in ('Stop video', 'More', 'End'): b = see(name, 20, True)[3]; SPOT[name] = ((b[0] + b[2]) // 2, b[1] - 110)
+def lit():
+    """Are the buttons shown? The red of End says so."""
+    import io
+    r, g, b = Image.open(io.BytesIO(emu.adb('exec-out', 'screencap -p', raw=True))).convert('RGB').getpixel(SPOT['End']); return r > 140 and g < 80 and b < 80
+def bars():
+    for _ in range(8):
+        if lit(): return
+        w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input tap {w // 2} {h // 2}'); time.sleep(.5)
+    shot('FAIL-bars'); raise AssertionError('the buttons of the call do not come back when the video is touched')
+def knob(name): bars(); sh('input tap %d %d' % SPOT[name])
+
+def join():
+    on(1); e2e.join(A, 'Local User', 'local_user' + e2e.TAG, 'a-'); on(2); e2e.join(A, 'Contact', 'contact_one' + e2e.TAG, 'b-')
+def connect():
+    """The invitation is copied on the first phone, read there and opened on the second as the web page of the invitation opens it: with the app's own link."""
+    on(1); e2e.front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); tap('Copy', exact=True); time.sleep(1); back(); time.sleep(1)
+    e2e.home(A); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
+    f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1.5)
+    link = next(n[1] for n in nodes() if 'EditText' in (n[4] or '') and '://' in n[1]); print('invitation read,', len(link), 'signs'); e2e.home(A)
+    on(2); e2e.home(A); emu.open_link(A, 'wagtongue://join?' + link.split('#', 1)[1])
+    see('wants to connect', 40); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 60)
+    on(1); e2e.home(A); see('Contact', 40, True)
+def call():
+    """A video call: rings on the second phone, is taken there, both see each other."""
+    both(lambda n: [sh(f'pm grant {A} android.permission.{r}', ok=False) for r in ('RECORD_AUDIO', 'CAMERA')])
+    on(2); e2e.home(A); on(1); e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(3); pair('two-1-rings'); spots()
+    on(2)
+    if not e2e.maybe('Answer', 6): sh('cmd statusbar expand-notifications'); time.sleep(1.5); e2e.answer()
+    time.sleep(14); pair('two-2-call'); on(2); bars(); on(1); bars(); pair('two-2-call-buttons')
+    knob('More'); time.sleep(1.2); pair('two-3-more'); print('more:', words()[:16])
+    time.sleep(6); pair('two-3-more-later'); see('Play a game together', 5, True) # it stays until it is closed
+def table():
+    on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
+    on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
+def play():
+    for i in range(6):
+        for n in (1, 2):
+            on(n)
+            if not find('Roll', exact=True): continue
+            tap('Roll', exact=True); time.sleep(.5); pair(f'two-8-{i}{n}-rolls'); time.sleep(2.2)
+            if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(.5); pair(f'two-8-{i}{n}-moves'); time.sleep(1.5)
+    faces('after some turns'); pair('two-9-played')
+def states():
+    """A face made large, a camera switched off and on, the app left and opened again."""
+    on(1); tap('Contact, in the call'); time.sleep(1.5); pair('two-10-large'); back(); time.sleep(1)
+    on(2); tap('Stop video', exact=True); time.sleep(3); pair('two-11-camera-off'); tap('Video', exact=True); time.sleep(4); faces('camera on again')
+    on(1); sh('input keyevent 3'); time.sleep(3); pair('two-12-left'); e2e.front(A); time.sleep(3); pair('two-13-back'); print('after coming back:', words()[:20])
+def end():
+    """The call ends; the game stays."""
+    on(1); e2e.front(A); tap('End the call'); time.sleep(4); pair('two-14-call-ended'); print('game after the call:', words()[:24])
+    assert any('Homeward' in w or 'Game board' in w for w in words()), 'the table is gone with the call'
+
+if __name__ == '__main__':
+    os.makedirs(emu.OUT, exist_ok=True); bad = []
+    def step(name, f):
+        t = time.time(); print('==', name, flush=True)
+        try: f(); print('   ok', round(time.time() - t), 's', flush=True); return True
+        except BaseException as x:
+            bad.append(name); traceback.print_exc(limit=3)
+            try: pair('FAIL-' + name)
+            except Exception: pass
+            both(lambda n: print('   phone', n, words()[:36], flush=True)); return False
+    for n, (avd, port, who) in PHONES.items(): on(n); emu.start(avd, port, f'videofile:{PEOPLE}/{who}.mp4' if PEOPLE else None)
+    size, _, dpi = os.environ.get('SIZE', '720x1560/300').partition('/')
+    def ready(n):
+        sh(f"wm size {size}; wm density {dpi or 300}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+        print(emu.adb('install', '-r', '-t', e2e.REL, t=300).splitlines()[-1])
+    both(ready); both(lambda n: emu.calm(180))
+    if step('join', join) and step('connect', connect):
+        for n in os.environ.get('STEPS', '').partition(':')[2].split(','):
+            if not step(n, globals()[n]) and n in ('call', 'table'): break
+    for n in (1, 2): on(n); step(f'wipe {n}', lambda: e2e.wipe(A))
+    def last(n):
+        c = [l for l in emu.crashes() if 'relay' in l or 'wagtongue' in l]; print('crashes on phone', n, len(c)); print('\n'.join(c[:30])); bad.extend(c[:1]); emu.stop()
+    both(last); print('not right:', bad or 'nothing'); sys.exit(1 if bad else 0)
