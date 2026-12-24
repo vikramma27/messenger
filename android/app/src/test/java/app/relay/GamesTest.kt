@@ -10,13 +10,18 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Event
+import app.relay.core.MessageKind
 import app.relay.core.Phone
+import app.relay.core.Room
+import app.relay.core.Seat
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.online
 import app.relay.core.until
+import app.relay.games.Tables
 import app.relay.games.action
 import app.relay.games.flag
 import app.relay.games.myTurn
@@ -318,7 +323,7 @@ class GamesTest {
         val id = table().id
         Thread.sleep(1_000) // written down a moment later
         relay.down()
-        val anew = app.relay.games.Tables(app.graph)
+        val anew = Tables(app.graph)
         rule.runOnUiThread { anew.start(e) }
         until("the table from the phone") { id in anew.rooms.value }
         rule.runOnUiThread { rule.activity.nav!!.home() }
@@ -342,7 +347,7 @@ class GamesTest {
         rule.see("Waiting for someone to join")
         rule.see("In your own time: a day for a turn")
         val t = table()
-        runBlocking { until("invitation") { other.e.dao.latest(e.me.value!!.id, 20).any { it.message.kind == app.relay.core.MessageKind.GAME } } }
+        runBlocking { until("invitation") { other.e.dao.latest(e.me.value!!.id, 20).any { it.message.kind == MessageKind.GAME } } }
     }
 
     /** Somebody who is not the host asks for another round; the host decides. */
@@ -397,7 +402,7 @@ class GamesTest {
 
     @Test fun aTableOfAnUnknownKind() {
         val me = e.me.value!!.id
-        e.events.tryEmit(app.relay.core.Event.Table(app.relay.core.Room("unknownroom1", "chess", "s", 0, "lobby", 1, listOf(app.relay.core.Seat(me)), 0, 2, 4)))
+        e.events.tryEmit(Event.Table(Room("unknownroom1", "chess", "s", 0, "lobby", 1, listOf(Seat(me)), 0, 2, 4)))
         until("listed") { "unknownroom1" in app.graph.tables.rooms.value }
         go(Page.Game("unknownroom1"))
         rule.see("Unknown game")
