@@ -46,6 +46,8 @@ import app.relay.core.Settings
 import app.relay.core.Theme
 import app.relay.work.LinkService
 import app.relay.work.Notifier
+import app.relay.work.Tone
+import app.relay.work.tone
 
 @Composable
 fun SettingsPage(section: String) {
@@ -204,6 +206,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 @Composable
 private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val c = LocalContext.current
+    val nav = LocalNav.current
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
     if (!allowed) NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() }
@@ -220,11 +223,18 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
             Toggle("Reactions", "When somebody reacts to your message.", s.reactionsNotify, icon = R.drawable.ic_mood) { on -> set { it.copy(reactionsNotify = on) } }; Line()
             Toggle("Sounds in an open chat", "A soft sound when a message leaves or arrives.", s.sounds, icon = R.drawable.ic_volume_up) { on -> set { it.copy(sounds = on) } }
         }
-        Section("Sound and vibration, set in Android")
+        Section("Sounds")
         Card {
-            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders").forEachIndexed { i, (id, n) ->
+            listOf(Triple(Notifier.MESSAGES, "Messages", R.drawable.ic_music_note), Triple(Notifier.GROUPS, "Groups", R.drawable.ic_groups), Triple(Notifier.CALLS, "Calls", R.drawable.ic_call)).forEachIndexed { i, (kind, n, icon) ->
                 if (i > 0) Line()
-                Item(n, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, id)) }.onFailure { access.openNotifications() } }
+                Item(n, Tone.title(c, s.tone(kind), kind == Notifier.CALLS), icon, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(kind)) }
+            }
+        }
+        Section("Vibration and importance, set in Android")
+        Card {
+            listOf(Notifier.MESSAGES to "Messages", Notifier.GROUPS to "Groups", Notifier.CALLS to "Calls", Notifier.GAMES to "Game turns", Notifier.REMIND to "Reminders").forEachIndexed { i, (kind, n) ->
+                if (i > 0) Line()
+                Item(n, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { runCatching { c.startActivity(Intent(ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, c.packageName).putExtra(EXTRA_CHANNEL_ID, Notifier.channel(kind, s))) }.onFailure { access.openNotifications() } }
             }
         }
     }
@@ -232,6 +242,8 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
 
 @Composable
 private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+    val nav = LocalNav.current
+    val c = LocalContext.current
     val (access, seen) = rememberAccess()
     val full = remember(seen) { access.fullScreen }
     val a = LocalActs.current
@@ -239,6 +251,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val without = relay == false
     Card { Toggle("Hide my internet address", if (without) "The service has no relay at the moment. Without one, the person you call can see your internet address." else "Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later.", s.relayCalls, enabled = !without || s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
+    Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
     Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 

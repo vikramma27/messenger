@@ -48,6 +48,8 @@ sealed interface Page : NavKey {
     @Serializable data class Camera(val chat: String) : Page
     @Serializable data object Profile : Page
     @Serializable data class Settings(val section: String = "") : Page
+    /** Which voice messages, groups or calls have: one of the kinds of Notifier. */
+    @Serializable data class Sounds(val kind: String) : Page
     @Serializable data object Devices : Page
     @Serializable data object Backup : Page
     @Serializable data object Vault : Page

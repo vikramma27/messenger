@@ -200,9 +200,21 @@ def write(name, x, loud):
     print(f"{name:10} {len(x) / RATE:5.2f} s  peak {np.abs(x).max():.2f}  {os.path.getsize(path) / 1024:5.1f} KB")
 
 
+def beats(path):
+    """How strong the sound is, 25 times a second, as one hexadecimal digit each: the pictures in the app move with it."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "s16le", "-ac", "1", "-ar", str(RATE), "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, "<i2") / 32768; n = RATE // 25; e = np.array([np.sqrt((x[i:i + n] ** 2).mean()) for i in range(0, len(x) - n // 2, n)])
+    return "".join("0123456789abcdef"[int(round(15 * min(1, v / e.max()) ** 0.7))] for v in e)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name in sys.argv[1:] or VOICES:
         message, ring = VOICES[name]()
         quiet = 6 if name == "hush" else 0  # this one is for places where nobody shall turn round
         write("v_" + name, message, -15 - quiet); write("r_" + name, ring, -14 - quiet)
+    with open(os.path.join(OUT, "..", "..", "java", "app", "relay", "work", "Beats.kt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("package app.relay.work\n\n/** Made by scripts/voices.py: how strong each sound is, 25 times a second. */\ninternal val BEATS = mapOf(\n")
+        for name in VOICES:
+            for k in "vr": f.write(f'    "{k}_{name}" to "{beats(os.path.join(OUT, f"{k}_{name}.ogg"))}",\n')
+        f.write(")\n")

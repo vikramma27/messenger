@@ -196,6 +196,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.Camera> { CameraPage(it.chat) }
             entry<Page.Profile> { ProfilePage() }
             entry<Page.Settings> { SettingsPage(it.section) }
+            entry<Page.Sounds> { SoundsPage(it.kind) }
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
             entry<Page.Vault> { VaultPage() }
