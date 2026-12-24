@@ -165,6 +165,11 @@ class AssistantTest {
         idle { echo.rested > before }
     } }
 
+    @Test fun aModelThatIsHereAnswersWhileAnotherComes() { val echo = Echo(); bench(echo) { _, a ->
+        a.mind.value = Mind.Loading("another", 0.3f, waits = true) // waits for Wi-Fi, perhaps for days
+        assertEquals("answer", a.ask(Assistant.Task.ASK, "Hello")?.last())
+    } }
+
     @Test fun nobodyTakesTheModelAwayInTheMiddleOfASentence() { val hold = kotlinx.coroutines.CompletableDeferred<Unit>(); val echo = Echo(hold); bench(echo) { _, a ->
         val answer = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { a.ask(Assistant.Task.ASK, "Hello")!!.last() }
         idle { echo.writing }

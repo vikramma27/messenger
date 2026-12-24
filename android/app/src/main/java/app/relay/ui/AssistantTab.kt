@@ -124,13 +124,14 @@ fun AssistantTab() {
         a.run(turn) {
             when {
                 t == Task.SUM && chat != null -> summary(chat.first, if (new > 0) new else 50)
-                chat != null -> { val l = lines(chat.first).joinToString("\n") { "${it.first}: ${it.second}" }; ask(if (t == Task.REPLY) Task.REPLY else Task.ASK, if (body.isEmpty()) l else "$l\n\nQuestion about these messages: $body") }
+                chat != null -> { val l = lines(chat.first).joinToString("\n") { "${it.first}: ${it.second}" }; if (l.isEmpty()) flowOf("There is no written message in this chat to read.") else ask(if (t == Task.REPLY) Task.REPLY else Task.ASK, if (body.isEmpty()) l else "$l\n\nQuestion about these messages: $body") }
                 t == Task.ASK && !alone -> {
                     val all = find(body)
                     turn.found = all.asReversed(); turn.nothing = all.isEmpty()
                     if (all.isEmpty()) flowOf("I found nothing about this in your chats.") else answer(body, all) ?: flowOf("These messages fit your question. For an answer in words, choose a language model.")
                 }
-                else -> ask(t, body)
+                // A text to rewrite stays in its own language, whatever the chip says.
+                else -> if (t == Task.REWRITE) ask(t, body, app.relay.ai.Simple.language(body)) else ask(t, body)
             }
         }
     }
@@ -154,7 +155,7 @@ fun AssistantTab() {
                     }
                 }
             }
-            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: s.aiLanguage) } } }
+            items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
