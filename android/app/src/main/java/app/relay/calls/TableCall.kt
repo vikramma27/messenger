@@ -71,9 +71,9 @@ val CALL_GAMES = listOf("ludo", "vannam", "words", "beads")
 /** How many table strips are on screen; while one is, the app's green call strip steps aside. */
 internal object TableStrips { var shown by mutableIntStateOf(0) }
 
-/** Sets up a quick table for the game and asks everybody in the call to sit down. Returns the table. */
+/** Sets up a table for the game (with the timer the person chose last, none at first) and asks everybody in the call to sit down. */
 internal suspend fun Graph.setTable(kind: String): String {
-    val t = tables.create(kind, quick = true)
+    val t = tables.create(kind)
     calls.offerTable(t.id, t.secret, t.kind)
     return t.id
 }

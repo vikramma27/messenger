@@ -1,0 +1,119 @@
+package app.relay
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.content.IntentCompat
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.FileKind
+import app.relay.core.FileState
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.Taken
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+
+/** Photos and videos come from the phone's own camera app. This test plays that app: it writes into the address it was given. */
+@RunWith(RobolectricTestRunner::class)
+class CameraTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private lateinit var relay: Relay
+    private lateinit var b: Phone
+    private val folder get() = File(app.noBackupFilesDir, "camera")
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+        b = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { befriend(app.phone, b) }
+        rule.see("Chats")
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+    }
+    @After fun tearDown() { b.close(); app.phone.close(); relay.close() }
+
+    private fun question(): Intent {
+        var i: Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        return i!!
+    }
+    private fun address(i: Intent) = IntentCompat.getParcelableExtra(i, MediaStore.EXTRA_OUTPUT, Uri::class.java)!!
+    private fun answer(i: Intent, code: Int, back: Intent? = null) = rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, code, back) }
+    private fun film(u: Uri) = app.contentResolver.openOutputStream(u)!!.use { Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3B5D4A.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+
+    @Test fun aPhotoOfThePhonesCameraGoesIntoTheChat() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        rule.see("Take it with your phone's camera")
+        rule.shot("camera-1-choice")
+        rule.tap("Photo")
+        val i = question()
+        assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, i.action)
+        assertTrue("the camera app may write there", i.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0 && i.clipData!!.getItemAt(0).uri == address(i))
+        film(address(i))
+        answer(i, Activity.RESULT_OK)
+        rule.tap("Send")
+        // The page is gone at once and the message is made in the background: the file must live until then, and no longer.
+        rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
+        rule.waitUntil(10_000) { folder.listFiles().orEmpty().isEmpty() }
+    }
+
+    @Test fun nothingStaysOfWhatWasNotTaken() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        rule.tap("Video")
+        val i = question()
+        assertEquals(MediaStore.ACTION_VIDEO_CAPTURE, i.action)
+        app.contentResolver.openOutputStream(address(i))!!.use { it.write(ByteArray(99)) }
+        answer(i, Activity.RESULT_CANCELED)
+        rule.see("Take it with your phone's camera")
+        assertTrue(folder.listFiles().orEmpty().isEmpty())
+
+        rule.tap("Photo")
+        answer(question(), Activity.RESULT_OK) // a camera app that says yes and gives nothing
+        rule.see("gave nothing back")
+        assertTrue(folder.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun onlyTheOneFileCanBeReached() {
+        assertNull(Taken.at(app, "../app.code")); assertNull(Taken.at(app, "x.jpg")); assertNull(Taken.at(app, "v-../../a.jpg"))
+        val f = Taken.fresh(app, video = true, vault = true).apply { writeBytes(ByteArray(9)) }
+        assertEquals(listOf(Uri.fromFile(f)), Taken.waiting(app))
+        val old = Taken.fresh(app, video = false, vault = false).apply { writeBytes(ByteArray(9)); setLastModified(1) }
+        f.setLastModified(1)
+        Taken.tidy(app)
+        assertFalse("a day later nothing readable is left", old.exists())
+        assertTrue("what waits for the vault is never thrown away", f.exists())
+    }
+
+    /** The lock is set to close at once. Whoever comes back with a photo is not asked; whoever only comes back is. */
+    @Test fun theLockKnowsTheWayToTheCamera() {
+        rule.work { e.save { it.copy(lock = true, lockAfter = 0) } }
+        val lock = app.graph.lock
+        rule.runOnUiThread { lock.trip(); lock.left(); lock.back() }
+        assertFalse("not decided before the camera has answered", lock.shown.value)
+        rule.runOnUiThread { lock.returned(true) }
+        assertFalse(lock.shown.value)
+        rule.runOnUiThread { lock.trip(); lock.left(); lock.back(); lock.returned(false) }
+        assertTrue(lock.shown.value)
+        rule.runOnUiThread { lock.open(); lock.left(); lock.back() }
+        assertTrue("any other absence", lock.shown.value)
+    }
+}

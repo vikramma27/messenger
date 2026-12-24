@@ -53,6 +53,8 @@ interface Att {
   after: number;
   flight: number;
   idle: boolean;
+  /** The table this phone has open right now ("" none): its person is "here" at that table. */
+  room?: string;
 }
 
 /** A message on its way to a connected phone, until that phone confirms it. */
@@ -125,6 +127,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private readonly routes: Route[];
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly closed = new WeakSet<WebSocket>();
+  private readonly told = new WeakMap<WebSocket, number[]>(); // when each phone last sent a fleeting signal
   private readonly underway = new Map<string, Promise<void>>(); // messages that wait for a phone's confirmation right now
   private readonly handing = new Map<string, Handing>(); // by "account|device|message id"
   private readonly silent = new WeakSet<WebSocket>(); // did not confirm in time: nothing goes straight there until it speaks again
@@ -163,6 +166,14 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   pushRoom(account: string, room: unknown): void {
     for (const ws of this.sockets(`a:${account}`)) this.send(ws, { t: "room", room });
+  }
+
+  here(account: string, room: string): boolean {
+    return this.sockets(`a:${account}`).some((ws) => (ws.deserializeAttachment() as Att | null)?.room === room);
+  }
+
+  pushLive(account: string, room: string, frame: unknown): void {
+    for (const ws of this.sockets(`a:${account}`)) if ((ws.deserializeAttachment() as Att | null)?.room === room) this.send(ws, frame);
   }
 
   wantAlarm(at: number): void {
@@ -325,6 +336,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
       open("GET", "/v1/server", 60, () => this.info()),
       open("POST", "/v1/accounts", 10, (r) => this.register(r)),
       open("GET", "/v1/accounts/challenge", 60, (r) => this.signupChallenge(r)),
+      // Whether an account still exists: a phone that was signed out asks before it opens a new account with its chats. Ids are random.
+      open("GET", "/v1/accounts/{id}/known", 60, (r) => json(200, { known: this.store.accountExists(r.params.id!) })),
       open("POST", "/v1/auth/challenge", 60, () => this.challenge()),
       open("POST", "/v1/auth/token", 60, (r) => this.token(r)),
       open("POST", "/v1/auth/recover", 10, (r) => this.recover(r)),
@@ -836,6 +849,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (o.t === "send") return void this.sendOver(ws, att, q);
     if (text.length > SMALL_MAX) return this.closeSocket(ws, 1009);
     if (o.t === "got") return void this.got(ws, att, q);
+    if (o.t === "clock") return void this.send(ws, { t: "clock", n: typeof (q as { n?: unknown }).n === "number" ? (q as { n: number }).n : 0 });
+    if (o.t === "at") return void this.at(ws, att, q);
+    if (o.t === "tell") return void this.tellOver(ws, att, q);
     if (o.t !== "ack" || !Array.isArray(o.ids)) return;
     const ids = o.ids as unknown[];
     if (ids.length === 0 || ids.length > 4 * PAGE_SIZE || !ids.every((x) => typeof x === "number" && Number.isSafeInteger(x))) return;
@@ -864,6 +880,37 @@ export class Home extends DurableObject<Env> implements RoomHost {
     } catch (e) {
       const f = this.toFail(e, "ws send");
       this.send(ws, { t: "no", n, status: f.status, ...(JSON.parse(failBody(f)) as object) });
+    }
+  }
+
+  /** {t:"at", room}: this phone has the table open now ("" when it leaves the page, the screen goes off or the app goes away). */
+  private at(ws: WebSocket, att: Att, q: unknown): void {
+    try {
+      const room = Obj.from(q).str("room");
+      if (room.length > 64) return;
+      const was = att.room ?? "";
+      if (room === was) return;
+      if (!this.limiter.allow(`at|${att.account}`, 120)) return;
+      ws.serializeAttachment({ ...att, room });
+      this.rooms.seen(att.account, [was, room].filter((x) => x !== ""));
+    } catch (e) {
+      this.toFail(e, "ws at");
+    }
+  }
+
+  /** {t:"tell", room, what, value}: a fleeting signal for the others at the table; at most four a second from a phone. */
+  private tellOver(ws: WebSocket, att: Att, q: unknown): void {
+    try {
+      const o = Obj.from(q);
+      const now = Date.now();
+      const times = (this.told.get(ws) ?? []).filter((t) => now - t < 1000);
+      if (times.length >= 4) return; // dropped: a newer one follows
+      times.push(now);
+      this.told.set(ws, times);
+      if (!this.limiter.allow(`tell|${att.account}`, 600)) return;
+      this.rooms.tell(att.account, o.str("room"), o.str("what"), o.value("value"));
+    } catch (e) {
+      this.toFail(e, "ws tell");
     }
   }
 
@@ -981,7 +1028,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private async createRoom(r: Req): Promise<Response> {
     const q = await readJson(r.req, 1 << 10);
-    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("quick") && q.bool("quick")));
+    // older apps ask for "quick": a minute for a turn
+    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("clock") ? q.value("clock") : q.has("quick") && q.bool("quick") ? 60 : 0));
   }
 
   private getRoom(r: Req): Response {

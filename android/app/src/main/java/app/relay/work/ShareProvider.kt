@@ -23,12 +23,18 @@ class ShareProvider : ContentProvider() {
     override fun onCreate() = true
     private fun loan(u: Uri) = u.pathSegments.firstOrNull()?.let(loans::get)
 
-    override fun getType(uri: Uri) = loan(uri)?.mime
-    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = loan(uri)?.let { l ->
+    /** The one file a camera app was asked to fill. Known by its name alone: Android may end this app while the camera is open. */
+    private fun slot(u: Uri) = u.pathSegments.takeIf { it.size == 2 && it[0] == SLOT }?.let { app.relay.ui.Taken.at(context!!, it[1]) }
+
+    override fun getType(uri: Uri) = slot(uri)?.let { if (it.extension == "mp4") "video/mp4" else "image/jpeg" } ?: loan(uri)?.mime
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?) = slot(uri)?.let { f ->
+        android.database.MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(f.name, f.length())) }
+    } ?: loan(uri)?.let { l ->
         android.database.MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(l.name, null)) }
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
+        slot(uri)?.let { return ParcelFileDescriptor.open(it, ParcelFileDescriptor.parseMode(mode)) }
         val l = loan(uri) ?: throw java.io.FileNotFoundException()
         if (mode != "r") throw SecurityException("read only")
         val (read, write) = ParcelFileDescriptor.createReliablePipe()
@@ -47,6 +53,10 @@ class ShareProvider : ContentProvider() {
 
     companion object {
         private val loans = ConcurrentHashMap<String, Loan>()
+        private const val SLOT = "camera"
+
+        /** The address under which a camera app may write the file [name] of [app.relay.ui.Taken]. */
+        fun slot(c: Context, name: String): Uri = Uri.parse("content://${c.packageName}.share/$SLOT/$name")
 
         fun lend(c: Context, name: String, mime: String, open: () -> InputStream): Uri {
             val id = java.util.UUID.randomUUID().toString()

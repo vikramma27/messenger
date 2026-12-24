@@ -64,7 +64,7 @@ object Attach {
     fun look(c: Context, u: Uri): Picked {
         var name = ""
         var size = -1L
-        if (u.scheme == "file") { name = u.lastPathSegment.orEmpty(); size = File(u.path!!).length() } // taken with this app's own camera
+        if (u.scheme == "file") { name = u.lastPathSegment.orEmpty(); size = File(u.path!!).length() } // taken for this app, see [Taken]
         else c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) { name = it.getString(0).orEmpty(); if (!it.isNull(1)) size = it.getLong(1) } }
         val mime = (if (u.scheme == "file") null else c.contentResolver.getType(u)) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         val kind = when { mime.startsWith("image/") && mime != "image/svg+xml" -> FileKind.IMAGE; mime.startsWith("video/") -> FileKind.VIDEO; mime.startsWith("audio/") -> FileKind.AUDIO; else -> FileKind.FILE }

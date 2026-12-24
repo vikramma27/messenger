@@ -455,7 +455,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
     val p = all[f.id]
     when {
         p != null || waiting && f.state == FileState.READY || f.state == FileState.LOADING -> if (p == null) Spinner(36.dp, color) else ProgressRing(p, 40.dp, color)
-        f.state == FileState.FAILED -> Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = "Tap to retry")
+        f.state == FileState.FAILED -> { val why by remember(f.id) { e.media.why(f.id) }.collectAsStateWithLifecycle(null); Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = notLoaded(why)) }
         f.state == FileState.REMOTE -> Glyph(R.drawable.ic_download, size = 28.dp, tint = color, label = "Tap to load")
         f.state == FileState.ASKED -> Asking(36.dp, color)
         f.state == FileState.GONE -> Glyph(R.drawable.ic_visibility_off, size = 28.dp, tint = color, label = FILE_GONE)
@@ -466,7 +466,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
     val media = LocalActs.current.engine.media
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.shared(Travel.file(f.id), Shape.m, bounds = true).clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }

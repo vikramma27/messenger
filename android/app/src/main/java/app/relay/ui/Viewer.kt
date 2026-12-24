@@ -99,7 +99,7 @@ fun Viewer(file: Long, chat: String?) {
         HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp, beyondViewportPageCount = 1, key = { list[it].file.id }) { i ->
             val x = list[i].file
             LaunchedEffect(x.id, x.state) { if (i == pager.currentPage && x.state == FileState.REMOTE) a.run { engine.media.fetch(x.id) } }
-            Look(x, i == pager.currentPage, bars, shut) { bars = !bars }
+            Box(Modifier.fillMaxSize().shared(Travel.file(x.id), bounds = true)) { Look(x, i == pager.currentPage, bars, shut) { bars = !bars } } // grows out of its bubble, and back into it
         }
     }
 }
@@ -181,7 +181,7 @@ private fun Look(f: FileRow, front: Boolean, bars: Boolean, pull: (Float) -> Uni
                 share != null -> ProgressRing(share, 48.dp, Color.White)
                 f.state == FileState.ASKED -> word(FILE_ASKED, true) { Asking(48.dp, Color.White) }
                 f.state == FileState.GONE -> word(FILE_GONE, !f.once)
-                f.state == FileState.FAILED -> word("Could not be loaded. Tap to try again", true)
+                f.state == FileState.FAILED -> { val why by remember(f.id) { a.engine.media.why(f.id) }.collectAsStateWithLifecycle(null); word(notLoaded(why), true) }
                 else -> Spinner(48.dp, Color.White)
             }
         }

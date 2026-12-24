@@ -10,9 +10,12 @@ REL = os.environ.get('REL', 'dist/app-x86_64.apk')
 DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')
 MAIN = '/app.relay.MainActivity'
 
-def front(pkg): sh(f'am start -W -n {pkg}{MAIN}'); time.sleep(1.2)
+def front(pkg): sh(f'am start -n {pkg}{MAIN}'); time.sleep(1.6) # without -W: Android sometimes never says that an app already in front has been shown
 def home(pkg):
     front(pkg)
+    if find('Locked', exact=True): # an earlier step has set this code
+        for d in '258025': tap(d, exact=True)
+        tap('Continue'); time.sleep(1.5)
     for _ in range(4):
         if find('Assistant', exact=True) and not find('Back', exact=True):
             n = [x for x in nodes() if x[3][1] > emu.high() * 0.85 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
@@ -134,6 +137,19 @@ def reply():
     sh('input keyevent 66') if not find('Send') else tap('Send'); time.sleep(3); shot('a-reply-3'); sh('cmd statusbar collapse')
     front(B); see('Yes, see you there', 30); shot('b-reply')
 
+def camera():
+    """A photo with the phone's own camera app: out of the chat, back with the picture, and over to B."""
+    for p in (A, B): sh(f'pm grant {p} android.permission.CAMERA', ok=False)
+    home(A); tap('Contact'); tap('Camera', exact=True); see("Take it with your phone's camera"); shot('a-camera-1-choice')
+    tap('Photo', exact=True); time.sleep(4)
+    for _ in range(4): # what the camera app asks when it is opened for the first time
+        n = next((w for w in ('While using the app', 'Allow', 'NEXT', 'Next', 'Got it', 'Continue', "Don’t allow", 'No thanks') if find(w, exact=True)), None)
+        if not n: break
+        tap(n, exact=True); time.sleep(1.5)
+    shot('a-camera-2-phone'); tap('Shutter'); time.sleep(4); shot('a-camera-3-taken'); tap('Done'); time.sleep(3)
+    shot('a-camera-4-last-look'); tap('Send', exact=True); time.sleep(6); shot('a-camera-5-chat')
+    home(B); tap('Local User'); time.sleep(4); shot('b-camera-6-arrived'); see('Photo')
+
 def call(video=False):
     kind = 'video' if video else 'voice'
     for p in (A, B):
@@ -147,6 +163,7 @@ def call(video=False):
 def videocall(): call(True)
 def press(name):
     """A round button of the call page: the button is above its name."""
+    if not emu.find(name, True): emu.swipe(540, 1400, 541, 1400, 60); time.sleep(.8) # a running video hides its buttons until it is touched
     b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
 def hang():
     callpage(A); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')

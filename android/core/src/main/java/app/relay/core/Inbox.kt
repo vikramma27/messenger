@@ -17,7 +17,9 @@ internal class Inbox(private val e: Engine) {
                 }
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
             }
-            "room" -> f.room?.let { e.emit(Event.Table(it)) }
+            "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))) }
+            "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
+            "clock" -> socket.clocked()
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }
     }
@@ -62,11 +64,21 @@ internal class Inbox(private val e: Engine) {
         message(p.id)?.takeIf { it.kind == MessageKind.LOST && it.sender == d.from }?.let { dropMessage(it.guid); refresh(it.chat) }
         if (d.from == m.id) return own(m, d, p)
         val c = contact(d.from)
-        if (c?.bond == Bond.BLOCKED) return
-        seen(d.from, d.ts)
         val b = p.body
+        if (c?.bond == Bond.BLOCKED) {
+            // Blocking leaves the shared groups as they are: who is in them must stay true, or what is written there reaches people
+            // who were removed. A blocked person who ends the friendship is not a friend again after unblocking.
+            if (p.group != null && (b is GroupState || b is Leave)) {
+                if (b is GroupState) return with(e.joins) { groupState(m, d.from, false, p.group, b); joined(p.group) }
+                return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts) }
+            }
+            if (b is Bye && p.group == null) dropKv(Chats.BLOCKED_FROM + d.from)
+            return
+        }
+        seen(d.from, d.ts)
         if (b is Hello) return hello(d, b, c)
         if (b is JoinAsk) return with(e.joins) { asked(d.from, d.ts, b) }
+        if (b is Moved) return with(e.moves) { heard(d.from, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
             if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from), p.group, b); joined(p.group) }

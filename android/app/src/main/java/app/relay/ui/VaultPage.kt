@@ -15,6 +15,8 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,11 +144,23 @@ fun VaultPage() {
     val state by v.state.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf(false) }
     Private()
-    LaunchedEffect(state) { if (state == Vault.State.OPEN) opened = true }
-    when (state) {
-        Vault.State.NONE -> NewVault(v) { nav.back() }
-        Vault.State.LOCKED -> Keypad(v, auto = !opened) { nav.back() }
-        Vault.State.OPEN -> Inside(v)
+    val feel = haptics()
+    LaunchedEffect(state) { if (state == Vault.State.OPEN) { if (!opened) feel.play(Tap.LOCK); opened = true } }
+    val still = Ui.still
+    // Opening: the tied knot pulls tight and the vault comes up through it. Locking: the inside sinks away and the knot is open again.
+    androidx.compose.animation.AnimatedContent(state, Modifier.fillMaxSize(), {
+        val opening = targetState == Vault.State.OPEN
+        if (still) androidx.compose.animation.fadeIn(tween(Film.STILL)) togetherWith androidx.compose.animation.fadeOut(tween(Film.STILL))
+        else if (opening) (androidx.compose.animation.scaleIn(tween(Film.LIFT, easing = Film.enter), 0.92f) + androidx.compose.animation.fadeIn(tween(Film.LIFT / 2, Film.LIFT / 4))) togetherWith
+            (androidx.compose.animation.scaleOut(tween(Film.LIFT, easing = Film.glide), 1.18f) + androidx.compose.animation.fadeOut(tween(Film.LIFT / 2)))
+        else (androidx.compose.animation.fadeIn(tween(Film.BACK)) + androidx.compose.animation.scaleIn(tween(Film.BACK, easing = Film.enter), 1.06f)) togetherWith
+            (androidx.compose.animation.scaleOut(tween(Film.UNPICK, easing = Film.leave), 0.94f) + androidx.compose.animation.fadeOut(tween(Film.UNPICK)))
+    }, label = "vault") { now ->
+        when (now) {
+            Vault.State.NONE -> NewVault(v) { nav.back() }
+            Vault.State.LOCKED -> Keypad(v, auto = !opened) { nav.back() }
+            Vault.State.OPEN -> Inside(v)
+        }
     }
 }
 
@@ -240,14 +254,19 @@ private fun TiedKnot(digits: Int, wrong: Boolean, modifier: Modifier) {
     val c = Ui.c
     val far by androidx.compose.animation.core.animateFloatAsState(digits.coerceAtMost(6).toFloat(), Motion.soft(), label = "knot")
     val color = if (wrong && digits == 0) c.danger else c.dyes[0].solid
-    androidx.compose.foundation.Canvas(modifier) {
+    val line = c.lineStrong
+    // The knot is worked out once for its size; each frame only draws it.
+    androidx.compose.foundation.layout.Spacer(modifier.drawWithCache {
         val s = size.minDimension / 7.2f; val w = 7.dp.toPx()
-        val parts = Knot.closed(center.x, center.y + 0.3f * s, s, w, 48)
-        parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else c.lineStrong, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))) }
-        val n = (far * 8).toInt()
-        parts.take(n).flatten().forEach { cord(it, color, w, false) }
-        if (n in 1..47) parts[n - 1].lastOrNull()?.let { p -> val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }; if (m.length > 0f) drawCircle(color, w, m.getPosition(m.length)) }
-    }
+        val parts = Knot.closed(size.width / 2, size.height / 2 + 0.3f * s, s, w, 48)
+        val dots = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))
+        onDrawBehind {
+            parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else line, style = dots) }
+            val n = (far * 8).toInt()
+            parts.take(n).flatten().forEach { cord(it, color, w, false) }
+            if (n in 1..47) parts[n - 1].lastOrNull()?.let { p -> val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }; if (m.length > 0f) drawCircle(color, w, m.getPosition(m.length)) }
+        }
+    })
 }
 
 private const val IDLE = 60_000L
@@ -281,13 +300,15 @@ private fun Inside(v: Vault) {
     fun close() { a.graph.scope.launch { v.close() } }
     LaunchedEffect(touched, busy) { if (busy.isEmpty()) { delay(IDLE); v.close() } }
 
-    fun bring(uris: List<Uri>, own: Boolean) {
+    fun bring(all: List<Uri>, own: Boolean) {
+        val uris = if (own) all.filter(Taken::claim) else all
+        if (uris.isEmpty()) return
         busy = "Encrypting…"
         a.run {
             try {
                 uris.forEachIndexed { i, u -> if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"; bringIn(c, v, u, folder?.id ?: 0) }
                 if (own) uris.forEach(::drop) else originals = withContext(Dispatchers.IO) { uris.filter { mayDelete(c, it) } }
-            } finally { busy = "" }
+            } finally { busy = ""; if (own) uris.forEach(Taken::release) }
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { a.graph.vaultStays = false; if (it.isNotEmpty() && v.space != null) bring(it, false) }
@@ -298,7 +319,9 @@ private fun Inside(v: Vault) {
     }
     fun choose(vararg types: String) { a.graph.vaultStays = true; pick.launch(arrayOf(*types)) }
 
-    if (shoot) return Shutter({ shoot = false }) { shoot = false; bring(listOf(it), true) }
+    // Closed while the camera was open: the photo waits, and goes in the next time the vault is opened.
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Taken.waiting(c) }.let { if (it.isNotEmpty()) bring(it, true) } }
+    if (shoot) return Shutter({ shoot = false }, vault = true) { shoot = false; a.graph.vaultStays = false; if (v.space != null) bring(listOf(it), true) else a.say("The vault has locked itself. What you took goes in when you open it.") }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched++ } } }) {
         val shown = open?.let { id -> all?.find { it.id == id } }
         if (note != null) { NoteEditor(v, note!!, { touched++ }) { note = null } }
@@ -340,7 +363,7 @@ private fun Inside(v: Vault) {
     }
     if (add) Sheet({ add = false }) {
         Item("Note", "Passwords, numbers, thoughts", R.drawable.ic_edit_note) { add = false; note = VaultItem(kind = VaultKind.NOTE, folder = folder?.id ?: 0, createdAt = System.currentTimeMillis(), changedAt = 0) }
-        Item("Take a photo or video", "It goes straight into the vault", R.drawable.ic_photo_camera) { add = false; shoot = true }
+        Item("Take a photo or video", "With your phone's camera", R.drawable.ic_photo_camera) { add = false; shoot = true }
         Item("Photos and videos from this phone", null, R.drawable.ic_photo_library) { add = false; choose("image/*", "video/*") }
         Item("Documents", null, R.drawable.ic_description) { add = false; choose("*/*") }
     }

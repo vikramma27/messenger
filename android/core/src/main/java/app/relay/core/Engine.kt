@@ -43,6 +43,8 @@ sealed interface Event {
     data class Story(val who: String) : Event
     data class Call(val from: String, val device: Int, val chat: String, val signal: CallSignal, val at: Long) : Event
     data class Table(val room: Room) : Event
+    /** A fleeting signal from somebody at the table [room]: never stored. */
+    data class Signal(val room: String, val seat: Int, val what: String, val value: Int) : Event
     /** Read on another device, or erased: take the notification away. */
     data class Quiet(val chat: String) : Event
     /** The next scheduled message changed. */
@@ -112,6 +114,7 @@ class Engine(
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
     val joins = Joins(this)
+    internal val moves = Moves(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -261,7 +264,9 @@ class Engine(
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
         attempt { account.renewPictures() }
+        scope.launch { attempt { moves.settle() } } // contacts who opened a new account
         scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
+        scope.launch { try { account.handOver() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (x !is IOException) fault("chats of a linked phone", x) } }
     }
 
     internal suspend fun topUpKeys() {
@@ -378,6 +383,7 @@ class Engine(
         val c = contact(who) ?: return
         if (c.bond != Bond.FRIEND && c.bond != Bond.ASKING) return
         put(c.copy(bond = Bond.STRANGER))
+        put(Kv(Moves.WAS + who, c.bond.toString().encodeToByteArray())) // should they open a new account with the same identity
         if (chat(who) != null) with(chats) { notice(who, Notice("gone", listOf(who))) }
     }
 

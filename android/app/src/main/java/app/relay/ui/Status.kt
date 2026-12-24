@@ -100,8 +100,8 @@ fun NewStatusPage(camera: Boolean) {
         Chip(if (hidden.isEmpty()) "All contacts" else "${friends.size - hidden.size} of ${friends.size}", hidden.isNotEmpty(), R.drawable.ic_group) { who = true }
     }
     when {
-        // A status video is filmed by holding the button, up to 90 seconds, with a ring that fills.
-        shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST, hold = true) { files.clear(); files += it; shoot = false }
+        // The camera app ends a video after 90 seconds where it follows that; a longer one is cut or split on the next page.
+        shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST) { files.clear(); files += it; shoot = false }
         // Photos and videos get the same last look as in a chat: words and drawing on them, cutting, sound off; videos longer than 90 seconds are cut or split.
         files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
         else -> {
@@ -206,7 +206,7 @@ fun StatusPage(who: String) {
     val scope = rememberCoroutineScope()
     var burst by remember { mutableStateOf("") }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().shared(Travel.status(now), bounds = true).background(Color.Black)) { // grown out of the card on the status place
     Column(Modifier.fillMaxSize().behind(s?.style.takeIf { f == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
             all.orEmpty().forEachIndexed { i, _ -> androidx.compose.foundation.Canvas(Modifier.weight(1f).height(10.dp).padding(horizontal = 4.dp)) {
@@ -218,7 +218,7 @@ fun StatusPage(who: String) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_arrow_back, "Back", tint = Color.White) { nav.back() }
-            Avatar(now, if (mine) me?.name.orEmpty() else person?.shown.orEmpty(), if (mine) me?.picture else person?.avatar, 40.dp)
+            Avatar(now, if (mine) me?.name.orEmpty() else person?.shown.orEmpty(), if (mine) me?.picture else person?.avatar, 40.dp, Modifier.shared(Travel.face("status/$now"), Shape.full))
             Column(Modifier.weight(1f)) { Say(if (mine) "My status" else person?.shown.orEmpty(), Type.titleSmall, color = Color.White, lines = 1); s?.let { Say(moment(c, it.at), Type.caption, color = Color.White.copy(alpha = 0.85f)) } }
             if (video) IconBtn(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up, if (muted) "Sound is off" else "Sound is on", tint = Color.White) { muted = !muted }
             if (mine) IconBtn(R.drawable.ic_add, "Add to my status", tint = Color.White) { nav.go(Page.NewStatus(false)) }

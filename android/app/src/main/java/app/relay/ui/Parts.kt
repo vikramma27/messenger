@@ -98,6 +98,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -423,7 +425,12 @@ fun Field(
 @Composable
 fun Sheet(onClose: () -> Unit, full: Boolean = true, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
-    dragHandle = { val c = Ui.c.lineStrong; Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx(); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) } },
+    dragHandle = {
+        // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
+        val c = Ui.c.lineStrong; val pluck = rememberPluck(); val still = Ui.still
+        LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
+        Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
+    },
 ) { Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp), content = content) }
 
 /** Only for things that cannot be undone, and for short questions. */
@@ -450,11 +457,26 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
 
 /** What an empty page says: what belongs here and how to begin. A loose thread waits to be tied. */
 @Composable
-fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {}, onClick: () -> Unit = {}) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
+fun Empty(
+    title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {},
+    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie. */
+    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, onClick: () -> Unit = {},
+) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
     val dye = Ui.dye.solid
-    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp)) { // two buttons need the room
+    // The thread is drawn out from the edge once, then its loose end swings and rests: it waits to be tied.
+    val still = Ui.still
+    val landed = LocalLanded.current // just after the start the thread is already there
+    val drawn = remember { Animatable(if (still || landed) 1f else 0f) }
+    val pluck = rememberPluck()
+    LaunchedEffect(Unit) { if (drawn.value < 1f) { drawn.animateTo(1f, tween(Film.DRAW, easing = Film.glide)); pluck.go() } }
+    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier)) { // two buttons need the room
+        if (!cord) return@Canvas
         val w = size.width; val k = size.height / 190
-        cord(androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f, 184 * k, w * 0.44f, 166 * k); cubicTo(w * 0.4f, 152 * k, w * 0.47f, 128 * k, w * 0.55f, 138 * k) }, dye, 7.dp.toPx())
+        val sway = 7.dp.toPx() * pluck.at(0.5f, 1f)
+        val p = androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f + sway / 2, 184 * k, w * 0.44f + sway, 166 * k); cubicTo(w * 0.4f + sway, 152 * k, w * 0.47f + sway, 128 * k, w * 0.55f + sway, 138 * k) }
+        val share = drawn.value
+        if (share >= 1f) cord(p, dye, 7.dp.toPx())
+        else if (share > 0f) { val m = androidx.compose.ui.graphics.PathMeasure(); m.setPath(p, false); val part = androidx.compose.ui.graphics.Path(); m.getSegment(0f, m.length * share, part, true); cord(part, dye, 7.dp.toPx()) }
     }
     // On a wide screen the words hang below the loop, on a phone they begin at the edge.
     BoxWithConstraints { Column(Modifier.padding(start = if (maxWidth > 520.dp) maxWidth * 0.42f else 24.dp, end = 24.dp), Arrangement.spacedBy(10.dp)) {

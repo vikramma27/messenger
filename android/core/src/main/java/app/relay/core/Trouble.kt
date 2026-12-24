@@ -24,3 +24,21 @@ enum class Trouble {
         }
     }
 }
+
+/** Why a photo, video or file did not load. Stored per file, so that the screen can say it and a tap tries again. */
+object LoadTrouble {
+    internal const val KEY = "fwhy/"
+    const val FULL = "full"
+    const val OFFLINE = "offline"
+    const val GONE = "gone"
+    const val DAMAGED = "damaged"
+    const val PHONE = "phone"
+    const val OTHER = "other"
+
+    fun of(x: Throwable) = when (Trouble.of(x)) {
+        Trouble.FULL -> FULL
+        Trouble.NETWORK -> OFFLINE
+        Trouble.PHONE, Trouble.UNREADABLE -> PHONE
+        null -> OTHER
+    }
+}
