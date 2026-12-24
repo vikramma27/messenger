@@ -166,9 +166,10 @@ fun GamePage(room: String, secret: String) {
             )
         }
         if (!connected) Say("Offline. The game goes on when you are back.", Type.bodySmall, Modifier.fillMaxWidth().background(Ui.c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), Ui.c.warn)
-        if (t != null && connected) TimeThread(t)
+        // A clock in seconds lives on the stage (TurnClock); a clock in days stays a thread above it.
+        if (t != null && connected && !t.quick) TimeThread(t)
         if (t != null) TableNotes(t, seatNames(t))
-        Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalReel provides reel) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(t, connected)) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }

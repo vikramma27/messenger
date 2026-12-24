@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -211,8 +212,12 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
     val h = with(LocalDensity.current) { (Type.bodySmall.lineHeight * 2).toDp() } + 4.dp
-    Box(modifier.fillMaxWidth().height(h).testTag("status").semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
-        Say(text, Type.bodySmall, color = color, lines = 2, align = TextAlign.Center)
+    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val now = LocalTurnClock.current
+    Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
+        // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
+        Say(text, Type.bodySmall, Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color = color, lines = 2, align = TextAlign.Center)
+        if (now != null) TurnClock(now.total, now.left, now.mine, now.who, LocalStageKind.current, Modifier.matchParentSize())
     }
 }
 
@@ -260,7 +265,7 @@ fun GameStage(
     ending: Finish? = null,
     ready: Boolean = true,
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) {
+) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
@@ -292,7 +297,7 @@ fun GameStage(
     }
     if (ending != null) Finale(kind, ending, ready, header)
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
-}
+} }
 
 // ---- the worlds
 
