@@ -27,8 +27,11 @@ export function bundle(): Promise<string> {
 
 export const defaultVars: Record<string, string> = {
   NAME: "Test relay", VERSION: "test", OPEN_SIGNUP: "true", NO_LIMITS: "true", POW_DIFFICULTY: "0", TEST_HOOKS: "true",
-  MAX_BLOB_MB: "1", TURN_TIMEOUT_MS: "60000", AWAY_TIMEOUT_MS: "60000", BOT_DELAY_MS: "1", FILE_SHARDS: "4", HAND_MS: "200",
+  MAX_BLOB_MB: "1", BOT_DELAY_MS: "1", FILE_SHARDS: "4", HAND_MS: "200",
 };
+
+/** Turn timers that run out at once: a game whose people do nothing is finished by the app. */
+export const fastClock: Record<string, string> = { CLOCK_SECOND_MS: "0.02", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0", ABSENT_MS: "1" };
 
 export interface StartOptions {
   vars?: Record<string, string>;
