@@ -102,7 +102,7 @@ class MediaEdgesTest {
 
     /** Saving many files: the count is what was really saved, and a file that failed is not left cut. */
     @Test fun savingManyCountsRightAndLeavesNothingCut() = kotlinx.coroutines.runBlocking {
-        val rows = (1..3).map { FileRow(id = it.toLong(), message = "m", kind = FileKind.FILE, mime = "text/plain", key = "") }
+        val rows = (1..3).map { FileRow(id = it.toLong(), message = "m", kind = FileKind.FILE, mime = "text/plain", size = 1, key = "") }
         val made = mutableListOf<Uri>(); val gone = mutableListOf<Uri>()
         val n = saveAll(rows, { f -> Uri.parse("content://folder/${f.id}").also { made += it } }, { f, _ -> if (f.id == 2L) throw java.io.IOException("full") }, { gone += it })
         assertEquals(2, n)
