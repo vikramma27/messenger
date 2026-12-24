@@ -2,6 +2,8 @@ package app.relay.ui
 
 import android.Manifest
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,8 +90,11 @@ fun Root(host: MainActivity, state: Graph.State) {
                     when {
                         locked -> LockScreen(host)
                         me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
-                        me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
-                        else -> kept.SaveableStateProvider("pages") { Pages(host, door) }
+                        // The last picture of the start is the empty chat list: the real one takes its place without a cut.
+                        else -> Crossfade(me == null || !s.introDone, animationSpec = if (Ui.still) snap() else tween(200), label = "start") { begins ->
+                            if (begins) Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
+                            else kept.SaveableStateProvider("pages") { Pages(host, door) }
+                        }
                     }
                     if (!locked) {
                         AskCode(host)
