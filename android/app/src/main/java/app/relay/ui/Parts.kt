@@ -465,7 +465,8 @@ fun Empty(
     val dye = Ui.dye.solid
     // The thread is drawn out from the edge once, then its loose end swings and rests: it waits to be tied.
     val still = Ui.still
-    val drawn = remember { Animatable(if (still || LocalLanded.current) 1f else 0f) } // just after the start the thread is already there
+    val landed = LocalLanded.current // just after the start the thread is already there
+    val drawn = remember { Animatable(if (still || landed) 1f else 0f) }
     val pluck = rememberPluck()
     LaunchedEffect(Unit) { if (drawn.value < 1f) { drawn.animateTo(1f, tween(Film.DRAW, easing = Film.glide)); pluck.go() } }
     Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier)) { // two buttons need the room

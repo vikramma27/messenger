@@ -199,6 +199,23 @@ fun Modifier.hung(color: androidx.compose.ui.graphics.Color): Modifier {
     }
 }
 
+/**
+ * A new message is woven in: mine rises out of the place where it was written, theirs comes off the thread at the left edge.
+ * Plays once, only for a message that is new while the chat is open; drawn only, so the list does not lay itself out again.
+ */
+@Composable
+fun Modifier.arrive(mine: Boolean, fresh: Boolean): Modifier {
+    if (!fresh || Ui.still) return this
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { p.animateTo(1f, tween(Film.WEAVE, easing = Film.enter)) }
+    return graphicsLayer {
+        val k = 1f - p.value
+        if (mine) { translationY = 30f * density * k; scaleX = 1f - 0.07f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f) }
+        else { translationX = -20f * density * k; scaleX = 1f - 0.05f * k; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
+        alpha = (p.value * 1.7f).coerceAtMost(1f)
+    }
+}
+
 /** Rows that come into a list are woven in, rows that go are unpicked, and the others make room without a jump. */
 @Composable
 fun androidx.compose.foundation.lazy.LazyItemScope.woven(): Modifier = if (Ui.still) Modifier else Modifier.animateItem(
