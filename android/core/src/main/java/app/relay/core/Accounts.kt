@@ -162,7 +162,10 @@ class Accounts internal constructor(private val e: Engine) {
         val ids = e.net().devices().devices.map { it.id }.filter { it != m.device }
         val (gone, new) = e.tx { val have = devices(m.id).map { it.device }; (have - ids.toSet()) to ids.filter { it !in have || session(m.id, it) == null } }
         if (gone.isNotEmpty()) e.tx { gone.forEach { e.crypto.forget(m.id, it) } }
-        if (new.isNotEmpty()) e.meet(m.id, new)
+        if (new.isEmpty()) return
+        // Only devices that still have no session: one that wrote meanwhile keeps its own, or its next message could not be read.
+        val b = e.net().bundles(m.id, new)
+        e.tx { e.crypto.meet(m.id, m.device, m.id, b.copy(devices = b.devices?.filter { session(m.id, it.device) == null })) }
     }
 
     /**
