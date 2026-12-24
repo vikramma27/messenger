@@ -131,6 +131,30 @@ class CallLooksTest {
         rule.shot("call-games-over-video")
     }
 
+    /** On hold, or asked to a table: the notice stands above who is called, never on it. The name used to lie under it. */
+    private fun noticesAndName(look: String) {
+        fun box(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().boundsInRoot
+        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) for (asked in listOf(false, true)) {
+            val c = call().also { it.held = true; if (asked) it.table = TableAsk("room", "secret", "ludo", "Host", false, false, b.id) }
+            show(theme, scale) { CallScreen(c, false, false, {}, {}) }
+            rule.see("Back to this call")
+            val at = "$look-$name-${if (asked) "asked" else "held"}"
+            rule.shot("call-notice-$at")
+            val notices = listOfNotNull("On hold while another call is active", "Back to this call", "Host has set a table: Homeward".takeIf { asked }, "Join".takeIf { asked }).map { it to box(it) }
+            for (said in listOf("On hold", "Host", "Another call is active")) {
+                val own = box(said)
+                assertTrue("$at: \"$said\" is seen: $own", own.width > 0 && own.height > 0)
+                for ((what, there) in notices) assertFalse("$at: \"$what\" $there lies on \"$said\" $own", there.overlaps(own))
+                assertTrue("$at: \"$said\" $own is above the buttons ${box("End")}", own.bottom <= box("End").top)
+            }
+        }
+    }
+    @Test fun aNoticeNeverCoversWhoIsCalled() = noticesAndName("tall")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun aNoticeNeverCoversWhoIsCalledOnASmallPhone() = noticesAndName("small")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun aNoticeNeverCoversWhoIsCalledLyingDown() = noticesAndName("flat")
+
     /** Android 8 to 12: with the app lock on, the window is secure while the app is away, and ordinary again on return. */
     @Config(sdk = [32])
     @Test fun theRecentAppsPictureHidesWithTheLock() {
