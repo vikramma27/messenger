@@ -1,6 +1,6 @@
 """Two accounts on one emulator: A = the release build, B = the debug build next to it. Everything is done by touching what the screen says.
 usage: python e2e.py STEP [STEP...]   (steps are the functions below; "all" runs them in order)"""
-import sys, time, traceback
+import re, sys, time, traceback
 import emu
 from emu import sh, see, tap, write, back, shot, words, find, adb, nodes
 
@@ -175,7 +175,8 @@ def typed(minutes=4):
     moved by hand moves nothing in the app: both phones keep the common time."""
     sh('settings put system time_12_24 24')
     today = next(n for n in nodes() if n[2].lower() == 'today'); b = today[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5)
-    tap('Type a time'); time.sleep(1.5); shot('later-day'); tap('OK', exact=True); time.sleep(1.5)
+    b = next(n for n in nodes() if re.fullmatch(r'\d\d?:\d\d', n[0] or ''))[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}') # the large time; the key for it may be out of sight at the right
+    time.sleep(1.5); shot('later-day'); tap('OK', exact=True); time.sleep(1.5)
     tap('Switch to text input mode for the time input.'); time.sleep(1)
     due = (int(sh('date +%s')) // 60 + minutes) * 60; want = sh(f'date -d @{due} +%H:%M').split(':')
     for k in (0, 1):
