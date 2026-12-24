@@ -148,51 +148,6 @@ object Unposted {
 /** Photos and videos chosen on the status place, handed to the page that makes the status. */
 object StatusDraft { @Volatile var picked: List<Uri> = emptyList() }
 
-// ---- rings around pictures elsewhere: in the chat list and on a person's page
-
-private val rings = java.util.WeakHashMap<Engine, StateFlow<Map<String, StoryGroup>>>()
-
-@OptIn(ExperimentalCoroutinesApi::class)
-@Composable
-fun rememberRings(): Map<String, StoryGroup> {
-    val a = LocalActs.current
-    val f = remember(a.engine) {
-        synchronized(rings) {
-            rings.getOrPut(a.engine) {
-                flow { while (true) { emit(Unit); delay(60_000) } } // a status that ended goes without anybody touching the phone
-                    .flatMapLatest { a.dao.storyGroupsFlow(a.engine.now()) }.map { l -> l.associateBy { it.contact.id } }
-                    .stateIn(a.graph.scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-            }
-        }
-    }
-    return f.collectAsStateWithLifecycle().value
-}
-
-/** A ring around a picture while the person has a status: one part for each, grey when seen. A tap on it opens the status. */
-@Composable
-fun StatusRing(id: String, size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val g = rememberRings()[id]
-    val nav = LocalNav.current
-    if (g == null) return Box(modifier) { content() }
-    Box(modifier.ring(g.count, g.fresh, dyeOf(id).solid, outside = true).clip(androidx.compose.foundation.shape.CircleShape)
-        .clickable(onClickLabel = "Show the status") { nav.go(Page.Status(id)) }.semantics { contentDescription = if (g.fresh > 0) "New status" else "Status" }) { content() }
-}
-
-/** One arc for each part; the seen ones grey. Drawn around what it is on, so nothing moves when a status comes or goes. */
-@Composable
-private fun Modifier.ring(count: Int, fresh: Int, color: Color, outside: Boolean = false): Modifier = composedRing(count, fresh, color, outside)
-
-@Composable
-private fun Modifier.composedRing(count: Int, fresh: Int, color: Color, outside: Boolean): Modifier {
-    val grey = Ui.c.lineStrong
-    return drawBehind {
-        if (count <= 0) return@drawBehind
-        val w = 2.4.dp.toPx(); val r = size.minDimension / 2 + if (outside) 3.dp.toPx() else -w / 2
-        val gap = if (count > 1) minOf(14f, 120f / count) else 0f; val part = 360f / count
-        for (i in 0 until count) drawArc(if (i >= count - fresh) color else grey, -90f + i * part + gap / 2, part - gap, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round))
-    }
-}
-
 // ---- the place
 
 /** Everybody's status and this person's own: new, seen and muted, each person on a card woven in their colour. */
