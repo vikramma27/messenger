@@ -132,7 +132,9 @@ internal class Inbox(private val e: Engine) {
 
         when (val b = p.body) {
             is Text -> {
-                val mention = !mine && b.mentions.any { it.who == m.id }
+                // Named, named with everybody (where the sender may), or answered: all three count as being named.
+                val mention = !mine && (b.mentions.any { it.who == m.id } || b.reply?.let { q -> q.who == m.id && message(q.id)?.mine == true } == true ||
+                    b.mentions.any { it.who == Everyone.WHO } && chat(chat)?.let { with(e.chats) { mayNameAll(it, from) } } == true)
                 val extra = if (b.mentions.isEmpty() && b.link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, b.link))
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
@@ -144,14 +146,15 @@ internal class Inbox(private val e: Engine) {
             is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
-                update(x.copy(body = b.text, edited = ts, extra = json.encodeToString(Extra.serializer(), old.copy(mentions = b.mentions))))
+                update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
             }
             is Delete -> message(b.target)?.takeIf { it.chat == chat && (it.sender == from || member(chat, from)?.admin == true) }?.let {
                 with(e.chats) { tombstone(it) }
                 after { e.emit(Event.Quiet(chat)) }
             } ?: story(b.target)?.takeIf { it.who == from }?.let { with(e.chats) { eraseStory(it.guid) } }
             is Pin -> message(b.target)?.takeIf { it.chat == chat && !it.deleted && (chat(chat)?.kind != ChatKind.GROUP || member(chat, from)?.admin == true) }?.let {
-                update(it.copy(pinned = if (b.on) ts else 0))
+                update(it.copy(pinned = if (b.on) ts else 0, pinUntil = if (b.on && b.until > ts) b.until else 0))
+                if (b.on && b.until > ts) after { e.chats.unpinAt(b.until) }
                 if (b.on) with(e.chats) { notice(chat, Notice("pinned", listOf(from), it.guid), p.id, ts) }
             }
             is React -> message(b.target)?.takeIf { it.chat == chat && !it.deleted }?.let { x ->
@@ -171,9 +174,14 @@ internal class Inbox(private val e: Engine) {
                 put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), mark = Mark.checked(b.mark), profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))
                 after { e.media.fetchAvatar(from, b.avatar) }
             }
-            is Timer -> chat(chat)?.let {
-                put(it.copy(timer = b.seconds.coerceIn(0, 31_536_000)))
-                with(e.chats) { notice(chat, Notice("timer", listOf(from), b.seconds.toString()), p.id, ts) }
+            // In a group only an admin sets the timer; in a chat of two, either side. Two defaults for a new chat: the shorter counts on both sides.
+            is Timer -> chat(chat)?.takeIf { it.kind != ChatKind.GROUP || member(chat, from)?.admin == true }?.let {
+                val asked = b.seconds.coerceIn(0, 31_536_000)
+                val next = if (b.default && it.timer > 0) minOf(it.timer, asked) else asked
+                if (next != it.timer) {
+                    put(it.copy(timer = next))
+                    with(e.chats) { notice(chat, Notice("timer", listOf(from), next.toString()), p.id, ts) }
+                }
             }
             is CallSignal -> after { e.emit(Event.Call(from, device, chat, b, ts)) }
             is StoryPost -> {
@@ -190,16 +198,18 @@ internal class Inbox(private val e: Engine) {
             is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy()) } }
             is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE }?.let {
                 val old = json.decodeFromString(Content.serializer(), it.extra) as Place
-                update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until)))))
+                // [edited] says when the position came: the others see how old it is.
+                update(it.copy(extra = json.encodeToString(Content.serializer(), old.copy(lat = b.lat, lon = b.lon, accuracy = b.accuracy, until = minOf(b.until, old.until))), edited = ts))
             }
             is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
-            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) })))
-            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) }?.let { x ->
+            is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) }, closed = false)))
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) && !e.chats.closed(it) }?.let { x ->
                 // Only choices the poll has, and one alone where it asks for one: another app could send anything.
                 val poll = if (x.kind == MessageKind.POLL) runCatching { json.decodeFromString(Content.serializer(), x.extra) as Poll }.getOrNull() else null
                 val picks = b.picks.distinct().filter { it in 0 until (poll?.options?.size ?: 12) }
                 put(Ballot(x.guid, from, picks.take(if (poll?.many == false) 1 else 12).joinToString(",")))
             }
+            is PollEnd -> message(b.target)?.takeIf { it.chat == chat && it.kind == MessageKind.POLL && it.sender == from && !it.deleted }?.let { with(e.chats) { endPoll(it) } }
             is ListState -> {
                 val old = list(b.list)
                 if (old == null || old.chat == chat && old.at < b.at) {
@@ -223,7 +233,10 @@ internal class Inbox(private val e: Engine) {
         if ((e.live.value[key]?.typingUntil ?: 0) > 0) e.touch(key) { it.copy(typingUntil = 0) }
     }
 
-    private fun Tx.receipt(x: Message, who: String, read: Boolean, ts: Long) {
+    private fun Tx.receipt(x: Message, who: String, said: Boolean, ts: Long) {
+        // Without own read receipts the others' do not count either: as the setting promises.
+        val read = said && e.settings.value.readReceipts
+        if (said && !read && receipt(x.guid, who) != null) return
         val group = who != x.chat
         if (group && member(x.chat, who) == null) return
         val old = receipt(x.guid, who)
@@ -245,9 +258,11 @@ internal class Inbox(private val e: Engine) {
             put(c.copy(bond = Bond.FRIEND))
             with(e.chats) {
                 val fresh = c.bond != Bond.FRIEND
+                val had = chat(c.id) != null
                 ensure(c.id)
                 if (fresh) notice(c.id, Notice("friends", listOf(c.id)), d.guid, d.ts)
                 if (!b.accept) with(e) { post(Hello(e.chats.card(), accept = true), listOf(c.id)) }
+                if (!had) begin(c.id) // after the answer: the other phone takes content only from a friend
                 if (fresh) { syncContact(c.copy(bond = Bond.FRIEND)); after { e.emit(Event.Friends(c)) } }
             }
         }
@@ -271,8 +286,16 @@ internal class Inbox(private val e: Engine) {
     private fun Tx.groupState(m: Me, from: String, friend: Boolean, id: String, b: GroupState) {
         val old = chat(id)
         val active = old != null && !old.left
-        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && it.admin }
-        if (!allowed || b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null || active && b.rev <= old.rev) return
+        // An admin of the group as this phone knows it may send news, also news that ends their own right; a newcomer only hears from a friend who is admin in it.
+        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && (it.admin || active) }
+        // A group this phone left counts too: news written before leaving cannot bring it back, only a new addition.
+        if (!allowed || b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null || old != null && b.rev <= old.rev) return
+        // Nobody but the creator removes the creator or takes away their right; they can still leave.
+        val creator = old?.creator?.ifEmpty { null } ?: b.creator.take(64)
+        if (active && creator.isNotEmpty() && from != creator) member(id, creator)?.let { was ->
+            val now = b.people.find { it.id == creator }
+            if (now == null || was.admin && !now.admin) return
+        }
         val ts = e.now()
         with(e.chats) {
             if (b.people.none { it.id == m.id }) {
@@ -288,7 +311,8 @@ internal class Inbox(private val e: Engine) {
             dropMembers(id)
             b.people.forEach { put(Member(id, it.id, it.admin)) }
             val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
-            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye.takeIf { it in 0..7 } ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar))
+            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye.takeIf { it in 0..7 } ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar,
+                creator = creator, everyone = if (b.everyone == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL))
             after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             if (!active) notice(id, Notice("added", listOf(from, m.id))) else {

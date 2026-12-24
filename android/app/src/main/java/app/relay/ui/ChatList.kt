@@ -116,6 +116,7 @@ fun ChatList() {
     val nav = LocalNav.current
     val all by produceState<List<ChatItem>?>(null) { a.dao.chatListFlow().collect { value = it } }
     val folders by remember { a.dao.foldersFlow() }.collectAsStateWithLifecycle(emptyList())
+    val inFolders by remember { a.dao.inFoldersFlow() }.collectAsStateWithLifecycle(emptyList())
     val asked by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(emptyList())
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
@@ -130,7 +131,7 @@ fun ChatList() {
     val lifted by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
     val open = all.orEmpty().filter { !it.chat.archived && !it.chat.locked }
     val shown = open.filter { x ->
-        when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> x.chat.folder == f.folder }
+        when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> inFolders.any { it.chat == x.chat.id && it.folder == f.folder } }
     }
     val unread = open.count { it.chat.unread > 0 || it.chat.markedUnread }
     val keyed by produceState(false, s.backupNoted, s.backupLast) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
@@ -201,7 +202,7 @@ fun ChatList() {
         Item("Show my invitation", "A code for one person", R.drawable.ic_qr_code) { go(Page.Invite()) }
         Item("Scan an invitation", null, R.drawable.ic_qr_code_scanner) { go(Page.Scan(Scan.INVITE)) }
     }
-    folder?.let { id -> FolderSheet(folders.find { it.id == id }, all.orEmpty().filter { !it.chat.locked }, { if (filter == Filter.In(id)) filter = Filter.All }) { folder = null } }
+    folder?.let { id -> FolderSheet(folders.find { it.id == id }, all.orEmpty().filter { !it.chat.locked }, inFolders.filter { it.folder == id }.map { it.chat }.toSet(), { if (filter == Filter.In(id)) filter = Filter.All }) { folder = null } }
 }
 
 private fun archive(a: Acts, x: ChatItem, on: Boolean) {
@@ -355,8 +356,10 @@ private fun icon(x: ChatItem): Int? = when (x.last?.kind) {
 @Composable
 private fun PickedBar(all: List<ChatItem>, onDone: () -> Unit) {
     val a = LocalActs.current
+    val host = LocalHost.current
     var mute by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf<List<String>?>(null) }
     fun each(change: (app.relay.core.Chat) -> app.relay.core.Chat) { val ids = all.map { it.chat.id }; onDone(); a.run { ids.forEach { chats.change(it, change) } } }
     val pinned = all.all { it.chat.pinned > 0 }
     val unread = all.any { it.chat.unread > 0 || it.chat.markedUnread }
@@ -367,16 +370,34 @@ private fun PickedBar(all: List<ChatItem>, onDone: () -> Unit) {
         Menu(listOf(
             if (unread) MenuItem("Mark as read", R.drawable.ic_done_all) { val ids = all.map { it.chat.id }; onDone(); a.run { ids.forEach { chats.read(it) } } }
             else MenuItem("Mark as unread", R.drawable.ic_mark_chat_unread) { each { it.copy(markedUnread = true) } },
-            MenuItem("Hide behind the lock", R.drawable.ic_visibility_off) { each { it.copy(locked = true, pinned = 0) }; a.say("Hidden. Find them under Hidden chats.") },
+            MenuItem("Hide behind the lock", R.drawable.ic_visibility_off) { if (host?.canLock() == false) code = all.map { it.chat.id } else hide(a, all.map { it.chat.id }, onDone) },
             MenuItem("Delete from this account", R.drawable.ic_delete, true) { delete = true },
         ))
     }
     if (mute) MuteSheet({ mute = false }) { until -> each { it.copy(mutedUntil = until) } }
+    code?.let { ids -> CodeFirst({ code = null }) { code = null; hide(a, ids, onDone) } }
     if (delete) Ask(if (all.size == 1) "Delete this chat?" else "Delete ${all.size} chats?", "The messages and files are erased on your devices. The other people keep theirs. Groups stay; leave them from the group's page.", "Delete", onNo = { delete = false }) {
         val ids = all.map { it.chat }
         delete = false; onDone()
         a.run { ids.forEach { chats.clear(it.id, it.kind != ChatKind.GROUP || it.left) } }
     }
+}
+
+private fun hide(a: Acts, ids: List<String>, onDone: () -> Unit) {
+    onDone()
+    a.run { ids.forEach { chats.change(it) { c -> c.copy(locked = true, pinned = 0) } }; say(if (ids.size == 1) "Hidden. Find it under Hidden chats." else "Hidden. Find them under Hidden chats.") }
+}
+
+/**
+ * Without any lock on the phone a hidden chat would open for anybody. So the person first chooses a code of their own for
+ * this app; it opens hidden chats from then on.
+ */
+@Composable
+internal fun CodeFirst(onClose: () -> Unit, onSet: () -> Unit) {
+    val a = LocalActs.current
+    var pad by remember { mutableStateOf(false) }
+    if (!pad) Ask("Hidden chats need a lock", "This phone has no screen lock. Choose a code of your own for this app: it opens your hidden chats, and nobody else can.", "Choose a code", danger = false, onNo = onClose) { pad = true }
+    else Over(onClose) { NewCode(onClose) { code -> a.graph.code.set(code); a.say("Your code is set."); onSet() } }
 }
 
 @Composable
@@ -392,14 +413,14 @@ fun MuteSheet(onClose: () -> Unit, onPick: (Long) -> Unit) = Sheet(onClose) {
 }
 
 @Composable
-private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: Set<String>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     var name by remember { mutableStateOf(f?.name.orEmpty()) }
-    var chosen by remember { mutableStateOf(all.filter { f != null && it.chat.folder == f.id }.map { it.chat.id }.toSet()) }
+    var chosen by remember { mutableStateOf(if (f == null) emptySet() else inside) }
     Column(Modifier.padding(horizontal = 20.dp)) {
         Say(if (f == null) "New folder" else "Folder", Type.title, Modifier.padding(bottom = 12.dp))
         Field(name, { name = it.take(24) }, "Name", hint = "Family")
-        Say("A chat can be in one folder.", Type.caption, Modifier.padding(vertical = 8.dp), Ui.c.text2)
+        Say("A chat can be in several folders.", Type.caption, Modifier.padding(vertical = 8.dp), Ui.c.text2)
     }
     LazyColumn(Modifier.weight(1f, false)) {
         items(all, { it.chat.id }) { x -> PickRow(x.chat.id, x.shown, x.avatar, null, x.chat.id in chosen, x.chat.kind == ChatKind.GROUP) { chosen = if (x.chat.id in chosen) chosen - x.chat.id else chosen + x.chat.id } }
@@ -427,13 +448,16 @@ fun ArchivePage(locked: Boolean) {
     val host = LocalHost.current
     var open by rememberSaveable { mutableStateOf(!locked) }
     val all by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
-    LaunchedEffect(Unit) { if (!open) { if (host?.canLock() != false) host?.confirm("Open hidden chats") { open = true } else open = true } }
+    var code by remember { mutableStateOf(false) }
+    // Never open at once: without any lock the person first chooses a code.
+    LaunchedEffect(Unit) { if (!open) { if (host == null) open = true else if (host.canLock()) host.confirm("Open hidden chats") { open = true } else code = true } }
+    if (code) CodeFirst({ code = false }) { code = false; open = true }
     if (locked) Private()
     Column(Modifier.fillMaxSize()) {
         TopBar(if (locked) "Hidden chats" else "Archived", { nav.back() })
         val shown = all.filter { if (locked) it.chat.locked else it.chat.archived && !it.chat.locked }
         when {
-            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open") { host?.confirm("Open hidden chats") { open = true } }
+            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open") { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
             shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.")
             else -> LazyColumn(Modifier.safeBottom()) {
                 items(shown, { it.chat.id }) { x ->

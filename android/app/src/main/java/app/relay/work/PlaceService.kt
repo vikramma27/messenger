@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import app.relay.R
 import app.relay.graph
 import kotlinx.coroutines.Job
@@ -24,36 +25,63 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-/** Shares the position with one or more chats until a chosen time, with a notification that can stop it. Uses the phone's own location service, not Google's. */
+/**
+ * Shares the position with one or more chats until a chosen time, with a notification that can stop it. Uses the phone's own
+ * location service, not Google's. The shares are kept in the messages themselves: when Android ends the app, they go on after
+ * it starts again, or end properly for both sides; nobody keeps seeing "live" with an old position.
+ */
 class PlaceService : Service() {
     private var ending: Job? = null
     private var last = 0L
+    private var dark = false
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
             val t = System.currentTimeMillis()
+            if (dark) { dark = false; tell() }
             if (t - last < 15_000) return
             last = t
             shares.value.forEach { (guid, until) -> graph.scope.launch { runCatching { graph.engine.chats.movePlace(guid, l.latitude, l.longitude, l.accuracy, until) } } }
         }
-        override fun onProviderEnabled(p: String) = Unit
-        override fun onProviderDisabled(p: String) = Unit
+        override fun onProviderEnabled(p: String) { if (dark && on()) { dark = false; tell() } }
+        override fun onProviderDisabled(p: String) { if (!on()) { dark = true; tell() } }
         @Deprecated("needed on older phones") override fun onStatusChanged(p: String?, s: Int, b: android.os.Bundle?) = Unit
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun on() = LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))
+
+    private fun note() = graph.notifier.base(Notifier.ONGOING, if (dark) "Your location is switched off" else "Sharing your location",
+        if (dark) "The others see where you were last. Switch location on to go on." else "Only with the chat you chose")
+        .setOngoing(true).setAutoCancel(false).addAction(R.drawable.ic_stop, "Stop", android.app.PendingIntent.getService(this, 0, Intent(this, PlaceService::class.java).setAction(STOP), android.app.PendingIntent.FLAG_IMMUTABLE)).build()
+
+    private fun tell() = runCatching { getSystemService(android.app.NotificationManager::class.java).notify(Notifier.PLACE, note()) }
+
     @SuppressLint("MissingPermission") // checked by allowed()
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { stopAll(); return START_NOT_STICKY }
-        val stop = android.app.PendingIntent.getService(this, 0, Intent(this, PlaceService::class.java).setAction(STOP), android.app.PendingIntent.FLAG_IMMUTABLE)
-        val n = graph.notifier.base(Notifier.ONGOING, "Sharing your location", "Only with the chat you chose").setOngoing(true).setAutoCancel(false).addAction(R.drawable.ic_stop, "Stop", stop).build()
+        dark = !on()
         try {
-            ServiceCompat.startForeground(this, Notifier.PLACE, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
-        } catch (_: Exception) { stopSelf(); return START_NOT_STICKY }
-        if (shares.value.isEmpty() || !allowed(this)) { stopSelf(); return START_NOT_STICKY }
+            ServiceCompat.startForeground(this, Notifier.PLACE, note(), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
+        } catch (_: Exception) { // Android refused: the share must not look started
+            graph.scope.launch { endAll(this@PlaceService) }
+            stopSelf(); return START_NOT_STICKY
+        }
+        graph.scope.launch {
+            if (intent == null) shares.value = graph.engine.chats.liveShares() // Android started it again after ending the app
+            if (shares.value.isEmpty()) { stopSelf(); return@launch }
+            if (!allowed(this@PlaceService)) { endAll(this@PlaceService); stopSelf(); return@launch }
+            listen()
+        }
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listen() {
         val m = getSystemService(LocationManager::class.java)
         m.removeUpdates(listener)
-        providers(m).forEach { m.requestLocationUpdates(it, 15_000, 10f, listener, Looper.getMainLooper()) }
+        providers(m, all = true).forEach { m.requestLocationUpdates(it, 15_000, 10f, listener, Looper.getMainLooper()) }
+        if (dark) tell()
         ending?.cancel()
         ending = graph.scope.launch {
             while (shares.value.isNotEmpty()) {
@@ -62,7 +90,6 @@ class PlaceService : Service() {
             }
             stopSelf()
         }
-        return START_NOT_STICKY
     }
 
     private fun stopAll() {
@@ -84,9 +111,19 @@ class PlaceService : Service() {
 
         fun allowed(c: Context) = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any { ContextCompat.checkSelfPermission(c, it) == PackageManager.PERMISSION_GRANTED }
 
-        fun start(c: Context, guid: String, until: Long) {
+        /** False when Android does not let the sharing start; then it has ended for both sides already. */
+        suspend fun start(c: Context, guid: String, until: Long): Boolean {
             shares.value += guid to until
-            ContextCompat.startForegroundService(c, Intent(c, PlaceService::class.java))
+            return try { ContextCompat.startForegroundService(c, Intent(c, PlaceService::class.java)); true } catch (_: Exception) { endAll(c); false }
+        }
+
+        /** After the app starts again: the shares that are still running go on, or end properly where that is not possible. */
+        suspend fun resume(c: Context) {
+            val live = runCatching { c.graph.engine.chats.liveShares() }.getOrDefault(emptyMap())
+            if (live.isEmpty()) return
+            shares.value = live
+            if (!allowed(c)) return endAll(c)
+            try { ContextCompat.startForegroundService(c, Intent(c, PlaceService::class.java)) } catch (_: Exception) { endAll(c) }
         }
 
         suspend fun stop(c: Context, guid: String, now: Long = c.graph.engine.now()) {
@@ -97,7 +134,18 @@ class PlaceService : Service() {
             if (shares.value.isEmpty()) c.stopService(Intent(c, PlaceService::class.java))
         }
 
-        private fun providers(m: LocationManager) = m.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }.let { all -> if ("fused" in all) listOf("fused") else all }
+        /** Ends every share for both sides and says so: the sender must never believe that the others still see them. */
+        private suspend fun endAll(c: Context) {
+            val all = shares.value.keys.ifEmpty { runCatching { c.graph.engine.chats.liveShares().keys }.getOrDefault(emptySet()) }
+            if (all.isEmpty()) return
+            val now = c.graph.engine.now()
+            all.forEach { stop(c, it, now) }
+            shares.value = emptyMap()
+            val n = c.graph.notifier
+            n.show("place-ended", n.base(Notifier.REMIND, "Sharing has stopped", "Android did not let the app go on sharing your location. Share it again from the chat."))
+        }
+
+        private fun providers(m: LocationManager, all: Boolean = false) = (if (all) m.allProviders else m.getProviders(true)).filter { it != LocationManager.PASSIVE_PROVIDER }.let { x -> if ("fused" in x) listOf("fused") else x }
 
         /** Where the phone is now, or null when it cannot tell within 20 seconds. */
         @SuppressLint("MissingPermission")

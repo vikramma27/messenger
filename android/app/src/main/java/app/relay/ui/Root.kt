@@ -139,7 +139,9 @@ private fun Pages(host: MainActivity, door: Door?) {
             is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say("This link is not an invitation, or it is damaged.")
             is Door.Open -> door.target.split('/', limit = 2).let { t ->
                 when (t[0]) {
-                    "chat" -> if (acts.engine.tx { chat(t[1]) } != null) nav.talk(t[1])
+                    // A hidden chat opens from outside (a notification, a shortcut, a link) only after the lock.
+                    "chat" -> acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.talk(c.id) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(c.id) } } }
+                    "status" -> { nav.home(); nav.go(Page.Status(t[1])) }
                     "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
@@ -149,9 +151,16 @@ private fun Pages(host: MainActivity, door: Door?) {
                     else -> nav.home()
                 }
             }
-            is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files))) }
+            is Door.Share -> { nav.home(); nav.go(Page.Share(Outside.keep(door.text, door.files, door.chat))) }
         }
         host.door.value = null
+    }
+    // Reminders that came while the phone could not show them are told once, when the app is open again.
+    val untold by remember { acts.dao.untoldFlow() }.collectAsStateWithLifecycle(0)
+    LaunchedEffect(untold) {
+        if (untold == 0) return@LaunchedEffect
+        acts.say(if (untold == 1) "1 reminder while you were away" else "$untold reminders while you were away", "Show") { nav.go(Page.Reminders) }
+        acts.engine.tx { told() }
     }
     CompositionLocalProvider(LocalNav provides nav) {
         val wide = room() == Room.WIDE
@@ -243,9 +252,10 @@ private fun LockedOut(host: MainActivity) {
 
 /** What another app handed over, until the person has chosen a chat. */
 object Outside {
-    class Parcel(val text: String, val files: List<android.net.Uri>)
+    /** [chat]: picked in Android's share sheet. */
+    class Parcel(val text: String, val files: List<android.net.Uri>, val chat: String? = null)
     private val all = HashMap<Int, Parcel>()
-    fun keep(text: String, files: List<android.net.Uri>): Int = (all.size + 1).also { all[it] = Parcel(text, files) }
+    fun keep(text: String, files: List<android.net.Uri>, chat: String? = null): Int = (all.size + 1).also { all[it] = Parcel(text, files, chat) }
     operator fun get(id: Int) = all[id]
 }
 

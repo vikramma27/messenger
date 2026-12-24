@@ -1,0 +1,185 @@
+package app.relay
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.net.Uri
+import android.os.Bundle
+import android.hardware.biometrics.BiometricManager as FingerLock
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import app.relay.core.Chats
+import app.relay.core.FileKind
+import app.relay.core.Missed
+import app.relay.core.Phone
+import app.relay.core.Preview
+import app.relay.core.Relay
+import app.relay.core.Reminder
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.CHAT_SOUND
+import app.relay.ui.Page
+import app.relay.ui.forwardWords
+import app.relay.ui.placeAge
+import app.relay.work.LinkService
+import app.relay.work.Notifier
+import app.relay.work.Timers
+import app.relay.work.Voice
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** Hidden chats, notifications and reminders as the person meets them: from outside the app, by touch. */
+@RunWith(RobolectricTestRunner::class)
+class SafetyAppTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val android get() = app.getSystemService(NotificationManager::class.java)
+    private lateinit var relay: Relay
+    private lateinit var b: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+        b = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { befriend(app.phone, b) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { b.close(); app.phone.close(); relay.close() }
+
+    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) {
+        throw AssertionError("$what. Shown: ${shadowOf(android).allNotifications.map { it.text() }}; in the chat: ${e.dao.latest(b.id, 10).map { it.message.body }}; tone: ${e.dao.chat(b.id)?.tone}; channels: ${android.notificationChannels.map { it.id }}", x)
+    }
+
+    private fun code(c: String) { c.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
+
+    /** Every piece of text a notification carries, also inside its messages. */
+    private fun Notification.text(): String {
+        fun all(x: Any?): List<String> = when (x) {
+            is CharSequence -> listOf(x.toString())
+            is Bundle -> x.keySet().flatMap { all(@Suppress("DEPRECATION") x.get(it)) }
+            is Array<*> -> x.flatMap(::all)
+            is Iterable<*> -> x.flatMap(::all)
+            else -> emptyList()
+        }
+        return all(extras).joinToString(" | ")
+    }
+
+    @Test fun aHiddenChatGivesNothingAwayOutside() {
+        rule.work { app.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
+        rule.work { b.e.chats.send(app.phone.id, "The door code is 4711"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body.contains("4711") } } }
+        waitFor("a notification") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
+        val n = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)
+        assertFalse("neither the words nor the name: ${n.text()}", n.text().contains("4711") || n.text().contains("Contact"))
+
+        // a reaction from a hidden chat: only that there is one, and it goes when the chat is read
+        rule.work { e.chats.send(b.id, "Noted") }
+        rule.work { until("it arrives") { b.text(app.phone.id).any { it.body == "Noted" } }; b.e.chats.react(b.text(app.phone.id).first { it.body == "Noted" }, "👍") }
+        waitFor("the reaction") { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) != null }
+        assertFalse(shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE).text().contains("Contact"))
+
+        // opening it from the notification asks for the code first
+        rule.runOnUiThread { rule.activity.door.value = Door.Open("chat/${b.id}") }
+        rule.see("Open a hidden chat")
+        assertFalse("the chat is not open below the code", rule.words().contains("The door code is 4711"))
+        rule.shot("hidden-open-asks")
+        code("2580")
+        rule.see("The door code is 4711")
+        waitFor("read, so gone") { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) == null && shadowOf(android).getNotification(b.id, Notifier.MESSAGE) == null }
+    }
+
+    @Test fun hidingWithoutAnyLockFirstSetsACode() {
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(FingerLock::class.java)).setCanAuthenticate(false)
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
+        assertFalse("the test phone has no screen lock", rule.activity.canLock())
+        rule.onAllNodes(hasText("Contact")).onFirst().performTouchInput { longClick() }
+        rule.tap("More")
+        rule.tap("Hide behind the lock")
+        rule.see("Hidden chats need a lock")
+        rule.shot("hidden-needs-code")
+        assertFalse("nothing hidden yet", e.dao.chat(b.id)!!.locked)
+        rule.tap("Choose a code")
+        rule.see("Choose a code"); code("369258"); rule.see("The same code again"); code("369258")
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.chat(b.id)!!.locked && app.graph.code.on.value }
+        rule.see("Hidden. Find it under Hidden chats.")
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Archive(true)) }
+        rule.see("Open hidden chats")
+        assertFalse(rule.words().contains("Contact"))
+    }
+
+    @Test fun remindersTheyCouldNotShowAreToldLater() {
+        shadowOf(android).setNotificationsEnabled(false)
+        rule.work { e.tx { put(Reminder(text = "Call the Host", at = e.now() - 1_000)) }; Timers.remind(app, e) }
+        val r = rule.work { e.tx { reminder(1) } }!!
+        assertFalse("not marked done while nobody saw it", r.done)
+        assertEquals(Missed.UNTOLD, r.missed)
+        rule.see("1 reminder while you were away")
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.reminder(1)!!.missed == Missed.TOLD }
+        rule.tap("Show")
+        rule.see("Call the Host")
+        assertTrue(rule.words().contains("Missed"))
+        shadowOf(android).setNotificationsEnabled(true)
+        rule.work { e.tx { put(Reminder(text = "Water the plants", at = e.now() - 1_000)) }; Timers.remind(app, e) }
+        assertTrue("shown, so done", rule.work { e.tx { reminder(2) } }!!.done)
+    }
+
+    @Test fun theQuarterHourCheckStaysWithoutTheConnection() {
+        LinkService.start(app)
+        LinkService.stop(app)
+        val w = WorkManager.getInstance(app).getWorkInfosForUniqueWork(LinkService.CHECK).get()
+        assertTrue("messages still come every 15 minutes: $w", w.any { it.state == WorkInfo.State.ENQUEUED })
+    }
+
+    @Test fun aChatWithASoundOfItsOwn() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Sounds(CHAT_SOUND + b.id)) }
+        rule.see("The same as all chats")
+        rule.shot("sound-per-chat")
+        rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(Voice.RAIN.ordinal)
+        rule.tap("Use Rain")
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.chat(b.id)!!.tone == "rain" }
+        val id = "chat.${b.id}."
+        assertTrue("its own channel", app.graph.notifier.channelOf(e.dao.chat(b.id)!!, e.settings.value).startsWith(id))
+        assertEquals(Uri.parse("android.resource://${app.packageName}/raw/v_rain"), android.notificationChannels.single { it.id.startsWith(id) }.sound)
+        rule.tap("The same as all chats")
+        waitFor("back to the sound of all chats") { e.dao.chat(b.id)!!.tone.isEmpty() }
+        waitFor("its channel gone") { android.notificationChannels.none { it.id.startsWith(id) } }
+    }
+
+    @Test fun storageTellsTheTruth() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("storage")) }
+        rule.see("Free on this phone")
+        rule.see("Large files")
+        rule.see("Forwarded often")
+        rule.shot("storage")
+    }
+
+    @Test fun wordsSayOnlyWhatIsAllowed() {
+        assertEquals("New reaction" to "", Notifier.reactionWords(Preview.ALL, true, "Contact", "👍", "Hello"))
+        assertEquals("Contact reacted 👍" to "", Notifier.reactionWords(Preview.NAME, false, "Contact", "👍", "Hello"))
+        assertEquals("Reminder" to "", Timers.reminderWords(Preview.ALL, true, "Contact", "Secret"))
+        assertEquals("Reminder" to "Secret", Timers.reminderWords(Preview.ALL, false, "Contact", "Secret"))
+        assertEquals("1 photo could not be had and was not forwarded.", forwardWords(Chats.Forwarded(1, mapOf(FileKind.IMAGE to 1))))
+        assertNull(forwardWords(Chats.Forwarded(2)))
+        assertNull("fresh", placeAge(10 * 60_000, 9 * 60_000))
+        assertEquals("Last position 5 minutes ago", placeAge(10 * 60_000, 5 * 60_000))
+    }
+}

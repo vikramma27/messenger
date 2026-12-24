@@ -351,7 +351,7 @@ fun PickPlacePage(chat: String) {
             try {
                 val until = if (share > 0) engine.now() + share else 0
                 val guid = chats.sendPlace(chat, Atlas.with(c, p.copy(until = until), on))
-                if (share > 0) PlaceService.start(c, guid, until)
+                if (share > 0 && !PlaceService.start(c, guid, until)) say("Android did not let the app go on sharing your location.")
             } finally { sending = false }
         }
     }
@@ -384,7 +384,7 @@ fun SeePlacePage(guid: String) {
     val main = p.until > now
     val pins = listOf(Pin(p.lat, p.lon, name(x.sender), if (main) senderColor(x.sender) else Ui.c.ink, main, p.accuracy)) + live.map { (o, q) -> Pin(q.lat, q.lon, name(o.sender), senderColor(o.sender), true) }
     Column(Modifier.fillMaxSize()) {
-        TopBar(p.label.ifEmpty { if (x.kind == MessageKind.MEET) x.body else if (p.until > 0) "Live location" else "Location" }, { nav.back() }, note = if (main) "${name(x.sender)}, until ${clock(c, p.until)}" else name(x.sender))
+        TopBar(p.label.ifEmpty { if (x.kind == MessageKind.MEET) x.body else if (p.until > 0) "Live location" else "Location" }, { nav.back() }, note = if (main) listOfNotNull(name(x.sender), placeAge(now, maxOf(x.edited, x.at)), "until ${clock(c, p.until)}").joinToString(", ") else name(x.sender))
         if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
         else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
         Column(Modifier.fillMaxWidth().safeBottom().padding(vertical = 8.dp)) {
