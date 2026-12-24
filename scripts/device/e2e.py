@@ -1,10 +1,11 @@
 """Two accounts on one emulator: A = the release build, B = the debug build next to it. Everything is done by touching what the screen says.
 usage: python e2e.py STEP [STEP...]   (steps are the functions below; "all" runs them in order)"""
-import sys, time, traceback
+import os, sys, time, traceback
 import emu
 from emu import sh, see, tap, write, back, shot, words, find, adb, nodes
 
-A, B = 'app.wagtongue', 'app.wagtongue.debug'
+ID = next(l.split('=', 1)[1].strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'brand.properties'), encoding='utf-8') if l.startswith('id='))
+A, B = ID, ID + '.debug'
 import os
 REL = os.environ.get('REL', 'dist/app-x86_64.apk')
 DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')

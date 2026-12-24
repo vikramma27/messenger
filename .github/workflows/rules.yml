@@ -22,3 +22,7 @@ jobs:
       - run: python3 scripts/checks/all.py
         env:
           PERSONAL_WORDS: ${{ secrets.PERSONAL_WORDS }}
+      - name: The recovery scripts can be read by their shells
+        run: |
+          sh -n scripts/recover.sh
+          pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("scripts/recover.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'

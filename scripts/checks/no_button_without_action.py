@@ -51,6 +51,10 @@ def button_parts():
     return parts
 
 
+# Parts inside a picture that only shows what comes next; the picture takes no touch and is hidden from screen readers.
+DRAWN = {("android/app/src/main/java/app/relay/ui/OnboardingStage.kt", "Chip"): "private fun Landing("}
+
+
 def check():
     parts = button_parts()
     call = re.compile(r"(?<!fun )(?<!class )\b(" + "|".join(parts) + r")\b\s*(?=[({])")
@@ -72,6 +76,8 @@ def check():
                 empty = True
             if m[1] == "combinedClickable" and "onLongClick" in src[m.end():pos]:
                 empty = False  # the long press is its action
+            if empty and (path, m[1]) in DRAWN and DRAWN[(path, m[1])] in src[max(0, m.start() - 4000):m.start()]:
+                empty = False
             if empty:
                 found.append((path, line_of(src, m.start()), f"{m[1]} with an empty action"))
     return found

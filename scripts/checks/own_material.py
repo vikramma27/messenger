@@ -19,6 +19,7 @@ COVERED = {
     "android/app/src/main/res/font/anek_tamil.ttf": "The Anek Project Authors",
     "site/anek.woff2": "The Anek Project Authors",
     "site/icon.svg": "App icon",
+    "site/card.png": "Screen pictures of the app",
 }
 SITE_MEDIA = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".otf",
               ".mp3", ".ogg", ".mp4", ".webm")
@@ -36,7 +37,8 @@ def check():
         app = re.match(r"android/[^/]+/src/main/(res|assets)/", path) and not path.endswith(".xml")
         if not app and not (path.startswith("site/") and path.lower().endswith(SITE_MEDIA)):
             continue
-        if path in made or path.rsplit("/", 1)[1] in listed or (path in COVERED and COVERED[path] in notes):
+        shot = path.startswith("site/shots/") and "Screen pictures of the app" in notes  # pictures of our own screens
+        if path in made or shot or path.rsplit("/", 1)[1] in listed or (path in COVERED and COVERED[path] in notes):
             continue
         found.append((path, 1, "no script makes it and no licence note names it"))
     return found

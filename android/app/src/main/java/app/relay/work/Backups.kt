@@ -32,7 +32,7 @@ object Backups {
     fun plan(c: Context) = WorkManager.getInstance(c).enqueueUniquePeriodicWork("backup", ExistingPeriodicWorkPolicy.KEEP,
         PeriodicWorkRequestBuilder<Daily>(1, TimeUnit.DAYS).setConstraints(Constraints(requiresBatteryNotLow = true, requiresStorageNotLow = true)).build())
 
-    fun name(now: Long): String = "backup-" + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(now)) + ".wagtongue"
+    fun name(now: Long): String = "backup-" + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(now)) + "." + app.relay.BuildConfig.SCHEME
 
     /** Writes a new file first and removes old ones only when it is complete. */
     suspend fun run(c: Context, e: Engine) {
@@ -85,7 +85,7 @@ object Backups {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val all = ArrayList<Pair<String, String>>()
         c.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { while (it.moveToNext()) all += it.getString(0) to it.getString(1).orEmpty() }
-        return all.filter { it.second.matches(Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(wagtongue|relaybackup)(\.bin)?""")) }.sortedByDescending { it.second }.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.first) }
+        return all.filter { it.second.matches(Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(${Regex.escape(app.relay.BuildConfig.SCHEME)}|relaybackup)(\.bin)?""")) }.sortedByDescending { it.second }.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.first) }
     }
 
     class Daily(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
