@@ -76,6 +76,7 @@ import app.relay.core.Chats
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
+import app.relay.core.Everyone
 import app.relay.core.Contact
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -249,7 +250,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x))
+                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x) && (admin || !Everyone.quiet(x.chat.everyone)))
                     }
                 }
             }
@@ -261,7 +262,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         if (!embedded && later.any { it.later.failed.isNotEmpty() }) WaitingStrip(chat)
         val pad = if (embedded) Modifier.imePadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
         Column(pad) {
-            if (writable(x)) {
+            if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; a.run { chats.send(chat, "", listOf(f), r) } }) { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
@@ -369,6 +370,7 @@ private fun Closed(x: ChatItem) {
     Column(Modifier.fillMaxWidth().background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
         when {
             x.chat.left -> { Say("You are no longer in this group. You can still read it.", Type.bodySmall, color = Ui.c.text2); Button("Delete this chat", kind = Btn.TEXT) { nav.back(); a.run { chats.clear(x.chat.id, true) } } }
+            x.chat.kind == ChatKind.GROUP && Everyone.quiet(x.chat.everyone) -> Say("Only admins write in this group. You can read, react and vote.", Type.bodySmall, color = Ui.c.text2)
             p?.bond == Bond.ASKING -> { Say("${p.shown} wants to connect with you.", Type.body); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Accept", small = true) { a.run { chats.answer(p.id, true) } } } }
             p?.bond == Bond.ASKED -> Say("Waiting for ${p.shown} to accept. Then you can write and call.", Type.bodySmall, color = Ui.c.text2)
             p?.bond == Bond.BLOCKED -> { Say("You blocked ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Unblock", kind = Btn.TONAL, small = true) { a.run { chats.block(p.id, false) } } }

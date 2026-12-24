@@ -27,6 +27,8 @@ import kotlinx.serialization.Serializable
     val stars: List<String> = emptyList(), val unstars: List<String> = emptyList(),
     /** Group links of this admin, "" when switched off; groups this person asked to join, with the admin asked. */
     val links: Map<String, String> = emptyMap(), val waits: Map<String, String> = emptyMap(),
+    /** Invitation codes and until when they work; codes used, and by whom. */
+    val codes: Map<String, Long> = emptyMap(), val usedCodes: Map<String, String> = emptyMap(),
 ) : Content
 
 internal class Mirror(private val e: Engine) {
@@ -101,6 +103,7 @@ internal class Mirror(private val e: Engine) {
         s.stars.forEach { g -> message(g)?.let { if (!it.starred) update(it.copy(starred = true)) } }
         s.unstars.forEach { g -> message(g)?.let { if (it.starred) update(it.copy(starred = false)) } }
         with(e.joins) { mirror(s.links, s.waits) }
+        with(e.account) { takeCodes(s.codes, s.usedCodes) }
     }
 
     private companion object {
