@@ -212,7 +212,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     private var tick: Job? = null
     private var ahead: Job? = null
     private val manager = c.getSystemService(AudioManager::class.java)
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Speaker.LOUD).setOnAudioFocusChangeListener { if (it < 0) lost() }.build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Speaker.LOUD).setOnAudioFocusChangeListener { focusChanged(it) }.build()
     private val ear by lazy { Rig.ear(c) }
     private var near = false
     private var away: Job? = null
@@ -280,6 +280,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     fun skip() { val t = track ?: return; release(false); finished(t) }
 
     fun pause() {
+        hushed = false // paused on purpose: it does not start again by itself
         val s = sound ?: return
         runCatching { s.pause() }
         tick?.cancel()
@@ -351,6 +352,17 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     /** A call or another app took the sound: the phone's sound settings are theirs now. */
     private fun lost() { routed = false; near = false; ear.dark(false); pause() }
+
+    /** A notification sound or a short spoken direction takes the sound for a moment: the message goes on after it. */
+    private var hushed = false
+    private fun focusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit // Android lowers it by itself
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { val s = sound ?: return; if (now.value?.playing != true) return; hushed = true; runCatching { s.pause() }; tick?.cancel(); now.value = now.value?.copy(playing = false, at = if (ready) s.at else now.value?.at ?: 0) }
+            AudioManager.AUDIOFOCUS_GAIN -> if (hushed) { hushed = false; resume() }
+            else -> { hushed = false; if (change < 0) lost() }
+        }
+    }
 
     private fun listen(on: Boolean) {
         if (on == listening) return

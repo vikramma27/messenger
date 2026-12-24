@@ -253,11 +253,14 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
     var emoji by remember { mutableStateOf(false) }
     var later by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var shelf by remember { mutableStateOf(false) }
+    var unsay by remember { mutableStateOf<Message?>(null) }
     val here = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
     val rec = rememberRecording(chat, onVoice)
     val text = w.text.text.toString()
-    val card = linkCard(text, s.linkPreviews && w.edit == null)
+    var closed by androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(emptySet<String>()) } // cards taken away by hand
+    val looked = linkCard(text, s.linkPreviews && w.edit == null, closed)
+    val card = looked?.first
     val files by rememberUpdatedState(onFiles)
 
     LaunchedEffect(chat) { snapshotFlow { w.text.text.toString() }.drop(1).collectLatest { t ->
@@ -272,15 +275,16 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
 
     fun send(at: Long? = null) {
         val t = w.text.text.toString().trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty()) { w.edit?.let { unsay = it }; return } // every word of a change erased: offer to delete it instead
         val m = w.mentions(t)
         val edit = w.edit
         val reply = w.reply
-        val link = card?.takeIf { t.contains(it.url) }
+        val shown = looked?.takeIf { t.contains(it.first.url) }
         w.done()
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
         a.run {
+            val link = shown?.let { (k, picture) -> WebCard.finish(k, picture, engine.media) } // its picture is fetched only now
             try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
             catch (x: Exception) { if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
         }
@@ -303,7 +307,10 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             QuoteBlock(quote, false, name, Modifier.weight(1f))
             IconBtn(R.drawable.ic_close, "Cancel") { if (w.edit != null) w.unchange() else w.reply = null }
         }
-        if (card != null) Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), c.text2, 1)
+        if (card != null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.weight(1f), c.text2, 1)
+            IconBtn(R.drawable.ic_close, "Send without the preview", Modifier.size(32.dp), size = 18.dp) { closed = closed + card.url }
+        }
         when {
             rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
@@ -315,6 +322,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                     PrivateKeys(s.privateKeyboard) {
                         BasicTextField(
                             w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).semantics { contentDescription = "Message" }
+                                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); emoji = false } } // a tap in the field brings the keyboard, not both
                                 .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
                             textStyle = Type.body.forText(text).copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
@@ -335,6 +343,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         }
     }
     if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
+    unsay?.let { m -> Ask("Delete this message?", "No words are left in it. It can be deleted for everybody instead.", "Delete", onNo = { unsay = null }) { unsay = null; w.done(); a.run { chats.delete(listOf(m), true) } } }
     if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles, onCamera)
     if (rec.leaving) KeepAsk({ rec.leaving = false; rec.review(); nav.back() }, { rec.leaving = false; rec.cancel(); nav.back() }) { rec.leaving = false }
     rec.Permission()
@@ -351,10 +360,9 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 
 /** A page's title, asked for by this phone only when the person allowed it. */
 @Composable
-private fun linkCard(text: String, on: Boolean): LinkCard? {
-    val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) } else null
-    val media = LocalActs.current.engine.media
-    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url, media) } }.value
+private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
+    val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null
+    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.look(url) } }.value
 }
 
 // ---- the round button: send, or talk
@@ -430,6 +438,12 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
 
     fun allowed() = Access(c).has(Manifest.permission.RECORD_AUDIO)
 
+    // A call or another app that takes the sound ends the recording: what was said waits as a draft.
+    private val audio = c.getSystemService(android.media.AudioManager::class.java)
+    private val hold = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        .setOnAudioFocusChangeListener { if (it < 0 && active) { review(); acts.say("The recording stopped for another sound, such as a call. It waits here as a draft.") } }.build()
+    private fun letGo() { runCatching { audio?.abandonAudioFocusRequest(hold) } }
+
     /** [lock]: hands free from the start, as after a tap. */
     fun start(lock: Boolean = false): Boolean {
         if (step != Step.IDLE) return false
@@ -439,6 +453,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val x = Rig.mic(c)
         try { x.start() } catch (_: Exception) { x.cancel(); acts.say("The microphone is in use by another app."); return false }
         r = x
+        runCatching { audio?.requestAudioFocus(hold) }
         paused = false; loud.clear(); slide = Offset.Zero; millis = 0
         step = if (lock) Step.LOCKED else Step.HOLDING
         tap.play(if (lock) Tap.LOCK else Tap.START)
@@ -493,6 +508,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val x = r ?: return
         r = null
         val done = x.finish()
+        letGo()
         level = 0f; slide = Offset.Zero; paused = false
         if (done == null) { clear(); return }
         step = Step.DRAFT
@@ -528,7 +544,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         if (step == Step.IDLE) { draft = d; step = Step.DRAFT }
     }
 
-    private fun clear() { step = Step.IDLE; draft = null; paused = false; level = 0f; millis = 0; slide = Offset.Zero }
+    private fun clear() { letGo(); step = Step.IDLE; draft = null; paused = false; level = 0f; millis = 0; slide = Offset.Zero }
 
     @Composable
     fun Permission() {
@@ -684,9 +700,14 @@ fun EmojiPad(modifier: Modifier, onPick: (String) -> Unit) {
 private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit, onCamera: (() -> Unit)?) {
     val nav = LocalNav.current
     var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { onClose(); if (it.isNotEmpty()) onFiles(it, false) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), true) }
-    val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), false) }
+    // Gone to pick, as to the camera: a hidden chat stays open for it (see Conversation), the lock decides on the way back.
+    val lock = LocalActs.current.graph.lock
+    // Held on to, so that what was picked can still be read when Android ended the app meanwhile; let go once sent or closed.
+    val c = LocalContext.current
+    fun held(all: List<Uri>) = all.onEach { hold(c, it, true) }
+    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it), false) }
+    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), true) }
+    val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), false) }
     when (part) {
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewListSheet(chat, onClose)
@@ -698,12 +719,12 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     }
     Sheet(onClose) {
         val all = listOf(
-            Way("Gallery", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            Way("Gallery", R.drawable.ic_photo_library) { lock.trip(); media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             Way("Camera", R.drawable.ic_photo_camera) { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) },
-            Way("Document", R.drawable.ic_description) { docs.launch(arrayOf("*/*")) },
+            Way("Document", R.drawable.ic_description) { lock.trip(); docs.launch(arrayOf("*/*")) },
             Way("Location", R.drawable.ic_location_on) { onClose(); nav.go(Page.PickPlace(chat)) },
             Way("Contact", R.drawable.ic_contact) { onClose(); nav.go(Page.GiveCard(chat)) },
-            Way("Audio", R.drawable.ic_music_note) { sound.launch(arrayOf("audio/*")) },
+            Way("Audio", R.drawable.ic_music_note) { lock.trip(); sound.launch(arrayOf("audio/*")) },
             Way("Poll", R.drawable.ic_ballot) { part = "poll" },
             Way("Event", R.drawable.ic_event) { onClose(); nav.go(Page.Meeting(chat)) },
             Way("Sticker", R.drawable.ic_sticker, go = onShelf),
@@ -771,3 +792,10 @@ fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
 
 /** A poll being written: it waits through the lock and turning the phone. */
 @kotlinx.serialization.Serializable internal data class PollDraft(val q: String = "", val options: List<String> = listOf("", ""), val many: Boolean = false)
+
+/** Keeps the right to read a picked file across the end of the app, or gives it back. Pictures from the camera are this app's own. */
+internal fun hold(c: android.content.Context, u: Uri, on: Boolean) {
+    if (u.scheme != "content") return
+    val f = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+    runCatching { if (on) c.contentResolver.takePersistableUriPermission(u, f) else c.contentResolver.releasePersistableUriPermission(u, f) }
+}

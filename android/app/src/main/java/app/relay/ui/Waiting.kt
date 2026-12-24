@@ -90,13 +90,21 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
     val tap = haptics()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val today = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
+    // Open over midnight: "today" moves on, and the time chosen stays the same time.
+    val tick = rememberNow(30_000) / 60_000
+    val date = remember(tick) { Calendar.getInstance().run { get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) } }
+    val today = remember(date) { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
     fun at(minutes: Int) = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, Math.floorDiv(minutes, 1440)); set(Calendar.HOUR_OF_DAY, Math.floorMod(minutes, 1440) / 60); set(Calendar.MINUTE, Math.floorMod(minutes, 60)) }.timeInMillis
-    val clockNow = remember { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
+    val clockNow = remember(tick) { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
     val first = (clockNow + 5 + 14) / 15 * 15
     val last = first + DAYS * 1440
     val reel = remember { Animatable(1440f + 8 * 60) }
-    LaunchedEffect(Unit) { reel.updateBounds(first.toFloat(), last.toFloat()) }
+    var was by remember { mutableStateOf(today.timeInMillis) }
+    LaunchedEffect(first, today) {
+        val days = Math.round((today.timeInMillis - was) / 86_400_000.0).toInt()
+        if (days != 0) { was = today.timeInMillis; reel.updateBounds(null, null); reel.snapTo(reel.value - days * 1440) }
+        reel.updateBounds(first.toFloat(), last.toFloat())
+    }
     val chosen = Math.round(reel.value / 15) * 15
     val dayOf = Math.floorDiv(chosen, 1440)
     LaunchedEffect(chosen) { if (reel.isRunning || reel.value != 1440f + 8 * 60) tap.play(Tap.PICK) }

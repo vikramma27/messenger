@@ -171,6 +171,8 @@ class AppLock(private val graph: Graph) {
     internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
     internal fun left() { leftAt = android.os.SystemClock.elapsedRealtime() }
     private var trip = 0L
+    /** Gone to the camera or a picker of this app, to come back with something. */
+    val tripping get() = trip > 0
 
     /** The person goes to the phone's camera from here, to come back with a picture. */
     fun trip() { trip = android.os.SystemClock.elapsedRealtime() }
