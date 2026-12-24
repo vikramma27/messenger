@@ -62,22 +62,52 @@ class CameraTest {
 
     @Test fun aPhotoOfThePhonesCameraGoesIntoTheChat() {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
-        rule.see("Take it with your phone's camera")
-        rule.shot("camera-1-choice")
-        rule.tap("Photo")
-        val i = question()
+        val i = question() // the camera opens at once, with nothing to choose first
         assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, i.action)
         assertTrue("the camera app may write there", i.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0 && i.clipData!!.getItemAt(0).uri == address(i))
         film(address(i))
+        placeIn(Taken.at(app, address(i).lastPathSegment!!)!!)
         answer(i, Activity.RESULT_OK)
         rule.tap("Send")
         // The page is gone at once and the message is made in the background: the file must live until then, and no longer.
-        rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
+        fun arrived() = b.e.dao.latest(app.phone.id, 5).firstNotNullOfOrNull { m -> b.e.dao.files(m.message.guid).firstOrNull { it.kind == FileKind.IMAGE && it.state == FileState.READY } }
+        rule.work { until("it arrives") { arrived() != null } }
+        val got = rule.work { arrived()!! }
         rule.waitUntil(10_000) { folder.listFiles().orEmpty().isEmpty() }
+        assertFalse("the other person does not learn where it was taken", b.e.media.open(got).use { i -> android.media.ExifInterface(i).getLatLong(FloatArray(2)) })
+    }
+
+    /** What a camera app writes into a photo when the phone lets it: the place. */
+    private fun placeIn(f: File) = android.media.ExifInterface(f.path).run { setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE, "13/1,4/1,5772/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LATITUDE_REF, "N"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE, "80/1,16/1,1452/100"); setAttribute(android.media.ExifInterface.TAG_GPS_LONGITUDE_REF, "E"); saveAttributes() }
+
+    @Test fun theCameraKnowsTheLastChoiceAndOneTapIsOne() {
+        Taken.choose(app, true)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        val i = question()
+        assertEquals("a video the last time, a video now", MediaStore.ACTION_VIDEO_CAPTURE, i.action)
+        rule.tap("Photo") // a second tap while the camera opens
+        rule.waitForIdle()
+        assertNull("the camera opens once", shadowOf(rule.activity).nextStartedActivityForResult)
+        answer(i, Activity.RESULT_CANCELED)
+        rule.see("Take it with your phone's camera") // without a picture the choice is there
+        rule.tap("Photo")
+        assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, question().action)
+        assertFalse(Taken.last(app))
+    }
+
+    @Test fun aCameraTurnedOffByThePhonesAdministrator() {
+        val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        val admin = android.content.ComponentName(app, "app.relay.Admin")
+        shadowOf(dpm).setActiveAdmin(admin); dpm.setCameraDisabled(admin, true)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        rule.see("The camera is turned off on this phone")
+        rule.waitForIdle()
+        assertNull("no camera app is asked", shadowOf(rule.activity).nextStartedActivityForResult)
     }
 
     @Test fun nothingStaysOfWhatWasNotTaken() {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        answer(question(), Activity.RESULT_CANCELED) // the photo camera opened at once: not wanted
         rule.tap("Video")
         val i = question()
         assertEquals(MediaStore.ACTION_VIDEO_CAPTURE, i.action)

@@ -159,6 +159,7 @@ def call(video=False):
     answer(); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
     print(sh("dumpsys notification --noredact | grep -E 'android.callType|android.text=String \\(Incoming'", ok=False)); print(sh("dumpsys activity services app.relay.messenger.debug | grep -E 'ServiceRecord.*Call|types=|foregroundServiceType'", ok=False)[:400])
     time.sleep(4); shot(f'b-{kind}-later'); print(sh('dumpsys activity services | grep -c "ServiceRecord.*CallService"', ok=False), 'call services')
+    press('More'); time.sleep(1.4); shot(f'b-{kind}-more'); print('more:', words()); back(); time.sleep(1)
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
 def videocall(): call(True)
 def press(name):

@@ -323,6 +323,7 @@ interface Dao {
     @Insert fun add(x: OldText)
     @Query("SELECT * FROM OldText WHERE message=:m ORDER BY at") fun oldTextFlow(m: String): Flow<List<OldText>>
     @Upsert fun put(x: Ballot)
+    @Query("SELECT * FROM Ballot WHERE message=:m AND who=:who") fun ballot(m: String, who: String): Ballot?
 
     // attachments
     @Insert fun add(x: FileRow): Long
@@ -424,10 +425,10 @@ interface Dao {
     @Query("DELETE FROM StoryViewer WHERE story=:g") fun dropViewers(g: String)
     @Query("SELECT MIN(expiresAt) FROM Story") fun nextStoryEnd(): Long?
     @Query("""SELECT c.*, COUNT(*) count, SUM(1-s.seen) fresh, MAX(s.at) latest FROM Story s JOIN Contact c ON c.id=s.who
-        WHERE s.expiresAt>:now AND c.hideStory=0 GROUP BY c.id ORDER BY c.bond=5 DESC, MIN(s.seen), latest DESC""") fun storyGroupsFlow(now: Long): Flow<List<StoryGroup>>
+        WHERE s.expiresAt>:now AND c.hideStory=0 AND c.bond<>4 GROUP BY c.id ORDER BY c.bond=5 DESC, MIN(s.seen), latest DESC""") fun storyGroupsFlow(now: Long): Flow<List<StoryGroup>>
     /** The same with the people whose status is muted, for the status place, which folds them in. */
     @Query("""SELECT c.*, COUNT(*) count, SUM(1-s.seen) fresh, MAX(s.at) latest FROM Story s JOIN Contact c ON c.id=s.who
-        WHERE s.expiresAt>:now GROUP BY c.id ORDER BY latest DESC""") fun storyGroupsAllFlow(now: Long): Flow<List<StoryGroup>>
+        WHERE s.expiresAt>:now AND c.bond<>4 GROUP BY c.id ORDER BY latest DESC""") fun storyGroupsAllFlow(now: Long): Flow<List<StoryGroup>>
     @Query("SELECT * FROM Story WHERE who=:who AND expiresAt>:now ORDER BY at") fun storiesOf(who: String, now: Long): List<Story>
     @Upsert fun put(x: StoryViewer)
     @Query("SELECT c.*, 0 admin FROM StoryViewer v JOIN Contact c ON c.id=v.who WHERE v.story=:g ORDER BY v.at DESC") fun viewersFlow(g: String): Flow<List<Person2>>
@@ -470,6 +471,7 @@ interface Dao {
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
     @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelfFlow(): Flow<List<FileRow>>
+    @Query("SELECT COUNT(*) FROM FileRow WHERE message='$SHELF' AND name=:hash") fun onShelf(hash: String): Int
     @Query("DELETE FROM FileRow WHERE id=:id") fun dropFile(id: Long)
     @Upsert fun put(x: Later)
     @Query("SELECT * FROM Later WHERE guid=:guid") fun later(guid: String): Later?
