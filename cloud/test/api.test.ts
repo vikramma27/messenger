@@ -908,6 +908,181 @@ describe("page, headers, pairing", () => {
 
 });
 
+describe("the turn timer in each game", () => {
+  // The step the seat on turn takes now: a plain legal one (words: a guess).
+  const step = (v: any): any => {
+    const legal: any[] = v.game.legal ?? [];
+    const pick = legal.find((x) => x.type === "draw") ?? legal.find((x) => x.type === "pass") ?? legal.find((x) => x.type === "roll") ?? legal.find((x) => x.type === "move") ?? legal.find((x) => x.type === "drop") ?? legal.find((x) => x.type === "guess");
+    assert.ok(pick, "a legal step: " + JSON.stringify(legal));
+    const { catches: _c, danger: _d, ...a } = pick;
+    return a.type === "guess" ? { ...a, word: "stone" } : a;
+  };
+  const onTurn = (v: any) => (v.game.turn ?? 0) as number;
+
+  for (const kind of ["beads", "ludo", "vannam", "words"]) {
+    it(`${kind}: a move just after the end, within the grace, counts and the app does not play; one after it is the app's`, async () => {
+      const s = await Server.start({ vars: T });
+      try {
+        const { all, rm, see, act, until } = await table(s, kind, { clock: 10 });
+        await all[0]!.want(200, all[0]!.do("POST", `/v1/rooms/${rm.id}/start`, {}));
+        let v = await see(0);
+        let seat = onTurn(v);
+        v = await see(seat);
+        const end = Date.now() + v.timeLeft;
+        await wait(end - Date.now() + 100); // the time is up, the move was on its way: inside the 200 ms grace
+        const r = await act(seat, step(v));
+        assert.equal(r.status, 200, `${kind}: ${JSON.stringify(r.json)}`);
+        assert.ok(!played(r.json, seat), "the app did not play as well");
+        // the next one waits until after the grace: the app has played, the late move does not count twice
+        v = await see(0);
+        seat = kind === "words" ? 1 : onTurn(v);
+        v = await see(seat);
+        const late = step(v);
+        const end2 = Date.now() + (v.timeLeft ?? 0); // in words the other one's time began with the game and may be up already
+        await until(seat, (x) => played(x, seat), 5000);
+        if (kind !== "words") assert.ok(Date.now() >= end2 + 200 - 30, "not before the end and the grace"); // words: the other's own clock began with the game
+        if (kind !== "ludo" && kind !== "words") {
+          const r2 = await act(seat, late);
+          assert.ok(r2.status === 409, `${kind}: a move too late is refused, not made after the app's: ${r2.status}`);
+        }
+      } finally {
+        await s.stop();
+      }
+    });
+  }
+
+  it("Homeward: every step has its own time, also the extra turn after a six; three sixes hand the turn on with fresh time", async () => {
+    const s = await Server.start({ vars: { ...T, CLOCK_SECOND_MS: "200" } });
+    try {
+      let extra = false, triple = false, steps = 0;
+      while ((!extra || !triple) && steps < 4000) {
+        const { all, rm, see, act, op } = await table(s, "ludo", { clock: 10 });
+        await op(0, "set", { twist: false });
+        await all[0]!.want(200, op(0, "start"));
+        let v = await see(0);
+        while (v.status === "playing" && steps < 4000 && (!extra || !triple)) {
+          const seat = onTurn(v);
+          const before = (await see(seat)).game;
+          const r = await act(seat, step(await see(seat)));
+          assert.equal(r.status, 200, JSON.stringify(r.json));
+          steps++;
+          v = r.json;
+          if (v.status !== "playing") break;
+          const fresh = (v.timeLeft ?? 0) > 2000 - 300 + 100 - 100; // 10 seconds of 200 ms, the allowance of 100 ms; asked at once
+          const ev = v.events ?? [];
+          if (ev.some((e: any) => e.type === "tripleSix")) {
+            triple = true;
+            assert.notEqual(onTurn(v), seat, "three sixes hand the turn on");
+            assert.ok(fresh, "the next one has full time: " + v.timeLeft);
+          } else if (before.phase === "move" && onTurn(v) === seat && v.game.phase === "roll") {
+            extra = true;
+            assert.ok(fresh, "the extra turn has its own full time: " + v.timeLeft);
+          } else assert.ok(fresh || onTurn(v) !== seat || v.timeLeft === undefined, "every step: " + v.timeLeft);
+        }
+      }
+      assert.ok(extra && triple, `seen an extra turn: ${extra}, three sixes: ${triple}, in ${steps} steps`);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a turn's time starts only after the table has shown what came before (2 s, plus the way)", async () => {
+    const s = await Server.start({ vars: { CLOCK_SECOND_MS: "50", BOT_DELAY_MS: "1" } });
+    try {
+      const { all, rm, act, op } = await table(s, "beads", { clock: 10 });
+      await all[0]!.want(200, op(0, "start"));
+      const r = await act(0, { type: "drop", col: 3 });
+      assert.ok(r.json.timeLeft > 2250 + 500 - 100 && r.json.timeLeft <= 2250 + 500, "allowance 2250 ms, then 10 seconds of 50 ms: " + r.json.timeLeft);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("Shades: draw, then play with its own time; when the time runs out after a draw the app finishes the turn", async () => {
+    const s = await Server.start({ vars: T });
+    try {
+      const { all, rm, see, act, until } = await table(s, "vannam", { clock: 10 });
+      await all[0]!.want(200, all[0]!.do("POST", `/v1/rooms/${rm.id}/start`, {}));
+      const seat = onTurn(await see(0));
+      const r = await act(seat, { type: "draw" });
+      assert.equal(r.status, 200);
+      assert.equal(r.json.game.phase, "drawn");
+      assert.equal(onTurn(r.json), seat, "still the same turn");
+      assert.ok(r.json.timeLeft > 450, "time again for the play after the draw: " + r.json.timeLeft);
+      const stale = (r.json.game.legal as any[]).find((x) => x.type === "play") ?? { type: "pass" };
+      const v = await until(seat, (x) => played(x, seat));
+      assert.notEqual(onTurn(v), seat, "the app finished the turn: the table goes on");
+      const { targets: _t, gives: _g, suits, leavesOne: _l, ...a } = stale;
+      const r2 = await act(seat, suits ? { ...a, suit: suits[0] } : a);
+      assert.equal(r2.status, 409, "a choice made after the time ran out does not count as well");
+    } finally {
+      await s.stop();
+    }
+  });
+});
+
+describe("when the app plays for everybody", () => {
+  const auto = (v: any, i: number) => v.seats[i].auto === true;
+  // Nobody moves: after three missed turns each the app plays for both, then the table rests.
+  const away = async (s: Server, kind: string, people = 2, bot = false) => {
+    const t = await table(s, kind, { clock: 10 }, people);
+    if (bot) await t.all[0]!.want(200, t.op(0, "addBot"));
+    await t.all[0]!.want(200, t.op(0, "start"));
+    const v = await t.until(0, (x) => x.resting === true, 30_000);
+    return { ...t, v };
+  };
+
+  it("everybody away: the table rests, without moves and without time; the first one back goes on with full time", async () => {
+    const s = await Server.start({ vars: T });
+    try {
+      const { see, op, act, v } = await away(s, "beads");
+      assert.ok(auto(v, 0) && auto(v, 1) && v.timeLeft === undefined, JSON.stringify(v.seats));
+      await wait(1500);
+      assert.equal((await see(0)).rev, v.rev, "nothing moves while the table rests");
+      const turn = v.game.turn as number;
+      const other = 1 - turn;
+      // back in the middle of somebody else's turn: it does not touch that one's time
+      let w = (await op(other, "back")).json;
+      assert.ok(!auto(w, other) && auto(w, turn) && w.resting === undefined, JSON.stringify(w.seats));
+      const again = (await op(other, "back")).json;
+      // the app may have moved for the one on turn meanwhile; a second "back" itself changes nothing
+      assert.ok(!(again.events ?? []).some((e: any) => e.type === "back") || again.rev === w.rev, "back twice is back once: " + JSON.stringify(again.events));
+      // the one on turn is still played for: the app moves for them, then it is the returner's turn with full time
+      w = await see(other);
+      const mine = await (async () => { for (;;) { const x = await see(other); if (x.game.turn === other) return x; await wait(10); } })();
+      assert.ok(mine.timeLeft > 450, "the returner's own full time: " + mine.timeLeft);
+      await act(other, { type: "drop", col: 3 });
+      // back on one's own turn: fresh, full time, and the waiting automatic move is dropped
+      const before = await see(turn);
+      if (before.game.turn === turn) {
+        const b = (await op(turn, "back")).json;
+        assert.ok(!auto(b, turn) && b.timeLeft > 450, "full time again on one's own turn: " + b.timeLeft);
+        await wait(300);
+        assert.equal((await see(turn)).rev, b.rev, "the automatic move that was waiting is not made");
+      }
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("with a computer at the table it rests too; an older app gets back in by a move", async () => {
+    const s = await Server.start({ vars: T });
+    try {
+      const { see, act, v } = await away(s, "ludo", 2, true);
+      await wait(1200);
+      assert.equal((await see(0)).rev, v.rev, "the computer does not play on alone");
+      // an older app knows nothing of "back": its move is enough
+      const seat = v.game.turn as number;
+      assert.ok(!v.seats[seat].bot, "it rests on a person's turn");
+      const r = await act(seat, { type: "roll" });
+      assert.equal(r.status, 200);
+      assert.ok(!auto(r.json, seat) && r.json.resting === undefined, JSON.stringify(r.json.seats));
+    } finally {
+      await s.stop();
+    }
+  });
+});
+
 describe("playing live", () => {
   // ---- who is at the table, fleeting signals, a count-in, calling back, a move sent twice
 

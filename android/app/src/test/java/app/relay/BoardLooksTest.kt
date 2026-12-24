@@ -234,7 +234,8 @@ class BoardLooksTest {
                             "ludo" -> Homeward(t, names, false, send, header, hints = true)
                             else -> Shades(t, names, false, send, header)
                         }
-                        Box(Modifier.size(1.dp).testTag("probe").semantics { contentDescription = "stage=${signs.keys} local=${app.relay.games.LocalSigns.current.keys}" })
+                        val probeLocal = app.relay.games.LocalSigns.current.keys
+                        Box(Modifier.size(1.dp).testTag("probe").semantics { contentDescription = "stage=${signs.keys} local=$probeLocal kind=${t.kind} rev=${t.rev}" })
                     }
                 }
             }
@@ -522,7 +523,7 @@ class BoardLooksTest {
             when (what) {
                 "aim" -> { sign(1, "aim", 2); shot("$name-aim-1", 120); shot("$name-aim-2", 500); sign(1, "aim", 5); shot("$name-aim-3", 180) }
                 "shake" -> { sign(1, "shake", 1); shot("$name-shake-1", 40); shot("$name-shake-2", 100) }
-                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300); assertTrue("their held card is said (test ${signs.keys}, ${rule.onNodeWithTag("probe", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)}): ${said().filter { "PROBE" in it }}", said().any { "holding a card up" in it }) }
+                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300); assertTrue("their held card is said (test ${signs.keys}, ${rule.onNodeWithTag("probe", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)}): ${said()}", said().any { "holding a card up" in it }) }
                 else -> { signs = mapOf(1 to Sign("typing", 3, app.relay.games.signNow()), 2 to Sign("typing", 1, app.relay.games.signNow())); shot("$name-typing", 100); assertTrue("their typing is said: ${said()}", said().any { ", typing" in it }) }
             }
             assertEquals("signs move nothing on the $name table", before, bounds())

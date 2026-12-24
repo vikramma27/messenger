@@ -477,7 +477,6 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
     val holdBy = IntArray(6) { -1 }
     for (k in 0 until 6) key(k) { if (k != me) holdBy[k] = signOf(k, "hold")?.value ?: -1 }
-    val probeZ = "PROBE keys=${LocalSigns.current.keys} what=${LocalSigns.current.values.map { it.what + "@" + (signNow() - it.at) }} me=$me hb=${holdBy.toList()}"
     val hereTop = LocalHere.current
     val accounts = t.seats.orEmpty().map { it.account }
     fun can(type: String) = legal.any { it.str("type") == type }
@@ -748,7 +747,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
-                            (if (s == restTurn) ", playing now" else "") + " " + probeZ + " " + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
+                            (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
                         Column(
                             Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
