@@ -56,7 +56,7 @@ sealed interface Event {
 enum class Online { OFF, CONNECTING, ON }
 
 /** What is known about somebody right now; never stored. Keys are account ids, or "group/account" for typing in groups. */
-data class Live(val online: Boolean = false, val seen: Long = 0, val typingUntil: Long = 0, val voice: Boolean = false)
+data class Live(val online: Boolean = false, val seen: Long = 0, val typingUntil: Long = 0, val voice: Boolean = false, /** The last sign while online. */ val heard: Long = 0)
 
 /** One database transaction. Work given to [after] starts only when everything is safely stored. */
 class Tx internal constructor(dao: Dao) : Dao by dao {
@@ -84,6 +84,12 @@ class Engine(
     val live = MutableStateFlow<Map<String, Live>>(emptyMap())
     val events = MutableSharedFlow<Event>(extraBufferCapacity = 512)
     val ready = MutableStateFlow(false)
+
+    /**
+     * When this phone was signed out: it was removed from the account, or the service no longer knows the account. 0: signed in.
+     * Stored, so that a signed-out phone never tries again by itself, also after a restart.
+     */
+    val signedOut = MutableStateFlow(0L)
 
     /** Connected while somebody wants it: the app is open, or the background service runs. */
     val wanted = MutableStateFlow(false)
@@ -136,12 +142,14 @@ class Engine(
             kv(ME)?.let { json.decodeFromString<Me>(it.decodeToString()) } to kv(SETTINGS)?.let { json.decodeFromString<Settings>(it.decodeToString()) }
         }
         s?.let { settings.value = it }
+        signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         m?.let(::use)
         ready.value = true
         scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
         scope.launch { sendLoop() }
         scope.launch { connectLoop() }
         scope.launch { upkeepLoop() }
+        scope.launch { presenceLoop() }
         media.start()
     }
 
@@ -182,6 +190,8 @@ class Engine(
     /** Logs what went wrong by its kind only: an error's text could quote a message. */
     internal fun fault(what: String, x: Throwable) { Log.e(TAG, "$what: ${x.javaClass.simpleName}"); onFault(x) }
     var onFault: (Throwable) -> Unit = {} // tests look closer
+    /** Tests stand in for a service that refuses. */
+    internal var beforeSend: suspend (List<Envelope>) -> Unit = {}
 
     // ---- connection
 
@@ -199,7 +209,7 @@ class Engine(
     private suspend fun connectLoop() {
         var wait = 1_000L
         while (true) {
-            combine(me, wanted) { m, w -> m != null && w }.first { it }
+            combine(me, wanted, signedOut) { m, w, out -> m != null && w && out == 0L }.first { it }
             online.value = Online.CONNECTING
             var socket: Api.Socket? = null
             try {
@@ -209,7 +219,7 @@ class Engine(
                 wait = 1_000
                 coroutineScope {
                     val chores = launch { afterConnect() }
-                    val guard = launch { combine(me, wanted) { m, w -> m?.server == server && w }.first { !it }; socket.close() }
+                    val guard = launch { combine(me, wanted, signedOut) { m, w, out -> m?.server == server && w && out == 0L }.first { !it }; socket.close() }
                     try {
                         for (f in socket.frames) inbox.take(f, socket)
                     } finally {
@@ -296,8 +306,11 @@ class Engine(
             try {
                 deliver(row)
             } catch (e: Refused) {
-                if (e.status in listOf(400, 413)) tx { dropOutbox(row.id); if (row.shows) failed(row.guid) } // will never be accepted
-                else tx { later(row) }
+                tx {
+                    // Refused for what it is: kept, so that "Try again" sends this very message once the cause is gone.
+                    if (e.status == 400 || e.status == 413) { if (row.shows) { update(row.copy(nextAt = Outbox.NEVER)); failed(row.guid); because(row.guid, if (e.status == 413) WHY_LARGE else WHY_REFUSED) } else dropOutbox(row.id) }
+                    else { later(row); if (row.shows && limited(e)) because(row.guid, WHY_LIMIT) }
+                }
                 if (e.status == 401 || e.status == 403) return
             } catch (_: IOException) {
                 tx { later(row) }
@@ -316,20 +329,39 @@ class Engine(
             is StoryPost -> listOfNotNull(b.file?.blob)
             else -> emptyList()
         }.filter { it.isNotEmpty() }
-        val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl, files)
+        val pushed = push(to, packet, row.wire, row.chat, row.ttl, files)
+        val ts = pushed.ts; val held = pushed.held
         atLeast(ts)
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
+            val lost = pushed.gone.filter { it != need().id }
+            lost.forEach { accountGone(it) }
             if (row.shows) {
-                if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
+                dropKv(WHY + row.guid)
+                if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
+                else if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
             if (held.isEmpty()) dropOutbox(row.id) else update(row.copy(targets = held.joinToString(","), nextAt = Outbox.NEVER, chat = null))
         }
     }
 
-    private class Pushed(val ts: Long, val held: List<String>) { operator fun component1() = ts; operator fun component2() = held }
+    /** [gone]: accounts that the service no longer has; nothing can reach them. */
+    private class Pushed(val ts: Long, val held: List<String>, val gone: List<String> = emptyList())
+
+    /** Why a message of this person did not go, or waits; see [WHY]. Gone once it went. */
+    internal fun Tx.because(guid: String, why: String) = put(Kv(WHY + guid, why.encodeToByteArray()))
+
+    private fun limited(e: Refused) = e.status == 429 || e.status == 507 || e.code == "quota_exceeded" || e.code == "rate_limited"
+
+    /** The service answered that this account no longer exists: the chat says so, and nothing more is written there. */
+    private fun Tx.accountGone(who: String) {
+        val c = contact(who) ?: return
+        if (c.bond != Bond.FRIEND && c.bond != Bond.ASKING) return
+        put(c.copy(bond = Bond.STRANGER))
+        if (chat(who) != null) with(chats) { notice(who, Notice("gone", listOf(who))) }
+    }
 
     /**
      * Encrypts for every device of every person and hands the copies to the server. The
@@ -339,8 +371,11 @@ class Engine(
         val m = need()
         val a = net()
         var people = to
+        val gone = ArrayList<String>()
         repeat(6) {
+            val asked = people
             people = people.filter { who -> who == m.id || tx { devices(who).isNotEmpty() && devices(who).all { session(who, it.device) != null } } || meet(who, emptyList()) }
+            gone += asked - people.toSet()
             var held = emptyList<String>()
             val envelopes = tx {
                 held = people.filter { (contact(it)?.changedAt ?: 0) > 0 }
@@ -351,15 +386,16 @@ class Engine(
                 }
                 (people - held.toSet()).flatMap { copies(it, plain) } + if (chat == null) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
             }
-            if (envelopes.isEmpty()) return Pushed(now(), held)
+            if (envelopes.isEmpty()) return Pushed(now(), held, gone)
             try {
+                beforeSend(envelopes)
                 // While somebody is held back the service must not forget the files after the others: they stay their thirty days.
-                return Pushed(a.send(envelopes, if (held.isEmpty()) files else emptyList()), held)
+                return Pushed(a.send(envelopes, if (held.isEmpty()) files else emptyList()), held, gone)
             } catch (e: Refused) {
                 if (e.code != "device_mismatch") throw e
                 for (x in Api.mismatches(e)) {
                     tx { (if (x.gone) devices(x.account).map { it.device } else x.extra + x.stale).forEach { crypto.forget(x.account, it) } }
-                    if (x.gone) people = people - x.account
+                    if (x.gone) { people = people - x.account; gone += x.account }
                     else if (x.missing.isNotEmpty() || x.stale.isNotEmpty()) meet(x.account, x.missing + x.stale)
                 }
             }
@@ -449,6 +485,8 @@ class Engine(
                     if (me.value != null) with(chats) { releaseDue(t) }
                     dropOldSent(t - 3 * DAY)
                     dropOldParked(t - DAY)
+                    // The service keeps a message thirty days for a phone that does not come: after that, nobody will get it.
+                    undelivered(t - UNDELIVERED).forEach { g -> message(g)?.let { update(it.copy(state = SendState.FAILED)); because(g, WHY_UNDELIVERED); refresh(it.chat) } }
                     if (me.value != null) with(finder) { tick(t) }
                     listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
                 })
@@ -462,14 +500,39 @@ class Engine(
         }
     }
 
-    internal fun touch(key: String, change: (Live) -> Live) = live.update { it + (key to change(it[key] ?: Live())) }
+    internal fun touch(key: String, change: (Live) -> Live) = live.update { all -> val n = change(all[key] ?: Live()); all + (key to if (n.online) n.copy(heard = now()) else n) }
+
+    /** "Online" without a sign for this long has gone: the other phone may have died without a word. */
+    @Volatile internal var presenceLimit = 90_000L
+
+    /**
+     * Lets "online" run out, and renews this phone's own sign for the person of the chat on screen, so that both see each other
+     * while they talk. Other chats cost the service nothing.
+     */
+    private suspend fun presenceLoop() {
+        var told = 0L
+        while (true) {
+            delay((presenceLimit / 6).coerceIn(200, 15_000))
+            val t = now()
+            live.update { all -> if (all.values.none { it.online && t - it.heard > presenceLimit }) all else all.mapValues { (_, v) -> if (v.online && t - v.heard > presenceLimit) v.copy(online = false, seen = v.heard, typingUntil = 0) else v } }
+            val chat = open.value ?: continue
+            if (t - told < 60_000 || online.value != Online.ON) continue
+            told = t
+            if (tx { contact(chat)?.bond } == Bond.FRIEND) chats.hereIAm(listOf(chat))
+        }
+    }
 
     companion object {
         internal const val TAG = "relay"
         internal const val ME = "me"
         internal const val SETTINGS = "settings"
+        internal const val OUT = "signedOut"
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
         const val MAX_GROUP = 50
+        /** Before a message id: why it did not go. */
+        const val WHY = "why/"
+        const val WHY_LARGE = "too_large"; const val WHY_REFUSED = "refused"; const val WHY_LIMIT = "limit"; const val WHY_GONE = "gone"; const val WHY_UNDELIVERED = "undelivered"; const val WHY_UPLOAD = "upload"
+        const val UNDELIVERED = 30 * DAY
     }
 }

@@ -2,6 +2,7 @@ package app.relay.core
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Everything a person does with chats, people, groups, stories and lists. */
@@ -57,7 +58,7 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.erase(guid: String) {
         forget(guid)
-        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid)
+        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid)
     }
 
     /** "This message was deleted": the place stays, the content goes. */
@@ -182,11 +183,27 @@ class Chats internal constructor(private val e: Engine) {
         if (due.isNotEmpty()) after { e.emit(Event.Planned) }
     }
 
+    /** Sends a message again that did not go. When nothing of it waits to go any more, it is made anew from what is shown. */
     suspend fun retry(guid: String) = e.tx {
-        waiting(guid)
-        outboxOf(guid)?.let { update(it.copy(tries = 0, nextAt = 0)) }
+        val m = message(guid)?.takeIf { it.mine && !it.deleted } ?: return@tx
+        dropKv(Engine.WHY + guid)
+        val row = outboxOf(guid)
+        if (row != null) update(row.copy(tries = 0, nextAt = 0))
+        else if (m.kind == MessageKind.TEXT) {
+            val c = writable(m.chat)
+            val files = files(guid).filter { it.path != null }
+            files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
+            val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
+            val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
+            say(c, Text(m.body, files.map { it.ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty())
+        } else return@tx
+        update(m.copy(state = SendState.WAITING))
+        refresh(m.chat)
         after { e.wakeSender(); e.media.resume() }
     }
+
+    /** Why a message did not go, or still waits: one of the WHY_ words of [Engine], or null. */
+    fun why(guid: String) = e.dao.kvFlow(Engine.WHY + guid).map { it?.decodeToString() }
 
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         val now = message(m.guid) ?: return@tx

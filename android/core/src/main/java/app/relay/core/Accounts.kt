@@ -24,16 +24,6 @@ class Accounts internal constructor(private val e: Engine) {
     /** Looks at the server behind an invitation without joining it. A wrong key fails here. */
     suspend fun look(server: ServerRef): ServerInfo = api(server).info()
 
-    /** The same server has a new address, for example after a change of the internet provider. It must know this account. */
-    suspend fun moveServer(address: String) {
-        val host = address.trim().substringAfter("://").trimEnd('/')
-        require(Invite.HOST.matches(host)) { "bad_address" }
-        val next = e.need().server.copy(host = host)
-        check(Api(next, e::signIn).me().accountId == e.need().id) { "other_server" }
-        e.tx { with(e) { saveMe(need().copy(server = next)) } }
-        e.kick()
-    }
-
     // ---- join
 
     /** Opens an account. An invitation is not needed for that; it only says who becomes the first contact. */
@@ -76,6 +66,8 @@ class Accounts internal constructor(private val e: Engine) {
     private fun Tx.settle(m: Me) {
         put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME, mark = m.mark))
         with(e) { saveMe(m) }
+        dropKv(Engine.OUT)
+        after { e.signedOut.value = 0 }
     }
 
     private fun Tx.forgetAccount() {
@@ -171,10 +163,32 @@ class Accounts internal constructor(private val e: Engine) {
         if (new.isNotEmpty()) e.meet(m.id, new)
     }
 
-    /** The server says this phone no longer belongs to the account. The messages stay readable. */
+    /**
+     * The service says this phone no longer belongs to the account, or it does not know the account any more. Both look the same
+     * from here. The chats stay readable; the phone does not try again until the person links it again or erases it.
+     */
     internal suspend fun removed() {
         e.wanted.value = false
-        e.emit(Event.Removed)
+        if (signOut()) e.emit(Event.Removed)
+    }
+
+    /** True the first time. */
+    private suspend fun signOut(): Boolean = e.tx {
+        if (kv(Engine.OUT) != null) return@tx false
+        val t = e.now()
+        put(Kv(Engine.OUT, t.toString().encodeToByteArray()))
+        after { e.signedOut.value = t }
+        true
+    }
+
+    /**
+     * A signed-out phone is to be linked to the account again: it forgets the account, keeps its chats, and [link] brings
+     * the account back together with what the other phone has.
+     */
+    suspend fun forgetHere() = e.tx {
+        forgetAccount()
+        dropKv(Engine.OUT)
+        after { e.me.value = null; e.signedOut.value = 0 }
     }
 
     suspend fun deleteAccount() {
@@ -208,11 +222,30 @@ class Accounts internal constructor(private val e: Engine) {
         val key = tidy(typed) ?: throw IllegalArgumentException("wrong_key")
         withContext(Dispatchers.IO) { Archive(e).read(input, key.encodeToByteArray()) }
         e.tx { put(Kv(BACKUP_KEY, key.encodeToByteArray())) }
+        return try {
+            enter(replace = true)
+        } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException) throw x
+            // The backup was opened: its chats stay readable on this phone, also when the service does not know the account
+            // or cannot be reached. The page for a signed-out phone says what can be done.
+            val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw x
+            val m = old.copy(device = 0)
+            e.save { it.copy(backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
+            e.tx { settle(m) }
+            signOut()
+            m
+        }
+    }
+
+    /** A restored backup whose account the service did not take: "Try again" on the page of a signed-out phone. */
+    suspend fun enterAgain(): Me {
+        check(e.signedOut.value > 0 && e.me.value?.device == 0) { "not_restored" }
         return enter(replace = true)
     }
 
     private suspend fun enter(replace: Boolean): Me {
         val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw IllegalArgumentException("wrong_file")
+        val had = e.tx { chats().isNotEmpty() && !replace }
         try {
             val a = api(old.server)
             e.secrets.newAuthKey()
@@ -227,7 +260,8 @@ class Accounts internal constructor(private val e: Engine) {
             e.tx { settle(m) }
             return m
         } catch (x: Exception) {
-            withContext(Dispatchers.IO) { Archive(e).clear() } // never leave half an account behind
+            // Never half an account behind. A restore keeps what it read (see [restore]); a phone linked again keeps its own chats.
+            if (!replace) { if (had) e.tx { forgetAccount() } else withContext(Dispatchers.IO) { Archive(e).clear() } }
             throw x
         }
     }

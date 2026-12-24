@@ -119,7 +119,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     val e = graph.engine
     val self by e.me.collectAsStateWithLifecycle()
     val joined = self != null
-    var step by rememberSaveable { mutableStateOf(if (joined) Step.READY else Step.OPENING) }
+    var step by rememberSaveable { mutableStateOf(if (joined) Step.READY else if (graph.begin == "link") Step.LINK.also { graph.begin = null } else Step.OPENING) }
     var invited by rememberSaveable { mutableStateOf<String?>(null) }
     val invite = remember(invited) { invited?.let { Invite.parse(it, BuildConfig.SCHEME) } }
     var foreign by remember { mutableStateOf(false) }

@@ -390,6 +390,86 @@ class TalkTest {
         until("no longer") { b.e.live.value[a.id]?.typingUntil == 0L }
     }
 
+    @Test fun goneMeansGone() = runBlocking {
+        val (a, b) = pair()
+        b.e.open.value = a.id
+        a.e.chats.hereIAm(listOf(b.id))
+        until("both there") { b.e.live.value[a.id]?.online == true }
+        a.e.chats.hereIAm(listOf(b.id), online = false) // the app left the screen
+        until("gone at once") { b.e.live.value[a.id]?.online == false }
+        // A phone that dies says nothing: "online" runs out by itself.
+        b.e.presenceLimit = 1_500
+        a.e.chats.hereIAm(listOf(b.id))
+        until("there again") { b.e.live.value[a.id]?.online == true }
+        a.e.wanted.value = false
+        until("runs out without a word", 40) { b.e.live.value[a.id]?.online == false }
+    }
+
+    private suspend fun quiet(p: Phone) = until("nothing waits") { p.e.dao.outboxFlow().first() == 0 }
+
+    @Test fun aRefusedMessageSaysWhyAndTryAgainSendsIt() = runBlocking {
+        val (a, b) = pair()
+        quiet(a)
+        var refuse = 1
+        a.e.beforeSend = { if (refuse > 0) { refuse--; throw Refused(413, "too_large") } }
+        val g = a.e.chats.send(b.id, "refused once")
+        until("not sent") { a.state(g) == SendState.FAILED }
+        assertEquals(Engine.WHY_LARGE, a.e.chats.why(g).first())
+        delay(1_500)
+        assertEquals("it does not go by itself", SendState.FAILED, a.state(g))
+        a.e.chats.retry(g)
+        until("try again really sends it") { a.state(g) == SendState.DELIVERED }
+        assertEquals("refused once", b.text(a.id).single().body)
+        assertNull("the reason goes with it", a.e.chats.why(g).first())
+
+        // Over the limit of the free service it waits, and says so, then goes by itself.
+        quiet(a)
+        refuse = 1
+        a.e.beforeSend = { if (refuse > 0) { refuse--; throw Refused(507, "quota_exceeded") } }
+        val w = a.e.chats.send(b.id, "waits a little")
+        until("waits with the reason") { a.e.chats.why(w).first() == Engine.WHY_LIMIT }
+        assertEquals(SendState.WAITING, a.state(w))
+        until("goes by itself", 30) { a.state(w) == SendState.DELIVERED }
+        assertNull(a.e.chats.why(w).first())
+
+        // Deleted instead: nothing of it stays behind.
+        quiet(a)
+        a.e.beforeSend = { throw Refused(400, "bad_request") }
+        val d = a.e.chats.send(b.id, "never")
+        until("not sent") { a.state(d) == SendState.FAILED }
+        assertEquals(Engine.WHY_REFUSED, a.e.chats.why(d).first())
+        a.e.chats.delete(listOf(a.e.dao.message(d)!!), everywhere = false)
+        until("gone") { a.e.dao.message(d) == null && a.e.dao.outboxFlow().first() == 0 }
+        assertNull(a.e.chats.why(d).first())
+    }
+
+    @Test fun aMessageToAnAccountThatNoLongerExistsFails() = runBlocking {
+        val (a, b) = pair()
+        b.e.net().deleteAccount() // without a word to anybody, as when the service loses it
+        val g = a.e.chats.send(b.id, "anybody there?")
+        until("not sent") { a.state(g) == SendState.FAILED }
+        assertEquals(Engine.WHY_GONE, a.e.chats.why(g).first())
+        assertEquals("nothing more can be written", Bond.STRANGER, a.e.dao.contact(b.id)!!.bond)
+        assertTrue("the chat says so", a.e.dao.latest(b.id, 20).any { it.message.kind == MessageKind.NOTICE && "\"gone\"" in it.message.extra })
+    }
+
+    @Test fun notDeliveredInThirtyDays() = runBlocking {
+        val (a, b) = pair()
+        b.e.wanted.value = false
+        until("away") { b.e.online.value == Online.OFF }
+        val g = a.e.chats.send(b.id, "are you there?")
+        until("sent") { a.state(g) == SendState.SENT }
+        a.moved = Engine.UNDELIVERED + Engine.DAY // a month goes by
+        a.e.upkeep()
+        until("not delivered") { a.state(g) == SendState.FAILED }
+        assertEquals(Engine.WHY_UNDELIVERED, a.e.chats.why(g).first())
+        a.moved = 0
+        a.e.chats.retry(g)
+        b.e.wanted.value = true
+        until("send again reaches the phone") { a.state(g) == SendState.DELIVERED }
+        assertEquals(1, b.text(a.id).count { it.body == "are you there?" })
+    }
+
     @Test fun leavingDeletesTheAccount() = runBlocking {
         val (a, b) = pair()
         a.e.account.deleteAccount()

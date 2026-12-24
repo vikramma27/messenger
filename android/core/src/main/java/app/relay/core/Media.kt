@@ -77,7 +77,7 @@ class Media internal constructor(private val e: Engine) {
             } catch (x: Refused) {
                 if (x.status == 401 || x.status == 403 || x.status >= 500 && x.status != 507) return // later
                 if (again) { e.tx { update(row.copy(nextAt = e.now() + Engine.HOUR)) }; continue }
-                e.tx { failed(row.guid); update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
+                e.tx { failed(row.guid); with(e) { because(row.guid, if (x.status == 413 || x.code == "too_large") Engine.WHY_LARGE else if (x.status == 507 || x.code == "quota_exceeded") Engine.WHY_LIMIT else Engine.WHY_UPLOAD) }; update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
             } catch (x: IOException) {
                 return // no network: the next connection continues
             }

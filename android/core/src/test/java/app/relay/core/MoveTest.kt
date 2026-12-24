@@ -86,20 +86,6 @@ class MoveTest {
         until("the old phone is told") { a.e.online.value == Online.OFF && !a.e.wanted.value }
     }
 
-    @Test fun theServerGetsANewAddress() = runBlocking {
-        Relay().use { relay -> Relay().use { stranger ->
-            relay.join("Local User", "local_user").use { a ->
-                relay.down(); relay.move(); relay.up()
-                until("offline") { a.e.online.value != Online.ON }
-                assertTrue(runCatching { a.e.account.moveServer(stranger.host) }.isFailure) // has another key
-                assertTrue(runCatching { a.e.account.moveServer("no address!") }.isFailure)
-                a.e.account.moveServer("https://${relay.host}/")
-                a.online()
-                assertEquals(relay.host, a.e.me.value!!.server.host)
-            }
-        } }
-    }
-
     @Test fun aSecondPhoneJoinsWithACode() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         a.e.chats.send(b.id, "before")
@@ -134,6 +120,68 @@ class MoveTest {
         b.e.chats.send(a.id, "only one now")
         until("still works") { a.text(b.id).any { it.body == "only one now" } }
         assertTrue(n.text(b.id).none { it.body == "only one now" })
+    }
+
+    private suspend fun link(a: Phone, n: Phone) = kotlinx.coroutines.coroutineScope {
+        val code = a.e.account.openLink()
+        val joining = async { n.e.account.link(code) {} }
+        val who = a.e.account.awaitNewcomer(code)!!
+        a.e.account.admit(code, who, history = true)
+        joining.await()
+    }
+
+    @Test fun aRemovedPhoneStopsKeepsItsChatsAndCanBeLinkedAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        b.e.chats.send(a.id, "before")
+        until("on both") { n.text(b.id).any { it.body == "before" } }
+
+        a.e.account.removeDevice(n.e.me.value!!.device)
+        until("signed out") { n.e.signedOut.value > 0 && n.e.online.value == Online.OFF }
+        n.e.wanted.value = true; n.e.kick() // the app comes to the front again
+        delay(2_000)
+        assertEquals("no further attempts to connect", Online.OFF, n.e.online.value)
+        n.down(); n.up() // killed and started again
+        assertTrue("still signed out", n.e.signedOut.value > 0)
+        delay(1_500)
+        assertEquals(Online.OFF, n.e.online.value)
+        assertEquals("the chats stay readable", "before", n.text(b.id).single().body)
+
+        n.e.account.forgetHere()
+        until("asks to be linked") { n.e.me.value == null && n.e.signedOut.value == 0L }
+        link(a, n)
+        n.online()
+        b.e.chats.send(a.id, "after")
+        until("it gets messages again") { n.text(b.id).any { it.body == "after" } }
+        assertEquals(1, n.text(b.id).count { it.body == "before" })
+        assertEquals(2, a.e.account.devices().devices.size)
+    }
+
+    @Test fun aBackupOpensWithoutTheService() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.send(b.id, "kept")
+        until("sent") { a.e.dao.message(g)!!.state == SendState.DELIVERED }
+        val key = a.e.account.newRecoveryKey()
+        a.e.account.setRecoveryKey(key)
+        val file = ByteArrayOutputStream().also { a.e.account.backup(it, media = false) }.toByteArray()
+        a.close(); phones -= a
+        relay.down() // the service cannot be reached, or does not know the account
+
+        val n = phone("New phone")
+        n.e.account.restore(file.inputStream(), key)
+        assertEquals("the chats can be read", "kept", n.text(b.id).single().body)
+        assertTrue(n.e.signedOut.value > 0)
+        assertEquals(0, n.e.me.value!!.device)
+
+        relay.up()
+        b.e.kick()
+        n.e.account.enterAgain()
+        n.online()
+        assertEquals(0L, n.e.signedOut.value)
+        b.e.chats.send(n.id, "welcome back")
+        until("arrives") { n.text(b.id).any { it.body == "welcome back" } }
     }
 
     @Test fun aStrangerCannotUseALinkCode() = runBlocking {

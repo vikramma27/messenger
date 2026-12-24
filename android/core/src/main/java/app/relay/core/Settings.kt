@@ -57,6 +57,8 @@ data class Settings(
     val backupLast: Long = 0,
     val backupError: String = "",
     val backupNoted: Boolean = false,
+    /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
+    val backupWarned: Long = 0,
     // first steps
     val introDone: Boolean = false,
 )

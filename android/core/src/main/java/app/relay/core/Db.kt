@@ -248,6 +248,8 @@ interface Dao {
     @Query("UPDATE Message SET state=:state WHERE guid=:guid AND mine=1 AND (state<:state OR state=4)") fun advance(guid: String, state: Int)
     @Query("UPDATE Message SET state=4 WHERE guid=:guid AND mine=1 AND state=0") fun failed(guid: String)
     @Query("UPDATE Message SET state=0 WHERE guid=:guid AND mine=1 AND state=4") fun waiting(guid: String)
+    /** Sent to one person, never delivered, and older than what the service keeps. */
+    @Query("SELECT guid FROM Message WHERE mine=1 AND state=1 AND kind=0 AND deleted=0 AND at<:before AND chat IN (SELECT id FROM Chat WHERE kind=0)") fun undelivered(before: Long): List<String>
     /** Accepted by the server: its clock orders the message the same way on every phone. */
     // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
     @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
@@ -421,4 +423,12 @@ interface Dao {
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
+
+    companion object {
+        /**
+         * One for every step from a version to the next. A new version of a table needs its step here, and its schema file in
+         * `schemas/` must be kept: `TakeOverTest` opens a database of every stored version with the current code.
+         */
+        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf()
+    }
 }

@@ -76,7 +76,7 @@ fun DevicesPage() {
             }
         }
     }
-    drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once and gets no further messages. What is already on it is deleted the next time it connects.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
+    drop?.let { d -> Ask("Remove “${d.name}”?", "It is signed out at once. $SIGNED_OUT The chats on it stay there until they are erased on it, and it can be linked again.", "Remove", onNo = { drop = null }) { drop = null; a.run({ again++ }) { engine.account.removeDevice(d.id) } } }
 }
 
 /** The old phone's side of linking: a code, then the same six digits on both screens. */
@@ -163,11 +163,12 @@ fun BackupPage() {
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
                 return@Column
             }
-            if (s.backupError.isNotEmpty()) NoticeCard(if (s.backupError == "folder") "The folder for backups can no longer be opened." else "The last backup could not be written. Check the free space in the folder.", if (s.backupError == "folder") "Choose again" else "Try again") {
+            if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
             Card(out = 0.dp) {
-                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, end = { if (busy) Spinner() }); Line()
+                val late = Backups.health(s, true, System.currentTimeMillis()) != null
+                Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
             }
