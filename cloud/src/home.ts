@@ -187,7 +187,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (Date.now() >= this.housekeepAt) {
       try {
         this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs);
-        this.rooms.expire(7 * 86400000);
+        this.rooms.expire();
       } catch (e) {
         console.error("upkeep", String(e));
       }
@@ -981,7 +981,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private async createRoom(r: Req): Promise<Response> {
     const q = await readJson(r.req, 1 << 10);
-    return json(200, this.rooms.create(r.account, q.str("kind")));
+    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("quick") && q.bool("quick")));
   }
 
   private getRoom(r: Req): Response {

@@ -23,6 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -126,17 +129,19 @@ fun GameStage(
     controlsHeight: Dp,
     over: @Composable () -> Unit = {},
     square: Boolean = true,
-) = BoxWithConstraints(Modifier.fillMaxSize().testTag("stage")) {
+    light: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+) = BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified) Modifier.world(light) else Modifier)) {
     val strip = LocalCallStrip.current
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val ctl = controlsHeight * fs
     val wide = maxWidth >= 720.dp || maxWidth > maxHeight
+    val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
     if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
             val side = if (square) min(maxWidth, maxHeight) else maxWidth
             Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); over() }
         }
-        Column(Modifier.width(if (maxWidth >= 900.dp) 400.dp else 320.dp).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
             seats()
             status()
@@ -152,5 +157,22 @@ fun GameStage(
         }
         Box(Modifier.widthIn(max = 720.dp)) { status() }
         Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
+    }
+}
+
+/**
+ * The world behind a game: a pool of light in the colour of whose turn it is, falling from above, and a dusk at the edges.
+ * It moves only while the turn changes hands (about 600 ms), then rests.
+ */
+@Composable
+private fun Modifier.world(light: androidx.compose.ui.graphics.Color): Modifier {
+    val still = Ui.still
+    val tint by androidx.compose.animation.animateColorAsState(light, androidx.compose.animation.core.tween(if (still) 0 else 600), label = "world")
+    val dusk = Ui.c.text
+    return drawWithCache {
+        val r = maxOf(size.width, size.height) * 0.75f
+        val pool = androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.20f), tint.copy(alpha = 0.06f), androidx.compose.ui.graphics.Color.Transparent), Offset(size.width / 2, size.height * 0.28f), r)
+        val edge = androidx.compose.ui.graphics.Brush.radialGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, dusk.copy(alpha = 0.07f)), Offset(size.width / 2, size.height / 2), maxOf(size.width, size.height) * 0.8f)
+        onDrawBehind { drawRect(pool); drawRect(edge) }
     }
 }

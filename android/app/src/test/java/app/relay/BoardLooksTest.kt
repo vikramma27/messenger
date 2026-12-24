@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.core.GameEvent
 import app.relay.core.Seat
 import app.relay.core.Theme
-import app.relay.games.Bazaar
 import app.relay.games.Beadfall
 import app.relay.games.Homeward
 import app.relay.games.Shades
@@ -186,45 +185,13 @@ class BoardLooksTest {
             listOf(ev("play", 0, """{"card":${card(33)},"suit":"manjal"}"""), ev("gameOver", 0, """{"ranks":[0,1,2],"scores":[62,0,0]}""")), 3, done = true),
     )
 
-    // ---- Bazaar: 36 squares; lots carry owner, mortgage and stalls
-    private val ownable = (0 until 36).filter { it !in setOf(0, 3, 4, 9, 18, 20, 27, 30, 34) }
-    private fun lots(vararg own: Triple<Int, Int, Int>, pledged: Set<Int> = emptySet()) = ownable.joinToString(",") { sq ->
-        val o = own.firstOrNull { it.first == sq }
-        """{"square":$sq,"owner":${o?.second ?: -1},"mortgaged":${sq in pledged},"build":${o?.third ?: 0}}"""
-    }
-    private fun sp(seat: Int, cash: Int, pos: Int, held: Boolean = false, out: Boolean = false) = """{"seat":$seat,"cash":$cash,"pos":$pos,"out":$out,"held":$held,"tries":0,"passes":0,"worth":$cash}"""
-    private fun bazaar(players: String, lots: String, legal: String, turn: Int = 0, roller: Int = turn, dice: String = "[]", phase: String = "roll", extra: String = "") =
-        """{"kind":"santhai","turn":$turn,"phase":"$phase","seat":0,"round":6,"maxRounds":25,"roller":$roller,"dice":$dice,"doubles":0,"players":[$players],"lots":[$lots],
-        "newsLeft":11,"auction":null,"offer":null,"debt":null,"boardVersion":1,"legal":[$legal],"result":null$extra}"""
-    private val own = arrayOf(Triple(1, 0, 2), Triple(2, 0, 1), Triple(6, 1, 0), Triple(7, 1, 0), Triple(8, 1, 5), Triple(12, 2, 0), Triple(15, 0, 0), Triple(24, 2, 3), Triple(25, 2, 0), Triple(5, 1, 0))
-    private fun bazaarSet(): List<Pair<String, Table>> = listOf(
-        "bazaar-start" to table("santhai", 51, bazaar(sp(0, 1500, 0) + "," + sp(1, 1500, 0) + "," + sp(2, 1500, 0), lots(), """{"type":"roll"}""").replace("\"round\":6", "\"round\":1"), seats = 3),
-        "bazaar-middle" to table("santhai", 52, bazaar(sp(0, 980, 13) + "," + sp(1, 1210, 7) + "," + sp(2, 640, 24, held = false), lots(*own, pledged = setOf(25)),
-            """{"type":"buy","square":13},{"type":"decline","square":13},{"type":"build","square":1},{"type":"mortgage","square":2},{"type":"endTurn"}""", phase = "buy", dice = "[4,5]"),
-            listOf(ev("roll", 0, """{"dice":[4,5],"double":false}"""), ev("move", 0, """{"from":4,"to":13}""")), 3),
-        "bazaar-rent" to table("santhai", 53, bazaar(sp(0, 1160, 13) + "," + sp(1, 1030, 1) + "," + sp(2, 640, 24), lots(*own), """{"type":"roll"}""", turn = 1, dice = "[3,3]"),
-            listOf(ev("roll", 1, """{"dice":[3,3],"double":true}"""), ev("move", 1, """{"from":31,"to":1}"""), ev("collect", 1, """{"amount":200,"why":"start"}"""), ev("rent", 1, """{"amount":90,"to":0,"square":1}""")), 3),
-        "bazaar-buy" to table("santhai", 54, bazaar(sp(0, 780, 13) + "," + sp(1, 1210, 7) + "," + sp(2, 640, 24), lots(*own, Triple(13, 0, 0)), """{"type":"endTurn"}""", phase = "after", dice = "[4,5]"),
-            listOf(ev("buy", 0, """{"square":13,"price":200}""")), 3),
-        "bazaar-news" to table("santhai", 55, bazaar(sp(0, 980, 20) + "," + sp(1, 1210, 7) + "," + sp(2, 640, 24), lots(*own), """{"type":"endTurn"}""", phase = "after", dice = "[2,5]"),
-            listOf(ev("roll", 0, """{"dice":[2,5],"double":false}"""), ev("move", 0, """{"from":13,"to":20}"""), ev("news", 0, """{"card":4,"key":"fair","text":"The fair pays you 50 coins."}"""), ev("collect", 0, """{"amount":50,"why":"news"}""")), 3),
-        "bazaar-customs" to table("santhai", 56, bazaar(sp(0, 980, 13) + "," + sp(1, 1210, 7) + "," + sp(2, 640, 9, held = true), lots(*own), "", turn = 0, roller = 2, dice = "[5,4]"),
-            listOf(ev("roll", 2, """{"dice":[5,4],"double":false}"""), ev("move", 2, """{"from":18,"to":27}"""), ev("customs", 2, """{"why":"square"}"""), ev("move", 2, """{"from":27,"to":9}""")), 3),
-        "bazaar-auction" to table("santhai", 57, bazaar(sp(0, 980, 13) + "," + sp(1, 1210, 14) + "," + sp(2, 640, 24), lots(*own), """{"type":"bid","amount":120},{"type":"auctionPass"}""", turn = 0, roller = 1, phase = "auction",
-            extra = "").replace("\"auction\":null", "\"auction\":{\"square\":14,\"bidder\":0,\"high\":110,\"highSeat\":2,\"passed\":[]}"),
-            listOf(ev("decline", 1, """{"square":14}"""), ev("auctionStart", 1, """{"square":14}"""), ev("bid", 2, """{"amount":110,"square":14}""")), 3),
-        "bazaar-won" to table("santhai", 58, bazaar(sp(0, 2410, 15) + "," + sp(1, 0, 8, out = true) + "," + sp(2, 310, 24), lots(*own), "", turn = -1, phase = "over").replace("\"result\":null", "\"result\":{\"winner\":0,\"ranks\":[0,2,1]}"),
-            listOf(ev("bankrupt", 1, """{"creditor":0}"""), ev("gameOver", 0, """{"ranks":[0,2,1],"scores":[3900,0,1100]}""")), 3, done = true),
-    )
-
-
     @Composable
     private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
             CompositionLocalProvider(LocalHaptics provides false) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
-                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; "vannam" -> "Shades"; else -> "Bazaar" }, {})
+                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val header: @Composable () -> Unit = {
                             if (t.status == "done") Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp)) {
@@ -236,8 +203,7 @@ class BoardLooksTest {
                             "words" -> Hushword(t, names, false, send, header, hints = true)
                             "beads" -> Beadfall(t, names, false, send, header, hints = true)
                             "ludo" -> Homeward(t, names, false, send, header, hints = true)
-                            "vannam" -> Shades(t, names, false, send, header)
-                            else -> Bazaar(t, names, false, send, header)
+                            else -> Shades(t, names, false, send, header)
                         }
                     }
                 }
@@ -269,7 +235,7 @@ class BoardLooksTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phone() {
-        shoot("phone", hush() + bead() + homeward() + shadesSet() + bazaarSet())
+        shoot("phone", hush() + bead() + homeward() + shadesSet())
         // Every legal move is offered to a screen reader; every key and thread can be found by its name.
         shown = bead()[1].second to false
         rule.waitForIdle()
@@ -289,16 +255,16 @@ class BoardLooksTest {
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun small() = shoot("small", hush() + bead() + homeward() + shadesSet() + bazaarSet(), listOf(false))
+    @Test fun small() = shoot("small", hush() + bead() + homeward() + shadesSet(), listOf(false))
 
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
-    @Test fun narrow() = shoot("narrow", homeward().filterIndexed { i, _ -> i in setOf(1, 6, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 2, 6) } + bazaarSet().filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false, true))
+    @Test fun narrow() = shoot("narrow", homeward().filterIndexed { i, _ -> i in setOf(1, 6, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 2, 6) }.filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false, true))
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
-    @Test fun tablet() = shoot("tablet", hush().filterIndexed { i, _ -> i in setOf(1, 3, 4) } + bead().filterIndexed { i, _ -> i in setOf(1, 4) } + homeward().filterIndexed { i, _ -> i in setOf(1, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 7) } + bazaarSet().filterIndexed { i, _ -> i in setOf(1, 6) })
+    @Test fun tablet() = shoot("tablet", hush().filterIndexed { i, _ -> i in setOf(1, 3, 4) } + bead().filterIndexed { i, _ -> i in setOf(1, 4) } + homeward().filterIndexed { i, _ -> i in setOf(1, 8) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 7) }.filterIndexed { i, _ -> i in setOf(1, 6) })
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
-    @Test fun largeText() = shoot("large", hush().filterIndexed { i, _ -> i in setOf(1, 4) } + bead().filterIndexed { i, _ -> i in setOf(2, 3) } + homeward().filterIndexed { i, _ -> i in setOf(1, 6) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 6) } + bazaarSet().filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false))
+    @Test fun largeText() = shoot("large", hush().filterIndexed { i, _ -> i in setOf(1, 4) } + bead().filterIndexed { i, _ -> i in setOf(2, 3) } + homeward().filterIndexed { i, _ -> i in setOf(1, 6) } + shadesSet().filterIndexed { i, _ -> i in setOf(1, 6) }.filterIndexed { i, _ -> i in setOf(1, 6) }, listOf(false))
 
     /** The still stage: board and controls keep their bounds before a roll, while it rolls, after a pass and on another's turn. */
     private fun stays() {
@@ -341,12 +307,9 @@ class BoardLooksTest {
             Triple("ludo-triple", h.getValue("ludo-triple"), 700L), Triple("ludo-won", h.getValue("ludo-won"), 1000L),
         )
         val v = shadesSet().toMap()
-        val b = bazaarSet().toMap()
         val more = listOf(
             Triple("shades-deal", v.getValue("shades-deal"), 420L), Triple("shades-play", v.getValue("shades-middle"), 600L), Triple("shades-skip", v.getValue("shades-skip"), 330L),
             Triple("shades-penalty", v.getValue("shades-penalty"), 640L), Triple("shades-reverse", v.getValue("shades-reverse"), 620L), Triple("shades-won", v.getValue("shades-won"), 900L),
-            Triple("bazaar-walk", b.getValue("bazaar-middle"), 620L), Triple("bazaar-coins", b.getValue("bazaar-rent"), 1100L), Triple("bazaar-buy", b.getValue("bazaar-buy"), 330L),
-            Triple("bazaar-news", b.getValue("bazaar-news"), 1000L), Triple("bazaar-customs", b.getValue("bazaar-customs"), 1150L), Triple("bazaar-won", b.getValue("bazaar-won"), 1300L),
         )
         for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L)) + ludo + more) {
             shown = null

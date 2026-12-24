@@ -57,4 +57,6 @@ export const migrations: string[] = [
   // head to head: one row for each side, so that each person's scores lie together
   `CREATE TABLE duels (me TEXT NOT NULL, other TEXT NOT NULL, kind TEXT NOT NULL, won INTEGER NOT NULL, lost INTEGER NOT NULL, drawn INTEGER NOT NULL,
     past TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (me, other, kind)) WITHOUT ROWID;`,
+  // the business board game is gone, and with it its tables and its scores
+  `DELETE FROM duels WHERE kind = 'santhai'; DELETE FROM rooms WHERE data LIKE '%"kind":"santhai"%';`,
 ];

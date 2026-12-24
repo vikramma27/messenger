@@ -11,7 +11,7 @@ on:
       check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest", default: "" }
       play: { description: "Plays built apps on an emulator without a window, by touch, against the live service: steps such as e2e:connect,talk games:alone,ludo new:lock,sounds", default: "" }
       build: { description: "For play: number of the Build run whose apps are played", default: "" }
-      size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "1080x2340/450" }
+      size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
       dark: { description: "For play: at night", type: boolean, default: false }
 permissions: { contents: read }
 concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}", cancel-in-progress: true }

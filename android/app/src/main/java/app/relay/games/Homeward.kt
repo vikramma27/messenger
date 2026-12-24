@@ -2,6 +2,7 @@ package app.relay.games
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -285,6 +286,10 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     // Choosing a piece: the first one that can move; one tap moves it when it is the only one.
     var pick by remember(t.rev) { mutableIntStateOf(moves.firstOrNull()?.int("token") ?: -1) }
     if (moves.none { it.int("token") == pick } && moves.isNotEmpty()) pick = moves.first().int("token")
+    // The opening: a fresh table tilts up into view and the pieces are set down in their yards one after the other.
+    val fresh = events.isEmpty() && players.all { p -> p.ints("tokens").all { it < 0 } }
+    val opening = remember(t.id) { Animatable(if (fresh && !still) 0f else 1f) }
+    LaunchedEffect(opening) { if (opening.value < 1f) opening.animateTo(1f, tween(1500, easing = LinearEasing)) }
     val breathe = remember(t.rev) { Animatable(0f) }
     val trace = remember(t.rev) { Animatable(1f) }
     LaunchedEffect(t.rev, live) { if (live && moves.isNotEmpty() && !still) breathe.animateTo(1f, tween(760)) else breathe.snapTo(1f) }
@@ -328,7 +333,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             else -> null
         }
     }.lastOrNull().orEmpty()
-    GameStage(over = header, controlsHeight = if (twist) 216.dp else 160.dp, seats = {
+    GameStage(light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2, over = header, controlsHeight = if (twist) 216.dp else 160.dp, seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -343,6 +348,14 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val ms = reel.ms
                 val j = if (ms == REST || plan.flyAt < 0) 0f else span(ms, plan.landAt, plan.landAt + 220).let { if (it <= 0f || it >= 1f) 0f else sin(it * PI.toFloat() * 3) * (1 - it) }
                 translationX = j * 3.dp.toPx(); translationY = -abs(j) * 2.dp.toPx()
+                // The camera: the opening tilts the board up from the table; a capture leans in; a win draws back and settles.
+                val o = out3(span((opening.value * 1500).toLong(), 0, 700))
+                val lean = if (ms == REST || plan.flyAt < 0) 0f else sin(PI.toFloat() * span(ms, plan.landAt, plan.flyEnd)) * 0.035f
+                val won = if (ms == REST || plan.finishAt < 0 || plan.rank != 1) 0f else sin(PI.toFloat() * span(ms, plan.finishAt, plan.finishAt + 1300)) * 0.04f
+                cameraDistance = 18f * density
+                rotationX = (1f - o) * 28f
+                scaleX = 0.9f + 0.1f * o + lean - won; scaleY = scaleX
+                alpha = 0.2f + 0.8f * o
             },
         ) {
             // The cloth and its squares: drawn again only when the table changes.
@@ -440,8 +453,12 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                             for (i in list.indices) {
                                 val x = list[i]
                                 if (squashing && x === moverEnd) continue
-                                val fade = if (leaving && x.seat == plan.leaver) 1f - span(ms, plan.forfeitAt, plan.forfeitAt + 340) else 1f
-                                pawn(sh, x.seat, px(x.at), r * x.size, dyes[x.seat and 3].solid.copy(alpha = fade), c.surface.copy(alpha = fade))
+                                var fade = if (leaving && x.seat == plan.leaver) 1f - span(ms, plan.forfeitAt, plan.forfeitAt + 340) else 1f
+                                val op = opening.value
+                                val set = if (op >= 1f) 1f else ((op * 1500 - 600 - i * 45) / 360f).coerceIn(0f, 1f)
+                                if (set <= 0f) continue
+                                fade *= set.coerceAtMost(1f)
+                                pawn(sh, x.seat, px(x.at), r * x.size, dyes[x.seat and 3].solid.copy(alpha = fade), c.surface.copy(alpha = fade), (1f - settle(set)) * u * 2.4f)
                             }
                             // A ring round each piece of yours that can move.
                             if (live) for (i in marks.indices) {
@@ -619,7 +636,12 @@ private fun DrawScope.drawBoard(board: BoardPaths, u: Float, view: Int, cornerSe
     drawRoundRect(Color.Black.copy(alpha = if (dark) 0.35f else 0.08f), Offset(0.06f * u, 0.14f * u), Size(w - 0.12f * u, w - 0.1f * u), CornerRadius(0.7f * u))
     drawRoundRect(surface2, Offset.Zero, Size(w, w - 0.08f * u), CornerRadius(0.7f * u))
     fun box(o: Offset) = Offset((o.x - 0.5f) * u, (o.y - 0.5f) * u)
-    fun dyeOf(k: Int) = cornerSeat[k].takeIf { it >= 0 }?.let { dyes[it and 3] }
+    // The square board everybody knows: all four homes in colour, also when only two play.
+    // A seated corner wears its player's colour; an empty one takes a colour nobody wears, a little paler.
+    val unused = (0..3).filter { c -> cornerSeat.none { it >= 0 && (it and 3) == c } }.toMutableList()
+    val cornerDye = Array(4) { k -> cornerSeat[k].takeIf { it >= 0 }?.let { dyes[it and 3] } ?: dyes[unused.removeFirstOrNull() ?: k] }
+    val empty = BooleanArray(4) { cornerSeat[it] < 0 }
+    fun dyeOf(k: Int): Dye? = cornerDye[k]
     val gap = 0.05f * u
     val cell = Size(u - 2 * gap, u - 2 * gap)
     val round = CornerRadius(0.12f * u)
@@ -629,7 +651,7 @@ private fun DrawScope.drawBoard(board: BoardPaths, u: Float, view: Int, cornerSe
         val d = dyeOf(k)
         val a = turn(0f, 0f, k + view); val b = turn(6f, 6f, k + view)
         val o = Offset(minOf(a.x, b.x) * u, minOf(a.y, b.y) * u)
-        val patch = d?.solid ?: surface3
+        val patch = d?.solid?.let { if (empty[k]) it.copy(alpha = 0.55f) else it } ?: surface3
         drawRoundRect(patch, o + Offset(gap, gap), Size(6 * u - 2 * gap, 6 * u - 2 * gap), CornerRadius(0.55f * u))
         // The weave of the patch: fine threads, lighter one way and darker the other.
         val step = 0.24f * u
