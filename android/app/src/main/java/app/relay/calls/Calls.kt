@@ -17,6 +17,7 @@ import app.relay.core.Bond
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.CallSignal
+import app.relay.core.GameInvite
 import app.relay.core.ChatKind
 import app.relay.core.Engine
 import app.relay.core.Event
@@ -52,6 +53,8 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     internal val mine = ArrayList<Ice>()
     internal var flush: Job? = null
     internal var lostAt = 0L
+    /** They show the call at a game table: small pictures are enough. */
+    internal var small = false
     val here get() = device != 0 && place != Place.GONE
 }
 
@@ -76,6 +79,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var soft = false
     /** It rang while the phone was locked and not allowed to fill the screen. */
     var unseen = false
+    /** A game table set up from this call: everybody in it is asked to sit down. */
+    var table by mutableStateOf<TableAsk?>(null)
+    /** The game table this phone shows instead of the call page. */
+    var atTable by mutableStateOf<String?>(null)
     internal var saving = false
     internal var saved: Job? = null
     val seats = mutableStateListOf<Seat>()
@@ -84,6 +91,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     /** More than two people: a group, or somebody was added. */
     val many get() = group || seats.size > 1
 }
+
+/** A table set up from a call. [seated]: the call was started from a table where the people already sit. */
+@Immutable
+class TableAsk(val room: String, val secret: String, val kind: String, val by: String, val mine: Boolean, val seated: Boolean)
 
 /** A call that goes on in a group without this phone: it can be joined. */
 @Immutable
@@ -196,8 +207,11 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private val me get() = e.me.value!!
     private fun key(who: String, device: Int) = "$who/$device"
     private fun leads(s: Seat) = key(me.id, me.device) < key(s.who, s.device)
-    private fun signal(c: Call, what: String, s: Seat? = null, sdp: String = "", ice: List<Ice> = emptyList(), people: List<String> = emptyList()) =
-        CallSignal(c.id, what, c.video, sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, c.camera || c.sharing)
+    private fun signal(c: Call, what: String, s: Seat? = null, sdp: String = "", ice: List<Ice> = emptyList(), people: List<String> = emptyList()): CallSignal {
+        // A call from a game table rings with the table, so that the answering phone goes straight to its seat.
+        val t = c.table?.takeIf { it.mine && it.seated && (what == "ring" || what == "again") }
+        return CallSignal(c.id, what, c.video, if (t != null) "seated" else sdp, ice, people, (s?.device ?: 0).toLong(), c.muted || c.held, c.camera || c.sharing, t?.let { GameInvite(it.room, it.kind, it.secret) })
+    }
 
     /** Sends and says whether it worked. A lost signal is repaired by the next attempt to connect. */
     private suspend fun send(c: Call, to: List<String>, x: CallSignal, ttl: Long = 60, sync: Boolean = false): Boolean = try {
@@ -211,7 +225,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
      * Rings a contact or a group; in a group of more than six only [only]. Where a call already goes on in the
      * group, this phone joins it. Returns what to tell the person when nothing starts, else null.
      */
-    suspend fun ring(chat: String, video: Boolean, only: List<String>? = null): String? {
+    suspend fun ring(chat: String, video: Boolean, only: List<String>? = null, table: TableAsk? = null): String? {
         now.value?.let { if (it.stage != Stage.OVER) return if (it.chat == chat) null else "End the current call first." }
         fresh(chat)?.let { return enter(it, video) }
         val (item, all) = e.tx { chat(chat) to (if (chat(chat)?.kind == ChatKind.GROUP) members(chat).filter { it != me.id } else listOf(chat)).map { it to contact(it) } }
@@ -221,6 +235,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val first = people.first().second
         val c = Call(newId(), chat, group, true, me.id, if (group) item!!.title else first?.shown.orEmpty(), if (group) item!!.avatar else first?.avatar, e.now(), video)
         people.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar) }
+        c.table = table
         c.camera = video && people.size < VIDEO_PEOPLE
         begin(c)
         outside.outgoing(c)
@@ -406,6 +421,29 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     fun flip() { val c = now.value ?: return; c.front = !c.front; room?.camera(c.camera, c.front) }
     private fun tell(c: Call) = scope.launch { send(c, c.others.map { it.who }, signal(c, "state")) }
 
+    // ---- a game table in the call
+
+    private fun tableSignal(c: Call, t: TableAsk) = signal(c, "table", sdp = if (t.seated) "seated" else "").copy(table = GameInvite(t.room, t.kind, t.secret))
+
+    /** A table was set up from this call, or the call was started from one: the others are asked to sit down. */
+    fun offerTable(room: String, secret: String, kind: String, seated: Boolean = false) {
+        val c = now.value?.takeIf { it.stage != Stage.OVER } ?: return
+        val t = TableAsk(room, secret, kind, "", true, seated)
+        c.table = t
+        scope.launch { send(c, c.seats.filter { it.place != Place.GONE }.map { it.who }.distinct(), tableSignal(c, t)) }
+    }
+
+    /** The invitation to the table is put away; the table stays open for the one who set it. */
+    fun notNow() { val c = now.value ?: return; if (c.table?.mine == false) c.table = null }
+
+    /** This phone shows the table, or the call page again (null). At the table the others send small pictures. */
+    fun sitAt(room: String?) {
+        val c = now.value ?: return
+        if (c.atTable == room) return
+        c.atTable = room
+        if (c.stage != Stage.OVER) scope.launch { send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) "yes" else "")) }
+    }
+
     // ---- signals
 
     private suspend fun take(x: Event.Call) {
@@ -445,6 +483,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 // Holding the phone in front of the face to see somebody needs the loudspeaker; a headset stays.
                 if (s.camera && !c.video) { c.video = true; route.prefer(true) }
             }
+            "table" -> s.table?.let { t -> if (c.table?.room != t.room) c.table = TableAsk(t.room, t.secret, t.game, seat.name, false, s.sdp == "seated") }
+            "small" -> { seat.small = s.sdp.isNotEmpty(); seat.wire?.share(c.others.size, c.saving || seat.small) }
             "invite" -> {
                 val new = s.people.filter { id -> id != me.id && c.seats.none { it.who == id } }
                 val names = e.tx { new.map { it to contact(it) } }
@@ -501,6 +541,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = Call(s.call, chat, group, false, x.from, if (group) item!!.title else who?.shown ?: "Somebody", if (group) item!!.avatar else who?.avatar, x.at, s.video)
         names.forEach { (id, p) -> c.seats += Seat(id, p?.shown ?: "Somebody", p?.avatar) }
         c.seats.find { it.who == x.from }?.device = x.device
+        s.table?.let { t -> c.table = TableAsk(t.room, t.secret, t.game, c.seats.find { it.who == x.from }?.name ?: "Somebody", false, s.sdp == "seated") }
         val old = now.value?.takeIf { it.stage != Stage.OVER }
         if (e.now() - x.at > RING) return if (known) Unit else record(c, CallEnd.MISSED, true)
         if (old != null) {
@@ -612,7 +653,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         clock = scope.launch {
             var looked = SystemClock.elapsedRealtime()
             while (c.stage != Stage.OVER) {
-                delay(if (watched) 250 else 2_000) // nobody looks: the levels can wait, the connections are still watched
+                delay(if (watched || c.atTable != null) 250 else 2_000) // nobody looks: the levels can wait, the connections are still watched
                 for (s in c.seats) {
                     val w = s.wire ?: continue
                     val h = runCatching { w.health() }.getOrNull() ?: continue
@@ -626,7 +667,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     if (t - s.lostAt > PATIENCE) { leave(s); settle(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED, "The connection was lost") } else mend(s)
                 }
                 val saving = saver()
-                if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { it.wire?.share(c.others.size, saving) } }
+                if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { it.wire?.share(c.others.size, saving || it.small) } }
                 if (c.stage == Stage.ON) tellLive(c, force = true)
             }
         }
@@ -649,11 +690,19 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (c.stage == Stage.CALLING) { c.stage = Stage.JOINING; outside.answered(c); watch(c) } // who was called has said so already
         s.wire = r.wire(turn, e.settings.value.relayCalls, object : Wire.Events {
             override fun ice(x: Ice) { scope.launch { s.mine += x; if (s.flush?.isActive != true) s.flush = scope.launch { delay(120); val all = s.mine.toList(); s.mine.clear(); if (!send(c, listOf(s.who), signal(c, "ice", s, ice = all))) s.mine.addAll(0, all) } } }
-            override fun up() { scope.launch { if (s.place == Place.GONE) return@launch; s.place = Place.ON; s.lostAt = 0; heard(c) } }
+            override fun up() {
+                scope.launch {
+                    if (s.place == Place.GONE) return@launch
+                    s.place = Place.ON; s.lostAt = 0; heard(c)
+                    // who came in later learns of the table and of the small pictures too
+                    c.table?.takeIf { it.mine }?.let { send(c, listOf(s.who), tableSignal(c, it)) }
+                    if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = "yes"))
+                }
+            }
             override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s) } } }
             override fun picture(track: Any?) { scope.launch { s.picture = track } }
         })
-        c.seats.forEach { it.wire?.share(c.others.size, c.saving) }
+        c.seats.forEach { it.wire?.share(c.others.size, c.saving || it.small) }
     }
 
     /** The caller waits as long for a connection as the answering phone, and then knows why it did not come. */

@@ -74,7 +74,12 @@ class CallActivity : ComponentActivity() {
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
                         LaunchedEffect(x.stage, x.muted, x.video) { shape(x) }
-                        CallScreen(x, small, false, ::answer, ::camera, ::shareScreen) { if (!shrink()) moveTaskToBack(true) }
+                        // A call started from a game table: once answered, this phone goes straight to its seat there.
+                        val t = x.table
+                        LaunchedEffect(t, x.stage) {
+                            if (t != null && t.seated && !t.mine && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
+                        }
+                        CallScreen(x, small, false, ::answer, ::camera, ::shareScreen, ::toTable) { if (!shrink()) moveTaskToBack(true) }
                     }
                 }
             }
@@ -113,6 +118,13 @@ class CallActivity : ComponentActivity() {
         runCatching { screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { graph.calls.now.value?.note = "Your screen cannot be shared on this phone" }
     }
 
+    /** The call folds into the game table in the main window: this page closes, without the small window, and the call goes on. */
+    private fun toTable(room: String) {
+        if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+        graph.openTable(this, room)
+        finishAndRemoveTask()
+    }
+
     // ---- the small window over other apps
 
     private fun shape(c: Call) {
@@ -127,7 +139,7 @@ class CallActivity : ComponentActivity() {
     private fun shrink(): Boolean = graph.calls.now.value?.let(::talking) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
-    override fun onStart() { super.onStart(); watched(true) }
+    override fun onStart() { super.onStart(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
     override fun onStop() { watched(false); super.onStop() }
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open) graph.calls.watched = on && !small }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }

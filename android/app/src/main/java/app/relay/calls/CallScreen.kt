@@ -167,7 +167,7 @@ private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit)
 internal fun awake(): Boolean = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.STARTED)
 
 @Composable
-private fun elapsed(c: Call): String {
+internal fun elapsed(c: Call): String {
     var t by remember { mutableLongStateOf(0) }
     val seen = awake()
     LaunchedEffect(c.since, seen) { while (c.since > 0) { t = SystemClock.elapsedRealtime() - c.since; if (!seen) break; delay(1000 - t % 1000) } }
@@ -189,6 +189,7 @@ private fun status(c: Call): String = when (c.stage) {
 fun CallStrip(graph: Graph) {
     val c by graph.calls.now.collectAsStateWithLifecycle()
     val x = c?.takeIf { it.stage != Stage.OVER } ?: return
+    if (TableStrips.shown > 0) return // the table shows its own strip for the call
     val context = LocalContext.current
     Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(if (x.sharing) R.drawable.ic_screen_share else if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
@@ -217,7 +218,7 @@ fun CallGoingOn(chat: String) {
 fun liveLine(l: Live) = "Call going on, ${l.people.size} ${if (l.people.size == 1) "person" else "people"}" + if (l.full) " · Full" else ""
 
 @Composable
-fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onShrink: () -> Unit = {}) {
+fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) -> Unit, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit = {}, onTable: (String) -> Unit = {}, onShrink: () -> Unit = {}) {
     val filmed = c.stage != Stage.ASKING && c.stage != Stage.OVER && (c.others.any { it.camera && it.picture != null } || c.camera)
     if (c.stage != Stage.OVER && (filmed || c.stage == Stage.ASKING)) KeepScreenOn()
     BackHandler(c.stage != Stage.OVER) { if (c.stage != Stage.ASKING) onShrink() }
@@ -226,7 +227,7 @@ fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) ->
         when {
             c.stage == Stage.ASKING -> Incoming(c, onAnswer)
             c.stage == Stage.OVER -> Over(c)
-            else -> Talking(c, filmed, onCamera, onShare, onShrink)
+            else -> Talking(c, filmed, onCamera, onShare, onShrink, onTable)
         }
         if ((refused || c.denied.isNotEmpty()) && c.stage != Stage.OVER) Denied(c, Modifier.align(Alignment.TopCenter))
     } }
@@ -316,7 +317,7 @@ private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, la
 }
 
 @Composable
-private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onShrink: () -> Unit) {
+private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onShrink: () -> Unit, onTable: (String) -> Unit) {
     val a = LocalActs.current
     var bars by remember { mutableStateOf(true) }
     val reader = (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
@@ -338,13 +339,31 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         }
         Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Waiting()
+            c.table?.takeIf { !it.mine }?.let { TableInvite(it, onTable) }
             if (c.sharing) Sharing { onShare(false) }
             if (c.held) Row(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Say("On hold while another call is active", Type.bodySmall, Modifier.weight(1f).padding(vertical = 10.dp), Ui.c.text)
                 Button("Back to this call", kind = Btn.TEXT, small = true) { a.graph.calls.resume() }
             }
         }
-        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare) } }
+        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare, onTable) } }
+    }
+}
+
+/** Somebody in the call has set a game table: one touch sits down at it, and the call goes on there. */
+@Composable
+private fun TableInvite(t: TableAsk, onTable: (String) -> Unit) {
+    val a = LocalActs.current
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_casino, size = 24.dp, tint = Ui.dye.solid)
+            Say("${t.by} has set a table: ${app.relay.ui.gameName(t.kind)}", Type.titleSmall, Modifier.weight(1f), Ui.c.text, 2)
+        }
+        Row(Modifier.align(Alignment.End)) {
+            Button("Not now", kind = Btn.TEXT, small = true) { a.graph.calls.notNow() }
+            Button("Join", kind = Btn.TEXT, small = true, busy = busy) { busy = true; a.run(onDone = { busy = false }) { graph.tables.join(t.room, t.secret); onTable(t.room) } }
+        }
     }
 }
 
@@ -393,7 +412,7 @@ private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifie
 }
 
 @Composable
-private fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ VideoView(it) }, modifier, update = { it.show(t as? VideoTrack, mirror) }, onRelease = { it.show(null, false) })
+internal fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ VideoView(it) }, modifier, update = { it.show(t as? VideoTrack, mirror) }, onRelease = { it.show(null, false) })
 
 @Composable
 private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
@@ -432,7 +451,7 @@ private fun Corner(content: @Composable () -> Unit) = BoxWithConstraints(Modifie
 }
 
 @Composable
-private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit) {
+private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onTable: (String) -> Unit) {
     val a = LocalActs.current
     val calls = a.graph.calls
     val context = LocalContext.current
@@ -441,6 +460,7 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     var pick by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var games by remember { mutableStateOf(false) }
     val p = Ui.c
     fun home(target: String) { context.startActivity(a.graph.notifier.intent(target)) }
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -460,12 +480,17 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     if (pick) Sheet({ pick = false }) { Say("Sound from", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); ways.forEach { w -> Choice(w.name, null, w == way) { pick = false; calls.route.choose(w) } } }
     if (more) Sheet({ more = false }) {
         Item("Open the chat", "The call goes on", R.drawable.ic_chat_bubble) { more = false; home("chat/${c.chat}") }
-        Item("Play a game together", "The call goes on", R.drawable.ic_casino) { more = false; home("play") }
+        c.table?.takeIf { it.mine }?.let { t -> Item("Back to the ${app.relay.ui.gameName(t.kind)} table", "The call goes on at the table", R.drawable.ic_casino) { more = false; onTable(t.room) } }
+            ?: Item("Play a game together", "Everybody in the call is asked to sit down. The call goes on at the table.", R.drawable.ic_casino) { more = false; games = true }
         if (c.many && c.seats.any { !it.here }) Item("Ring the others again", c.seats.filter { !it.here }.joinToString(", ") { it.name }, R.drawable.ic_group_add) { more = false; calls.ringAgain() }
         if (c.others.size < Calls.PEOPLE - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
         else if (c.others.size < Calls.VIDEO_PEOPLE) Item("Share your screen", "Android asks first. Everybody in the call sees what is on your screen.", R.drawable.ic_screen_share) { more = false; onShare(true) }
         if (c.many) c.others.forEach { s -> Item(s.name, if (s.weak) "Weak connection" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
+    }
+    if (games) Sheet({ games = false }) {
+        Say("Play over the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
+        CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), R.drawable.ic_casino) { games = false; a.run { onTable(graph.setTable(k)) } } }
     }
     adding?.let { list -> Add(list, Calls.PEOPLE - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
 }

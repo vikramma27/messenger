@@ -168,7 +168,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
     suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels
-    suspend fun createRoom(kind: String): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind) })
+    suspend fun createRoom(kind: String, quick: Boolean = false): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (quick) put("quick", true) })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
     suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })

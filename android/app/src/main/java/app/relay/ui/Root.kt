@@ -203,7 +203,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.Devices> { DevicesPage() }
             entry<Page.Backup> { BackupPage() }
             entry<Page.Vault> { VaultPage() }
-            entry<Page.Game> { app.relay.games.GamePage(it.room, it.secret) }
+            entry<Page.Game> { app.relay.calls.TableCall(it.room) { app.relay.games.GamePage(it.room, it.secret) } }
             entry<Page.NewGame> { app.relay.games.NewGamePage(it.kind, it.chat) }
             entry<Page.HeadToHead> { app.relay.games.HeadToHeadPage(it.with) }
             entry<Page.Share> { SharePage(it.id) }

@@ -48,5 +48,5 @@ class Tables(private val graph: Graph) {
         all.update { it - id }
     }
 
-    suspend fun create(kind: String): Table = net().createRoom(kind).also(::keep)
+    suspend fun create(kind: String, quick: Boolean = false): Table = net().createRoom(kind, quick).also(::keep)
 }
