@@ -2,8 +2,6 @@ package app.relay
 
 import android.content.Context
 import android.media.MediaDataSource
-import android.os.Handler
-import android.os.Looper
 import app.relay.ui.Ear
 import app.relay.ui.Mic
 import app.relay.ui.Recorder
@@ -26,7 +24,7 @@ class FakeSound : Sound {
         this.source = source; this.ear = ear; this.done = done
         what = seen()
         all += this
-        Handler(Looper.getMainLooper()).post(ready)
+        ready() // a phone is ready a moment later; the order of the calls is the same
     }
     override fun start(speed: Float) { playing = true; speeds += speed }
     override fun pause() { playing = false }

@@ -141,6 +141,7 @@ class VoicePlayTest {
     @Test fun dragAlongTheStringBeforeTheFirstPlay() {
         voices(8)
         open()
+        rule.see("${length(8_000)} long")
         val string = rule.onNode(hasContentDescription("${length(8_000)} long"), useUnmergedTree = true)
         string.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
         string.performTouchInput { down(centerLeft + Offset(2f, 0f)); moveTo(center + Offset(-1f, 0f)); up() }
