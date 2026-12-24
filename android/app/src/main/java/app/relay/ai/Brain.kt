@@ -91,9 +91,9 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
             val talk: Conversation = start().createConversation(ConversationConfig(Contents.of(rules)))
             talk.use {
                 var all = ""
-                it.sendMessageStream(if (m.name.startsWith("Qwen3")) "$text /no_think" else text).collect { r ->
+                it.sendMessageStream(Rules.say(m.name, text)).collect { r ->
                     all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { p -> p.text }
-                    emit(all.replace(THINKING, "").trimStart())
+                    emit(Rules.clean(all))
                 }
             }
         } finally { if (closed) free() } }
@@ -103,8 +103,6 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
     // The engine is native code: taking it away in the middle of a sentence would end the whole app.
     override fun rest() { if (lock.tryLock()) try { free() } finally { lock.unlock() } }
     override fun close() { closed = true; rest() }
-
-    private companion object { val THINKING = Regex("<think>.*?(</think>|$)", RegexOption.DOT_MATCHES_ALL) }
 }
 
 /** Downloads a model, goes on where it stopped, and keeps it only if every byte is right. */

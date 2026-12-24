@@ -160,15 +160,7 @@ class Assistant(
 
     enum class Task { ASK, CHATS, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN }
 
-    private fun rules(t: Task, language: String) = when (t) {
-        Task.ASK -> "You help a person on their phone. Answer shortly and plainly. If you do not know, say so."
-        Task.CHATS -> "You answer a person's question about their own chats. Me is that person. Use only the messages below. Say who wrote it and when. If the messages do not answer the question, say so. Answer shortly."
-        Task.SUM -> "Summarise the chat messages for the person called Me. At most five short points: decisions, questions waiting for Me, dates and tasks. Use only what is written. Do not invent anything."
-        Task.TRANSLATE -> "Translate the text. Give only the translation."
-        Task.REWRITE -> "Rewrite the text so that it is clear, friendly and correct. Keep the meaning and the length. Give only the new text."
-        Task.REPLY -> "Write one short, natural reply that Me could send to the last message. Give only the reply."
-        Task.EXPLAIN -> "Explain in two or three short sentences what the message means."
-    } + " " + when (language) { "ta" -> "Write in Tamil, in Tamil script."; "tl" -> "Write in Tanglish: spoken Tamil in Latin letters, mixed with English words, as people type it in chats."; else -> "Write in English." }
+    private fun rules(t: Task, language: String) = Rules.of(t.name, language)
 
     /** Null when there is no model; the caller then says what is missing. */
     suspend fun ask(t: Task, text: String, language: String = graph.engine.settings.value.aiLanguage): Flow<String>? {
@@ -246,7 +238,7 @@ class Assistant(
         if (brain?.asleep != false || graph.calls.now.value != null) return quick // not worth gigabytes of memory, nor a stutter in a call
         val l = lines(chat, 8)
         val made = withTimeoutOrNull(8_000) {
-            ask(Task.REPLY, "Give three different short replies, one per line, no numbers.\n" + l.joinToString("\n") { "${it.first}: ${it.second}" }, Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
+            ask(Task.REPLY, Rules.replies(l.joinToString("\n") { "${it.first}: ${it.second}" }), Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
         }
         return (if (made.isNullOrEmpty()) quick else made).also { known[last.guid] = it }
     }
