@@ -231,6 +231,7 @@ class BoardLooksTest {
                             "ludo" -> Homeward(t, names, false, send, header, hints = true)
                             else -> Shades(t, names, false, send, header)
                         }
+                        if (signs.isNotEmpty()) app.relay.ui.Say("probe ${app.relay.games.LocalSigns.current.keys} ${app.relay.games.signOf(1, signs.values.first().what) != null} ${app.relay.games.signNow() - signs.values.first().at}")
                     }
                 }
             }
