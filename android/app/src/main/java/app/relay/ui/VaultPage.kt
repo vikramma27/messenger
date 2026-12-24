@@ -15,6 +15,8 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,11 +144,23 @@ fun VaultPage() {
     val state by v.state.collectAsStateWithLifecycle()
     var opened by remember { mutableStateOf(false) }
     Private()
-    LaunchedEffect(state) { if (state == Vault.State.OPEN) opened = true }
-    when (state) {
-        Vault.State.NONE -> NewVault(v) { nav.back() }
-        Vault.State.LOCKED -> Keypad(v, auto = !opened) { nav.back() }
-        Vault.State.OPEN -> Inside(v)
+    val feel = haptics()
+    LaunchedEffect(state) { if (state == Vault.State.OPEN) { if (!opened) feel.play(Tap.LOCK); opened = true } }
+    val still = Ui.still
+    // Opening: the tied knot pulls tight and the vault comes up through it. Locking: the inside sinks away and the knot is open again.
+    androidx.compose.animation.AnimatedContent(state, Modifier.fillMaxSize(), {
+        val opening = targetState == Vault.State.OPEN
+        if (still) androidx.compose.animation.fadeIn(tween(Film.STILL)) togetherWith androidx.compose.animation.fadeOut(tween(Film.STILL))
+        else if (opening) (androidx.compose.animation.scaleIn(tween(Film.LIFT, easing = Film.enter), 0.92f) + androidx.compose.animation.fadeIn(tween(Film.LIFT / 2, Film.LIFT / 4))) togetherWith
+            (androidx.compose.animation.scaleOut(tween(Film.LIFT, easing = Film.glide), 1.18f) + androidx.compose.animation.fadeOut(tween(Film.LIFT / 2)))
+        else (androidx.compose.animation.fadeIn(tween(Film.BACK)) + androidx.compose.animation.scaleIn(tween(Film.BACK, easing = Film.enter), 1.06f)) togetherWith
+            (androidx.compose.animation.scaleOut(tween(Film.UNPICK, easing = Film.leave), 0.94f) + androidx.compose.animation.fadeOut(tween(Film.UNPICK)))
+    }, label = "vault") { now ->
+        when (now) {
+            Vault.State.NONE -> NewVault(v) { nav.back() }
+            Vault.State.LOCKED -> Keypad(v, auto = !opened) { nav.back() }
+            Vault.State.OPEN -> Inside(v)
+        }
     }
 }
 
@@ -239,14 +253,19 @@ private fun TiedKnot(digits: Int, wrong: Boolean, modifier: Modifier) {
     val c = Ui.c
     val far by androidx.compose.animation.core.animateFloatAsState(digits.coerceAtMost(6).toFloat(), Motion.soft(), label = "knot")
     val color = if (wrong && digits == 0) c.danger else c.dyes[0].solid
-    androidx.compose.foundation.Canvas(modifier) {
+    val line = c.lineStrong
+    // The knot is worked out once for its size; each frame only draws it.
+    androidx.compose.foundation.layout.Spacer(modifier.drawWithCache {
         val s = size.minDimension / 7.2f; val w = 7.dp.toPx()
         val parts = Knot.closed(center.x, center.y + 0.3f * s, s, w, 48)
-        parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else c.lineStrong, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))) }
-        val n = (far * 8).toInt()
-        parts.take(n).flatten().forEach { cord(it, color, w, false) }
-        if (n in 1..47) parts[n - 1].lastOrNull()?.let { p -> val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }; if (m.length > 0f) drawCircle(color, w, m.getPosition(m.length)) }
-    }
+        val dots = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))
+        onDrawBehind {
+            parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else line, style = dots) }
+            val n = (far * 8).toInt()
+            parts.take(n).flatten().forEach { cord(it, color, w, false) }
+            if (n in 1..47) parts[n - 1].lastOrNull()?.let { p -> val m = androidx.compose.ui.graphics.PathMeasure().apply { setPath(p, false) }; if (m.length > 0f) drawCircle(color, w, m.getPosition(m.length)) }
+        }
+    })
 }
 
 private const val IDLE = 60_000L

@@ -234,12 +234,19 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onM
     val nav = LocalNav.current
     val c = LocalContext.current
     val p = Ui.c
-    val pull = if (busy && !Ui.still) androidx.compose.animation.core.rememberInfiniteTransition(label = "sewing").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing)), label = "pull").value else 0f
+    val still = Ui.still
+    // Read only while drawing, so that the words are not laid out again on every frame of the sewing.
+    val sewing = if (busy && !still) androidx.compose.animation.core.rememberInfiniteTransition(label = "sewing").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.LinearEasing)), label = "pull") else null
+    // When the answer is complete the needle pulls the thread through once, and everything rests.
+    val through = rememberPluck()
+    var was by remember { mutableStateOf(busy) }
+    LaunchedEffect(busy) { if (was && !busy && !still) through.go(); was = busy }
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         // The answer hangs from a needle: a dotted thread, because a machine wrote it and nobody has tied it yet.
         androidx.compose.foundation.Canvas(Modifier.width(32.dp).fillMaxHeight()) {
             val x = 10.dp.toPx(); val tip = 30.dp.toPx(); val color = if (bad) p.warn else p.text; val gap = 9.dp.toPx()
-            drawLine(if (bad) p.warn else p.lineStrong, androidx.compose.ui.geometry.Offset(x, tip), androidx.compose.ui.geometry.Offset(x, size.height), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()), pull * gap))
+            val pull = sewing?.value ?: 0f
+            thread(androidx.compose.ui.geometry.Offset(x, tip), androidx.compose.ui.geometry.Offset(x, size.height), if (bad) p.warn else p.lineStrong, 2.4.dp.toPx(), through, 5.dp.toPx(), 1f, androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()), pull * gap))
             val w = 3.4.dp.toPx()
             drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, 0f); quadraticTo(x + w, tip * 0.55f, x + w * 0.8f, tip * 0.8f); quadraticTo(x, tip * 1.12f, x - w * 0.8f, tip * 0.8f); quadraticTo(x - w, tip * 0.55f, x, 0f); close() }, color)
             drawOval(p.bg, androidx.compose.ui.geometry.Offset(x - 1.1.dp.toPx(), tip * 0.66f), androidx.compose.ui.geometry.Size(2.2.dp.toPx(), 6.dp.toPx()))

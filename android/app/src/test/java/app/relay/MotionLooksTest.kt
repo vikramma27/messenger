@@ -202,7 +202,8 @@ class MotionLooksTest {
         var at by mutableIntStateOf(0)
         rule.setContent {
             Lab(false) {
-                AnimatedContent(at, Modifier.fillMaxSize(), { Film.place(targetState - initialState, Ui.still) }, label = "place") { i ->
+                val still = Ui.still
+                AnimatedContent(at, Modifier.fillMaxSize(), { Film.place(targetState - initialState, still) }, label = "place") { i ->
                     if (i == 0) StatusBoard(cards, StatusActs(), head = { TopBar("Status", line = it) })
                     else Empty("No calls yet", "Calls with your contacts are listed here.", action = "Call somebody")
                 }

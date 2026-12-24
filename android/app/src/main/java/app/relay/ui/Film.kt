@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -38,6 +39,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sign
 import kotlin.math.sin
@@ -68,7 +71,7 @@ object Film {
     val travel = BoundsTransform { _, _ -> tween(LIFT, easing = glide) }
 
     /** Between pages. [pop] goes back; [finger] follows the predictive back gesture, so its pace is the finger's. */
-    fun page(way: Way, pop: Boolean, still: Boolean, finger: Boolean = false): ContentTransform {
+    fun page(way: Course, pop: Boolean, still: Boolean, finger: Boolean = false): ContentTransform {
         way.pop = pop
         if (still) return fadeIn(tween(STILL)) togetherWith fadeOut(tween(STILL))
         val lift = lifted(if (pop) way.from else way.to)
@@ -98,7 +101,7 @@ object Film {
 @Composable
 fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavEntry<NavKey>) {
     val still = Ui.still
-    val way = remember { Way() }
+    val way = remember { Course() }
     way.top(stack.lastOrNull())
     SharedTransitionLayout {
         CompositionLocalProvider(LocalStage provides this) {
@@ -112,7 +115,7 @@ fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavE
 }
 
 /** Which way the pages are going: set when a movement begins, read only while drawing. */
-class Way { var from: NavKey? = null; var to: NavKey? = null; var pop = false
+class Course { var from: NavKey? = null; var to: NavKey? = null; var pop = false
     /** Called with the page now on top, before the pages are drawn. */
     fun top(k: NavKey?) { if (k != to) { from = to; to = k } }
 }
@@ -127,8 +130,9 @@ val LocalPane = compositionLocalOf<AnimatedVisibilityScope?> { null }
  * One page among the pages. While it is pulled in, a thread in the app's colour runs down its leading edge, taut while it travels;
  * it swings once when the page lands and is gone. A page that is let go is unpicked: its thread goes slack and falls away with it.
  */
+@OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun Pane(key: NavKey, way: Way, content: @Composable () -> Unit) {
+fun Pane(key: NavKey, way: Course, content: @Composable () -> Unit) {
     val scope = LocalNavAnimatedContentScope.current
     val still = Ui.still
     val dye = Ui.dye.solid
@@ -177,6 +181,25 @@ fun Modifier.shared(key: String, shape: Outline = RectangleShape, bounds: Boolea
         ) else this@shared.sharedElement(sharedContentState = s, animatedVisibilityScope = pane, boundsTransform = Film.travel, clipInOverlayDuringTransition = OverlayClip(shape))
     }
 }
+
+/** A short note drops in on its thread from above where it rests, and the thread along its top swings once. */
+@Composable
+fun Modifier.hung(color: androidx.compose.ui.graphics.Color): Modifier {
+    val still = Ui.still
+    val drop = remember { androidx.compose.animation.core.Animatable(if (still) 0f else 1f) }
+    val pluck = rememberPluck()
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!still) { coroutineScope { launch { drop.animateTo(0f, Motion.sag()) }; pluck.go() } } }
+    return graphicsLayer { translationY = -14f * density * drop.value; alpha = 1f - drop.value.coerceIn(0f, 1f) * 0.6f }.drawWithContent {
+        drawContent()
+        if (!pluck.still) thread(Offset(10f * density, 1.5f * density), Offset(size.width - 10f * density, 1.5f * density), color, 2f * density, pluck, 5f * density, 1f)
+    }
+}
+
+/** Rows that come into a list are woven in, rows that go are unpicked, and the others make room without a jump. */
+@Composable
+fun androidx.compose.foundation.lazy.LazyItemScope.woven(): Modifier = if (Ui.still) Modifier else Modifier.animateItem(
+    tween(Film.WEAVE, easing = LinearEasing), androidx.compose.animation.core.spring(0.9f, 500f, androidx.compose.ui.unit.IntOffset.VisibilityThreshold), tween(Film.UNPICK, easing = LinearEasing),
+)
 
 /** Names of the things that travel between pages, so both sides spell them the same way. */
 object Travel {

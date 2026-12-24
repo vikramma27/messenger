@@ -120,8 +120,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         SnackbarHost(host) { d ->
             // Only a message with a button takes touches; a plain one must not block what lies under it.
-            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
-            else Snackbar(d, shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
+            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
+            else Snackbar(d, Modifier.hung(Ui.dye.solid), shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
         }
     }
 }
