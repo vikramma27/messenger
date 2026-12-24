@@ -168,7 +168,14 @@ export class Home extends DurableObject<Env> implements RoomHost {
   }
 
   pushRoom(account: string, room: unknown): void {
-    for (const ws of this.sockets(`a:${account}`)) this.send(ws, { t: "room", room });
+    const there = this.sockets(`a:${account}`);
+    for (const ws of there) this.send(ws, { t: "room", room });
+    // Nobody of this person is connected and it is their turn, or the others remind them: their phones are woken.
+    const v = room as { you?: number; status?: string; game?: { turn?: number }; events?: { type?: string }[] } | null;
+    const due = v?.status === "playing" && typeof v.you === "number" && v.you >= 0 && v.game?.turn === v.you;
+    if (there.length === 0 && this.waker.on && (due || v?.events?.some((e) => e.type === "nudge"))) {
+      for (const d of this.store.devices(account)) this.waker.want(account, d.id, 1);
+    }
   }
 
   here(account: string, room: string): boolean {

@@ -208,6 +208,24 @@ describe("wake-ups through Google", () => {
     }
   });
 
+  it("a game: the person on turn is woken, the others' live signs never", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0016" }));
+      const made = (await a.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      await settle();
+      assert.equal(g.wakes.length, 0, "joining is no turn");
+      let v = (await a.do("POST", `${path}/start`, {})).json;
+      if (v.game?.turn === v.you) v = (await a.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } })).json;
+      await settle();
+      assert.equal(g.wakes.length, 1, "woken for the turn: " + JSON.stringify(v.game?.turn));
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("costs: one request to Google per wake-up, one sign-in an hour, no write for waking", async () => {
     const { g, s, a, b } = await world();
     try {
