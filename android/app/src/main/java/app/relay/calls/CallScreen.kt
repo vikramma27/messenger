@@ -204,7 +204,7 @@ fun CallStrip(graph: Graph) {
     }
     Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(if (x.sharing) R.drawable.ic_screen_share else if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
-        Say(x.title, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)
+        Say(x.name, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)
         Say(if (x.sharing) "Sharing your screen" else status(x).substringBefore(" ·"), Type.caption, color = Ui.c.onSuccess, lines = 1)
     }
 }
@@ -234,7 +234,7 @@ fun CallScreen(c: Call, small: Boolean, refused: Boolean, onAnswer: (Boolean) ->
     if (c.stage != Stage.OVER && (filmed || c.stage == Stage.ASKING)) KeepScreenOn()
     BackHandler(c.stage != Stage.OVER) { if (c.stage != Stage.ASKING) onShrink() }
     if (small) return Small(c)
-    Dyed(if (c.group) c.chat else c.others.firstOrNull()?.who ?: c.chat) { Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
+    Dyed(if (c.veiled) "" else if (c.group) c.chat else c.others.firstOrNull()?.who ?: c.chat) { Box(Modifier.fillMaxSize().background(if (filmed) Color.Black else Ui.c.bg)) {
         when {
             c.stage == Stage.ASKING -> Incoming(c, onAnswer)
             c.stage == Stage.OVER -> Over(c)
@@ -278,11 +278,11 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
         Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
             Cords(ringing, together, level, centre, face, awake = seen)
-            Avatar(c.chat, c.title, c.avatar, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2), group = c.group)
+            Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2), group = c.group)
         }
         Column((if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart) else Modifier.fillMaxWidth()).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (flat) 0.dp else 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Say(line, Type.label.copy(letterSpacing = 0.6.sp), Modifier.semantics { if (!together) liveRegion = LiveRegionMode.Polite }, dye.onCloth, align = TextAlign.Center)
-            Say(c.title, if (c.title.length > 14) Type.display else Type.callName, Modifier.padding(top = 4.dp).semantics { heading() }, dye.onCloth, 2, TextAlign.Center)
+            Say(c.name, if (c.name.length > 14) Type.display else Type.callName, Modifier.padding(top = 4.dp).semantics { heading() }, dye.onCloth, 2, TextAlign.Center)
             Say(note, Type.bodySmall, Modifier.padding(top = 4.dp), dye.onCloth, 2, TextAlign.Center)
             extra()
         }
@@ -344,11 +344,11 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (calm) bars = !bars } }) {
         val wide = maxWidth > maxHeight
         if (filmed) Films(c, live, wide)
-        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f) { if (c.many) People(c) }
+        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f) { if (c.many && !c.veiled) People(c) }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
             Row(Modifier.fillMaxWidth().background(if (filmed) Color.Black.copy(alpha = 0.35f) else Color.Transparent).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(R.drawable.ic_keyboard_arrow_down, "Make the call small", tint = ink, onClick = onShrink)
-                if (filmed) Column(Modifier.weight(1f)) { Say(c.title, Type.titleSmall, color = ink, lines = 1); Say(status(c) + if (c.weak) " · Weak connection" else "", Type.caption, color = ink.copy(alpha = 0.85f)) } else Spacer(Modifier.weight(1f))
+                if (filmed) Column(Modifier.weight(1f)) { Say(c.name, Type.titleSmall, color = ink, lines = 1); Say(status(c) + if (c.weak) " · Weak connection" else "", Type.caption, color = ink.copy(alpha = 0.85f)) } else Spacer(Modifier.weight(1f))
                 if (c.camera) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = ink) { a.graph.calls.flip() }
             }
         }
@@ -402,12 +402,12 @@ private fun Waiting() {
     val calls = LocalActs.current.graph.calls
     val w by calls.waiting.collectAsStateWithLifecycle()
     val x = w ?: return
-    Dyed(if (x.group) x.chat else x.caller) {
+    Dyed(if (x.veiled) "" else if (x.group) x.chat else x.caller) {
         Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Assertive }) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(x.chat, x.title, x.avatar, 40.dp, group = x.group)
+                Avatar(x.key, x.name, x.face, 40.dp, group = x.group)
                 Column(Modifier.weight(1f)) {
-                    Say(x.title, Type.titleSmall, color = Ui.c.text, lines = 1)
+                    Say(x.name, Type.titleSmall, color = Ui.c.text, lines = 1)
                     Say(if (x.video) "Video call waiting" else "Call waiting", Type.caption, color = Ui.dye.solid, lines = 1)
                 }
             }
@@ -449,10 +449,10 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
     if (live.size <= 1) {
         val s = live.firstOrNull()
         if (s != null && s.camera && s.picture != null) {
-            Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) { Avatar(c.chat, c.title, c.avatar, 96.dp, group = c.group) } // until the first picture is there
+            Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } // until the first picture is there
             Film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
             if (c.camera) Corner { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }) }
-        } else { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.chat, c.title, c.avatar, 96.dp, group = c.group) } }
+        } else { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } }
         return
     }
     val all: List<Seat?> = live + listOf(null) // the last one is this phone
@@ -547,8 +547,8 @@ private fun Over(c: Call) {
     val calls = LocalActs.current.graph.calls
     val again = rememberCaller()
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Avatar(c.chat, c.title, c.avatar, 112.dp, group = c.group)
-        Say(c.title, Type.display, Modifier.padding(top = 20.dp), align = TextAlign.Center, lines = 2)
+        Avatar(c.key, c.name, c.face, 112.dp, group = c.group)
+        Say(c.name, Type.display, Modifier.padding(top = 20.dp), align = TextAlign.Center, lines = 2)
         Say(c.note.ifEmpty { "Call ended" }, Type.body, Modifier.padding(top = 6.dp).widthIn(max = 420.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
         if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.widthIn(max = 420.dp), icon = R.drawable.ic_call) { calls.close(); again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
     }
@@ -559,7 +559,7 @@ private fun Over(c: Call) {
 private fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
     val s = c.others.firstOrNull { it.camera && it.picture != null }
     if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
-    else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.chat, c.title, c.avatar, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
+    else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
     c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }
     if (c.sharing && s != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(10.dp).clip(Shape.full).background(Ui.c.danger).semantics { contentDescription = "Sharing your screen" })
 }

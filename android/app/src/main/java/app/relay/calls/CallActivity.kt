@@ -74,6 +74,11 @@ class CallActivity : ComponentActivity() {
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
                         LaunchedEffect(x.stage, x.muted, x.video) { shape(x) }
+                        // Whose call it is stays hidden over a locked phone, as in the notification, until it is unlocked.
+                        val locked by lock.collectAsState()
+                        val w by calls.waiting.collectAsState()
+                        LaunchedEffect(x, x.stage, locked) { x.veiled = graph.veiled(x, locked) }
+                        LaunchedEffect(w, locked) { w?.let { it.veiled = graph.veiled(it, locked) } }
                         // A call started from a game table: once answered, this phone goes straight to its seat there.
                         val t = x.table
                         LaunchedEffect(t, x.stage) {
@@ -89,6 +94,27 @@ class CallActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); act(i) }
+
+    /** Whether the phone is locked now, followed while the page is open. */
+    private val lock = kotlinx.coroutines.flow.MutableStateFlow(true)
+    private val keyguard get() = getSystemService(android.app.KeyguardManager::class.java)
+    private val unlocked = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: Intent) { lock.value = keyguard.isKeyguardLocked } }
+    private val listener: Any? by lazy { if (Build.VERSION.SDK_INT >= 33) android.app.KeyguardManager.KeyguardLockedStateListener { lock.value = it } else null }
+
+    override fun onStart() {
+        super.onStart()
+        lock.value = keyguard.isKeyguardLocked
+        androidx.core.content.ContextCompat.registerReceiver(this, unlocked, android.content.IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.addKeyguardLockedStateListener(mainExecutor, listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
+    }
+
+    override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(unlocked) }
+        if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.removeKeyguardLockedStateListener(listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
+        super.onStop()
+    }
 
     private fun act(i: Intent?) {
         when (i?.action) {
@@ -150,4 +176,11 @@ class CallActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
     companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table" }
+}
+
+/** Whether a call's page must hide whose it is: over a locked phone for a hidden chat, or while it rings at "Nothing", as the notification does. */
+internal suspend fun Graph.veiled(c: Call, locked: Boolean): Boolean {
+    if (!locked) return false
+    val e = engine
+    return e.tx { chat(c.chat) }?.locked == true || e.settings.value.preview == app.relay.core.Preview.NOTHING && c.stage == Stage.ASKING
 }

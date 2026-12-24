@@ -210,7 +210,7 @@ class Notifier(private val graph: Graph) {
     /** Whether a chat may say something at all, by its own settings and the person's. */
     private fun heard(e: Engine, chat: Chat, mention: Boolean): Boolean {
         val s = e.settings.value
-        if (!s.notify || chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return false
+        if (!s.notify || chat.mutedUntil > e.now() && !mention) return false // a hidden chat says "New message" like any other: nobody misses a message
         return !(chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention)
     }
 
@@ -227,7 +227,7 @@ class Notifier(private val graph: Graph) {
      */
     private suspend fun again(e: Engine, id: String) {
         val t = talkOf(e, id)
-        if (t == null || t.list.isEmpty() || !e.settings.value.notify || t.chat.locked && e.settings.value.preview == Preview.NOTHING) { clear(id); return }
+        if (t == null || t.list.isEmpty() || !e.settings.value.notify) { clear(id); return }
         if (showing(id)) post(e, t, quiet = true)
     }
 
