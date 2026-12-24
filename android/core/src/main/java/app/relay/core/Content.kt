@@ -146,10 +146,35 @@ data class Meet(val title: String, val from: Long, val to: Long = 0, val where: 
 /** The one who asked closes the poll: no more votes count. */
 @Serializable @SerialName("pollEnd") data class PollEnd(val target: String) : Content
 
-/** Shared lists: every item carries its own time and the newest change wins, so phones agree without a server. */
-@Serializable @SerialName("list") data class ListState(val list: String, val title: String, val at: Long, val gone: Boolean = false) : Content
+/**
+ * Shared lists: every item carries its own time and the newest change wins, so phones agree without a server.
+ * [kind] ([Shared]) is null from older apps and never changes once known: an older app keeps a to-do or a note as a plain list.
+ */
+@Serializable @SerialName("list") data class ListState(val list: String, val title: String, val at: Long, val gone: Boolean = false, val kind: Int? = null) : Content
 @Serializable @SerialName("item")
 data class ListEntry(val list: String, val item: String, val text: String, val done: Boolean, val order: Double, val at: Long, val gone: Boolean = false) : Content
+
+/**
+ * The words of a shared note. [base] is the version it was written over. Two versions written over the same one are both kept:
+ * the newer stays the note, what only the older one says is kept beside it ([other]) until somebody takes it in or leaves it out.
+ */
+@Serializable @SerialName("note")
+data class NoteState(val list: String, val text: String, val at: Long, val base: Long, val other: String = "", val otherWho: String = "", val otherAt: Long = 0) : Content
+
+/**
+ * A reminder in a chat, for some or all of its people. Times are on the wall clock of each person reminded: [times] in minutes
+ * of the day, [start] and [end] as days since 1970 ([end] 0: no end). The newest version ([at]) wins.
+ */
+@Serializable @SerialName("nudge")
+data class NudgeState(val id: String, val text: String, val people: List<String>, val times: List<Int>, val repeat: Int, val days: Int, val start: Long, val end: Long,
+    val at: Long, val by: String, val gone: Boolean = false) : Content
+
+/** What a reminded phone tells about a reminder: which version it has, how the last time went ([slot], [state]) and what stops it ringing ([flags]). */
+@Serializable @SerialName("nudgeMark")
+data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val state: Int = 0, val stateAt: Long = 0, val flags: Int = 0, val zone: String = "", val offset: Int = 0) : Content
+
+/** Asks for everything shared in a chat: lists, notes and reminders. A newcomer asks, and a phone whose app was too old to keep them. */
+@Serializable @SerialName("sharedAsk") data class SharedAsk(val all: Boolean = true) : Content
 
 /** Asks the sender to send messages again that could not be opened. */
 @Serializable @SerialName("resend") data class Resend(val ids: List<String>) : Content

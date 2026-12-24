@@ -96,7 +96,7 @@ class Chats internal constructor(private val e: Engine) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id)
+            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id)
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)

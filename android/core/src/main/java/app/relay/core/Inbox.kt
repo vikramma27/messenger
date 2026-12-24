@@ -230,11 +230,17 @@ internal class Inbox(private val e: Engine) {
             is PollEnd -> message(b.target)?.takeIf { it.chat == chat && it.kind == MessageKind.POLL && it.sender == from && !it.deleted }?.let { with(e.chats) { endPoll(it) } }
             is ListState -> {
                 val old = list(b.list)
+                // The kind never changes once known; an older app sends none.
+                val kind = b.kind?.takeIf { it in Shared.KINDS } ?: Shared.LIST
                 if (old == null || old.chat == chat && old.at < b.at) {
-                    put(ListRow(b.list, chat, b.title.take(120), b.at, b.gone))
+                    put((old ?: ListRow(b.list, chat, "", 0)).copy(title = b.title.take(120), at = b.at, gone = b.gone, kind = if (old != null && old.kind != Shared.LIST) old.kind else kind))
                     if (old == null && !b.gone) insert(MessageKind.LIST, b.title.take(120), b.list)
-                }
+                } else if (old.chat == chat && old.kind == Shared.LIST && kind != Shared.LIST) put(old.copy(kind = kind))
             }
+            is NoteState -> with(e.together) { note(chat, from, b) }
+            is NudgeState -> with(e.together) { nudge(chat, from, b) }
+            is NudgeMark -> with(e.together) { mark(chat, from, b) }
+            is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
                 val old = item(b.item)
                 if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
@@ -347,7 +353,7 @@ internal class Inbox(private val e: Engine) {
             after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }
-            if (!active) notice(id, Notice("added", listOf(from, m.id))) else {
+            if (!active) { notice(id, Notice("added", listOf(from, m.id))); if (from != m.id) with(e.together) { ask(from, id) } } else { // what is shared in it comes from who added me
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
                 if (old.title != b.title) notice(id, Notice("title", listOf(from), b.title))

@@ -150,7 +150,37 @@ data class Story(@PrimaryKey val guid: String, val who: String, val at: Long, va
 
 @Entity data class Folder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val position: Int)
 
-@Entity(indices = [Index("chat")]) data class ListRow(@PrimaryKey val id: String, val chat: String, val title: String, val at: Long, val gone: Boolean = false)
+/**
+ * A shared list, to-do, bucket list or note ([kind], [Shared]). A note keeps its words in [body], written at [bodyAt] by [bodyWho];
+ * [versions] are the last versions this phone has seen of them, [other] what a version written at the same time said besides.
+ */
+@Entity(indices = [Index("chat")]) data class ListRow(@PrimaryKey val id: String, val chat: String, val title: String, val at: Long, val gone: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val kind: Int = 0,
+    @ColumnInfo(defaultValue = "") val body: String = "", @ColumnInfo(defaultValue = "0") val bodyAt: Long = 0, @ColumnInfo(defaultValue = "") val bodyWho: String = "",
+    @ColumnInfo(defaultValue = "") val versions: String = "",
+    @ColumnInfo(defaultValue = "") val other: String = "", @ColumnInfo(defaultValue = "") val otherWho: String = "", @ColumnInfo(defaultValue = "0") val otherAt: Long = 0)
+
+object Shared {
+    const val LIST = 0; const val TODO = 1; const val BUCKET = 2; const val NOTE = 3
+    val KINDS = 0..3
+}
+
+/**
+ * A reminder of a chat ([NudgeState]); [who] changed it last. The rest is this phone's own: [next] is the moment it rings here
+ * (0: not here), for the wall-clock [slot] ([Nudges.slot]); [rang] the last slot that rang; [off] turned off on this phone.
+ */
+@Entity(indices = [Index("chat"), Index("next")])
+data class Nudge(@PrimaryKey val id: String, val chat: String, val text: String, val people: String, val times: String, val repeat: Int, val days: Int, val start: Long, val end: Long,
+    val at: Long, val maker: String, val who: String, val gone: Boolean = false, val made: Long = 0,
+    val next: Long = 0, val slot: Long = 0, val rang: Long = 0, val off: Boolean = false, val snooze: Long = 0) {
+    val folk: List<String> get() = people.split(',').filter { it.isNotEmpty() }
+    val clock: List<Int> get() = times.split(',').mapNotNull { it.toIntOrNull() }
+    fun forMe(me: String) = people.isEmpty() || me in folk
+}
+
+/** What the phone of [who] last told about reminder [nudge] ([NudgeMark]); [at] is when this phone heard it. */
+@Entity(primaryKeys = ["nudge", "who"])
+data class NudgeSeen(val nudge: String, val who: String, val seen: Long, val slot: Long, val state: Int, val stateAt: Long, val flags: Int, val zone: String, val offset: Int, val at: Long)
 @Entity(indices = [Index("list")])
 data class ListItem(@PrimaryKey val id: String, val list: String, val text: String, val done: Boolean, val position: Double, val at: Long, val who: String, val gone: Boolean = false)
 
@@ -458,6 +488,24 @@ interface Dao {
     @Query("SELECT * FROM ListRow WHERE gone=0 AND (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at DESC") fun listsFlow(chat: String?): Flow<List<ListRow>>
     @Query("SELECT * FROM ListRow WHERE id=:id") fun listFlow(id: String): Flow<ListRow?>
     @Query("SELECT * FROM ListItem WHERE list=:id AND gone=0 ORDER BY done, position") fun itemsFlow(id: String): Flow<List<ListItem>>
+    @Query("SELECT * FROM ListRow WHERE chat=:chat") fun listsOf(chat: String): List<ListRow>
+    @Query("SELECT * FROM ListItem WHERE list=:id") fun allItems(id: String): List<ListItem>
+    @Query("SELECT * FROM ListItem WHERE list IN (SELECT id FROM ListRow WHERE chat=:chat AND gone=0) AND gone=0") fun itemsOfChatFlow(chat: String): Flow<List<ListItem>>
+
+    // reminders of a chat
+    @Upsert fun put(x: Nudge)
+    @Upsert fun put(x: NudgeSeen)
+    @Query("SELECT * FROM Nudge WHERE id=:id") fun nudge(id: String): Nudge?
+    @Query("SELECT * FROM Nudge WHERE id=:id") fun nudgeFlow(id: String): Flow<Nudge?>
+    @Query("SELECT * FROM Nudge WHERE chat=:chat") fun nudgesOf(chat: String): List<Nudge>
+    @Query("SELECT * FROM Nudge WHERE chat=:chat AND gone=0 ORDER BY made") fun nudgesFlow(chat: String): Flow<List<Nudge>>
+    @Query("SELECT * FROM Nudge WHERE gone=0") fun liveNudges(): List<Nudge>
+    @Query("SELECT MIN(t) FROM (SELECT next AS t FROM Nudge WHERE gone=0 AND off=0 AND next>0 UNION ALL SELECT snooze AS t FROM Nudge WHERE gone=0 AND off=0 AND snooze>0)") fun nextNudge(): Long?
+    @Query("SELECT * FROM NudgeSeen WHERE nudge=:id") fun seenOf(id: String): List<NudgeSeen>
+    @Query("SELECT * FROM NudgeSeen WHERE nudge IN (SELECT id FROM Nudge WHERE chat=:chat)") fun seenOfChatFlow(chat: String): Flow<List<NudgeSeen>>
+    @Query("SELECT * FROM NudgeSeen WHERE nudge=:id") fun seenFlow(id: String): Flow<List<NudgeSeen>>
+    @Query("DELETE FROM NudgeSeen WHERE nudge IN (SELECT id FROM Nudge WHERE chat=:chat)") fun dropSeenOf(chat: String)
+    @Query("DELETE FROM Nudge WHERE chat=:chat") fun dropNudgesOf(chat: String)
 
     @Upsert fun put(x: Reminder): Long
     @Query("SELECT * FROM Reminder WHERE done=0 AND (chat IS NULL OR chat $SHOWN) ORDER BY missed=0, at") fun remindersFlow(): Flow<List<Reminder>>
@@ -495,15 +543,17 @@ interface Dao {
 }
 
 @Database(
-    version = 2, exportSchema = true,
+    version = 3, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
-        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class)],
+        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class,
+        Nudge::class, NudgeSeen::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class), AutoMigration(from = 2, to = 3)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
 
+    /** 3: notes, to-dos and bucket lists among the shared lists; reminders of a chat ([Nudge], [NudgeSeen]). */
     /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */
     class Two : androidx.room.migration.AutoMigrationSpec {
         override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {

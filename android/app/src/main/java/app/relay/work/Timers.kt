@@ -25,7 +25,12 @@ object Timers {
 
     suspend fun plan(c: Context, e: Engine) {
         val ahead = e.now() - System.currentTimeMillis()
-        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead)).minOrNull() }
+        if (e.me.value != null) { // reminders of chats: worked out again on this clock and zone; the others hear when this phone cannot ring
+            e.together.plan(System.currentTimeMillis())
+            e.together.canRing(exact(c), e.settings.value.notify && c.graph.notifier.allowed(Rings.CHANNEL.also { Rings.channel(c) }))
+            Rings.tidy(c, e)
+        }
+        val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         when {
@@ -40,6 +45,7 @@ object Timers {
      * tells about it at the next opening. Its words follow what notifications may show; a hidden chat gives nothing away.
      */
     suspend fun remind(c: Context, e: Engine) {
+        Rings.ring(c, e)
         val s = e.settings.value
         val n = c.graph.notifier
         val can = s.notify && n.allowed(Notifier.REMIND)
