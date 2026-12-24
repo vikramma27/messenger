@@ -107,10 +107,12 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
             fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val who = Person.Builder().setName(if (hide) "Contact" else c.title.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
-            val n = NotificationCompat.Builder(app, Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
+            // On a locked phone that hides private content Android shows the public version: a call, not whose.
+            fun note(who: Person, public: Boolean) = NotificationCompat.Builder(app, Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
                 .setContentIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setContentText("Calling while you are in a call")
-                .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.WAIT_DECLINE), PendingIntent.getActivity(app, 8, Calls.intent(app, CallActivity.SWAP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))).build()
+                .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setContentText("Calling while you are in a call")
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.WAIT_DECLINE), PendingIntent.getActivity(app, 8, Calls.intent(app, CallActivity.SWAP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)))
+            val n = note(who, false).setPublicVersion(note(Person.Builder().setName("Contact").setImportant(true).build(), true).build()).build()
             if (graph.calls.waiting.value === c) try { m.notify(WAITING, n) } catch (_: SecurityException) { }
         }
     }
@@ -291,19 +293,21 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         return build(c, name, face)
     }
 
-    internal fun build(c: Call, name: String, face: androidx.core.graphics.drawable.IconCompat?): Notification {
+    /** The call's notification. On a locked phone that hides private content Android shows its public version, without name or face. */
+    internal fun build(c: Call, name: String, face: androidx.core.graphics.drawable.IconCompat?, public: Boolean = false): Notification {
         fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val who = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
         val asking = c.stage == Stage.ASKING
         val b = NotificationCompat.Builder(app, if (asking) Notifier.CALLS else Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
-            .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else "Call in progress").setPriority(if (asking) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
         if (asking) b.setFullScreenIntent(page(""), true).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
         else {
             b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
             if (c.sharing) b.setContentText("Sharing your screen").addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
         }
+        if (!public) b.setPublicVersion(build(c, "", null, true))
         return b.build()
     }
 }
@@ -323,7 +327,7 @@ class CallService : Service() {
         val c = calls?.now?.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING }
         val out = PhoneOutside(graph)
         // Android wants an answer at once: first a plain one, then the one with the picture.
-        val plain = if (c != null) out.build(c, c.title, null) else NotificationCompat.Builder(this, Notifier.ONGOING).setSmallIcon(R.drawable.ic_call).setContentTitle("Call").build()
+        val plain = if (c != null) out.build(c, "", null) else NotificationCompat.Builder(this, Notifier.ONGOING).setSmallIcon(R.drawable.ic_call).setContentTitle("Call").build()
         fun front(types: Int) = try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types); true } catch (_: Exception) { false }
         // Answered from outside the app (a headset, a car, the system's own button): the microphone may be named only once the call page is open.
         running = front(types(c)) || Build.VERSION.SDK_INT >= 30 && front(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)

@@ -149,6 +149,7 @@ internal class Inbox(private val e: Engine) {
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
+                after { e.emit(Event.Quiet(chat)) } // a notification that shows it says the new words
             }
             is Delete -> message(b.target)?.takeIf { it.chat == chat && (it.sender == from || member(chat, from)?.admin == true) }?.let {
                 with(e.chats) { tombstone(it) }
