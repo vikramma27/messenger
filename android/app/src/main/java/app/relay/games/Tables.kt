@@ -203,6 +203,8 @@ class Tables(private val graph: Graph) {
     /** Without a timer, after a long wait: remind the one the table waits for, or (host) let the app play their turn. */
     suspend fun nudge(id: String) = op(id, "nudge")
     suspend fun playFor(id: String) = op(id, "playFor")
+    /** This person is back at a table where the app played for them: their own time again. Sent once, and only then. */
+    suspend fun back(id: String) { if (all.value[id]?.let { t -> t.seats?.getOrNull(t.you)?.auto } == true) op(id, "back") }
 
     suspend fun leave(id: String) {
         net().leaveRoom(id)

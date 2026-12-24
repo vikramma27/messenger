@@ -318,6 +318,8 @@ export class Rooms {
       r.nudged = 0;
     }
     const slow = on.filter(person).length;
+    // Everybody the app plays for, nobody else: the table rests (no moves, no alarm) until one of them is back.
+    if (this.resting(r)) return;
     const bots = on.length - slow;
     for (const i of on) {
       const s = r.seats[i]!;
@@ -356,6 +358,15 @@ export class Rooms {
     if (r.due > 0) this.h.wantAlarm(r.due);
   }
 
+  /** A timed table at which the app would play for every person who still sits: it waits instead, at no cost. */
+  private resting(r: Room): boolean {
+    const people = r.seats.filter((x) => !x.bot && !x.left);
+    if (r.status !== "playing" || !r.game || r.clock === 0 || people.length === 0 || !people.every((x) => (x.missed ?? 0) >= MISSES)) return false;
+    // a computer on turn still makes its move: the table rests on a person's turn, so that an older app gets back in by a move
+    const on = r.game.waiting?.() ?? [r.game.turn()];
+    return on.every((i) => i >= 0 && !r.seats[i]!.bot);
+  }
+
   /** The people the table waits for, other than [seat], once they have been waited for long enough (only without a timer). */
   private slowOnes(r: Room, seat: number): number[] {
     if (r.status !== "playing" || r.clock !== 0 || r.key === "" || Date.now() - r.since < this.h.cfg.nudgeAfterMs) return [];
@@ -369,11 +380,13 @@ export class Rooms {
     const v: Record<string, unknown> = {
       id: r.id, kind: r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
-      seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}) })),
+      // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
+      seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
     v.clock = r.clock;
+    if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
     if (r.status === "playing" && r.begins > Date.now()) v.startsIn = r.begins - Date.now();
@@ -517,6 +530,14 @@ export class Rooms {
           throw conflict("illegal_action");
         }
         return finish(ev, me);
+      }
+      case "back": { // the person the app played for is back: their own time again, if it is their turn, and the table goes on
+        const s = rm.seats[me]!;
+        if (!s.missed || rm.status !== "playing") return this.view(rm, account); // nothing to do: sent twice, or never away
+        delete s.missed;
+        // on their own turn (or in a game where all play at once) a full, fresh time; somebody else's time stays as it is
+        const mine = !!rm.game && (rm.game.waiting ? rm.game.waiting().includes(me) : rm.game.turn() === me);
+        return finish([{ type: "back", seat: me, data: null }], mine ? me : -2);
       }
       case "call": { // somebody is not at the table: their phones are told that the others are waiting (once a minute)
         const to = q.int("seat");
