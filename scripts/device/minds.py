@@ -37,14 +37,16 @@ def get():
     back(); time.sleep(1)
 
 def answer(before, s=300):
-    """Waits for the assistant's answer: the first word, then until nothing changes for 6 seconds. Memory is read meanwhile."""
+    """Waits for the assistant's answer: the first word, then until it is written out ("Thinking on this phone…" is gone) and
+    nothing changes for 4 seconds. Memory is read meanwhile."""
     t = time.time(); first = None; last = ''; still = time.time(); top = memory()
     while time.time() - t < s:
-        texts = [n[1] for n in nodes() if n[1] and n[1] not in before and len(n[1]) > 1]
+        n = nodes(); busy = any(x[1].startswith('Thinking on this phone') for x in n)
+        texts = [x[1] for x in n if x[1] and x[1] not in before and len(x[1]) > 1 and not x[1].startswith('Thinking on this phone') and x[1] != 'Assistant']
         now = max(texts, key=len) if texts else ''
         if now and first is None: first = time.time() - t
         if now != last: last, still = now, time.time()
-        elif first is not None and time.time() - still > 6: break
+        elif first is not None and not busy and time.time() - still > 4: break
         top = max(top, memory()); time.sleep(0.5)
     took = still - t - (first or 0)
     return last, first, (len(last.split()) / took if first is not None and took > 0.5 else None), top
@@ -67,11 +69,16 @@ def translate(text, to, ok, name):
     assert ok(said), f'not the right answer: {said!r}'
 
 def think():
-    """Real model, real engine, x86_64: download, translate Tanglish to English and English to Tamil."""
+    """Real model, real engine, x86_64: download, then without any connection translate Tanglish to English and English to Tamil."""
     get()
     note(f'app memory with the model loaded and idle: {memory()} MB')
-    translate('Naalaiku office leave, veetla dhaan irupen.', 'en', lambda s: re.search(r'tomorrow|home|leave|office', s, re.I) is not None and not TAMIL.search(s), 'tanglish-to-english')
-    translate('I will be late today, start dinner without me.', 'ta', lambda s: TAMIL.search(s) is not None, 'english-to-tamil')
-    out = os.environ.get('OUT', 'build/device')
-    os.makedirs(out, exist_ok=True)
-    open(os.path.join(out, 'minds.txt'), 'w', encoding='utf-8').write('\n'.join(LOG) + '\n')
+    sh('svc wifi disable; svc data disable', ok=False); time.sleep(3) # from here on the phone is offline: nothing may need the internet
+    note('offline: ' + sh('dumpsys connectivity | grep -m1 "Active default network"', ok=False))
+    try:
+        translate('Naalaiku office leave, veetla dhaan irupen.', 'en', lambda s: re.search(r'tomorrow|home|leave|office', s, re.I) is not None and not TAMIL.search(s), 'tanglish-to-english')
+        translate('I will be late today, start dinner without me.', 'ta', lambda s: TAMIL.search(s) is not None, 'english-to-tamil')
+    finally:
+        sh('svc wifi enable; svc data enable', ok=False); time.sleep(3)
+        out = os.environ.get('OUT', 'build/device')
+        os.makedirs(out, exist_ok=True)
+        open(os.path.join(out, 'minds.txt'), 'w', encoding='utf-8').write('\n'.join(LOG) + '\n')
