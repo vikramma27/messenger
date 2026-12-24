@@ -359,6 +359,19 @@ class CardsAndWordsTest {
         assertTrue("overlapping fingers: ${typing()}", "C R A N E" in typing())
     }
 
+    /** When the result is there, the board's last words and its keys step back: they shone through between the cards of the result. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun theResultStandsAlone() {
+        rule.setContent { Stage(false) }
+        show(cards().toMap().getValue("deal")); rule.mainClock.advanceTimeBy(4000); rule.waitForIdle()
+        assertTrue("the keys are there while it is played: ${said()}", has("Draw a card"))
+        show(cards().toMap().getValue("won")); rule.mainClock.advanceTimeBy(6000); rule.waitForIdle()
+        val all = said()
+        assertTrue("the result is there: $all", all.any { it == "You won" } && all.any { it == "Play again" })
+        assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
+        captureScreenRoboImage("build/shots/cards-won-alone.png")
+    }
+
     /**
      * The host's board opens while the start is still on its way. The key for sending kept that first moment for ever, under a finger only
      * (a screen reader's click was right), so the host's first guess waited for a guess that did not exist.
