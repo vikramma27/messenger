@@ -197,6 +197,7 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Gallery> { GalleryPage(it.chat) }
             entry<Page.Safety> { SafetyPage(it.who) }
             entry<Page.Viewer> { Viewer(it.file, it.chat) }
+            entry<Page.Look> { FileLook(it.file) }
             entry<Page.MessageInfo> { MessageInfoPage(it.guid) }
             entry<Page.NewChat> { NewChatPage() }
             entry<Page.NewGroup> { NewGroupPage(it.add, it.temporary) }

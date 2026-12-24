@@ -342,7 +342,9 @@ private fun FileEntry(f: FileItem) {
         onLong = { nav.talk(f.chat, f.file.message) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(f.chat, f.file.message) } }) {
         when {
             f.file.state != FileState.READY -> a.run { load(f.file) }
+            f.file.kind == FileKind.AUDIO -> nav.go(Page.Look(f.file.id)) // a song or a recording gets its own room; voice messages play here
             sound -> a.graph.voice.play(a.engine, f.file, f.chat, name)
+            ownLook(f.file.kind, f.file.mime) -> nav.go(Page.Look(f.file.id))
             else -> try { openOutside(c, f.file) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
         }
     }

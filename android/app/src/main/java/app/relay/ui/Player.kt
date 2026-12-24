@@ -261,7 +261,7 @@ fun rememberReader(): Boolean {
 @Composable
 fun VideoStage(
     pb: Playback, front: Boolean, frame: Frame? = null, chrome: Boolean = true, keep: String? = null, window: Boolean = true,
-    title: String = "Video", onStart: () -> Unit = {}, autoplay: Boolean = true,
+    title: String = "Video", onStart: () -> Unit = {}, autoplay: Boolean = true, sound: Boolean = false, art: ImageBitmap? = null,
 ) {
     val c = LocalContext.current
     val still = Ui.still
@@ -394,7 +394,7 @@ fun VideoStage(
         Alignment.Center,
     ) {
         val wide = maxWidth > maxHeight
-        AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+        if (sound) Record(art, title, pb.playing, Modifier.clearAndSetSemantics { }) else AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(s: android.graphics.SurfaceTexture, x: Int, y: Int) { pb.surface(Surface(s)) }
             override fun onSurfaceTextureSizeChanged(s: android.graphics.SurfaceTexture, x: Int, y: Int) = Unit
             override fun onSurfaceTextureDestroyed(s: android.graphics.SurfaceTexture): Boolean { pb.surface(null); return true }
@@ -435,7 +435,7 @@ fun VideoStage(
                         Box(Modifier.weight(1f))
                         PlayGlyph(Drawn.LOOP, if (pb.loop) "Play once" else "Play again and again", pb.loop) { pb.loop(!pb.loop); poke() }
                         IconBtn(if (pb.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up, if (pb.muted) "Sound on" else "Sound off", tint = Color.White) { pb.mute(!pb.muted); poke() }
-                        if (frame != null) PlayGlyph(if (full) Drawn.SMALL else Drawn.FULL, if (full) "Leave full screen" else "Full screen", false) { full = !full; poke() }
+                        if (frame != null && !sound) PlayGlyph(if (full) Drawn.SMALL else Drawn.FULL, if (full) "Leave full screen" else "Full screen", false) { full = !full; poke() }
                     }
                 }
             }
@@ -444,7 +444,34 @@ fun VideoStage(
     }
 }
 
-const val CANNOT_PLAY = "This video cannot be played on this phone."
+const val CANNOT_PLAY = "This cannot be played on this phone."
+
+/** A sound has no picture of its own: its cover, or a spool of thread that turns while it plays. */
+@Composable
+private fun Record(art: ImageBitmap?, title: String, playing: Boolean, modifier: Modifier) {
+    val still = Ui.still
+    var turn by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing, still) { if (!playing || still) return@LaunchedEffect; var last = withFrameMillis { it }; while (true) { val t = withFrameMillis { it }; turn = (turn + (t - last).coerceAtLeast(0) * 0.012f) % 360f; last = t } }
+    val dye = Ui.dye.solid
+    Column(modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Box(Modifier.size(220.dp), Alignment.Center) {
+            if (art != null) Image(art, null, Modifier.fillMaxSize().clip(Shape.m), contentScale = ContentScale.Crop)
+            else Canvas(Modifier.fillMaxSize()) {
+                val c = center; val r = size.minDimension / 2
+                // The spool: rings of thread wound round, turning slowly, the loose end hanging from it.
+                for (k in 0 until 14) {
+                    val rr = r * (0.36f + 0.045f * k)
+                    drawArc(androidx.compose.ui.graphics.lerp(dye, Color.White, 0.08f + 0.04f * (k % 3)), turn + k * 23f, 300f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+                drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.28f, c)
+                knot(c, Color.White, dye, 7.dp.toPx(), ring = 2.dp.toPx())
+                val end = Path().apply { moveTo(c.x + r * 0.95f, c.y); cubicTo(c.x + r * 1.0f, c.y + r * 0.5f, c.x + r * 0.7f, c.y + r * 0.8f, c.x + r * 0.9f, c.y + r * 1.0f) }
+                cord(end, dye, 3.dp.toPx(), shadow = false)
+            }
+        }
+        Say(title, Type.title, color = Color.White, lines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
 
 private class Hint(val way: Int, val seconds: Int)
 private data class Level(val light: Boolean, val share: Float, val held: Boolean)

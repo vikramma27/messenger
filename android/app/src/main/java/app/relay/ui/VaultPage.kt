@@ -361,7 +361,7 @@ private fun Inside(v: Vault) {
                         items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Item(f.name, null, R.drawable.ic_folder) { folder = f } }
                         items(list.itemCount, list.itemKey { it.id }, { i -> GridItemSpan(if (list.peek(i)?.picture == true) 1 else maxLineSpan) }) { i ->
                             val x = list[i] ?: return@items
-                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else acts = x }
+                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x }
                             else {
                                 val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { x.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
                                 Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
@@ -419,14 +419,16 @@ private suspend fun bringIn(c: Context, v: Vault, u: Uri, folder: Long) = withCo
 @Composable
 private fun VaultViewer(v: Vault, x: VaultItem, onTouch: () -> Unit, onMore: () -> Unit, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    LightBars()
-    if (x.kind == VaultKind.VIDEO) LaunchedEffect(Unit) { while (true) { delay(20_000); onTouch() } } // watching is not leaving
-    Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) {
-        val s = v.space
-        if (s != null) { if (x.kind == VaultKind.VIDEO) VideoPlayer({ s.files.seek(x.path!!, x.key) }, x.width, x.height, front = true, bars = true, onTap = {}) else ZoomPicture(x.id, { v.open(x) }, x.mime, {}, {}) }
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(R.drawable.ic_arrow_back, "Back", tint = Color.White, onClick = onClose); Say(x.title, Type.titleSmall, Modifier.weight(1f), Color.White, 1); IconBtn(R.drawable.ic_more_vert, "More", tint = Color.White, onClick = onMore)
-        }
+    val film = x.kind == VaultKind.VIDEO
+    if (film) LaunchedEffect(Unit) { while (true) { delay(20_000); onTouch() } } // watching is not leaving
+    val s = v.space ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg))
+    val more: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { IconBtn(R.drawable.ic_more_vert, "More", tint = androidx.compose.material3.LocalContentColor.current, onClick = onMore) }
+    if (x.kind == VaultKind.DOCUMENT) return PdfBook("v${x.id}", x.title.ifEmpty { "Document" }, { v.open(x) }, onClose, onMore, more)
+    Lightbox(1, 0, key = { "v${x.id}" }, onClose = onClose, film = { film }, glow = { Glow.of(x.thumb) },
+        head = { Say(x.title, Type.titleSmall, color = androidx.compose.material3.LocalContentColor.current, lines = 1) }, tools = { more() }) { _, front ->
+        // Nothing of the vault is remembered outside it: no place to go on from, no small window over other apps.
+        if (film) FilmPlayer("v${x.id}", { s.files.seek(x.path!!, x.key) }, x.width, x.height, front, this, window = false, title = x.title.ifEmpty { "Video" })
+        else ZoomPicture("v${x.id}", { v.open(x) }, this)
     }
 }
 

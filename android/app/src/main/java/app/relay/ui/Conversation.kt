@@ -187,6 +187,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             f.once && m.message.mine -> Unit
             f.state != FileState.READY -> a.run { if (load(f) && f.once) nav.go(Page.Viewer(f.id, null)) }
             f.kind == FileKind.IMAGE || f.kind == FileKind.VIDEO -> nav.go(Page.Viewer(f.id, if (f.once) null else chat))
+            ownLook(f.kind, f.mime) -> nav.go(Page.Look(f.id))
             else -> try { openOutside(context, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
         }
     }
