@@ -37,7 +37,11 @@ def gh(*a, ok=True, t=600):
         token = said_by('auth', 'token', '-u', repo().split('/')[0]).stdout.strip()
         if token:
             env['GH_TOKEN'] = token
-    r = said_by(*a, env=env, t=t)
+    for _ in range(40):  # GitHub's hourly limit is shared with everything else the account does: wait for it
+        r = said_by(*a, env=env, t=t)
+        if not (r.returncode and 'rate limit' in r.stderr):
+            break
+        print('GitHub limit reached, waiting two minutes', flush=True); time.sleep(120)
     if ok and r.returncode:
         raise SystemExit(f'gh {" ".join(a[:4])}: {r.stderr[:400]}')
     return r.stdout
@@ -68,7 +72,7 @@ def follow(a, waiting, queue):
         while queue and len(waiting) < 4:
             i = queue.pop(0)
             waiting[i] = start(a, i)
-        time.sleep(60)
+        time.sleep(120)
         for i, n in list(waiting.items()):
             r = json.loads(gh('run', 'view', str(n), '--repo', repo(), '--json', 'status,conclusion', ok=False) or '{}')
             if r.get('status') != 'completed':
