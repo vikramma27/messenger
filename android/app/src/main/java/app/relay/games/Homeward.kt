@@ -1,5 +1,6 @@
 package app.relay.games
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -324,7 +325,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             "choose" -> "$who chose the ${e.d.int("dice")} for three stitches."
             "noMove" -> if (e.d.int("dice") != 6 && players.getOrNull(e.seat)?.ints("tokens")?.all { it < 0 } == true) "${if (e.seat == me) "No six for you" else "No six for ${within(who)}"}, so no piece can leave the yard." else "$who rolled ${e.d.int("dice")}. No piece can move that far."
             "tripleSix" -> "Three sixes in a row for ${within(who)}. The turn passes."
-            "capture" -> "$who sent ${whose(within(nameAt(names, e.d.int("victim"))))} piece back to the yard."
+            "capture" -> "$who sent ${whose(nameAt(names, e.d.int("victim")))} piece back to the yard."
             "home" -> "$who brought a piece home."
             "finish" -> if (e.d.int("rank") == 1) "$who brought all four home and won." else "$who finished."
             "forfeit" -> "$who left the game."
@@ -535,7 +536,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
                 if (moves.isNotEmpty()) {
-                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL) {
+                    if (moves.size > 1) Button(if (LocalDensity.current.fontScale >= 1.3f) "Other" else "Other piece", Modifier.weight(1f), Btn.TONAL) {
                         val i = moves.indexOfFirst { it.int("token") == pick }
                         pick = moves[(i + 1) % moves.size].int("token")
                     }
@@ -715,7 +716,7 @@ private fun DrawScope.arrow(at: Offset, dir: Offset, s: Float, color: Color, w: 
 private fun outlook(m: JsonObject, names: List<String>): String {
     val caught = m.int("catches")
     val dice = m.ints("danger")
-    val first = if (caught >= 0) "Sends ${whose(within(nameAt(names, caught)))} piece back. " else ""
+    val first = if (caught >= 0) "Sends ${whose(nameAt(names, caught))} piece back. " else ""
     return first + when (dice.size) {
         0 -> "It is safe there for now."
         1 -> "A ${dice[0]} could catch it there."
