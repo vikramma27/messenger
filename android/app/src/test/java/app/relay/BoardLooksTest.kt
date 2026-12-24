@@ -33,6 +33,9 @@ import app.relay.core.GameEvent
 import app.relay.games.ClockNow
 import app.relay.games.EndScore
 import app.relay.games.LocalTurnClock
+import app.relay.games.LocalHere
+import app.relay.games.LocalSigns
+import app.relay.games.Sign
 import app.relay.games.paced
 import app.relay.games.score
 import app.relay.ui.Button
@@ -169,6 +172,8 @@ class BoardLooksTest {
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
     private var clock by mutableStateOf<ClockNow?>(null)
+    private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
+    private var here by mutableStateOf<List<Int>?>(null)
     private var actions: (String) -> Unit = {}
 
     // ---- Shades: ids 0..107, suit s owns s*25..s*25+24; 100..103 any, 104..107 any4
@@ -208,7 +213,7 @@ class BoardLooksTest {
     private fun Stage(still: Boolean) {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock, LocalSigns provides signs, LocalHere provides here) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -461,4 +466,48 @@ class BoardLooksTest {
     @Test fun clockLand() = clockRush("land")
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun clockTablet() = clockRush("tablet")
+
+    /**
+     * Live at the table: the other person here and aiming a bead, shaking the die, holding a card up in the fan, typing
+     * blank tiles into their row; the same tables with the other away; a cheer in flight. None of it moves the stage.
+     */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun live() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        fun bounds() = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+        fun sign(seat: Int, what: String, value: Int) { signs = mapOf(seat to Sign(what, value, System.currentTimeMillis())) }
+        fun sit(t: Table) {
+            signs = emptyMap(); here = null; shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = t to false
+            repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } // the opening and the act are over
+        }
+        fun shot(name: String, ms: Long = 0) { if (ms > 0) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }; captureScreenRoboImage("build/shots/boards/live-$name.png") }
+        val bead = table("beads", 61, beads(cells(), drops(heights = IntArray(7)), turn = 1))
+        val ludo = table("ludo", 62, ludo(lp(0, 0, "-1,-1,-1,-1") + "," + lp(1, 2, "-1,-1,-1,-1"), turn = 1))
+        val cards = table("vannam", 63, shades(listOf(3, 12, 27, 47, 60, 101), 9, "", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5), turn = 1), seats = 3)
+        val words = hush().toMap().getValue("hush-extra")
+        for ((name, t, what) in listOf(Triple("bead", bead, "aim"), Triple("ludo", ludo, "shake"), Triple("shades", cards, "hold"), Triple("hush", words, "typing"))) {
+            sit(t)
+            val before = bounds()
+            here = listOf(0, 1, 2)
+            when (what) {
+                "aim" -> { sign(1, "aim", 2); shot("$name-aim-1", 120); shot("$name-aim-2", 500); sign(1, "aim", 5); shot("$name-aim-3", 180) }
+                "shake" -> { sign(1, "shake", 1); shot("$name-shake-1", 40); shot("$name-shake-2", 100) }
+                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300) }
+                else -> { signs = mapOf(1 to Sign("typing", 3, System.currentTimeMillis()), 2 to Sign("typing", 1, System.currentTimeMillis())); shot("$name-typing", 100) }
+            }
+            assertEquals("signs move nothing on the $name table", before, bounds())
+            // Old signs are dropped: two seconds on, the table is as it was.
+            shot("$name-old", 2300)
+            here = listOf(0); signs = emptyMap()
+            shot("$name-away", 200)
+            assertEquals("an away seat moves nothing on the $name table", before, bounds())
+        }
+        // A cheer flies over the seats, not the board.
+        sit(ludo); here = listOf(0, 1)
+        sign(1, "cheer", 0); shot("cheer-1", 300); shot("cheer-2", 600)
+        signs = emptyMap(); here = null
+    }
 }
