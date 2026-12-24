@@ -73,8 +73,11 @@ fun ModelList(s: Settings) {
     Say("They are downloaded once and then work without the internet. The site sees your internet address and which model you take, nothing else.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
     val best = remember(all) { Catalogue.best(all, brain.memory) }
     val here = remember(mind, all) { (brain.models.here() + all.filter { brain.models.has(it) }).distinctBy { it.id } }
-    val (fits, big) = all.filter { m -> here.none { it.id == m.id } }.partition { it.memory <= brain.memory }
+    // Half downloaded and stopped: shown with a way to remove what is there.
+    val begun = remember(mind, all) { all.filter { m -> here.none { it.id == m.id } && busy?.id != m.id && brain.models.started(m) > 0 } }
+    val (fits, big) = all.filter { m -> here.none { it.id == m.id } && begun.none { it.id == m.id } }.partition { it.memory <= brain.memory }
     here.forEach { ModelRow(it, it.name == name, true, it.id == best?.id, true, busy, { drop = it }) { a.run { brain.choose(it.id) } } }
+    begun.forEach { m -> ModelRow(m, false, false, m.id == best?.id, m.memory <= brain.memory, busy, { drop = m }, begun = true) { load = m } }
     fits.sortedByDescending { it.id == best?.id }.forEach { m -> ModelRow(m, false, false, m.id == best?.id, true, busy, {}) { load = m } }
     when (state) {
         Look.BUSY -> Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Spinner(); Say("Looking for more on Hugging Face", Type.bodySmall, color = Ui.c.text2) }
@@ -91,7 +94,7 @@ fun ModelList(s: Settings) {
         Ask("Download ${size(c, m.size)}?", if (wifi) "You are on Wi-Fi. It goes on when you leave the app, and only over Wi-Fi." else "You are not on Wi-Fi. This would use ${size(c, m.size)} of your mobile data.", if (wifi) "Download" else "Use mobile data", danger = false, no = "Not now", onNo = { load = null },
             extra = if (wifi) null else ({ Button("Wait for Wi-Fi", kind = Btn.TONAL, small = true) { load = null; brain.fetch(m) } })) { load = null; brain.fetch(m, !wifi) }
     }
-    drop?.let { m -> Ask("Remove ${m.name}?", "It frees ${size(c, m.size)}. You can download it again later.", "Remove", onNo = { drop = null }) { drop = null; a.run { brain.drop(m) } } }
+    drop?.let { m -> Ask("Remove ${m.name}?", "It frees ${size(c, if (brain.models.has(m)) m.size else brain.models.started(m))}. You can download it again later.", "Remove", onNo = { drop = null }) { drop = null; a.run { brain.drop(m) } } }
 }
 
 private enum class Look { BUSY, DONE, OFFLINE }
@@ -106,10 +109,10 @@ private fun NanoRow(n: Nano, used: Boolean, chosen: Boolean, busy: Mind.Loading?
 }
 
 @Composable
-private fun ModelRow(m: Model, used: Boolean, here: Boolean, best: Boolean, fits: Boolean, busy: Mind.Loading?, onDrop: () -> Unit, onClick: () -> Unit) {
+private fun ModelRow(m: Model, used: Boolean, here: Boolean, best: Boolean, fits: Boolean, busy: Mind.Loading?, onDrop: () -> Unit, begun: Boolean = false, onClick: () -> Unit) {
     val c = LocalContext.current
     val part = listOfNotNull(size(c, m.size), "needs ${m.memory} GB of memory".takeIf { !fits }, licence(m.licence)).joinToString(" · ")
-    Row2(m.name, (if (best) "Best for this phone. " else "") + m.about + "\n" + part, R.drawable.ic_assist, used, here, used, busy?.takeIf { it.id == m.id }, busy == null && fits, onDrop.takeIf { here }, onClick)
+    Row2(m.name, (if (begun) "Stopped part way. Get it to go on where it stopped. " else if (best) "Best for this phone. " else "") + m.about + "\n" + part, R.drawable.ic_assist, used, here, used, busy?.takeIf { it.id == m.id }, busy == null && fits, onDrop.takeIf { here || begun }, onClick)
 }
 
 /** One model: get it, watch it come, use it, remove it. */
@@ -121,7 +124,7 @@ private fun Row2(title: String, note: String, @DrawableRes icon: Int, used: Bool
         when {
             busy != null -> { ProgressRing(busy.share, 28.dp); IconBtn(R.drawable.ic_close, "Stop the download") { a.graph.assistant.stopFetching() } }
             here -> { if (used || chosen) Glyph(R.drawable.ic_check, tint = Ui.c.ink, label = "In use") else Button("Use", kind = Btn.TONAL, small = true, onClick = onClick); if (onDrop != null) IconBtn(R.drawable.ic_delete, "Remove $title", onClick = onDrop) }
-            free -> Button("Get it", kind = Btn.TONAL, small = true, onClick = onClick)
+            free -> { Button("Get it", kind = Btn.TONAL, small = true, onClick = onClick); if (onDrop != null) IconBtn(R.drawable.ic_delete, "Remove $title", onClick = onDrop) }
             else -> Unit
         }
     })
@@ -138,7 +141,7 @@ private fun reason(installed: Boolean, code: Int) = when {
     else -> "Android could not say whether it is there (number $code). Look again later."
 }
 
-private fun problem(x: Exception) = when (x.message) {
+internal fun problem(x: Exception) = when (x.message) {
     "no_space" -> "There is not enough free space on this phone."
     "damaged" -> "The download arrived damaged and was removed. Try again."
     "gone" -> "This model is no longer offered. Choose another one."
