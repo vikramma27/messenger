@@ -1,5 +1,6 @@
 """The three games on the emulator, by touch only. python games.py STEP..."""
 import sys, time, random
+import emu
 from emu import sh, see, tap, back, shot, words, find, nodes, crashes
 from e2e import A, B, home, front, maybe
 
@@ -18,7 +19,7 @@ def word(w):
     k = keys()
     for c in w.upper(): at(k[c]); time.sleep(.15)
     at(k['Send the guess']); time.sleep(2.2)
-def scroll(up=True): sh('input swipe 540 1800 540 800 300' if up else 'input swipe 540 800 540 1800 300'); time.sleep(.8)
+def scroll(up=True): emu.swipe(540, 1800 if up else 800, 540, 800 if up else 1800); time.sleep(.8)
 def tab():
     """The Play page of both, and what a new table offers."""
     play(A); shot('g-play'); print(words())

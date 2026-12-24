@@ -1,5 +1,6 @@
 """Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
 import sys, time, re
+import emu
 from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes
 import e2e
 from e2e import A, B, home, front, maybe
@@ -22,7 +23,7 @@ def finger():
 def touch(n=1): adb('emu', 'finger', 'touch', str(n)); time.sleep(.6); adb('emu', 'finger', 'remove'); time.sleep(1.2)
 def sounds():
     e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Messages', exact=True); time.sleep(1.5); shot('s-1'); print(words())
-    for i in range(3): sh('input swipe 850 900 300 900 250'); time.sleep(1.6); shot(f's-2-{i}')
+    for i in range(3): emu.swipe(850, 900, 300, 900, 250); time.sleep(1.6); shot(f's-2-{i}')
     b = [w for w in words() if w.startswith('Use ')][0]; tap(b); time.sleep(1.5); print(b, '->', [w for w in words() if 'in use' in w])
     print(sh("dumpsys notification | grep -E 'NotificationChannel.*messages\\.' | head -3")[:700]); shot('s-3')
 def scores():
