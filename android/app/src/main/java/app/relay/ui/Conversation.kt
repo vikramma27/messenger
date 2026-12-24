@@ -312,7 +312,8 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     }
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
+            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
+            else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column { Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1); Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1) }
         }
         if (writable(x) && x.chat.kind != ChatKind.SELF) {

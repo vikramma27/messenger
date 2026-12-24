@@ -1,6 +1,10 @@
 package app.relay.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +47,14 @@ sealed interface Page : NavKey {
     @Serializable data class GiveCard(val chat: String) : Page
     @Serializable data class Meeting(val chat: String, val guid: String? = null) : Page
     @Serializable data class Sketch(val chat: String) : Page
-    @Serializable data class Status(val who: String) : Page
+    /** [seen]: opens with the list of who saw it. */
+    @Serializable data class Status(val who: String, val seen: Boolean = false) : Page
     @Serializable data class NewStatus(val camera: Boolean) : Page
     /** [file]: a photo or video taken already, whose message could not be made: its last look again. */
     @Serializable data class Camera(val chat: String, val file: String? = null) : Page
     @Serializable data object Profile : Page
+    /** This person's own page: their picture and status, and the way to everything that is theirs. */
+    @Serializable data object You : Page
     @Serializable data class Settings(val section: String = "") : Page
     /** Which voice messages, groups or calls have: one of the kinds of Notifier. */
     @Serializable data class Sounds(val kind: String) : Page
@@ -113,6 +120,39 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
         }
         return false
     }
+}
+
+/**
+ * A sheet that leads to pages and is there again when the person comes back: back from the page it opened shows it as it was.
+ * It is closed while the page is in front, and given up when the person went elsewhere from there (another chat, home).
+ */
+@Stable
+class Hub internal constructor(private val open: MutableState<Boolean>, private val at: MutableState<Int>, private val via: MutableState<String>) {
+    val shown get() = open.value
+    fun show() { open.value = true }
+    fun close() { open.value = false; at.value = -1 }
+    /** Leaves the sheet for [p]; back from there opens it again. */
+    fun go(nav: Nav, p: Page) { at.value = nav.stack.size; via.value = p.toString(); open.value = false; nav.go(p) }
+    internal fun follow(stack: List<NavKey>) {
+        val k = at.value
+        if (k < 0) return
+        when {
+            stack.size == k -> { open.value = true; at.value = -1 }
+            stack.size < k || stack[k].toString() != via.value -> at.value = -1
+        }
+    }
+}
+
+@Composable
+fun rememberHub(): Hub {
+    val open = rememberSaveable { mutableStateOf(false) }
+    val at = rememberSaveable { mutableStateOf(-1) }
+    val via = rememberSaveable { mutableStateOf("") }
+    val hub = remember { Hub(open, at, via) }
+    val stack = LocalNav.current.stack
+    val now = stack.toList()
+    LaunchedEffect(now) { hub.follow(now) }
+    return hub
 }
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }

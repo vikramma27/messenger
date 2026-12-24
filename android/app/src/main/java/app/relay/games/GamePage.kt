@@ -115,7 +115,7 @@ fun GamePage(room: String, secret: String) {
     fun hint(on: Boolean) = acts.run { engine.save { it.copy(gameHints = on) } }
     var failed by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
-    var talking by remember { mutableStateOf(false) }
+    var talking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) } // back from a page opened in the chat shows the chat again
     var rules by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var inviting by remember { mutableStateOf(false) }

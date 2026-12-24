@@ -143,12 +143,11 @@ private fun Pages(host: MainActivity, door: Door?) {
                 when (t[0]) {
                     // A hidden chat opens from outside (a notification, a shortcut, a link) only after the lock.
                     "chat" -> acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.talk(c.id) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(c.id) } } }
-                    "status" -> { nav.home(); nav.go(Page.Status(t[1])) }
+                    "status" -> { nav.home(); nav.tab = Spot.STATUS; if (t.size > 1) nav.go(Page.Status(t[1])) else nav.tab = Spot.STATUS } // back from it: the place it belongs to
                     "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
                     "calls" -> { nav.home(); nav.tab = Spot.CALLS }
-                    "status" -> { nav.home(); nav.tab = Spot.STATUS }
                     "play" -> { nav.home(); nav.tab = Spot.PLAY }
                     else -> nav.home()
                 }
@@ -215,10 +214,11 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.GiveCard> { GiveCardPage(it.chat) }
             entry<Page.Meeting> { MeetingPage(it.chat, it.guid) }
             entry<Page.Sketch> { SketchPage(it.chat) }
-            entry<Page.Status> { StatusPage(it.who) }
+            entry<Page.Status> { StatusPage(it.who, it.seen) }
             entry<Page.NewStatus> { NewStatusPage(it.camera) }
             entry<Page.Camera> { CameraPage(it.chat, it.file) }
             entry<Page.Profile> { ProfilePage() }
+            entry<Page.You> { YouPage() }
             entry<Page.Settings> { SettingsPage(it.section) }
             entry<Page.Sounds> { SoundsPage(it.kind) }
             entry<Page.Devices> { DevicesPage() }

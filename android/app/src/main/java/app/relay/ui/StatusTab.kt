@@ -16,7 +16,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,6 +66,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.Engine
@@ -99,10 +102,16 @@ class MyPart(val guid: String, val text: String, val style: Int, val file: FileR
 /** A status being made on this phone. */
 class Making(val mark: String, val share: Float, val left: Int)
 
-class StatusBoardState(val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String, /** Parts of a status that did not go out because Android ended the app. */ val unposted: Int = 0)
+/** Somebody's face: who it is, the name said for them, their picture. */
+class PersonFace(val id: String, val name: String, val picture: String?)
+
+class StatusBoardState(
+    val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String, /** Parts of a status that did not go out because Android ended the app. */ val unposted: Int = 0,
+    /** This person, and their ring while their status is up: how long it stays, who saw it. */ val me: PersonFace? = null, val ring: MyRing? = null,
+)
 
 class StatusActs(
-    val open: (String) -> Unit = {}, val openMine: () -> Unit = {}, val camera: () -> Unit = {}, val words: () -> Unit = {}, val gallery: () -> Unit = {},
+    val open: (String) -> Unit = {}, val openMine: () -> Unit = {}, val seenBy: () -> Unit = {}, val camera: () -> Unit = {}, val words: () -> Unit = {}, val gallery: () -> Unit = {},
     val mute: (String, Boolean) -> Unit = { _, _ -> }, val chat: (String) -> Unit = {}, val page: (String) -> Unit = {}, val retry: (String) -> Unit = {},
     val stop: (String) -> Unit = {}, val audience: () -> Unit = {}, val again: () -> Unit = {}, val forget: () -> Unit = {},
 )
@@ -148,51 +157,6 @@ object Unposted {
 /** Photos and videos chosen on the status place, handed to the page that makes the status. */
 object StatusDraft { @Volatile var picked: List<Uri> = emptyList() }
 
-// ---- rings around pictures elsewhere: in the chat list and on a person's page
-
-private val rings = java.util.WeakHashMap<Engine, StateFlow<Map<String, StoryGroup>>>()
-
-@OptIn(ExperimentalCoroutinesApi::class)
-@Composable
-fun rememberRings(): Map<String, StoryGroup> {
-    val a = LocalActs.current
-    val f = remember(a.engine) {
-        synchronized(rings) {
-            rings.getOrPut(a.engine) {
-                flow { while (true) { emit(Unit); delay(60_000) } } // a status that ended goes without anybody touching the phone
-                    .flatMapLatest { a.dao.storyGroupsFlow(a.engine.now()) }.map { l -> l.associateBy { it.contact.id } }
-                    .stateIn(a.graph.scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-            }
-        }
-    }
-    return f.collectAsStateWithLifecycle().value
-}
-
-/** A ring around a picture while the person has a status: one part for each, grey when seen. A tap on it opens the status. */
-@Composable
-fun StatusRing(id: String, size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val g = rememberRings()[id]
-    val nav = LocalNav.current
-    if (g == null) return Box(modifier) { content() }
-    Box(modifier.ring(g.count, g.fresh, dyeOf(id).solid, outside = true).clip(androidx.compose.foundation.shape.CircleShape)
-        .clickable(onClickLabel = "Show the status") { nav.go(Page.Status(id)) }.semantics { contentDescription = if (g.fresh > 0) "New status" else "Status" }) { content() }
-}
-
-/** One arc for each part; the seen ones grey. Drawn around what it is on, so nothing moves when a status comes or goes. */
-@Composable
-private fun Modifier.ring(count: Int, fresh: Int, color: Color, outside: Boolean = false): Modifier = composedRing(count, fresh, color, outside)
-
-@Composable
-private fun Modifier.composedRing(count: Int, fresh: Int, color: Color, outside: Boolean): Modifier {
-    val grey = Ui.c.lineStrong
-    return drawBehind {
-        if (count <= 0) return@drawBehind
-        val w = 2.4.dp.toPx(); val r = size.minDimension / 2 + if (outside) 3.dp.toPx() else -w / 2
-        val gap = if (count > 1) minOf(14f, 120f / count) else 0f; val part = 360f / count
-        for (i in 0 until count) drawArc(if (i >= count - fresh) color else grey, -90f + i * part + gap / 2, part - gap, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round))
-    }
-}
-
 // ---- the place
 
 /** Everybody's status and this person's own: new, seen and muted, each person on a card woven in their colour. */
@@ -231,12 +195,13 @@ fun StatusTab() {
     val c = androidx.compose.ui.platform.LocalContext.current
     var unposted by remember { mutableStateOf(0) }
     LaunchedEffect(posting) { unposted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Unposted.count(c) } }
-    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted)
+    val ring = rememberMyRing()
+    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted, me?.let { PersonFace(it.id, it.name, it.picture) }, ring)
     StatusBoard(state, StatusActs(
-        open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
+        open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, seenBy = { me?.id?.let { nav.go(Page.Status(it, seen = true)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
         gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         mute = { id, on -> a.run { chats.changeContact(id) { it.copy(hideStory = on) }; say(if (on) "Their status is muted." else "Their status shows again.") } },
-        chat = { nav.talk(it) }, page = { nav.go(Page.Info(it)) }, retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
+        chat = { nav.go(Page.Talk(it)) }, page = { nav.go(Page.Info(it)) }, // back from there is the status place again retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
         audience = { who = choice },
         again = { val l = Unposted.left(c); Unposted.forget(c); unposted = 0; StatusDraft.picked = l; nav.go(Page.NewStatus(false)) },
         forget = { Unposted.forget(c); unposted = 0 },
@@ -301,42 +266,121 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
     }
 }
 
-/** This person's own status: the parts, how many saw each and reacted, what is still being sent, and one touch to add. */
+/**
+ * This person's own status as one piece: their face in its ring, what is up and for how long, the parts on a strip of fixed height,
+ * who saw it with their faces, and one band of three ways to add. The piece keeps its size whether a status is up or not.
+ */
 @Composable
 private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (FileRow) -> Unit) {
     val c = Ui.c
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val r = s.ring
+    val up = s.mine.isNotEmpty()
+    val dye = s.me?.let { dyeOf(it.id) } ?: Ui.dye
+    val seen = r?.viewers.orEmpty()
+    val felt = s.mine.sumOf { it.reactions }
+    val known = remember { mutableStateOf<Set<String>?>(null) }
+    Column(Modifier.testTag("my-status").fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(60.dp), Alignment.Center) {
+                val face = Modifier.size(52.dp).myRing(r, dye.solid, 4.dp, sign = false).clip(Shape.full)
+                    .then(if (up) Modifier.clickable(onClickLabel = "Show my status") { on.openMine() } else Modifier)
+                    .semantics { contentDescription = r?.takeIf { it.up }?.let(::myRingWords) ?: "You, no status up" }
+                Box(face) { s.me?.let { Avatar(it.id, it.name, it.picture, 52.dp) } }
+            }
             Column(Modifier.weight(1f)) {
                 Say("My status", Type.titleSmall, Modifier.semantics { heading() })
-                val seen = s.mine.sumOf { it.seen }; val felt = s.mine.sumOf { it.reactions }
-                Say(if (s.mine.isEmpty()) "Add a photo, a video or some words. They go after 24 hours." else "${plural(s.mine.size, "part")} · seen ${seen}×" + if (felt > 0) " · ${plural(felt, "reaction")}" else "", Type.bodySmall, color = c.text2)
-                Say(s.audience, Type.caption, color = c.text3, modifier = Modifier.clickable(onClickLabel = "Change who sees my status") { on.audience() })
-            }
-        }
-        if (s.mine.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            s.mine.forEachIndexed { i, p ->
-                Box(Modifier.size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = "Show my status") { on.openMine() }
-                    .semantics { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
-                    when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Say(p.text.take(40), Type.caption, Modifier.padding(4.dp), Color.White, lines = 4) }
-                    if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
-                    if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable(onClickLabel = "Send again") { on.retry(p.guid) }, Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
+                val about = when {
+                    s.making.isNotEmpty() -> s.making.first().let { m -> if (m.left > 1) "Sending, ${m.left} parts left" else "Sending, ${(m.share * 100).toInt()}%" }
+                    up && r != null && r.up -> "${plural(s.mine.size, "part")} · ${leftWords(r.ends, r.now)}"
+                    up -> plural(s.mine.size, "part")
+                    else -> "Nothing up now"
                 }
+                Say(about, Type.bodySmall, color = c.text2, lines = 2)
+                Say(s.audience, Type.caption, color = c.text3, modifier = Modifier.clickable(onClickLabel = "Change who sees my status") { on.audience() }, lines = 2)
             }
         }
-        s.making.forEach { m ->
-            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                androidx.compose.material3.LinearProgressIndicator({ m.share }, Modifier.weight(1f), color = c.ink, trackColor = c.line)
-                Say(if (m.left > 1) "Sending, ${m.left} parts left" else "Sending, ${(m.share * 100).toInt()}%", Type.caption, color = c.text2)
-                IconBtn(R.drawable.ic_close, "Stop sending") { on.stop(m.mark) }
+        // The strip and the line under it take the same room with a status and without one: nothing jumps when the first part comes or the last goes.
+        Column(Modifier.fillMaxWidth().heightIn(min = 124.dp), Arrangement.spacedBy(8.dp)) {
+            if (up || s.making.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().height(80.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                    val before = known.value
+                    androidx.compose.runtime.SideEffect { known.value = s.mine.map { it.guid }.toSet() }
+                    s.mine.forEachIndexed { i, p -> androidx.compose.runtime.key(p.guid) {
+                        val new = remember { before != null && p.guid !in before } // posted while the place is open: it is woven in
+                        Box(Modifier.arrive(true, new).size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
+                            .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
+                            when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Say(p.text.take(40), Type.caption, Modifier.padding(4.dp), Color.White, lines = 4) }
+                            if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
+                            if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
+                        }
+                    } }
+                    s.making.forEach { m -> Spool(m, dye.solid) { on.stop(m.mark) } }
+                }
+                when {
+                    s.mine.any { it.failed } -> Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Glyph(R.drawable.ic_error, tint = c.danger, size = 18.dp)
+                        Say("A part did not reach the others. Tap it to send it again.", Type.caption, color = c.danger)
+                    }
+                    else -> SeenBy(seen, felt, on.seenBy)
+                }
+            } else Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).drawBehind {
+                // The thread still to come: dashed, along the foot of the empty strip.
+                val y = size.height - 2.dp.toPx()
+                drawLine(c.lineStrong, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx(), StrokeCap.Round, future())
+            }.padding(bottom = 12.dp), Arrangement.Center) {
+                Say("Add a photo, a video or some words. They go after 24 hours.", Type.bodySmall, color = c.text2)
+                Say("Who saw it shows here, with their faces.", Type.caption, Modifier.padding(top = 4.dp), c.text3)
             }
         }
-        if (s.mine.any { it.failed }) Say("A part did not reach the others. Tap it to send it again.", Type.caption, color = c.danger)
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Chip("Camera", false, R.drawable.ic_photo_camera) { on.camera() }
-            Chip("Gallery", false, R.drawable.ic_photo_library) { on.gallery() }
-            Chip("Words", false, R.drawable.ic_edit) { on.words() }
-            if (s.mine.isNotEmpty()) Chip("Viewers", false, R.drawable.ic_visibility) { on.openMine() }
+        Band(listOf(Triple("Camera", R.drawable.ic_photo_camera, on.camera), Triple("Gallery", R.drawable.ic_photo_library, on.gallery), Triple("Words", R.drawable.ic_edit, on.words)))
+    }
+}
+
+/** "Seen by 4" with the latest faces, one touch to the list of who saw it. */
+@Composable
+private fun SeenBy(seen: List<app.relay.core.Contact>, felt: Int, onClick: () -> Unit) {
+    val c = Ui.c
+    val names = seen.take(2).joinToString(" and ") { it.shown } + if (seen.size > 2) " and ${seen.size - 2} more" else ""
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clip(Shape.full).then(if (seen.isEmpty()) Modifier else Modifier.clickable(onClickLabel = "Who saw it", onClick = onClick))
+        .semantics(mergeDescendants = true) { contentDescription = if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}: $names" + if (felt > 0) ", ${plural(felt, "reaction")}" else "" },
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (seen.isNotEmpty()) Box(Modifier.height(28.dp).width((28 + 18 * (minOf(seen.size, 4) - 1)).dp)) {
+            seen.take(4).forEachIndexed { i, p -> Box(Modifier.padding(start = (18 * i).dp).size(28.dp).clip(Shape.full).background(c.surface).padding(2.dp)) { Avatar(p.id, p.shown, p.avatar, 24.dp) } }
+        }
+        Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = if (seen.isEmpty()) c.text3 else c.text, lines = 1)
+        if (felt > 0) Say("· ${plural(felt, "reaction")}", Type.caption, color = c.text2, lines = 1)
+        if (seen.isNotEmpty()) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)); Glyph(R.drawable.ic_chevron_right, tint = c.text3, size = 20.dp) }
+    }
+}
+
+/** A part being sent: a frame on the strip with its thread running across as far as it got. */
+@Composable
+private fun Spool(m: Making, dye: Color, onStop: () -> Unit) {
+    val c = Ui.c
+    Box(Modifier.size(56.dp, 80.dp).clip(Shape.s).background(c.surface2).drawBehind {
+        val y = size.height - 12.dp.toPx(); val x0 = 8.dp.toPx(); val x1 = size.width - 8.dp.toPx()
+        drawLine(c.lineStrong, Offset(x0, y), Offset(x1, y), 1.2.dp.toPx(), StrokeCap.Round)
+        val to = x0 + (x1 - x0) * m.share.coerceIn(0f, 1f)
+        drawLine(dye, Offset(x0, y), Offset(to, y), 2.6.dp.toPx(), StrokeCap.Round); drawCircle(dye, 3.2.dp.toPx(), Offset(to, y))
+    }.semantics(mergeDescendants = true) { contentDescription = "Being sent, ${(m.share * 100).toInt()}%" }) {
+        IconBtn(R.drawable.ic_close, "Stop sending", Modifier.align(Alignment.TopCenter), size = 20.dp) { onStop() }
+    }
+}
+
+/** Three ways to add, as one band: never wraps, whatever the width and the size of the text. */
+@Composable
+private fun Band(ways: List<Triple<String, Int, () -> Unit>>) {
+    val c = Ui.c
+    val tap = haptics()
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { minOf(14.sp.toPx(), 18.dp.toPx()).toSp() }
+    Row(Modifier.fillMaxWidth().height(64.dp).clip(Shape.m).background(c.surface2)) {
+        ways.forEachIndexed { i, (label, icon, go) ->
+            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 14.dp).background(c.line))
+            Column(Modifier.weight(1f).fillMaxHeight().clickable(role = androidx.compose.ui.semantics.Role.Button) { tap.play(Tap.PICK); go() }.semantics(mergeDescendants = true) { contentDescription = label },
+                Arrangement.Center, Alignment.CenterHorizontally) {
+                Glyph(icon, tint = c.text, size = 22.dp)
+                androidx.compose.material3.Text(label, Modifier.padding(top = 4.dp).clearAndSetSemantics { }, color = c.text, style = Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.3f), maxLines = 1)
+            }
         }
     }
 }
@@ -370,6 +414,8 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
     val pluck = rememberPluck()
     val press = remember { MutableInteractionSource() }
     var menu by remember { mutableStateOf(false) }
+    var known by remember { androidx.compose.runtime.mutableLongStateOf(card.latest) }
+    LaunchedEffect(card.latest) { if (card.latest > known && !still) pluck.go(); known = card.latest } // a new part: the card's thread swings once
     LaunchedEffect(press, still) { if (!still) press.interactions.collect { if (it is PressInteraction.Press) launch { pluck.go() } } }
     val fresh = card.fresh > 0 && !card.muted
     val ink = if (fresh) dye.onCloth else Ui.c.text
@@ -396,7 +442,8 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
                 .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 18.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(60.dp).ring(card.parts, if (card.muted) 0 else card.fresh, if (fresh) dye.onCloth else dye.solid), Alignment.Center) { Avatar(card.id, card.name, card.picture, 50.dp, Modifier.shared(Travel.face("status/" + card.id), Shape.full)) }
+            Box(Modifier.size(60.dp).statusRing(card.parts, if (card.muted) 0 else card.fresh, if (fresh) dye.onCloth else dye.solid, card.latest, 5.dp, plain = if (fresh) dye.onCloth.copy(alpha = 0.45f) else Ui.c.lineStrong)
+                .semantics { contentDescription = ringWords(card.parts, if (card.muted) 0 else card.fresh) }, Alignment.Center) { Avatar(card.id, card.name, card.picture, 50.dp, Modifier.shared(Travel.face("status/" + card.id), Shape.full)) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Say(card.name, Type.titleSmall, color = ink, lines = 2)
                 Say(about, Type.bodySmall, color = soft, lines = 2)

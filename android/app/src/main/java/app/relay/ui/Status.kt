@@ -153,7 +153,7 @@ private const val SHOWN = 6_000
 
 /** Somebody's status, one part after the other. Hold to pause, tap the sides to move, swipe up to react. */
 @Composable
-fun StatusPage(who: String) {
+fun StatusPage(who: String, seenFirst: Boolean = false) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -165,7 +165,10 @@ fun StatusPage(who: String) {
     var at by rememberSaveable(now) { mutableIntStateOf(-1) }
     var hold by remember { mutableStateOf(false) }
     var away by remember { mutableStateOf(false) }
-    var sheet by remember { mutableStateOf(false) }
+    val seenList = rememberHub() // back from a chat opened from "Seen by" shows the list again
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (seenFirst && !asked) { asked = true; seenList.show() } }
+    val sheet = seenList.shown
     var feel by remember { mutableStateOf(false) }
     var words by remember(now) { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
@@ -184,6 +187,7 @@ fun StatusPage(who: String) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { away = false }
     LaunchedEffect(all) { if (all != null) { if (all.isEmpty()) nav.back() else if (at < 0) at = all.indexOfFirst { !it.seen }.coerceAtLeast(0) else if (at > all.lastIndex) at = all.lastIndex } }
     val s = all?.getOrNull(at)
+    LaunchedEffect(mine, s?.guid) { if (mine) a.run { engine.tx { MyLook.mark(this, engine.now()) } } } // what was seen until now is no news any more
     val files by remember(s?.guid) { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(emptyList())
     val f = files.firstOrNull()
     val ready = f == null || f.path != null
@@ -256,16 +260,16 @@ fun StatusPage(who: String) {
         if (mine && s != null) Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val seen by remember(s.guid) { a.dao.viewersFlow(s.guid) }.collectAsStateWithLifecycle(emptyList())
             val felt by androidx.compose.runtime.produceState(emptyMap<String, Pair<Long, String?>>(), seen) { value = a.engine.tx { Stories.viewers(this, s.guid, seen.map { it.contact.id }) } }
-            Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { sheet = true }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
+            Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { seenList.show() }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
             val saver = rememberSaver()
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
             IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
             if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
-            if (sheet) Sheet({ sheet = false }) {
+            if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p ->
                     val (t, e) = felt[p.contact.id] ?: (0L to null)
-                    PersonRow(p.contact, { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { if (e != null) Say(e, Type.title, Modifier.semantics { contentDescription = "Reacted with ${FEELINGS.firstOrNull { it.first == e }?.second ?: e}" }); if (t > 0) Say(moment(c, t), Type.caption, color = Ui.c.text2) } }) { sheet = false; nav.talk(p.contact.id) }
+                    PersonRow(p.contact, { Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { if (e != null) Say(e, Type.title, Modifier.semantics { contentDescription = "Reacted with ${FEELINGS.firstOrNull { it.first == e }?.second ?: e}" }); if (t > 0) Say(moment(c, t), Type.caption, color = Ui.c.text2) } }) { seenList.go(nav, Page.Talk(p.contact.id)) }
                 } }
             }
         } else if (s != null && person != null) Column(Modifier.fillMaxWidth()) {

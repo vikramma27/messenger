@@ -83,7 +83,7 @@ fun ChatInfo(chat: String) {
 
 @Composable
 private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
+    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp, person = false) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
     Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
@@ -182,7 +182,9 @@ private fun GroupInfo(x: ChatItem) {
     val people by remember(id) { a.dao.peopleFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val admin = people.any { it.contact.id == me?.id && it.admin }
     val call = rememberCaller()
-    var who by remember { mutableStateOf<Person2?>(null) }
+    val hub = rememberHub() // back from a member's page shows their sheet again
+    var whoId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val who = if (hub.shown) people.find { it.contact.id == whoId } else null
     var add by remember { mutableStateOf(false) }
     var joinLink by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
@@ -207,7 +209,7 @@ private fun GroupInfo(x: ChatItem) {
     Card {
         people.forEachIndexed { i, p ->
             if (i > 0) Line()
-            Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) who = p }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { if (p.contact.id != me?.id) { whoId = p.contact.id; hub.show() } }.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Avatar(p.contact.id, p.contact.shown, p.contact.avatar, 40.dp)
                 Column(Modifier.weight(1f)) { Say(if (p.contact.id == me?.id) "You" else p.contact.shown, Type.titleSmall, lines = 1); if (p.contact.handle.isNotEmpty()) Say("@${p.contact.handle}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
                 if (p.contact.id == x.chat.creator) Say("Made the group", Type.caption, color = Ui.c.ink) else if (p.admin) Say("Admin", Type.caption, color = Ui.c.ink)
@@ -218,9 +220,9 @@ private fun GroupInfo(x: ChatItem) {
         ClearItem(x)
         if (!x.chat.left) { Line(); Item("Leave the group", if (admin && people.count { it.admin } == 1 && people.size > 1) "Somebody else becomes the admin" else null, R.drawable.ic_logout, danger = true) { leave = true } }
     }
-    who?.let { p -> Sheet({ who = null }) {
-        fun act(b: suspend Acts.() -> Unit) { who = null; a.run(block = b) }
-        Item(p.contact.shown, "Open details", R.drawable.ic_person) { who = null; nav.go(Page.Info(p.contact.id)) }
+    who?.let { p -> Sheet({ hub.close() }) {
+        fun act(b: suspend Acts.() -> Unit) { hub.close(); a.run(block = b) }
+        Item(p.contact.shown, "Open details", R.drawable.ic_person) { hub.go(nav, Page.Info(p.contact.id)) }
         if (p.contact.bond == Bond.FRIEND) Item("Message", icon = R.drawable.ic_chat_bubble) { act { chats.change(p.contact.id) { it }; nav.talk(p.contact.id) } }
         // The one who made the group stays, with their right, whatever later admins do.
         if (admin && p.contact.id != x.chat.creator) {
