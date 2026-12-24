@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recent chats in Android's share sheet: the app pushes them as shortcuts with this category (Notifier.SHARE). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <share-target android:targetClass="app.relay.MainActivity">
+        <data android:mimeType="*/*"/>
+        <category android:name="app.relay.SHARE"/>
+    </share-target>
+</shortcuts>

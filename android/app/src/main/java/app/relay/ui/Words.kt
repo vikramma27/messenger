@@ -58,6 +58,8 @@ fun explain(x: Throwable): String = when (x) {
         "not_connected" -> "You are not connected with this person any more."
         "admin_only" -> "Only a group admin can do this."
         "last_admin" -> "Make somebody else admin first."
+        "creator" -> "The person who made the group stays in it, as an admin."
+        "closed" -> "This poll is closed."
         "too_many" -> "A group can have up to 50 people."
         "empty" -> "There is nothing to send yet."
         "too_long" -> "This text is too long for one message."

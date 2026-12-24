@@ -181,7 +181,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         val at = remember(text, w.text.selection) { mentionAt(text, w.text.selection) }
         if (at != null && people.isNotEmpty()) {
             val fit = people.filter { it.shown.contains(at.second, true) || it.handle.startsWith(at.second, true) }.take(20)
-            if (fit.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp).background(c.surface)) {
+            val all = people.size > 1 && "everybody".startsWith(at.second, true) // a group: name all members at once
+            if (fit.isNotEmpty() || all) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp).background(c.surface)) {
+                if (all) item("*") { Item("Everybody", "Reaches all members, also those who muted the group") { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "@everybody ") }; w.named += app.relay.core.Everyone.WHO to "@everybody" } }
                 items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") }; w.named += p.id to tag } }
             }
         }

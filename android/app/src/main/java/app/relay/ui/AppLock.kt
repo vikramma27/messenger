@@ -38,7 +38,7 @@ private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 
 /** A page over everything that is open, in a window of its own: what lies below keeps its state and cannot be read or touched. */
 @Composable
-private fun Over(onClose: () -> Unit, content: @Composable () -> Unit) =
+internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) =
     Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { content() } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
@@ -111,7 +111,7 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (!phone) runCatching { c.startActivity(Intent(ACTION_SECURITY_SETTINGS)) }
             else { how = false; if (!s.lock || own) host?.phoneLock("Lock the app") { drop(); lock(true) } }
         }
-        Choice("A code of your own", "Only for this app. Somebody who knows the phone's PIN does not get in.", s.lock && own) { how = false; if (!own) new = true }
+        Choice("A code of your own", "Only for this app. Somebody who knows the phone's PIN does not get in.", s.lock && own) { how = false; if (!own) new = true else if (!s.lock) lock(true) } // set earlier for hidden chats
     }
     if (new) Over({ new = false }) {
         NewCode({ new = false }) { code ->
@@ -124,7 +124,7 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 }
 
 @Composable
-private fun NewCode(onBack: () -> Unit, onCode: suspend (String) -> Unit) {
+internal fun NewCode(onBack: () -> Unit, onCode: suspend (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var first by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }

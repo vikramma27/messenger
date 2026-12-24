@@ -589,7 +589,7 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
             Box(Modifier.size(40.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 10.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 24.dp) }
             Column(Modifier.weight(1f)) {
                 Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
-                Say(when { live -> "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
+                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -612,11 +612,11 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     var who by remember { mutableStateOf(false) }
     Column(Modifier.width(280.dp).padding(12.dp), Arrangement.spacedBy(6.dp)) {
         Say(p.question, Type.titleSmall)
-        Say(if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
+        Say(if (p.closed) "Closed" else if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
         p.options.forEachIndexed { i, o ->
             val n = votes.count { i in it.value }
             val on = i in my
-            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
+            Column(Modifier.fillMaxWidth().clip(Shape.s).clickable(enabled = !p.closed) { val next = if (p.many) { if (on) my - i else my + i } else if (on) emptyList() else listOf(i); a.run { chats.vote(x.message, next) } }.padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = "$o, ${plural(n, "vote")}" + if (on) ", your choice" else "" }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(if (p.many) Shape.xs else Shape.full).then(if (on) Modifier.background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid) else Modifier.border(1.5.dp, quiet, if (p.many) Shape.xs else Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 14.dp, tint = if (mine) c.ink else c.onInk) }
                     Say(o, Type.bodySmall, Modifier.weight(1f)); Text("$n", style = Type.meta)
@@ -626,6 +626,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { a.run { chats.closePoll(x.message) } }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }
