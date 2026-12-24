@@ -1,9 +1,13 @@
 package app.relay.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -24,11 +28,16 @@ class Media internal constructor(private val e: Engine) {
     @Volatile var metered: () -> Boolean = { false }
 
     private val uploads = Channel<Unit>(Channel.CONFLATED)
+    private val repeats = Channel<Unit>(Channel.CONFLATED)
     private val slots = Semaphore(3)
+    private val loads = HashMap<Long, Deferred<Int>>()
 
-    internal fun start() { e.scope.launch { for (x in uploads) uploadAll() } }
+    internal fun start() {
+        e.scope.launch { for (x in uploads) uploadAll(false) }
+        e.scope.launch { for (x in repeats) uploadAll(true) }
+    }
 
-    fun resume() { uploads.trySend(Unit) }
+    fun resume() { uploads.trySend(Unit); repeats.trySend(Unit) }
 
     // ---- sending
 
@@ -49,15 +58,16 @@ class Media internal constructor(private val e: Engine) {
         f.copy(id = 0, message = "", path = path, blob = "")
     }
 
-    private suspend fun uploadAll() {
+    private suspend fun uploadAll(again: Boolean) {
         while (true) {
-            val row = e.tx { nextUpload() } ?: return
+            val row = e.tx { nextUpload(again, e.now()) } ?: return
             try {
-                upload(row)
+                if (again) uploadAgain(row) else upload(row)
             } catch (x: CancellationException) {
                 throw x
             } catch (x: Refused) {
                 if (x.status == 401 || x.status == 403 || x.status >= 500 && x.status != 507) return // later
+                if (again) { e.tx { update(row.copy(nextAt = e.now() + Engine.HOUR)) }; continue }
                 e.tx { failed(row.guid); update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
             } catch (x: IOException) {
                 return // no network: the next connection continues
@@ -67,22 +77,11 @@ class Media internal constructor(private val e: Engine) {
 
     private suspend fun upload(row: Outbox) {
         for (f in e.tx { files(row.guid) }) {
-            var blob = f.blob
             val file = e.files.file(f.path ?: continue)
-            for (attempt in 0..1) {
-                if (blob.isEmpty()) {
-                    blob = e.net().createBlob(file.length())
-                    e.tx { update(f.copy(blob = blob)) } // remembered first, so an interrupted upload goes on
-                }
-                try {
-                    e.net().upload(blob, file) { n -> show(f.id, n, file.length()) }
-                    break
-                } catch (x: Refused) {
-                    if (x.status != 404 || attempt == 1) throw x
-                    blob = "" // the server has forgotten it meanwhile
-                } finally {
-                    progress.update { it - f.id }
-                }
+            try {
+                bring(file, f.blob, { n -> show(f.id, n, file.length()) }) { blob -> e.tx { update(f.copy(blob = blob)) } }
+            } finally {
+                progress.update { it - f.id }
             }
         }
         e.tx {
@@ -101,6 +100,45 @@ class Media internal constructor(private val e: Engine) {
         }
     }
 
+    /** Brings a file to the service. [remember] keeps its place there before the first byte, so an interrupted upload goes on. */
+    private suspend fun bring(file: File, known: String, show: (Long) -> Unit = {}, copies: Int = 0, remember: suspend (String) -> Unit = {}): String {
+        var blob = known
+        for (attempt in 0..1) {
+            if (blob.isEmpty()) blob = e.net().createBlob(file.length(), copies).also { remember(it) }
+            try {
+                e.net().upload(blob, file, show)
+                break
+            } catch (x: Refused) {
+                if (x.status != 404 || attempt == 1) throw x
+                blob = "" // the service has forgotten it meanwhile
+            }
+        }
+        return blob
+    }
+
+    /** Another phone misses an old file that this one still has: the same encrypted bytes go up once more. */
+    private suspend fun uploadAgain(row: Outbox) {
+        val p = json.decodeFromString(Packet.serializer(), row.packet)
+        val answer = p.body as Have
+        fun packet(b: Have) = json.encodeToString(Packet.serializer(), p.copy(body = b))
+        val f = e.tx { with(e.finder) { held(answer.target, answer.hash) } }
+        if (f != null && metered() && f.kind !in e.settings.value.autoMobile) {
+            e.tx { update(row.copy(nextAt = e.now() + 15 * 60_000)) } // big files for others do not cost this person's mobile data
+            return
+        }
+        val blob = f?.let { bring(e.files.file(it.path!!), answer.blob, copies = 1) { b -> e.tx { update(row.copy(packet = packet(answer.copy(blob = b)))) } } }
+        e.tx {
+            outboxRow(row.id)?.let { update(it.copy(packet = packet(answer.copy(has = blob != null, blob = blob.orEmpty())), ready = true, again = false, nextAt = 0)) }
+            after { e.wakeSender() }
+        }
+    }
+
+    /** The service forgets every file after a while. Pictures of people and groups are also for those who come later, so they are put there anew. */
+    internal suspend fun renew(picture: String?, r: FileRef?): FileRef? {
+        val file = picture?.let { e.files.file(it.substringBefore(':')) }?.takeIf { it.exists() } ?: return null
+        return r?.copy(blob = bring(file, ""))
+    }
+
     /** Pictures of people and groups are not part of a chat; only the reference stays. */
     private fun Tx.forgetRows(guid: String) = dropFiles(guid)
 
@@ -117,30 +155,67 @@ class Media internal constructor(private val e: Engine) {
         }
     }
 
-    /** True when the file is on this phone afterwards. */
-    suspend fun fetch(id: Long): Boolean = slots.withPermit {
-        val f = e.tx { file(id)?.takeIf { it.state != FileState.READY && it.state != FileState.GONE }?.also { fileState(id, FileState.LOADING) } }
-            ?: return@withPermit e.tx { file(id)?.state == FileState.READY }
-        val path = f.path ?: e.files.newPath().also { p -> e.tx { update(f.copy(path = p, state = FileState.LOADING)) } }
+    /** What should have loaded by itself but did not: the network went away, or this phone is new. */
+    internal suspend fun catchUp() = e.tx { missing(e.now() - 30 * Engine.DAY) }.forEach(::offer)
+
+    /** The service may forget this file as far as this phone is concerned; with [everywhere] it has to. */
+    internal fun Tx.letGo(blob: String, everywhere: Boolean = false) {
+        if (blob.isEmpty()) return
+        put(Held(blob, everywhere))
+        after { tell() }
+    }
+
+    /** Says it, until the service confirms. */
+    internal fun tell() { e.scope.launch { val h = e.tx { held() }; if (h.isNotEmpty()) e.api?.live?.got(h) } }
+
+    /**
+     * Gets a file and returns its state: [FileState.READY], or [FileState.ASKED] when the service has it no
+     * longer and the other phones of the chat were asked; then it comes by itself. Goes on when the screen closes.
+     */
+    suspend fun fetch(id: Long): Int = synchronized(loads) {
+        loads[id] ?: e.scope.async { try { get(id) } finally { synchronized(loads) { loads.remove(id) } } }.also { loads[id] = it }
+    }.await()
+
+    /** The account whose phone is about to send this file again, once one has said that it has it. */
+    suspend fun source(id: Long): String? = e.tx { question(id)?.source?.substringBeforeLast('.')?.ifEmpty { null } }
+
+    private suspend fun get(id: Long): Int {
+        val f = e.tx { file(id) } ?: return FileState.GONE
+        if (f.state == FileState.READY || f.once && f.state == FileState.GONE) return f.state
+        if (f.blob.isNotEmpty()) {
+            val s = slots.withPermit { load(id) }
+            if (s != FileState.GONE) return s
+        }
+        return e.tx { with(e.finder) { ask(id) } }
+    }
+
+    private suspend fun load(id: Long): Int {
+        val f = e.tx { file(id)?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return FileState.GONE
         val state = try {
-            download(f.ref(), path) { n -> show(id, n, f.size) }
+            if (download(f.ref(), f.path!!) { n -> show(id, n, f.size) }) FileState.READY else FileState.FAILED
         } catch (x: CancellationException) {
             throw x
         } catch (x: IOException) {
-            if (x is Refused && x.status == 404) FileState.GONE else FileState.FAILED
+            if (x is Refused && x.status == 404) FileState.GONE else { e.tx { fileState(id, FileState.FAILED) }; return FileState.FAILED }
         } finally {
             progress.update { it - id }
         }
-        e.tx { fileState(id, state) }
-        state == FileState.READY
+        // Here, forgotten by the service, or not what the sender described: in every case its place there is of no use any more.
+        e.tx {
+            if (file(id) == null) after { e.files.drop(f.path) } // the message was deleted meanwhile
+            else update(f.copy(blob = "", state = if (state == FileState.GONE) FileState.REMOTE else state))
+            if (state != FileState.GONE) letGo(f.blob)
+        }
+        return state
     }
 
-    private suspend fun download(r: FileRef, path: String, progress: (Long) -> Unit = {}): Int {
+    /** False when the bytes are not those the sender described, twice. */
+    private suspend fun download(r: FileRef, path: String, progress: (Long) -> Unit = {}): Boolean {
         for (attempt in 0..1) {
             e.net().download(r.blob, e.files.part(path), progress)
-            if (withContext(Dispatchers.IO) { e.files.accept(path, r.hash) }) return FileState.READY
+            if (withContext(Dispatchers.IO) { e.files.accept(path, r.hash) }) return true
         }
-        return FileState.FAILED // twice the wrong bytes: not a transmission error
+        return false
     }
 
     internal fun fetchAvatar(who: String?, r: FileRef?) = picture(r) { p ->
@@ -157,9 +232,16 @@ class Media internal constructor(private val e: Engine) {
         e.scope.launch {
             if (r == null) { e.tx { save(null) }; return@launch }
             if (r.size > MAX_PICTURE || r.blob.isEmpty()) return@launch
-            e.attempt {
-                val path = e.files.newPath()
-                if (download(r, path) == FileState.READY) e.tx { save("$path:${r.key}") }
+            repeat(5) {
+                e.online.first { it == Online.ON }
+                try {
+                    val path = e.files.newPath()
+                    if (download(r, path)) e.tx { save("$path:${r.key}") }
+                    return@launch
+                } catch (x: IOException) {
+                    if (x is Refused && x.status == 404) return@launch
+                    delay(3_000) // the network went away in the middle
+                }
             }
         }
     }
@@ -178,9 +260,9 @@ class Media internal constructor(private val e: Engine) {
         after { e.files.drop(f.path) }
     }
 
-    /** Frees storage: the files go, the messages stay and can fetch them again while the server has them. */
+    /** Frees storage: the files go, the messages stay and can get them again from another phone of the chat. */
     suspend fun free(all: List<FileRow>) = e.tx {
-        all.filter { it.path != null }.forEach { f -> update(f.copy(path = null, state = if (f.blob.isEmpty()) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }
+        all.filter { it.path != null }.forEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }
     }
 
     internal suspend fun sweep() {

@@ -81,6 +81,15 @@ class Relay : AutoCloseable {
         return Invite.parse(Regex("""\w+://join\?\S+""").find(out)?.value ?: error(out), "relayapp") ?: error("bad link in $out")
     }
 
+    /** What the operator can see: "blobs" it holds, messages "queued" and so on. */
+    fun count(what: String): Int {
+        val rt = File(dir, "runtime.json").readText()
+        fun field(k: String) = Regex("\"$k\":\"?([^\",}]+)").find(rt)!!.groupValues[1]
+        val c = java.net.URI("http://127.0.0.1:${field("innerPort")}/admin/stats").toURL().openConnection().apply { setRequestProperty("Authorization", "Bearer ${field("adminToken")}") }
+        val stats = c.getInputStream().use { it.readBytes().decodeToString() }
+        return Regex("\"$what\":(\\d+)").find(stats)!!.groupValues[1].toInt()
+    }
+
     override fun close() { down(); dir.deleteRecursively() }
 }
 

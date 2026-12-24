@@ -324,7 +324,7 @@ private fun FileEntry(f: FileItem) {
     Item(if (sound) f.file.name.ifEmpty { "Voice message" } else f.file.name.ifEmpty { "Document" }, "$name · ${dayAndTime(c, f.at)} · " + if (sound) length(f.file.millis) else size(c, f.file.size), if (sound) (if (on) R.drawable.ic_pause else R.drawable.ic_play_arrow) else R.drawable.ic_description,
         onLong = { nav.talk(f.chat, f.file.message) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(f.chat, f.file.message) } }) {
         when {
-            f.file.state != FileState.READY -> a.run { if (!engine.media.fetch(f.file.id)) say("The file could not be loaded.") }
+            f.file.state != FileState.READY -> a.run { load(f.file) }
             sound -> a.graph.voice.play(a.engine, f.file, f.chat, name)
             else -> try { openOutside(c, f.file) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
         }

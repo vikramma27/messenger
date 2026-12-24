@@ -1,5 +1,6 @@
 package app.relay.core
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -7,8 +8,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -35,7 +39,9 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.coroutines.resumeWithException
@@ -68,7 +74,11 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable data class Mismatch(val account: String, val missing: List<Int> = emptyList(), val extra: List<Int> = emptyList(), val stale: List<Int> = emptyList(), val gone: Boolean = false)
 @Serializable data class Delivery(val id: Long = 0, val guid: String, val from: String, val fromDevice: Int, val kind: String, val body: String, val ts: Long)
 @Serializable data class PairBox(val id: String, val seconds: Int)
-@Serializable data class Frame(@SerialName("t") val type: String, val msgs: List<Delivery> = emptyList(), val room: Room? = null)
+@Serializable data class Frame(
+    @SerialName("t") val type: String, val msgs: List<Delivery> = emptyList(), val room: Room? = null, val ids: List<String> = emptyList(),
+    // the answer to one message sent over the live connection
+    val n: Long = 0, val ts: Long = 0, val status: Int = 0, val error: String = "", val detail: JsonElement? = null,
+)
 
 @Serializable data class GameKind(val id: String, val minSeats: Int, val maxSeats: Int)
 @Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
@@ -94,6 +104,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     private val http = client(server)
     private val tokenLock = Mutex()
     @Volatile var token: String? = null
+    @Volatile internal var live: Socket? = null
 
     suspend fun info(): ServerInfo = get<ServerInfo>("/v1/server", false).also { if (it.protocol > PROTOCOL) throw Refused(426, "old_app") }
     suspend fun register(handle: String, identityKey: ByteArray, recoveryKey: ByteArray, invite: String, device: NewDevice, pow: Pair<String, String>? = null): Session =
@@ -126,10 +137,22 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun putKeys(k: KeyUpload): KeyCounts = ask("PUT", "/v1/keys", json.encodeToJsonElement(KeyUpload.serializer(), k))
     suspend fun bundles(account: String, devices: List<Int>): Bundles = get("/v1/keys/$account" + devices.joinToString("&", if (devices.isEmpty()) "" else "?") { "device=$it" })
 
-    /** Returns the server time of acceptance. */
-    suspend fun send(envelopes: List<Envelope>): Long =
-        ask<JsonObject>("POST", "/v1/messages", buildJsonObject { put("envelopes", json.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(Envelope.serializer()), envelopes)) })
-            .getValue("ts").jsonPrimitive.content.toLong()
+    /**
+     * Returns the server time of acceptance. [blobs] are the files that belong to this message: the service forgets them
+     * once every phone it went to has them. Goes over the live connection when there is one, which costs the service
+     * next to nothing; if that breaks, the same ids make sure that nothing arrives twice.
+     */
+    suspend fun send(envelopes: List<Envelope>, blobs: List<String> = emptyList()): Long {
+        val body = buildJsonObject {
+            put("envelopes", json.encodeToJsonElement(ListSerializer(Envelope.serializer()), envelopes))
+            if (blobs.isNotEmpty()) put("blobs", json.encodeToJsonElement(ListSerializer(String.serializer()), blobs))
+        }
+        live?.let { s ->
+            val text = body.toString()
+            if (text.length < LIVE_MAX) try { return s.send(text) } catch (x: Refused) { throw x } catch (_: IOException) { }
+        }
+        return ask<JsonObject>("POST", "/v1/messages", body).getValue("ts").jsonPrimitive.content.toLong()
+    }
 
     // ---- pairing with a new phone
     suspend fun openPair(): PairBox = ask("POST", "/v1/pair")
@@ -148,7 +171,9 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     // ---- attachments; both directions continue where they stopped
 
-    suspend fun createBlob(size: Long): String = ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size) }).getValue("id").jsonPrimitive.content
+    /** [copies]: how many phones it is for, when that is known already. */
+    suspend fun createBlob(size: Long, copies: Int = 0): String =
+        ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size); if (copies > 0) put("copies", copies) }).getValue("id").jsonPrimitive.content
     suspend fun dropBlob(id: String) { ask<JsonObject>("DELETE", "/v1/blobs/$id") }
 
     suspend fun upload(id: String, file: File, progress: (Long) -> Unit) {
@@ -179,6 +204,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     }
 
     suspend fun download(id: String, to: File, progress: (Long) -> Unit) {
+        if (!BLOB.matches(id)) throw Refused(404, "not_found") // it comes from somebody else's phone and becomes part of an address
         val have = if (to.exists()) to.length() else 0
         call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416).use { r ->
             if (r.code == 416) return // nothing left to fetch; the checksum decides
@@ -201,9 +227,33 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     // ---- live connection
 
-    class Socket(val frames: ReceiveChannel<Frame>, private val ws: WebSocket) {
+    inner class Socket internal constructor(val frames: ReceiveChannel<Frame>, private val ws: WebSocket, private val answers: ConcurrentHashMap<Long, CompletableDeferred<Frame>>) {
+        private val count = AtomicLong()
+
         fun ack(ids: List<Long>) = ws.send("""{"t":"ack","ids":[${ids.joinToString(",")}]}""")
-        fun close() { ws.close(1000, null) }
+        fun close() { if (live === this) live = null; ws.close(1000, null) }
+
+        /** These files are not needed here any more; a frame "got" confirms it. */
+        internal fun got(list: List<Held>) {
+            fun ids(x: List<Held>) = json.encodeToString(ListSerializer(String.serializer()), x.map { it.blob })
+            val (everywhere, here) = list.partition { it.everywhere }
+            ws.send("""{"t":"got","ids":${ids(here)},"drop":${ids(everywhere)}}""")
+        }
+
+        internal suspend fun send(body: String): Long {
+            val n = count.incrementAndGet()
+            val answer = CompletableDeferred<Frame>()
+            answers[n] = answer
+            try {
+                if (!ws.send("{\"t\":\"send\",\"n\":$n," + body.substring(1))) throw IOException("closed")
+                val f = withTimeoutOrNull(20_000) { answer.await() }
+                if (f == null) { ws.cancel(); throw IOException("no answer") } // a connection that looks alive but is not
+                if (f.type != "sent") throw Refused(f.status, f.error, f.detail)
+                return f.ts
+            } finally {
+                answers.remove(n)
+            }
+        }
     }
 
     /** [Socket.frames] ends, with the reason, when the connection does. */
@@ -211,10 +261,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         val t = bearer()
         val frames = Channel<Frame>(Channel.UNLIMITED)
         val opened = Channel<Unit>(1)
+        val answers = ConcurrentHashMap<Long, CompletableDeferred<Frame>>()
         val ws = http.newWebSocket(request("/v1/ws").header("Authorization", "Bearer $t").build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.trySend(Unit) }
             override fun onMessage(webSocket: WebSocket, text: String) {
-                runCatching { json.decodeFromString(Frame.serializer(), text) }.onSuccess { frames.trySend(it) }
+                runCatching { json.decodeFromString(Frame.serializer(), text) }.onSuccess { f ->
+                    // Answers do not queue up behind messages that are still being opened.
+                    if (f.type == "sent" || f.type == "no") answers.remove(f.n)?.complete(f) else frames.trySend(f)
+                }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); end(IOException("closed")) }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = end(IOException("closed"))
@@ -222,7 +276,12 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                 if (response?.code == 401) token = null
                 end(if (response != null) Refused(response.code, "unauthorized") else t)
             }
-            private fun end(why: Throwable) { opened.close(why); frames.close(why) }
+            private fun end(why: Throwable) {
+                opened.close(why)
+                frames.close(why)
+                if (live?.frames === frames) live = null
+                answers.values.forEach { it.completeExceptionally(IOException("closed")) }
+            }
         })
         try {
             opened.receive()
@@ -230,7 +289,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             ws.cancel()
             throw e
         }
-        return Socket(frames, ws)
+        return Socket(frames, ws, answers).also { live = it }
     }
 
     // ---- plumbing
@@ -266,6 +325,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     companion object {
         private const val CHUNK = 8L shl 20
+        private const val LIVE_MAX = 400_000
+        private val BLOB = Regex("[A-Za-z0-9_-]{8,64}")
 
         fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())
 

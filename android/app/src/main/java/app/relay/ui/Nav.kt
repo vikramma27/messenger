@@ -9,6 +9,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation3.runtime.NavKey
 import app.relay.Graph
 import app.relay.core.Engine
+import app.relay.core.FileRow
+import app.relay.core.FileState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -90,6 +92,21 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
 
     fun run(onDone: () -> Unit = {}, block: suspend Acts.() -> Unit): Job = scope.launch {
         try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { say(explain(x)) }
+    }
+
+    /** Gets a file that is not on this phone and says what happens when it is not here at once. */
+    suspend fun load(f: FileRow): Boolean {
+        when (engine.media.fetch(f.id)) {
+            FileState.READY -> return true
+            FileState.ASKED -> say(when (val who = engine.media.source(f.id)) {
+                null -> "The other phones of this chat were asked. It loads by itself as soon as one that has it is online."
+                engine.me.value?.id -> "Your other phone has it and sends it as soon as it can."
+                else -> "The phone of ${engine.tx { contact(who) }?.shown ?: "somebody in this chat"} has it and sends it as soon as it can."
+            })
+            FileState.GONE -> say(if (f.once) "This can no longer be opened." else "No phone in this chat has this file any more.")
+            else -> say("The file could not be loaded. Tap it to try again.")
+        }
+        return false
     }
 }
 

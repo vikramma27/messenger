@@ -46,15 +46,24 @@ class Chats internal constructor(private val e: Engine) {
         refresh(c.id)
     }
 
+    /** The files of a message leave this phone, and the service as far as this phone is concerned; with [everywhere], for everybody. */
+    private fun Tx.forget(guid: String, everywhere: Boolean = false) {
+        files(guid).forEach { f ->
+            after { e.files.drop(f.path) }
+            if (everywhere || f.state != FileState.READY) with(e.media) { letGo(f.blob, everywhere) }
+        }
+        dropFiles(guid)
+    }
+
     internal fun Tx.erase(guid: String) {
-        files(guid).forEach { f -> after { e.files.drop(f.path) } }
-        dropFiles(guid); dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid)
+        forget(guid)
+        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid)
     }
 
     /** "This message was deleted": the place stays, the content goes. */
     internal fun Tx.tombstone(m: Message) {
-        files(m.guid).forEach { f -> after { e.files.drop(f.path) } }
-        dropFiles(m.guid); dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid)
+        forget(m.guid, m.mine)
+        dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid)
         update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, read = true, kind = MessageKind.TEXT))
         refresh(m.chat)
     }
@@ -70,8 +79,8 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     internal fun Tx.eraseStory(guid: String) {
-        files(guid).forEach { f -> after { e.files.drop(f.path) } }
-        dropFiles(guid); dropOutboxOf(guid); dropSent(guid); dropViewers(guid); dropStory(guid)
+        forget(guid, story(guid)?.who == e.need().id)
+        dropOutboxOf(guid); dropSent(guid); dropViewers(guid); dropStory(guid)
     }
 
     // ---- messages

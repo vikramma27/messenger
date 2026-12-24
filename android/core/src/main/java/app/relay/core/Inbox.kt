@@ -17,6 +17,7 @@ internal class Inbox(private val e: Engine) {
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
             }
             "room" -> f.room?.let { e.emit(Event.Table(it)) }
+            "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }
     }
 
@@ -91,6 +92,8 @@ internal class Inbox(private val e: Engine) {
             }
             is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = Mark.checked(b.mark))); after { media.fetchAvatar(null, b.avatar) } }
             is Resend -> resend(d, b)
+            is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
+            is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
             is GroupState -> groupState(m, d.from, true, p.group ?: return, b)
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
@@ -128,7 +131,10 @@ internal class Inbox(private val e: Engine) {
                 val mention = !mine && b.mentions.any { it.who == m.id }
                 val extra = if (b.mentions.isEmpty() && b.link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, b.link))
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
-                    b.files.take(MAX_FILES).forEach { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
+                    b.files.take(MAX_FILES).forEach { f ->
+                        val id = add(f.row(p.id))
+                        if (mine && f.once) with(e.media) { letGo(f.blob) } else after { e.media.offer(id) } // what one sent to be seen once is not seen on one's other phones
+                    }
                 }
             }
             is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT }?.let { x ->
@@ -197,6 +203,8 @@ internal class Inbox(private val e: Engine) {
                 if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
             }
             is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts) }
+            is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
+            is Have -> with(e.finder) { found(from, device, b) }
             else -> Unit // belongs elsewhere, or a trick
         }
     }

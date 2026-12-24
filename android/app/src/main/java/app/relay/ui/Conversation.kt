@@ -180,8 +180,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     fun openFile(m: MessageItem, f: FileRow) {
         when {
             f.once && m.message.mine -> Unit
-            f.state == FileState.GONE -> a.say("This file is no longer on the service. Ask for it again.")
-            f.state != FileState.READY -> a.run { engine.media.fetch(f.id).also { if (!it) say("The file could not be loaded. Tap it to try again.") else if (f.once) nav.go(Page.Viewer(f.id, null)) } }
+            f.state != FileState.READY -> a.run { if (load(f) && f.once) nav.go(Page.Viewer(f.id, null)) }
             f.kind == FileKind.IMAGE || f.kind == FileKind.VIDEO -> nav.go(Page.Viewer(f.id, if (f.once) null else chat))
             else -> try { openOutside(context, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") }
         }

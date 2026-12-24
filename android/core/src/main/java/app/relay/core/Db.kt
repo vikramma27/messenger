@@ -67,9 +67,13 @@ class LaterItem(@Embedded val later: Later, @Relation(parentColumn = "guid", ent
 /** Files under this name are the stickers a person kept; they belong to no message. */
 const val SHELF = "shelf"
 
-object FileState { const val REMOTE = 0; const val LOADING = 1; const val READY = 2; const val FAILED = 3; const val GONE = 4 }
+/** ASKED: not on the service any more, the other phones of the chat were asked for it. GONE: none of them has it. */
+object FileState { const val REMOTE = 0; const val LOADING = 1; const val READY = 2; const val FAILED = 3; const val GONE = 4; const val ASKED = 5 }
 
-/** An attachment. [path] names the encrypted copy on this phone; the bytes there equal the uploaded ones. */
+/**
+ * An attachment. [path] names the encrypted copy on this phone; the bytes there equal the uploaded ones. [blob] is its place
+ * on the service: on the sender's phone until it is sent, on the others until they have it.
+ */
 @Entity(indices = [Index("message"), Index("state")])
 data class FileRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -81,6 +85,15 @@ data class FileRow(
     override fun equals(other: Any?) = other is FileRow && other.id == id && other.state == state && other.path == path && other.blob == blob && other.opened == opened
     override fun hashCode() = id.hashCode()
 }
+
+/**
+ * A question for file [file]. [asked]: accounts. [yes], [no]: phones ("account.device") that have it or do not.
+ * [source]: the phone that was told to send it, at [since].
+ */
+@Entity data class Ask(@PrimaryKey val file: Long, val at: Long, val asked: String, val yes: String = "", val no: String = "", val source: String = "", val since: Long = 0)
+
+/** A file on the service that this phone needs no longer; kept until the service has heard it. [everywhere]: ours, and nobody shall have it any more. */
+@Entity data class Held(@PrimaryKey val blob: String, val everywhere: Boolean = false)
 
 @Entity(primaryKeys = ["message", "who"]) data class Reaction(val message: String, val who: String, val emoji: String, val at: Long)
 @Entity(primaryKeys = ["message", "who"]) data class Receipt(val message: String, val who: String, val delivered: Long, val read: Long)
@@ -95,6 +108,7 @@ data class Outbox(
     val chat: String? = null, // where the sender's other devices file their copy; null: they get none
     val shows: Boolean = false, // the state of a visible message depends on it
     val ready: Boolean = true, // false while its attachments are still being uploaded
+    val again: Boolean = false, // an old file for somebody who misses it: goes up beside new messages, never before them
     val tries: Int = 0, val nextAt: Long = 0,
 ) {
     companion object { const val NEVER = Long.MAX_VALUE }
@@ -269,6 +283,17 @@ interface Dao {
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()
     @Query("SELECT path FROM FileRow WHERE path IS NOT NULL") fun filePaths(): List<String>
+    /** What should have loaded by itself but did not, for example because the network went away. */
+    @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
+    @Upsert fun put(x: Ask)
+    @Query("SELECT * FROM Ask WHERE file=:file") fun question(file: Long): Ask?
+    @Query("SELECT Ask.* FROM Ask JOIN FileRow f ON f.id=file WHERE f.state=5 AND source!='' AND since<:before LIMIT 50") fun slowAsks(before: Long): List<Ask>
+    @Query("SELECT Ask.* FROM Ask JOIN FileRow f ON f.id=file WHERE f.state=5 AND source='' AND at<:before LIMIT 50") fun oldAsks(before: Long): List<Ask>
+    @Query("DELETE FROM Ask WHERE file=:file") fun dropAsk(file: Long)
+    @Query("DELETE FROM Ask WHERE file NOT IN (SELECT id FROM FileRow WHERE state IN (4,5))") fun dropIdleAsks()
+    @Upsert fun put(x: Held)
+    @Query("SELECT * FROM Held LIMIT 100") fun held(): List<Held>
+    @Query("DELETE FROM Held WHERE blob IN (:blobs)") fun dropHeld(blobs: List<String>)
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
         WHERE m.deleted=0 AND f.once=0 AND (:chat IS NULL OR m.chat=:chat) AND f.kind IN (:kinds) ORDER BY m.at DESC""") fun gallery(chat: String?, kinds: List<Int>): PagingSource<Int, FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message JOIN Chat h ON h.id=m.chat
@@ -285,7 +310,8 @@ interface Dao {
     @Update fun update(x: Outbox)
     @Query("SELECT * FROM Outbox WHERE ready=1 AND nextAt<=:now AND id>:after ORDER BY id LIMIT 1") fun nextOutbox(now: Long, after: Long): Outbox?
     @Query("SELECT MIN(nextAt) FROM Outbox WHERE ready=1 AND nextAt<9223372036854775807") fun nextOutboxAt(): Long?
-    @Query("SELECT * FROM Outbox WHERE ready=0 AND nextAt<9223372036854775807 ORDER BY id LIMIT 1") fun nextUpload(): Outbox?
+    @Query("SELECT * FROM Outbox WHERE ready=0 AND again=:again AND nextAt<=:now ORDER BY id LIMIT 1") fun nextUpload(again: Boolean, now: Long): Outbox?
+    @Query("SELECT * FROM Outbox WHERE again=1") fun againRows(): List<Outbox>
     @Query("SELECT * FROM Outbox WHERE id=:id") fun outboxRow(id: Long): Outbox?
     /** The person accepted a changed key: what was held back may go. */
     @Query("UPDATE Outbox SET nextAt=0 WHERE ready=1 AND targets LIKE '%' || :who || '%'") fun release(who: String)
@@ -391,7 +417,7 @@ interface Dao {
     version = 1, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
-        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class],
+        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao

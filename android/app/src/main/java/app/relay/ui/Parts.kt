@@ -165,6 +165,28 @@ fun Spinner(size: Dp = 24.dp, color: Color = Ui.dye.solid) {
     }
 }
 
+/** Asking around: a thread goes from the knot in the middle to one phone after another. */
+@Composable
+fun Asking(size: Dp, color: Color) {
+    val still = Ui.still
+    val t = rememberInfiniteTransition(label = "ask")
+    val turn by t.animateFloat(0f, 5f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "turn")
+    Canvas(Modifier.size(size).semantics { contentDescription = FILE_ASKED }) {
+        val r = this.size.minDimension / 2; val dot = r / 6; val m = center
+        val now = if (still) 0 else turn.toInt().coerceAtMost(4)
+        val out = if (still) 1f else kotlin.math.sin((turn - now) * Math.PI).toFloat()
+        for (i in 0..4) {
+            val a = -Math.PI / 2 + i * 2 * Math.PI / 5
+            val way = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * (r - dot)
+            if (i == now) drawLine(color, m, m + way * out, dot * 0.7f, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawCircle(color.copy(alpha = if (i == now && out > 0.9f) 1f else 0.45f), dot, m + way)
+        }
+        drawCircle(color, dot * 1.4f, m)
+    }
+}
+const val FILE_ASKED = "Asking the other phones"
+const val FILE_GONE = "No phone has it any more"
+
 /** How much of something is done: the same ring, filled. */
 @Composable
 fun ProgressRing(share: Float, size: Dp, color: Color = Ui.dye.solid, track: Color = color.copy(alpha = 0.25f)) = Canvas(Modifier.size(size)) {

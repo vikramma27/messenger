@@ -1,0 +1,123 @@
+package app.relay.core
+
+import kotlinx.coroutines.launch
+
+/**
+ * Old files live on the phones of a chat, not on the service. A phone that misses one asks the
+ * others: "who has it?" ([Want]), "I do" ([Have]), "then send it" ([Want] with a phone), "here it
+ * is" ([Have] with its place on the service). Whoever is online first helps; the others wait on the
+ * service like any message. What is sent again is the same encrypted file as before, and only
+ * somebody who once got the message knows its id, the file's fingerprint and its key.
+ */
+internal class Finder(private val e: Engine) {
+    private val served = HashMap<String, MutableList<Pair<Long, Long>>>() // account -> time and size of what was sent again
+
+    // ---- the phone that misses a file
+
+    /** Asks for a file that the service has no longer. Returns its new state. */
+    fun Tx.ask(id: Long): Int {
+        val f = file(id) ?: return FileState.GONE
+        val m = message(f.message)?.takeIf { !it.deleted }
+        val chat = m?.let { chat(it.chat) }
+        val t = e.now()
+        val old = question(id)
+        if (old != null && (f.state == FileState.ASKED || f.state == FileState.GONE) && (t - old.at < AGAIN || old.source.isNotEmpty() && t - old.since < PATIENCE)) return f.state
+        val people = if (f.once || chat == null || chat.left) emptyList() else when (chat.kind) {
+            ChatKind.DIRECT -> listOf(chat.id).filter { contact(it)?.bond == Bond.FRIEND }
+            ChatKind.GROUP -> members(chat.id).filter { it != e.need().id }
+            else -> emptyList()
+        }
+        val own = !f.once && chat != null && devices(e.need().id).any { it.device != e.need().device }
+        val asked = people + if (own) listOf(e.need().id) else emptyList()
+        put(Ask(id, t, asked.joinToString(",")))
+        if (asked.isEmpty()) return FileState.GONE.also { fileState(id, it) }
+        fileState(id, FileState.ASKED)
+        val q = Want(m!!.guid, f.hash)
+        if (people.isNotEmpty()) with(e) { post(q, people, group = chat!!.id.takeIf { chat.kind == ChatKind.GROUP }) }
+        if (own) with(e) { post(q, listOf(e.need().id)) }
+        return FileState.ASKED
+    }
+
+    fun Tx.found(from: String, device: Int, b: Have) {
+        if (b.device != e.need().device) return
+        val f = files(b.target).firstOrNull { it.hash == b.hash }
+        val a = f?.let { question(it.id) }
+        if (f == null || a == null || f.state != FileState.ASKED || from !in a.asked.split(',')) {
+            if (b.blob.isNotEmpty()) with(e.media) { letGo(b.blob) } // it came by another way meanwhile
+            return
+        }
+        if (b.blob.isNotEmpty()) {
+            dropAsk(f.id)
+            update(f.copy(blob = b.blob, state = FileState.REMOTE))
+            after { e.scope.launch { e.media.fetch(f.id) } }
+            return
+        }
+        val who = "$from.$device"
+        val x = if (b.has) a.copy(yes = a.yes.with(who), no = a.no.without(who))
+            else a.copy(yes = a.yes.without(who), no = a.no.with(who), source = if (a.source == who) "" else a.source)
+        put(x)
+        if (x.source.isEmpty()) {
+            val next = x.yes.phones().firstOrNull()
+            if (next != null) choose(x, next) else if (nobody(x)) fileState(f.id, FileState.GONE)
+        }
+    }
+
+    /** Every phone that was asked, as far as they are known, has answered no. */
+    private fun Tx.nobody(a: Ask): Boolean {
+        val me = e.need()
+        val no = a.no.phones()
+        return a.asked.split(',').all { who -> devices(who).filter { who != me.id || it.device != me.device }.let { d -> d.isNotEmpty() && d.all { "$who.${it.device}" in no } } }
+    }
+
+    private fun Tx.choose(a: Ask, who: String) {
+        val f = file(a.file) ?: return
+        val m = message(f.message) ?: return
+        put(a.copy(source = who, since = e.now()))
+        val account = who.substringBeforeLast('.')
+        val group = m.chat.takeIf { account != e.need().id && chat(it)?.kind == ChatKind.GROUP }
+        with(e) { post(Want(m.guid, f.hash, who.substringAfterLast('.').toInt()), listOf(account), group = group) }
+    }
+
+    /** Now and then: a phone that promised a file went quiet, or nobody has answered for weeks. */
+    fun Tx.tick(t: Long) {
+        for (a in slowAsks(t - PATIENCE)) { val all = a.yes.phones(); if (all.isNotEmpty()) choose(a, all[(all.indexOf(a.source) + 1) % all.size]) }
+        for (a in oldAsks(t - 20 * Engine.DAY)) { dropAsk(a.file); ask(a.file) } // the service keeps an unread question for 30 days
+        dropIdleAsks()
+    }
+
+    // ---- the phone that has it
+
+    /** What this phone could send again. Never something that was to be seen once. */
+    fun Tx.held(target: String, hash: String): FileRow? =
+        message(target)?.takeIf { !it.deleted }?.let { files(target) }?.firstOrNull { it.hash == hash && !it.once && it.state == FileState.READY && it.path != null && e.files.file(it.path).exists() }
+
+    /** [chat] is null when another phone of this account asks. */
+    fun Tx.wanted(from: String, device: Int, chat: String?, group: String?, b: Want) {
+        val me = e.need()
+        if (device == 0 || b.device != 0 && b.device != me.device) return
+        val f = held(b.target, b.hash)?.takeIf { chat == null || message(b.target)?.chat == chat }
+        val answer = Have(b.target, b.hash, device, f != null)
+        if (b.device == 0 || f == null) return with(e) { post(answer, listOf(from), group = group) }
+        val same = againRows().any { it.targets == from && (json.decodeFromString(Packet.serializer(), it.packet).body as? Have)?.copy(blob = "") == answer }
+        if (same || chat != null && !fair(from, f.size)) return
+        with(e) { post(answer, listOf(from), group = group, ready = false, again = true) }
+        after { e.media.resume() }
+    }
+
+    /** Nobody can keep this phone busy or use up its share of the service for the day. */
+    private fun fair(who: String, size: Long): Boolean {
+        val t = e.now()
+        val list = served.getOrPut(who) { ArrayList() }.apply { removeAll { t - it.first > Engine.DAY } }
+        if (list.size >= 200 || list.sumOf { it.second } + size > 250L shl 20) return false
+        return list.add(t to size)
+    }
+
+    private fun String.phones() = split(' ').filter { it.isNotEmpty() }
+    private fun String.with(x: String) = (phones() - x + x).joinToString(" ")
+    private fun String.without(x: String) = (phones() - x).joinToString(" ")
+
+    private companion object {
+        const val AGAIN = 10 * 60_000L
+        const val PATIENCE = Engine.HOUR
+    }
+}

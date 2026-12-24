@@ -128,6 +128,14 @@ data class ListEntry(val list: String, val item: String, val text: String, val d
 /** Asks the sender to send messages again that could not be opened. */
 @Serializable @SerialName("resend") data class Resend(val ids: List<String>) : Content
 
+/**
+ * An old file that this phone misses; the service has forgotten it. With [device] 0 the question is who still has it,
+ * otherwise that phone is asked to send it. [hash] names the file among those of the message [target].
+ */
+@Serializable @SerialName("want") data class Want(val target: String, val hash: String, val device: Int = 0) : Content
+/** The answer to [device]: whether this phone has the file, and in [blob] where it lies once it was sent again. */
+@Serializable @SerialName("have") data class Have(val target: String, val hash: String, val device: Int, val has: Boolean, val blob: String = "") : Content
+
 /** Between the devices of one person. */
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
 @Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content

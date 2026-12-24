@@ -170,7 +170,18 @@ private fun Look(f: FileRow, front: Boolean, bars: Boolean, pull: (Float) -> Uni
         f.state != FileState.READY -> Box(Modifier.fillMaxSize(), Alignment.Center) {
             Picture(f, Modifier.fillMaxSize(), ContentScale.Fit)
             val all by e.media.progress.collectAsStateWithLifecycle()
-            if (f.state == FileState.GONE) Say("No longer on the service", color = Color.White) else all[f.id]?.let { ProgressRing(it, 48.dp, Color.White) } ?: if (f.state == FileState.FAILED) Say("Could not be loaded", color = Color.White) else Spinner(48.dp, Color.White)
+            val a = LocalActs.current
+            @Composable fun word(what: String, again: Boolean, above: @Composable () -> Unit = {}) = Column(Modifier.padding(24.dp).clip(Shape.m).background(Color.Black.copy(alpha = 0.6f)).then(if (again) Modifier.clickable(onClickLabel = "Try again") { a.run { load(f) } } else Modifier).padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                above(); Say(what, color = Color.White)
+            }
+            val share = all[f.id]
+            when {
+                share != null -> ProgressRing(share, 48.dp, Color.White)
+                f.state == FileState.ASKED -> word(FILE_ASKED, true) { Asking(48.dp, Color.White) }
+                f.state == FileState.GONE -> word(FILE_GONE, !f.once)
+                f.state == FileState.FAILED -> word("Could not be loaded. Tap to try again", true)
+                else -> Spinner(48.dp, Color.White)
+            }
         }
         f.kind == FileKind.VIDEO -> VideoPlayer({ e.media.seek(f) }, f.width, f.height, front, bars, onTap, pull)
         else -> ZoomPicture(f.path + f.state, { e.media.open(f) }, f.mime, pull, onTap)

@@ -97,10 +97,11 @@ internal class Archive(private val e: Engine) {
                     file.outputStream().use { copy(d, it, size) }
                 }
                 require(d.read() < 0) { "wrong_file" } // reaching the end proves that nothing was cut off
-                // Attachments that were left out can be fetched again while the server has them.
+                // Attachments that were left out come from the service or from another phone of the chat.
                 val here = stored.map { it.name }.toSet()
                 val missing = db.query("SELECT id,path FROM FileRow WHERE path IS NOT NULL").use { c -> buildList { while (c.moveToNext()) if (c.getString(1) !in here) add(c.getLong(0)) } }
-                for (id in missing) db.execSQL("UPDATE FileRow SET state=CASE WHEN blob='' THEN ${FileState.GONE} ELSE ${FileState.REMOTE} END, path=NULL WHERE id=$id")
+                for (id in missing) db.execSQL("UPDATE FileRow SET state=CASE WHEN once=1 AND blob='' THEN ${FileState.GONE} ELSE ${FileState.REMOTE} END, path=NULL WHERE id=$id")
+                db.execSQL("UPDATE FileRow SET state=${FileState.REMOTE} WHERE state IN (${FileState.LOADING},${FileState.ASKED})") // this phone asks for itself
             }
         } catch (x: Exception) {
             stored.forEach(File::delete)
@@ -169,6 +170,6 @@ internal class Archive(private val e: Engine) {
         val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "ListRow", "ListItem", "Reminder", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         /** Left out when only the account, the people and the groups move to a second phone. */
         val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
-        val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow")
+        val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow", "Ask", "Held")
     }
 }

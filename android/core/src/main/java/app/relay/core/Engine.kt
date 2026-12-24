@@ -100,6 +100,7 @@ class Engine(
     val media = Media(this)
     val account = Accounts(this)
     private val inbox = Inbox(this)
+    internal val finder = Finder(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -226,12 +227,15 @@ class Engine(
     }
 
     private suspend fun afterConnect() {
-        tx { retryAll() }
+        tx { retryAll(); with(finder) { tick(now()) } }
         senderWake.trySend(Unit)
         media.resume()
+        media.tell()
         attempt { account.syncDevices() }
+        media.catchUp() // now that this person's other phones are known, which may have a file
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
+        attempt { account.renewPictures() }
     }
 
     internal suspend fun topUpKeys() {
@@ -248,11 +252,11 @@ class Engine(
     /** Queues [body] for people. It leaves the phone when it can, in order, even days later. */
     internal fun Tx.post(
         body: Content, to: Collection<String>, guid: String = newId(), group: String? = null, chat: String? = null,
-        shows: Boolean = false, ttl: Long = 0, ready: Boolean = true,
+        shows: Boolean = false, ttl: Long = 0, ready: Boolean = true, again: Boolean = false,
     ) {
         val p = Packet(guid, now(), body, group)
         val targets = to.filter { it != need().id || to.size == 1 }
-        add(Outbox(guid = guid, wire = guid, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready))
+        add(Outbox(guid = guid, wire = guid, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready, again = again))
         after { wakeSender() }
     }
 
@@ -297,7 +301,12 @@ class Engine(
     private suspend fun deliver(row: Outbox) {
         val packet = json.decodeFromString(Packet.serializer(), row.packet)
         val to = row.targets.split(',').filter { it.isNotEmpty() }
-        val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl)
+        val files = if (row.wire != row.guid) emptyList() else when (val b = packet.body) { // sent again to one phone: counted already
+            is Text -> b.files.map { it.blob }
+            is StoryPost -> listOfNotNull(b.file?.blob)
+            else -> emptyList()
+        }.filter { it.isNotEmpty() }
+        val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl, files)
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
@@ -315,7 +324,7 @@ class Engine(
      * Encrypts for every device of every person and hands the copies to the server. The
      * server answers with corrections when somebody added or removed a phone meanwhile.
      */
-    private suspend fun push(to: List<String>, packet: Packet, wire: String, chat: String?, ttl: Long): Pushed {
+    private suspend fun push(to: List<String>, packet: Packet, wire: String, chat: String?, ttl: Long, files: List<String> = emptyList()): Pushed {
         val m = need()
         val a = net()
         var people = to
@@ -333,7 +342,7 @@ class Engine(
             }
             if (envelopes.isEmpty()) return Pushed(now(), held)
             try {
-                return Pushed(a.send(envelopes), held)
+                return Pushed(a.send(envelopes, files), held)
             } catch (e: Refused) {
                 if (e.code != "device_mismatch") throw e
                 for (x in Api.mismatches(e)) {
@@ -428,6 +437,7 @@ class Engine(
                     if (me.value != null) with(chats) { releaseDue(t) }
                     dropOldSent(t - 3 * DAY)
                     dropOldParked(t - DAY)
+                    if (me.value != null) with(finder) { tick(t) }
                     listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
                 })
                 media.sweep()

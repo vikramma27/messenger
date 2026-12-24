@@ -299,7 +299,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var free by remember { mutableStateOf(false) }
     Card {
         Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_storage) { nav.go(Page.Gallery(null)) }; Line()
-        Item("Free up space", "Takes videos and files older than 30 days off this phone. The messages stay.", R.drawable.ic_delete, enabled = used > 0) { free = true }
+        Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
     }
     Section("Load by itself")
     fun words(x: Set<Int>) = KINDS.filter { it.second.any(x::contains) }.joinToString(", ") { it.first }.ifEmpty { "Nothing" }
@@ -313,7 +313,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             KINDS.forEach { (n, kinds) -> Toggle(n, null, kinds.any(now::contains)) { on -> val next = if (on) now + kinds else now - kinds.toSet(); set { if (wifi) it.copy(autoWifi = next) else it.copy(autoMobile = next) } } }
         }
     }
-    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The service keeps files only for a while, so most of them cannot be loaded again.", "Free up space", onNo = { free = false }) {
+    if (free) Ask("Free up space?", "Videos and files older than 30 days leave this phone. The messages stay, and a tap gets a file back from another phone of its chat. The service does not keep them: a file that everybody has removed is lost.", "Free up space", onNo = { free = false }) {
         free = false
         a.run {
             val before = engine.now() - 30 * 86_400_000L
@@ -332,7 +332,7 @@ private fun AboutPart() {
     val c = LocalContext.current
     val me by a.engine.me.collectAsStateWithLifecycle()
     var parts by remember { mutableStateOf(false) }
-    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)} for ${it.blobDays} days" } }.getOrNull() }
+    val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
     Card {
         Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()

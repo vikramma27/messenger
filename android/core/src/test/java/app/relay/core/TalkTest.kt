@@ -222,7 +222,7 @@ class TalkTest {
         until("second message") { b.e.dao.files(h).size == 1 }
         val o = b.e.dao.files(h).single()
         assertEquals("not fetched before it is opened", FileState.REMOTE, o.state)
-        assertTrue(b.e.media.fetch(o.id))
+        assertEquals(FileState.READY, b.e.media.fetch(o.id))
         assertEquals(1000, b.e.media.open(b.e.dao.file(o.id)!!).use { it.readBytes() }.size)
         b.e.media.burn(b.e.dao.file(o.id)!!)
         assertEquals("", b.e.dao.file(o.id)!!.key)

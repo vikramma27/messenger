@@ -68,7 +68,7 @@ class MoveTest {
         assertTrue("no warning", b.e.dao.latest(n.id, 50).none { it.message.extra.contains("\"key\"") })
     }
 
-    @Test fun withoutMediaTheFilesAreFetchedAgain() = runBlocking {
+    @Test fun withoutMediaTheFilesComeFromTheOtherPhones() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note.txt") { it.write("text".encodeToByteArray()) }
         val g = b.e.chats.send(a.id, "", listOf(f))
@@ -80,8 +80,8 @@ class MoveTest {
         n.e.account.restore(file.inputStream(), key)
         n.online()
         val r = n.e.dao.files(g).single()
-        assertEquals(FileState.REMOTE, r.state)
-        assertTrue(n.e.media.fetch(r.id))
+        // The service has forgotten the file; the other person's phone still has it and sends it again by itself.
+        until("here again") { n.e.dao.file(r.id)!!.state == FileState.READY }
         assertEquals("text", n.e.media.open(n.e.dao.file(r.id)!!).use { it.readBytes().decodeToString() })
         until("the old phone is told") { a.e.online.value == Online.OFF && !a.e.wanted.value }
     }

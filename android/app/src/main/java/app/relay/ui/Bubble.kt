@@ -458,7 +458,8 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
         p != null || waiting && f.state == FileState.READY || f.state == FileState.LOADING -> if (p == null) Spinner(36.dp, color) else ProgressRing(p, 40.dp, color)
         f.state == FileState.FAILED -> Glyph(R.drawable.ic_replay, size = 28.dp, tint = color, label = "Tap to retry")
         f.state == FileState.REMOTE -> Glyph(R.drawable.ic_download, size = 28.dp, tint = color, label = "Tap to load")
-        f.state == FileState.GONE -> Glyph(R.drawable.ic_visibility_off, size = 28.dp, tint = color, label = "No longer available")
+        f.state == FileState.ASKED -> Asking(36.dp, color)
+        f.state == FileState.GONE -> Glyph(R.drawable.ic_visibility_off, size = 28.dp, tint = color, label = FILE_GONE)
     }
 }
 
@@ -469,7 +470,9 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }
-        else if (f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
+        val word = when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> null }
+        if (word != null && all.size < 3) Text(word, Modifier.align(Alignment.BottomCenter).padding(8.dp, 8.dp, 8.dp, 36.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 4.dp).clearAndSetSemantics { }, color = Color.White, style = Type.meta)
+        if (f.state == FileState.READY && !busy && f.kind == FileKind.VIDEO) Box(Modifier.size(52.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, label = "Play") }
         if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
         if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
     }
@@ -504,7 +507,7 @@ private fun FilePiece(x: MessageItem, f: FileRow, t: Thread) {
         }
         Column(Modifier.weight(1f, false)) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
-            Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), if (f.state == FileState.GONE) "No longer on the service" else "").filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
+            Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
         }
     }
 }

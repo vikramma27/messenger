@@ -111,6 +111,20 @@ class Accounts internal constructor(private val e: Engine) {
 
     // ---- profile and account
 
+    /** See [Media.renew]. */
+    internal suspend fun renewPictures() {
+        val t = e.now()
+        if (t - (e.tx { kv(PICTURES) }?.decodeToString()?.toLongOrNull() ?: 0) < 20 * Engine.DAY) return
+        val me = e.need()
+        e.media.renew(me.picture, me.avatar)?.let { r -> e.tx { if (e.need().avatar?.hash == r.hash) with(e) { saveMe(need().copy(avatar = r)) } } }
+        for (c in e.tx { chats().filter { it.kind == ChatKind.GROUP && !it.left && member(it.id, me.id)?.admin == true } }) {
+            val key = "picture/${c.id}"
+            fun Tx.ref() = kv(key)?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
+            e.media.renew(c.avatar, e.tx { ref() })?.let { r -> e.tx { if (ref()?.hash == r.hash) put(Kv(key, json.encodeToString(FileRef.serializer(), r).encodeToByteArray())) } }
+        }
+        e.tx { put(Kv(PICTURES, t.toString().encodeToByteArray())) }
+    }
+
     suspend fun setProfile(name: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false, mark: String? = null) = e.tx {
         val m = e.need()
         val next = m.copy(mark = mark?.let(Mark::checked) ?: m.mark, name = name.trim().take(60), about = about.trim().take(200),
@@ -319,6 +333,7 @@ class Accounts internal constructor(private val e: Engine) {
     }
 
     private companion object {
+        const val PICTURES = "pictures"
         const val CODES = "codes"
         const val BACKUP_KEY = "backupKey"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
