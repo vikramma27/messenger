@@ -26,7 +26,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasContentDescription as described
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import app.relay.core.Duel
 import app.relay.core.GameEvent
@@ -456,7 +455,11 @@ class BoardLooksTest {
         rule.setContent { Stage(false) }
         shown = homeward().toMap().getValue("ludo-choose") to false
         repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
-        fun says(words: String) = rule.onNode(hasContentDescription(words), useUnmergedTree = true).assertExists()
+        fun says(words: String) {
+            val all = rule.onAllNodes(SemanticsMatcher("described") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) }, useUnmergedTree = true)
+                .fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription] }
+            assertTrue("$words is not among $all", words in all)
+        }
         repeat(2) {
             clock = ClockNow(10_000, 10_000, true, "Contact")
             rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); says("Your turn, 10 seconds.")
