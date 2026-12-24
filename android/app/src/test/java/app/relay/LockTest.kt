@@ -55,6 +55,7 @@ class LockTest {
         app.graph.lock.shown.value = true
         rule.see("Forgot the code?")
         assertFalse("nothing of the app is left on the screen", rule.words().contains("Lock after"))
+        assertFalse("no message of the app lies over the lock", rule.words().contains("Your code is set."))
         rule.shot("lock-4-locked")
         code("111111"); rule.see("Wrong code")
         code("258025")

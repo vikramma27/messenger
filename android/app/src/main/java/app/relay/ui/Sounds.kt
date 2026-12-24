@@ -178,7 +178,7 @@ fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolea
         Choice("Pick a sound", if (own) Tone.title(c, now, ring) else "Everything Android can offer, your own files too.", own) { onPick() }; Line()
         Choice("Silent", if (ring) "Calls still shake the phone and fill the screen." else "The notification still shows.", now == Tone.SILENT) { listen.stop(); onUse(Tone.SILENT) }
     }
-    Card { Item(if (ring) "Importance, set in Android" else "Vibration and importance, set in Android", null, R.drawable.ic_notifications, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { onSystem() } }
+    Card(Modifier.padding(top = 16.dp)) { Item(if (ring) "Importance, set in Android" else "Vibration and importance, set in Android", null, R.drawable.ic_notifications, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { onSystem() } }
 }
 
 /** The carousel: each voice is a cloth with its instrument, which moves with the sound. */

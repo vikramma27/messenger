@@ -87,8 +87,10 @@ fun Root(host: MainActivity, state: Graph.State) {
                         me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
                         else -> kept.SaveableStateProvider("pages") { Pages(host, door) }
                     }
-                    if (!locked) AskCode(host)
-                    Notes(acts)
+                    if (!locked) {
+                        AskCode(host)
+                        Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
+                    }
                 }
             }
         }
