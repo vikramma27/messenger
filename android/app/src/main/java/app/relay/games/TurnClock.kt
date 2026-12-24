@@ -121,6 +121,13 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val clock = remember { Shuttle() }
     LaunchedEffect(now) { // each word from the service starts it again, also when the next turn has exactly the same time
         clock.arrive(now.left)
+        if (now.left > total) {
+            // The count-in: only the seconds change, once a second; nothing is woven yet, so no frame runs for it.
+            var f = clock.frame
+            clock.tick(f)
+            while (clock.rest(f) > total) { val wait = ((clock.rest(f) - total - 1) % 1000) + 1; delay(wait); f += wait; clock.tick(f) }
+            clock.arrive(clock.rest(f))
+        }
         if (still) {
             // Plain: the seconds only, once a second.
             var f = clock.frame
@@ -193,7 +200,9 @@ private class Shuttle {
     private var off0 = 0L
     private var first = true
     fun arrive(left: Long) {
-        if (t0 >= 0) { off0 = rest(frame) - left; first = false } else off0 = 0
+        val was = rest(frame)
+        off0 = if (t0 >= 0 && was > 0) was - left else 0 // only a running clock is mended: one that is up starts anew, or it would end at once
+        if (t0 >= 0) first = false
         left0 = left; t0 = -1
     }
     fun tick(f: Long) { if (t0 < 0) t0 = f; frame = f }

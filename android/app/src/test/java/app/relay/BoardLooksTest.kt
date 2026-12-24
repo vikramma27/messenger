@@ -247,8 +247,6 @@ class BoardLooksTest {
                             "ludo" -> Homeward(t, names, false, send, header, hints = true)
                             else -> Shades(t, names, false, send, header)
                         }
-                        val probeLocal = app.relay.games.LocalSigns.current.keys
-                        Box(Modifier.size(1.dp).testTag("probe").semantics { contentDescription = "stage=${signs.keys} local=$probeLocal kind=${t.kind} rev=${t.rev}" })
                     }
                 }
             }
@@ -556,7 +554,8 @@ class BoardLooksTest {
             shown = t to false
             repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() } // the opening and the act are over
         }
-        fun shot(name: String, ms: Long = 0) { if (ms > 0) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }; captureScreenRoboImage("build/shots/boards/live-$name.png") }
+        // waitForIdle first: a sign set just now is taken in before the time runs, else the frames go by without it
+        fun shot(name: String, ms: Long = 0) { rule.waitForIdle(); if (ms > 0) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }; captureScreenRoboImage("build/shots/boards/live-$name.png") }
         val bead = table("beads", 61, beads(cells(), drops(heights = IntArray(7)), turn = 1))
         val ludo = table("ludo", 62, ludo(lp(0, 0, "-1,-1,-1,-1") + "," + lp(1, 2, "-1,-1,-1,-1"), turn = 1))
         val cards = table("vannam", 63, shades(listOf(3, 12, 27, 47, 60, 101), 9, "", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5), turn = 1), seats = 3)
@@ -568,7 +567,7 @@ class BoardLooksTest {
             when (what) {
                 "aim" -> { sign(1, "aim", 2); shot("$name-aim-1", 120); shot("$name-aim-2", 500); sign(1, "aim", 5); shot("$name-aim-3", 180) }
                 "shake" -> { sign(1, "shake", 1); shot("$name-shake-1", 40); shot("$name-shake-2", 100) }
-                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300); assertTrue("their held card is said (test ${signs.keys}, ${rule.onNodeWithTag("probe", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)}): ${said()}", said().any { "holding a card up" in it }) }
+                "hold" -> { sign(1, "hold", 1); shot("$name-hold", 300); assertTrue("their held card is said: ${said()}", said().any { "holding a card up" in it }) }
                 else -> { signs = mapOf(1 to Sign("typing", 3, app.relay.games.signNow()), 2 to Sign("typing", 1, app.relay.games.signNow())); shot("$name-typing", 100); assertTrue("their typing is said: ${said()}", said().any { ", typing" in it }) }
             }
             assertEquals("signs move nothing on the $name table", before, bounds())

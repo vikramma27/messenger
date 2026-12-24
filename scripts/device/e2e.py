@@ -82,6 +82,7 @@ def section(pkg, name):
     home(pkg); tap('You', exact=True); time.sleep(1); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
 def wipe(pkg):
     """Removes the account from the service again, the way a person does it."""
+    if emu.wide(): import games; games.alone_again() # a visit may leave both apps side by side, where a swipe hits the bar between them
     section(pkg, 'Privacy'); down('Delete my account'); tap('Delete my account'); see('Delete your account?'); write('Type DELETE', 'DELETE'); hide(); tap('Delete everything', exact=True); time.sleep(1.5)
     if find('Your code for this app'):
         import new; new.digits(new.CODE)

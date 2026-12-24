@@ -468,7 +468,8 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val countEnd = clock?.let { if (it.left > it.total) it.at + it.left - it.total else 0L } ?: 0L
     var count by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(countEnd) {
-        while (countEnd > 0) {
+        var turns = 0
+        while (countEnd > 0 && turns++ < 12) {
             val r = countEnd - app.relay.core.mono()
             count = if (r > 0) ((r + 999) / 1000).toInt() else 0
             if (r <= 0) break
@@ -476,15 +477,17 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
         }
         if (countEnd <= 0) count = 0
     }
-    val counting by rememberUpdatedState(count)
+    val endsAt by rememberUpdatedState(countEnd)
     if (gone) return
     val t = remember(key) { Animatable(0f) }
     LaunchedEffect(key) {
         val hold = 1000f / OPEN
-        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit; while (counting > 0) withFrameMillis { } }
+        // one bounded wait for what is left of the count-in, never a loop of frames
+        fun rest() = (endsAt - app.relay.core.mono()).coerceIn(0L, 10_000L)
+        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit; delay(rest()) }
         else {
             t.animateTo(hold, tween(1000, easing = LinearEasing))
-            while (counting > 0) withFrameMillis { }
+            delay(rest())
             t.animateTo(1f, tween((OPEN - 1000).toInt(), easing = LinearEasing))
         }
         gone = true
