@@ -108,13 +108,8 @@ class Tables(private val graph: Graph) {
     /** Asks the service for the whole list again ("Try again"). */
     suspend fun refresh() {
         try {
-            val list = net().rooms().rooms
-            val ids = list.mapTo(HashSet()) { it.id }
-            val before = all.value
-            all.update { old -> list.associate { r -> r.id to (old[r.id]?.takeIf { it.rev > r.rev } ?: r) } }
-            // A game that was on and is not any more: it was closed while this phone did not listen. Say so once.
-            gone.update { m -> m + before.values.filter { it.id !in ids && it.status == "playing" && it.you >= 0 }.associate { it.id to Closed(it.kind) } }
-            heard.value = System.currentTimeMillis()
+            val asked = mono()
+            take(net().rooms().rooms, asked)
             broke.value = false
             whole.value = true
         } catch (x: CancellationException) {
@@ -122,6 +117,24 @@ class Tables(private val graph: Graph) {
         } catch (_: Exception) {
             broke.value = graph.engine.online.value == Online.ON // offline is not a failure: the next connection asks again
         }
+    }
+
+    /** When each table was last heard of on its own (a join, a move, a push), by [mono]. */
+    private val keptAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * The whole list as the service gave it to a question asked at [asked]. A table heard of after the question was asked (just
+     * opened, joined, or pushed while the answer was on its way) is newer than the list and stays: it is neither dropped nor
+     * said to be closed.
+     */
+    internal fun take(list: List<Table>, asked: Long) {
+        val ids = list.mapTo(HashSet()) { it.id }
+        val before = all.value
+        val newer = { id: String -> (keptAt[id] ?: 0L) >= asked }
+        all.update { old -> list.associate { r -> r.id to (old[r.id]?.takeIf { it.rev > r.rev } ?: r) } + old.filterKeys { it !in ids && newer(it) } }
+        // A game that was on and is not any more: it was closed while this phone did not listen. Say so once.
+        gone.update { m -> m + before.values.filter { it.id !in ids && !newer(it.id) && it.status == "playing" && it.you >= 0 }.associate { it.id to Closed(it.kind) } }
+        heard.value = System.currentTimeMillis()
     }
 
     private fun heard(x: Event.Signal) {
@@ -142,6 +155,7 @@ class Tables(private val graph: Graph) {
             }
             return
         }
+        keptAt[r.id] = mono()
         all.update { m -> if ((m[r.id]?.rev ?: 0) > r.rev) m else m + (r.id to r) }
         heard.value = System.currentTimeMillis()
     }
