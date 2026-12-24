@@ -466,7 +466,7 @@ private fun Loading(f: FileRow, waiting: Boolean, color: Color = Color.White) {
 private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolean) {
     val shown = all.take(4)
     val media = LocalActs.current.engine.media
-    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
+    @Composable fun one(f: FileRow, i: Int, modifier: Modifier, making: Boolean = media.making(f)) = Box(modifier.shared(Travel.file(f.id), Shape.m, bounds = true).clip(Shape.m).clickable(onClickLabel = if (f.state == FileState.READY) "Open" else "Load") { if (!making) t.onFile(x, f) }.semantics { contentDescription = if (f.kind == FileKind.VIDEO) "Video" else "Photo" }, Alignment.Center) {
         Picture(f, Modifier.fillMaxSize())
         val busy = x.message.mine && x.message.state == SendState.WAITING
         if (f.state != FileState.READY || busy) Box(Modifier.size(56.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)), Alignment.Center) { Loading(f, busy) }

@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -221,8 +224,22 @@ internal fun Modifier.hang(x: () -> Float, y: () -> Float, k: () -> Float, a: ()
 private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
     val c = Ui.c
     val shown = { ((l.land.value - 0.45f) / 0.55f).coerceIn(0f, 1f) }
-    Say(stringResource(R.string.app_name), Type.tab, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 30.dp).heightIn(min = 64.dp).graphicsLayer { alpha = shown() }.padding(top = 15.dp), lines = 1)
+    if (wide) Say(stringResource(R.string.app_name), Type.tab, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 30.dp).heightIn(min = 64.dp).graphicsLayer { alpha = shown() }.padding(top = 15.dp), lines = 1)
     if (!wide) {
+        // The list of chats as it will be, laid out the same way and faded in: the thread lands exactly where the list's loose loop
+        // lies, and the first real frame looks like the last frame of the start.
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = shown() }) {
+            Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(14.dp)); Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { }
+                Box(Modifier.weight(100f)) { Text(stringResource(R.string.app_name), style = Type.tab, maxLines = 1) }
+                Box(Modifier.size(48.dp), Alignment.Center) { Glyph(R.drawable.ic_search) }
+                Spacer(Modifier.size(48.dp)) // the picture: the tag shrinks into it
+            }
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), userScrollEnabled = false) {
+                item { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
+                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", cord = false, onCord = { l.loopTop = it }) }
+            }
+        }
         val places = listOf(R.drawable.ic_chat_bubble_fill to "Chats", R.drawable.ic_status to "Status", R.drawable.ic_call to "Calls", R.drawable.ic_casino to "Play", R.drawable.ic_assist to "Assistant")
         val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 17.dp.toPx()).toSp() }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { val k = shown(); alpha = k; translationY = (1 - k) * 24.dp.toPx() }.background(c.bg).drawBehind {

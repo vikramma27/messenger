@@ -175,6 +175,8 @@ internal class Live(val scope: CoroutineScope, introAt: Float) {
     lateinit var vis: List<State<Float>>; lateinit var tied: List<State<Float>>
     val intro = Animatable(introAt)
     val land = Animatable(0f)
+    /** Where the empty list of chats will draw its loose loop (from the list laid out under the last frame); below zero until known. */
+    var loopTop by mutableFloatStateOf(-1f)
     val ripple = Animatable(0f)
     var origin by mutableStateOf(Offset.Zero)
     val px = Animatable(0f); val py = Animatable(0f)
@@ -342,7 +344,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
         val pts = FloatArray(N * 2)
         val knot = knotPoints(size.width / 2, size.height / 2, 17 * dp)
         val tied = Knot.running(size.width / 2, size.height / 2, 17 * dp, w, size.width / 2 - 3.6f * 17 * dp, size.width / 2 + 3.6f * 17 * dp).whole
-        val loop = loopPoints(size.width, (l.pose?.ft ?: 0f) + 282 * dp, dp)
+        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), dp)
         val one = Path(); val two = Path(); val other = Path()
         val main = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val shade = Stroke(1.1f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)

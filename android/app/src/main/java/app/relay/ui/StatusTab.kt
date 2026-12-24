@@ -348,7 +348,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
     }
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 104.dp)
+            Modifier.fillMaxWidth().heightIn(min = 104.dp).shared(Travel.status(card.id), Shape.l, bounds = true) // the card becomes the page of their status
                 .graphicsLayer { rotationZ = if (pluck.still) 0f else 0.8f * pluck.at(0.5f, 1f); transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f) }
                 .clip(Shape.l).then(if (fresh) Modifier.cloth(dye.cloth) else Modifier.background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l))
                 .drawBehind { thread(Offset(16.dp.toPx(), size.height - 10.dp.toPx()), Offset(size.width - 16.dp.toPx(), size.height - 10.dp.toPx()), if (fresh) dye.onCloth.copy(alpha = 0.35f) else dye.solid.copy(alpha = 0.5f), 1.5.dp.toPx(), pluck, 5.dp.toPx()) }
@@ -364,7 +364,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
                 .padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 18.dp),
             Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(60.dp).ring(card.parts, if (card.muted) 0 else card.fresh, if (fresh) dye.onCloth else dye.solid), Alignment.Center) { Avatar(card.id, card.name, card.picture, 50.dp) }
+            Box(Modifier.size(60.dp).ring(card.parts, if (card.muted) 0 else card.fresh, if (fresh) dye.onCloth else dye.solid), Alignment.Center) { Avatar(card.id, card.name, card.picture, 50.dp, Modifier.shared(Travel.face("status/" + card.id), Shape.full)) }
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Say(card.name, Type.titleSmall, color = ink, lines = 2)
                 Say(about, Type.bodySmall, color = soft, lines = 2)
