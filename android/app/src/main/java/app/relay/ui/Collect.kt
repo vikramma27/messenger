@@ -289,7 +289,7 @@ fun SharePage(id: Int) {
     var words by rememberSaveable { mutableStateOf(x?.text.orEmpty()) }
     var one by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    LaunchedEffect(x) { if (x == null) nav.back() } // the app was restarted meanwhile; the other app's files are out of reach
+    LaunchedEffect(x) { if (x == null) { nav.back(); a.say("What was shared is no longer here. Share it again.") } } // the app was restarted meanwhile; the other app's files are out of reach
     if (x == null) return
     if (one) return SendPage(picked.first(), x.files, false, words, null, { one = false }) { nav.talk(picked.first()) }
     Column(Modifier.fillMaxSize().imePadding()) {

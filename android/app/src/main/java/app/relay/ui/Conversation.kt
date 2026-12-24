@@ -508,8 +508,10 @@ fun rememberSaver(): Saver {
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
-            all.forEach { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f))?.let { write(f, it) } }
-            say("Saved ${plural(all.size, "file")}")
+            var done = 0 // said as it is: never "Saved 5" when only some were
+            val failed = runCatching { all.forEach { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f))?.let { write(f, it); done++ } } }.exceptionOrNull()
+            if (failed != null && (failed is kotlinx.coroutines.CancellationException || done == 0)) throw failed
+            say(if (done == all.size) "Saved ${plural(all.size, "file")}" else "Saved $done of ${all.size} files. The others could not be saved there.")
         }
     }
     return remember { Saver({ all = listOf(it); one.launch(fileName(it)) }, { all = it; many.launch(null) }) }
