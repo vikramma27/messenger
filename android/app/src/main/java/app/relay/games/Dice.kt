@@ -185,7 +185,7 @@ class Throw { var power by mutableFloatStateOf(0.5f) }
  * A plain tap throws too. It answers the touch in the next frame; it does not move when nobody touches it.
  */
 @Composable
-fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: String, hint: String, toss: Throw, modifier: Modifier = Modifier, onThrow: () -> Unit) {
+fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: String, hint: String, toss: Throw, modifier: Modifier = Modifier, shaking: Boolean = false, onThrow: () -> Unit) {
     val c = Ui.c
     val still = Ui.still
     val tap = haptics()
@@ -193,6 +193,13 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
     val gather = remember { Animatable(0f) }
     val out = remember { Animatable(0f) }
     LaunchedEffect(enabled) { if (enabled) { out.snapTo(0f); gather.snapTo(0f) } }
+    // Live: the other person's die rattles in their hand before it falls (for as long as their sign lasts).
+    val tell = LocalTell.current
+    val rattle = remember { Animatable(0f) }
+    LaunchedEffect(shaking, still) {
+        if (!shaking || still) { rattle.snapTo(0f); return@LaunchedEffect }
+        while (true) { rattle.animateTo(1f, tween(60)); rattle.animateTo(-1f, tween(90)) }
+    }
     val cube = remember { Cube() }
     Row(
         modifier.fillMaxSize().clip(Shape.l).background(body.copy(alpha = if (enabled) 0.16f else 0.07f)).border(1.dp, if (enabled) body else c.line, Shape.l)
@@ -202,6 +209,7 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
                     if (!enabled) return@awaitEachGesture
                     down.consume()
                     tap.play(Tap.PICK)
+                    tell("shake", 1)
                     val start = down.uptimeMillis
                     scope.launch { gather.snapTo(0.08f); if (!still) { gather.animateTo(1f, tween(650, easing = LinearEasing)); tap.play(Tap.THRESHOLD) } }
                     var sweep = 0f
@@ -229,12 +237,13 @@ fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: Strin
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Canvas(Modifier.fillMaxHeight().padding(vertical = 2.dp).size(46.dp).graphicsLayer {
-            val g = gather.value; val o = out.value
+            val g = gather.value; val o = out.value; val q = rattle.value
             scaleX = 1f - 0.16f * g + 0.1f * o; scaleY = scaleX
             translationX = o * 160.dp.toPx(); alpha = 1f - o
-            rotationZ = if (g > 0f && g < 1f) sin(g * 38f) * 7f * g else 0f
+            rotationZ = (if (g > 0f && g < 1f) sin(g * 38f) * 7f * g else 0f) + q * 10f
+            translationY = -kotlin.math.abs(q) * 3.dp.toPx()
         }) {
-            drawDie(cube, if (value in 1..6) value else 6, Offset(size.width / 2, size.height * 0.46f), size.minDimension * 0.3f, if (enabled) body else body.copy(alpha = 0.5f), pip, 0.35f)
+            drawDie(cube, if (value in 1..6) value else 6, Offset(size.width / 2, size.height * 0.46f), size.minDimension * 0.3f, if (enabled || shaking) body else body.copy(alpha = 0.5f), pip, 0.35f)
         }
         Column(Modifier.weight(1f)) {
             Say(if (enabled) "Roll" else words, Type.titleSmall, color = c.text, lines = 1)

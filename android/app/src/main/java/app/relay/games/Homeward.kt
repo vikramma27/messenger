@@ -555,8 +555,10 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
                 } else {
                     val who = if (turn >= 0) turn else me.coerceAtLeast(0)
+                    val shaking = turn >= 0 && turn != me && !reel.playing && signOf(turn, "shake")?.value == 1
                     ThrowPad(!busy && rollOk, (act.game ?: game).int("dice", 0), seatDye(who).solid, seatDye(who).onSolid,
-                        if (turn < 0) "Game over" else turnWords(names, turn), if (!busy && rollOk) "Hold, then let go" else "", toss, Modifier.weight(1f)) { reel.skip(); send(action("roll")) }
+                        if (turn < 0) "Game over" else turnWords(names, turn),
+                        if (!busy && rollOk) "Hold, then let go" else if (shaking) "${nameAt(names, turn)} shakes the die" else "", toss, Modifier.weight(1f), shaking) { reel.skip(); send(action("roll")) }
                 }
             }
         }

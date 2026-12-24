@@ -741,8 +741,10 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
                             (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
+                        val away = isAway(s)
+                        val hold = if (s == restTurn) signOf(s, "hold")?.value ?: -1 else -1
                         Column(
-                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp)
+                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
                                     if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                     else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
@@ -756,7 +758,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.fillMaxWidth().height(fanH.dp)) {
-                                Fan(s, count, fanH, reel, plan, still)
+                                Fan(s, count, fanH, reel, plan, still, hold)
                                 // The cards I know lie open at the front of the fan, glassy while the ray passes.
                                 val mini = (fanH * 0.52f).coerceIn(14f, 40f)
                                 open.takeLast(3).forEachIndexed { k, card ->
@@ -932,7 +934,7 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
 
 /** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */
 @Composable
-private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean) {
+private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean, hold: Int = -1) {
     val back = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
     val ink = Ui.c.text
     val paper = Ui.c.surface
@@ -951,7 +953,8 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         val rise = if (leaving == null || still) 0f else span(ms, leaving.at - 140, leaving.at)
         for (i in 0 until n) {
             val a = if (n == 1) 0f else -spread / 2 + step * i
-            val up = if (i == n - 1) rise * ch * 0.35f else 0f
+            // Live: the card they hold under their finger stands up out of the fan (which card, nobody sees).
+            val up = if (i == n - 1) rise * ch * 0.35f else if (hold >= 0 && i == (n - 1 - hold * (n - 1) / maxOf(1, held - 1)).coerceIn(0, n - 1)) ch * 0.3f else 0f
             rotate(a, o) {
                 val tl = Offset(o.x - cw / 2, o.y - ch * 1.05f - up)
                 drawRoundRect(Color.Black.copy(alpha = 0.22f), tl + Offset(1.dp.toPx(), 1.5f.dp.toPx()), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
@@ -1012,6 +1015,7 @@ private fun Hand(
     val left0 = (W - wide) / 2
     val tappable = gives ?: ready
     var pressed by remember { mutableIntStateOf(-1) }
+    TellOnChange("hold", pressed, true) // the others see a card of mine rise in my fan, never which
     val now by rememberUpdatedState(hand)
     val can by rememberUpdatedState(tappable)
     fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = left0 + step * i; if (x >= l && x <= l + cw) k = i }; return k }

@@ -184,6 +184,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     // A sent word leaves the typing row at once, so the next one can be typed while it travels;
     // if the service refuses it, it comes back.
     var typed by remember { mutableStateOf("") }
+    TellOnChange("typing", typed.length, true)
     var travelling by remember { mutableStateOf<String?>(null) }
     var sentAt by remember { mutableIntStateOf(-1) }
     LaunchedEffect(rows.size, busy) {
@@ -658,6 +659,9 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
     val grown = remember(seat) { Animatable(rows.size.toFloat()) }
     LaunchedEffect(rows.size) { if (still) grown.snapTo(rows.size.toFloat()) else grown.animateTo(rows.size.toFloat(), tween(760, easing = LinearEasing)) }
     val ended = p.flag("found") || p.flag("done")
+    // Live: blank tiles come into their next row as they type (how many letters, never which), and they dim when away.
+    val typing = if (ended) -1 else signOf(seat, "typing")?.value ?: -1
+    val away = isAway(seat)
     val tieOff = remember(seat) { Animatable(if (ended) 1f else 0f) }
     LaunchedEffect(ended) { if (!ended) tieOff.snapTo(0f) else if (still) tieOff.snapTo(1f) else { delay(420); tieOff.animateTo(1f, tween(520)) } }
     val told = rows.mapIndexed { i, r ->
@@ -665,7 +669,7 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
             (if (r.word.isNotEmpty()) ", ${r.word.uppercase()}" else "")
     }.joinToString("; ")
     Column(
-        Modifier.widthIn(min = 52.dp).alpha(if (p.flag("out")) 0.45f else 1f).semantics(mergeDescendants = true) { contentDescription = "$name, ${shapeNames[seat.coerceIn(0, 5)]}: $state. $told" },
+        Modifier.widthIn(min = 52.dp).alpha(if (p.flag("out")) 0.45f else if (away) 0.55f else 1f).semantics(mergeDescendants = true) { contentDescription = "$name, ${shapeNames[seat.coerceIn(0, 5)]}: $state. $told" },
         Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.size(32.dp, if (compact) 44.dp else 54.dp)) {
@@ -686,7 +690,8 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
                     'y' -> { drawRoundRect(h.near, tl, s, r, style = Stroke(1.dp.toPx())); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + cell); lineTo(tl.x + cell, tl.y + cell); close() }, h.near) }
                     '-' -> drawRoundRect(c.lineStrong, tl, s, r, style = Stroke(0.9.dp.toPx()))
                     ' ' -> drawRoundRect(c.lineStrong.copy(alpha = 0.5f), tl, s, r, style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 1.5.dp.toPx()))))
-                    else -> drawCircle(c.line, cell * 0.22f, tl + Offset(cell / 2, cell / 2))
+                    else -> if (i == rows.size && j < typing) drawRoundRect(c.text2, tl, s, r, style = Stroke(1.2f.dp.toPx()))
+                        else drawCircle(c.line, cell * 0.22f, tl + Offset(cell / 2, cell / 2))
                 }
             }
             val k = tieOff.value

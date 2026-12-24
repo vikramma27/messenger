@@ -1,6 +1,7 @@
 package app.relay.games
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -268,6 +269,14 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }.lastOrNull()
     val mineNow = drops.isNotEmpty()
     val theirs = !over && turn >= 0 && turn != me && me >= 0
+    // Live: my aim goes to the other at once; theirs swings their bead over the thread they are aiming at.
+    TellOnChange("aim", aim, live && !over && turn == me)
+    val theirAim = if (theirs && live) signOf(other, "aim")?.value?.takeIf { it in 0 until cols } ?: -1 else -1
+    val swing = remember { Animatable(cols - 0.5f) } // in threads; cols - 0.5 is their end of the beam
+    LaunchedEffect(theirAim) {
+        val to = if (theirAim >= 0) theirAim.toFloat() else cols - 0.5f
+        if (still) swing.snapTo(to) else swing.animateTo(to, spring(dampingRatio = 0.42f, stiffness = 260f))
+    }
     val status = note ?: when {
         look >= 0 -> "A bead on thread ${look + 1} lets $them finish four next turn. Tap it again to drop it anyway."
         pulling -> pulls[pick]?.let { d -> "Pull your bead off thread ${pick + 1}? The beads above fall by one." + if (risky(d)) " This lets $them finish four." else "" } ?: "Tap a thread with a ringed bead at its foot."
@@ -468,7 +477,16 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     }
                 }
                 if (theirs && (ms == REST || plan.dropTo < 0 || ms >= plan.landAt)) {
-                    bead(other, Offset(g.restR, g.rail), g.r * 0.8f, dye(other), 0.9f)
+                    val v = swing.value
+                    if (v >= cols - 0.51f) bead(other, Offset(g.restR, g.rail), g.r * 0.8f, dye(other), 0.9f)
+                    else {
+                        // Their hand holds the thread over the cord they aim at; the bead swings after it.
+                        val ax = g.left + ((if (theirAim >= 0) theirAim.toFloat() else cols - 0.5f) + 0.5f) * p
+                        val bx = g.left + (v + 0.5f) * p
+                        val by = g.rail + (g.hover - g.rail) * (cols - 0.5f - v).coerceIn(0f, 1f)
+                        drawLine(c.text.copy(alpha = 0.5f), Offset(ax, g.rail + 0.15f * p), Offset(bx, by - g.r * 0.9f), 1.2f.dp.toPx())
+                        bead(other, Offset(bx, by), g.r * 0.9f, dye(other), 0.9f)
+                    }
                 }
             }
             // One tap surface per thread for screen readers and tests; touch goes to the board above.
