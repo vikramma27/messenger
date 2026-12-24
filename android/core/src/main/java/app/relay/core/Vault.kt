@@ -1,5 +1,6 @@
 package app.relay.core
 
+import android.os.SystemClock
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
@@ -61,8 +62,14 @@ internal fun stretch(secrets: Secrets, pin: String, salt: ByteArray): ByteArray 
     try { return secrets.mac(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded) } finally { spec.clearPassword() }
 }
 
-/** How long to wait after so many wrong tries: four are free, then 30 seconds, doubling up to about an hour. */
-internal fun pause(fails: Int): Long = if (fails < 5) 0L else 30_000L shl (fails - 5).coerceAtMost(7)
+/**
+ * Wrong tries: four are free, then each costs 30 seconds, doubling up to about an hour. Counted with the clock that runs since the
+ * phone was switched on, which nobody can set. After a restart the wait runs from the start again, so that does not help either.
+ */
+@Serializable internal data class Tries(val fails: Int = 0, val at: Long = 0, val wait: Long = 0) {
+    fun left(now: Long) = (if (now >= at) at + wait - now else wait - now).coerceIn(0, wait)
+    fun another(now: Long) = Tries(fails + 1, now, if (fails < 4) 0L else 30_000L shl (fails - 4).coerceAtMost(7))
+}
 
 /**
  * A second, separately encrypted store behind its own PIN. Its key exists only while it is open:
@@ -73,10 +80,10 @@ internal fun pause(fails: Int): Long = if (fails < 5) 0L else 30_000L shl (fails
  * files do not tell whether it is in use. (Their size may: see SECURITY_ARCHITECTURE.md.)
  */
 class Vault(private val dir: File, private val secrets: Secrets, private val build: (name: String, key: ByteArray) -> VaultDb,
-    private val dropDb: (name: String) -> Unit, private val now: () -> Long = System::currentTimeMillis) {
+    private val dropDb: (name: String) -> Unit, private val now: () -> Long = SystemClock::elapsedRealtime) {
 
     @Serializable private data class Slot(val salt: String, val box: String)
-    @Serializable private data class Head(val slots: List<Slot>, val fails: Int = 0, val until: Long = 0)
+    @Serializable private data class Head(val slots: List<Slot>, val tries: Tries = Tries())
 
     enum class State { NONE, LOCKED, OPEN }
 
@@ -108,12 +115,11 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
 
     suspend fun unlock(pin: String): Answer = work {
         val h = head()
-        if (h.until > now()) return@work Answer.Wrong(h.until - now())
+        h.tries.left(now()).let { if (it > 0) return@work Answer.Wrong(it) }
         // Counted before trying, so that switching the phone off does not give a free guess.
-        val fails = h.fails + 1
-        val wait = pause(fails)
-        save(h.copy(fails = fails, until = if (wait > 0) now() + wait else 0))
-        if (open(pin)) { save(h.copy(fails = 0, until = 0)); Answer.Open } else Answer.Wrong(wait)
+        val tries = h.tries.another(now())
+        save(h.copy(tries = tries))
+        if (open(pin)) { save(h.copy(tries = Tries())); Answer.Open } else Answer.Wrong(tries.wait)
     }
 
     /** With a key that only a fingerprint or face could release. */
@@ -161,7 +167,8 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         val s = checkNotNull(space)
         val f = s.files.store(write)
         try {
-            s.dao.add(VaultItem(kind = kind, folder = folder, title = title, mime = mime, size = f.size, path = f.path, key = f.key, width = width, height = height, millis = millis, thumb = thumb, createdAt = now(), changedAt = now()))
+            val day = System.currentTimeMillis()
+            s.dao.add(VaultItem(kind = kind, folder = folder, title = title, mime = mime, size = f.size, path = f.path, key = f.key, width = width, height = height, millis = millis, thumb = thumb, createdAt = day, changedAt = day))
         } catch (x: Exception) {
             s.files.drop(f.path)
             throw x

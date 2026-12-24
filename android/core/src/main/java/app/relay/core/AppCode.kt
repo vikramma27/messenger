@@ -1,5 +1,6 @@
 package app.relay.core
 
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +16,8 @@ import java.security.MessageDigest
  * Only a value made from the code and a secret in the phone's security chip is kept, on this phone and in no backup.
  * It keeps people out of the app; what encrypts the data is the key in the chip.
  */
-class AppCode(private val file: File, private val secrets: Secrets, private val now: () -> Long = System::currentTimeMillis) {
-    @Serializable private data class Head(val salt: String, val proof: String, val fails: Int = 0, val until: Long = 0)
+class AppCode(private val file: File, private val secrets: Secrets, private val now: () -> Long = SystemClock::elapsedRealtime) {
+    @Serializable private data class Head(val salt: String, val proof: String, val tries: Tries = Tries())
 
     private val lock = Mutex()
     private val there = MutableStateFlow(file.exists())
@@ -37,12 +38,11 @@ class AppCode(private val file: File, private val secrets: Secrets, private val 
 
     suspend fun check(code: String): Vault.Answer = work {
         val h = json.decodeFromString(Head.serializer(), file.readText())
-        if (h.until > now()) return@work Vault.Answer.Wrong(h.until - now())
+        h.tries.left(now()).let { if (it > 0) return@work Vault.Answer.Wrong(it) }
         // Counted before trying, so that switching the phone off does not give a free guess.
-        val fails = h.fails + 1
-        val wait = pause(fails)
-        save(h.copy(fails = fails, until = if (wait > 0) now() + wait else 0))
-        if (MessageDigest.isEqual(stretch(secrets, code, h.salt.unb64()), h.proof.unb64())) { save(h.copy(fails = 0, until = 0)); Vault.Answer.Open } else Vault.Answer.Wrong(wait)
+        val tries = h.tries.another(now())
+        save(h.copy(tries = tries))
+        if (MessageDigest.isEqual(stretch(secrets, code, h.salt.unb64()), h.proof.unb64())) { save(h.copy(tries = Tries())); Vault.Answer.Open } else Vault.Answer.Wrong(tries.wait)
     }
 
     suspend fun off() = work { file.delete(); there.value = false }

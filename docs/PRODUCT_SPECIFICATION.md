@@ -35,7 +35,9 @@ A private messenger for people who know each other: family, friends, a club. Nob
 
 **Vault.** Photos, videos, documents and notes behind an own PIN and optional fingerprint, folders, import and export, second PIN, hidden from the menu on request.
 
-**Safety.** App lock, blocked screenshots, private notifications, safety numbers, blocking, message requests, devices list, encrypted automatic backup with a recovery key.
+**Sounds.** Eight voices made for the app (Loom, Wagtail, Bamboo, Rain, Pot, Tines, Glass, Hush), each with a sound for messages and a ringtone, chosen in a carousel whose instruments move with the sound. Messages, groups and calls each have their own choice: a voice, the phone's own sound or ringtone, any sound on the phone, or silence.
+
+**Safety.** App lock with the phone's own lock or a code of the app's own, fingerprint for both, blocked screenshots, private notifications, safety numbers, blocking, message requests, devices list, encrypted automatic backup with a recovery key.
 
 **Comfort.** Light, dark and black; text size; less movement; tablets and foldables; TalkBack; bubbles that read well in Tamil and English.
 

@@ -26,6 +26,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | no | yes | messages, calls, permanent connection |
+| Sounds: eight own voices, the phone's sounds, silence, for messages, groups and calls | yes | part | no | `SoundsTest`: choice by touch and what Android is told to play; nobody has listened on a phone |
 | Files leave the service when everybody has them; old files come from another phone of the chat | yes | yes | yes | `OldFilesTest`, page tour; emulator: photo gone from the service once received, back 5.3 seconds after the other phone came online |
 | Messages straight to connected phones, not stored | yes | yes | yes | `live.test.ts`, `meter.test.ts`; emulator: four messages with receipts and typing hints, 0 rows written |
 | Encrypted backup and restore | yes | yes | yes | file written, app wiped, wrong key refused, everything back, messages in both directions afterwards |
@@ -48,7 +49,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Forward secrecy, recovery after a break-in | yes | yes | no | from the Signal library |
 | Keys in Android's key store | yes | no | yes | tests use a stand-in; the emulator uses Android's real key store |
 | Encrypted database | yes | no | yes | no message text found in the app's files on the emulator |
-| App lock, screenshot protection, private notifications | yes | no | part | app lock with the phone's PIN, private notifications, vault black in screenshots; a fingerprint needs a phone |
+| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; not seen: own code, fingerprint |
 | Sessions, devices, safety numbers | yes | yes | part | device list and safety code page; linking a second phone only in tests |
 | Recovery | yes | yes | yes | |
 

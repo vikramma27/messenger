@@ -49,7 +49,9 @@ TLS 1.2 or newer, as Cloudflare offers it, with public certificates. The app has
 
 ## On the phone
 
-App lock with fingerprint, face or phone PIN; screenshots can be blocked, and are always blocked in the vault and on view-once photos; notifications show who wrote, not what, and on the lock screen neither, unless the person changes it; Android's cloud backup is switched off for this app; the keyboard is asked not to learn (private keyboard); other apps can hand files to the app but cannot make it send its own; logs contain no names, texts or keys.
+App lock with the phone's own lock (fingerprint, face, PIN, pattern, password) or with a code of the app's own; screenshots can be blocked, and are always blocked in the vault and on view-once photos; notifications show who wrote, not what, and on the lock screen neither, unless the person changes it; Android's cloud backup is switched off for this app; the keyboard is asked not to learn (private keyboard); other apps can hand files to the app but cannot make it send its own; logs contain no names, texts or keys.
+
+**The app's own code** is for people whose phone PIN is known to others. The phone keeps a random salt and a value made from the code with PBKDF2 (210,000 rounds) and a secret in the security chip, in a file that no backup contains; the code itself is nowhere. After four wrong tries each further one costs a wait of 30 seconds, doubling up to about an hour. The wait is counted with the clock that runs since the phone was switched on, so neither setting the clock nor a restart shortens it; the vault's PIN follows the same rule. While a code is set, it is also asked for hidden chats, the recovery key, linking a device and deleting the account. A fingerprint can stand in for it; its key in the chip dies when a finger is added to the phone, so knowing the phone's PIN is not a way in. Limits: the code guards the screen, it does not encrypt (the key in the chip does that, see "Keys"); nobody can reset it, so a forgotten code means removing the app's data and restoring the backup.
 
 ## The service
 

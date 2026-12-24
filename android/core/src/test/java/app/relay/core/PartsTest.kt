@@ -143,7 +143,9 @@ class PartsTest {
         repeat(4) { assertEquals(Vault.Answer.Wrong(0), d.check("000000")) }
         assertEquals("the fifth wrong one costs half a minute", Vault.Answer.Wrong(30_000), d.check("000000"))
         assertEquals("also after a restart, and even for the right one", Vault.Answer.Wrong(30_000), code().check("258025"))
-        time += 30_000
+        time = 500 // switching the phone off and on: this clock starts at zero
+        assertEquals("a restart does not shorten the wait", Vault.Answer.Wrong(29_500), code().check("258025"))
+        time = 31_000
         assertEquals(Vault.Answer.Open, code().check("258025"))
         assertEquals("the count starts again", Vault.Answer.Wrong(0), d.check("1"))
         assertTrue("worthless on another phone", AppCode(File(dir, "app.code"), SoftSecrets()) { time }.check("258025") is Vault.Answer.Wrong)
