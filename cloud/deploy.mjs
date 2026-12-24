@@ -80,12 +80,14 @@ const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKE
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
 
 // A new workers.dev name can take some minutes until every name server knows it.
-let ok = false;
+// /healthz is answered without the stored part; /v1/server needs it. Only both together mean that the service works.
+let ok = false, last = "";
 for (let i = 0; i < 60 && !ok; i++) {
-  ok = await fetch(`https://${host}/healthz`).then(async (r) => r.ok && (await r.json()).status === "ok", () => false);
+  last = await fetch(`https://${host}/v1/server`).then(async (r) => (r.ok && (await r.json()).protocol ? "ok" : String(r.status)), (e) => e.cause?.code ?? "no answer");
+  ok = last === "ok";
   if (!ok) await new Promise((r) => setTimeout(r, 5000));
 }
-if (!ok) stop(`Deployed, but https://${host}/healthz does not answer yet. Run this again in some minutes.`);
+if (!ok) stop(`Deployed, but https://${host}/v1/server does not answer (${last}). With 500 run this workflow with "look" to see the error; otherwise run it again in some minutes.`);
 
 const before = value("server");
 if (before !== host) writeFileSync(brandFile, brand.replace(/^server=.*$/m, `server=${host}`));

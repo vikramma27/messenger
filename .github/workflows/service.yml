@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       address: { description: "New workers.dev name of the account (empty: keep it)", default: "" }
+      look: { description: "Deploy nothing; only show the errors of the running service for half a minute", type: boolean, default: false }
 permissions: { contents: write, actions: write }
 concurrency: { group: service, cancel-in-progress: false }
 
@@ -25,12 +26,17 @@ jobs:
       - uses: actions/setup-node@v6
         if: steps.ready.outputs.yes
         with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
+      - name: Look at the running service
+        if: steps.ready.outputs.yes && inputs.look
+        working-directory: cloud
+        env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}" }
+        run: npm ci --silent && node look.mjs
       - name: Test
-        if: steps.ready.outputs.yes
+        if: steps.ready.outputs.yes && !inputs.look
         working-directory: cloud
         run: npm ci && npm run check && npm test
       - name: Deploy
-        if: steps.ready.outputs.yes
+        if: steps.ready.outputs.yes && !inputs.look
         id: deploy
         working-directory: cloud
         env:
