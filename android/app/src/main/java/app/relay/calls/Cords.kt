@@ -48,15 +48,17 @@ private val THEIRS = Color(0xFFF8F6F1)
  * [centre] is the middle of the face, from the top.
  */
 @Composable
-fun Cords(ringing: Boolean, together: Boolean, level: Float, centre: Dp, face: Dp, modifier: Modifier = Modifier) {
+fun Cords(ringing: Boolean, together: Boolean, level: Float, centre: Dp, face: Dp, modifier: Modifier = Modifier, awake: Boolean = true) {
     val still = Ui.still
     val twist by animateFloatAsState(if (together) 1f else 0f, if (still) androidx.compose.animation.core.snap() else tween(700), label = "twist")
     val voice by animateFloatAsState(level.coerceIn(0f, 1f), tween(130), label = "voice")
     var t by remember { mutableFloatStateOf(0f) }
-    val moving = !still && (ringing || together)
+    // The braid turns only while somebody speaks, and nothing moves when the page cannot be seen.
+    val speaking = level > 0.02f
+    val moving = !still && awake && (ringing || together && speaking)
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
-        val start = withFrameNanos { it }; var last = 0L
+        val start = withFrameNanos { it } - (t * 1e9f).toLong(); var last = 0L
         while (true) withFrameNanos { if (it - last > 30_000_000) { t = (it - start) / 1e9f; last = it } } // 30 pictures a second are enough for a cord
     }
     Canvas(modifier.fillMaxSize()) {
