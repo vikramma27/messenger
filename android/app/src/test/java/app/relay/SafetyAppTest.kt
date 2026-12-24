@@ -3,6 +3,8 @@ package app.relay
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.RemoteInput
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.hardware.biometrics.BiometricManager as FingerLock
@@ -89,8 +91,8 @@ class SafetyAppTest {
     /** As the phone does it: the words typed into the notification go to the app with the button's own message. */
     private fun answer(n: Notification, words: String) {
         val a = n.button("Reply")!!
-        val i = android.content.Intent()
-        android.app.RemoteInput.addResultsToIntent(a.remoteInputs, i, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) })
+        val i = Intent()
+        RemoteInput.addResultsToIntent(a.remoteInputs, i, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) })
         a.actionIntent.send(app, 0, i)
     }
 
