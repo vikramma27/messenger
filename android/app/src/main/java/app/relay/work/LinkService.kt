@@ -68,12 +68,10 @@ class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         val g = applicationContext.graph
         val e = g.ready()
         if (e.me.value == null) return Result.success()
-        val always = e.settings.value.stayConnected
-        e.wanted.value = true
+        g.delivery.hold(40_000) // the line opens for this check and closes again by itself, whichever way messages come
         e.kick()
-        if (always) LinkService.start(applicationContext) // Android may have stopped it
-        withTimeoutOrNull(30_000) { e.online.first { it == Online.ON }; delay(5_000) }
-        if (!always && !g.visible.value) e.wanted.value = false // without the permanent connection the line closes again
+        if (!g.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(applicationContext) // Android may have stopped it
+        withTimeoutOrNull(30_000) { e.online.first { it == Online.ON }; e.caughtUp.first { it }; delay(2_000) }
         Timers.remind(applicationContext, e)
         return Result.success()
     }
@@ -87,7 +85,7 @@ class BootReceiver : BroadcastReceiver() {
             withTimeoutOrNull(8_000) {
                 val e = c.graph.ready()
                 if (i.action == Intent.ACTION_TIME_CHANGED) e.clockMoved()
-                if (e.me.value != null) { if (e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
+                if (e.me.value != null) { if (!c.graph.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
                 Timers.remind(c, e)
                 Timers.plan(c, e)
                 if (i.action == Intent.ACTION_BOOT_COMPLETED) c.graph.notifier.restore(e)

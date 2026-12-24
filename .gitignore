@@ -12,6 +12,9 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+# the owner's Firebase project and its key: repository secrets only, never in the repository
+google-services.json
+*-firebase-adminsdk-*.json
 # server data
 /data/
 *.db

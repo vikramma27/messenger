@@ -21,6 +21,9 @@ import app.relay.core.Store
 import app.relay.core.Vault
 import app.relay.ui.Taken
 import app.relay.work.Backups
+import app.relay.work.Delivery
+import app.relay.work.Pusher
+import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Notifier
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,6 +84,9 @@ open class Graph(val app: Application) {
     open val assistant by lazy { Assistant(this) }
     val voice by lazy { Voice(app, scope) }
     val tables by lazy { Tables(this) }
+    /** Google's wake-up signal; tests put a stand-in here. */
+    open val pusher: Pusher by lazy { googlePush(app) }
+    val delivery by lazy { Delivery(this) }
 
     val lock = AppLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
@@ -132,9 +139,14 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
-        // Connected while the app is on screen, during calls, or always if the person wants messages at once.
+        delivery.start(e)
+        // Connected while the app is on screen (and a moment after), during calls, uploads, live location and after a wake-up.
+        // In the background only when Google does not wake this phone and the person wants messages at once: the own line.
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val lately = visible.transformLatest { v -> emit(true); if (!v) { delay(Delivery.LINGER); emit(false) } }
+        val reasons = combine(delivery.viaGoogle, delivery.holding, calls.busy) { google, held, busy -> Triple(google, held, busy) }
         scope.launch {
-            combine(e.me, e.settings, visible, calls.busy) { me, s, v, busy -> Triple(me != null, s.stayConnected && s.introDone, v || busy) }.distinctUntilChanged().collect { (joined, always, now) ->
+            combine(e.me, e.settings, lately, reasons) { me, s, v, (google, held, busy) -> Triple(me != null, !google && s.stayConnected && s.introDone, v || busy || held) }.distinctUntilChanged().collect { (joined, always, now) ->
                 e.wanted.value = joined && (always || now)
                 if (joined && now) e.kick()
                 if (joined && always) LinkService.start(app) else LinkService.stop(app)

@@ -87,7 +87,7 @@ jobs:
         run: read -ra words <<< "$CHECK"; ./gradlew "${words[@]}" -Proborazzi.test.record=true
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: evidence-check, path: "android/*/build/reports/tests\nandroid/*/build/shots", retention-days: 5 }
+        with: { name: evidence-check, path: "android/*/build/reports/tests\nandroid/*/build/shots\nandroid/app/gradle.lockfile", retention-days: 5 }
 
   android:
     if: ${{ !inputs.check && !inputs.play }}

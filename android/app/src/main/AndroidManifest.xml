@@ -117,6 +117,11 @@
         <service android:name=".calls.CallService" android:exported="false" android:foregroundServiceType="phoneCall|microphone|camera|mediaProjection"/>
         <service android:name=".work.PlaceService" android:exported="false" android:foregroundServiceType="location"/>
         <service android:name=".work.VoiceService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".work.SendService" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <!-- Google's wake-up signal: it says nothing; the app opens its own line and fetches (builds with Google only). -->
+        <service android:name=".work.WakeService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+        </service>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" tools:node="merge"/>
 
         <receiver android:name=".work.BootReceiver" android:exported="false">
@@ -138,5 +143,11 @@
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove"/>
         <service android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService" tools:node="remove"/>
         <receiver android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver" tools:node="remove"/>
+        <!-- Firebase only for the wake-up signal, set up in code when it is needed: no address before that, no analytics, no advertising id. -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove"/>
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true"/>
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false"/>
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false"/>
     </application>
 </manifest>

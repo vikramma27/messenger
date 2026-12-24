@@ -232,6 +232,7 @@ class Engine(
                 val server = net().server
                 socket = net().connect()
                 caughtUp.value = false
+                wakeKnown.value = null
                 online.value = Online.ON
                 wait = 1_000
                 coroutineScope {
