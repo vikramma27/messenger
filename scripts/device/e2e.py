@@ -1,0 +1,184 @@
+"""Two accounts on one emulator: A = the release build, B = the debug build next to it. Everything is done by touching what the screen says.
+usage: python e2e.py STEP [STEP...]   (steps are the functions below; "all" runs them in order)"""
+import sys, time, traceback
+import emu
+from emu import sh, see, tap, write, back, shot, words, find, adb, nodes
+
+A, B = 'app.wagtongue', 'app.wagtongue.debug'
+import os
+REL = os.environ.get('REL', 'dist/app-x86_64.apk')
+DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')
+MAIN = '/app.relay.MainActivity'
+
+def front(pkg): sh(f'am start -W -n {pkg}{MAIN}'); time.sleep(1.2)
+def home(pkg):
+    front(pkg)
+    for _ in range(4):
+        if find('Assistant', exact=True) and not find('Back', exact=True):
+            n = [x for x in nodes() if x[3][1] > 2000 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
+            if n: b = n[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.8)
+            return
+        back(); front(pkg)
+    see('Assistant', exact=True)
+def hide():
+    """Closes the keyboard, only if it is open (otherwise 'back' would leave the page)."""
+    if 'mInputShown=true' in sh('dumpsys input_method | grep -m1 mInputShown', ok=False): back(); time.sleep(1)
+def maybe(t, s=3):
+    end = time.time() + s
+    while time.time() < end:
+        if find(t, exact=True): tap(t, exact=True); return True
+        time.sleep(0.4)
+    return False
+def pid(pkg): return sh(f'pidof {pkg}', ok=False)
+
+def install():
+    for f in (REL, DBG):
+        print(f.rsplit('/', 1)[1], adb('install', '-r', '-t', f, t=300).splitlines()[-1])
+    sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1')
+
+def join(pkg, name, handle, pre):
+    """Sign-up as a new person sees it: no invitation, no address, no password."""
+    sh(f'pm clear {pkg}')
+    front(pkg); see('Begin', 60); time.sleep(3); shot(pre + '01-welcome')
+    tap('Begin'); see('Make your mark'); time.sleep(1)
+    mark(1 if handle.startswith('local_user') else 0)
+    write('Your name', name); hide(); tap('Handle'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 24)); write('Handle', handle); hide(); shot(pre + '02-mark'); print([n[1] for n in emu.nodes() if 'EditText' in (n[4] or '')])
+    t = time.time(); tap('Continue'); see('Let it reach you', 60); print(f'signed up in {time.time() - t:.1f}s'); time.sleep(1); shot(pre + '03-permissions')
+    tap('Allow'); time.sleep(1.5); shot(pre + '03a-question'); print('system question:', words()[:8])
+    maybe('Allow', 4); alarms(); shot(pre + '03b-permissions')
+    tap('Start'); see('No threads yet', 40); time.sleep(1); shot(pre + '04-home')
+def alarms():
+    """Android's own page for exact alarms: switch it on and come back."""
+    time.sleep(1)
+    if find('Allow setting alarms and reminders'): tap('Allow setting alarms and reminders'); time.sleep(1); back(); time.sleep(1)
+def mark(kind):
+    """A mark drawn with a finger: a flower of loops, or a sun wound as a spiral."""
+    from math import cos, sin, pi
+    b = see('Drawing area')[3]; cx, cy, r = (b[0]+b[2])/2, (b[1]+b[3])/2, min(b[2]-b[0], b[3]-b[1]) * 0.38; n = 46 if kind else 34
+    if kind: pts = [(cx + r*cos(3*t)*cos(t), cy + r*cos(3*t)*sin(t)) for t in (pi*k/n for k in range(n+1))]
+    else: pts = [(cx + r*(0.12+0.88*k/n)*cos(k/n*4.4*pi), cy + r*(0.12+0.88*k/n)*sin(k/n*4.4*pi)) for k in range(n+1)]
+    cmd = [f'input motionevent {"DOWN" if k == 0 else "UP" if k == n else "MOVE"} {x:.0f} {y:.0f}' for k, (x, y) in enumerate(pts)]
+    for k in range(0, len(cmd), 12): sh('; '.join(cmd[k:k+12]))
+def down(text, times=8):
+    """Scrolls until this is on the screen."""
+    for _ in range(times):
+        if find(text): return
+        sh('input swipe 540 1700 540 700 300'); time.sleep(.8)
+    see(text, 2)
+def section(pkg, name):
+    home(pkg); tap('You', exact=True); time.sleep(1); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
+def wipe(pkg):
+    """Removes the account from the service again, the way a person does it."""
+    section(pkg, 'Privacy'); down('Delete my account'); tap('Delete my account'); see('Delete your account?'); write('Type DELETE', 'DELETE'); hide(); tap('Delete everything', exact=True); time.sleep(1.5)
+    if find('Your code for this app'):
+        import new; new.digits(new.CODE)
+    see('Begin', 60); print('account deleted:', pkg)
+def wipeA(): wipe(A)
+def wipeB(): wipe(B)
+TAG = os.environ.get('TAG', '') # handles are unique at the service: every run on another computer takes its own
+def joinA(): join(A, 'Local User', 'local_user' + TAG, 'a-')
+def joinB(): join(B, 'Contact', 'contact_one' + TAG, 'b-')
+
+def say(pkg, who, text):
+    home(pkg); tap(who, exact=True); time.sleep(1); write('Message', text); tap('Send', exact=True); time.sleep(1.2)
+def accept():
+    """B opens the invitation with the link that A copied."""
+    front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
+    f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1); hide()
+    tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 40); time.sleep(1); shot('b-connected'); print(words()[:20])
+def connect():
+    """A copies the invitation, B opens it as a link: the way it goes through another messenger."""
+    front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
+    sh('logcat -c'); tap('Copy', exact=True); time.sleep(1)
+    accept()
+def talk():
+    home(A); tap('Contact'); write('Message', 'Hello from the first phone'); tap('Send'); time.sleep(2); shot('a-talk')
+    home(B); see('Hello from the first phone', 30); shot('b-home'); tap('Local User'); write('Message', 'Got it. This is the second one'); tap('Send'); time.sleep(2); shot('b-talk')
+    front(A); see('Got it. This is the second one', 30); shot('a-talk2')
+
+def notify():
+    """B writes while A is in the background: A shows a notification."""
+    front(B); write('Message', 'Are you there'); tap('Send'); time.sleep(4)
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('a-notification'); print(words()[:30]); sh('cmd statusbar collapse')
+
+def call(video=False):
+    kind = 'video' if video else 'voice'
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(3); shot(f'a-{kind}-calling'); print('caller:', words()[:14])
+    time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); shot(f'b-{kind}-ringing')
+    tap('\u2068Answer', 25); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
+    print(sh("dumpsys notification --noredact | grep -E 'android.callType|android.text=String \\(Incoming'", ok=False)); print(sh("dumpsys activity services app.relay.messenger.debug | grep -E 'ServiceRecord.*Call|types=|foregroundServiceType'", ok=False)[:400])
+    time.sleep(4); shot(f'b-{kind}-later'); print(sh('dumpsys activity services | grep -c "ServiceRecord.*CallService"', ok=False), 'call services')
+    press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
+def videocall(): call(True)
+def press(name):
+    """A round button of the call page: the button is above its name."""
+    b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
+def hang():
+    home(A); f = find('Contact', exact=True); sh(f'input tap 500 130'); time.sleep(2.5); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
+
+def later():
+    """A message for in one hour; the app is ended; the clock moves on; the message must still arrive."""
+    home(A); tap('Contact'); write('Message', 'This was written an hour ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])
+    tap('In 1 hour'); time.sleep(2); shot('a-later-waiting'); print('waits:', [w for w in words() if 'Sends' in w])
+    sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); time.sleep(2); print('A is', pid(A) or 'ended')
+    now = int(sh('date +%s')); print('clock:', sh(f'cmd alarm set-time {(now + 3660) * 1000}', ok=False) or 'moved', sh('date'))
+    front(B); t = time.time(); see('This was written an hour ago', 150); print(f'arrived after {time.time() - t:.0f}s, A runs again as', pid(A)); time.sleep(1); shot('b-later-arrived')
+
+def hard():
+    """The same from B, whose process is ended by force: only Android's alarm can bring it back."""
+    home(B); tap('Local User', exact=True); write('Message', 'Written before the process was ended'); tap('Send later', exact=True); time.sleep(1.5); tap('In 1 hour'); time.sleep(2); print('waits:', [w for w in words() if 'Sends' in w])
+    sh('input keyevent 3'); time.sleep(1); was = pid(B); sh(f'run-as {B} kill -9 {was}', ok=False); time.sleep(1); print('B was', was, 'now', pid(B) or 'ended')
+    now = int(sh('date +%s')); sh(f'cmd alarm set-time {(now + 3660) * 1000}', ok=False); print(sh('date'))
+    home(A); tap('Contact', exact=True); t = time.time(); see('Written before the process was ended', 150); print(f'arrived after {time.time() - t:.0f}s, B runs as', pid(B)); shot('a-hard')
+def voice():
+    """Hold the button, speak, let go."""
+    home(A); tap('Contact', exact=True); b = see('Hold to record a voice message', 20)[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2
+    import threading; h = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 5000')); h.start(); time.sleep(2.5); shot('a-recording'); h.join(); time.sleep(3); shot('a-voice-sent'); print('A:', words()[6:12])
+    home(B); tap('Local User', exact=True); time.sleep(4); shot('b-voice'); print('B:', [w for w in words() if 'oice' in w or 'Play' in w])
+def ways():
+    """The attachments that need nothing from outside: place, drawing, contact card, poll."""
+    sh(f'pm grant {A} android.permission.ACCESS_FINE_LOCATION', ok=False); sh(f'pm grant {A} android.permission.ACCESS_COARSE_LOCATION', ok=False)
+    adb('emu', 'geo', 'fix', '77.2090', '28.6139')
+    home(A); tap('Contact'); tap('Attach'); time.sleep(1.2); shot('a-attach'); print(words()[-22:])
+    tap('Location', exact=True)
+    sh('appops set com.android.shell android:mock_location allow; cmd location providers add-test-provider gps; cmd location providers set-test-provider-enabled gps true', ok=False)
+    for k in range(4): sh(f'cmd location providers set-test-provider-location gps --location 28.613{k},77.2090 --accuracy 8', ok=False); time.sleep(1)
+    time.sleep(4); shot('a-place'); print(words())
+    if maybe('Turn maps on', 2): time.sleep(8); shot('a-place-map')
+    tap('Send this point', 20); time.sleep(3); shot('a-place-sent'); print(words()[-12:])
+    tap('Attach'); time.sleep(1); tap('Drawing', exact=True); time.sleep(1.5)
+    for x in ('300 900 900 1500', '900 900 300 1500', '300 1700 1100 1700'): sh(f'input swipe {x} 500')
+    shot('a-draw'); tap('Send as sticker'); time.sleep(3); shot('a-draw-sent')
+    front(B); time.sleep(4); shot('b-ways'); print('B:', words()[-14:])
+
+def death():
+    """The system ends the app; what was written is still there and the link comes back."""
+    front(A); sh('input keyevent 3'); time.sleep(1); before = pid(A); sh(f'am kill {A}'); time.sleep(3); print('was', before, 'now', pid(A) or 'ended')
+    front(A); see('Contact', 40); shot('a-after-death'); print(words()[:16])
+
+def rotate():
+    front(A); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); time.sleep(2.5); shot('a-landscape'); print(words()[:16])
+    sh('settings put system user_rotation 0'); time.sleep(2)
+
+def reboot():
+    sh('reboot', ok=False); time.sleep(20); end = time.time() + 300
+    while time.time() < end and sh('getprop sys.boot_completed', ok=False, t=15) != '1': time.sleep(4)
+    time.sleep(25); print('after start-up: A', pid(A) or 'not running', '| B', pid(B) or 'not running'); sh('input keyevent 82', ok=False)
+
+def scene():
+    """A natural conversation, a group with a poll, for the pictures."""
+    say(A, 'Contact', 'Did you try the bakery by the lake'); say(B, 'Local User', 'Yes. The walnut bread is worth the walk'); say(A, 'Contact', 'Then Saturday morning, my treat'); say(B, 'Local User', 'Nine at the gate')
+def health():
+    c = emu.crashes(); print('crash log lines:', len(c)); print('\n'.join(c[-30:]))
+    for p in (A, B): print(p, 'pid', pid(p) or '-', '|', sh(f'dumpsys meminfo {p} | grep -m1 "TOTAL PSS"', ok=False))
+    print('files that hold plain text of messages:', sh(f'run-as {B} grep -rlE "Hello from|Got it. This" . 2>/dev/null', ok=False) or 'none')
+
+ORDER = ['install', 'joinA', 'joinB', 'connect', 'talk', 'notify', 'call', 'videocall', 'ways', 'voice', 'death', 'rotate', 'hard', 'health']
+if __name__ == '__main__':
+    todo = ORDER if sys.argv[1:] == ['all'] else sys.argv[1:]
+    for s in todo:
+        t = time.time(); print(f'== {s}', flush=True)
+        try: globals()[s](); print(f'   ok {time.time() - t:.0f}s', flush=True)
+        except Exception as x: print(f'   FAIL {time.time() - t:.0f}s {x}', flush=True); traceback.print_exc(limit=3); sys.exit(1)
