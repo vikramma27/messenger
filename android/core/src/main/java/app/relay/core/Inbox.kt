@@ -51,8 +51,9 @@ internal class Inbox(private val e: Engine) {
             e.crypto.renew(d.from, d.fromDevice)
         }
         with(e) { post(Resend(listOf(d.guid)), listOf(d.from)) }
-        if (d.from != m.id && chat(d.from) != null && message(d.guid) == null) {
-            add(Message(guid = d.guid, chat = d.from, sender = d.from, mine = false, at = d.ts, kind = MessageKind.LOST, state = SendState.DELIVERED))
+        val guid = d.guid.trimEnd('~') // a repeat stands for the same message
+        if (d.from != m.id && chat(d.from) != null && message(guid) == null) {
+            add(Message(guid = guid, chat = d.from, sender = d.from, mine = false, at = d.ts, kind = MessageKind.LOST, state = SendState.DELIVERED))
             refresh(d.from)
         }
     }
