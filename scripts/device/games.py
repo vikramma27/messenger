@@ -72,6 +72,47 @@ def loose():
     sh('am start -a android.settings.SETTINGS'); time.sleep(4); tap(next(x for x in ('Search settings', 'Search Settings', 'Search') if find(x))); time.sleep(4)
     def field(): t = next((n[1] for n in nodes() if 'EditText' in (n[4] or '')), ''); return '' if t.lower().startswith('search') else t.lower()
     run("Android's keyboard", lambda c: (KEY[c][0] * w0 // 720, KEY[c][1] * h0 // 1560), '<', field); sh('input keyevent 3')
+def early():
+    """Every touch of a key, in the moments the measurement above leaves out: right after the opening of a new game, right after a refused word, and with two
+    people at the table. Where one is missing, the phone's own list of touches says whether it ever reached the app."""
+    tally = {}
+    def row():
+        d = next((n[2] for n in nodes() if 'typing: ' in (n[2] or '')), 'typing: nothing yet.').split('typing: ')[1].split('.')[0]; return '' if d == 'nothing yet' else d.replace(' ', '').lower()
+    def why(what, want, have, since):
+        print(f'MISSING {what}: wanted {want!r}, there is {have!r}', flush=True); shot(f'g-early-{sum(len(v[1]) for v in tally.values())}')
+        print(sh(f"logcat -d -v time -T '{since}' | grep -iE 'InputDispatcher|InputManager|InputFilter|AccessibilityManagerS|UiAutomation|WindowManager|Skipped|GC freed|Choreographer|ANR' | tail -40", ok=False)[:5000])
+        print(sh("dumpsys input | sed -n '/RecentQueue/,/PendingEvent/p' | tail -40", ok=False)[:5000], flush=True)
+    def check(what, want, since):
+        have = row(); n = tally.setdefault(what, [0, []]); n[0] += 1
+        if have != want: n[1].append((want, have)); why(what, want, have, since)
+        return have
+    def now(): return sh("date '+%m-%d %H:%M:%S.000'")
+    def empty():
+        k = keys()
+        for _ in range(8): at(k['Delete the last letter']); time.sleep(.1)
+        time.sleep(.6); assert row() == '', row()
+    def press(k, w):
+        for c in w.upper(): at(k[c]); time.sleep(.15)
+    end = time.time() + 420; n = 0
+    while time.time() < end:
+        play(A); tap('Hushword'); time.sleep(1); tap('Play alone'); start_game(); see('Send the guess'); t = now(); k = keys(); press(k, 'zzzzz'); time.sleep(.8); have = check('right after the opening', 'zzzzz', t)
+        if len(have) < 5: empty(); k = keys(); press(k, 'zzzzz'); time.sleep(.8)
+        t = now(); at(k['Send the guess']); time.sleep(2.2)
+        for _ in range(5):
+            if row() == 'zzzzz': break # the refused word is back
+            time.sleep(1)
+        k = keys(); assert row() == 'zzzzz', row()
+        for _ in range(5): at(k['Delete the last letter']); time.sleep(.1)
+        time.sleep(.8); have = check('deleting a refused word', '', t)
+        if have: empty()
+        t = now(); press(keys(), 'stone'); time.sleep(.8); check('right after deleting', 'stone', t); n += 1
+        maybe('Give up'); tap('Give up', exact=True); time.sleep(3)
+    print('new games:', n, {w: (v[0], v[1]) for w, v in tally.items()}, flush=True)
+    end = time.time() + 300
+    while time.time() < end:
+        invite('Hushword'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
+        for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
+    for w, v in tally.items(): print(f'EARLY {w}: {len(v[1])} of {v[0]} words not whole: {v[1]}', flush=True)
 def hints(on):
     """The switch stays as it was left, also from one game to the next: it may stand right already."""
     tap('More', exact=True); see('Rules', exact=True)
