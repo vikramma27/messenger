@@ -403,14 +403,21 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
     val seats = t.seats.orEmpty()
     val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
     val total = t.clock * 1000L
+    val news = news(t, names).firstOrNull()
+    val absent = when {
+        missing < 0 -> null
+        !seats[missing].online -> "${nameAt(names, missing)} has no connection."
+        else -> "${nameAt(names, missing)} is not at the table."
+    }
     val line = when {
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
         t.away && !mine -> "$who has no connection. Their time starts when they are back."
-        missing >= 0 -> "${nameAt(names, missing)} is not at the table."
         t.nudged > 0 && mine -> "The others nudged you. They are waiting for your move."
         t.nudged > 0 -> "$who was nudged."
         t.canNudge || t.canPlayFor -> "The table has waited a whole day."
-        else -> news(t, names).firstOrNull() ?: closing(LocalContext.current, t) ?: ""
+        news != null -> news
+        absent != null -> absent
+        else -> closing(LocalContext.current, t) ?: ""
     }
     Column(Modifier.fillMaxWidth().testTag("turn-strip").padding(horizontal = 16.dp)) {
         if (t.clock > 0) Box(Modifier.fillMaxWidth().height(CLOCK_HEIGHT), Alignment.Center) {
@@ -419,7 +426,7 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
         }
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
-            if (missing >= 0 && !t.canPlayFor && !t.canNudge && t.nudged == 0 && !t.away) Button("Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
+            if (line == absent && line != null) Button("Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
             else if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)
             else if (t.canNudge) Button("Nudge", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onNudge)
         }

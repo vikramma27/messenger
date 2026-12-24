@@ -75,7 +75,7 @@ class GamesTest {
     @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
-    private fun table() = app.graph.tables.rooms.value.values.maxBy { it.rev }
+    private fun table() = app.graph.tables.rooms.value.values.maxByOrNull { it.rev } ?: throw AssertionError("no table yet")
 
     // Waiting must keep the main thread turning, or an answer that has arrived is never taken: hence waitForIdle in every condition.
 
@@ -122,13 +122,13 @@ class GamesTest {
     }
 
     @Test fun homewardAgainstTheApp() = play("ludo", 12, "Move here", "Roll")
-    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card")
+    @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card")
 
     /** The same tables in the dark theme, at the size and sharpness of the pictures on the website. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun homewardAtNight() { dark(); play("ludo", 12, "Move here", "Roll", look = "-dark") }
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
-    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card", look = "-dark") }
+    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "can be given", "Pass", "Draw a card", look = "-dark") }
     private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
 
 
@@ -367,7 +367,7 @@ class GamesTest {
         timers("NUDGE_AFTER_MS" to "1500")
         go(Page.NewGame("beads", other.id))
         rule.tap("Open a table")
-        rule.see("Start the game", 40) // the service has just started again
+        until("the table") { app.graph.tables.rooms.value.isNotEmpty() } // the service has just started again
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
@@ -395,7 +395,7 @@ class GamesTest {
     private fun liveTable(kind: String = "beads", clock: Int = 0, contactHere: Boolean = true): Room {
         go(Page.NewGame(kind, other.id))
         rule.tap("Open a table")
-        rule.see("Start the game", 40)
+        until("the table") { app.graph.tables.rooms.value.isNotEmpty() }
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret); if (clock > 0) app.graph.tables.clock(t.id, clock) }
         if (contactHere) other.e.net().at(t.id)
