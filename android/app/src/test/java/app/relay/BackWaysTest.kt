@@ -113,8 +113,10 @@ class BackWaysTest {
         val now = e.now()
         rule.work { e.tx { add(Story("s2", "c1", now, now + 86_400_000, "Morning", 0, false)) } }
         rule.runOnUiThread { rule.activity.door.value = Door.Open("status/c1") }
-        rule.waitUntil(10_000) { rule.activity.nav!!.tab == Spot.STATUS }
-        if (top() == Page.Status("c1")) back() // the part may have run out and closed the page by itself already
+        rule.waitUntil(10_000) { top() == Page.Status("c1") }
+        assertEquals(Spot.STATUS, rule.activity.nav!!.tab)
+        back()
+        rule.waitUntil(10_000) { top() == Page.Home }
         assertEquals(Page.Home, top())
         assertEquals(Spot.STATUS, rule.activity.nav!!.tab)
     }
