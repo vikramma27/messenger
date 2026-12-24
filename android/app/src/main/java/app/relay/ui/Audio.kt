@@ -58,6 +58,7 @@ import app.relay.work.VoiceService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -192,7 +193,8 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     /** [ear]: through the earpiece; [more]: another one follows by itself. */
     data class Now(val file: FileRow, val chat: String, val name: String, val playing: Boolean, val at: Long, val speed: Float, val ear: Boolean = false, val more: Boolean = false)
 
-    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val next: suspend (FileRow) -> Track?)
+    /** [gone]: true once the message or its file went, deleted here or by the sender; it stops then. */
+    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val gone: kotlinx.coroutines.flow.Flow<Boolean>? = null, val next: suspend (FileRow) -> Track?)
 
     val now = MutableStateFlow<Now?>(null)
     /** Where a message that is not playing goes on from, by file id: paused there, or dragged there before the first play. */
@@ -220,7 +222,8 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     /** Plays [f], or pauses it when it plays. [next] names what follows the one that just ended, to be played on its own. */
     fun play(e: Engine, f: FileRow, chat: String, name: String, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
-        fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
+        fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } },
+            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, m -> f?.path == null || m == null || m.deleted || m.away > 0 }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
         go(track(f, chat, name))
     }
 
@@ -248,7 +251,10 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
         listen(true)
         VoiceService.follow(c)
         ahead = scope.launch { val more = runCatching { t.next(t.file) }.getOrNull() != null; if (track === t) now.value = now.value?.copy(more = more) }
+        watch?.cancel()
+        watch = t.gone?.let { g -> scope.launch { g.first { it }; if (track === t) stop() } }
     }
+    private var watch: Job? = null
 
     private fun open(t: Track, from: Long, toEar: Boolean) {
         val s = Rig.sound(c)
@@ -310,6 +316,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     }
 
     fun stop() {
+        watch?.cancel(); watch = null
         release(true)
         track = null
         now.value = null

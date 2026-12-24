@@ -47,6 +47,8 @@ sealed interface Event {
     data class Signal(val room: String, val seat: Int, val what: String, val value: Int) : Event
     /** Read on another device, or erased: take the notification away. */
     data class Quiet(val chat: String) : Event
+    /** The chat was emptied or deleted, here or on another phone: what waits for it on this phone goes too. */
+    data class Emptied(val chat: String) : Event
     /** The next scheduled message changed. */
     data object Planned : Event
     /** A scheduled message could not go out; the reason is in it. */

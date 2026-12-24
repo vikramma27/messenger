@@ -236,4 +236,32 @@ class ChatEdgesAppTest {
         lockAndOpen()
         rule.see("See you at one")
     }
+
+    @Test fun twoPeopleWithTheSameNameAreToldApartAndNamesStayWithTheDraft() {
+        rule.runOnUiThread {
+            val w = app.relay.ui.Writing("")
+            w.name("first", "@Contact", 0) { w.set("@Contact ") }
+            w.name("second", "@Contact", 9) { w.set("@Contact @Contact ") }
+            w.name("third", "@Contact", 0) { w.set("@Contact @Contact @Contact ") } // written in front of the others
+            val all = w.text.text.toString()
+            assertEquals(listOf("third" to 0, "first" to 9, "second" to 18), w.mentions(all).map { it.who to it.from })
+            assertEquals("a name inside a longer one does not count", emptyList<String>(), w.mentions("@Contacts").map { it.who })
+        }
+        rule.work { e.chats.keepNames(other.id, "someone\u0001@Contact") }
+        assertEquals("someone\u0001@Contact", rule.work { e.tx { with(e.chats) { namesOf(other.id) } } })
+        rule.work { e.chats.clear(other.id, true) }
+        assertEquals("", rule.work { e.tx { with(e.chats) { namesOf(other.id) } } })
+    }
+
+    @Test fun whilePickingATouchOnAPollPicksTheMessageAndDoesNotVote() {
+        rule.work { other.e.chats.sendPoll(me, app.relay.core.Poll("Tea or coffee?", listOf("Tea", "Coffee"), false)) }
+        talk()
+        rule.see("Tea or coffee?").performTouchInput { longClick() }
+        rule.tap("Select")
+        rule.see("1")
+        rule.tap("Coffee") // a choice of the poll: while picking it picks the message
+        rule.waitForIdle()
+        val g = rule.work { e.dao.latest(other.id, 5).first { it.message.kind == app.relay.core.MessageKind.POLL }.message.guid }
+        assertEquals("no vote", null, rule.work { e.tx { ballot(g, me) } })
+    }
 }

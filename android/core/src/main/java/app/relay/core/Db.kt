@@ -268,6 +268,9 @@ interface Dao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Message): Long
     @Update fun update(x: Message)
     @Query("SELECT * FROM Message WHERE guid=:guid") fun message(guid: String): Message?
+    @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<Message?>
+    /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>

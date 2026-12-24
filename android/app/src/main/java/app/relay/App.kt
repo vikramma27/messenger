@@ -15,6 +15,7 @@ import app.relay.calls.Calls
 import app.relay.core.AppCode
 import app.relay.core.ServerRef
 import app.relay.core.Engine
+import app.relay.core.Event
 import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
@@ -132,6 +133,7 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
+        scope.launch { e.events.collect { if (it is Event.Emptied) voice.drafts.drop(it.chat) } } // a voice draft goes with the chat
         // Connected while the app is on screen, during calls, or always if the person wants messages at once.
         scope.launch {
             combine(e.me, e.settings, visible, calls.busy) { me, s, v, busy -> Triple(me != null, s.stayConnected && s.introDone, v || busy) }.distinctUntilChanged().collect { (joined, always, now) ->

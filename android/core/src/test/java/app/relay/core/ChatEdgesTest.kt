@@ -145,4 +145,15 @@ class ChatEdgesTest {
         assertNull("no second look", b.e.media.lookOnce(ready))
         until("the sender reads Opened") { a.e.dao.files(h).single().opened }
     }
+
+    @Test fun theVoiceThatFollowsIsFoundAlsoFarBackInALongChat() = runBlocking {
+        val (a, b) = pair()
+        fun voice() = runBlocking { b.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3000) { it.write(ByteArray(500)) } }
+        val first = b.e.chats.send(a.id, "", listOf(voice()))
+        val second = b.e.chats.send(a.id, "", listOf(voice()))
+        repeat(200) { b.e.chats.send(a.id, "line $it") }
+        until("all here", 60) { a.e.dao.message(second) != null && a.text(b.id).size >= 200 }
+        val at = a.e.dao.message(first)!!.at
+        assertEquals(second, a.e.tx { saidAfter(b.id, b.id, at, 200) }.first { it.files.isNotEmpty() }.message.guid)
+    }
 }

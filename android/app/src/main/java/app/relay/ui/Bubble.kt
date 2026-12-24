@@ -192,7 +192,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val grow = remember(m.guid) { Animatable(if (fresh) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
-        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.clickable { t.onPick(x) } else Modifier)
+        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
             .then(if (swipe && canReply && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { if (abs(shift.value) >= far) t.onReply(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
             .drawBehind {
                 if (m.mine || !run.first) return@drawBehind
@@ -218,7 +218,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
-                                Modifier.widthIn(max = room).then(base).onHold { tap.play(Tap.LONG); if (picking) t.onPick(x) else t.onLong(x) }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                Modifier.widthIn(max = room).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 Inside(x, t)
@@ -374,6 +374,25 @@ private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over:
 
 /** A long press anywhere on the message, also on a photo, a quote or a card inside it: seen before the parts see it, and kept from them. */
 @Composable
+/**
+ * While messages are being picked, a touch anywhere on a message picks it: the photo, the poll, the link or the play button in it
+ * does not answer then. Seen before the parts of the message see it; a scroll is let through.
+ */
+private fun Modifier.pickOnTap(go: () -> Unit): Modifier {
+    val now by rememberUpdatedState(go)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var far = false
+            while (true) {
+                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) far = true
+                if (!c.pressed) { if (!far) { c.consume(); now() }; break }
+            }
+        }
+    }
+}
+
 private fun Modifier.onHold(go: () -> Unit): Modifier {
     val now by rememberUpdatedState(go)
     return pointerInput(Unit) {
