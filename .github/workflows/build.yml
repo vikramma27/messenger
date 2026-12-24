@@ -8,12 +8,13 @@ on:
       server: { description: "Only for a test build: address of a service on a computer, such as 10.0.2.2:8543", default: "" }
       pin: { description: "Key of that service (it prints it)", default: "" }
       quick: { description: "Only the app, without the tests", type: boolean, default: false }
+      check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest", default: "" }
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}-${{ inputs.check != '' }}", cancel-in-progress: true }
 
 jobs:
   service:
-    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: { run: { working-directory: cloud } }
@@ -30,7 +31,7 @@ jobs:
         run: npm run dry-run
 
   tests:
-    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check }} # a test build brings only the app
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +60,33 @@ jobs:
         if: always()
         with: { name: "evidence-${{ matrix.part }}", path: "android/${{ matrix.part }}/build/reports/tests\nandroid/${{ matrix.part }}/build/shots\nandroid/core/schemas", retention-days: 14 }
 
+  check:
+    if: ${{ inputs.check }}
+    name: Only what was asked for
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Service for the tests
+        working-directory: cloud
+        run: npm ci
+      - name: Check
+        working-directory: android
+        env: { CHECK: "${{ inputs.check }}" }
+        run: read -ra words <<< "$CHECK"; ./gradlew "${words[@]}" -Proborazzi.test.record=true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: evidence-check, path: "android/*/build/reports/tests\nandroid/*/build/shots", retention-days: 5 }
+
   android:
+    if: ${{ !inputs.check }}
     name: App
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -102,7 +129,7 @@ jobs:
         with: { name: evidence-lint, path: "android/app/build/reports/lint-*", retention-days: 14 }
 
   weaknesses:
-    if: ${{ !inputs.server && !inputs.quick }} # a test build brings only the app
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check }} # a test build brings only the app
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
