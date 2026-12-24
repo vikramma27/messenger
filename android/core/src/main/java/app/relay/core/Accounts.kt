@@ -239,6 +239,46 @@ class Accounts internal constructor(private val e: Engine) {
         }
     }
 
+    /** Whether the service no longer has this phone's account: then [reopen] is possible. Null when that cannot be told now. */
+    suspend fun accountGone(): Boolean? {
+        val m = e.me.value ?: return null
+        return try { !api(m.server).known(m.id) } catch (x: java.io.IOException) { null }
+    }
+
+    /**
+     * The service no longer has the account: it was deleted, or the service lost it. A new account with the identity key this
+     * phone already has; chats, contacts and groups stay. Contacts and groups learn the new account by themselves (see [Moves]).
+     * Refused while the old account still exists, for example when only this phone was removed from it.
+     */
+    suspend fun reopen(): Me {
+        val old = e.need()
+        check(e.signedOut.value > 0) { "not_signed_out" }
+        val a = api(old.server)
+        check(!a.known(old.id)) { "still_there" }
+        val info = a.info()
+        e.secrets.newAuthKey()
+        val device = e.tx { dropAllSessions(); dropAllKeys(); dropAllPeers(); e.crypto.newDevice(e.deviceName, e.secrets.authKey()) }
+        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
+        suspend fun open(handle: String): Session {
+            val pow = if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) }
+            return a.register(handle, key, recovery, "", device, pow)
+        }
+        val s = try { open(old.handle) } catch (x: Refused) { if (x.code != "handle_taken") throw x; open(old.handle.take(20) + (10..99).random()) }
+        e.setServerTime(s.serverTime)
+        val m = old.copy(id = s.accountId, device = s.deviceId, handle = s.handle)
+        val sig = e.tx { e.crypto.signMove(old.id, m.id) }.b64()
+        e.tx {
+            with(Moves.Companion) { rename(old.id, m.id, e) }
+            settle(m)
+            val friends = friends().map { it.id }.filter { it != m.id }
+            val told = (friends + chats().filter { it.kind == ChatKind.GROUP && !it.left }.flatMap { members(it.id) }).distinct().filter { it != m.id }
+            if (told.isNotEmpty()) with(e) { post(Moved(old.id, sig), told) }
+            with(e.chats) { friends.forEach { if (chat(it) != null) notice(it, Notice("moved", listOf(m.id))) } }
+        }
+        e.wanted.value = true
+        return m
+    }
+
     /** A restored backup whose account the service did not take: "Try again" on the page of a signed-out phone. */
     suspend fun enterAgain(): Me {
         check(e.signedOut.value > 0 && e.me.value?.device == 0) { "not_restored" }

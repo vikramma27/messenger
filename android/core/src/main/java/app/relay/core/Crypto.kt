@@ -58,6 +58,9 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
     private val identity: IdentityKeyPair get() = IdentityKeyPair(dao.kv(IDENTITY)!!)
     private val registration: Int get() = dao.kv(REGISTRATION)!!.decodeToString().toInt()
 
+    /** The same person under a new account: signed with the identity key that the contacts already know. */
+    fun signMove(old: String, new: String): ByteArray = identity.privateKey.calculateSignature(moveText(old, new))
+
     /** Proves ownership of the account when a device is added. */
     fun signRecovery(text: String): ByteArray = Signature.getInstance("SHA256withECDSA").run {
         initSign(KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(dao.kv(RECOVERY)!!)))
@@ -273,3 +276,9 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         fun fingerprint(key: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(key).b64()
     }
 }
+
+internal fun moveText(old: String, new: String) = "relay-move-v1|$old|$new".encodeToByteArray()
+
+/** True when [sig] is the statement "[old] is now [new]", signed by the identity [key] known for [old]. */
+fun verifyMove(key: ByteArray, old: String, new: String, sig: ByteArray): Boolean =
+    runCatching { IdentityKey(key).publicKey.verifySignature(moveText(old, new), sig) }.getOrDefault(false)

@@ -146,6 +146,7 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "friends" -> "You are connected. Messages and calls are encrypted end to end."
         "bye" -> "$a has ended the connection."
         "gone" -> "$a no longer has an account. Messages cannot reach them."
+        "moved" -> if (you) "You have a new account. Your contacts and groups learn it by themselves; your safety code stays the same." else "$a has a new account. The safety code is the same, so it is still them."
         "key" -> "The safety code with $a has changed. They may have a new phone."
         "created" -> "$a created the group"
         "added" -> "$a added ${rest()}"
@@ -204,3 +205,13 @@ fun length(millis: Long): String = DateUtils.formatElapsedTime(millis / 1000)
 fun size(c: Context, bytes: Long): String = Formatter.formatShortFileSize(c, bytes)
 
 fun seen(c: Context, who: Contact, online: Boolean) = when { online -> "online"; who.seenAt == 0L -> ""; else -> "last here " + moment(c, who.seenAt).let { if (it.firstOrNull()?.isDigit() == true && ':' in it) "at $it" else it.replaceFirstChar(Char::lowercase) } }
+
+/** Why a photo, video or file did not load, and that a tap tries again. */
+fun notLoaded(why: String?): String = when (why) {
+    app.relay.core.LoadTrouble.FULL -> Attach.FULL
+    app.relay.core.LoadTrouble.OFFLINE -> "No connection. Tap it again once you are online."
+    app.relay.core.LoadTrouble.GONE -> "No phone in this chat has this file any more."
+    app.relay.core.LoadTrouble.DAMAGED -> "It arrived damaged. Tap it to try again."
+    app.relay.core.LoadTrouble.PHONE -> "Something on this phone went wrong. Tap it to try again."
+    else -> "The file could not be loaded. Tap it to try again."
+}

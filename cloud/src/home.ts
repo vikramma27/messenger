@@ -325,6 +325,8 @@ export class Home extends DurableObject<Env> implements RoomHost {
       open("GET", "/v1/server", 60, () => this.info()),
       open("POST", "/v1/accounts", 10, (r) => this.register(r)),
       open("GET", "/v1/accounts/challenge", 60, (r) => this.signupChallenge(r)),
+      // Whether an account still exists: a phone that was signed out asks before it opens a new account with its chats. Ids are random.
+      open("GET", "/v1/accounts/{id}/known", 60, (r) => json(200, { known: this.store.accountExists(r.params.id!) })),
       open("POST", "/v1/auth/challenge", 60, () => this.challenge()),
       open("POST", "/v1/auth/token", 60, (r) => this.token(r)),
       open("POST", "/v1/auth/recover", 10, (r) => this.recover(r)),

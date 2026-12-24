@@ -444,6 +444,10 @@ export class Store {
     return k;
   }
 
+  accountExists(id: string): boolean {
+    return !!this.one("SELECT 1 AS x FROM accounts WHERE id=?", id);
+  }
+
   /** One prekey bundle per device (except skip); the one-time keys are used up. */
   bundles(account: string, skip: number, only: number[]): { identityKey: string; devices: unknown[] } {
     return this.tx(() => {

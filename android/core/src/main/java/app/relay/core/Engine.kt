@@ -112,6 +112,7 @@ class Engine(
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
     val joins = Joins(this)
+    internal val moves = Moves(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -260,6 +261,7 @@ class Engine(
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
         attempt { account.renewPictures() }
+        scope.launch { attempt { moves.settle() } } // contacts who opened a new account
         scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
     }
 
