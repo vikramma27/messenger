@@ -149,6 +149,7 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "key" -> "The safety code with $a has changed. They may have a new phone."
         "created" -> "$a created the group"
         "added" -> "$a added ${rest()}"
+        "joinAsk" -> "$a asks to join with the group's link. Admins let people in under Link in the group's info."
         "removed" -> "$a removed ${rest()}"
         "removedMe" -> "$a removed you from the group"
         "left" -> "$a left the group"

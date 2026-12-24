@@ -634,7 +634,7 @@ describe("page, headers, pairing", () => {
       const r = await fresh(s).do("GET", "/");
       assert.equal(r.status, 200);
       const page = r.bytes.toString();
-      for (const words of ["Open in Wagtongue", "No app yet? Ask the person who invited you for it, install it, then open this link again.", "Copy", "#F8F6F1", "invites you to"]) {
+      for (const words of ["Open in Wagtongue", "No app yet? Ask the person who invited you for it, install it, then open this link again.", "Copy", "#F8F6F1", "invites you to", "invites you to the group "]) {
         assert.ok(page.includes(words), words);
       }
       assert.ok(page.includes(`"wagtongue"+'://join?'+h`), "the button opens the app with what follows #");

@@ -38,7 +38,8 @@ button{margin-top:.8rem;padding:.6rem 1rem;border-radius:.8rem;border:0;backgrou
 <script nonce="${nonce}">(function(){var h=location.hash.slice(1);if(!/^[A-Za-z0-9_=&%.:~+-]+$/.test(h)||h.indexOf('h=')<0)return;
 var q={};h.split('&').forEach(function(p){var i=p.indexOf('=');if(i>0){try{q[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))}catch(e){}}});
 var link=${s}+'://join?'+h;document.getElementById('go').href=link;document.getElementById('code').textContent=location.href;
-if(q.w){document.getElementById('who').textContent=q.w.slice(0,60)+' invites you to '+${a}}
+if(q.g){document.getElementById('who').textContent=(q.w?q.w.slice(0,60)+' invites you to the group ':'You are invited to the group ')+(q.t?'\u201C'+q.t.slice(0,80)+'\u201D ':'')+'on '+${a}}
+else if(q.w){document.getElementById('who').textContent=q.w.slice(0,60)+' invites you to '+${a}}
 document.getElementById('yes').hidden=false;document.getElementById('no').hidden=true;
 document.getElementById('copy').onclick=function(){var b=this;navigator.clipboard.writeText(location.href).then(function(){b.textContent='Copied'})}})()</script></html>`;
   const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'`;
