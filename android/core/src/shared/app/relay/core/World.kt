@@ -90,6 +90,9 @@ class Relay : AutoCloseable {
         return Regex("\"$what\":(\\d+)").find(stats)!!.groupValues[1].toInt()
     }
 
+    /** The addresses a stand-in for Google was asked to wake, in order (the service on this computer writes them down). */
+    fun wakes(): List<String> = File(dir, "wakes.txt").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() } ?: emptyList()
+
     override fun close() { down(); dir.deleteRecursively() }
 }
 

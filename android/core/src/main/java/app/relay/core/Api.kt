@@ -71,7 +71,7 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable data class KeyUpload(val signedPreKey: WireKey? = null, val kyberPreKey: WireKey? = null, val preKeys: List<WireKey> = emptyList(), val kyberPreKeys: List<WireKey> = emptyList())
 @Serializable data class DeviceBundle(val device: Int, val registrationId: Int, val signedPreKey: WireKey, val kyberPreKey: WireKey, val preKey: WireKey? = null)
 @Serializable data class Bundles(val identityKey: String, val devices: List<DeviceBundle>? = null)
-@Serializable data class Envelope(val guid: String, val to: String, val device: Int, val registrationId: Int, val kind: String, val body: String, val ephemeral: Boolean = false, val ttl: Long = 0)
+@Serializable data class Envelope(val guid: String, val to: String, val device: Int, val registrationId: Int, val kind: String, val body: String, val ephemeral: Boolean = false, val ttl: Long = 0, /** See [Wake]. */ val wake: Int = Wake.YES)
 @Serializable data class Mismatch(val account: String, val missing: List<Int> = emptyList(), val extra: List<Int> = emptyList(), val stale: List<Int> = emptyList(), val gone: Boolean = false)
 @Serializable data class Delivery(val id: Long = 0, val guid: String, val from: String, val fromDevice: Int, val kind: String, val body: String, val ts: Long)
 @Serializable data class PairBox(val id: String, val seconds: Int)
@@ -81,6 +81,8 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
     val n: Long = 0, val ts: Long = 0, val status: Int = 0, val error: String = "", val detail: JsonElement? = null,
     // a fleeting signal from somebody at a table ("live"): table, seat, what and one small number
     val id: String = "", val seat: Int = -1, val what: String = "", val value: Int = 0,
+    // "wake": whether the service can wake this phone through Google
+    val known: Boolean = false,
 )
 
 /** A clock that only goes forward, in ms: the phone's own time of day may be wrong or change, this one does not. */
@@ -174,6 +176,9 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun find(handle: String): Found = get("/v1/handles/$handle")
     suspend fun invite(): NewInvite = ask("POST", "/v1/invites")
     suspend fun turn(): Turn = get("/v1/turn")
+    /** Where Google can wake this phone; the service checks it with Google first. */
+    suspend fun wakeAt(address: String) { ask<JsonObject>("PUT", "/v1/wake", buildJsonObject { put("address", address) }) }
+    suspend fun noWake() { ask<JsonObject>("DELETE", "/v1/wake") }
 
     suspend fun keyCounts(): KeyCounts = get("/v1/keys")
     suspend fun putKeys(k: KeyUpload): KeyCounts = ask("PUT", "/v1/keys", json.encodeToJsonElement(KeyUpload.serializer(), k))
