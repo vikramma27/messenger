@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Event
 import app.relay.core.MessageKind
 import app.relay.core.Phone
+import app.relay.core.mono
 import app.relay.core.Room
 import app.relay.core.Seat
 import app.relay.core.Relay
@@ -521,7 +522,7 @@ class GamesTest {
      */
     @Test fun aListAskedForBeforeATableWasJoinedDoesNotTakeItAway() {
         until("the list", 60) { app.graph.tables.fresh.value }
-        val asked = app.relay.core.mono()
+        val asked = mono()
         val stale = runBlocking { e.net().rooms().rooms }
         val t = runBlocking { other.e.net().createRoom("beads") }
         runBlocking { app.graph.tables.join(t.id, t.secret); other.e.net().roomOp(t.id, "start") }
