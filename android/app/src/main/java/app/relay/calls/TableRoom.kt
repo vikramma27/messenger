@@ -233,6 +233,8 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         Alignment.Center,
     ) {
         val small = minOf(maxWidth, maxHeight)
+        val tileW = maxWidth
+        val tileH = maxHeight
         if (filmed) LocalFilm.current(picture, s == null && c.front, Modifier.fillMaxSize())
         else Box(
             Modifier.size(small * 0.62f).drawBehind {
@@ -242,7 +244,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Alignment.Center,
         ) { Avatar(who, name, s?.avatar ?: me.avatar.takeIf { s == null }, small * 0.62f) }
         // The light of whose turn it is falls in from the top of their picture.
-        if (active) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), 0f, with(androidx.compose.ui.platform.LocalDensity.current) { (maxHeight * 0.35f).toPx() })))
+        if (active) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.30f), Color.Transparent), 0f, with(androidx.compose.ui.platform.LocalDensity.current) { (tileH * 0.35f).toPx() })))
         if (state != null) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (filmed) 0.45f else 0.18f)), Alignment.Center) {
             Say(state + if (state == "Reconnecting") "\u2026" else "", Type.labelSmall, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).padding(horizontal = 10.dp, vertical = 4.dp), p.text, 1)
         }
@@ -258,15 +260,15 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             Glyph(flag.first, size = 14.dp, tint = p.text2)
-            if (maxWidth >= 120.dp) Say(flag.second, Type.meta, color = p.text, lines = 1)
+            if (tileW >= 120.dp) Say(flag.second, Type.meta, color = p.text, lines = 1)
         }
         if (cheered != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.94f))) {
             Canvas(Modifier.fillMaxSize().padding(7.dp)) { cheer(cheered.value, Offset.Zero, size.width, p.text, color) }
         }
-        if (controls) Buttons(c, acts, maxWidth, Modifier.align(Alignment.TopCenter))
+        if (controls) Buttons(c, acts, tileW, Modifier.align(Alignment.TopCenter))
         // Name and score on the picture, in their seat's colour while it is their turn.
         Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = maxWidth - 12.dp).clip(Shape.s)
+            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = tileW - 12.dp).clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
@@ -278,7 +280,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
-                if (note.isNotEmpty() && maxHeight >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
         }

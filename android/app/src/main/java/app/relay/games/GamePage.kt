@@ -666,6 +666,8 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
 @Composable
 internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
+    val mw = maxWidth
+    val mh = maxHeight
     // Back while a face is shown large makes it small again before it leaves the table.
     androidx.activity.compose.BackHandler(room?.grown?.value != null) { room?.grown?.value = null }
     val g by animateFloatAsState(if (room?.grown?.value != null) 1f else 0f, if (Ui.still) snap() else tween(260), label = "grow")
@@ -674,13 +676,13 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @C
     if (wide) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxHeight()) { content() }
         if (room != null) {
-            val base = (maxWidth * 0.24f).coerceIn(176.dp, 300.dp)
-            room.room(cards, true, Modifier.width(mix(base, maxOf(base, maxWidth * 0.42f))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
+            val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
+            room.room(cards, true, Modifier.width(mix(base, maxOf(base, mw * 0.42f))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
         }
     } else Column(Modifier.fillMaxSize()) {
         if (room != null) {
-            val base = (maxHeight * 0.23f).coerceIn(112.dp, 230.dp)
-            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(maxHeight * 0.46f, maxWidth * 0.95f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
+            val base = (mh * 0.23f).coerceIn(112.dp, 230.dp)
+            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(mh * 0.46f, mw * 0.95f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
