@@ -183,7 +183,7 @@ internal class Inbox(private val e: Engine) {
                 }
             }
             is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
-            is Typing -> e.touch(if (chat == from) from else "$chat/$from") { it.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, online = true) }
+            is Typing -> e.touch(if (chat == from) from else "$chat/$from") { it.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice) } // "online" is only what the other phone says itself: it may have that switched off
             is Presence -> {
                 e.touch(from) { it.copy(online = b.online, seen = b.seen) }
                 if (b.online && b.seen == 0L && e.open.value != null) after { e.chats.answerPresence(from) }
