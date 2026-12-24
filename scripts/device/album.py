@@ -8,7 +8,7 @@ from e2e import A, B, home, front, hide, maybe, down
 from album_list import BY_NAME, file_name
 
 T0 = time.time()
-BUDGET = 27 * 60          # after this nothing new is started, so that the pictures are still saved
+BUDGET = 26 * 60          # after this nothing new is started, so that the pictures are still saved
 TAKEN, MISSED = set(), {}
 MADE = os.path.join(tempfile.gettempdir(), 'album-made')
 

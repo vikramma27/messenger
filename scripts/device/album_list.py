@@ -139,12 +139,16 @@ LIST = [(int(n), area, name, int(line), caption) for n, area, name, line, captio
 BY_NAME = {f'{area}-{name}': (n, area, name, line, caption) for n, area, name, line, caption in LIST}
 # Known before any run: said in the index instead of a picture.
 NEVER = {'games-business': 'taken out of the app (the business game is no longer part of it)'}
-# What one run does. Four runs side by side; each stays under half an hour and begins with two new accounts.
+# What one run does: each begins with two new accounts and stays under half an hour; four run side by side.
 RUNS = [
-    'album:setup,onboarding,connect,chats,media',
-    'album:setup,connect,groups,status,later,notify',
-    'album:setup,connect,calls,vault,devices',
-    'album:setup,connect,games,assistant,settings,lock',
+    'album:setup,onboarding,connect,chats',
+    'album:setup,connect,media',
+    'album:setup,connect,groups,status',
+    'album:setup,connect,later,notify',
+    'album:setup,connect,calls',
+    'album:setup,connect,vault,devices',
+    'album:setup,connect,games',
+    'album:setup,connect,assistant,settings,lock',
 ]
 
 

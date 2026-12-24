@@ -1,8 +1,8 @@
 """The album of the app: pictures of every feature from the real app, on numbered sheets, with an index.
 
-  python scripts/album_sheet.py --out FOLDER --build 51577091258      takes new pictures (four runs at GitHub) and makes the sheets
+  python scripts/album_sheet.py --out FOLDER --build 51577091258      takes new pictures (eight runs at GitHub, four at a time) and makes the sheets
   python scripts/album_sheet.py --out FOLDER                          only makes the sheets from the pictures already in FOLDER
-  options: --ref BRANCH (the scripts to run, default: this branch), --only 2,4 (only these of the four runs, others' pictures stay),
+  options: --ref BRANCH (the scripts to run, default: this branch), --only 2,4 (only these of the eight runs, others' pictures stay),
            --dark, --runs 1:ID,2:ID (wait for runs already started)
 --build is the number of a finished Build run that was started by hand (it has the artifacts app and app-second).
 Needs gh signed in and Pillow. Nothing opens on this computer."""
@@ -47,30 +47,27 @@ def runs_of(ref):
     return json.loads(gh('run', 'list', '--repo', repo(), '--branch', ref, '--event', 'workflow_dispatch', '--limit', '30', '--json', 'databaseId,status,conclusion'))
 
 
-def take(a):
-    """Starts the runs, waits for them and puts every picture into OUT/pictures."""
-    ids = {}
-    wanted = [int(x) for x in a.only.split(',')] if a.only else list(range(1, len(RUNS) + 1))
-    for i in wanted:
-        before = {r['databaseId'] for r in runs_of(a.ref)}
-        said = gh('workflow', 'run', 'build.yml', '--repo', repo(), '--ref', a.ref, '-f', f'play={RUNS[i - 1]}', '-f', f'build={a.build}',
-                  '-f', 'size=1080x2340/450', '-f', f'dark={"true" if a.dark else "false"}')
-        m = re.search(r'/runs/(\d+)', said)
-        if m:
-            ids[i] = int(m.group(1))
-        else:
-            for _ in range(30):
-                time.sleep(4)
-                new = [r['databaseId'] for r in runs_of(a.ref) if r['databaseId'] not in before]
-                if new:
-                    ids[i] = new[0]; break
-        print(f'run {i}: {ids.get(i)}  {RUNS[i - 1]}', flush=True)
-    collect(a, ids)
+def start(a, i):
+    before = {r['databaseId'] for r in runs_of(a.ref)}
+    said = gh('workflow', 'run', 'build.yml', '--repo', repo(), '--ref', a.ref, '-f', f'play={RUNS[i - 1]}', '-f', f'build={a.build}',
+              '-f', 'size=1080x2340/450', '-f', f'dark={"true" if a.dark else "false"}')
+    m = re.search(r'/runs/(\d+)', said)
+    n = int(m.group(1)) if m else None
+    for _ in range(30):
+        if n:
+            break
+        time.sleep(4)
+        n = next((r['databaseId'] for r in runs_of(a.ref) if r['databaseId'] not in before), None)
+    print(f'run {i}: {n}  {RUNS[i - 1]}', flush=True)
+    return n
 
 
-def collect(a, ids):
-    waiting = dict(ids)
-    while waiting:
+def follow(a, waiting, queue):
+    """Waits for the runs, four at a time, and puts every run's pictures into its own folder."""
+    while waiting or queue:
+        while queue and len(waiting) < 4:
+            i = queue.pop(0)
+            waiting[i] = start(a, i)
         time.sleep(60)
         for i, n in list(waiting.items()):
             r = json.loads(gh('run', 'view', str(n), '--repo', repo(), '--json', 'status,conclusion', ok=False) or '{}')
@@ -156,7 +153,7 @@ if __name__ == '__main__':
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
     if a.runs:
-        collect(a, {int(i): int(n) for i, n in (x.split(':') for x in a.runs.split(','))})
+        follow(a, {int(i): int(n) for i, n in (x.split(':') for x in a.runs.split(','))}, [])
     elif a.build:
-        take(a)
+        follow(a, {}, [int(x) for x in a.only.split(',')] if a.only else list(range(1, len(RUNS) + 1)))
     sheets(a)
