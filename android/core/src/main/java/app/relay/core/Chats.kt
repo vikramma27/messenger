@@ -766,7 +766,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun inviteToGame(chat: String, r: Room) = e.tx {
         val c = writable(chat)
-        val g = GameInvite(r.id, r.kind, r.secret)
+        val g = GameInvite(r.id, r.kind, r.secret, r.clock)
         val guid = newId()
         show(c, guid, MessageKind.GAME, "", json.encodeToString(Content.serializer(), g))
         say(c, g, guid, shows = true)

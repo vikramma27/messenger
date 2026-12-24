@@ -124,7 +124,8 @@ data class PersonCard(val name: String, val phones: List<String> = emptyList(), 
 data class Meet(val title: String, val from: Long, val to: Long = 0, val where: String = "", val note: String = "", val place: Place? = null, val off: Boolean = false) : Content
 @Serializable @SerialName("meetMove") data class MeetMove(val target: String, val meet: Meet) : Content
 
-@Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String) : Content
+/** [clock]: seconds for a turn when the invitation was made, 0 no timer, -1 not told (older apps). */
+@Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String, val clock: Int = -1) : Content
 @Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false) : Content
 @Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
 /** The one who asked closes the poll: no more votes count. */

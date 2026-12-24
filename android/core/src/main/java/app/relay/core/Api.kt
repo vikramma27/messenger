@@ -94,8 +94,14 @@ data class Room(
     val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
     val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val twist: Boolean? = null, val game: JsonObject? = null, val events: List<GameEvent>? = null,
     val duels: List<Duel>? = null,
-    /** [quick]: a minute for a turn instead of a day; [until]: when the service removes the table if nothing happens (0: not told). */
+    /** [quick]: for older apps, true when there is a timer; [until]: when the service removes the table if nothing happens (0: not told). */
     val quick: Boolean = false, val until: Long = 0,
+    /**
+     * The turn timer: [clock] seconds for a turn, 0 none; [timeLeft] runs only while it does. [away]: the one on turn has no
+     * connection, their time starts when they are back. Without a timer, after a long wait: [canNudge], [canPlayFor] (host);
+     * [nudged]: how often the one waited for was nudged.
+     */
+    val clock: Int = 0, val away: Boolean = false, val canNudge: Boolean = false, val canPlayFor: Boolean = false, val nudged: Int = 0,
 )
 
 private val JSON = "application/json".toMediaType()
@@ -171,13 +177,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
     suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels
-    suspend fun createRoom(kind: String, quick: Boolean = false): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (quick) put("quick", true) })
+    /** [clock]: seconds for a turn, 0 no timer ("quick" for a service that does not know the timer yet). */
+    suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (clock > 0) { put("clock", clock); put("quick", true) } })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
     suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
-    suspend fun setPace(id: String, quick: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("quick", quick) })
+    suspend fun setClock(id: String, clock: Int): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("clock", clock); put("quick", clock > 0) })
     suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
     suspend fun play(id: String, action: JsonObject): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action) })
 

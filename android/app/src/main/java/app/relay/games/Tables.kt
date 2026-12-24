@@ -107,7 +107,18 @@ class Tables(private val graph: Graph) {
     suspend fun op(id: String, op: String, seat: Int = 0) = keep(net().roomOp(id, op, seat))
 
     suspend fun twist(id: String, on: Boolean) = keep(net().setRoom(id, on))
-    suspend fun pace(id: String, quick: Boolean) = keep(net().setPace(id, quick))
+    /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
+    suspend fun clock(id: String, seconds: Int) {
+        keep(net().setClock(id, seconds))
+        graph.engine.tx { put(Kv(CLOCK, seconds.toString().encodeToByteArray())) }
+    }
+
+    /** The timer this person chose last on this phone; none at first. */
+    suspend fun lastClock(): Int = graph.engine.tx { kv(CLOCK) }?.decodeToString()?.toIntOrNull()?.takeIf { it == 0 || it in CLOCKS } ?: 0
+
+    /** Without a timer, after a long wait: remind the one the table waits for, or (host) let the app play their turn. */
+    suspend fun nudge(id: String) = op(id, "nudge")
+    suspend fun playFor(id: String) = op(id, "playFor")
 
     suspend fun leave(id: String) {
         net().leaveRoom(id)
@@ -115,11 +126,15 @@ class Tables(private val graph: Graph) {
         forget(id)
     }
 
-    suspend fun create(kind: String, quick: Boolean = false): Table = net().createRoom(kind, quick).also(::keep)
+    /** A new table with the timer this person chose last ([clock] when given). */
+    suspend fun create(kind: String, clock: Int? = null): Table = net().createRoom(kind, clock ?: lastClock()).also(::keep)
 
     companion object {
         private const val KEY = "games/tables"
         private const val SCORES = "games/scores"
+        private const val CLOCK = "games/clock"
+        /** The seconds a turn timer may have. */
+        val CLOCKS = listOf(10, 15, 30, 60)
 
         /** The scores as the service last gave them, kept for a start without a connection. */
         suspend fun lastScores(e: Engine): List<Duel>? = runCatching { e.tx { kv(SCORES) }?.let { json.decodeFromString(ListSerializer(Duel.serializer()), it.decodeToString()) } }.getOrNull()
