@@ -498,15 +498,17 @@ private fun DrawScope.flame(at: Offset, r: Float, color: Color) {
 
 /** The weaver's shuttle: a boat with pointed ends and its bobbin. */
 private fun DrawScope.shuttle(at: Offset, len: Float, color: Color, hole: Color) {
-    val h = len * 0.32f
+    val h = len * 0.2f
     val p = Path().apply {
         moveTo(at.x - len / 2, at.y)
-        cubicTo(at.x - len * 0.2f, at.y - h, at.x + len * 0.2f, at.y - h, at.x + len / 2, at.y)
-        cubicTo(at.x + len * 0.2f, at.y + h, at.x - len * 0.2f, at.y + h, at.x - len / 2, at.y)
+        cubicTo(at.x - len * 0.25f, at.y - h, at.x + len * 0.25f, at.y - h, at.x + len / 2, at.y)
+        cubicTo(at.x + len * 0.25f, at.y + h, at.x - len * 0.25f, at.y + h, at.x - len / 2, at.y)
         close()
     }
     drawPath(p, color)
-    drawRoundRect(hole, Offset(at.x - len * 0.17f, at.y - h * 0.3f), Size(len * 0.34f, h * 0.6f), CornerRadius(h * 0.3f))
+    // the bobbin's yarn, wound along it and running out of its back
+    drawLine(hole, Offset(at.x - len * 0.22f, at.y), Offset(at.x + len * 0.22f, at.y), len * 0.07f, StrokeCap.Round)
+    drawLine(color, Offset(at.x - len * 0.5f, at.y), Offset(at.x - len * 0.95f, at.y + h * 0.6f), len * 0.05f, StrokeCap.Round)
 }
 
 /** The lamp on its button: a lantern hanging from a thread. */
@@ -594,6 +596,8 @@ private fun Controls(status: String, lampOk: Boolean, stopOk: Boolean, ask: Int,
         }
         return
     }
+    val large = LocalDensity.current.fontScale >= 1.3f
+    if (large && status.isNotEmpty()) Say(status, Type.caption, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, c.text2)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (lampOk) Row(
             Modifier.heightIn(min = 48.dp).clip(Shape.s).background(c.surface).border(1.2.dp, c.line, Shape.s)
@@ -605,7 +609,7 @@ private fun Controls(status: String, lampOk: Boolean, stopOk: Boolean, ask: Int,
             Column { Say("Lamp", Type.label, lines = 1); Say("Costs a guess", Type.meta, color = c.text2, lines = 1) }
         }
         if (stopOk) Button("Give up", kind = Btn.TEXT, small = true, enabled = !busy) { onAsk(2) }
-        Say(status, Type.caption, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, lines = 2, align = TextAlign.End)
+        if (!large) Say(status, Type.caption, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, lines = 2, align = TextAlign.End)
     }
 }
 
@@ -621,9 +625,9 @@ private fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: B
         keyRows.forEachIndexed { k, row ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
                 if (k == 1) Spacer(Modifier.weight(0.5f))
-                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Enter", if (ready) "Sends the guess" else "Needs five letters", enabled, if (ready) 'k' else 'e', null, size, enter)
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Send the guess", if (ready) "ready" else "needs five letters", enabled, if (ready) 'k' else 'e', null, size, enter)
                 row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, size) { letter(ch) } }
-                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete", "the last letter", enabled, 'b', null, size, back)
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete the last letter", "", enabled, 'b', null, size, back)
                 if (k == 1) Spacer(Modifier.weight(0.5f))
             }
         }
@@ -666,7 +670,6 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
                         drawLine(fg, Offset(cx - s * 0.05f, cy - s * 0.35f), Offset(cx + s * 0.65f, cy + s * 0.35f), 1.8.dp.toPx(), StrokeCap.Round)
                         drawLine(fg, Offset(cx + s * 0.65f, cy - s * 0.35f), Offset(cx - s * 0.05f, cy + s * 0.35f), 1.8.dp.toPx(), StrokeCap.Round)
                     }
-                    '-' -> drawLine(c.lineStrong.copy(alpha = 0.6f), Offset(this.size.width * 0.3f, this.size.height * 0.74f), Offset(this.size.width * 0.7f, this.size.height * 0.74f), 1.dp.toPx(), StrokeCap.Round)
                 }
             },
         Alignment.Center,

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -56,7 +57,7 @@ class BoardLooksTest {
     private fun json(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
     private fun ev(type: String, seat: Int, data: String = "{}") = GameEvent(type, seat, Json.parseToJsonElement(data))
     private fun table(kind: String, rev: Long, game: String, events: List<GameEvent> = emptyList(), seats: Int = 2, done: Boolean = false) = Table(
-        "t$rev", kind, "", 0, if (done) "done" else "playing", rev, List(seats) { Seat("a$it", bot = it > 0, online = true) }, 0, 1, 6, 0, json(game), events,
+        "t$rev", kind, "", 0, if (done) "done" else "playing", rev, List(seats) { Seat("a$it", bot = it > 0, online = true) }, 0, 1, 6, 0, game = json(game), events = events,
     )
 
     // ---- Hushword
@@ -132,11 +133,24 @@ class BoardLooksTest {
         }
     }
 
+    /** What a player touches before the picture: Second look and the pull are local states. */
+    private val steps = mapOf("bead-second-look" to listOf("Thread 2"), "bead-pull" to listOf("Pull a bead", "Thread 4"))
+
+    private fun press(name: String) {
+        val n = rule.onAllNodes((hasText(name) or hasContentDescription(name)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null }).fetchSemanticsNodes(false)
+        assertTrue("nothing to press: $name", n.isNotEmpty())
+        rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
+        rule.waitForIdle()
+    }
+
     private fun shoot(name: String, set: List<Pair<String, Table>>, themes: List<Boolean> = listOf(false, true), still: Boolean = true) {
         rule.setContent { Stage(still) }
         for ((state, t) in set) for (dark in themes) {
+            shown = null
+            rule.waitForIdle()
             shown = t to dark
             rule.waitForIdle()
+            steps[state].orEmpty().forEach { press(it) }
             captureScreenRoboImage("build/shots/boards/$name-$state${if (dark) "-dark" else ""}.png")
         }
     }
@@ -152,10 +166,10 @@ class BoardLooksTest {
         assertTrue("threads", rule.onAllNodes(hasContentDescription("Thread 7")).fetchSemanticsNodes(false).isNotEmpty())
         shown = hush()[1].second to false
         rule.waitForIdle()
-        for (k in listOf("Q", "Z", "Enter", "Delete")) assertTrue("key $k", rule.onAllNodes(hasContentDescription(k)).fetchSemanticsNodes(false).isNotEmpty())
+        for (k in listOf("Q", "Z", "Send the guess", "Delete the last letter")) assertTrue("key $k", rule.onAllNodes(hasContentDescription(k)).fetchSemanticsNodes(false).isNotEmpty())
         val sent = ArrayList<String>()
         actions = { sent += it }
-        for (k in listOf("R", "H", "Y", "M", "E", "Enter")) rule.onAllNodes(hasContentDescription(k)).fetchSemanticsNodes(false).first().let { n -> rule.runOnUiThread { n.config[SemanticsActions.OnClick].action?.invoke() } }
+        for (k in listOf("R", "H", "Y", "M", "E", "Send the guess")) rule.onAllNodes(hasContentDescription(k)).fetchSemanticsNodes(false).first().let { n -> rule.runOnUiThread { n.config[SemanticsActions.OnClick].action?.invoke() } }
         rule.waitForIdle()
         captureScreenRoboImage("build/shots/boards/phone-hush-typed.png")
         assertTrue("guess sent: $sent", sent.any { it.contains("rhyme") })
@@ -177,6 +191,8 @@ class BoardLooksTest {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.mainClock.autoAdvance = false
         rule.setContent { Stage(false) }
+        shown = bead()[0].second to false // the first frames only load fonts and measure
+        repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
         for ((state, t, at) in listOf(Triple("hush-middle", hush()[1].second, 420L), Triple("hush-found", hush()[4].second, 1500L), Triple("bead-middle", bead()[1].second, 230L), Triple("bead-won", bead()[4].second, 1000L))) {
             shown = t to false
             rule.mainClock.advanceTimeByFrame()

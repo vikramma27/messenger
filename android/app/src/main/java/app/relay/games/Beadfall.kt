@@ -285,8 +285,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val whole = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
                 val m = PathMeasure().apply { setPath(whole, false) }
                 val part = Path().also { m.getSegment(0f, m.length * tie.value, it, true) }
-                for (o in pts) drawCircle(c.text, g.r + 0.1f * p, o, style = Stroke(2.dp.toPx()))
-                drawPath(part, c.surface, style = Stroke(0.24f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                for (o in pts) drawCircle(c.text, g.r + 0.1f * p, o, style = Stroke(1.5.dp.toPx()))
+                drawPath(part, c.surface, style = Stroke(0.19f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 cord(part, c.text, 0.11f * p)
                 knot(pts.first(), c.text, c.surface, 0.12f * p)
                 if (tie.value >= 1f) knot(pts.last(), c.text, c.surface, 0.12f * p)
@@ -366,17 +366,22 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     }.forEach { Say(it, Type.bodySmall, color = c.text2) }
                 }
             }
-            if (pulls.isNotEmpty()) Row(
-                Modifier.fillMaxWidth().clip(Shape.l).border(1.dp, c.line, Shape.l).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
+            if (pulls.isNotEmpty()) {
+                val large = LocalDensity.current.fontScale >= 1.3f
                 val ink = c.text
-                Canvas(Modifier.size(28.dp)) { pullGlyph(ink) }
-                Column(Modifier.weight(1f)) {
-                    Say("Once a game", Type.label)
-                    Say("Take your bottom bead off a thread. The rest fall by one.", Type.caption, color = c.text2)
+                val words: @Composable (Modifier) -> Unit = { m ->
+                    Row(m, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                        Canvas(Modifier.size(28.dp)) { pullGlyph(ink) }
+                        Column(Modifier.weight(1f)) {
+                            Say("Once a game", Type.label)
+                            Say("Take your bottom bead off a thread. The rest fall by one.", Type.caption, color = c.text2)
+                        }
+                    }
                 }
-                Button("Pull a bead", kind = Btn.TONAL, small = true, enabled = !busy) { pulling = true; pick = -1; look = -1; note = null }
+                val go: @Composable () -> Unit = { Button("Pull a bead", kind = Btn.TONAL, small = true, enabled = !busy) { pulling = true; pick = -1; look = -1; note = null } }
+                val frame = Modifier.fillMaxWidth().clip(Shape.l).border(1.dp, c.line, Shape.l).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                if (large) Column(frame, Arrangement.spacedBy(8.dp)) { words(Modifier.fillMaxWidth()); go() }
+                else Row(frame, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); go() }
             }
         }
     }
