@@ -119,8 +119,8 @@ class AssistantTest {
 
     private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null) : Brain {
         override val name = "Echo"; override val reach = 5_000
-        var given = ""; var rested = 0; var writing = false
-        override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flow { given = text; writing = true; hold?.await(); writing = false; emit("answer") }
+        var given = ""; var rules = ""; var rested = 0; var writing = false
+        override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flow { given = text; this@Echo.rules = rules; writing = true; hold?.await(); writing = false; emit("answer") }
         override fun rest() { if (!writing) rested++ }
         override fun close() = Unit
     }
@@ -169,6 +169,77 @@ class AssistantTest {
         a.mind.value = Mind.Loading("another", 0.3f, waits = true) // waits for Wi-Fi, perhaps for days
         assertEquals("answer", a.ask(Assistant.Task.ASK, "Hello")?.last())
     } }
+
+    @Test fun aRewriteStaysInTheLanguageOfTheText() { val echo = Echo(); bench(echo) { p, a ->
+        p.e.save { it.copy(aiLanguage = "en") }
+        a.rewrite("நாளைக்கு வரேன்")!!.last(); assertTrue(echo.rules, "Tamil script" in echo.rules)
+        a.rewrite("naalaiku varuven da")!!.last(); assertTrue(echo.rules, "Tanglish" in echo.rules)
+        a.rewrite("I will come tomorrow")!!.last(); assertTrue(echo.rules, "Write in English" in echo.rules)
+    } }
+
+    @Test fun aChatWithoutWrittenMessagesIsNotGuessedAbout() { val echo = Echo(); bench(echo) { p, a ->
+        p.e.tx { put(Contact("c9", handle = "guest", name = "Guest")); put(Chat("c9", ChatKind.DIRECT)) }
+        assertEquals(app.relay.ai.NOTHING_WRITTEN, a.aboutChat("c9", reply = true)!!.last())
+        assertEquals(app.relay.ai.NOTHING_WRITTEN, a.aboutChat("c9", reply = false, question = "When do we meet?")!!.last())
+        assertEquals("the model was not asked", "", echo.given)
+        p.chat("c8", "Contact", "We meet at six")
+        assertEquals("answer", a.aboutChat("c8", reply = true)!!.last())
+    } }
+
+    /** Android's own model library refuses to start once; "Look again" really looks again. */
+    @Test fun aRefusedStartOfTheBuiltInModelIsTriedAgain() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val phone = Phone("Local User phone")
+        try {
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            var tries = 0
+            val a = Assistant(g, { if (tries++ == 0) throw IllegalStateException("not started") else listOf(Built("phone", Own.Status.Ready)) })
+            runBlocking {
+                phone.e.save { it.copy(ai = true) }
+                a.wake()
+                assertEquals(Own.Status.No(0), a.nanos.value!!.single().status)
+                a.lookAgain()
+                assertEquals(Mind.Ready("Gemini Nano 4"), a.mind.value)
+            }
+        } finally { phone.close() }
+    }
+
+    /** No room for even the note about a model: the list says so, the app goes on. The folder is a file here, as a full disk refuses. */
+    @Test fun aFullPhoneSaysSoWhenAModelIsFetched() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val phone = Phone("Local User phone")
+        val dir = java.io.File(app.noBackupFilesDir, "models")
+        try {
+            dir.deleteRecursively(); dir.writeText("")
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            val a = Assistant(g, { emptyList() })
+            runBlocking { phone.e.save { it.copy(ai = true) } }
+            a.fetch(MODELS.first())
+            assertEquals("no_space", a.failed.value?.message)
+        } finally { dir.delete(); phone.close() }
+    }
+
+    /** "Too many requests" from the model site is a pause, not the end; "not found" is the end. */
+    @Test fun aBusyModelSiteIsTriedAgain() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        var answer = 429
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x -> x.sendResponseHeaders(answer, -1); x.close() }
+            start()
+        }
+        val was = offered
+        val m = Model("test", "Test", "", "http://127.0.0.1:${server.address.port}/", 1_000, "00", 1, 100)
+        offered = listOf(m)
+        try {
+            fun go() = runBlocking { TestListenableWorkerBuilder<ModelWork>(app).setInputData(Data.Builder().putString("id", "test").build()).build().fetchOnly() }
+            assertEquals(ListenableWorker.Result.retry(), go())
+            answer = 404
+            assertEquals("gone", (go() as ListenableWorker.Result.Failure).outputData.getString("why"))
+        } finally { offered = was; server.stop(0); Models(app).drop(m) }
+    }
 
     @Test fun nobodyTakesTheModelAwayInTheMiddleOfASentence() { val hold = kotlinx.coroutines.CompletableDeferred<Unit>(); val echo = Echo(hold); bench(echo) { _, a ->
         val answer = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { a.ask(Assistant.Task.ASK, "Hello")!!.last() }
