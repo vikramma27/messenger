@@ -63,7 +63,8 @@ class LockTest {
         rule.tap("Change the code")
         rule.see("Your code for this app"); code("258025")
         rule.see("Choose a code"); code("1470"); code("1470")
-        rule.waitUntil(20_000) { kotlinx.coroutines.runBlocking { app.graph.code.check("1470") } == Vault.Answer.Open }
+        rule.see("Your code is set.") // asking the lock again and again until it opens would itself count as guessing
+        assertEquals(Vault.Answer.Open, kotlinx.coroutines.runBlocking { app.graph.code.check("1470") })
 
         rule.tap("Lock the app") // off: asks first
         rule.see("Your code for this app"); code("9999"); rule.see("Wrong code"); assertTrue(e.settings.value.lock)
@@ -104,8 +105,9 @@ class LockTest {
 
     @Test fun withoutALockOnThePhone() {
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
-        rule.tap("Lock the app"); rule.tap("The phone's lock")
-        rule.see("Set a screen lock in Android's settings first")
+        rule.tap("Lock the app")
+        rule.see("This phone has no screen lock yet"); rule.tap("The phone's lock")
+        assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)
         assertFalse(e.settings.value.lock)
         rule.work { e.save { it.copy(lock = true) } } // it was there once, and somebody took it away
         app.graph.lock.shown.value = true

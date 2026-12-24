@@ -87,6 +87,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxHeapSize = "2g"
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showCauses = false } // the reason stands in the log
             providers.gradleProperty("cores").orNull?.let { n -> it.jvmArgs("-XX:ActiveProcessorCount=$n") } // a small computer, to find what only goes wrong there
             it.setForkEvery(1) // a test that stops the screen clock would stop it for the next class too
             it.systemProperty("relay.server", rootDir.resolve("../cloud/dev-server.mjs").path)

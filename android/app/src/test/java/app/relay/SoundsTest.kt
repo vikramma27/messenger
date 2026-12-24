@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
@@ -98,7 +101,8 @@ class SoundsTest {
         rule.waitUntil(20_000) { channels(Notifier.MESSAGES).size == 1 }
         assertEquals(voice("v_loom"), channels(Notifier.MESSAGES).single().sound)
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("notifications")) }
-        rule.tap("Messages")
+        rule.see("Messages")
+        rule.onNode(hasText("Messages") and hasText("Loom") and hasClickAction()).performScrollTo().performClick() // the other "Messages" row leads to Android's settings
         rule.see("Loom is in use")
         rule.shot("sounds-light")
         rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(Voice.RAIN.ordinal)

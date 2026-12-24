@@ -105,9 +105,11 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     if (how) Sheet({ how = false }) {
         Say("What opens the app?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        Choice("The phone's lock", "Fingerprint, face, or this phone's PIN, pattern or password.", s.lock && !own) {
-            if (host?.hasPhoneLock() != true) a.say("Set a screen lock in Android's settings first, or take a code of your own.")
-            else { how = false; if (!s.lock || own) host.phoneLock("Lock the app") { drop(); lock(true) } }
+        val (_, seen) = rememberAccess()
+        val phone = remember(seen) { host?.hasPhoneLock() == true } // looked at again when the person comes back from Android's settings
+        Choice("The phone's lock", if (phone) "Fingerprint, face, or this phone's PIN, pattern or password." else "This phone has no screen lock yet. Tap to set one in Android's settings.", s.lock && !own) {
+            if (!phone) runCatching { c.startActivity(Intent(ACTION_SECURITY_SETTINGS)) }
+            else { how = false; if (!s.lock || own) host?.phoneLock("Lock the app") { drop(); lock(true) } }
         }
         Choice("A code of your own", "Only for this app. Somebody who knows the phone's PIN does not get in.", s.lock && own) { how = false; if (!own) new = true }
     }

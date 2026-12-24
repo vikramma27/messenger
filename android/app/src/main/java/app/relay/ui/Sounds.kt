@@ -162,7 +162,7 @@ fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolea
     Segment(KINDS.map { it.second }, at, Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp, vertical = 8.dp), onTab)
     if (changed) NoticeCard("$name have another sound or importance in Android's settings. It counts until you use a voice here.", "Look") { onSystem() }
     val pager = rememberPagerState(Voice.entries.indexOf(Tone.voice(now)).coerceAtLeast(0)) { Voice.entries.size }
-    LaunchedEffect(at) { Tone.voice(now)?.let { pager.scrollToPage(it.ordinal) } }
+    LaunchedEffect(at, now) { Tone.voice(now)?.let { if (it.ordinal != pager.currentPage) pager.scrollToPage(it.ordinal) } }
     LaunchedEffect(at) { // a voice introduces itself when it comes to the middle, unless the phone is meant to be silent
         snapshotFlow { pager.settledPage }.drop(1).collect { if (c.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL) listen.play(Voice.entries[it].key, ring) }
     }
