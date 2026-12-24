@@ -57,7 +57,7 @@ Runs in Cloudflare's sandbox, checks and limits every request, keeps internet ad
 
 ## What the service and others learn
 
-The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games. Cloudflare, which runs it: the same, and its own request logs. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
+The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games and the scores between two people. Cloudflare, which runs it: the same, and its own request logs. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Things that wait on the phone
 

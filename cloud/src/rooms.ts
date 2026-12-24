@@ -186,11 +186,27 @@ export class Rooms {
     r.events = ev;
     if (r.game) {
       r.snap = r.game.snapshot();
-      if (r.game.result() !== null) r.status = "done";
+      const end = r.game.result();
+      if (end !== null) {
+        if (r.status === "playing") this.count(r, end.winners ?? (end.winner >= 0 ? [end.winner] : []));
+        r.status = "done";
+      }
     }
     this.schedule(r);
     this.save(r);
     this.announce(r);
+  }
+
+  /** Head to head: whoever won has beaten everybody who did not. Two winners, or a table without one, are a draw between them. */
+  private count(r: Room, winners: number[]): void {
+    const people = r.seats.flatMap((s, i) => (s.account ? [i] : []));
+    for (const a of people) {
+      for (const b of people) {
+        if (a >= b) continue;
+        const [x, y] = [winners.includes(a), winners.includes(b)];
+        if (x || y || winners.length === 0) this.h.store.addDuel(r.seats[a]!.account!, r.seats[b]!.account!, r.kind, x === y ? "d" : x ? "w" : "l");
+      }
+    }
   }
 
   /**
@@ -244,6 +260,8 @@ export class Rooms {
     }
     if (r.game) v.game = r.game.view(you);
     if (r.events.length > 0) v.events = r.events;
+    // The score so far, for each other person at the table: before the start and at the end, when somebody looks at it.
+    if (r.status !== "playing" && you >= 0) v.duels = r.seats.flatMap((s) => (s.account && s.account !== account ? (this.h.store.duel(account, s.account, r.kind) ?? []) : []));
     return v;
   }
 

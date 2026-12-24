@@ -81,6 +81,8 @@ The id is a random secret. It travels with the key inside the encrypted message.
 
 `GET /v1/rooms`, `POST /v1/rooms {kind}`, `GET /v1/rooms/{id}`, `POST /v1/rooms/{id}/{op}` with `join leave addBot removeBot set start action rematch`. `set {twist}` chooses, before the start, between a game's twist and its plain rules. Kinds `words`, `beads`, `ludo`, `vannam`, `santhai`. A room is `{id, kind, secret, host, status, rev, seats[], you, minSeats, maxSeats, twist, timeLeft, game, events[]}`; `game` holds only what this player may see. Moves: [GAMES_PROTOCOL.md](GAMES_PROTOCOL.md).
 
+`GET /v1/duels` → `{duels:[{with,kind,won,lost,drawn,past}]}`: head-to-head scores of the account, see [GAMES_PROTOCOL](GAMES_PROTOCOL.md).
+
 ## Links
 
 `<scheme>://join?h=host&p=pin&n=name&c=code` names the service (`p` is empty for the deployed service, which has a public certificate); with `u` (account), `w` (name), `k` (key) and `s` (one-time secret) it also connects with a person. `<scheme>://link?h=…&p=…&b=box&k=key` links a phone. The web form is `https://host/#…`. `p`, when present, is the SHA-256 of the service's public key, base64url (only test builds and the local development service use it). The app refuses a link whose host is not its built-in address.

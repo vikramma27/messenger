@@ -499,6 +499,43 @@ describe("the games with a twist", () => {
     }
   });
 
+  it("head to head: both sides see the same score, game by game, and it goes with the account", async () => {
+    const s = await Server.start();
+    try {
+      const { all: [a, b, c], path, act, see } = await open(s, "words", 3);
+      const score = async (x: typeof a) => (await x!.do("GET", "/v1/duels")).json.duels as { with: string; kind: string; won: number; lost: number; drawn: number; past: string }[];
+      assert.deepEqual((await see(0)).duels, [], "nothing yet");
+      await a!.want(200, a!.do("POST", `${path}/start`, none));
+      assert.equal((await see(0)).duels, undefined, "not while playing");
+      for (const i of [0, 1, 2]) await a!.want(200, act(i, { type: "stop" }));
+      const end = await see(0);
+      assert.equal(end.status, "done");
+      assert.deepEqual(end.duels.map((d: any) => [d.kind, d.won, d.lost, d.drawn, d.past]), [["words", 0, 0, 1, "d"], ["words", 0, 0, 1, "d"]], "nobody found it");
+
+      const beads = (await a!.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      const at = `/v1/rooms/${beads.id}`;
+      await b!.want(200, b!.do("POST", `${at}/join`, { secret: beads.secret }));
+      await a!.want(200, a!.do("POST", `${at}/start`, none));
+      for (const [x, col] of [[a, 0], [b, 1], [a, 0], [b, 1], [a, 0], [b, 1], [a, 0]] as const) await x!.want(200, x!.do("POST", `${at}/action`, { action: { type: "drop", col } }));
+      const mine = (await a!.do("GET", at)).json.duels;
+      const theirs = (await b!.do("GET", at)).json.duels;
+      assert.deepEqual([mine[0].won, mine[0].lost, mine[0].past, theirs[0].won, theirs[0].lost, theirs[0].past], [1, 0, "w", 0, 1, "l"]);
+      await a!.want(200, a!.do("POST", `${at}/rematch`, none));
+      assert.deepEqual((await b!.do("GET", at)).json.duels, theirs, "the score stands on the table before the next round");
+      await a!.want(200, a!.do("POST", `${at}/start`, none));
+      await a!.want(200, a!.do("POST", `${at}/leave`, none));
+      await s.restart();
+      const all = await score(b);
+      assert.deepEqual(all.map((d) => [d.kind, d.won, d.lost, d.drawn, d.past]).sort(), [["beads", 1, 1, 0, "lw"], ["words", 0, 0, 1, "d"], ["words", 0, 0, 1, "d"]]);
+      assert.equal((await score(c)).length, 2);
+      await a!.want(200, a!.do("DELETE", "/v1/accounts/me"));
+      assert.equal((await score(b)).length, 1, "gone on the other side too");
+      assert.equal((await score(c)).length, 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("the hidden word: all at once, words stay secret, the last ones get a time limit", async () => {
     const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "300", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "100000" } });
     try {

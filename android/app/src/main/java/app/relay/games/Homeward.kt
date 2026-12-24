@@ -77,7 +77,7 @@ private fun placeWords(corner: Int, p: Int) = when {
 private class Token(val seat: Int, val index: Int, val at: Offset)
 
 @Composable
-fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit) {
+fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit, hints: Boolean = false) {
     val game = t.game ?: return
     val players = game.objs("players")
     val legal = game.objs("legal")
@@ -194,7 +194,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val chosen = i == pick
                 tokens.firstOrNull { it.seat == me && it.index == i }?.let { drawCircle(if (chosen) c.ink else colors[me.coerceIn(0, 3)], 14f * u, at(it.at), style = Stroke((if (chosen) 2.5f else 1.8f).dp.toPx())) }
                 val target = at(spot(corner(me), i, m.int("to")))
-                if (chosen) { drawCircle(c.surface, 12f * u, target); drawCircle(if (m.ints("danger").isEmpty()) c.ink else c.warn, 12f * u, target, style = Stroke(2.dp.toPx(), pathEffect = dashes)) } else drawCircle(c.ink, 6f * u, target, style = Stroke(1.5.dp.toPx()))
+                if (chosen) { drawCircle(c.surface, 12f * u, target); drawCircle(if (hints && m.ints("danger").isNotEmpty()) c.warn else c.ink, 12f * u, target, style = Stroke(2.dp.toPx(), pathEffect = dashes)) } else drawCircle(c.ink, 6f * u, target, style = Stroke(1.5.dp.toPx()))
             }
         }
     }) {
@@ -220,7 +220,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 )
                 if (moves.isNotEmpty()) Say("Move a ${shapeNames[me.coerceIn(0, 5)]} $dice ${if (dice == 1) "step" else "steps"} to the dashed ring.", Type.bodySmall, color = c.text2)
                 else if (rolling) Say(if (choices.isEmpty()) "Roll the die." else "Roll the die, or choose your number.", Type.bodySmall, color = c.text2)
-                moves.firstOrNull { it.int("token") == pick && "danger" in it }?.let { m -> Say(outlook(m, names), Type.bodySmall, color = if (m.ints("danger").isEmpty()) c.text2 else c.warn) }
+                moves.firstOrNull { hints && it.int("token") == pick && "danger" in it }?.let { m -> Say(outlook(m, names), Type.bodySmall, color = if (m.ints("danger").isEmpty()) c.text2 else c.warn) }
                 events.mapNotNull { e ->
                     val who = nameAt(names, e.seat)
                     when (e.type) {

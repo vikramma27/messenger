@@ -18,6 +18,10 @@ View header, identical in all games:
 
 **Twist or plain rules.** `ludo`, `words` and `beads` have helpers and a twist that the host can switch off in the lobby (`op` `set` with `{"twist":false}`; the room shows `twist`). Plain rules are exactly the classic ones; the fields named "twist" below are then missing or empty.
 
+**Hints are personal.** Some fields only help the person who reads them: `fit` and the lamp in `words`, `risk` in `beads`, `danger` and `catches` in `ludo`. The app shows them only if that person has turned hints on (`gameHints`, off when the app is new, kept on the phone, never sent). Nobody else's screen changes. The twist is a rule and therefore the same for the whole table.
+
+**Head to head.** When a game ends, the service counts it for each pair of people at the table (not for computer players): whoever won has beaten everybody who did not; two winners, or a table without one, are a draw. In a room view before the start and after the end, `duels` holds the score with each other person in this game: `{"with":"<account>","kind":"beads","won":7,"lost":4,"drawn":1,"past":"wwlwd…"}`, told from the reader's side; `past` has the last 20 results, the newest at the end. `GET /v1/duels` gives all scores of the account. Both rows are written together, so both phones always show the same numbers.
+
 Errors (codes, no text): `unknown_word` (words: not in the list, costs nothing), `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
 
 Timeouts and bots call `Auto(seat)`. Only a table with two or more people has a time limit (60 seconds for a turn, 20 for somebody who is offline); a person alone against the app is never hurried. In `words` there is no limit while all people still guess; when one of them has finished, the others have ten turns' time (ten minutes), then their round is closed. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.

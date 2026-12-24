@@ -108,8 +108,9 @@ private fun DrawScope.bead(seat: Int, at: Offset, r: Float, color: Color, alpha:
 }
 
 @Composable
-fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit) {
+fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit, hints: Boolean = false) {
     val game = t.game ?: return
+    fun risky(d: JsonObject) = hints && d.flag("risk")
     val cols = game.int("cols", 7).coerceIn(1, 12)
     val rows = game.int("rows", 6).coerceIn(1, 12)
     val cells = game.ints("cells").let { if (it.size == cols * rows) it else List(cols * rows) { -1 } }
@@ -186,7 +187,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (drops.isEmpty()) return
         val d = drops[col]
         if (d == null) { note = "Thread ${col + 1} is full."; tap.play(Tap.ERROR); return }
-        if (d.flag("risk") && look != col) {
+        if (risky(d) && look != col) {
             look = col; note = null; tap.play(Tap.THRESHOLD)
             scope.launch { if (still) lift.snapTo(1f) else { lift.snapTo(0f); lift.animateTo(1f, Motion.tie()) } }
             return
@@ -207,10 +208,10 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
     val actions = drops.values.map { d ->
         val k = d.int("col")
-        CustomAccessibilityAction("Drop on thread ${k + 1}, ${place(d.int("to"))}" + if (d.flag("risk")) ". This lets $them finish four" else "") { drop(k); true }
+        CustomAccessibilityAction("Drop on thread ${k + 1}, ${place(d.int("to"))}" + if (risky(d)) ". This lets $them finish four" else "") { drop(k); true }
     } + pulls.values.map { d ->
         val k = d.int("col")
-        CustomAccessibilityAction("Pull your bead off the bottom of thread ${k + 1}" + if (d.flag("risk")) ". This lets $them finish four" else "") { pull(k); true }
+        CustomAccessibilityAction("Pull your bead off the bottom of thread ${k + 1}" + if (risky(d)) ". This lets $them finish four" else "") { pull(k); true }
     }
 
     TableLayout(header = header, board = { BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -281,15 +282,17 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
             // The four, tied together by a thread.
             if (line.size >= 2 && fall.value == 0f) {
-                val pts = line.sortedWith(compareBy({ it % cols }, { it / cols })).map { Offset(g.x(it % cols), g.y(it / cols)) }
-                val whole = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
-                val m = PathMeasure().apply { setPath(whole, false) }
-                val part = Path().also { m.getSegment(0f, m.length * tie.value, it, true) }
-                for (o in pts) drawCircle(c.text, g.r + 0.1f * p, o, style = Stroke(1.5.dp.toPx()))
-                drawPath(part, c.surface, style = Stroke(0.19f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                cord(part, c.text, 0.11f * p)
-                knot(pts.first(), c.text, c.surface, 0.12f * p)
-                if (tie.value >= 1f) knot(pts.last(), c.text, c.surface, 0.12f * p)
+                for (run in runs(line, cols, rows)) {
+                    val pts = run.map { Offset(g.x(it % cols), g.y(it / cols)) }
+                    val whole = Path().apply { moveTo(pts[0].x, pts[0].y); lineTo(pts.last().x, pts.last().y) }
+                    val m = PathMeasure().apply { setPath(whole, false) }
+                    val part = Path().also { m.getSegment(0f, m.length * tie.value, it, true) }
+                    for (o in pts) drawCircle(c.text, g.r + 0.1f * p, o, style = Stroke(1.5.dp.toPx()))
+                    drawPath(part, c.surface, style = Stroke(0.19f * p, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    cord(part, c.text, 0.11f * p)
+                    knot(pts.first(), c.text, c.surface, 0.12f * p)
+                    if (tie.value >= 1f) knot(pts.last(), c.text, c.surface, 0.12f * p)
+                }
             }
 
             // The bead in hand: it waits under the rail, shows where it would land, or is held back for a second look.
@@ -336,7 +339,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             Say(if (d == null) "Pull a bead" else "Pull your bead off thread ${pick + 1}?", Type.titleSmall)
             Say(
                 if (d == null) "Tap a thread with a ringed bead at its foot. It comes off, and the beads above fall by one."
-                else "The beads above it fall by one place. You can pull only once." + if (d.flag("risk")) " This lets $them finish four." else "",
+                else "The beads above it fall by one place. You can pull only once." + if (risky(d)) " This lets $them finish four." else "",
                 Type.bodySmall, color = c.text2,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -451,4 +454,15 @@ internal fun DrawScope.beadfallEmblem(color: Color) {
     seatShape(0, at(0.5f, 0.38f), r, color)
     drawLine(color, at(0.5f, 0.24f), at(0.5f, 0.27f), w * 0.03f, StrokeCap.Round)
     seatShape(1, at(0.72f, 0.78f), r, color, Stroke(w * 0.03f))
+}
+
+/** The straight lines of four or more among the winning places: one move can finish two at once, and each gets its own thread. */
+internal fun runs(cells: List<Int>, cols: Int, rows: Int): List<List<Int>> {
+    val all = cells.toSet()
+    return listOf(1 to 0, 0 to 1, 1 to 1, 1 to -1).flatMap { (dx, dy) ->
+        fun at(x: Int, y: Int) = (y * cols + x).takeIf { x in 0 until cols && y in 0 until rows && it in all }
+        all.sorted().filter { at(it % cols - dx, it / cols - dy) == null }
+            .map { first -> generateSequence(0) { it + 1 }.map { n -> at(first % cols + n * dx, first / cols + n * dy) }.takeWhile { it != null }.filterNotNull().toList() }
+            .filter { it.size >= 4 }
+    }
 }

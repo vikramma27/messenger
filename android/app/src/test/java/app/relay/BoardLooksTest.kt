@@ -27,6 +27,7 @@ import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.games.Beadfall
 import app.relay.games.Hushword
+import app.relay.games.runs
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Say
@@ -39,6 +40,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +55,12 @@ class BoardLooksTest {
     @get:Rule val rule = createComposeRule()
 
     private val names = listOf("You", "Contact", "Player 3")
+
+    @Test fun eachWinningLineGetsItsOwnThread() {
+        assertEquals(listOf(listOf(0, 1, 2, 3, 4)), runs(listOf(4, 3, 2, 1, 0), 7, 6))
+        assertEquals(setOf(listOf(15, 16, 17, 18, 19), listOf(23, 17, 11, 5)), runs(listOf(5, 11, 15, 16, 17, 18, 19, 23), 7, 6).toSet())
+        assertEquals("no line runs round the edge", emptyList<List<Int>>(), runs(listOf(5, 6, 7, 8), 7, 6))
+    }
 
     private fun json(s: String): JsonObject = Json.parseToJsonElement(s).jsonObject
     private fun ev(type: String, seat: Int, data: String = "{}") = GameEvent(type, seat, Json.parseToJsonElement(data))
@@ -133,7 +141,7 @@ class BoardLooksTest {
                                 Say("Result card of the page", Type.titleSmall); Say("Drawn by GamePage, not by the board.", Type.bodySmall, color = Ui.c.text2)
                             }
                         }
-                        if (t.kind == "words") Hushword(t, names, false, { actions(it.toString()) }, header) else Beadfall(t, names, false, { actions(it.toString()) }, header)
+                        if (t.kind == "words") Hushword(t, names, false, { actions(it.toString()) }, header, hints = true) else Beadfall(t, names, false, { actions(it.toString()) }, header, hints = true)
                     }
                 }
             }

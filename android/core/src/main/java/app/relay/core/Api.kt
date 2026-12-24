@@ -84,10 +84,15 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
 @Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
+/** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
+@Serializable data class Duel(val with: String, val kind: String, val won: Int = 0, val lost: Int = 0, val drawn: Int = 0, val past: String = "")
+@Serializable data class Duels(val duels: List<Duel>)
+/** [duels]: the score with each other person at the table, before the start and at the end (then the new result is already in it). */
 @Serializable
 data class Room(
     val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
     val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val twist: Boolean? = null, val game: JsonObject? = null, val events: List<GameEvent>? = null,
+    val duels: List<Duel>? = null,
 )
 
 private val JSON = "application/json".toMediaType()
@@ -162,6 +167,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
+    suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels
     suspend fun createRoom(kind: String): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind) })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
     suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })

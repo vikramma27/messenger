@@ -30,6 +30,19 @@ export interface Meter {
 
 type Row = Record<string, SqlStorageValue>;
 
+/** What two people have made of one game so far, seen from one of them. `past` has the last results, the newest at the end: w, l or d. */
+export interface Duel {
+  with: string;
+  kind: string;
+  won: number;
+  lost: number;
+  drawn: number;
+  past: string;
+}
+const duelPast = 20;
+const duelOf = (r: Row): Duel => ({ with: str(r.other), kind: str(r.kind), won: int(r.won), lost: int(r.lost), drawn: int(r.drawn), past: str(r.past) });
+
+// The service is in use: never change a step that is here, add a new one at the end.
 const migrations: string[] = [
   `CREATE TABLE settings (k TEXT PRIMARY KEY, v BLOB NOT NULL) WITHOUT ROWID;
   CREATE TABLE accounts (
@@ -82,6 +95,9 @@ const migrations: string[] = [
   CREATE TABLE pairs (id TEXT PRIMARY KEY, made INTEGER NOT NULL, new_note BLOB, old_note BLOB) WITHOUT ROWID;
   CREATE TABLE used_nonces (n TEXT PRIMARY KEY, exp INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE signups (addr TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL) WITHOUT ROWID;`,
+  // head to head: one row for each side, so that each person's scores lie together
+  `CREATE TABLE duels (me TEXT NOT NULL, other TEXT NOT NULL, kind TEXT NOT NULL, won INTEGER NOT NULL, lost INTEGER NOT NULL, drawn INTEGER NOT NULL,
+    past TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (me, other, kind)) WITHOUT ROWID;`,
   // due: the phones that were told about a file and do not have it yet. Empty: nobody was told, it stays until it expires.
   `ALTER TABLE blobs ADD COLUMN due TEXT NOT NULL DEFAULT '';`,
 ];
@@ -390,6 +406,8 @@ export class Store {
       this.removeDevices(id);
       this.run("DELETE FROM messages WHERE sender=?", id);
       this.run("DELETE FROM invites WHERE creator=?", id);
+      for (const d of this.duels(id)) this.run("DELETE FROM duels WHERE me=? AND other=? AND kind=?", d.with, id, d.kind);
+      this.run("DELETE FROM duels WHERE me=?", id);
       this.run("DELETE FROM accounts WHERE id=?", id);
       if (this.accountCount > 0) this.accountCount--;
       return blobs.map((b) => str(b.id));
@@ -817,6 +835,27 @@ export class Store {
 
   deleteRoom(id: string): void {
     this.run("DELETE FROM rooms WHERE id=?", id);
+  }
+
+  /** Counts one finished game between two people. `how` is told from the first one's side. */
+  addDuel(me: string, other: string, kind: string, how: "w" | "l" | "d"): void {
+    const add = (a: string, b: string, h: string): void =>
+      this.run(
+        `INSERT INTO duels(me,other,kind,won,lost,drawn,past,at) VALUES(?,?,?,?,?,?,?,?)
+         ON CONFLICT(me,other,kind) DO UPDATE SET won=won+excluded.won, lost=lost+excluded.lost, drawn=drawn+excluded.drawn, past=substr(past||excluded.past,-${duelPast}), at=excluded.at`,
+        a, b, kind, h === "w" ? 1 : 0, h === "l" ? 1 : 0, h === "d" ? 1 : 0, h, Date.now(),
+      );
+    add(me, other, how);
+    add(other, me, how === "w" ? "l" : how === "l" ? "w" : "d");
+  }
+
+  duel(me: string, other: string, kind: string): Duel | null {
+    const r = this.one("SELECT other,kind,won,lost,drawn,past FROM duels WHERE me=? AND other=? AND kind=?", me, other, kind);
+    return r ? duelOf(r) : null;
+  }
+
+  duels(me: string): Duel[] {
+    return this.all("SELECT other,kind,won,lost,drawn,past FROM duels WHERE me=?", me).map(duelOf);
   }
 
   rooms(): string[] {

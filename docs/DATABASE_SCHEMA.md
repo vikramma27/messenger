@@ -17,6 +17,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **blob_day** — bytes uploaded today per account. Columns: `owner`, `day`, `bytes`
 - **invites** — open invitations. Columns: `code`, `creator`, `uses_left`, `admin`, `expires`
 - **rooms** — running games. Columns: `id`, `data`, `updated`
+- **duels** — head-to-head scores, one row for each side and game. Columns: `me`, `other`, `kind`, `won`, `lost`, `drawn`, `past`, `at`. Removed on both sides with either account
 - **pairs** — boxes for linking a phone. Columns: `id`, `made`, `new_note`, `old_note`
 - **used_nonces** — login and sign-up numbers already used. Columns: `n`, `exp`
 - **signups** — accounts made today from one internet address (IPv6 as /64), removed after a day or two. Columns: `addr`, `day`, `n`

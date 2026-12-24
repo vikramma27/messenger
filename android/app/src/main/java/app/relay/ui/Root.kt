@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Snackbar
@@ -93,9 +94,10 @@ fun Root(host: MainActivity, state: Graph.State) {
     }
 }
 
-/** Short messages at the bottom, above everything. */
+/** Short messages at the bottom, above everything; on a game table under the title, where they cover no key and no board. */
 @Composable
 fun Notes(acts: Acts, modifier: Modifier = Modifier) {
+    val playing = acts.engine.open.collectAsStateWithLifecycle().value?.startsWith("game/") == true
     val host = remember { SnackbarHostState() }
     val n = acts.note
     LaunchedEffect(n) {
@@ -103,7 +105,7 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
         if (host.showSnackbar(n.text, n.action) == SnackbarResult.ActionPerformed) n.onAction()
         if (acts.note === n) acts.clear()
     }
-    Box(modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), Alignment.BottomCenter) {
+    Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         SnackbarHost(host) { d ->
             // Only a message with a button takes touches; a plain one must not block what lies under it.
             if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }

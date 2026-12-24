@@ -28,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -142,7 +143,8 @@ class GamesTest {
         go(Page.NewGame("words"))
         rule.shot("words-new")
         rule.tap("Play alone")
-        rule.see("Lamp and count")
+        rule.see("Only on this phone")
+        assertFalse("hints are off when the app is new", e.settings.value.gameHints)
         rule.shot("words-table")
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
@@ -151,8 +153,12 @@ class GamesTest {
         assertEquals(0, rows().size)
         repeat(5) { key("Delete the last letter") }
         word("stone"); until("first guess") { rows().size == 1 }
+        assertFalse("no hint unless asked for", rule.words().let { "Lamp" in it || "still fit" in it })
+        rule.shot("words-plain")
+        rule.tap("More"); rule.tap("Turn hints on")
         word("crate"); until("second guess") { rows().size == 2 || table().status == "done" }
         if (table().game!!.flag("lamp")) {
+            rule.see("still fit")
             rule.tap("Lamp"); rule.see("It costs one guess"); rule.tap("Light the lamp")
             until("lamp") { rows().size == 3 }
         }
@@ -175,14 +181,16 @@ class GamesTest {
     @Test fun aFriendGuessesTheSameWord() {
         go(Page.NewGame("words", other.id))
         rule.tap("Open a table")
-        rule.see("Lamp and count")
+        rule.see("Only on this phone")
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
-        rule.tap("Lamp and count")
-        until("plain rules") { table().twist == false }
-        rule.tap("Lamp and count")
-        until("with the twist") { table().twist == true }
+        val rev = table().rev
+        rule.tap("Hints")
+        until("hints") { e.settings.value.gameHints }
+        assertEquals("nobody else hears of it", rev to false, table().rev to other.e.settings.value.gameHints)
+        rule.tap("Hints")
+        until("no hints") { !e.settings.value.gameHints }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
         fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }
@@ -202,25 +210,30 @@ class GamesTest {
         rule.shot("words-two-end")
     }
 
-    private fun beads(look: String = "") {
+    private fun beads(look: String = "", hints: Boolean = false) {
         go(Page.NewGame("beads"))
         rule.tap("Play against the app")
-        rule.see("Pull and second look")
+        rule.tap("Pull a bead")
+        until("plain rules") { table().twist == false }
+        rule.tap("Pull a bead")
+        until("with the twist") { table().twist == true }
+        if (hints) { rule.tap("Hints"); until("hints") { e.settings.value.gameHints } }
         rule.shot("beads-table$look")
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
-        var pulled = false; var held = false; var n = 0
+        var pulled = false; var warned = false; var n = 0
         while (table().status == "playing" && n < 45) {
             until("my turn") { table().status == "done" || table().myTurn() && offers().any { it.label.startsWith("Drop on thread") } }
             if (table().status == "done") break
             val rev = table().rev
+            if (offers().any { "finish four" in it.label }) warned = true
             if (!pulled && n > 3) pulled = offer("Pull your bead") != null
             if (rev == table().rev) offer(*listOf(3, 5, 2, 6, 4, 1, 7).drop(n % 3).map { "Drop on thread $it," }.toTypedArray(), "Drop on thread")
-            if (rule.words().contains("Drop it anyway")) { held = true; rule.shot("beads-second-look$look"); rule.tap("Drop it anyway") }
             until("the move") { table().rev > rev }
             if (++n == 6) rule.shot("beads-middle$look")
         }
-        println("PLAYED beads: $n moves, pulled $pulled, second look $held, ${table().game?.obj("result")}")
+        println("PLAYED beads: $n moves, pulled $pulled, warned $warned, ${table().game?.obj("result")}")
+        if (!hints) assertFalse("no hint unless asked for", warned)
         until("end") { table().status == "done" }
         rule.see("Play again")
         rule.shot("beads-end$look")
@@ -230,7 +243,7 @@ class GamesTest {
     }
     @Test fun beadsAgainstTheApp() = beads()
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
-    @Test fun beadsAtNight() { dark(); beads("-dark") }
+    @Test fun beadsAtNight() { dark(); beads("-dark", hints = true) }
     @Test fun allGamesOnTheirPage() { rule.tap("Play"); rule.see("Hushword"); rule.see("Bazaar"); rule.shot("play") }
 
     /** A friend takes a seat, the connection breaks in the middle, and both go on with the same table. */

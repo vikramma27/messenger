@@ -351,6 +351,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
       auth("POST", "/v1/blobs", 240, (r) => this.createBlob(r)),
 
+      auth("GET", "/v1/duels", 60, (r) => json(200, { duels: this.store.duels(r.account) })),
       auth("GET", "/v1/rooms", 60, (r) => this.listRooms(r)),
       auth("POST", "/v1/rooms", 20, (r) => this.createRoom(r)),
       auth("GET", "/v1/rooms/{id}", 120, (r) => this.getRoom(r)),

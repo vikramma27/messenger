@@ -84,6 +84,8 @@ fun GamePage(room: String, secret: String) {
     val online by engine.online.collectAsStateWithLifecycle()
     val t = all[room]
     val connected = online == Online.ON
+    val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
+    fun hint(on: Boolean) = acts.run { engine.save { it.copy(gameHints = on) } }
     var failed by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var talking by remember { mutableStateOf(false) }
@@ -128,8 +130,9 @@ fun GamePage(room: String, secret: String) {
         TopBar(t?.let { gameName(it.kind) } ?: "Game", { nav.back() }) {
             if (chat != null) IconBtn(R.drawable.ic_chat_bubble, "Open chat") { talking = true }
             if (t != null) Menu(
-                listOf(
+                listOfNotNull(
                     MenuItem("Rules", R.drawable.ic_help) { rules = true },
+                    if (hintOf(t.kind) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
                     when (t.status) {
                         "playing" -> MenuItem("Resign", R.drawable.ic_logout, true) { leaving = true }
                         "lobby" -> MenuItem("Leave table", R.drawable.ic_logout, true) { leaving = true }
@@ -145,15 +148,15 @@ fun GamePage(room: String, secret: String) {
             when {
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
-                t.status == "lobby" -> Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { inviting = true }, { leaving = true })
+                t.status == "lobby" -> Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { inviting = true }, { leaving = true }, hints, ::hint)
                 else -> {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
                     val header: @Composable () -> Unit = { if (t.status == "done") Finished(t, names, sending || !connected) { run { tables.op(room, "rematch") } } }
                     when (t.kind) {
-                        "words" -> Hushword(t, names, busy, ::send, header)
-                        "beads" -> Beadfall(t, names, busy, ::send, header)
-                        "ludo" -> Homeward(t, names, busy, ::send, header)
+                        "words" -> Hushword(t, names, busy, ::send, header, hints)
+                        "beads" -> Beadfall(t, names, busy, ::send, header, hints)
+                        "ludo" -> Homeward(t, names, busy, ::send, header, hints)
                         "vannam" -> Shades(t, names, busy, ::send, header)
                         "santhai" -> Bazaar(t, names, busy, ::send, header)
                         else -> Empty("Unknown game", "Update the app to play it.")
@@ -171,6 +174,7 @@ fun GamePage(room: String, secret: String) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
             Say("How to play ${gameName(t.kind)}", Type.title)
             rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
+            hintOf(t.kind)?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
         }
     }
     if (inviting && t != null) Sheet({ inviting = false }) {
@@ -194,7 +198,7 @@ fun GamePage(room: String, secret: String) {
 }
 
 @Composable
-private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit) {
+private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit) {
     val names = seatNames(t)
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
@@ -216,13 +220,17 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (
                     )
                 }
             }
-            if (t.twist != null) {
+            if (t.twist != null && t.kind != "words") {
                 Section("Rules")
                 Card {
                     val (name, what) = twistOf(t.kind)
                     if (host) Toggle(name, what, t.twist == true, !busy) { onTwist(it) }
-                    else Item(if (t.twist == true) name else "Plain rules", if (t.twist == true) what else "The host has switched the helpers and the twist off.")
+                    else Item(if (t.twist == true) name else "Plain rules", if (t.twist == true) what else "The host has switched the twist off.")
                 }
+            }
+            hintOf(t.kind)?.let {
+                Section("Only on this phone")
+                Card { Toggle("Hints", "$it The others do not see your hints.", hints, onChange = onHints) }
             }
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
                 if (host) {
@@ -258,9 +266,16 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, again: () -> 
 
 /** What the switch at the table adds to a game's plain rules. */
 private fun twistOf(kind: String) = when (kind) {
-    "words" -> "Lamp and count" to "The lamp shows one letter for the price of a guess. A counter says how many words still fit."
-    "beads" -> "Pull and second look" to "Once a game you may pull your own bead off the bottom of a thread. You are warned before a move that lets the other finish."
-    else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice. You also see which squares are risky."
+    "beads" -> "Pull a bead" to "Once a game you may pull your own bead off the bottom of a thread instead of dropping one."
+    else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice."
+}
+
+/** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
+private fun hintOf(kind: String) = when (kind) {
+    "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
+    "beads" -> "A second look before a move that lets the other finish four."
+    "ludo" -> "Which numbers could catch your piece on its new square."
+    else -> null
 }
 
 /** The time that is left before the service moves on, as a thread that burns down. */
@@ -351,8 +366,6 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "You have eight guesses. Found within six, you win. The last two are extra time: the word can still be found, but that is no win.",
         "A word that is not in the list costs no guess. The others see your colours, never your letters. Fewest guesses win; the same number shares the place.",
         "Nobody is hurried while all are guessing. When somebody has finished, the others have ten minutes.",
-        "The lamp shows one letter in its place. It costs a guess and works once a game.".takeIf { twist },
-        "The counter says how many everyday words still fit what you know.".takeIf { twist },
     )
     "beads" -> listOfNotNull(
         "You choose one of seven threads. The bead falls to the lowest free place; six fit on a thread.",
@@ -360,7 +373,6 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "When all 42 places are full and nobody has four, it is a draw.",
         "The next round is begun by the other one.",
         "Once a game, instead of dropping a bead, you may pull your own bead off the bottom of a thread. Everything above comes down by one. If that gives both of you four, you win.".takeIf { twist },
-        "A second look: if a move would let the other finish four, the bead is held back once. Tap again to drop it anyway.".takeIf { twist },
     )
     "ludo" -> listOfNotNull(
         "Roll a six to bring a piece out of its base. Move it clockwise round the ring of 52 squares and up your own lane to the centre.",
@@ -368,7 +380,6 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "A six gives you another roll. The third six in a row ends your turn.",
         "The centre needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
         "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
-        "Under the board you see whether a piece would be safe on its new square, and which numbers could catch it.".takeIf { twist },
     )
     "vannam" -> listOf(
         "Play a card that matches the colour, the number or the sign of the top card.",

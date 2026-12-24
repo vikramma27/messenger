@@ -142,7 +142,7 @@ private class Hues(val right: Color, val onRight: Color, val near: Color, val on
 private fun hues(): Hues { val c = Ui.c; return Hues(c.dyes[2].solid, c.dyes[2].onSolid, c.dyes[1].solid, c.dyes[1].onSolid, c.surface3, c.text2) }
 
 @Composable
-fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit) {
+fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit, hints: Boolean = false) {
     val game = t.game ?: return
     val me = t.you
     val tries = game.int("tries", 8).coerceIn(1, 12)
@@ -153,7 +153,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val legal = game.objs("legal")
     fun can(type: String) = legal.any { it.str("type") == type }
     val canGuess = can("guess") && rows.size < tries
-    val lampOk = game.flag("lamp") && can("lamp") && rows.size < tries
+    val lampOk = hints && game.flag("lamp") && can("lamp") && rows.size < tries
     val stopOk = can("stop")
     val over = game.str("phase") == "over"
     val answer = game.str("answer").lowercase()
@@ -213,11 +213,11 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     fun lamp() { if (lampOk && !busy) { asked = 0; send(action("lamp")) } }
     fun stop() { if (stopOk && !busy) { asked = 0; send(action("stop")) } }
 
-    val news = events.lastOrNull { it.seat != me && it.type in setOf("found", "missed", "stopped", "forfeit", "lamp") }?.let { e ->
+    val news = events.lastOrNull { it.seat != me && it.type in setOf("found", "missed", "stopped", "forfeit") }?.let { e ->
         val who = nameAt(names, e.seat)
-        when (e.type) { "found" -> "$who found it in ${e.d.int("used", 0)}."; "missed" -> "$who ran out of rows."; "stopped" -> "$who gave up."; "forfeit" -> "$who left."; else -> "$who used the lamp." }
+        when (e.type) { "found" -> "$who found it in ${e.d.int("used", 0)}."; "missed" -> "$who ran out of rows."; "stopped" -> "$who gave up."; else -> "$who left." }
     }
-    val fit = game.int("fit", -1).takeIf { game.flag("twist") && canGuess && it >= 0 }
+    val fit = game.int("fit", -1).takeIf { hints && game.flag("twist") && canGuess && it >= 0 }
     val status = note ?: when {
         fit != null -> if (fit == 1) "One word still fits" else "$fit words still fit"
         news != null -> news
