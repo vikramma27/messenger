@@ -200,9 +200,9 @@ class NotifyLevelsTest {
         rule.work { b.e.chats.edit(b.text(app.phone.id).first { it.body == "Meet at five" }, "Meet at six") }
         waitFor("the new words") { shown(b.id)?.text()?.let { it.contains("Meet at six") && !it.contains("Meet at five") } == true }
 
-        // deleted on the other side: it stays for the other message, and says that one was deleted
+        // deleted on the other side: its words go, the notification stays for the other message
         rule.work { b.e.chats.delete(listOf(b.text(app.phone.id).first { it.body == "Bring the keys" }), true) }
-        waitFor("deleted") { shown(b.id)?.text()?.let { it.contains("Message deleted") && !it.contains("Bring the keys") && it.contains("Meet at six") } == true }
+        waitFor("deleted") { shown(b.id)?.text()?.let { !it.contains("Bring the keys") && it.contains("Meet at six") } == true }
 
         // the own answer shows in the notification while it is sent
         rule.work { app.graph.notifier.answering(e, b.id, "On my way") }

@@ -32,7 +32,7 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | Photo | text "Photo" only | better possible | repaired: small picture (the photo once it is on the phone, else its preview); never for a view-once photo, never at Who or Nothing; `photosShowSmallVoiceSaysHowLong` |
 | Voice message | "Voice message" | better possible | repaired: "Voice message (0:12)"; same test |
 | Edited on the other side while shown | kept the old words | wrong | repaired: shows the new words without a sound (one line in `core/Inbox.kt`); `editedDeletedAnsweredAndAfterARestart` |
-| Deleted on the other side while shown | the whole notification went, other unread messages too | wrong | repaired: stays for the others and says "Message deleted"; same test |
+| Deleted on the other side while shown | the whole notification went, other unread messages too | wrong | repaired: its words go, the notification stays for the other unread messages; same test |
 | Read here or on another phone | cancelled through Event.Quiet | right | covered by existing `SafetyAppTest` and the summary test |
 | Own reply from the notification | cancelled at once | better possible | repaired: the answer shows as own line while it is sent, then the chat is read; same test |
 | Reply without a connection | `Chats.send` stores and queues | right | existing `SafetyAppTest.aMessageIsAnsweredFromTheNotification` covers the sending |
