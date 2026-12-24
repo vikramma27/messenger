@@ -86,9 +86,12 @@ class Accounts internal constructor(private val e: Engine) {
     private fun Tx.codes() = kv(CODES)?.let { json.decodeFromString(Codes.serializer(), it.decodeToString()) } ?: Codes()
     private fun Tx.save(c: Codes) = put(Kv(CODES, json.encodeToString(Codes.serializer(), c).encodeToByteArray()))
 
+    /** Good for one person, as the invitation page says: whoever comes with it later is a request like any other. */
     internal fun Tx.redeem(secret: String): Boolean {
-        val until = codes().all.entries.firstOrNull { MessageDigest.isEqual(it.key.encodeToByteArray(), secret.encodeToByteArray()) }?.value ?: return false
-        return until > e.now()
+        val all = codes().all
+        val hit = all.entries.firstOrNull { MessageDigest.isEqual(it.key.encodeToByteArray(), secret.encodeToByteArray()) } ?: return false
+        save(Codes(all.filterKeys { it != hit.key }.filterValues { it > e.now() }))
+        return hit.value > e.now()
     }
 
     /**
@@ -171,7 +174,10 @@ class Accounts internal constructor(private val e: Engine) {
         val ids = e.net().devices().devices.map { it.id }.filter { it != m.device }
         val (gone, new) = e.tx { val have = devices(m.id).map { it.device }; (have - ids.toSet()) to ids.filter { it !in have || !e.crypto.ready(m.id, it) } }
         if (gone.isNotEmpty()) e.tx { gone.forEach { e.crypto.forget(m.id, it) } }
-        if (new.isNotEmpty()) e.meet(m.id, new)
+        if (new.isEmpty()) { known = true; return }
+        // Only devices that still have no session: one that wrote meanwhile keeps its own, or its next message could not be read.
+        val b = e.net().bundles(m.id, new)
+        e.tx { e.crypto.meet(m.id, m.device, m.id, b.copy(devices = b.devices?.filter { !e.crypto.ready(m.id, it.device) })) }
         known = true
     }
 
@@ -247,6 +253,46 @@ class Accounts internal constructor(private val e: Engine) {
             signOut()
             m
         }
+    }
+
+    /** Whether the service no longer has this phone's account: then [reopen] is possible. Null when that cannot be told now. */
+    suspend fun accountGone(): Boolean? {
+        val m = e.me.value ?: return null
+        return try { !api(m.server).known(m.id) } catch (x: java.io.IOException) { null }
+    }
+
+    /**
+     * The service no longer has the account: it was deleted, or the service lost it. A new account with the identity key this
+     * phone already has; chats, contacts and groups stay. Contacts and groups learn the new account by themselves (see [Moves]).
+     * Refused while the old account still exists, for example when only this phone was removed from it.
+     */
+    suspend fun reopen(): Me {
+        val old = e.need()
+        check(e.signedOut.value > 0) { "not_signed_out" }
+        val a = api(old.server)
+        check(!a.known(old.id)) { "still_there" }
+        val info = a.info()
+        e.secrets.newAuthKey()
+        val device = e.tx { dropAllSessions(); dropAllKeys(); dropAllPeers(); e.crypto.newDevice(e.deviceName, e.secrets.authKey()) }
+        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
+        suspend fun open(handle: String): Session {
+            val pow = if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) }
+            return a.register(handle, key, recovery, "", device, pow)
+        }
+        val s = try { open(old.handle) } catch (x: Refused) { if (x.code != "handle_taken") throw x; open(old.handle.take(20) + (10..99).random()) }
+        e.setServerTime(s.serverTime)
+        val m = old.copy(id = s.accountId, device = s.deviceId, handle = s.handle)
+        val sig = e.tx { e.crypto.signMove(old.id, m.id) }.b64()
+        e.tx {
+            with(Moves.Companion) { rename(old.id, m.id, e) }
+            settle(m)
+            val friends = friends().map { it.id }.filter { it != m.id }
+            val told = (friends + chats().filter { it.kind == ChatKind.GROUP && !it.left }.flatMap { members(it.id) }).distinct().filter { it != m.id }
+            if (told.isNotEmpty()) with(e) { post(Moved(old.id, sig), told) }
+            with(e.chats) { friends.forEach { if (chat(it) != null) notice(it, Notice("moved", listOf(m.id))) } }
+        }
+        e.wanted.value = true
+        return m
     }
 
     /** A restored backup whose account the service did not take: "Try again" on the page of a signed-out phone. */
@@ -367,19 +413,40 @@ class Accounts internal constructor(private val e: Engine) {
             put(Kv(Crypto.RECOVERY_PUBLIC, h.recoveryPublic.unb64()))
         }
         val m = enter(replace = false)
-        val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
-        try {
-            e.net().download(h.blob, file) {}
-            withContext(Dispatchers.IO) {
-                check(MessageDigest.isEqual(sha(file).unb64(), h.hash.unb64())) { "damaged" }
-                file.inputStream().use { Archive(e).read(it, h.key.unb64(), keepAccount = true) }
-            }
-            e.tx { settle(m); chats().forEach { refresh(it.id, true) } }
-            e.attempt { e.net().dropBlob(h.blob) }
-        } finally {
-            file.delete()
-        }
+        // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
+        // they come with the next connection (see [handOver]), while the service still keeps the copy.
+        e.tx { put(Kv(HANDING, json.encodeToString(Pending.serializer(), Pending(h.blob, h.key, h.hash)).encodeToByteArray())) }
+        try { handOver(wait = true) } catch (x: java.io.IOException) { e.fault("chats of a linked phone wait", x) }
         return m
+    }
+
+    @Serializable private data class Pending(val blob: String, val key: String, val hash: String)
+    private val handing = Mutex()
+    /** Tests break the copy on its way. */
+    internal var beforeHandOver: suspend () -> Unit = {}
+
+    /** A linked phone brings in the chats the other phone sent along, once. */
+    internal suspend fun handOver(wait: Boolean = false) {
+        val p = e.tx { kv(HANDING) }?.let { runCatching { json.decodeFromString(Pending.serializer(), it.decodeToString()) }.getOrNull() } ?: return
+        if (wait) handing.lock() else if (!handing.tryLock()) return
+        try {
+            if (e.tx { kv(HANDING) } == null) return
+            val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
+            try {
+                beforeHandOver()
+                try { e.net().download(p.blob, file) {} } catch (x: Refused) { if (x.status == 404) { e.tx { dropKv(HANDING) }; return }; throw x }
+                withContext(Dispatchers.IO) {
+                    if (!MessageDigest.isEqual(sha(file).unb64(), p.hash.unb64())) { e.tx { dropKv(HANDING) }; throw IllegalStateException("damaged") }
+                    file.inputStream().use { Archive(e).read(it, p.key.unb64(), keepAccount = true) }
+                }
+                e.tx { dropKv(HANDING); settle(e.need()); chats().forEach { refresh(it.id, true) } }
+                e.attempt { e.net().dropBlob(p.blob) }
+            } finally {
+                file.delete()
+            }
+        } finally {
+            handing.unlock()
+        }
     }
 
     // ---- the files of a new phone
@@ -444,6 +511,7 @@ class Accounts internal constructor(private val e: Engine) {
         const val CODES = "codes"
         const val BACKUP_KEY = "backupKey"
         const val COPY = "copyFiles"
+        const val HANDING = "handover"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
         const val KEY_LENGTH = 30
         val HELLO = "relay-link-hello".encodeToByteArray()

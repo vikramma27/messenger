@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- These sounds are looked up by name (work/Sounds.kt, work/Notifier.kt), which the shrinker cannot see: it would take them out of the finished app. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/v_*,@raw/r_*,@raw/turn" />

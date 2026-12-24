@@ -136,7 +136,7 @@ private fun Pages(host: MainActivity, door: Door?) {
     LaunchedEffect(door) {
         when (door) {
             null -> return@LaunchedEffect
-            is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say("This link is not an invitation, or it is damaged.")
+            is Door.Link -> Invite.parse(door.text, app.relay.BuildConfig.SCHEME)?.let { link = it } ?: acts.say(if (app.relay.core.Accounts.LinkCode.parse(door.text, app.relay.BuildConfig.SCHEME) != null) "This code links a device. Open it on the new phone, not here." else "This link is not an invitation, or it is damaged.")
             is Door.Open -> door.target.split('/', limit = 2).let { t ->
                 when (t[0]) {
                     // A hidden chat opens from outside (a notification, a shortcut, a link) only after the lock.

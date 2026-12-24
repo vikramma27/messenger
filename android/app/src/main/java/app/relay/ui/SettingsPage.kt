@@ -217,8 +217,10 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
         Card {
             Choice("Who and what", "“Contact: On my way”", s.preview == Preview.ALL) { set { it.copy(preview = Preview.ALL) } }; Line()
             Choice("Who", "“Contact: New message”", s.preview == Preview.NAME) { set { it.copy(preview = Preview.NAME) } }; Line()
-            Choice("Nothing", "“New message”", s.preview == Preview.NOTHING) { set { it.copy(preview = Preview.NOTHING) } }
+            Choice("Nothing", "“New message”", s.preview == Preview.NOTHING) { set { it.copy(preview = Preview.NOTHING) } }; Line()
+            Item("On the lock screen", "Your phone decides. Where it hides sensitive content, only “New message” shows.", R.drawable.ic_visibility_off, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { access.openNotifications() }
         }
+        Say("Hidden chats never show a name or words.", Type.bodySmall, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), Ui.c.text2)
         Card {
             Toggle("In groups only when I am named", "Mentions and answers to you.", s.groupMentionsOnly, icon = R.drawable.ic_groups) { on -> set { it.copy(groupMentionsOnly = on) } }; Line()
             Toggle("Reactions", "When somebody reacts to your message.", s.reactionsNotify, icon = R.drawable.ic_mood) { on -> set { it.copy(reactionsNotify = on) } }; Line()

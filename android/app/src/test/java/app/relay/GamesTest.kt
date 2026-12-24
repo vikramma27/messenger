@@ -317,12 +317,11 @@ class GamesTest {
         rule.shot("lobby-timer")
         rule.tap("Start the game")
         until("start") { table().status == "playing" && table().myTurn() }
-        rule.see("Your time:")
-        assertTrue("the clock is shown", has("turn-clock"))
+        rule.see("Your turn, 15 seconds.") // the clock on the stage
         val top = boardTop()
         offer("Drop on thread 4,", "Drop on thread")
         until("Contact's turn") { !table().myTurn() }
-        rule.see("Contact's time:")
+        rule.see("Contact's turn, 15 seconds.")
         assertEquals("the board does not move when the turn passes", top, boardTop(), 0.5f)
         rule.shot("game-timer")
         rule.tap("More"); rule.tap("Rules")
@@ -373,7 +372,7 @@ class GamesTest {
         rule.see("Contact")
         rule.tap("Start the game")
         until("start") { table().status == "playing" && table().myTurn() }
-        assertFalse("no clock without a timer", has("turn-clock"))
+        assertFalse("no clock without a timer", rule.words().contains(" seconds."))
         val top = boardTop()
         offer("Drop on thread 4,", "Drop on thread")
         until("Contact's turn") { !table().myTurn() }

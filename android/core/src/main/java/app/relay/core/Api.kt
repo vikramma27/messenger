@@ -150,6 +150,13 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         }, false)
 
     suspend fun riddle(): Riddle = get("/v1/accounts/challenge", false)
+
+    /** Whether the service still has [account]. An older service cannot say: then the answer is true, so nothing is done. */
+    suspend fun known(account: String): Boolean = try {
+        get<JsonObject>("/v1/accounts/$account/known", false)["known"]?.jsonPrimitive?.content != "false"
+    } catch (x: Refused) {
+        if (x.status == 404) true else throw x
+    }
     suspend fun nonce(): String = ask<JsonObject>("POST", "/v1/auth/challenge", null, false).getValue("nonce").jsonPrimitive.content
     suspend fun token(account: String, device: Int, nonce: String, signature: ByteArray): Session =
         ask("POST", "/v1/auth/token", buildJsonObject { put("accountId", account); put("deviceId", device); put("nonce", nonce); put("signature", signature.std()) }, false)

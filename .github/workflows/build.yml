@@ -129,6 +129,8 @@ jobs:
           fi
           rm -f /tmp/release.jks
           for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 30000000 ] || { echo "The app must stay under 30 MB"; exit 1; }; done
+          T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for f in ../dist/*.apk; do "$T/aapt2" dump resources "$f" | grep -oE 'raw/[a-z_]+' | sort -u > /tmp/in; for s in app/src/main/res/raw/*.ogg; do n="raw/$(basename "$s" .ogg)"; grep -qx "$n" /tmp/in || { echo "$n is missing in $f"; exit 1; }; done; done; echo "every sound is in the app"
       - uses: actions/upload-artifact@v7
         with: { name: "${{ inputs.server && 'app-test' || 'app' }}", path: "dist/*.apk", if-no-files-found: error }
       - uses: actions/upload-artifact@v7 # a second app beside the first one, to try two people on one emulator

@@ -172,7 +172,8 @@ fun GamePage(room: String, secret: String) {
         // While a game runs, one strip of a fixed height holds the timer and one line of news: the board never moves.
         if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }, { seat -> run { tables.op(room, "call", seat) } }) { run { tables.playFor(room) } }
         else if (t != null) TableNotes(t, seatNames(t))
-        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel) {
+                // the clock in seconds lives on the stage (TurnClock); the total is the table's own
+        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L)) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
@@ -378,21 +379,13 @@ private fun news(t: Table, names: List<String>): List<String> {
     }
 }
 
-/** The strip above a running game: the timer (when the table has one) and one line of news. Its height never changes during a game. */
+/** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
 @Composable
 private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onPlayFor: () -> Unit) {
     val turn = t.game?.int("turn") ?: -1
     val words = t.kind == "words"
     val mine = t.myTurn() || (words && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val who = if (words || mine) "You" else nameAt(names, turn)
-    // The time is the service's: what it said is counted down on the phone's steady clock, so a wrong phone clock changes nothing.
-    var left by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(t.rev, t.timeLeft, t.got, connected) {
-        if (!connected || t.timeLeft <= 0) { left = 0; return@LaunchedEffect }
-        // counted from when the news left the service: both phones show the same second
-        val end = (if (t.got > 0) t.got else mono()) + t.timeLeft
-        while (true) { left = (end - mono()).coerceAtLeast(0); if (left == 0L) break; delay(minOf(100L, left)) }
-    }
     var counting by remember { mutableLongStateOf(0L) }
     LaunchedEffect(t.rev, t.startsIn, t.got) {
         if (t.startsIn <= 0) { counting = 0; return@LaunchedEffect }
@@ -402,7 +395,6 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
     // who of the people at the table does not have it open right now (only known while this phone is connected)
     val seats = t.seats.orEmpty()
     val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
-    val total = t.clock * 1000L
     val news = news(t, names).firstOrNull()
     val absent = when {
         missing < 0 -> null
@@ -420,10 +412,6 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
         else -> closing(LocalContext.current, t) ?: ""
     }
     Column(Modifier.fillMaxWidth().testTag("turn-strip").padding(horizontal = 16.dp)) {
-        if (t.clock > 0) Box(Modifier.fillMaxWidth().height(CLOCK_HEIGHT), Alignment.Center) {
-            // the first moment of a turn, while the last move is still shown, counts as full time
-            if (left > 0) TurnClock(total, left.coerceAtMost(total), mine, who, t.kind, Modifier.fillMaxSize().testTag("turn-clock").semantics { contentDescription = "${if (who == "You") "Your" else "$who's"} time: ${(left.coerceAtMost(total) + 999) / 1000} seconds left" })
-        }
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
             if (line == absent && line != null) Button("Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
@@ -432,9 +420,6 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
         }
     }
 }
-
-/** The room the timer has above a board; the designer's clock fills it. */
-val CLOCK_HEIGHT = 44.dp
 
 /** Says what the app did for whom, and that a quiet table is about to be removed. *//** Says what the app did for whom, and that a quiet table is about to be removed. */
 @Composable

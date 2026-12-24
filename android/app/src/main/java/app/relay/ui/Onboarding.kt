@@ -121,7 +121,12 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         invited = text; go(Chapter.MARK)
         return true
     }
-    LaunchedEffect(link) { if (link != null && !joined) { take(link); onLinkTaken() } }
+    LaunchedEffect(link) {
+        if (link == null || joined) return@LaunchedEffect
+        // The code of another phone, read with the camera app: linking starts as if it had been scanned here.
+        if (!take(link)) Accounts.LinkCode.parse(link, BuildConfig.SCHEME)?.let { if (code == null && check == null) { go(Chapter.LINK); code = it } } ?: run { problem = "That is not an invitation. Ask for a new link or code." }
+        onLinkTaken()
+    }
     LaunchedEffect(name) { if (!own) handle = if (name.isBlank()) "" else handleFor(name) }
     LaunchedEffect(busy) { slow = false; if (busy) { delay(5_000); slow = true } }
     // An account made in another way (or before the process ended) goes straight on to the permissions.

@@ -2,7 +2,7 @@ package app.relay.core
 
 import kotlinx.serialization.Serializable
 
-/** Everything a person can choose. Defaults are the private choice wherever the two differ. */
+/** Everything a person can choose. Defaults are the private choice wherever the two differ, except what notifications show: as people know it from other messengers. */
 @Serializable
 data class Settings(
     // privacy
@@ -20,7 +20,7 @@ data class Settings(
     val lockAfter: Int = 60, // seconds in the background
     // notifications
     val notify: Boolean = true,
-    val preview: Int = Preview.NAME,
+    val preview: Int = Preview.ALL, // a locked chat shows nothing whatever this says, and the lock screen follows the phone's own setting
     val groupMentionsOnly: Boolean = false,
     val reactionsNotify: Boolean = true,
     val messageTone: String = "loom", // a voice of the app, "phone", "silent", or the address of a sound on this phone

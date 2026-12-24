@@ -865,6 +865,21 @@ describe("page, headers, pairing", () => {
     }
   });
 
+  it("whether an account still exists, asked without an account", async () => {
+    const s = await Server.start();
+    try {
+      const a = await joined(s, "guest_one");
+      const id = a.account;
+      const ask = async () => (await fresh(s).do("GET", `/v1/accounts/${id}/known`)).json.known;
+      assert.equal(await ask(), true);
+      await a.want(200, a.do("DELETE", "/v1/accounts/me"));
+      assert.equal(await ask(), false);
+      assert.equal((await fresh(s).do("GET", "/v1/accounts/AAAAAAAAAAAAAAAAAAAAAA/known")).json.known, false);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("the pairing box", async () => {
     const s = await Server.start({ vars: { PAIR_LIFE_MS: "3000" } });
     try {
