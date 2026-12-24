@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -147,6 +148,11 @@ class CallLooksTest {
                 for ((what, there) in notices) assertFalse("$at: \"$what\" $there lies on \"$said\" $own", there.overlaps(own))
                 assertTrue("$at: \"$said\" $own is above the buttons ${box("End")}", own.bottom <= box("End").top)
             }
+            // The cords end in a white disc under the face: without a face they go too, or the name stands white on white.
+            fun tagged(tag: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
+            val face = tagged("call-face")
+            if (face == null) assertTrue("$at: a disc without a face lies under the words", tagged("call-cords") == null)
+            else for (said in listOf("On hold", "Host", "Another call is active")) assertFalse("$at: the face $face lies under \"$said\" ${box(said)}", face.overlaps(box(said)))
         }
     }
     @Test fun aNoticeNeverCoversWhoIsCalled() = noticesAndName("tall")
