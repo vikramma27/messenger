@@ -295,8 +295,8 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                     up -> plural(s.mine.size, "part")
                     else -> "Nothing up now"
                 }
-                Say(about, Type.bodySmall, color = c.text2, lines = 1)
-                Say(s.audience, Type.caption, color = c.text3, modifier = Modifier.clickable(onClickLabel = "Change who sees my status") { on.audience() }, lines = 1)
+                Say(about, Type.bodySmall, color = c.text2, lines = 2)
+                Say(s.audience, Type.caption, color = c.text3, modifier = Modifier.clickable(onClickLabel = "Change who sees my status") { on.audience() }, lines = 2)
             }
         }
         // The strip and the line under it take the same room with a status and without one: nothing jumps when the first part comes or the last goes.
