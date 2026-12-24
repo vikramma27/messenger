@@ -83,8 +83,8 @@ class Media internal constructor(private val e: Engine) {
                 val what = e.tx { pictureOf(row) }
                 if (what != null) {
                     // Not part of a chat, so no message can say it: the page of the picture does, and it is tried again after a while.
+                    e.tx { update(row.copy(nextAt = e.now() + AGAIN)) } // first the row, so that a quick "Try again" is not undone
                     refused.update { it + (what to Refusal(row.id, x)) }
-                    e.tx { update(row.copy(nextAt = e.now() + AGAIN)) }
                     continue
                 }
                 e.tx { failed(row.guid); update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
@@ -159,8 +159,9 @@ class Media internal constructor(private val e: Engine) {
                     val p = json.decodeFromString(Packet.serializer(), out.packet)
                     val body = (p.body as? Text)?.let { b -> b.copy(files = b.files.map { byMark[it.hash] ?: it }) } ?: p.body
                     update(out.copy(packet = json.encodeToString(Packet.serializer(), p.copy(body = body)), nextAt = 0))
-                    after { resume() }
                 }
+                synchronized(makers) { stand.forEach { makers -= it.hash }; makerOf -= guid } // made: the uploads may take it now
+                resume()
             } catch (x: Throwable) {
                 made.forEach { f -> e.files.drop(f.path) }
                 withContext(kotlinx.coroutines.NonCancellable) { takeBack(guid) }

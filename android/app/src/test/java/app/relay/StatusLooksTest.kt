@@ -99,6 +99,7 @@ class StatusLooksTest {
 }
 
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAction() = performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.performA11yAction(label: String) {
     performCustomAccessibilityActionWithLabel(label)
 }
