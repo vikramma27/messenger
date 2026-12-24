@@ -175,12 +175,11 @@ private fun Pages(host: MainActivity, door: Door?) {
 
 @Composable
 private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> Unit) {
-    val still = Ui.still
-    fun move(way: Int): ContentTransform = if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(120)) else
-        (slideInHorizontally(Motion.page()) { way * it / 10 } + fadeIn(Motion.page())) togetherWith (slideOutHorizontally(Motion.page()) { -way * it / 10 } + fadeOut(Motion.exit()))
-    NavDisplay(
-        stack, onBack = { nav.back() }, transitionSpec = { move(1) }, popTransitionSpec = { move(-1) }, predictivePopTransitionSpec = { move(-1) },
-        entryProvider = entryProvider {
+    PageStage(stack, { nav.back() }, pages(home))
+}
+
+@Composable
+private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation3.runtime.NavEntry<NavKey> = remember(home) { entryProvider<NavKey> {
             entry<Page.Home> { home() }
             entry<Page.Talk> { Conversation(it.chat, it.jump) }
             entry<Page.Info> { ChatInfo(it.chat) }
@@ -219,9 +218,8 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
             entry<Page.HeadToHead> { app.relay.games.HeadToHeadPage(it.with) }
             entry<Page.Share> { SharePage(it.id) }
             entry<Page.Forward> { ForwardPage(it.guids) }
-        },
-    )
-}
+        }
+    }
 
 /** No screenshots and no preview in the list of recent apps while this is shown. */
 @Composable
