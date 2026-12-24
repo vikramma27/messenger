@@ -296,6 +296,18 @@ export class Phone {
     });
   }
 
+  /** Sends one frame over the live connection as it is. */
+  frame(o: unknown): void {
+    this.ws!.send(JSON.stringify(o));
+  }
+
+  /** Takes every frame of this type that has arrived so far, without waiting. */
+  take(kind: string): any[] {
+    const got = this.frames.filter((f) => f.t === kind);
+    this.frames = this.frames.filter((f) => f.t !== kind);
+    return got;
+  }
+
   /** The first frame of the wanted type; others are skipped. */
   async next(kind: string, ms = 8000): Promise<Frame> {
     const end = Date.now() + ms;

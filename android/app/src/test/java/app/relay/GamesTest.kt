@@ -25,11 +25,13 @@ import app.relay.core.until
 import app.relay.games.Tables
 import app.relay.games.action
 import app.relay.games.flag
+import app.relay.games.int
 import app.relay.games.myTurn
 import app.relay.games.obj
 import app.relay.games.objs
 import app.relay.games.str
 import app.relay.ui.Page
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -331,7 +333,7 @@ class GamesTest {
     @Test fun theGuestSeesTheTimerChangeAtOnce() {
         val t = runBlocking { other.e.net().createRoom("ludo") }
         go(Page.Game(t.id, t.secret))
-        rule.see("Waiting for the host to start.")
+        rule.see("Waiting for the host to start.", 60) // the first test of a run starts slowly
         rule.see("No timer")
         runBlocking { other.e.net().setClock(t.id, 60) }
         rule.see("60 seconds a turn")
@@ -365,6 +367,7 @@ class GamesTest {
         timers("NUDGE_AFTER_MS" to "1500")
         go(Page.NewGame("beads", other.id))
         rule.tap("Open a table")
+        rule.see("Start the game", 40) // the service has just started again
         val t = table()
         runBlocking { other.e.net().joinRoom(t.id, t.secret) }
         rule.see("Contact")
@@ -384,6 +387,81 @@ class GamesTest {
         runBlocking { other.e.net().roomOp(t.id, "nudge") }
         rule.see("The others nudged you.")
         assertEquals(1, table().nudged)
+    }
+
+    // ---- playing live: two engines against the real service
+
+    /** A table with Contact seated and started; this phone is on its page. */
+    private fun liveTable(kind: String = "beads", clock: Int = 0, contactHere: Boolean = true): Room {
+        go(Page.NewGame(kind, other.id))
+        rule.tap("Open a table")
+        rule.see("Start the game", 40)
+        val t = table()
+        runBlocking { other.e.net().joinRoom(t.id, t.secret); if (clock > 0) app.graph.tables.clock(t.id, clock) }
+        if (contactHere) other.e.net().at(t.id)
+        until("who is at the table") { table().here == if (contactHere) listOf(0, 1) else listOf(0) }
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" }
+        return table()
+    }
+
+    /** Who is at the table, signals both ways (small numbers only), and a move on the other phone within a second. */
+    @Test fun twoPhonesPlayLive() {
+        val t = liveTable()
+        val heard = java.util.concurrent.CopyOnWriteArrayList<Event.Signal>()
+        val listen = Thread { runBlocking { kotlinx.coroutines.withTimeoutOrNull(60_000) { other.e.events.collect { if (it is Event.Signal) heard += it } } } }.apply { isDaemon = true; start() }
+        Thread.sleep(200)
+        until("the table knows Contact is here") { table().here == listOf(0, 1) }
+        app.graph.tables.tell(t.id, "aim", 3)
+        rule.waitUntil(5_000) { heard.isNotEmpty() }
+        assertEquals("only the seat, the kind and one number", Event.Signal(t.id, 0, "aim", 3), heard.single())
+        runBlocking { other.e.net().tell(t.id, "aim", 5) }
+        until("Contact's aim") { app.graph.tables.live.value[t.id]?.get(1)?.let { it.what == "aim" && it.value == 5 } == true }
+        // the time from Contact's move to this phone's table
+        offer("Drop on thread 4,", "Drop on thread")
+        until("Contact's turn") { !table().myTurn() }
+        val before = table().rev
+        val sent = System.nanoTime()
+        runBlocking { other.e.net().play(t.id, action("drop") { put("col", 2) }) }
+        rule.waitUntil(5_000) { rule.waitForIdle(); table().rev > before }
+        val ms = (System.nanoTime() - sent) / 1_000_000
+        println("from one phone's move to the other phone's table: $ms ms")
+        assertTrue("a move reaches the other phone within a second, took $ms ms", ms < 1000)
+        other.e.net().at("") // Contact leaves the page
+        until("Contact left the page") { table().here == listOf(0) }
+        rule.see("Contact is not at the table.")
+        rule.tap("Call back")
+        until("Contact is called") { runBlocking { other.e.net().room(t.id) }.events.orEmpty().any { it.type == "call" } }
+        listen.interrupt()
+    }
+
+    /** With a timer and both at the table: a common count-in; the time of the first turn starts after it. */
+    @Test fun aCountInWhenBothAreAtTheTable() {
+        timers("COUNT_IN_MS" to "4000")
+        val t = liveTable(clock = 30)
+        assertTrue("a count-in: ${t.startsIn}", t.startsIn in 1..4000)
+        rule.see("Get ready: the game begins in")
+        assertTrue("the first turn's time starts after it", t.timeLeft > 30_000)
+        rule.gone("Get ready: the game begins in", 10)
+    }
+
+    /** A move made while the connection is gone is neither lost nor made twice: it goes when the connection is back. */
+    @Test fun aMoveDuringALostConnection() {
+        val t = liveTable()
+        until("my turn") { table().myTurn() }
+        val rev = table().rev
+        relay.down()
+        rule.see("Offline. The game goes on when you are back.")
+        val move = kotlinx.coroutines.CompletableDeferred<Unit>()
+        rule.runOnUiThread { app.graph.scope.launch { runCatching { app.graph.tables.act(t.id, action("drop") { put("col", 3) }) }; move.complete(Unit) } }
+        until("the move waits") { app.graph.tables.pending.value.containsKey(t.id) }
+        relay.up(); e.kick()
+        until("the move went") { move.isCompleted }
+        val now = runBlocking { other.e.net().room(t.id) }
+        assertEquals("exactly one move", rev + 1, now.rev)
+        assertEquals(1, now.game!!.int("turn"))
+        until("this phone has it") { table().rev == now.rev }
+        assertFalse(app.graph.tables.pending.value.containsKey(t.id))
     }
 
     // ---- games without a connection (F18)
