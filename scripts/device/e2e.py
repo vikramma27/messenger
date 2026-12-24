@@ -119,7 +119,8 @@ def answer():
     end = time.time() + 25
     while time.time() < end:
         for name in ('\u2068Answer', '\u2068Video'):
-            if find(name): return tap(name)
+            b = find(name)
+            if b: return sh(f'input tap {(b[3][0]+b[3][2])//2} {(b[3][1]+b[3][3])//2}') # touched where it was seen: looking again can be too late
         time.sleep(0.4)
     see('\u2068Answer', 1)
 def callpage(pkg):
