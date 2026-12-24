@@ -301,7 +301,7 @@ class BoardLooksTest {
         )
         rule.setContent { Stage(false) }
         // The seat room is fixed for a game; four people stand in two rows, so tables are compared with others of their size.
-        for ((game, all) in sets) for (list in all.groupBy { it.seats.size }.values) {
+        for ((game, all) in sets) for (list in all.groupBy { it.seats?.size }.values) {
             var first: List<androidx.compose.ui.geometry.Rect>? = null
             for (t in list) for (ms in listOf(0L, 300L, 2500L)) {
                 shown = t to false
