@@ -89,7 +89,9 @@ class Tables(private val graph: Graph) {
 
         graph.scope.launch {
             restore(e)
-            launch { e.online.collect { now -> if (now == Online.ON) refresh() else whole.value = false } }
+            launch { e.online.collect { now -> if (now != Online.ON) whole.value = false } }
+            // after every new connection: what was pushed while it was away (who is at a table, moves) is asked for again
+            launch { e.connects.collect { if (it > 0) refresh() } }
             // Every change is written down at once (only the newest, when they come fast): a killed app starts with what it last knew.
             combine(all, gone, heard) { a, b, c -> Kept(c, a.values.toList(), b) }.drop(1).conflate().collect { k ->
                 runCatching { e.tx { put(Kv(KEY, json.encodeToString(Kept.serializer(), k).encodeToByteArray())) } }
