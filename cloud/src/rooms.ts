@@ -7,6 +7,7 @@ import { randomId, equalBytes, utf8 } from "./util.ts";
 import type { Obj } from "./body.ts";
 import type { Config } from "./config.ts";
 import type { Store } from "./store.ts";
+import { fault } from "./log.ts";
 
 /** Chance comes from the platform's secure random numbers, without modulo bias. */
 export const cryptoRNG: RNG = {
@@ -129,7 +130,7 @@ export class Rooms {
         if (r.snap) r.game = restoreGame(r.kind, r.snap, cryptoRNG);
         this.m.set(r.id, r);
       } catch (e) {
-        console.error("skip unreadable game room", String(e));
+        fault("skip unreadable game room", e);
       }
     }
   }
@@ -162,13 +163,13 @@ export class Rooms {
       try {
         ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat))];
       } catch (e) {
-        console.error("automatic move failed", r.kind, String(e));
+        fault("automatic move failed", e, r.kind);
         ev = r.game.forfeit(seat); // never leave a table stuck
       }
       try {
         this.commit(r, ev, seat);
       } catch (e) {
-        console.error("save game", String(e));
+        fault("save game", e);
       }
     }
   }
@@ -232,7 +233,7 @@ export class Rooms {
         try {
           this.leave(r, account);
         } catch (e) {
-          console.error("leave room", String(e));
+          fault("leave room", e);
         }
       }
     }

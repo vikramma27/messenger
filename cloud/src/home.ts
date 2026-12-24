@@ -12,7 +12,12 @@ import {
   type Delivery, type Envelope, type NewDevice, type Passed, type Prekey,
   phone,
 } from "./store.ts";
-import { TurnSource, relayOpen, turnGrants } from "./turn.ts";
+import { TurnSource, relayOpen, turnFault, turnGrants } from "./turn.ts";
+import { fault } from "./log.ts";
+import { anyBad, checkAdmin, checkBackupKey, checkTurn } from "./checks.ts";
+import { exportKept, importKept, type Plain } from "./backup.ts";
+import { lock } from "./lock.ts";
+import { migrations } from "./schema.ts";
 import { addressKey, b64, equalBytes, hmacKey, randomId, sha256, unb64url, utf8, verifyP256, importP256 } from "./util.ts";
 
 const MAX_BODY = 256 << 10; // one encrypted envelope
@@ -193,14 +198,14 @@ export class Home extends DurableObject<Env> implements RoomHost {
     try {
       this.rooms.runDue(Date.now());
     } catch (e) {
-      console.error("rooms", String(e));
+      fault("rooms", e);
     }
     if (Date.now() >= this.housekeepAt) {
       try {
         this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs);
         this.rooms.expire();
       } catch (e) {
-        console.error("upkeep", String(e));
+        fault("upkeep", e);
       }
       this.housekeepAt = Date.now() + HOUSEKEEP_MS;
       this.store.setSetting("housekeep", utf8(String(this.housekeepAt)));
@@ -285,7 +290,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private toFail(e: unknown, route: string): Fail {
     if (e instanceof Fail) return e;
     // Only the route pattern is logged: never ids, addresses or bodies.
-    console.error("request failed", route, e instanceof Error ? e.message : "error");
+    fault("request failed", e, route);
     return new Fail(500, "internal");
   }
 
@@ -578,7 +583,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     }
     for (const [s, list] of byShard) {
       const stub = this.env.FILES.get(this.env.FILES.idFromName(`f${s}`), { locationHint: "apac" });
-      this.ctx.waitUntil(stub.removeBlobs(list).catch((e: unknown) => console.error("remove blobs", String(e))));
+      this.ctx.waitUntil(stub.removeBlobs(list).catch((e: unknown) => fault("remove blobs", e)));
     }
   }
 
@@ -1084,6 +1089,32 @@ export class Home extends DurableObject<Env> implements RoomHost {
       this.requests = 0;
       this.wsMessages = 0;
       return json(200, {});
+    }
+    if (req.method === "GET" && p === "/admin/integrations") {
+      // Each optional part is tried for real; a bad key is said, never quietly replaced.
+      const all = [checkAdmin(this.env.ADMIN_TOKEN), await checkTurn(this.env.TURN_KEY_ID, this.env.TURN_KEY_TOKEN, (u, i) => fetch(u, i)), checkBackupKey(this.env.BACKUP_KEY)];
+      // The steps of the stored part: every step the code knows must have been taken.
+      const sv = this.store.setting("schema");
+      const schema = { stored: sv ? Number(new TextDecoder().decode(sv)) : 0, code: migrations.length };
+      return json(200, { ok: !anyBad(all) && schema.stored === schema.code, integrations: all, relayLastRefused: turnFault(this.store), schema });
+    }
+    if (req.method === "GET" && p === "/admin/backup") {
+      // Never in the clear: without the owner's key there is no backup.
+      const k = checkBackupKey(this.env.BACKUP_KEY);
+      if (k.state !== "ok") throw new Fail(409, "backup_key", k.say);
+      return json(200, await lock(exportKept(this.ctx.storage.sql), JSON.parse(this.env.BACKUP_KEY!) as JsonWebKey));
+    }
+    if (req.method === "POST" && p === "/admin/restore") {
+      const plain = (await new Response(req.body).json().catch(() => null)) as Plain | null;
+      let counts: Record<string, number>;
+      try {
+        counts = this.ctx.storage.transactionSync(() => importKept(this.ctx.storage.sql, plain as Plain));
+      } catch (e) {
+        throw new Fail(409, "restore", e instanceof Error ? e.message : "not a backup");
+      }
+      this.store.forgetMemory();
+      this.macKey = null;
+      return json(200, { restored: counts });
     }
     if (req.method === "POST" && p === "/admin/test/forget" && this.cfg.testHooks) {
       // As if the object had been evicted: everything that lives only in memory is gone.

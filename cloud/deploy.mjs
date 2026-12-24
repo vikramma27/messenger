@@ -1,11 +1,13 @@
 // Puts the service on Cloudflare: node deploy.mjs
-// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN.
+// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, BACKUP_KEY.
+// The optional ones are tried first: a bad one stops the deploy with the reason, it is never quietly left out.
 // It gives the account a workers.dev name if it has none (or the one in ADDRESS, if no other Worker would move with it), deploys, stores the secrets, waits until the
 // service answers, and writes its address into brand.properties, from where the app is built.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { anyBad, checkAdmin, checkBackupKey, checkTurn, words } from "./src/checks.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const brandFile = fileURLToPath(new URL("../brand.properties", import.meta.url));
@@ -36,6 +38,10 @@ function wrangler(args, input) {
   });
   if (r.status !== 0) stop(`wrangler ${args[0]} failed.`);
 }
+
+const optional = [checkAdmin(process.env.ADMIN_TOKEN), await checkTurn(process.env.TURN_KEY_ID, process.env.TURN_KEY_TOKEN, fetch), checkBackupKey(process.env.BACKUP_KEY)];
+console.log(words(optional));
+if (anyBad(optional)) stop("A part above is BAD. Put it right (or remove that secret), then run this again. Nothing was deployed.");
 
 let account = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
 if (!account) {
@@ -76,7 +82,7 @@ const host = `${WORKER}.${sub}.workers.dev`;
 
 wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `PUBLIC_HOST:${host}`]);
 
-const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "BACKUP_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
 
 // A new workers.dev name can take some minutes until every name server knows it.
@@ -88,6 +94,14 @@ for (let i = 0; i < 60 && !ok; i++) {
   if (!ok) await new Promise((r) => setTimeout(r, 5000));
 }
 if (!ok) stop(`Deployed, but https://${host}/v1/server does not answer (${last}). With 500 run this workflow with "look" to see the error; otherwise run it again in some minutes.`);
+
+// The running service checks its own secrets too: what was stored is what is used.
+if (process.env.ADMIN_TOKEN) {
+  const r = await fetch(`https://${host}/admin/integrations`, { headers: { Authorization: `Bearer ${process.env.ADMIN_TOKEN}` } }).then((x) => x.json()).catch(() => null);
+  if (!r) stop("Deployed, but the service did not answer the check of its optional parts.");
+  console.log(words(r.integrations));
+  if (!r.ok) stop("Deployed, but the running service finds a part BAD (above).");
+}
 
 const before = value("server");
 if (before !== host) writeFileSync(brandFile, brand.replace(/^server=.*$/m, `server=${host}`));

@@ -1,0 +1,58 @@
+// Checks of the optional parts, each with a plain answer. Used by the service (/admin/integrations),
+// by deploy.mjs before it deploys and by `npm run integrations`. No imports: it runs in the Worker and in Node.
+
+export type State = "off" | "ok" | "weak" | "bad"; // weak: works, but should be put right; it does not stop a deploy
+export interface Answer {
+  name: string;
+  state: State;
+  say: string;
+}
+
+type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+export const TURN_ENDPOINT = (id: string): string => `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`;
+
+/** The relay for calls: both secrets or none, and Cloudflare must hand out a credential for them. */
+export async function checkTurn(id: string | undefined, token: string | undefined, get: Fetch): Promise<Answer> {
+  const name = "relay for calls (TURN_KEY_ID, TURN_KEY_TOKEN)";
+  if (!id && !token) return { name, state: "off", say: "Not set. Calls go directly only; behind strict networks some calls cannot connect." };
+  if (!id || !token) return { name, state: "bad", say: `Only ${id ? "TURN_KEY_ID" : "TURN_KEY_TOKEN"} is set. Set both, or remove the other one.` };
+  let res;
+  try {
+    res = await get(TURN_ENDPOINT(id), { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ ttl: 60 }) });
+  } catch {
+    return { name, state: "bad", say: "Cloudflare's relay could not be reached. Try again in some minutes." };
+  }
+  if (res.status === 401 || res.status === 403) return { name, state: "bad", say: `Cloudflare refused the key (${res.status}): the token does not belong to this key id, or it was revoked. Make a new TURN key in the Cloudflare dashboard (Realtime, TURN) and set both secrets again.` };
+  if (res.status === 404) return { name, state: "bad", say: "Cloudflare does not know this TURN_KEY_ID. Copy it again from the Cloudflare dashboard (Realtime, TURN)." };
+  if (!res.ok) return { name, state: "bad", say: `Cloudflare answered ${res.status}. Try again in some minutes.` };
+  const j = (await res.json().catch(() => ({}))) as { iceServers?: { username?: string; credential?: string }[] };
+  const good = (j.iceServers ?? []).some((s) => s.username && s.credential);
+  return good ? { name, state: "ok", say: "Works: Cloudflare hands out relay credentials." } : { name, state: "bad", say: "Cloudflare answered, but without a relay credential. Make a new TURN key." };
+}
+
+/** The operator's token: long enough that it cannot be guessed. */
+export function checkAdmin(token: string | undefined): Answer {
+  const name = "operator token (ADMIN_TOKEN)";
+  if (!token) return { name, state: "off", say: "Not set. Invitations, the account list and backups cannot be reached." };
+  if (token.length < 24 || /^(.)\1*$/.test(token)) return { name, state: "weak", say: "Too short or too simple: anyone who guesses it is the operator. Use at least 24 random characters (node recovery.mjs token makes one)." };
+  return { name, state: "ok", say: "Set and long enough." };
+}
+
+/** The owner's public key for backups: a JSON Web Key of an RSA-OAEP key of 3072 bits or more. */
+export function checkBackupKey(key: string | undefined): Answer {
+  const name = "backup key (BACKUP_KEY)";
+  if (!key) return { name, state: "off", say: "Not set. The service makes no backup." };
+  try {
+    const k = JSON.parse(key) as { kty?: string; n?: string; e?: string; d?: string };
+    if (k.d) return { name, state: "bad", say: "This is the private key. Set only the public one (backup-public.jwk); keep the private one with you." };
+    if (k.kty !== "RSA" || !k.n || !k.e) return { name, state: "bad", say: "Not an RSA public key. Make one with: node recovery.mjs key" };
+    if ((k.n.length * 6) / 8 < 380) return { name, state: "bad", say: "The key is too short. Make one with: node recovery.mjs key" };
+    return { name, state: "ok", say: "Set: backups are locked to the owner's key." };
+  } catch {
+    return { name, state: "bad", say: "Not readable as a key. Copy the whole content of backup-public.jwk." };
+  }
+}
+
+export const anyBad = (all: Answer[]): boolean => all.some((a) => a.state === "bad");
+export const words = (all: Answer[]): string => all.map((a) => `${{ ok: "ok  ", off: "off ", weak: "WEAK", bad: "BAD " }[a.state]}  ${a.name}: ${a.say}`).join("\n");

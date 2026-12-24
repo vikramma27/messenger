@@ -9,6 +9,7 @@ export interface Env {
   ADMIN_TOKEN?: string;
   TURN_KEY_ID?: string;
   TURN_KEY_TOKEN?: string;
+  BACKUP_KEY?: string; // the owner's public key (JSON Web Key): backups are locked to it
   // variables
   NAME?: string;
   VERSION?: string;
