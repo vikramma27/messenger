@@ -251,7 +251,7 @@ class PicturesTest {
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = app.relay.ui.Spot.STATUS }
         rule.see("2 parts of your status did not go out")
         rule.tap("Choose again")
-        rule.see("could not be read") // the gallery's permission ended with the app: the person chooses them once more
+        rule.see("2 files") // the last look again, with the two that did not go
         assertEquals(0, app.relay.ui.Unposted.count(bench))
         app.relay.ui.Unposted.drop(bench, now)
     }
