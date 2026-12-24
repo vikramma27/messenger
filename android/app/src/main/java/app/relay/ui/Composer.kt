@@ -146,7 +146,33 @@ class Writing(start: String) {
     /** The chat's draft: what is in the field, or what waits aside while a message is changed. */
     val draft: String get() = aside?.first ?: text.text.toString()
 
-    fun mentions(all: String): List<Mention> = named.distinct().mapNotNull { (who, tag) -> all.indexOf(tag).takeIf { it >= 0 }?.let { Mention(who, it, it + tag.length) } }
+    /**
+     * Where each named person stands in [all]. [named] is in the order of the text, so two people with the same name are told
+     * apart by place: the first "@Name" is the first of them. A name inside a longer one ("@Ann" in "@Anna") does not count.
+     */
+    fun mentions(all: String): List<Mention> {
+        val from = HashMap<String, Int>()
+        return named.mapNotNull { (who, tag) ->
+            var i = all.indexOf(tag, from[tag] ?: 0)
+            while (i >= 0 && i + tag.length < all.length && all[i + tag.length].isLetterOrDigit()) i = all.indexOf(tag, i + 1)
+            if (i < 0) return@mapNotNull null
+            from[tag] = i + tag.length
+            Mention(who, i, i + tag.length)
+        }
+    }
+
+    /** Names [who] as [tag] where [put] writes it at [at]; the others stay in the order of the text. */
+    fun name(who: String, tag: String, at: Int, put: () -> Unit) {
+        val now = text.text.toString()
+        val sure = mentions(now)
+        val before = sure.count { it.from < at }
+        put()
+        named.clear(); named += sure.map { it.who to now.substring(it.from, it.to) }
+        named.add(before, who to tag)
+    }
+
+    /** The people the chat's draft names: kept with its words. */
+    val draftNamed: List<Pair<String, String>> get() = aside?.second ?: named.toList()
     fun set(s: String) = text.setTextAndPlaceCursorAtEnd(s)
 
     /** Changes a sent message: its words and the people it names come into the field, the draft waits aside. */
@@ -182,8 +208,8 @@ class Writing(start: String) {
     }
 
     companion object {
-        private fun pairs(l: List<Pair<String, String>>) = l.joinToString("\u0002") { it.first + "\u0001" + it.second }
-        private fun pairs(s: String) = if (s.isEmpty()) emptyList() else s.split('\u0002').mapNotNull { x -> x.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
+        internal fun pairs(l: List<Pair<String, String>>) = l.joinToString("\u0002") { it.first + "\u0001" + it.second }
+        internal fun pairs(s: String) = if (s.isEmpty()) emptyList() else s.split('\u0002').mapNotNull { x -> x.split('\u0001').takeIf { it.size == 2 }?.let { it[0] to it[1] } }
 
         val saver = androidx.compose.runtime.saveable.listSaver<Writing, String>(
             save = { w -> listOf(w.text.text.toString(), w.reply?.guid.orEmpty(), w.edit?.guid.orEmpty(), pairs(w.named.toList()), if (w.aside == null) "0" else "1", w.aside?.first.orEmpty(), pairs(w.aside?.second.orEmpty()), w.aside?.third?.guid.orEmpty()) },
@@ -217,28 +243,31 @@ internal fun pictures(t: TransferableContent, take: Boolean, onPictures: (List<U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onSent: () -> Unit) {
+fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onCamera: (() -> Unit)? = null, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val tap = haptics()
     val nav = LocalNav.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
-    var attach by remember { mutableStateOf(false) }
+    var attach by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) } // open sheets come back after the lock
     var emoji by remember { mutableStateOf(false) }
-    var later by remember { mutableStateOf(false) }
+    var later by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var shelf by remember { mutableStateOf(false) }
+    var unsay by remember { mutableStateOf<Message?>(null) }
     val here = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
     val rec = rememberRecording(chat, onVoice)
     val text = w.text.text.toString()
-    val card = linkCard(text, s.linkPreviews && w.edit == null)
+    var closed by androidx.compose.runtime.saveable.rememberSaveable(chat) { mutableStateOf(emptySet<String>()) } // cards taken away by hand
+    val looked = linkCard(text, s.linkPreviews && w.edit == null, closed)
+    val card = looked?.first
     val files by rememberUpdatedState(onFiles)
 
     LaunchedEffect(chat) { snapshotFlow { w.text.text.toString() }.drop(1).collectLatest { t ->
         if (t.isNotEmpty()) a.chats.typing(chat, true)
-        if (w.edit == null) { delay(500); a.run { chats.change(chat) { it.copy(draft = t) } } }
+        if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }
     } }
-    DisposableEffect(chat) { onDispose { val t = w.draft; a.run { if (engine.tx { chat(chat) } != null) chats.change(chat) { it.copy(draft = t) } }; a.chats.typing(chat, false) } }
+    DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
     BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
@@ -246,15 +275,16 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
 
     fun send(at: Long? = null) {
         val t = w.text.text.toString().trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty()) { w.edit?.let { unsay = it }; return } // every word of a change erased: offer to delete it instead
         val m = w.mentions(t)
         val edit = w.edit
         val reply = w.reply
-        val link = card?.takeIf { t.contains(it.url) }
+        val shown = looked?.takeIf { t.contains(it.first.url) }
         w.done()
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
         a.run {
+            val link = shown?.let { (k, picture) -> WebCard.finish(k, picture, engine.media) } // its picture is fetched only now
             try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
             catch (x: Exception) { if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
         }
@@ -267,8 +297,8 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             val fit = people.filter { it.shown.contains(at.second, true) || it.handle.startsWith(at.second, true) }.take(20)
             val all = people.size > 1 && "everybody".startsWith(at.second, true) // a group: name all members at once
             if (fit.isNotEmpty() || all) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp).background(c.surface)) {
-                if (all) item("*") { Item("Everybody", "Reaches all members, also those who muted the group") { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "@everybody ") }; w.named += app.relay.core.Everyone.WHO to "@everybody" } }
-                items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") }; w.named += p.id to tag } }
+                if (all) item("*") { Item("Everybody", "Reaches all members, also those who muted the group") { w.name(app.relay.core.Everyone.WHO, "@everybody", at.first) { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "@everybody ") } } } }
+                items(fit, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 32.dp) }) { val tag = "@" + p.shown; w.name(p.id, tag, at.first) { w.text.edit { delete(at.first, w.text.selection.end); insert(at.first, "$tag ") } } } }
             }
         }
         val quote = w.edit?.let { Quote(it.guid, it.sender, it.body) } ?: w.reply?.let { Quote(it.guid, it.sender, it.body) }
@@ -277,9 +307,12 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
             QuoteBlock(quote, false, name, Modifier.weight(1f))
             IconBtn(R.drawable.ic_close, "Cancel") { if (w.edit != null) w.unchange() else w.reply = null }
         }
-        if (card != null) Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), c.text2, 1)
+        if (card != null) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Say("${card.title} · ${Uri.parse(card.url).host}", Type.caption, Modifier.weight(1f), c.text2, 1)
+            IconBtn(R.drawable.ic_close, "Send without the preview", Modifier.size(32.dp), size = 18.dp) { closed = closed + card.url }
+        }
         when {
-            rec.step == Recording.Step.DRAFT -> DraftBar(rec)
+            rec.step == Recording.Step.DRAFT && w.edit == null -> DraftBar(rec) // while a message is changed, the voice draft waits
             rec.locked -> RecordingBar(rec)
             else -> Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.Bottom) {
                 if (!rec.active && !embedded && w.edit == null) IconBtn(R.drawable.ic_add, "Attach", Modifier.padding(vertical = 2.dp), c.text, size = 26.dp) { keys?.hide(); attach = true }
@@ -289,6 +322,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                     PrivateKeys(s.privateKeyboard) {
                         BasicTextField(
                             w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).semantics { contentDescription = "Message" }
+                                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial); emoji = false } } // a tap in the field brings the keyboard, not both
                                 .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
                             textStyle = Type.body.forText(text).copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
@@ -296,7 +330,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                         )
                     }
                     IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
-                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { nav.go(Page.Camera(chat)) }
+                    if (text.isEmpty() && !embedded) IconBtn(R.drawable.ic_photo_camera, "Camera", Modifier.padding(vertical = 2.dp), c.text2) { onCamera?.invoke() ?: nav.go(Page.Camera(chat)) }
                     else if (text.isNotBlank() && !embedded && w.edit == null) IconBtn(R.drawable.ic_schedule, "Send later", Modifier.padding(vertical = 2.dp), c.text2) { keys?.hide(); later = true }
                 }
                 val writes = text.isNotBlank() || w.edit != null
@@ -309,7 +343,8 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         }
     }
     if (later) TimeSheet("Send later", WAITS_HERE, "Send", { later = false }) { send(it) }
-    if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles)
+    unsay?.let { m -> Ask("Delete this message?", "No words are left in it. It can be deleted for everybody instead.", "Delete", onNo = { unsay = null }) { unsay = null; w.done(); a.run { chats.delete(listOf(m), true) } } }
+    if (attach) AttachSheet(chat, { attach = false }, { attach = false; emoji = true; shelf = true }, onFiles, onCamera)
     if (rec.leaving) KeepAsk({ rec.leaving = false; rec.review(); nav.back() }, { rec.leaving = false; rec.cancel(); nav.back() }) { rec.leaving = false }
     rec.Permission()
 }
@@ -325,10 +360,9 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 
 /** A page's title, asked for by this phone only when the person allowed it. */
 @Composable
-private fun linkCard(text: String, on: Boolean): LinkCard? {
-    val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) } else null
-    val media = LocalActs.current.engine.media
-    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url, media) } }.value
+private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
+    val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null
+    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.look(url) } }.value
 }
 
 // ---- the round button: send, or talk
@@ -353,7 +387,7 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
     val big by androidx.compose.animation.core.animateFloatAsState(if (holding) 1.16f else 1f, Motion.tie(still), label = "hold")
     val ground = Ui.dye.ground
     Box(Modifier.size(52.dp).then(if (writes) Modifier.clip(Shape.full).combinedClickable(onClickLabel = if (edits) "Save" else "Send", onLongClickLabel = if (onLater != null) "Send later" else null, onLongClick = onLater?.let { { tap.play(Tap.LONG); it() } }, onClick = onSend).then(if (onLater == null) Modifier else Modifier.draggable(androidx.compose.foundation.gestures.rememberDraggableState { d -> val was = pull.value; val next = (was + d).coerceIn(0f, far * 1.2f); if (was < far && next >= far) tap.play(Tap.THRESHOLD); scope.launch { pull.snapTo(next) } }, androidx.compose.foundation.gestures.Orientation.Vertical, onDragStopped = { if (pull.value >= far) onLater(); pull.animateTo(0f, Motion.tie()) }))
-        else Modifier.recordOnHold(rec)).semantics {
+        else Modifier.recordOnHold(rec, androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl)).semantics {
         if (writes) contentDescription = if (edits) "Save" else "Send"
         else { contentDescription = "Record a voice message"; onClick("Record hands free") { rec.start(lock = true); true } }
     }, Alignment.Center) {
@@ -404,6 +438,12 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
 
     fun allowed() = Access(c).has(Manifest.permission.RECORD_AUDIO)
 
+    // A call or another app that takes the sound ends the recording: what was said waits as a draft.
+    private val audio = c.getSystemService(android.media.AudioManager::class.java)
+    private val hold = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+        .setOnAudioFocusChangeListener { if (it < 0 && active) { review(); acts.say("The recording stopped for another sound, such as a call. It waits here as a draft.") } }.build()
+    private fun letGo() { runCatching { audio?.abandonAudioFocusRequest(hold) } }
+
     /** [lock]: hands free from the start, as after a tap. */
     fun start(lock: Boolean = false): Boolean {
         if (step != Step.IDLE) return false
@@ -413,6 +453,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val x = Rig.mic(c)
         try { x.start() } catch (_: Exception) { x.cancel(); acts.say("The microphone is in use by another app."); return false }
         r = x
+        runCatching { audio?.requestAudioFocus(hold) }
         paused = false; loud.clear(); slide = Offset.Zero; millis = 0
         step = if (lock) Step.LOCKED else Step.HOLDING
         tap.play(if (lock) Tap.LOCK else Tap.START)
@@ -430,12 +471,21 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     fun lock() { if (step == Step.HOLDING) { step = Step.LOCKED; slide = Offset.Zero; tap.play(Tap.LOCK) } }
     fun hold() { val x = r ?: return; if (paused) x.resume() else x.pause(); paused = !paused }
 
-    /** Throws away what is being recorded, or the draft. */
+    /** Throws away what is being recorded, or the draft: also one still being sealed, which goes once it is. */
     fun cancel() {
         r?.cancel(); r = null
-        draft?.let { d -> acts.graph.voice.stop(d.file); acts.graph.scope.launch { acts.graph.voice.drafts.drop(chat) } }
+        val was = step == Step.DRAFT || draft != null
+        draft?.let { d -> acts.graph.voice.stop(d.file) }
+        val s = saving
+        if (was || s != null) acts.graph.scope.launch { s?.join(); acts.graph.voice.drafts.drop(chat) }
+        saving = null
         clear()
     }
+
+    /** The chat was emptied or deleted: its voice draft is gone. */
+    internal fun gone() { if (step == Step.DRAFT && saving?.isActive != true) { draft?.let { acts.graph.voice.stop(it.file) }; clear() } }
+
+    private var saving: kotlinx.coroutines.Job? = null
 
     /** Sends what is being recorded at once. */
     fun finish() {
@@ -458,13 +508,15 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         val x = r ?: return
         r = null
         val done = x.finish()
+        letGo()
         level = 0f; slide = Offset.Zero; paused = false
         if (done == null) { clear(); return }
         step = Step.DRAFT
         val g = acts.graph
-        g.scope.launch {
+        saving = g.scope.launch {
             val d = withContext(Dispatchers.IO) { val (f, ms, wave) = done; VoiceDraft(chat, ms, wave, Recorder.MIME, f.readBytes()).also { f.delete() } }
-            if (step == Step.DRAFT && draft == null) draft = d
+            if (step != Step.DRAFT) return@launch // thrown away meanwhile
+            if (draft == null) draft = d
             g.voice.drafts.put(d) // outlives this page
         }
     }
@@ -492,7 +544,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         if (step == Step.IDLE) { draft = d; step = Step.DRAFT }
     }
 
-    private fun clear() { step = Step.IDLE; draft = null; paused = false; level = 0f; millis = 0; slide = Offset.Zero }
+    private fun clear() { letGo(); step = Step.IDLE; draft = null; paused = false; level = 0f; millis = 0; slide = Offset.Zero }
 
     @Composable
     fun Permission() {
@@ -516,14 +568,18 @@ private fun rememberRecording(chat: String, onDone: suspend (FileRow) -> Unit): 
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(onDone)
     val r = remember(chat) { Recording(chat, a, c, tap, scope) { latest.value(it) } }
-    LaunchedEffect(r) { r.restore() }
+    LaunchedEffect(r) {
+        r.restore()
+        var had = false
+        a.graph.voice.drafts.chats.collect { all -> if (chat in all) had = true else if (had) { had = false; r.gone() } }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { r.keep() }
     DisposableEffect(r) { onDispose { r.keep() } }
     return r
 }
 
 /** Hold to talk, let go to send; slide up for hands free, left to throw away. A short tap records hands free at once. */
-private fun Modifier.recordOnHold(r: Recording) = pointerInput(r) {
+private fun Modifier.recordOnHold(r: Recording, rtl: Boolean) = pointerInput(r, rtl) {
     val cancelAt = CANCEL_AT.toPx()
     val lockAt = LOCK_AT.toPx()
     awaitEachGesture {
@@ -534,7 +590,7 @@ private fun Modifier.recordOnHold(r: Recording) = pointerInput(r) {
         while (true) {
             val e = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
             if (e.changedToUp()) { up = e.uptimeMillis; break }
-            moved += e.positionChange()
+            moved += e.positionChange().let { if (rtl) Offset(-it.x, it.y) else it } // toward the start of the line, also right to left
             e.consume()
             r.slide = moved
             if (moved.x < -cancelAt) { r.cancel(); return@awaitEachGesture }
@@ -641,12 +697,17 @@ fun EmojiPad(modifier: Modifier, onPick: (String) -> Unit) {
 // ---- attach
 
 @Composable
-private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit) {
+private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, onFiles: (List<Uri>, Boolean) -> Unit, onCamera: (() -> Unit)?) {
     val nav = LocalNav.current
-    var part by remember { mutableStateOf("") }
-    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { onClose(); if (it.isNotEmpty()) onFiles(it, false) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), true) }
-    val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onClose(); if (it.isNotEmpty()) onFiles(it.take(20), false) }
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    // Gone to pick, as to the camera: a hidden chat stays open for it (see Conversation), the lock decides on the way back.
+    val lock = LocalActs.current.graph.lock
+    // Held on to, so that what was picked can still be read when Android ended the app meanwhile; let go once sent or closed.
+    val c = LocalContext.current
+    fun held(all: List<Uri>) = all.onEach { hold(c, it, true) }
+    val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it), false) }
+    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), true) }
+    val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { lock.returned(it.isNotEmpty()); onClose(); if (it.isNotEmpty()) onFiles(held(it.take(20)), false) }
     when (part) {
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewListSheet(chat, onClose)
@@ -658,12 +719,12 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     }
     Sheet(onClose) {
         val all = listOf(
-            Way("Gallery", R.drawable.ic_photo_library) { media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-            Way("Camera", R.drawable.ic_photo_camera) { onClose(); nav.go(Page.Camera(chat)) },
-            Way("Document", R.drawable.ic_description) { docs.launch(arrayOf("*/*")) },
+            Way("Gallery", R.drawable.ic_photo_library) { lock.trip(); media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            Way("Camera", R.drawable.ic_photo_camera) { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) },
+            Way("Document", R.drawable.ic_description) { lock.trip(); docs.launch(arrayOf("*/*")) },
             Way("Location", R.drawable.ic_location_on) { onClose(); nav.go(Page.PickPlace(chat)) },
             Way("Contact", R.drawable.ic_contact) { onClose(); nav.go(Page.GiveCard(chat)) },
-            Way("Audio", R.drawable.ic_music_note) { sound.launch(arrayOf("audio/*")) },
+            Way("Audio", R.drawable.ic_music_note) { lock.trip(); sound.launch(arrayOf("audio/*")) },
             Way("Poll", R.drawable.ic_ballot) { part = "poll" },
             Way("Event", R.drawable.ic_event) { onClose(); nav.go(Page.Meeting(chat)) },
             Way("Sticker", R.drawable.ic_sticker, go = onShelf),
@@ -702,16 +763,16 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
 @Composable
 private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
-    var q by remember { mutableStateOf("") }
-    val options = remember { mutableStateListOf("", "") }
-    var many by remember { mutableStateOf(false) }
+    val k = rememberKept("poll/$chat", PollDraft.serializer()) { PollDraft() }
+    val d = k.value
+    val q = d.q; val options = d.options; val many = d.many
     val good = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     LazyColumn(Modifier.padding(horizontal = 20.dp).weight(1f, false).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Say("Poll", Type.title) }
-        item { Field(q, { q = it.take(200) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        items(options.size) { i -> Field(options[i], { options[i] = it.take(100); if (i == options.lastIndex && it.isNotEmpty() && options.size < 12) options += "" }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
-        item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { many = it } } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
+        item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+        items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
+        item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
+        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
     }
 }
 
@@ -719,11 +780,22 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
 fun NewListSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    var t by remember { mutableStateOf("") }
+    val k = rememberKept("list/$chat", kotlinx.serialization.serializer<String>()) { "" }
+    var t by k::value
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("New list", Type.title)
         Say("Everybody in this chat can add to it and tick things off.", Type.bodySmall, color = Ui.c.text2)
         Field(t, { t = it.take(120) }, "Name", hint = "Shopping", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
         Button("Create", enabled = t.isNotBlank()) { onClose(); a.run { nav.go(Page.OneList(chats.createList(chat, t.trim()))) } }
     }
+}
+
+/** A poll being written: it waits through the lock and turning the phone. */
+@kotlinx.serialization.Serializable internal data class PollDraft(val q: String = "", val options: List<String> = listOf("", ""), val many: Boolean = false)
+
+/** Keeps the right to read a picked file across the end of the app, or gives it back. Pictures from the camera are this app's own. */
+internal fun hold(c: android.content.Context, u: Uri, on: Boolean) {
+    if (u.scheme != "content") return
+    val f = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+    runCatching { if (on) c.contentResolver.takePersistableUriPermission(u, f) else c.contentResolver.releasePersistableUriPermission(u, f) }
 }

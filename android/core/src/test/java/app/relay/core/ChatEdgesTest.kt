@@ -125,4 +125,82 @@ class ChatEdgesTest {
         val ok = LinkCard("https://example.com/x", "T".repeat(5000), "A".repeat(5000)).safeIn(text) ?: return fail("a real link stays")
         assertEquals(200, ok.title.length); assertEquals(400, ok.about.length)
     }
+
+    @Test fun aViewOnceLookCountsTheMomentItIsShownAndTellsTheSender() = runBlocking {
+        val (a, b) = pair()
+        val bytes = randomBytes(5000)
+        val once = a.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(bytes) }
+        val h = a.e.chats.send(b.id, "", listOf(once))
+        until("it arrives") { b.e.dao.files(h).size == 1 }
+        val o = b.e.dao.files(h).single()
+        assertEquals(FileState.READY, b.e.media.fetch(o.id))
+        val ready = b.e.dao.file(o.id)!!
+        val shown = b.e.media.lookOnce(ready)
+        assertTrue("what is shown comes from memory", shown!!.contentEquals(bytes))
+        // As if the app ended now, with the photo on screen: nothing gives a second look.
+        val after = b.e.dao.file(o.id)!!
+        assertTrue("seen already", after.opened)
+        assertEquals(FileState.GONE, after.state)
+        until("the file cannot be read again") { runCatching { b.e.media.open(ready).use { it.readBytes() } }.isFailure }
+        assertNull("no second look", b.e.media.lookOnce(ready))
+        until("the sender reads Opened") { a.e.dao.files(h).single().opened }
+    }
+
+    @Test fun theVoiceThatFollowsIsFoundAlsoFarBackInALongChat() = runBlocking {
+        val (a, b) = pair()
+        fun voice() = runBlocking { b.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 3000) { it.write(ByteArray(500)) } }
+        val first = b.e.chats.send(a.id, "", listOf(voice()))
+        val second = b.e.chats.send(a.id, "", listOf(voice()))
+        repeat(200) { b.e.chats.send(a.id, "line $it") }
+        until("all here", 60) { a.e.dao.message(second) != null && a.text(b.id).size >= 200 }
+        val at = a.e.dao.message(first)!!.at
+        assertEquals(second, a.e.tx { saidAfter(b.id, b.id, at, 200) }.first { it.files.isNotEmpty() }.message.guid)
+    }
+
+    @Test fun aPlannedMessageWithoutAConnectionWaitsWhereTheTwelveHoursCount() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.schedule(b.id, a.e.now() + 1_500, "Good morning")
+        relay.down()
+        until("no connection") { a.e.online.value != Online.ON }
+        until("held for the connection") { a.e.dao.later(g)?.failed == Chats.OFFLINE }
+        a.e.tx { put(later(g)!!.copy(at = a.e.now() - 13 * Engine.HOUR)) } // the connection stays away for thirteen hours
+        relay.up()
+        until("not sent half a day late: the person decides", 40) { a.e.dao.later(g)?.failed == "late" }
+        assertTrue(b.text(a.id).none { it.body == "Good morning" })
+    }
+
+    @Test fun theServiceTimeIsKeptWhenTheAppIsEnded() = runBlocking {
+        val (a, _) = pair()
+        a.moved = 2 * Engine.HOUR // this phone's clock is two hours ahead
+        a.down(); a.up(); a.online()
+        until("the service's time is learnt") { kotlin.math.abs(a.e.now() - System.currentTimeMillis()) < 60_000 }
+        until("and kept") { a.e.dao.kv(Engine.OFFSET)?.decodeToString()?.toLongOrNull()?.let { it < -Engine.HOUR } == true }
+        relay.down()
+        a.down(); a.up() // ended by Android, started again without a connection
+        assertTrue("still the service's time", kotlin.math.abs(a.e.now() - System.currentTimeMillis()) < 60_000)
+        relay.up()
+    }
+
+    @Test fun wordsOfAListItemChangedWhileSomebodyTicksItKeepTheTick() = runBlocking {
+        val (a, b) = pair()
+        val l = a.e.chats.createList(b.id, "Shopping")
+        until("list") { b.e.dao.list(l) != null }
+        a.e.chats.putItem(a.e.dao.list(l)!!, ListItem("item-000000000001", l, "Milk", false, 1.0, 0, a.id))
+        until("item") { b.e.dao.itemsFlow(l).first().singleOrNull()?.text == "Milk" }
+        val seen = a.e.dao.itemsFlow(l).first().single() // the change sheet opens with this
+        b.e.chats.putItem(b.e.dao.list(l)!!, b.e.dao.itemsFlow(l).first().single()) { it.copy(done = true) }
+        until("ticked here too") { a.e.dao.itemsFlow(l).first().single().done }
+        a.e.chats.putItem(a.e.dao.list(l)!!, seen) { it.copy(text = "Oat milk") }
+        until("the new words there") { b.e.dao.itemsFlow(l).first().single().text == "Oat milk" }
+        assertTrue("the tick stays", b.e.dao.itemsFlow(l).first().single().done && a.e.dao.itemsFlow(l).first().single().done)
+    }
+
+    @Test fun aKindOfMessageOnlyANewerAppKnowsSaysSoInsteadOfNothing() = runBlocking {
+        fun bytes(s: String): ByteArray { val raw = s.encodeToByteArray(); return raw.copyOf((raw.size / 160 + 1) * 160).also { it[raw.size] = 0x80.toByte() } }
+        val seen = packetOf(bytes("""{"id":"x1","at":5,"body":{"t":"hologram","depth":3},"shows":true}"""))
+        assertEquals(Newer, seen?.body)
+        assertEquals("x1", seen?.id)
+        assertNull("an unknown signal nobody sees stays unseen", packetOf(bytes("""{"id":"x2","at":5,"body":{"t":"hologramSync"}}""")))
+        assertTrue("what this app sends to be seen is marked so", Packet("x3", 1, Text("hi"), shows = true).toBytes().decodeToString().contains("\"shows\":true"))
+    }
 }

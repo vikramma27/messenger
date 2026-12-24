@@ -161,10 +161,13 @@ class SafetyAppTest {
 
     @Test fun remindersTheyCouldNotShowAreToldLater() {
         shadowOf(android).setNotificationsEnabled(false)
+        // Due while the app is not on screen: nothing can tell about it before the app comes back, so the state is certain.
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         rule.work { e.tx { put(Reminder(text = "Call the Host", at = e.now() - 1_000)) }; Timers.remind(app, e) }
         val r = rule.work { e.tx { reminder(1) } }!!
         assertFalse("not marked done while nobody saw it", r.done)
         assertEquals(Missed.UNTOLD, r.missed)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         rule.see("1 reminder while you were away")
         rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.reminder(1)!!.missed == Missed.TOLD }
         rule.tap("Show")

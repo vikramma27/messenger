@@ -61,7 +61,13 @@ object WebCard {
     }
 
     /** With [media] the page's picture is fetched too and put on the service; without it the card has words only. */
-    suspend fun read(url: String, media: Media? = null): LinkCard? = withContext(Dispatchers.IO) {
+    suspend fun read(url: String, media: Media? = null): LinkCard? {
+        val (card, picture) = look(url) ?: return null
+        return if (media == null) card else finish(card, picture, media)
+    }
+
+    /** The card while writing: its picture is only named here, and fetched and sealed when the message goes ([finish]). */
+    suspend fun look(url: String): Pair<LinkCard, String?>? = withContext(Dispatchers.IO) {
         runCatching {
             if (!allowed(url)) return@runCatching null
             val page = client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (link preview)").header("Accept", "text/html").build()).execute().use { r ->
@@ -71,10 +77,13 @@ object WebCard {
                 s.buffer.snapshot(minOf(s.buffer.size, 256L shl 10).toInt()).string(r.body.contentType()?.charset() ?: Charsets.UTF_8)
             } ?: return@runCatching null
             val card = parse(url, page) ?: return@runCatching null
-            val image = if (media == null) null else picture(url, page)?.let { runCatching { upload(it, media) }.getOrNull() }
-            if (image == null) card else card.copy(image = image)
+            card to picture(url, page)
         }.getOrNull()
     }
+
+    /** The picture of the card goes with the message; without it, the card goes alone. */
+    suspend fun finish(card: LinkCard, picture: String?, media: Media): LinkCard =
+        if (picture == null) card else withContext(Dispatchers.IO) { runCatching { upload(picture, media) }.getOrNull() }?.let { card.copy(image = it) } ?: card
 
     internal fun parse(url: String, html: String): LinkCard? {
         val title = named(html, "og:title", "twitter:title") ?: Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1)?.takeIf(String::isNotBlank) ?: return null

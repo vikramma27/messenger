@@ -58,6 +58,7 @@ import app.relay.work.VoiceService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -192,7 +193,8 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     /** [ear]: through the earpiece; [more]: another one follows by itself. */
     data class Now(val file: FileRow, val chat: String, val name: String, val playing: Boolean, val at: Long, val speed: Float, val ear: Boolean = false, val more: Boolean = false)
 
-    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val next: suspend (FileRow) -> Track?)
+    /** [gone]: true once the message or its file went, deleted here or by the sender; it stops then. */
+    private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val gone: kotlinx.coroutines.flow.Flow<Boolean>? = null, val next: suspend (FileRow) -> Track?)
 
     val now = MutableStateFlow<Now?>(null)
     /** Where a message that is not playing goes on from, by file id: paused there, or dragged there before the first play. */
@@ -210,7 +212,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     private var tick: Job? = null
     private var ahead: Job? = null
     private val manager = c.getSystemService(AudioManager::class.java)
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Speaker.LOUD).setOnAudioFocusChangeListener { if (it < 0) lost() }.build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(Speaker.LOUD).setOnAudioFocusChangeListener { focusChanged(it) }.build()
     private val ear by lazy { Rig.ear(c) }
     private var near = false
     private var away: Job? = null
@@ -220,7 +222,8 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     /** Plays [f], or pauses it when it plays. [next] names what follows the one that just ended, to be played on its own. */
     fun play(e: Engine, f: FileRow, chat: String, name: String, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
-        fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
+        fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } },
+            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || m == null || m.deleted || m.away > 0 }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
         go(track(f, chat, name))
     }
 
@@ -248,7 +251,10 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
         listen(true)
         VoiceService.follow(c)
         ahead = scope.launch { val more = runCatching { t.next(t.file) }.getOrNull() != null; if (track === t) now.value = now.value?.copy(more = more) }
+        watch?.cancel()
+        watch = t.gone?.let { g -> scope.launch { g.first { it }; if (track === t) stop() } }
     }
+    private var watch: Job? = null
 
     private fun open(t: Track, from: Long, toEar: Boolean) {
         val s = Rig.sound(c)
@@ -274,6 +280,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     fun skip() { val t = track ?: return; release(false); finished(t) }
 
     fun pause() {
+        hushed = false // paused on purpose: it does not start again by itself
         val s = sound ?: return
         runCatching { s.pause() }
         tick?.cancel()
@@ -310,6 +317,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     }
 
     fun stop() {
+        watch?.cancel(); watch = null
         release(true)
         track = null
         now.value = null
@@ -344,6 +352,17 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     /** A call or another app took the sound: the phone's sound settings are theirs now. */
     private fun lost() { routed = false; near = false; ear.dark(false); pause() }
+
+    /** A notification sound or a short spoken direction takes the sound for a moment: the message goes on after it. */
+    private var hushed = false
+    private fun focusChanged(change: Int) {
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> Unit // Android lowers it by itself
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { val s = sound ?: return; if (now.value?.playing != true) return; hushed = true; runCatching { s.pause() }; tick?.cancel(); now.value = now.value?.copy(playing = false, at = if (ready) s.at else now.value?.at ?: 0) }
+            AudioManager.AUDIOFOCUS_GAIN -> if (hushed) { hushed = false; resume() }
+            else -> { hushed = false; if (change < 0) lost() }
+        }
+    }
 
     private fun listen(on: Boolean) {
         if (on == listening) return

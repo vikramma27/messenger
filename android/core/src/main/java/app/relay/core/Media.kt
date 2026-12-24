@@ -458,6 +458,27 @@ class Media internal constructor(private val e: Engine) {
     /** For pictures stored as "path:key". */
     fun open(picture: String): InputStream = e.files.open(picture.substringBefore(':'), picture.substringAfter(':'))
 
+    /**
+     * A view-once photo or video is about to be shown: it is read into memory, then marked as seen, taken off storage and told to
+     * the sender, all before the first frame. Ending the app, the lock or a crash after this never gives a second look.
+     * Null when it was seen already, also on another phone, or cannot be read.
+     */
+    suspend fun lookOnce(f: FileRow): ByteArray? {
+        val first = e.dao.file(f.id)?.takeIf { it.once && !it.opened && it.state == FileState.READY && it.path != null } ?: return null
+        val bytes = withContext(Dispatchers.IO) { runCatching { open(first).use { it.readBytes() } }.getOrNull() } ?: return null
+        return e.tx {
+            val now = file(f.id)?.takeIf { !it.opened && it.path != null } ?: return@tx null
+            update(now.copy(opened = true, path = null, state = FileState.GONE, thumb = null, key = ""))
+            after { e.files.drop(now.path) }
+            message(now.message)?.takeIf { !it.mine }?.let { m ->
+                val group = chat(m.chat)?.takeIf { it.kind == ChatKind.GROUP }?.id
+                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group) }
+                with(e.chats) { sync(OnceOpened(m.guid)) }
+            }
+            bytes
+        }
+    }
+
     /** A photo that may be looked at once: after this, only the note that it existed remains. */
     suspend fun burn(f: FileRow) = e.tx {
         update(f.copy(opened = true, path = null, state = FileState.GONE, thumb = null, key = ""))
