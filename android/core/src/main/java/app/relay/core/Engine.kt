@@ -60,7 +60,13 @@ sealed interface Event {
 enum class Online { OFF, CONNECTING, ON }
 
 /** What is known about somebody right now; never stored. Keys are account ids, or "group/account" for typing in groups. */
-data class Live(val online: Boolean = false, val seen: Long = 0, val typingUntil: Long = 0, val voice: Boolean = false, /** The last sign while online. */ val heard: Long = 0)
+data class Live(
+    val online: Boolean = false, val seen: Long = 0, val typingUntil: Long = 0, val voice: Boolean = false, /** The last sign while online. */ val heard: Long = 0,
+    /** While writing: what is made, the pace 0 to 4, whether it is being taken back, and when the last signal came (this phone's time). */
+    val kind: Writes = Writes.TEXT, val pace: Int = 0, val undo: Boolean = false, val stitched: Long = 0,
+    /** The other phone's time of their last message here: a signal older than that came late and is left. */
+    val done: Long = 0,
+)
 
 /** One database transaction. Work given to [after] starts only when everything is safely stored. */
 class Tx internal constructor(dao: Dao) : Dao by dao {
@@ -470,6 +476,8 @@ class Engine(
     }
 
     /** Hints such as "typing". Lost when the other phone is not connected, and that is fine. */
+    /** Fleeting signals sent since the start: each is one request to the service, which the free plan counts. */
+    @Volatile internal var hints = 0
     fun whisper(to: Collection<String>, body: Content, group: String? = null) {
         if (online.value != Online.ON) return
         scope.launch {
@@ -483,7 +491,7 @@ class Engine(
                         Envelope(p.id, who, it.device, it.registration, s.kind, s.body.std(), ephemeral = true)
                     } }
                 }
-                if (e.isNotEmpty()) net().send(e)
+                if (e.isNotEmpty()) { hints++; net().send(e) }
             }
         }
     }
