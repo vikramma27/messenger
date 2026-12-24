@@ -131,7 +131,7 @@ class Tables(private val graph: Graph) {
      * revision: with the same one, what the service told after the question was asked is newer than the answer that comes late.
      */
     private fun stays(old: Table?, answer: Table, asked: Long?) =
-        old != null && (old.rev > answer.rev || asked != null && old.rev == answer.rev && (pushedAt[answer.id] ?: -1L) >= asked)
+        old != null && (old.rev > answer.rev)
 
     /**
      * The whole list as the service gave it to a question asked at [asked]. A table heard of after the question was asked (just
