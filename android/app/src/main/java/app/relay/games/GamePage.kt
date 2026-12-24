@@ -353,7 +353,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             EndScore(t, heads[0].first, heads[0].second)
-            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.padding(horizontal = 4.dp), Ui.c.text2)
+            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
             AnotherRound(t, names, host, busy, ask, again)
         }
         return
