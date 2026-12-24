@@ -194,7 +194,10 @@ class PicturesTest {
         val o = twoOfUs()
         rule.work { o.e.chats.postStory("Morning", 0, null, 24, emptySet()) }
         rule.work { until("the status is here") { stories(o.id).isNotEmpty() } }
-        rule.runOnUiThread { rule.activity.nav!!.go(Page.Status(o.id)) }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = app.relay.ui.Spot.STATUS }
+        rule.see("New")
+        rule.shot("status-tab-new")
+        rule.tap("Contact, 1 new") // the card on the status place
         rule.see("Morning")
         rule.tap("React with a heart")
         rule.work { until("the heart is in their chat") { o.text(bench.phone.id).any { it.body == "❤️" } } }
