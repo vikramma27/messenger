@@ -194,7 +194,7 @@ class Together internal constructor(private val e: Engine) {
     /** A reminder as it arrived, kept with what this phone knows of it. */
     private fun Tx.keep(chat: String, who: String, b: NudgeState, old: Nudge?) {
         put(Nudge(b.id, chat, b.text, b.people.joinToString(","), b.times.joinToString(","), b.repeat, b.days, b.start, b.end, b.at, b.by, who, b.gone,
-            made = old?.made ?: e.now(), next = old?.next ?: 0, slot = old?.slot ?: 0, rang = old?.rang ?: 0, off = old?.off ?: false, snooze = old?.snooze ?: 0))
+            made = old?.made ?: e.now(), next = if (b.gone) 0 else old?.next ?: 0, slot = if (b.gone) 0 else old?.slot ?: 0, rang = old?.rang ?: 0, off = old?.off ?: false, snooze = old?.snooze ?: 0))
         if (b.gone) line(chat, b.id, b.by, b.at) // the line in the chat says it stopped
         else message(LINE + b.id)?.let { refresh(chat) }
     }
