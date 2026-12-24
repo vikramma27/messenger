@@ -35,7 +35,7 @@ val PICKS = listOf(
 class Question(val id: String, val task: String, val language: String? = null, val chat: List<List<String>> = emptyList(), val text: String = "", val question: String = "", val expect: String = "")
 
 @Serializable
-class Answer(val id: String, val task: String, val language: String, val prompt: String, val answer: String, val firstWord: Double?, val seconds: Double, val words: Int, val wordsPerSecond: Double?, val stopped: Boolean)
+class Answer(val id: String, val task: String, val language: String, val prompt: String, val answer: String, val raw: String, val firstWord: Double?, val seconds: Double, val words: Int, val wordsPerSecond: Double?, val stopped: Boolean)
 
 @Serializable
 class Run(val model: String, val file: String, val bytes: Long, val engine: String, val backend: String, val loadSeconds: Double, val memoryBeforeMb: Long, val memoryPeakMb: Long, val machine: String, val answers: List<Answer>)
@@ -94,7 +94,7 @@ fun ask(engine: Engine, pick: Pick, q: Question): Answer {
     val words = text.split(Regex("\\s+")).count { it.isNotEmpty() }
     val f = first?.let { (it - t0) / 1e9 }
     val wps = first?.let { s -> ((end - s) / 1e9).takeIf { it > 0.2 }?.let { words / it } }
-    return Answer(q.id, task, language, "$rules\n---\n$body", text, f, (end - t0) / 1e9, words, wps, done == null)
+    return Answer(q.id, task, language, "$rules\n---\n$body", text, all, f, (end - t0) / 1e9, words, wps, done == null)
 }
 
 /** Downloads once, goes on where it stopped, keeps the file only if every byte is right. */
