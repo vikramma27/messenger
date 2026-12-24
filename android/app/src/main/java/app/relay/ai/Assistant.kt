@@ -64,7 +64,7 @@ class Assistant(
 
     init {
         graph.app.registerComponentCallbacks(object : ComponentCallbacks2 {
-            override fun onTrimMemory(level: Int) { if (level >= TRIM_MEMORY_RUNNING_LOW) rest() } // also when the app is left
+            @Suppress("DEPRECATION") override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) rest() } // also when the app is left
             override fun onConfigurationChanged(c: Configuration) = Unit
             @Deprecated("Android asks this way before 14") override fun onLowMemory() = rest()
         })

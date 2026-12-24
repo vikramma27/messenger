@@ -154,7 +154,7 @@ jobs:
           "$SDK/sdkmanager" "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n phone -k "system-images;android-36;google_apis;x86_64"
-          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=8G; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=4G; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
       - name: Play
         working-directory: scripts/device
         env: { REL: "${{ github.workspace }}/dist/app-x86_64.apk", SECOND: "${{ github.workspace }}/second/app-x86_64-debug.apk" }

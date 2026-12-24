@@ -13,13 +13,15 @@ def sh(c, **k): return adb('shell', c, **k)
 def start():
     a = [SDK + 'emulator/emulator' + EXE, '-avd', os.environ.get('AVD', 'relay_s26u'), '-port', '5580', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', '3072', '-cores', '4']
     os.makedirs(OUT, exist_ok=True)
-    subprocess.Popen(a, stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT, **QUIET)
+    p = subprocess.Popen(a, stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT, **QUIET)
     end = time.time() + 600
     while time.time() < end:
         try:
             if sh('getprop sys.boot_completed', ok=False, t=10) == '1': return print('booted')
         except Exception: pass
+        if p.poll() is not None: break
         time.sleep(4)
+    print(open(OUT + 'emulator.log', encoding='utf-8', errors='replace').read()[-1500:])
     sys.exit('did not boot')
 def nodes():
     for _ in range(4):
