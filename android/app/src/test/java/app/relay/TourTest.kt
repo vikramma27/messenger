@@ -21,6 +21,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.FileKind
+import app.relay.core.Online
+import app.relay.core.FileState
 import app.relay.core.ListItem
 import app.relay.core.Phone
 import app.relay.core.Place as Spot
@@ -154,10 +156,10 @@ class TourTest {
             befriend(app.phone, other)
             val px = java.io.ByteArrayOutputStream().also { o -> picture(640, 480).compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, o) }.toByteArray()
             val g = other.e.chats.send(me, "The place", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 640, height = 480) { it.write(px) }))
-            until("here") { e.dao.files(g).singleOrNull()?.state == app.relay.core.FileState.READY }
+            until("here") { e.dao.files(g).singleOrNull()?.state == FileState.READY }
             until("forgotten by the service") { relay.count("blobs") == 0 }
             other.e.wanted.value = false
-            until("away") { other.e.online.value == app.relay.core.Online.OFF }
+            until("away") { other.e.online.value == Online.OFF }
             e.media.free(e.dao.files(g))
             g
         }
@@ -165,9 +167,9 @@ class TourTest {
         rule.tap("Contact")
         rule.tap("Photo")
         rule.see("asked")
-        assertEquals(app.relay.core.FileState.ASKED, state())
+        assertEquals(FileState.ASKED, state())
         rule.shot("12-old-photo-asked")
-        rule.work { other.e.wanted.value = true; until("back") { state() == app.relay.core.FileState.READY } }
+        rule.work { other.e.wanted.value = true; until("back") { state() == FileState.READY } }
         rule.waitForIdle()
         rule.shot("13-old-photo-back")
         rule.tap("Photo")
@@ -177,7 +179,7 @@ class TourTest {
         rule.work { other.e.media.free(other.e.dao.files(old)); e.media.free(e.dao.files(old)) }
         rule.tap("Photo")
         rule.see("No phone has it any more")
-        assertEquals(app.relay.core.FileState.GONE, state())
+        assertEquals(FileState.GONE, state())
         rule.shot("15-old-photo-gone")
         rule.tap("Photo")
         rule.see("No phone in this chat has this file any more")

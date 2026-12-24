@@ -124,6 +124,21 @@ class TalkTest {
         assertNull(b.e.dao.contact(a.id))
     }
 
+    /** The clock was set from an answer that took two seconds. */
+    @Test fun whatIsWrittenNextStandsBelow() = runBlocking {
+        val (a, b) = pair()
+        a.e.setServerTime(a.e.now() - 2_000)
+        val one = a.e.chats.send(b.id, "one")
+        until("sent") { a.state(one)!! >= SendState.SENT }
+        a.e.chats.send(b.id, "two")
+        assertEquals(listOf("one", "two"), a.text(b.id).map { it.body })
+        b.e.chats.send(a.id, "three")
+        a.e.setServerTime(a.e.now() - 2_000)
+        until("three") { a.text(b.id).any { it.body == "three" } }
+        a.e.chats.send(b.id, "four")
+        assertEquals("four", a.text(b.id).last().body)
+    }
+
     @Test fun nothingIsLostWithoutNetworkOrServer() = runBlocking {
         val (a, b) = pair()
         b.e.wanted.value = false

@@ -23,6 +23,7 @@ internal class Inbox(private val e: Engine) {
 
     private suspend fun open(d: Delivery) {
         val m = e.need()
+        e.atLeast(d.ts)
         try {
             e.tx { packetOf(e.crypto.open(m.id, m.device, d))?.let { handle(m, d, it) } }
         } catch (_: Crypto.Seen) {

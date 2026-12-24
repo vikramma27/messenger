@@ -113,6 +113,12 @@ class Engine(
 
     internal fun setServerTime(t: Long) { set = clock() to steady(); offset = t - set.first }
 
+    /**
+     * The answer at sign-in was late by the time it took to travel, so the clock lags a little. It is never behind a time
+     * the server has named already: what somebody writes next must not appear above what is there.
+     */
+    internal fun atLeast(t: Long) { val lag = t - now(); if (lag > 0) offset += lag }
+
     /** Somebody changed the phone's clock while the app was running: the common time stays what it was. */
     fun clockMoved() {
         if (set.second == 0L) return
@@ -307,6 +313,7 @@ class Engine(
             else -> emptyList()
         }.filter { it.isNotEmpty() }
         val (ts, held) = push(to, packet, row.wire, row.chat, row.ttl, files)
+        atLeast(ts)
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
