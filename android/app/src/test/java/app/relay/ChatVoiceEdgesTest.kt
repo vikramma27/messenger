@@ -18,6 +18,7 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.online
 import app.relay.core.until
+import app.relay.ui.Recorder
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,7 +93,7 @@ class ChatVoiceEdgesTest {
     }
 
     @Test fun aVoiceMessageDeletedWhileItPlaysStops() {
-        val g = rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 9_000, wave = app.relay.ui.Recorder.wave(listOf(20, 80, 50))) { it.write(ByteArray(3000) { b -> b.toByte() }) })) }
+        val g = rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.VOICE, "audio/ogg", millis = 9_000, wave = Recorder.wave(listOf(20, 80, 50))) { it.write(ByteArray(3000) { b -> b.toByte() }) })) }
         rule.work { until("it is here") { e.dao.files(g).singleOrNull()?.state == FileState.READY } }
         open()
         rule.idleUntil(20_000) { rule.onAllNodes(hasContentDescription("Play") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
