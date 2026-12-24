@@ -107,9 +107,9 @@ Updated with every step of the work. Three columns, because they are different t
 | Release build under 30 MB | 29.27 MB for phones (arm64); `build.yml` fails above 30 MB |
 | Signing key | `android/release.keystore` and `keystore.properties`, outside the repository; needs a safe copy |
 | Build workflow (`build.yml`) | runs on every push: service, engine and app tests, lint, known weaknesses, signed installers; all green on 24 December 2026. Installers built there and here carry the same signature |
-| Repository on GitHub with Actions and Pages | private repository with Actions is there; the public one for the website waits for the product name |
-| Website | built by `scripts/site.py`, with pictures from the emulator; published when the name is chosen |
-| Product name | open |
+| Repository on GitHub with Actions and Pages | private repository with Actions is there; the public one for the website is made with the release |
+| Website | built by `scripts/site.py`, with pictures from the emulator; not published yet |
+| Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
 | Release 1.0.0 | not released |
 
 ## Requirements, line by line
@@ -137,7 +137,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 8 | original design, dark and light, tablets, accessibility | ok | Loom; TalkBack and tablets untested on devices |
 | 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and osv-scanner are in `build.yml`, never run on GitHub; security tests are partial |
 | 12 | all listed documents | ok | |
-| 12 | repository under the owner's account, push, Actions installers, immersive Pages site | part | all but publishing the site, which waits for the product name |
+| 12 | repository under the owner's account, push, Actions installers, immersive Pages site | part | all but publishing the site |
 | 13 | builds, installs, passes tests | ok | see Test status; installed on an emulator with the size and Android version of a Galaxy S26 Ultra, not on a real phone |
 | 13 | screenshots from the emulator at milestones | ok | |
 
