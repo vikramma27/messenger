@@ -54,7 +54,7 @@ brand.properties  product name, application id, link scheme, version, service ad
 
 ## Deploying the service
 
-`cd cloud && CLOUDFLARE_API_TOKEN=... npm run deploy`, or the workflow `service.yml` (push to `main` touching `cloud/`, or by hand). Steps and secrets: [DEPLOYMENT_GUIDE](DEPLOYMENT_GUIDE.md). The deployment was rehearsed against a pretend Cloudflare, not a real account.
+`cd cloud && CLOUDFLARE_API_TOKEN=... npm run deploy`, or the workflow `service.yml` (push to `main` touching `cloud/`, or by hand). Steps and secrets: [DEPLOYMENT_GUIDE](DEPLOYMENT_GUIDE.md). The service has run at its address since 24 December 2026; a push to `main` updates it.
 
 ## Release
 

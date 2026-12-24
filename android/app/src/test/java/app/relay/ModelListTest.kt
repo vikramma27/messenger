@@ -1,5 +1,6 @@
 package app.relay
 
+import android.app.ActivityManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.net.InetSocketAddress
 
 /** Choosing a language model by touch: from "Choose a model" to a model that is being fetched. */
@@ -31,7 +33,7 @@ class ModelListTest {
         createContext("/") { x ->
             if (!there) x.sendResponseHeaders(503, -1)
             else if (x.requestMethod == "HEAD") { x.responseHeaders.add("X-Linked-Size", "977184032"); x.responseHeaders.add("X-Linked-ETag", "\"" + "a".repeat(64) + "\""); x.responseHeaders.add("Location", "http://127.0.0.1:9/"); x.sendResponseHeaders(302, -1) }
-            else javaClass.getResource("/models.json")!!.readBytes().let { b -> x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
+            else ModelListTest::class.java.getResource("/models.json")!!.readBytes().let { b -> x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
             x.close()
         }
         start()
@@ -40,7 +42,9 @@ class ModelListTest {
     @Before fun setUp() {
         modelSite = "http://127.0.0.1:${site.address.port}"
         relay = Relay()
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12_000_000_000 })
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, ai = true) } }
+        rule.see("Chats")
     }
     @After fun tearDown() { app.phone.close(); relay.close(); site.stop(0); modelSite = "http://127.0.0.1:9" }
 
@@ -62,7 +66,7 @@ class ModelListTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("assistant")) }
         rule.see("In use")
         rule.tap("Remove Qwen3 0.6B"); rule.see("It frees"); rule.tap("Remove")
-        rule.waitUntil(20_000) { !m.has(offered.first()) }
+        rule.waitUntil(20_000) { rule.waitForIdle(); !m.has(offered.first()) }
         rule.gone("In use"); assertTrue(rule.words().contains("Qwen3 0.6B"))
     }
 }

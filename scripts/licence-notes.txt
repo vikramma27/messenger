@@ -27,6 +27,10 @@ WORD LIST
 
 The words of Hushword come from SCOWL, Copyright 2000-2016 by Kevin Atkinson, and from ENABLE, which is in the public domain. Permission to use, copy, modify, distribute and sell the SCOWL word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is granted without fee, provided that this copyright notice and permission notice appear in all copies and in supporting documentation. The lists are provided "as is" without express or implied warranty.
 
+LANGUAGE MODELS
+
+The app contains no language model. A person may download one from huggingface.co (publisher: litert-community); each stands under its own licence, which the list in the app names beside its size. Offered in every version: Gemma 4 E2B by Google and Qwen3 0.6B by Alibaba Cloud, both under the Apache License, Version 2.0. Gemini Nano belongs to Android on some phones and is used through Google's ML Kit under the ML Kit Terms of Service.
+
 MAP DATA
 
 Map pictures and place search, when "Maps" is switched on in the app: (c) OpenStreetMap contributors. The data is available under the Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright. The app loads single pictures when a person looks at a place; it neither contains nor redistributes the data.

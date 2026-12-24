@@ -71,6 +71,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
 import app.relay.R
 import app.relay.calls.rememberCaller
+import app.relay.core.Chats
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
@@ -418,7 +419,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
             if (alive) {
                 x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
                 if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { act { chats.pin(m, m.pinned == 0L) } }
-                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < 15 * 60_000) Item("Edit", "Possible for 15 minutes", R.drawable.ic_edit) { onClose(); onEdit(m) }
+                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < Chats.EDIT_TIME) Item("Edit", "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
                 Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
                 if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
                 Item("Remind me", icon = R.drawable.ic_alarm) { part = "remind" }

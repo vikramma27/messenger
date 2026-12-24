@@ -201,7 +201,7 @@ class AssistantTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { x ->
                 if (x.requestMethod == "HEAD") { x.responseHeaders.add("X-Linked-Size", "977184032"); x.responseHeaders.add("X-Linked-ETag", "\"" + "a".repeat(64) + "\""); x.responseHeaders.add("Location", "http://127.0.0.1:9/"); x.sendResponseHeaders(302, -1) }
-                else { asked++; val b = javaClass.getResource("/models.json")!!.readBytes(); if (there) { x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } } else x.sendResponseHeaders(503, -1) }
+                else { asked++; val b = AssistantTest::class.java.getResource("/models.json")!!.readBytes(); if (there) { x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } } else x.sendResponseHeaders(503, -1) }
                 x.close()
             }
             start()

@@ -12,7 +12,7 @@
 | GitHub, repository | source, builds, deployment of the service | free. Actions: minutes and storage are limited (private repositories 2,000 minutes a month, 500 MB); when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
 | GitHub Pages | website | free (public repository) | any web space; the site is plain files |
 | OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their usage policy applies and was not checked against real use | switch "Maps" off: positions are sent as numbers |
-| huggingface.co | one-time download of a language model, only if somebody wants it | free, no account | the phone's own model, or no model; the address is in one place (`ai/Brain.kt`) |
+| huggingface.co | the list of language models that fit phones (asked for on the assistant's settings page, at most once a day) and the one-time download of one, only if somebody wants it | free, no account | the phone's own model, or no model; the addresses are in two places (`ai/Catalogue.kt`, and `ai/Brain.kt` for the two models that are always listed) |
 | AICore and ML Kit (Google) | the phone's own model | free, runs on the phone; the library is not open source | build with `-PphoneAi=false`; a downloaded model |
 | Android's speech recogniser | text of voice messages | free, runs on the phone (Android 13 or newer) | the button disappears |
 | npm registry, Maven Central, Google Maven, Signal's Maven | libraries while building | free | Gradle and npm keep local copies |

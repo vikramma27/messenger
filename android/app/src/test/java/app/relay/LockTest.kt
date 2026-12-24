@@ -49,7 +49,7 @@ class LockTest {
         rule.shot("lock-2-differ")
         code("258025"); code("258025")
         rule.see("Lock after")
-        rule.waitUntil(20_000) { e.settings.value.lock && app.graph.code.on.value }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.settings.value.lock && app.graph.code.on.value }
         rule.shot("lock-3-settings")
 
         app.graph.lock.shown.value = true
@@ -70,7 +70,7 @@ class LockTest {
         rule.tap("Lock the app") // off: asks first
         rule.see("Your code for this app"); code("9999"); rule.see("Wrong code"); assertTrue(e.settings.value.lock)
         code("1470")
-        try { rule.waitUntil(20_000) { !e.settings.value.lock && !app.graph.code.on.value } } catch (x: Throwable) { throw AssertionError("still locked: ${e.settings.value.lock}, code kept: ${app.graph.code.on.value}. There is: ${rule.words()}", x) }
+        try { rule.waitUntil(20_000) { rule.waitForIdle(); !e.settings.value.lock && !app.graph.code.on.value } } catch (x: Throwable) { throw AssertionError("still locked: ${e.settings.value.lock}, code kept: ${app.graph.code.on.value}. There is: ${rule.words()}", x) }
     }
 
     @Test fun guessingMakesOneWait() {

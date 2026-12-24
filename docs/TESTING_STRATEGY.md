@@ -21,7 +21,7 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 | Message reliability | engine: nothing lost, nothing twice, right order |
 | Security, authentication | service: signatures, used-up numbers, foreign tokens, limits; engine: strangers with a link code, changed keys, damaged data; vault: waiting times, second PIN |
 | Sign-up, spam | service: proof of work right and wrong, used-up and foreign nonces, address limit, account ceiling |
-| Database | round trip through backup and restore of every table; schema files are compared at each build |
+| Database | round trip through backup and restore of every table; the schema files are kept as evidence of each build; a change of the version needs a migration, and `Db` refuses to open without one |
 | Call recovery | `lostConnectionComesBack`, `lostConnectionEndsAfterAWhile` |
 | Games in step | service: every seat sees the same revision; reconnect in the middle; phone tests with two players |
 
