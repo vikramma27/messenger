@@ -158,20 +158,21 @@ fun ringWords(parts: Int, fresh: Int) = when {
 
 private val rings = java.util.WeakHashMap<Engine, StateFlow<Map<String, StoryGroup>>>()
 
+/** They live as long as the engine: once it stops, nobody asks its database any more. */
 @OptIn(ExperimentalCoroutinesApi::class)
+internal fun ringsOf(e: Engine): StateFlow<Map<String, StoryGroup>> = synchronized(rings) {
+    rings.getOrPut(e) {
+        flow { while (true) { emit(Unit); delay(60_000 - e.now() % 60_000) } } // a status that ended goes at the minute
+            .flatMapLatest { e.dao.storyGroupsFlow(e.now()) }.map { l -> l.associateBy { it.contact.id } }
+            .stateIn(e.scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }
+}
+
 @Composable
 fun rememberRings(): Map<String, StoryGroup> {
     val a = LocalActs.current
     val on = a.engine.settings.collectAsStateWithLifecycle().value.showStatus
-    val f = remember(a.engine) {
-        synchronized(rings) {
-            rings.getOrPut(a.engine) {
-                flow { while (true) { emit(Unit); delay(60_000 - a.engine.now() % 60_000) } } // a status that ended goes at the minute
-                    .flatMapLatest { a.dao.storyGroupsFlow(a.engine.now()) }.map { l -> l.associateBy { it.contact.id } }
-                    .stateIn(a.graph.scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-            }
-        }
-    }
+    val f = remember(a.engine) { ringsOf(a.engine) }
     val all = f.collectAsStateWithLifecycle().value
     val me = a.engine.me.collectAsStateWithLifecycle().value?.id
     return if (!on) emptyMap() else if (me != null && me in all) all - me else all

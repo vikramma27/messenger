@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Phone
 import app.relay.core.Theme
+import app.relay.core.until
 import app.relay.ui.AppTheme
 import app.relay.ui.Avatar
 import app.relay.ui.LocalHaptics
@@ -30,8 +32,15 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.myRing
 import app.relay.ui.ringWords
+import app.relay.ui.ringsOf
 import app.relay.ui.statusRing
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -99,6 +108,20 @@ class RingLooksTest {
         rule.mainClock.advanceTimeBy(200); rule.waitForIdle()
         captureScreenRoboImage("build/shots/ring/arrival-d-rest.png")
         rule.mainClock.autoAdvance = true
+    }
+
+    /** The rings read the database every minute: they must stop with the engine, or they ask a closed one (when an account is deleted). */
+    @Test fun theRingsStopWithTheEngine() {
+        val phone = Phone("Local User phone", start = false)
+        val engine = phone.e.scope.coroutineContext.job
+        val looks = CoroutineScope(Dispatchers.IO)
+        try {
+            assertEquals("nothing runs yet", 0, engine.children.count())
+            looks.launch { ringsOf(phone.e).collect { } }
+            runBlocking { until("the rings run as a part of the engine", 5) { engine.children.count() > 0 } }
+            phone.down()
+            runBlocking { until("the rings ended with the engine", 5) { engine.children.none() } }
+        } finally { looks.cancel(); phone.close() }
     }
 
     @Test fun theArrivalIsShortAndEndsAtRest() {
