@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.startup.InitializationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.relay.ai.Assistant
+import app.relay.ai.Catalogue
 import app.relay.calls.Calls
 import app.relay.core.Engine
 import app.relay.core.Phone
@@ -67,7 +69,7 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside) }
     /** Without Google's library and without the internet. */
-    override val assistant by lazy { app.relay.ai.Assistant(this, { emptyList() }, catalogue = app.relay.ai.Catalogue(app, modelSite)) }
+    override val assistant by lazy { Assistant(this, { emptyList() }, catalogue = Catalogue(app, modelSite)) }
 }
 
 typealias Rule = AndroidComposeTestRule<*, MainActivity>

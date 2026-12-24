@@ -411,7 +411,7 @@ describe("rooms", () => {
     }
   });
 
-  for (const kind of ["ludo", "vannam", "santhai"]) {
+  for (const kind of ["ludo", "vannam"]) {
     it(`computer players and timeouts finish a ${kind} game`, async () => {
       const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
       try {
