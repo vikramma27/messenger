@@ -367,6 +367,7 @@ class Engine(
         val c = contact(who) ?: return
         if (c.bond != Bond.FRIEND && c.bond != Bond.ASKING) return
         put(c.copy(bond = Bond.STRANGER))
+        put(Kv(Moves.WAS + who, c.bond.toString().encodeToByteArray())) // should they open a new account with the same identity
         if (chat(who) != null) with(chats) { notice(who, Notice("gone", listOf(who))) }
     }
 

@@ -21,7 +21,7 @@ internal class Moves(private val e: Engine) {
     fun Tx.heard(from: String, b: Moved) {
         if (from == b.old || from == e.need().id) return
         val c = contact(b.old) ?: return
-        if (c.bond == Bond.BLOCKED || c.bond == Bond.ME) return
+        if (c.bond == Bond.BLOCKED || c.bond == Bond.ME || c.bond == Bond.STRANGER && kv(WAS + b.old) == null && sharedGroups(b.old) == 0) return
         val key = e.crypto.identityOf(b.old) ?: return
         val theirs = e.crypto.identityOf(from) ?: return // the key the message itself came with
         if (!key.contentEquals(theirs)) return
@@ -39,7 +39,10 @@ internal class Moves(private val e: Engine) {
             e.tx {
                 dropKv(kv.k)
                 if (gone && contact(old) != null) {
+                    val was = kv(WAS + old)?.decodeToString()?.toIntOrNull() // a friend that looked gone is a friend again
+                    dropKv(WAS + old)
                     rename(old, new)
+                    if (was != null) contact(new)?.let { put(it.copy(bond = was)) }
                     with(e.chats) { if (chat(new) != null) notice(new, Notice("moved", listOf(new))) } // groups: their rows were renamed too
                 }
             }
@@ -48,6 +51,7 @@ internal class Moves(private val e: Engine) {
 
     internal companion object {
         const val PENDING = "moved/"
+        const val WAS = "wasBond/"
 
         /** Every row that names [old] names [new] instead. Rows of [new] that are in the way give way. */
         fun Tx.rename(old: String, new: String, e: Engine) = e.db.openHelper.writableDatabase.run {
