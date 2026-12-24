@@ -89,7 +89,9 @@ fun mono(): Long = System.nanoTime() / 1_000_000L
 @Serializable data class GameKind(val id: String, val minSeats: Int, val maxSeats: Int)
 @Serializable data class Rooms(val rooms: List<Room>, val kinds: List<GameKind>)
 /** [played]: turns in a row the app played for this person; [again]: this person asks for another round. */
-@Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false, val played: Int = 0, val again: Boolean = false)
+@Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false, val played: Int = 0, val again: Boolean = false,
+    /** The app plays for this person at once (three turns ran out) until they are back: a touch of the table, or a move. */
+    val auto: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
 /** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
 @Serializable data class Duel(val with: String, val kind: String, val won: Int = 0, val lost: Int = 0, val drawn: Int = 0, val past: String = "")
@@ -110,6 +112,8 @@ data class Room(
     val clock: Int = 0, val away: Boolean = false, val canNudge: Boolean = false, val canPlayFor: Boolean = false, val nudged: Int = 0,
     /** Live: [here] the seats whose person has this table open right now; [startsIn] ms of the common count-in before the first turn. */
     val here: List<Int> = emptyList(), val startsIn: Long = 0,
+    /** The app would play for everybody: the table waits, without moves and without time, until one of them is back. */
+    val resting: Boolean = false,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
 )
@@ -282,9 +286,22 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         internal fun at(room: String) = ws.send(buildJsonObject { put("t", "at"); put("room", room) }.toString())
         internal fun tell(room: String, what: String, value: Int) = ws.send(buildJsonObject { put("t", "tell"); put("room", room); put("what", what); put("value", value) }.toString())
         private var asked = 0L
-        /** Measures how long news is on its way: the service answers {"t":"clock"} at once. */
-        internal fun clock() { asked = mono(); ws.send("""{"t":"clock","n":1}""") }
-        internal fun clocked() { if (asked > 0) delay = ((mono() - asked) / 2).coerceIn(0, 2_000); asked = 0 }
+        private var lately = 0L
+        private val trips = ArrayDeque<Long>()
+        /**
+         * Measures how long news is on its way: the service answers {"t":"clock"} at once. Three round trips one after the other
+         * at the start, then one now and then; the shortest of the last few is the one least held up, and half of it is taken.
+         */
+        internal fun clock() { if (asked == 0L) { asked = mono(); lately = asked; ws.send("""{"t":"clock","n":1}""") } }
+        internal fun clocked() {
+            if (asked == 0L) return
+            trips.addLast(mono() - asked); asked = 0
+            while (trips.size > 6) trips.removeFirst()
+            delay = (trips.min() / 2).coerceIn(0, 2_000)
+            if (trips.size < 3) clock()
+        }
+        /** Measures again when the last time is a while ago. */
+        internal fun fresh() { if (mono() - lately > 30_000) clock() }
         fun close() { if (live === this) live = null; ws.close(1000, null) }
 
         /** These files are not needed here any more; a frame "got" confirms it. */

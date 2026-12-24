@@ -68,6 +68,18 @@ class MoveTest {
         assertTrue("no warning", b.e.dao.latest(n.id, 50).none { it.message.extra.contains("\"key\"") })
     }
 
+    /** A message that had not gone when the backup was made does not wait for ever on the new phone: it can be sent again. */
+    @Test fun aRestoredMessageThatHadNotGoneCanBeSentAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.wanted.value = false; until("offline") { a.e.online.value == Online.OFF }
+        val g = a.e.chats.send(b.id, "not yet")
+        a.e.account.setRecoveryKey(a.e.account.newRecoveryKey())
+        val file = ByteArrayOutputStream().also { a.e.account.backup(it, media = true) }.toByteArray()
+        val n = phone("New phone")
+        n.e.account.restore(file.inputStream(), a.e.account.recoveryKey()!!)
+        assertEquals(SendState.FAILED, n.e.dao.message(g)!!.state)
+    }
+
     @Test fun withoutMediaTheFilesComeFromTheOtherPhones() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note.txt") { it.write("text".encodeToByteArray()) }

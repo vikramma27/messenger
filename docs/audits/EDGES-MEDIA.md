@@ -27,7 +27,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Lock set to "at once": coming back with a photo | Not asked within 5 minutes; asked when coming back without | RIGHT | CameraTest.theLockKnowsTheWayToTheCamera |
 | Turning the phone on the camera or send page | Kept (rememberSaveable; activity not recreated) | RIGHT | - |
 | Sticker or "send later" from a camera photo fails (full phone, empty picture) | The photo was deleted and the page closed anyway (Send.kt:202: onDone ran after the inner catch) | WRONG | The page and the photo stay; an empty picture says so (not screen-tested) |
-| A camera photo whose message cannot be made (phone full) | Message taken back, page gone, the photo waits unseen in the private folder for a day | OPEN | would need "Try again" on the error note that reopens the page |
+| A camera photo whose message cannot be made (phone full) | Message taken back, page gone, the photo waits unseen in the private folder for a day | WRONG | the note says why with "Try again", which opens the photo's last look again without the camera (CameraTest.aPhotoThatCouldNotGoComesBackToItsLastLook) |
 
 ## Sending, loading, files (core/Media.kt, ui/Send.kt, ui/Attach.kt)
 
@@ -38,9 +38,9 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | App ended mid-download | LOADING set back at start (Engine.kt:147 resetLoading) | RIGHT | - |
 | Same file tapped twice | One download per file (Media.kt:362) | RIGHT | - |
 | Old file asked from the other phones | Only READY, never view-once (Finder.kt:91) | RIGHT | - |
-| Storage numbers include failed or forgotten downloads that hold a path | Counted as on this phone (Db.kt storageFlow) | OPEN | check of the queries needed with the storage page owner |
-| Save many to Downloads, some fail | Says "Saved N files"; a cut file stays (Conversation.kt:499-505) | OPEN | file of the chat page, other reviewer |
-| Source tells no size | Size checks skipped; refused only at upload | OPEN | needs a size check after prepare |
+| Storage numbers include failed or forgotten downloads that hold a path | Counted as on this phone (Db.kt storageFlow) | WRONG | storage, sizes and heavy files count only files that are READY (OldFilesTest.storageCountsOnlyWhatIsReallyHere) |
+| Save many to Downloads, some fail | Says "Saved N files"; a cut file stays (Conversation.kt:499-505) | WRONG | Conversation.saveAll counts what was written and removes a file that failed; "Saved n of m files" (MediaEdgesTest.savingManyCountsRightAndLeavesNothingCut) |
+| Source tells no size | Size checks skipped; refused only at upload | WRONG | measured after the copy and refused with the size and the limit before anything goes (no test: needs a provider without a size; PHONE) |
 
 ## Sharing in and out (MainActivity.kt, work/ShareProvider.kt)
 
@@ -50,7 +50,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Styled text shared in | getStringExtra gave nothing: text lost | WRONG | read as text of any kind (not tested) |
 | A lent file breaks off (vault locked, file gone) while another app reads | IllegalStateException in the lending thread: the app crashed; or the other app kept a cut file as whole | WRONG | The pipe ends with an error (MediaEdgesTest.aLentFileThatBreaksOffEndsWithAnError) |
 | Another app shares this app's own private files | Refused (MainActivity foreign()) | RIGHT | - |
-| App ended after sharing in, before sending | The share page closes without a word (Collect.kt:292) | OPEN | small: say "Share it again" |
+| App ended after sharing in, before sending | The share page closes without a word (Collect.kt:292) | WRONG | says "The app was closed meanwhile. Share it again from the other app." (no test; PHONE: needs Android to end the app) |
 
 ## Status (ui/Status.kt, ui/StatusTab.kt, core Db.kt stories)
 
@@ -63,11 +63,11 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | A blocked person's status | Still shown, with a reply box | WRONG | Left out of both lists (TalkTest.pollsListsPlacesAndStatus) |
 | Reply field touched but still empty | The part moved on and the answer quoted the next one | WRONG | Waits while the field has focus, goes on after sending (not screen-tested) |
 | Photo or video part without connection | Marked seen at once, endless spinner | WRONG | Seen only when shown; "could not be loaded" with Try again, or "not there any more" (not screen-tested) |
-| Share tapped before "Who sees it" has loaded | Could go to everybody (Status.kt:93,112) | OPEN | needs a check with the audience code |
-| App ended while a status in parts is made | The rest of the parts vanish without a word (Media.kt:193-224) | OPEN | needs the parts kept on disk |
+| Share tapped before "Who sees it" has loaded | Could go to everybody (Status.kt:93,112) | WRONG | Share and the page before sending wait until "Who sees my status" is read (no test: the read is too quick to catch on the bench) |
+| App ended while a status in parts is made | The rest of the parts vanish without a word (Media.kt:193-224) | WRONG | the parts not yet posted are written down (Unposted) until all went; the status place then offers "Choose again" or "Let it go" (PicturesTest.partsThatDidNotGoOutAreOfferedAgain; the real kill: PHONE) |
 | Two quick taps on the heart | Two reactions possible (Status.kt:255) | WRONG | A second tap waits for the first (not tested) |
-| Very long status words | Not scrollable, ends cut (Status.kt:354) | OPEN | |
-| TalkBack: no "Previous", photo without a name | Status.kt:231, 359 | OPEN | |
+| Very long status words | Not scrollable, ends cut (Status.kt:354) | WRONG | words and captions scroll (no test; PHONE for the look) |
+| TalkBack: no "Previous", photo without a name | Status.kt:231, 359 | WRONG | actions "Previous" and "Next"; a photo says "Status photo, part i of n" and its words (no test; PHONE with TalkBack) |
 | Quoted status that has ended | "This status has ended." | RIGHT | PicturesTest.aQuotedStatusOpensWhileItLives |
 | Up to 90 s, longer cut to a window or split in order | Shrink.parts | RIGHT | PicturesTest.statusLengths |
 
@@ -82,11 +82,11 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Phone clock set back while sharing | Updates stopped for as long | WRONG | elapsed time used (not tested) |
 | Restart of the app | Shares go on or end for both sides (PlaceService.kt:64-76) | RIGHT | SafetyTest.aLiveLocationGoesOnOrEndsHonestly |
 | Location refused for good | Explanation and "Open settings" (Map.kt:313) | RIGHT | - |
-| Place from another client with an end far away | Not limited (Inbox.kt:348) | OPEN | |
-| Offline for hours while sharing | Every update queued, hundreds sent later | OPEN | drop the unsent older update of the same share |
-| Battery saver stops location with the screen off | The notification still says "Sharing" | OPEN / PHONE | |
-| Notifications refused | Only the bubble in the chat shows the share | OPEN | |
-| Lock screen text of the location notification | Public title "New message" (Notifier.kt:286) | OPEN | notifications belong to another reviewer |
+| Place from another client with an end far away | Not limited (Inbox.kt:348) | WRONG | capped at 9 hours from arrival; an older move after a newer one is ignored (SafetyTest.aLiveLocationSendsOneNewPositionAndHasAnEnd) |
+| Offline for hours while sharing | Every update queued, hundreds sent later | WRONG | an unsent older position of the same share is dropped: one goes (SafetyTest.aLiveLocationSendsOneNewPositionAndHasAnEnd) |
+| Battery saver stops location with the screen off | The notification still says "Sharing" | WRONG / PHONE | said before sharing and on the map of one's own share (MediaEdgesTest.liveSharingSaysWhatMakesItUnreliable; the real effect: PHONE) |
+| Notifications refused | Only the bubble in the chat shows the share | WRONG | said in the same place (same test) |
+| Lock screen text of the location notification | Public title "New message" (Notifier.kt:286) | WRONG | public title "Sharing your location", and "Location sharing has stopped" (MediaEdgesTest.theLockedScreenSaysWhatTheSharingIs) |
 
 ## Vault (ui/VaultPage.kt, core Vault.kt)
 
@@ -95,8 +95,8 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Files chosen while the vault locked itself | Ignored without a word | WRONG | Said (not tested) |
 | "Save a readable copy" while the vault locked, or a failure half-way | An empty or cut readable file stayed outside | WRONG | The file is removed again and it is said (not tested) |
 | Wrong PIN, waiting time | Counted before the check, growing wait | RIGHT | VaultTest |
-| Import ended half-way by Android | The encrypted part stays unused (Vault.kt:168) | OPEN | sweep on unlock |
-| Thousands of items | All rows with thumbnails at once (Vault.kt:42) | OPEN | paging |
+| Import ended half-way by Android | The encrypted part stays unused (Vault.kt:168) | WRONG | swept when the vault opens (PartsTest.openingRemovesWhatAHalfDoneImportLeft) |
+| Thousands of items | All rows with thumbnails at once (Vault.kt:42) | WRONG | read a page at a time as scrolled to (VaultTest.thousandsOfNotesAreReadAPageAtATime) |
 
 ## Backup and restore (work/Backups.kt, core Archive.kt)
 
@@ -104,6 +104,6 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 |---|---|---|---|
 | Wrong key, newer version, cut file | Refused, database rolled back (Archive.kt:81-110) | RIGHT | - |
 | Failure while writing the daily backup | The file is removed (Backups.kt:47) | RIGHT | - |
-| App ended while writing the daily backup | The cut file keeps the final name and counts among the three kept | OPEN | write under a temporary name, rename at the end; needs a test with a documents provider |
-| "One copy elsewhere" fails half-way | Cut file stays (Devices.kt:154) | OPEN | other reviewer's page |
-| Restored backup with a message still waiting | Shows as waiting, outbox empty (Archive.kt:153) | OPEN | |
+| App ended while writing the daily backup | The cut file keeps the final name and counts among the three kept | WRONG | written as .part, renamed when whole; a .part never counts and is removed at the next run (BackupsTest.anUnfinishedBackupNeverTakesTheRoomOfAWholeOne, aFolderThatCannotRenameStillGetsWholeBackups) |
+| "One copy elsewhere" fails half-way | Cut file stays (Devices.kt:154) | WRONG | Backups.single removes the cut file (BackupsTest.aCopyThatFailsLeavesNoCutFile) |
+| Restored backup with a message still waiting | Shows as waiting, outbox empty (Archive.kt:153) | WRONG | shows "Send again" (MoveTest.aRestoredMessageThatHadNotGoneCanBeSentAgain) |

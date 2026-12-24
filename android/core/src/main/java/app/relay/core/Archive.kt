@@ -104,6 +104,8 @@ internal class Archive(private val e: Engine) {
                 // What the other phone had is fetched in the background: see [Accounts.copyFiles].
                 if (missing.isNotEmpty()) db.execSQL("INSERT OR REPLACE INTO Kv(k,v) VALUES(?,?)", arrayOf<Any>(Accounts.COPY, missing.joinToString(",").encodeToByteArray()))
                 db.execSQL("UPDATE FileRow SET state=${FileState.REMOTE} WHERE state IN (${FileState.LOADING},${FileState.ASKED})") // this phone asks for itself
+                // Nothing waits to be sent any more on this phone: a message that had not gone yet shows "Send again" instead of waiting for ever.
+                if (!keepAccount) db.execSQL("UPDATE Message SET state=${SendState.FAILED} WHERE mine=1 AND state=${SendState.WAITING}")
             }
         } catch (x: Exception) {
             stored.forEach(File::delete)

@@ -43,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -97,12 +99,12 @@ class MyPart(val guid: String, val text: String, val style: Int, val file: FileR
 /** A status being made on this phone. */
 class Making(val mark: String, val share: Float, val left: Int)
 
-class StatusBoardState(val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String)
+class StatusBoardState(val mine: List<MyPart>, val making: List<Making>, val people: List<StatusCard>?, val audience: String, /** Parts of a status that did not go out because Android ended the app. */ val unposted: Int = 0)
 
 class StatusActs(
     val open: (String) -> Unit = {}, val openMine: () -> Unit = {}, val camera: () -> Unit = {}, val words: () -> Unit = {}, val gallery: () -> Unit = {},
     val mute: (String, Boolean) -> Unit = { _, _ -> }, val chat: (String) -> Unit = {}, val page: (String) -> Unit = {}, val retry: (String) -> Unit = {},
-    val stop: (String) -> Unit = {}, val audience: () -> Unit = {},
+    val stop: (String) -> Unit = {}, val audience: () -> Unit = {}, val again: () -> Unit = {}, val forget: () -> Unit = {},
 )
 
 // ---- who sees this person's status: kept on the phone, used by every new status
@@ -120,6 +122,27 @@ object StatusWho {
     /** Who does not see it, out of [friends]. */
     fun hidden(c: Choice, friends: List<String>): Set<String> = when (c.mode) { EXCEPT -> c.ids intersect friends.toSet(); ONLY -> friends.toSet() - c.ids; else -> emptySet() }
     fun words(c: Choice, friends: Int): String = when (c.mode) { EXCEPT -> "All contacts except ${c.ids.size}"; ONLY -> "Only ${c.ids.size} of $friends"; else -> "All contacts" }
+}
+
+/**
+ * A status in parts is made in the background. Until all parts are posted, what they are made from is written down here, so that
+ * after Android ended the app the status place offers the rest again instead of losing it without a word.
+ */
+object Unposted {
+    @kotlinx.serialization.Serializable private class Left(val mark: String, val uris: List<String>)
+    private fun file(c: android.content.Context) = java.io.File(c.noBackupFilesDir, "unposted.json")
+    private val lock = Any()
+    private fun read(c: android.content.Context): List<Left> = runCatching { app.relay.core.json.decodeFromString<List<Left>>(file(c).readText()) }.getOrDefault(emptyList())
+    private fun write(c: android.content.Context, all: List<Left>) { if (all.isEmpty()) file(c).delete() else file(c).writeText(app.relay.core.json.encodeToString(all)) }
+    /** Made while this app runs: those are not left over, they are still being made. */
+    private val running = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun mark() = java.util.UUID.randomUUID().toString().also { running += it }
+    fun keep(c: android.content.Context, mark: String, left: List<Uri>) = synchronized(lock) { write(c, read(c).filter { it.mark != mark } + Left(mark, left.map(Uri::toString))) }
+    fun drop(c: android.content.Context, mark: String) = synchronized(lock) { running -= mark; write(c, read(c).filter { it.mark != mark }) }
+    /** The parts that did not go out, and what they were made from: only what is left over from an earlier start of the app. */
+    fun left(c: android.content.Context): List<Uri> = synchronized(lock) { read(c).filter { it.mark !in running }.flatMap { it.uris }.distinct().map(Uri::parse) }
+    fun count(c: android.content.Context): Int = synchronized(lock) { read(c).filter { it.mark !in running }.sumOf { it.uris.size } }
+    fun forget(c: android.content.Context) = synchronized(lock) { write(c, read(c).filter { it.mark in running }) }
 }
 
 /** Photos and videos chosen on the status place, handed to the page that makes the status. */
@@ -205,13 +228,18 @@ fun StatusTab() {
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) { StatusDraft.picked = it; nav.go(Page.NewStatus(false)) } }
-    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size))
+    val c = androidx.compose.ui.platform.LocalContext.current
+    var unposted by remember { mutableStateOf(0) }
+    LaunchedEffect(posting) { unposted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Unposted.count(c) } }
+    val state = StatusBoardState(mine, posting.map { (k, v) -> Making(k, v.share, v.left) }, people, StatusWho.words(choice, friends.size), unposted)
     StatusBoard(state, StatusActs(
         open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
         gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         mute = { id, on -> a.run { chats.changeContact(id) { it.copy(hideStory = on) }; say(if (on) "Their status is muted." else "Their status shows again.") } },
         chat = { nav.talk(it) }, page = { nav.go(Page.Info(it)) }, retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
         audience = { who = choice },
+        again = { val l = Unposted.left(c); Unposted.forget(c); unposted = 0; StatusDraft.picked = l; nav.go(Page.NewStatus(false)) },
+        forget = { Unposted.forget(c); unposted = 0 },
     )) { f -> Picture(f, Modifier.fillMaxSize(), ContentScale.Crop, 360, Color.Transparent) }
     who?.let { start -> AudienceSheet(start, friends.map { it.id to it.shown }, { who = null }) { c -> a.run { engine.tx { StatusWho.write(this, c) }; who = null } } }
 }
@@ -249,6 +277,10 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
         if (head != null) head(lifted) else HomeBar("Status", lifted) { IconBtn(R.drawable.ic_group, "Who sees my status") { on.audience() } }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 120.dp)) {
             item("mine") { Mine(s, on, picture) }
+            if (s.unposted > 0) item("unposted") { Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalAlignment = Alignment.End) {
+                NoticeCard(if (s.unposted == 1) "A part of your status did not go out: the app was closed while it was being made." else "${s.unposted} parts of your status did not go out: the app was closed while they were being made.", "Choose again", on.again)
+                Button("Let it go", kind = Btn.TEXT, small = true, onClick = on.forget)
+            } }
             if (people == null) return@LazyColumn
             if (new.isNotEmpty()) item("new") { Section("New") }
             items(new, { "n" + it.id }) { c -> Woven(c, on, picture, Modifier.animateItem()) }
