@@ -66,7 +66,7 @@ class SafetyAppTest {
     }
     @After fun tearDown() { b.close(); app.phone.close(); relay.close() }
 
-    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000, ok) } catch (x: Throwable) {
+    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) {
         throw AssertionError("$what. Shown: ${shadowOf(android).allNotifications.map { it.text() }}; in the chat: ${e.dao.latest(b.id, 10).map { it.message.body }}; tone: ${e.dao.chat(b.id)?.tone}; channels: ${android.notificationChannels.map { it.id }}", x)
     }
 
@@ -108,7 +108,7 @@ class SafetyAppTest {
     }
 
     @Test fun hidingWithoutAnyLockFirstSetsACode() {
-        shadowOf(app.getSystemService(FingerLock::class.java)).setCanAuthenticate(false)
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(FingerLock::class.java)).setCanAuthenticate(false)
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
         assertFalse("the test phone has no screen lock", rule.activity.canLock())
         rule.onAllNodes(hasText("Contact")).onFirst().performTouchInput { longClick() }
@@ -119,7 +119,7 @@ class SafetyAppTest {
         assertFalse("nothing hidden yet", e.dao.chat(b.id)!!.locked)
         rule.tap("Choose a code")
         rule.see("Choose a code"); code("369258"); rule.see("The same code again"); code("369258")
-        rule.waitUntil(20_000) { e.dao.chat(b.id)!!.locked && app.graph.code.on.value }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.chat(b.id)!!.locked && app.graph.code.on.value }
         rule.see("Hidden. Find it under Hidden chats.")
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Archive(true)) }
         rule.see("Open hidden chats")
@@ -133,7 +133,7 @@ class SafetyAppTest {
         assertFalse("not marked done while nobody saw it", r.done)
         assertEquals(Missed.UNTOLD, r.missed)
         rule.see("1 reminder while you were away")
-        rule.waitUntil(20_000) { e.dao.reminder(1)!!.missed == Missed.TOLD }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.reminder(1)!!.missed == Missed.TOLD }
         rule.tap("Show")
         rule.see("Call the Host")
         assertTrue(rule.words().contains("Missed"))
@@ -155,7 +155,7 @@ class SafetyAppTest {
         rule.shot("sound-per-chat")
         rule.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(Voice.RAIN.ordinal)
         rule.tap("Use Rain")
-        rule.waitUntil(20_000) { e.dao.chat(b.id)!!.tone == "rain" }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.dao.chat(b.id)!!.tone == "rain" }
         val id = "chat.${b.id}."
         assertTrue("its own channel", app.graph.notifier.channelOf(e.dao.chat(b.id)!!, e.settings.value).startsWith(id))
         assertEquals(Uri.parse("android.resource://${app.packageName}/raw/v_rain"), android.notificationChannels.single { it.id.startsWith(id) }.sound)
