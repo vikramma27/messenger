@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -474,7 +475,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val c = Ui.c
     val me = t.you
     // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
-    val holdTop = if (turn >= 0 && turn != me) signOf(turn, "hold")?.value ?: -1 else -1
+    val holdBy = IntArray(6) { -1 }
+    for (k in 0 until 6) key(k) { if (k != me) holdBy[k] = signOf(k, "hold")?.value ?: -1 }
     val hereTop = LocalHere.current
     val accounts = t.seats.orEmpty().map { it.account }
     fun can(type: String) = legal.any { it.str("type") == type }
@@ -741,7 +743,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val target = a != null && a.target < 0 && s in a.targets
                         val catchMe = s == catchable
                         val away = hereTop != null && s !in hereTop
-                        val hold = if (s == restTurn && s == turn) holdTop else -1
+                        val hold = if (s == restTurn) holdBy.getOrElse(s) { -1 } else -1
                         val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
