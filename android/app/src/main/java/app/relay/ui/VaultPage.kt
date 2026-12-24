@@ -50,6 +50,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -75,6 +78,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.InvalidatingPagingSourceFactory
+import androidx.paging.LoadState
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import androidx.compose.foundation.layout.heightIn
 import app.relay.R
 import app.relay.core.Vault
@@ -280,9 +289,12 @@ private fun Inside(v: Vault) {
     var kind by remember { mutableIntStateOf(-1) }
     var folder by remember { mutableStateOf<VaultFolder?>(null) }
     var text by remember { mutableStateOf<String?>(null) }
-    val all by remember(kind, folder, text) { space.dao.items(folder?.id ?: 0, if (kind == VaultKind.PHOTO) -1 else kind, text.orEmpty()) }.collectAsStateWithLifecycle(null)
+    val top = folder == null && kind == -1 && text == null // things in folders are found through their folder
+    val source = remember(kind, folder?.id, text) { InvalidatingPagingSourceFactory { space.dao.paged(folder?.id ?: 0, top, kind, text.orEmpty()) } }
+    LaunchedEffect(source) { space.dao.changes().collect { source.invalidate() } } // also a change that came during the first read
+    val list = remember(source) { Pager(PagingConfig(60, enablePlaceholders = false, initialLoadSize = 60), pagingSourceFactory = source).flow }.collectAsLazyPagingItems()
     val folders by remember { space.dao.folders() }.collectAsStateWithLifecycle(emptyList())
-    var open by remember { mutableStateOf<Long?>(null) }
+    var open by remember { mutableStateOf<VaultItem?>(null) }
     var note by remember { mutableStateOf<VaultItem?>(null) }
     var add by remember { mutableStateOf(false) }
     var shoot by remember { mutableStateOf(false) }
@@ -326,7 +338,7 @@ private fun Inside(v: Vault) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Taken.waiting(c) }.let { if (it.isNotEmpty()) bring(it, true) } }
     if (shoot) return Shutter({ shoot = false }, vault = true) { shoot = false; a.graph.vaultStays = false; if (v.space != null) bring(listOf(it), true) else a.say("The vault has locked itself. What you took goes in when you open it.") }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); touched++ } } }) {
-        val shown = open?.let { id -> all?.find { it.id == id } }
+        val shown = open?.let { o -> key(o.id) { remember { space.dao.itemFlow(o.id) }.collectAsStateWithLifecycle(o).value } }
         if (note != null) { NoteEditor(v, note!!, { touched++ }) { note = null } }
         else if (shown != null) VaultViewer(v, shown, { touched++ }, { acts = shown }) { open = null }
         else {
@@ -342,20 +354,20 @@ private fun Inside(v: Vault) {
                     listOf(-1 to "All", VaultKind.PHOTO to "Photos and videos", VaultKind.DOCUMENT to "Documents", VaultKind.NOTE to "Notes").forEach { (k, n) -> Chip(n, kind == k) { kind = k } }
                 }
                 if (busy.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(); Say(busy, Type.bodySmall) }
-                val top = folder == null && kind == -1 && text == null // things in folders are found through their folder
-                val list = all?.filter { (kind != VaultKind.PHOTO || it.kind == VaultKind.PHOTO || it.kind == VaultKind.VIDEO) && (!top || it.folder == 0L) }
                 val dirs = if (top) folders else emptyList()
-                if (list == null) Skeleton() else if (list.isEmpty() && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f))
+                if (list.itemCount == 0 && list.loadState.refresh is LoadState.Loading) Skeleton() else if (list.itemCount == 0 && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f))
                 else {
-                    val (pictures, rest) = list.partition { it.kind == VaultKind.PHOTO || it.kind == VaultKind.VIDEO }
                     LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Item(f.name, null, R.drawable.ic_folder) { folder = f } }
-                        items(rest, { it.id }, { GridItemSpan(maxLineSpan) }) { x -> Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else acts = x } }
-                        items(pictures, { it.id }) { x ->
-                            val b = remember(x.id) { x.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
-                            Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x.id }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
-                                if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                if (x.kind == VaultKind.VIDEO) Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 32.dp)
+                        items(list.itemCount, list.itemKey { it.id }, { i -> GridItemSpan(if (list.peek(i)?.picture == true) 1 else maxLineSpan) }) { i ->
+                            val x = list[i] ?: return@items
+                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else acts = x }
+                            else {
+                                val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { x.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
+                                Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
+                                    b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                                    if (x.kind == VaultKind.VIDEO) Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 32.dp)
+                                }
                             }
                         }
                     }
@@ -390,6 +402,8 @@ private fun Inside(v: Vault) {
     }
     if (settings) VaultSettings(v) { settings = false }
 }
+
+private val VaultItem.picture get() = kind == VaultKind.PHOTO || kind == VaultKind.VIDEO
 
 private fun mayDelete(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { it.moveToFirst() && it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0 } == true }.getOrDefault(false)
 

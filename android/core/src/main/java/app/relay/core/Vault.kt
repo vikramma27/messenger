@@ -1,6 +1,7 @@
 package app.relay.core
 
 import android.os.SystemClock
+import androidx.paging.PagingSource
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Index
@@ -20,6 +21,7 @@ import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -41,6 +43,12 @@ data class VaultItem(
 interface VaultDao {
     @Query("SELECT * FROM VaultItem WHERE (:folder=0 OR folder=:folder) AND (:kind<0 OR kind=:kind) AND (:text='' OR title LIKE '%' || :text || '%' OR body LIKE '%' || :text || '%') ORDER BY pinned DESC, changedAt DESC")
     fun items(folder: Long, kind: Int, text: String): Flow<List<VaultItem>>
+    /** The same a page at a time, rows before pictures. [top] leaves out what is in folders; for [kind] photos, videos come too. */
+    @Query("SELECT * FROM VaultItem WHERE (:folder=0 OR folder=:folder) AND (:top=0 OR folder=0) AND (:kind<0 OR kind=:kind OR (:kind=1 AND kind=2)) AND (:text='' OR title LIKE '%' || :text || '%' OR body LIKE '%' || :text || '%') ORDER BY kind IN (1,2), pinned DESC, changedAt DESC, id DESC")
+    fun paged(folder: Long, top: Boolean, kind: Int, text: String): PagingSource<Int, VaultItem>
+    /** Says something after every change of the items. */
+    @Query("SELECT COUNT(*) FROM VaultItem") fun changes(): Flow<Int>
+    @Query("SELECT path FROM VaultItem WHERE path IS NOT NULL") suspend fun paths(): List<String>
     @Query("SELECT * FROM VaultItem WHERE id=:id") suspend fun item(id: Long): VaultItem?
     @Query("SELECT * FROM VaultItem WHERE id=:id") fun itemFlow(id: Long): Flow<VaultItem?>
     @Insert suspend fun add(x: VaultItem): Long
@@ -90,6 +98,7 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
     class Space internal constructor(val dao: VaultDao, val files: Files, internal val db: VaultDb, internal val slot: Int, internal val key: ByteArray)
 
     private val lock = Mutex()
+    private val importing = AtomicInteger()
     private val file = File(dir, "head")
     val state = MutableStateFlow(if (file.exists()) State.LOCKED else State.NONE)
     var space: Space? = null
@@ -164,6 +173,8 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
     // ---- content
 
     suspend fun addFile(kind: Int, title: String, mime: String, folder: Long = 0, width: Int = 0, height: Int = 0, millis: Long = 0, thumb: ByteArray? = null, write: (OutputStream) -> Unit): Long = withContext(Dispatchers.IO) {
+        importing.incrementAndGet() // before the space is read: no sweep takes this import's .part
+        try {
         val s = checkNotNull(space)
         val f = s.files.store(write)
         try {
@@ -173,6 +184,7 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
             s.files.drop(f.path)
             throw x
         }
+        } finally { importing.decrementAndGet() }
     }
 
     fun open(x: VaultItem): InputStream = checkNotNull(space).files.open(x.path!!, x.key)
@@ -205,8 +217,23 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
         shut()
         val db = build("vault$slot", key)
         db.openHelper.writableDatabase // a wrong key fails here
-        space = Space(db.dao(), Files(File(dir, "files$slot")), db, slot, key)
+        val files = Files(File(dir, "files$slot"))
+        runCatching { sweep(db.dao(), files.dir) } // tidying never keeps the vault shut
+        space = Space(db.dao(), files, db, slot, key)
         state.value = State.OPEN
+    }
+
+    /**
+     * Android can end the app between writing a file and adding its row; nothing would ever remove it. A file without a row
+     * goes once it is ten minutes old, so an import running now is not hit. A half-written one goes at once if none runs.
+     */
+    private suspend fun sweep(dao: VaultDao, folder: File) {
+        val used = dao.paths().toHashSet()
+        val old = System.currentTimeMillis() - 10 * 60_000L
+        folder.listFiles()?.forEach { f ->
+            val left = if (f.name.endsWith(".part")) importing.get() == 0 || f.lastModified() < old else f.name !in used && f.lastModified() < old
+            if (left) f.delete()
+        }
     }
 
     private fun shut() {

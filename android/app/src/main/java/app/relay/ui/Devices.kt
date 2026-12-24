@@ -152,7 +152,7 @@ fun BackupPage() {
         }
     }
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-        if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
+        if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
     }
     if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }

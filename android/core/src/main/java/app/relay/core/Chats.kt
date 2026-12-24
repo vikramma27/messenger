@@ -690,6 +690,7 @@ class Chats internal constructor(private val e: Engine) {
         val next = old.copy(lat = lat, lon = lon, accuracy = accuracy, until = minOf(until, old.until))
         update(m.copy(extra = json.encodeToString(Content.serializer(), next), edited = e.now()))
         val to = runCatching { writable(m.chat) }.getOrNull() ?: return@tx false
+        outboxMoves(guid).forEach { dropOutbox(it) } // offline for hours: the newest position goes, not a pile of old ones
         say(to, PlaceMove(guid, lat, lon, accuracy, next.until))
         true
     }

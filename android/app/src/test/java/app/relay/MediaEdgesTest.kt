@@ -13,6 +13,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.ui.Attach
 import app.relay.ui.Shrink
 import app.relay.work.ShareProvider
+import app.relay.work.PlaceService
+import app.relay.work.Notifier
+import app.relay.core.FileRow
+import app.relay.core.FileKind
+import app.relay.ui.saveAll
+import app.relay.ui.savedWords
 import com.google.common.collect.ImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +82,32 @@ class MediaEdgesTest {
         val i = android.content.Intent(app, MainActivity::class.java).setAction(android.content.Intent.ACTION_SEND_MULTIPLE).setType("image/*").putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, uris)
         org.robolectric.Robolectric.buildActivity(MainActivity::class.java, i).create()
         assertEquals("Only the first 30 of 31 files were taken.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun liveSharingSaysWhatMakesItUnreliable() {
+        val pm = app.getSystemService(android.os.PowerManager::class.java)
+        assertEquals(null, PlaceService.weak(app))
+        org.robolectric.Shadows.shadowOf(pm).setIsPowerSaveMode(true)
+        org.robolectric.Shadows.shadowOf(pm).setLocationPowerSaveMode(android.os.PowerManager.LOCATION_MODE_ALL_DISABLED_WHEN_SCREEN_OFF)
+        assertTrue(PlaceService.weak(app)!!.startsWith("Battery saver is on"))
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false)
+        assertTrue(PlaceService.weak(app)!!.startsWith("Notifications are off"))
+    }
+
+    /** A locked screen that hides what notifications say still tells what the ongoing one is, never where. */
+    @Test fun theLockedScreenSaysWhatTheSharingIs() {
+        val n = app.graph.notifier.base(Notifier.ONGOING, "Sharing your location", "Only with the chat you chose", shown = PlaceService.PUBLIC).build()
+        assertEquals("Sharing your location", n.publicVersion.extras.getString(androidx.core.app.NotificationCompat.EXTRA_TITLE))
+    }
+
+    /** Saving many files: the count is what was really saved, and a file that failed is not left cut. */
+    @Test fun savingManyCountsRightAndLeavesNothingCut() = kotlinx.coroutines.runBlocking {
+        val rows = (1..3).map { FileRow(id = it.toLong(), message = "m", kind = FileKind.FILE, mime = "text/plain", key = "") }
+        val made = mutableListOf<Uri>(); val gone = mutableListOf<Uri>()
+        val n = saveAll(rows, { f -> Uri.parse("content://folder/${f.id}").also { made += it } }, { f, _ -> if (f.id == 2L) throw java.io.IOException("full") }, { gone += it })
+        assertEquals(2, n)
+        assertEquals(listOf(Uri.parse("content://folder/2")), gone)
+        assertEquals("Saved 2 of 3 files. The others could not be written.", savedWords(n, 3))
     }
 
     private fun jpeg(place: Boolean): Uri {

@@ -242,6 +242,20 @@ class PicturesTest {
         assertTrue("still the first part", rule.onAllNodes(androidx.compose.ui.test.hasText("Second part")).fetchSemanticsNodes(false).isEmpty())
     }
 
+    /** Android ended the app while a status in parts was made: the status place offers the rest again, and can let it go. */
+    @Test fun partsThatDidNotGoOutAreOfferedAgain() {
+        twoOfUs()
+        app.relay.ui.Unposted.keep(bench, "from-an-earlier-start", listOf(android.net.Uri.parse("content://gone/1"), android.net.Uri.parse("content://gone/2")))
+        val now = app.relay.ui.Unposted.mark().also { app.relay.ui.Unposted.keep(bench, it, listOf(android.net.Uri.parse("content://gone/3"))) }
+        assertEquals("what is being made now is not left over", 2, app.relay.ui.Unposted.count(bench))
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.tab = app.relay.ui.Spot.STATUS }
+        rule.see("2 parts of your status did not go out")
+        rule.tap("Choose again")
+        rule.see("could not be read") // the gallery's permission ended with the app: the person chooses them once more
+        assertEquals(0, app.relay.ui.Unposted.count(bench))
+        app.relay.ui.Unposted.drop(bench, now)
+    }
+
     /** One tap on the bin took a part away for everybody. It asks first, and the part waits meanwhile. */
     @Test fun deletingAPartOfMyStatusAsksFirst() {
         twoOfUs()
