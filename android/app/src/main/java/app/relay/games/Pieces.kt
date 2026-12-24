@@ -202,13 +202,14 @@ fun Die(value: Int, roll: Long?, side: Dp = 52.dp) {
 // ---- the table: board beside the rest when there is room, above it otherwise
 
 @Composable
+/** The old stage, kept for games not yet on [GameStage]: it no longer scrolls. */
 fun TableLayout(square: Boolean = true, header: @Composable () -> Unit, board: @Composable () -> Unit, rest: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     if (maxWidth >= 720.dp) Row(Modifier.fillMaxSize()) {
         if (square) BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(8.dp), Alignment.Center) {
             Box(Modifier.size(minOf(maxWidth, maxHeight, 640.dp))) { board() }
-        } else Box(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp), Alignment.TopCenter) { board() }
-        Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(12.dp)) { header(); rest() }
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).navigationBarsPadding().padding(if (square) 8.dp else 16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        } else Box(Modifier.weight(1f).fillMaxHeight().padding(8.dp), Alignment.TopCenter) { board() }
+        Column(Modifier.width(360.dp).fillMaxHeight().navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(12.dp)) { header(); Spacer(Modifier.weight(1f)); rest() }
+    } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(if (square) 8.dp else 16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         header()
         Spacer(Modifier.weight(1f)) // spare height goes around the board, so that the controls stay near the thumb
         Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().then(if (square) Modifier.aspectRatio(1f) else Modifier), Alignment.Center) { board() }

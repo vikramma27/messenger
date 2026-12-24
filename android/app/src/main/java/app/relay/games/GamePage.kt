@@ -386,7 +386,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
         if (reel == null || !reel.playing || reel.act.rev <= opened || !life.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         val loud = context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
         var at = 0L
-        for (b in scriptOf(reel.act).beats.sortedBy { it.at }) {
+        for (b in reel.pace.script.beats.sortedBy { it.at }) {
             if (b.at > at) { delay(b.at - at); at = b.at }
             if (loud) pool.play(sound.getValue(b.sound), b.loud, b.loud, 1, 0, b.rate)
             b.tap?.let { tap.play(it) }

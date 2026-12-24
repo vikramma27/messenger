@@ -1,5 +1,6 @@
 package app.relay.games
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -137,8 +138,8 @@ private class Plan(t: Table) {
                 beats += Beat(x, R.raw.dice); beats += Beat(x + TUMBLE - 70, R.raw.bead, 1.5f, 0.35f, if (e.seat == me) Tap.PICK else null)
                 x += TUMBLE
             }
-            "tripleSix" -> { tripleAt = x; beats += Beat(x + 80, R.raw.pluck, 0.5f, 0.6f, if (e.seat == me) Tap.ERROR else null); x += 560 }
-            "noMove" -> { noMoveAt = x; x += 220 }
+            "tripleSix" -> { tripleAt = x; beats += Beat(x + 80, R.raw.pluck, 0.5f, 0.6f, if (e.seat == me) Tap.ERROR else null); x += 1400 }
+            "noMove" -> { noMoveAt = x; beats += Beat(x + 120, R.raw.bead, 0.7f, 0.4f); x += 1400 } // the reason stays in words long enough to read
             "stitch" -> { stitchAt = x; beats += Beat(x + 240, R.raw.pluck, 2f, 0.45f); x += 340 }
             "move" -> {
                 mover = e.seat; token = e.d.int("token"); from = e.d.int("from"); to = e.d.int("to")
@@ -309,7 +310,32 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     fun move(token: Int) { if (!busy) { tap.play(Tap.PICK); send(action("move") { put("token", token) }) } }
     val sh = remember { Shapes() }
 
-    TableLayout(header = header, board = {
+    val twist = game.flag("twist") && me in players.indices
+    val rollOk = allLegal.any { it.str("type") == "roll" }
+    // What happened, in words: the newest event of the act on screen, kept for reading.
+    val said = events.mapNotNull { e ->
+        val who = nameAt(names, e.seat)
+        when (e.type) {
+            "choose" -> "$who chose the ${e.d.int("dice")} for three stitches."
+            "noMove" -> if (e.d.int("dice") != 6 && players.getOrNull(e.seat)?.ints("tokens")?.all { it < 0 } == true) "${if (e.seat == me) "No six for you" else "No six for ${within(who)}"}, so no piece can leave the yard." else "$who rolled ${e.d.int("dice")}. No piece can move that far."
+            "tripleSix" -> "Three sixes in a row for ${within(who)}. The turn passes."
+            "capture" -> "$who sent ${whose(within(nameAt(names, e.d.int("victim"))))} piece back to the yard."
+            "home" -> "$who brought a piece home."
+            "finish" -> if (e.d.int("rank") == 1) "$who brought all four home and won." else "$who finished."
+            "forfeit" -> "$who left the game."
+            "stitch" -> if (e.seat == me) "You earned a stitch: ${e.d.int("count")} of 3." else null
+            "roll" -> "$who rolled ${e.d.int("dice")}."
+            else -> null
+        }
+    }.lastOrNull().orEmpty()
+    GameStage(over = header, controlsHeight = if (twist) 216.dp else 160.dp, seats = {
+        SeatRow(players.map { p ->
+            val seat = p.int("seat")
+            val rank = p.int("rank", 0)
+            val note = listOf(if (rank > 0) "Finished $rank" else "${p.int("home", 0)} home", t.presence(seat).ifEmpty { if (p.flag("out")) "Left" else "" })
+            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
+        }, t.seats.orEmpty().map { it.account }, reel)
+    }, status = { StatusLine(said) }, board = {
         val spoken = "Game board, your yard at the bottom left. " + finalSpots.joinToString(". ") { (s, i, _) -> "${whose(nameAt(names, s))} ${shapeNames[s]} piece ${i + 1}, ${placeWords(corner(s), steps(s, i))}" }
         Box(
             Modifier.fillMaxSize().graphicsLayer {
@@ -485,38 +511,22 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     },
             )
         }
-    }) {
-        SeatChips(players.map { p ->
-            val seat = p.int("seat")
-            val rank = p.int("rank", 0)
-            val note = listOf(if (rank > 0) "Finished $rank" else "${p.int("home", 0)} home", t.presence(seat).ifEmpty { if (p.flag("out")) "Left" else "" })
-            SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
-        })
-        TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, send)
-        if (game.flag("twist") && me in players.indices) Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }) { n -> reel.skip(); send(action("choose") { put("dice", n) }) }
-        if (allLegal.any { it.str("type") == "roll" }) Button("Roll", enabled = !busy) { reel.skip(); send(action("roll")) }
-        if (moves.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL) {
-                val i = moves.indexOfFirst { it.int("token") == pick }
-                pick = moves[(i + 1) % moves.size].int("token")
+    }, controls = {
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) { TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, send) }
+            if (twist) Box(Modifier.fillMaxWidth().height(50.dp)) { Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }) { n -> reel.skip(); send(action("choose") { put("dice", n) }) } }
+            // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
+            Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
+                if (moves.isNotEmpty()) {
+                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL) {
+                        val i = moves.indexOfFirst { it.int("token") == pick }
+                        pick = moves[(i + 1) % moves.size].int("token")
+                    }
+                    Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
+                } else Button("Roll", Modifier.weight(1f), enabled = !busy && rollOk) { reel.skip(); send(action("roll")) }
             }
-            Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
-        } else if (allLegal.any { it.str("type") == "move" } && !reel.current) Button("Show the board now", kind = Btn.TONAL) { reel.skip() }
-        events.mapNotNull { e ->
-            val who = nameAt(names, e.seat)
-            when (e.type) {
-                "choose" -> "$who chose the ${e.d.int("dice")} for three stitches."
-                "stitch" -> if (e.seat == me) "You earned a stitch: ${e.d.int("count")} of 3." else null
-                "noMove" -> "$who rolled ${e.d.int("dice")}. No move."
-                "tripleSix" -> "Three sixes in a row for ${within(who)}. Turn passed."
-                "capture" -> "$who sent ${whose(within(nameAt(names, e.d.int("victim"))))} piece back to the yard."
-                "home" -> "$who brought a piece home."
-                "finish" -> if (e.d.int("rank") == 1) "$who brought all four home and won." else "$who finished."
-                "forfeit" -> "$who left the game."
-                else -> null
-            }
-        }.takeIf { it.isNotEmpty() }?.let { lines -> Column(Modifier.padding(horizontal = 4.dp)) { lines.forEach { Say(it, Type.bodySmall, color = c.text2) } } }
-    }
+        }
+    })
 }
 
 /** The die and what it means: the roll of whoever rolled, in their colour. */
@@ -533,7 +543,7 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
     val body = seatDye(roller).solid
     val pip = seatDye(roller).onSolid
     val cube = remember { Cube() }
-    Row(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Canvas(
             Modifier.size(68.dp)
                 .clearAndSetSemantics { contentDescription = if (dice in 1..6) "Die shows $dice" else "Die not rolled yet" }
@@ -696,9 +706,10 @@ private fun outlook(m: JsonObject, names: List<String>): String {
 private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, reel: Reel, plan: Plan, ownAct: Boolean, choose: (Int) -> Unit) {
     val c = Ui.c
     val solid = Ui.dye.solid
-    Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, if (choices.isEmpty()) c.line else c.ink, Shape.l).padding(16.dp), Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Patience: $count of 3 stitches" }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Canvas(Modifier.size(84.dp, 28.dp)) {
+    // One row of fixed height: the three stitches, then the six numbers when they can be bought.
+    Row(Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, if (choices.isEmpty()) c.line else c.ink, Shape.l).padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.clearAndSetSemantics { contentDescription = "Patience: $count of 3 stitches" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Canvas(Modifier.size(72.dp, 28.dp)) {
                 val ms = reel.ms
                 val w = size.width / 3; val y = size.height / 2
                 // Sewing: the newest stitch is drawn in, one arm after the other. Choosing: all three are pulled out.
@@ -725,12 +736,12 @@ private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, reel: Reel, 
                     }
                 }
             }
-            Say(if (count < 3) "A roll that moves nothing earns a stitch. Three buy a number of your choice." else if (choices.isEmpty()) "Three stitches: on your next turn you may choose your number." else "Three stitches: choose your number, or keep them and roll.", Type.bodySmall, color = c.text2)
         }
-        if (choices.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        if (choices.isEmpty()) Say(if (count < 3) "A roll that moves nothing earns a stitch. Three buy a number." else "Three stitches: next turn you choose your number.", Type.caption, Modifier.weight(1f), c.text2, lines = 2)
+        else Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             (1..6).forEach { n ->
                 val can = n in choices && !busy
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(Shape.s).background(if (can) c.ink else c.surface2).clickable(can, "Take the $n", Role.Button) { choose(n) }.semantics { contentDescription = "Choose $n" }, Alignment.Center) {
+                Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(Shape.s).background(if (can) c.ink else c.surface2).clickable(can, "Take the $n", Role.Button) { choose(n) }.semantics { contentDescription = "Choose $n" }, Alignment.Center) {
                     Say("$n", Type.title, Modifier.clearAndSetSemantics { }, if (can) c.onInk else c.text2)
                 }
             }
