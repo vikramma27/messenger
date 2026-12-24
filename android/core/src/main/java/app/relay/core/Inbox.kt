@@ -4,6 +4,7 @@ package app.relay.core
 internal class Inbox(private val e: Engine) {
     private val owed = HashMap<Pair<String, String?>, MutableList<String>>() // delivery receipts: one message per person, chat and batch
     private val resets = HashMap<String, MutableList<Long>>()
+    private val renewed = HashMap<String, Long>()
 
     suspend fun take(f: Frame, socket: Api.Socket) {
         when (f.type) {
@@ -47,7 +48,7 @@ internal class Inbox(private val e: Engine) {
         val recent = resets.getOrPut("${d.from}/${d.fromDevice}") { ArrayList() }.apply { removeAll { t - it > Engine.HOUR } }
         if (recent.size < 5) { // a broken peer must not keep both phones busy
             recent += t
-            dropSession(d.from, d.fromDevice)
+            e.crypto.renew(d.from, d.fromDevice)
         }
         with(e) { post(Resend(listOf(d.guid)), listOf(d.from)) }
         if (d.from != m.id && chat(d.from) != null && message(d.guid) == null) {
@@ -254,6 +255,9 @@ internal class Inbox(private val e: Engine) {
     }
 
     private fun Tx.resend(d: Delivery, b: Resend) {
+        // They cannot read what this phone writes under the session it uses, so the same once more would not help: a new one, once for a whole burst.
+        val t = e.now(); val who = "${d.from}/${d.fromDevice}"
+        if (t - (renewed[who] ?: 0L) !in 0L..60_000L) { renewed[who] = t; e.crypto.renew(d.from, d.fromDevice) }
         for (id in b.ids.take(50)) {
             val s = sent(id) ?: continue
             val copyForMe = d.from == e.need().id && s.chat != null
