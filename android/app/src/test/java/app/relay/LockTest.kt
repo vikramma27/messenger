@@ -70,7 +70,7 @@ class LockTest {
         rule.tap("Lock the app") // off: asks first
         rule.see("Your code for this app"); code("9999"); rule.see("Wrong code"); assertTrue(e.settings.value.lock)
         code("1470")
-        rule.waitUntil(20_000) { !e.settings.value.lock && !app.graph.code.on.value }
+        try { rule.waitUntil(20_000) { !e.settings.value.lock && !app.graph.code.on.value } } catch (x: Throwable) { throw AssertionError("still locked: ${e.settings.value.lock}, code kept: ${app.graph.code.on.value}. There is: ${rule.words()}", x) }
     }
 
     @Test fun guessingMakesOneWait() {
@@ -106,6 +106,7 @@ class LockTest {
 
     @Test fun withoutALockOnThePhone() {
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
+        shadowOf(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
         rule.tap("Lock the app")
         rule.see("This phone has no screen lock yet"); rule.tap("The phone's lock")
         assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)

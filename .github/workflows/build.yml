@@ -138,7 +138,7 @@ jobs:
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, STEPS: "${{ inputs.play }}", BUILD: "${{ inputs.build }}", SIZE: "${{ inputs.size }}", DARK: "${{ inputs.dark }}" }
+    env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, ANDROID_AVD_HOME: /home/runner/.android/avd, STEPS: "${{ inputs.play }}", BUILD: "${{ inputs.build }}", SIZE: "${{ inputs.size }}", DARK: "${{ inputs.dark }}" }
     steps:
       - uses: actions/checkout@v7
       - name: The apps
@@ -152,8 +152,9 @@ jobs:
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$SDK/sdkmanager" --licenses > /dev/null || true
           "$SDK/sdkmanager" "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n phone -k "system-images;android-36;google_apis;x86_64"
-          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=8G; } >> ~/.android/avd/phone.avd/config.ini
+          { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=8G; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
       - name: Play
         working-directory: scripts/device
         env: { REL: "${{ github.workspace }}/dist/app-x86_64.apk", SECOND: "${{ github.workspace }}/second/app-x86_64-debug.apk" }
