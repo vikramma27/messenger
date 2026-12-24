@@ -321,7 +321,7 @@ class GamesTest {
         rule.tap("Play against the app")
         rule.see("Start the game")
         val id = table().id
-        Thread.sleep(1_000) // written down a moment later
+        until("written down on the phone") { runBlocking { e.tx { kv("games/tables") } }?.decodeToString()?.contains(id) == true }
         relay.down()
         val anew = Tables(app.graph)
         rule.runOnUiThread { anew.start(e) }

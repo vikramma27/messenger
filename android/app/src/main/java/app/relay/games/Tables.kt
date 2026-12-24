@@ -8,10 +8,9 @@ import app.relay.core.Kv
 import app.relay.core.Online
 import app.relay.core.json
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
@@ -51,9 +50,8 @@ class Tables(private val graph: Graph) {
         graph.scope.launch {
             restore(e)
             launch { e.online.collect { now -> if (now == Online.ON) refresh() else whole.value = false } }
-            // Every change is written down a moment later: a killed app starts with what it last knew.
-            combine(all, gone, heard) { a, b, c -> Kept(c, a.values.toList(), b) }.drop(1).collectLatest { k ->
-                delay(300)
+            // Every change is written down at once (only the newest, when they come fast): a killed app starts with what it last knew.
+            combine(all, gone, heard) { a, b, c -> Kept(c, a.values.toList(), b) }.drop(1).conflate().collect { k ->
                 runCatching { e.tx { put(Kv(KEY, json.encodeToString(Kept.serializer(), k).encodeToByteArray())) } }
             }
         }
