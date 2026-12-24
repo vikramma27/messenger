@@ -201,7 +201,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                 PrivateKeys(s.privateKeyboard) {
                     BasicTextField(
                         w.text, Modifier.weight(1f).padding(vertical = 14.dp).focusRequester(w.focus).semantics { contentDescription = "Message" }
-                            .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: androidx.compose.foundation.content.TransferableContent) = transferableContent.let { t -> if (!t.hasMediaType(MediaType.Image)) t else t.consume { item -> item.uri?.let { onFiles(listOf(it), true); true } ?: false } } }),
+                            .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: androidx.compose.foundation.content.TransferableContent) = transferableContent.let { t -> if (!t.hasMediaType(MediaType.Image)) t else { val got = ArrayList<Uri>(); t.consume { item -> item.uri?.let { got += it; true } ?: false }.also { if (got.isNotEmpty()) onFiles(got, false) } } } }),
                         textStyle = Type.body.forText(text).copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
                         decorator = { inner -> Box { if (text.isEmpty()) Say("Message", Type.body, color = c.text2, lines = 1); inner() } },
@@ -238,7 +238,8 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 @Composable
 private fun linkCard(text: String, on: Boolean): LinkCard? {
     val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) } else null
-    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url) } }.value
+    val media = LocalActs.current.engine.media
+    return produceState<LinkCard?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.read(url, media) } }.value
 }
 
 // ---- the round button: send, or hold to talk
