@@ -99,7 +99,7 @@ fun Viewer(file: Long, chat: String?) {
         HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 16.dp, beyondViewportPageCount = 1, key = { list[it].file.id }) { i ->
             val x = list[i].file
             LaunchedEffect(x.id, x.state) { if (i == pager.currentPage && x.state == FileState.REMOTE) a.run { engine.media.fetch(x.id) } }
-            Look(x, i == pager.currentPage, bars, shut) { bars = !bars }
+            Box(Modifier.fillMaxSize().shared(Travel.file(x.id), bounds = true)) { Look(x, i == pager.currentPage, bars, shut) { bars = !bars } } // grows out of its bubble, and back into it
         }
     }
 }
