@@ -194,14 +194,14 @@ def comes(text, due):
 def later():
     """A message for in some minutes; the app is left and Android may end it; the message must arrive, at its time."""
     home(A); tap('Contact'); write('Message', 'This was written a while ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])
-    due = typed(); shot('a-later-waiting'); waits = [w for w in words() if 'Sends' in w]; print('waits:', waits); assert waits, 'nothing waits'
+    due = typed(); shot('a-later-waiting'); print('waits:', see('Sends', 20)[0])
     sh('input keyevent 3'); time.sleep(1); sh(f'am kill {A}'); time.sleep(2); print('A is', pid(A) or 'ended')
     home(B); tap('Local User', exact=True); comes('This was written a while ago', due); print('A runs as', pid(A)); time.sleep(1); shot('b-later-arrived')
 
 def hard():
     """The same from B, whose process is ended by force: only Android can bring it back."""
     home(B); tap('Local User', exact=True); write('Message', 'Written before the process was ended'); tap('Send later', exact=True); time.sleep(1.5)
-    due = typed(); waits = [w for w in words() if 'Sends' in w]; print('waits:', waits); assert waits, 'nothing waits'
+    due = typed(); print('waits:', see('Sends', 20)[0])
     sh('input keyevent 3'); time.sleep(1); was = pid(B); sh(f'run-as {B} kill -9 {was}', ok=False); time.sleep(1); print('B was', was, 'now', pid(B) or 'ended')
     home(A); tap('Contact', exact=True); comes('Written before the process was ended', due); print('B runs as', pid(B)); shot('a-hard')
 
