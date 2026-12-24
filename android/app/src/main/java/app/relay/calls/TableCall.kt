@@ -245,6 +245,7 @@ private fun TableStrip(c: Call) {
             val i = ways.indexOfFirst { it == way }
             calls.route.choose(ways[(i + 1).mod(ways.size)])
         }
+        if (c.sharing) IconBtn(R.drawable.ic_screen_share, "Stop sharing your screen", tint = p.danger, size = 20.dp) { calls.share(null) } // stopping is never hidden
         IconBtn(R.drawable.ic_call_end, "End the call", tint = p.danger, size = 20.dp) { calls.hangUp() }
     }
 }

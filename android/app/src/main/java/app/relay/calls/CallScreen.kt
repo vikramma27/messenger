@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -323,8 +325,12 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
 
 /** A round button with its name under it, so that nobody has to guess. */
 @Composable
-private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, onClick: () -> Unit) = Column(
-    Modifier.widthIn(min = 64.dp).clip(Shape.m).clickable(onClickLabel = name, role = Role.Button, onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, onLong: (() -> Unit)? = null, actions: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) = Column(
+    Modifier.widthIn(min = 64.dp).clip(Shape.m)
+        .then(if (onLong == null) Modifier.clickable(onClickLabel = name, role = Role.Button, onClick = onClick) else Modifier.combinedClickable(onClickLabel = name, role = Role.Button, onLongClick = onLong, onClick = onClick))
+        .semantics { if (actions.isNotEmpty()) customActions = actions.map { (n, act) -> androidx.compose.ui.semantics.CustomAccessibilityAction(n) { act(); true } } },
+    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
     Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
     Say(name, Type.caption, color = label, lines = 1)
@@ -490,8 +496,12 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     var more by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var games by remember { mutableStateOf(false) }
+    var seen by remember { mutableStateOf(false) } // what the others see: front, back, or the screen
+    val tick = app.relay.ui.haptics()
     val p = Ui.c
     fun home(target: String) { context.startActivity(a.graph.notifier.intent(target)) }
+    fun lens(front: Boolean) { if (c.camera) { if (c.front != front) calls.flip() } else { c.front = front; onCamera(true) } }
+    val looks = listOf("Front camera" to { lens(true) }, "Back camera" to { lens(false) }, (if (c.sharing) "Stop sharing your screen" else "Share your screen") to { onShare(!c.sharing) })
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceEvenly) {
@@ -500,11 +510,20 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
-            flat(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", c.camera) { onCamera(!c.camera) }
+            // A long press chooses what the others see; the screen is shared from there, out of the way. Screen readers get the same as actions.
+            Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text,
+                onLong = { tick.play(app.relay.ui.Tap.LONG); seen = true }, actions = looks) { onCamera(!c.camera) }
             flat(R.drawable.ic_more_vert, "More", false) { more = true }
             Round(R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger) { calls.hangUp() }
         }
         Spacer(Modifier.height(18.dp))
+    }
+    if (seen) Sheet({ seen = false }) {
+        Say("What the others see", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
+        Item("Front camera", null, R.drawable.ic_videocam) { seen = false; lens(true) }
+        Item("Back camera", null, R.drawable.ic_cameraswitch) { seen = false; lens(false) }
+        if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { seen = false; onShare(false) }
+        else Item("Share your screen", "Android asks first. Everybody in the call sees what is on your screen.", R.drawable.ic_screen_share) { seen = false; onShare(true) }
     }
     if (pick) Sheet({ pick = false }) { Say("Sound from", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)); ways.forEach { w -> Choice(w.name, null, w == way) { pick = false; calls.route.choose(w) } } }
     if (more) Sheet({ more = false }) {
@@ -514,7 +533,6 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
         if (c.many && c.seats.any { !it.here }) Item("Ring the others again", c.seats.filter { !it.here }.joinToString(", ") { it.name }, R.drawable.ic_group_add) { more = false; calls.ringAgain() }
         if (c.others.size < Calls.PEOPLE - 1) Item("Add somebody", if (c.group) "Somebody from the group" else "One of your contacts joins the call", R.drawable.ic_person_add) { more = false; a.run { adding = calls.candidates() } }
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
-        else if (c.others.size < Calls.VIDEO_PEOPLE) Item("Share your screen", "Android asks first. Everybody in the call sees what is on your screen.", R.drawable.ic_screen_share) { more = false; onShare(true) }
         if (c.many) c.others.forEach { s -> Item(s.name, if (s.weak) "Weak connection" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
     }
     if (games) Sheet({ games = false }) {
