@@ -242,7 +242,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     val mark = m.message.guid == start.first
                     Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = null, fadeOutSpec = null) else Modifier)) {
                         if (newDay) DayMark(m.message.at)
-                        if (mark) NewMark(start.fresh)
+                        if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
                         else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x))
                     }

@@ -150,6 +150,25 @@ class TourTest {
 
     private val me get() = e.me.value!!.id
 
+    /** From twenty new messages on the chat offers a summary, and only while the assistant is on. One tap leads to it. */
+    @Test fun manyNewMessagesCanBeSummedUp() {
+        begin()
+        rule.work {
+            befriend(app.phone, other)
+            for (i in 1..24) other.e.chats.send(me, if (i == 9) "Can you bring the tickets tomorrow at 7?" else "Line number $i")
+            until("all lines") { e.tx { unread(other.id).size } >= 24 }
+        }
+        rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }
+        rule.see("new messages"); rule.waitForIdle()
+        assertEquals("offered while the assistant is off", 0, rule.onAllNodesWithText("Sum up").fetchSemanticsNodes(false).size)
+        rule.work { for (i in 25..48) other.e.chats.send(me, "Line number $i"); e.save { it.copy(ai = true) } }
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.work { until("more lines") { e.tx { unread(other.id).size } >= 24 } }
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }
+        rule.see("Sum up"); rule.shot("18-sum-up"); rule.tap("Sum up")
+        rule.see("tickets"); rule.shot("19-summed")
+    }
+
     /** "Sent" and "delivered" can be milliseconds apart: the chat must never stay on the first of two changes. */
     @Test fun theChatFollowsEveryChange() {
         begin()

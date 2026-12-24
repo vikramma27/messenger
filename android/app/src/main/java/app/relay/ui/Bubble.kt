@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -141,10 +142,11 @@ fun DayMark(at: Long) = Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), A
 }
 
 @Composable
-fun NewMark(n: Int) = Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun NewMark(n: Int, onSum: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp, start = 16.dp, end = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val c = Ui.dye.solid
     Box(Modifier.weight(1f).height(1.dp).background(c.copy(alpha = 0.45f)))
     Say(if (n == 1) "1 new message" else "$n new messages", Type.captionBold, color = c)
+    if (onSum != null) Text("Sum up", Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Let the assistant sum up what is new", onClick = onSum).border(1.dp, c, Shape.full).padding(horizontal = 12.dp, vertical = 8.dp), color = c, style = Type.captionBold)
     Box(Modifier.weight(1f).height(1.dp).background(c.copy(alpha = 0.45f)))
 }
 
@@ -519,9 +521,11 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
     var text by remember(f.id) { mutableStateOf<String?>(null) }
+    var tongue by remember(f.id) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val can = a.graph.assistant.canHear
-    fun hear() { if (!busy && text == null) { busy = true; a.run { try { text = graph.assistant.transcribe(f) } finally { busy = false } } } }
+    /** An empty text: listened, but nothing was understood. A [language] picked here is kept for this person. */
+    fun hear(language: String? = null) { if (!busy && (text == null || language != null)) { busy = true; a.run { try { tongue = language ?: graph.assistant.tongue(f); text = graph.assistant.transcribe(f, language).orEmpty() } finally { busy = false } } } }
     LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
     Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -542,7 +546,15 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             Spacer(Modifier.weight(1f))
         }
-        text?.let { Say(it, Type.bodySmall); Say("Transcript may contain mistakes", Type.caption, Modifier.padding(bottom = 4.dp), quiet) }
+        text?.let {
+            Say(it.ifEmpty { "Nothing could be understood." }, Type.bodySmall)
+            if (it.isNotEmpty()) Say("Transcript may contain mistakes", Type.caption, color = quiet)
+            Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                if (busy) Text("Listening…", Modifier.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
+                else for ((code, word) in listOf("en" to "In English", "ta" to "In Tamil")) if (code != tongue)
+                    Text(word, Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Listen again") { hear(code) }.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
+            }
+        }
     }
 }
 
