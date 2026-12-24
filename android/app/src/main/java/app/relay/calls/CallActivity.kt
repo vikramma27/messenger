@@ -28,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.relay.Graph
+import app.relay.core.Preview
 import app.relay.R
 import app.relay.graph
 import app.relay.ui.Acts
@@ -101,19 +102,15 @@ class CallActivity : ComponentActivity() {
     private val unlocked = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: Intent) { lock.value = keyguard.isKeyguardLocked } }
     private val listener: Any? by lazy { if (Build.VERSION.SDK_INT >= 33) android.app.KeyguardManager.KeyguardLockedStateListener { lock.value = it } else null }
 
-    override fun onStart() {
-        super.onStart()
+    private fun follow() {
         lock.value = keyguard.isKeyguardLocked
         androidx.core.content.ContextCompat.registerReceiver(this, unlocked, android.content.IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.addKeyguardLockedStateListener(mainExecutor, listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
     }
 
-    override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked }
-
-    override fun onStop() {
+    private fun unfollow() {
         runCatching { unregisterReceiver(unlocked) }
         if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.removeKeyguardLockedStateListener(listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
-        super.onStop()
     }
 
     private fun act(i: Intent?) {
@@ -168,9 +165,9 @@ class CallActivity : ComponentActivity() {
     private fun pictured(c: Call) = talking(c) && c.video
     private fun shrink(): Boolean = graph.calls.now.value?.let(::pictured) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
-    override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
-    override fun onStart() { super.onStart(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
-    override fun onStop() { watched(false); super.onStop() }
+    override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
+    override fun onStart() { super.onStart(); follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
+    override fun onStop() { unfollow(); watched(false); super.onStop() }
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open) graph.calls.watched = on && !small }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
@@ -182,5 +179,5 @@ class CallActivity : ComponentActivity() {
 internal suspend fun Graph.veiled(c: Call, locked: Boolean): Boolean {
     if (!locked) return false
     val e = engine
-    return e.tx { chat(c.chat) }?.locked == true || e.settings.value.preview == app.relay.core.Preview.NOTHING && c.stage == Stage.ASKING
+    return e.tx { chat(c.chat) }?.locked == true || e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING
 }
