@@ -30,6 +30,10 @@ interface Brain : AutoCloseable {
     val reach: Int
     /** The answer so far, growing. */
     fun ask(rules: String, text: String): Flow<String>
+    /** It would take long, and much memory, to answer now. Nothing that was not asked for should wake it. */
+    val asleep: Boolean get() = false
+    /** Gives the memory back if nothing is being written. The next question starts it again. */
+    fun rest() = Unit
 }
 
 /** Whether the phone has a model of its own: no, it can be fetched, or it is ready. */
@@ -38,7 +42,9 @@ enum class Own { NO, CAN, YES }
 /** A model file the person downloaded. */
 class Model(val id: String, val name: String, val about: String, val url: String, val size: Long, val sha256: String, /** Memory the phone should have, in GB. */ val memory: Int, val reach: Int)
 
-val MODELS = listOf(
+val MODELS: List<Model> get() = offered
+/** Tests offer their own. */
+internal var offered = listOf(
     Model("small", "Small", "Good at English. Weak at Tamil and Tanglish. Works on most phones.", "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         343_000_000, "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0", 4, 5_000),
     Model("large", "Large", "Good at English, Tamil and Tanglish. Needs a phone with 8 GB of memory.", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
@@ -48,8 +54,10 @@ val MODELS = listOf(
 class FileBrain(private val c: Context, private val m: Model, private val file: File) : Brain {
     override val name = m.name
     override val reach = m.reach
-    private var engine: Engine? = null
+    @Volatile private var engine: Engine? = null
+    @Volatile private var closed = false
     private val lock = Mutex()
+    override val asleep get() = m.size > 1_000_000_000 && engine == null
 
     private fun start(): Engine = engine ?: run {
         fun make(b: Backend) = Engine(EngineConfig(file.path, b, cacheDir = File(c.cacheDir, "ai").apply { mkdirs() }.path)).also { try { it.initialize() } catch (x: Exception) { it.close(); throw x } }
@@ -57,7 +65,8 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
     }
 
     override fun ask(rules: String, text: String): Flow<String> = flow {
-        lock.withLock {
+        lock.withLock { try {
+            check(!closed) { "closed" }
             val talk: Conversation = start().createConversation(ConversationConfig(Contents.of(rules)))
             talk.use {
                 var all = ""
@@ -66,10 +75,13 @@ class FileBrain(private val c: Context, private val m: Model, private val file: 
                     emit(all.replace(THINKING, "").trimStart())
                 }
             }
-        }
+        } finally { if (closed) free() } }
     }.flowOn(Dispatchers.Default)
 
-    override fun close() { engine?.close(); engine = null }
+    private fun free() { engine?.close(); engine = null }
+    // The engine is native code: taking it away in the middle of a sentence would end the whole app.
+    override fun rest() { if (lock.tryLock()) try { free() } finally { lock.unlock() } }
+    override fun close() { closed = true; rest() }
 
     private companion object { val THINKING = Regex("<think>.*?(</think>|$)", RegexOption.DOT_MATCHES_ALL) }
 }

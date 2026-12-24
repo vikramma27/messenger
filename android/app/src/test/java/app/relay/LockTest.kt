@@ -106,7 +106,7 @@ class LockTest {
 
     @Test fun withoutALockOnThePhone() {
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
-        shadowOf(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
         rule.tap("Lock the app")
         rule.see("This phone has no screen lock yet"); rule.tap("The phone's lock")
         assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)

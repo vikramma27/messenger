@@ -7,6 +7,20 @@ object Simple {
 
     fun language(text: String) = if (TAMIL.containsMatchIn(text)) "ta" else if (TANGLISH.findAll(text).take(2).count() > 0) "tl" else "en"
 
+    private val SMALL = ("a an the and or of to in on at for from with by is are was were be been am do does did has have had can could will would shall should may might must not no yes it its this that these those there here " +
+        "i me my mine we us our you your he him his she her they them their what when where which who whom whose why how about say says said tell told ask asked any some all please find show chat chats message messages " +
+        "enna epdi eppadi enga eppo yaar yaaru en un oru la ku nu da di inga anga ena sollu sonna sonnanga pathi").split(' ').toSet()
+    private val WORD = Regex("[\\p{L}\\p{M}\\p{N}]+")
+
+    /** What a question is about: its words without the small ones, at most eight. */
+    fun words(question: String): List<String> = WORD.findAll(question.lowercase()).map { it.value }.filter { it.length > 1 && it !in SMALL }.distinct().take(8).toList()
+
+    /** Which language somebody most likely speaks, by how they write. Whoever writes Tanglish speaks Tamil. */
+    fun speech(texts: List<String>, otherwise: String): String {
+        val told = texts.filter { it.count(Char::isLetter) > 3 }
+        return if (told.size < 3) (if (otherwise == "en") "en" else "ta") else if (told.count { language(it) != "en" } * 3 >= told.size) "ta" else "en"
+    }
+
     private class Rule(pattern: String, val en: List<String>, val ta: List<String>, val tl: List<String>) { val r = Regex(pattern, RegexOption.IGNORE_CASE) }
     private val RULES = listOf(
         Rule("\\b(thank|thanks|thx|nandri)|நன்றி", listOf("You're welcome", "Any time", "👍"), listOf("பரவாயில்லை", "எப்போதும்", "👍"), listOf("Paravala", "Eppavum", "👍")),
