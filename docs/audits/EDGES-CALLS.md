@@ -51,6 +51,18 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | Video call on hold, connecting, reconnecting or without picture of the others | `calls/CallScreen.kt` hid the buttons and names after 4 s whenever somebody was filmed: no visible way to end a held call | wrong | repaired: they step aside only in a running call with a picture of the others, never with a screen reader; `CallTest.theButtonsStayOnHoldAndForAScreenReader` |
 | Sound files of the finished app | `raw/v_*`, `r_*`, `turn` looked up by name; kept by `res/raw/keep.xml` (from merged) | right | channels hold the sound by name (`android.resource://.../raw/v_loom`), which Android resolves when it plays, so channels made while the file was missing sound again after the update: no new channel round. Not checked on a device |
 | Receivers, services, provider of this area in the finished app | declared in the manifest, so the shrinker keeps them; no names looked up at run time in `work/` or `calls/` | right | read in code |
+| Asked to play over the call while the call is small | `TableInvite` drawn only on the full call page: nothing seen in the chat list | wrong | repaired: the line at the top says "Host wants to play Homeward" with Not now and Join for as long as the ask stands; `CallTest.theAskIsSeenEverywhereAndAnswered` (words), line itself needs the emulator |
+| Asked to play with the app in the background | nothing | wrong | repaired: notification of the games kind with sound and Join; goes when answered, taken back or the call ends; a hidden chat or "Nothing" says only "A game in your call"; same test and `anAskTakenBackOrEndedGoes` |
+| Asked to play in the small window | nothing | wrong | repaired: the word "Asked to play" (emulator only) |
+| The one who asked | heard nothing back | wrong | repaired: the table's strip says "Contact is coming" or "Contact: not now"; `theAskIsSeenEverywhereAndAnswered` |
+| The asker leaves the table before anybody came | the ask stayed on the other phones | wrong | repaired: taken back; `anAskTakenBackOrEndedGoes` |
+| Two asks that cross | each phone took the other's ask: both waited at different tables | wrong | repaired: both keep the table with the smaller name; `twoAsksThatCrossMeetAtOneTable` (with one side on hold) |
+| Somebody who joins later | gets the ask when the connection is up (`Calls.kt` up()) | right | read in code |
+| The other side has an older app | the answers are new signals that old apps ignore: the asker simply hears nothing back | right | - |
+| Screen sharing stopped from Android's own bar | `Calls.share` callback | right | proven: `CallTest.sharingStopsWhenTheCallEnds` |
+| Screen sharing when the call ends | the room closes the capture | right | same test |
+| A third person added to a video call | rings as video, sees both | right | `CallTest.aThirdPersonJoinsAVideoCall` |
+| Sharing refused by Android, or more than the allowed people | note on the call page | right | read in code; refusal needs the emulator |
 | Ringing while a SIM call is on | `Calls.kt:560` soft tone | right (read in code) |
 | Do not disturb, silent, vibrate | `Phone.kt` ring() respects them | right (read in code) |
 | Ringtone gone or unreadable | falls back to the app's own voice | right (read in code) |
