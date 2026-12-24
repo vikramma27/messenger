@@ -1,0 +1,24 @@
+# The rules that can be checked by a program: see scripts/checks/.
+name: Rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: python3 scripts/checks/all.py
+        env:
+          PERSONAL_WORDS: ${{ secrets.PERSONAL_WORDS }}
