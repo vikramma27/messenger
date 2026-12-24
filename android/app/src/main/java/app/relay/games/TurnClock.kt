@@ -94,15 +94,12 @@ private const val MEND = 400f    // a correction from the service is mended in o
 private enum class Phase { CALM, CLOSE, RUSH, UP }
 
 /**
- * The turn clock. The times of [now] in ms; its left is what the service said when it arrived: it counts down from there on the
+ * The turn clock. [total] and [left] in ms; [left] is what the service said when it arrived: it counts down from there on the
  * frame clock, and a new value is mended in without a jump. Draws into the box it is given: the weft along its top edge,
  * the seconds at its end. Nothing runs when it is not on screen.
  */
 @Composable
-fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
-    val total = now.total
-    val mine = now.mine
-    val who = now.who
+fun TurnClock(total: Long, left: Long, mine: Boolean, who: String, kind: String, modifier: Modifier) {
     val c = Ui.c
     val context = LocalContext.current
     val saver = remember { context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }
@@ -112,8 +109,8 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val light = LocalStageLight.current.takeIf { it.isSpecified } ?: c.ink
     val whole = total.coerceAtLeast(1000L)
     val clock = remember { Shuttle() }
-    LaunchedEffect(now) { // each word from the service starts it again, also when the next turn has exactly the same time
-        clock.arrive(now.left)
+    LaunchedEffect(left, total) {
+        clock.arrive(left)
         if (still) {
             // Plain: the seconds only, once a second.
             var f = clock.frame

@@ -217,7 +217,7 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
         Say(text, Type.bodySmall, Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color = color, lines = 2, align = TextAlign.Center)
-        if (now != null) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
+        if (now != null) TurnClock(now.total, now.left, now.mine, now.who, LocalStageKind.current, Modifier.matchParentSize())
     }
 }
 
