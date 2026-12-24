@@ -178,6 +178,17 @@ class Assistant(
         return b.ask(rules(t, language), text.takeLast(b.reach)).onCompletion { restSoon() }
     }
 
+    /** A text to rewrite stays in its own language, whatever language is chosen for answers. */
+    suspend fun rewrite(text: String): Flow<String>? = ask(Task.REWRITE, text, Simple.language(text))
+
+    /** A question about one chat, or a reply to draft. A chat without a written message is not handed to the model, which would invent. */
+    suspend fun aboutChat(chat: String, reply: Boolean, question: String = ""): Flow<String>? {
+        val l = lines(chat)
+        if (l.isEmpty()) return kotlinx.coroutines.flow.flowOf(NOTHING_WRITTEN)
+        val text = l.joinToString("\n") { "${it.first}: ${it.second}" }
+        return ask(if (reply) Task.REPLY else Task.ASK, if (question.isEmpty()) text else "$text\n\nQuestion about these messages: $question")
+    }
+
     /** The end of a chat as plain lines, oldest first. */
     suspend fun lines(chat: String, most: Int = 50): List<Pair<String, String>> = graph.engine.tx {
         latest(chat, most).map { it.message }.filter { it.kind == MessageKind.TEXT && !it.deleted && it.body.isNotBlank() }.reversed().map { (if (it.mine) "Me" else contact(it.sender)?.shown ?: "Contact") to it.body.take(600) }
@@ -255,3 +266,5 @@ class Assistant(
 
     companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
 }
+
+const val NOTHING_WRITTEN = "There is no written message in this chat to read."

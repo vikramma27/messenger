@@ -39,9 +39,14 @@ class ShareProvider : ContentProvider() {
         if (mode != "r") throw SecurityException("read only")
         val (read, write) = ParcelFileDescriptor.createReliablePipe()
         thread(name = "lend") {
+            // The other app may stop reading, the file may be gone, or the vault may lock meanwhile: never a crash, and the other
+            // app learns that the file is not whole, instead of keeping a cut one.
+            val out = java.io.FileOutputStream(write.fileDescriptor)
             try {
-                ParcelFileDescriptor.AutoCloseOutputStream(write).use { out -> l.open().use { it.copyTo(out, 1 shl 16) } }
-            } catch (_: IOException) { // the other app stopped reading
+                l.open().use { it.copyTo(out, 1 shl 16) }
+                out.flush(); write.close()
+            } catch (x: Exception) {
+                runCatching { write.closeWithError(if (x is IOException) "stopped" else "not readable") }
             }
         }
         return read
@@ -62,6 +67,12 @@ class ShareProvider : ContentProvider() {
             val id = java.util.UUID.randomUUID().toString()
             loans[id] = Loan(name.ifBlank { "file" }, mime.ifBlank { "application/octet-stream" }, open)
             return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name.ifBlank { "file" }).build()
+        }
+
+        /** Like [lend], under a fixed [id]: the picture in a notification, lent again each time it is shown, keeps one place. */
+        fun keep(c: Context, id: String, name: String, mime: String, open: () -> InputStream): Uri {
+            loans[id] = Loan(name, mime, open)
+            return Uri.Builder().scheme("content").authority("${c.packageName}.share").appendPath(id).appendPath(name).build()
         }
 
         fun view(c: Context, name: String, mime: String, open: () -> InputStream) =

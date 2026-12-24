@@ -33,6 +33,18 @@ class OldFilesTest {
     private suspend fun Phone.offline() { e.wanted.value = false; until("$name is offline") { e.online.value == Online.OFF } }
     private suspend fun Phone.back() { e.wanted.value = true; online() }
 
+    /** "Free up space" must not take the file of a message that has not gone yet: it would go without it, and nobody has it. */
+    @Test fun aFileThatHasNotGoneYetStays() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.offline()
+        val g = a.e.chats.send(b.id, "look", listOf(a.video()))
+        a.e.media.free(listOf(a.file(g)))
+        assertNotNull("kept while it waits", a.file(g).path)
+        a.back()
+        b.has(g)
+        assertArrayEquals(bytes, b.content(g))
+    }
+
     @Test fun theServiceForgetsWhatEverybodyHasAndTheOtherPhoneSendsItAgain() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val g = a.e.chats.send(b.id, "look", listOf(a.video()))

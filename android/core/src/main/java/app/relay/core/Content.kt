@@ -48,6 +48,10 @@ data class FileRef(
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 
+/** A card as another phone sent it, made safe to show and to open: only a web address that stands in the words, with words of a sensible length. */
+fun LinkCard.safeIn(text: String): LinkCard? =
+    takeIf { (url.startsWith("https://", true) || url.startsWith("http://", true)) && url.length <= 2048 && text.contains(url) }?.copy(title = title.take(200), about = about.take(400))
+
 @Serializable @SerialName("edit") data class EditText(val target: String, val text: String, val mentions: List<Mention> = emptyList()) : Content
 @Serializable @SerialName("delete") data class Delete(val target: String) : Content
 /** A null emoji takes the reaction back. */
@@ -86,9 +90,19 @@ data class GroupState(
     val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, val dye: Int = -1,
     /** Who made the group; no later admin can remove them or take their right. Empty in groups from older apps. */ val creator: String = "",
     /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int = Everyone.ALL,
+    /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean = false,
 ) : Content
 
-object Everyone { const val ALL = 0; const val ADMINS = 1; /** The [Mention.who] that names everybody in a group. */ const val WHO = "*" }
+/**
+ * Who may do what in a group. The column `everyone` of a chat holds both: the lowest bit says who names everybody at once,
+ * [QUIET] that only admins write.
+ */
+object Everyone {
+    const val ALL = 0; const val ADMINS = 1; /** The [Mention.who] that names everybody in a group. */ const val WHO = "*"
+    const val QUIET = 2
+    fun naming(everyone: Int) = everyone and 1
+    fun quiet(everyone: Int) = everyone and QUIET != 0
+}
 
 @Serializable @SerialName("leave") data object Leave : Content
 /** [default]: the sender's choice for every new chat, sent when the chat began; where both sides have one, the shorter counts. */

@@ -199,7 +199,9 @@ private fun GroupInfo(x: ChatItem) {
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
     if (admin && !x.chat.left) Card(Modifier.padding(top = 12.dp)) {
-        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", x.chat.everyone == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", Everyone.naming(x.chat.everyone) == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+        Line()
+        Toggle("Only admins write", "The others read, react and vote. Every phone in the group keeps to it.", Everyone.quiet(x.chat.everyone), icon = R.drawable.ic_edit) { on -> a.run { chats.setQuiet(id, on) } }
     }
     Section(plural(people.size, "member"))
     Card {
