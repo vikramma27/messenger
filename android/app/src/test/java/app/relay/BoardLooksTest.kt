@@ -111,7 +111,7 @@ class BoardLooksTest {
                          {"seat":2,"out":false,"done":true,"found":true,"used":3,"rows":[${mark("story")},${mark("rhino")},${mark("rhyme")}]}"""
     private val r3 = listOf(row("crane"), row("merry"), row("hymns")).joinToString(",")
 
-    private fun hush(): List<Pair<String, Table>> = listOf(
+    internal fun hush(): List<Pair<String, Table>> = listOf(
         "hush-start" to table("words", 1, words("", "", ""","fit":2315,"lamp":true""")),
         "hush-middle" to table("words", 2, words(r3, two, ""","fit":37,"lamp":true"""), listOf(ev("guess", 0, """{"row":2,"marks":"${mk("hymns")}"}"""), ev("found", 2, """{"used":3}""")), 3),
         "hush-lamp" to table("words", 3, words("$r3,{\"pos\":1,\"letter\":\"h\"}", two, ""","fit":4,"lamp":false""", """[{"type":"guess"},{"type":"stop"}]"""), listOf(ev("lamp", 0, """{"row":3}""")), 3),
@@ -132,7 +132,7 @@ class BoardLooksTest {
     private val mid = arrayOf(3 to 0, 10 to 1, 2 to 1, 4 to 0, 17 to 0, 11 to 1, 9 to 0, 1 to 1, 24 to 1, 5 to 0)
     private fun heightsOf(vararg at: Pair<Int, Int>) = IntArray(7).also { h -> at.forEach { (i, _) -> h[i % 7] = maxOf(h[i % 7], i / 7 + 1) } }
 
-    private fun bead(): List<Pair<String, Table>> {
+    internal fun bead(): List<Pair<String, Table>> {
         val h = heightsOf(*mid)
         val pulls = """,{"type":"pull","col":3,"risk":false},{"type":"pull","col":4,"risk":true},{"type":"pull","col":5,"risk":false}"""
         val won = arrayOf(3 to 0, 10 to 0, 17 to 0, 24 to 0, 4 to 1, 11 to 1, 2 to 1, 5 to 1, 9 to 1)
@@ -159,7 +159,7 @@ class BoardLooksTest {
     private val four = listOf(lp(0, 0, "-1,5,5,30"), lp(1, 1, "8,20,-1,56", home = 1), lp(2, 2, "-1,-1,47,51"), lp(3, 3, "3,3,3,-1")).joinToString(",")
     private val two0 = lp(1, 2, "36,-1,-1,-1")
 
-    private fun homeward(): List<Pair<String, Table>> = listOf(
+    internal fun homeward(): List<Pair<String, Table>> = listOf(
         "ludo-start" to table("ludo", 31, ludo(lp(0, 0, "-1,-1,-1,-1") + "," + lp(1, 2, "-1,-1,-1,-1"), """{"type":"roll"}""")),
         "ludo-middle" to table("ludo", 32, ludo(four, mv(1, 9, "2,5") + "," + mv(2, 9, "2,5") + "," + mv(3, 34), phase = "move", dice = 4), listOf(ev("roll", 0, """{"dice":4}""")), 4),
         "ludo-capture" to table("ludo", 33, ludo(lp(0, 0, "-1,-1,-1,-1", 1) + "," + two0, """{"type":"roll"}""", dice = 5), listOf(ev("move", 1, """{"token":0,"from":31,"to":36,"ring":10}"""), ev("capture", 1, """{"victim":0,"token":0}"""))),
@@ -207,7 +207,7 @@ class BoardLooksTest {
     private val hand7 = listOf(3, 12, 27, 33, 47, 60, 101)
     private fun shadesLost() = "shades-lost" to table("vannam", 49, shades(listOf(3, 12, 27), 33, "", vp(0, 3) + "," + vp(1, 0) + "," + vp(2, 5), turn = -1, phase = "over", extra = ""","result":{"winner":1,"ranks":[1,0,2]}""").replace("\"result\":null", "\"r0\":null"),
         listOf(ev("play", 1, """{"card":${card(33)},"suit":"manjal"}"""), ev("gameOver", 1, """{"ranks":[1,0,2],"scores":[22,0,61]}""")), 3, done = true, past = "wlwl")
-    private fun shadesSet(): List<Pair<String, Table>> = listOf(
+    internal fun shadesSet(): List<Pair<String, Table>> = listOf(
         "shades-deal" to table("vannam", 41, shades(hand7, 5, plays(3, 101) + """,{"type":"draw"}""", vp(0, 7) + "," + vp(1, 7) + "," + vp(2, 7), discard = 1), seats = 3),
         "shades-middle" to table("vannam", 42, shades(listOf(3, 12, 27, 47, 60, 101), 9, plays(3, 12, 101) + """,{"type":"draw"}""", vp(0, 6) + "," + vp(1, 4) + "," + vp(2, 5)),
             listOf(ev("play", 1, """{"card":${card(7)},"suit":"neelam"}"""), ev("play", 2, """{"card":${card(9)},"suit":"neelam"}""")), 3),

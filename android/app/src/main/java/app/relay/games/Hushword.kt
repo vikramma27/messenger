@@ -328,7 +328,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     header()
                 }
             },
-            seats = { CallFaces(t.seats.orEmpty().map { it.account }, players.map { it.int("seat") }, -1, me) },
+            seats = { CallFaces(t.seats.orEmpty().map { it.account }, players.map { it.int("seat") }, -1, me, names) },
             square = false,
             controlsHeight = keyHeight * 3 + 12.dp,
             status = { StatusLine(if (done && shown) "" else status) },

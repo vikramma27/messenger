@@ -1,6 +1,18 @@
 package app.relay.games
 
 import app.relay.core.mono
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -134,6 +146,16 @@ fun GamePage(room: String, secret: String) {
         }
     }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" }
+    // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    val view = LocalView.current
+    LaunchedEffect(room) { focus.clearFocus(true); keyboard?.hide(); ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime()) }
+    val callRoom = LocalCallRoom.current
+    val roomCards = remember(room) { mutableStateOf<List<SeatChip>>(emptyList()) }
+    // My turn comes while a face is shown large: the board is given back its room.
+    val myTurnNow = t?.myTurn() == true
+    LaunchedEffect(myTurnNow) { if (myTurnNow) callRoom?.grown?.value = null }
     DisposableEffect(room) { onDispose { engine.open.value = null } }
     // The screen going off or another app in front ends being at the table at once, not only when the whole app stops.
     // Opening the table again (the page, or the app coming back to it) is being back: the app stops playing for this person.
@@ -204,7 +226,8 @@ fun GamePage(room: String, secret: String) {
             LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) t.here else null),
             LocalSigns provides liveHere,
             LocalTell provides { what, value -> tables.tell(room, what, value) },
-        ) {
+            LocalRoomCards provides roomCards,
+        ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty()) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
@@ -217,7 +240,7 @@ fun GamePage(room: String, secret: String) {
                     // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
                     if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, seatNames(t), sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -233,7 +256,7 @@ fun GamePage(room: String, secret: String) {
                     if (t.status == "playing" && (t.resting || mineAuto)) Resting(t.resting)
                 } }
             }
-        } }
+        } } }
     }
 
     val home = chat
@@ -270,8 +293,7 @@ fun GamePage(room: String, secret: String) {
 }
 
 @Composable
-private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit) {
-    val names = seatNames(t)
+internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit) {
     val still = Ui.still
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
@@ -416,7 +438,7 @@ private fun news(t: Table, names: List<String>): List<String> {
 
 /** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
 @Composable
-private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onBack: () -> Unit, onPlayFor: () -> Unit) {
+internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onBack: () -> Unit, onPlayFor: () -> Unit) {
     val turn = t.game?.int("turn") ?: -1
     val words = t.kind == "words"
     val mine = t.myTurn() || (words && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
@@ -429,16 +451,15 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
     }
     // who of the people at the table does not have it open right now (only known while this phone is connected)
     val seats = t.seats.orEmpty()
-    val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here } ?: -1
+    // In a call, a phone that says it shows this table is at it, whatever the service heard last.
+    val call = LocalCallRoom.current
+    val missing = if (!connected || t.here.isEmpty()) -1 else seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].left && it !in t.here && call?.atTable?.invoke(seats[it].account) != true } ?: -1
+    val inCall = missing >= 0 && call != null && seats[missing].account in call.accounts
     // What the app did for whom is news only until the next move is made (the events are those of the last move).
     val playedNow = seats.map { it.played }
     val newsMove = remember(playedNow) { t.events }
     val news = news(t, names).firstOrNull { "until" in it || "plays for" in it || t.events == newsMove }
-    val absent = when {
-        missing < 0 -> null
-        !seats[missing].online -> "${nameAt(names, missing)} has no connection."
-        else -> "${nameAt(names, missing)} is not at the table."
-    }
+    val absent = if (missing < 0) null else absentWords(nameAt(names, missing), seats[missing].online, inCall)
     val line = when {
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
         t.away && !mine -> "$who has no connection. Their time starts when they are back."
@@ -454,7 +475,7 @@ private fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: B
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
             if (seats.getOrNull(t.you)?.auto == true) Button("Go on myself", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onBack)
-            else if (line == absent && line != null) Button("Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
+            else if (line == absent && line != null) Button(if (inCall) "Ask to the table" else "Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
             else if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)
             else if (t.canNudge) Button("Nudge", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onNudge)
         }
@@ -615,5 +636,55 @@ private fun Resting(rests: Boolean) {
             Say(if (rests) "The table rests" else "The app plays for you", Type.title, color = c.text, lines = 1)
             Say(if (rests) "Nobody is at the table, so nobody's time runs. Touch the table to go on yourself." else "Touch the table to go on yourself.", Type.bodySmall, color = c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
         }
+    }
+}
+
+/** What the line above a running game says of somebody who does not have the table open; in a call, never "call back". */
+internal fun absentWords(name: String, online: Boolean, inCall: Boolean) = when {
+    !online -> "$name has no connection."
+    inCall -> "$name is in the call, not at the table yet."
+    else -> "$name is not at the table."
+}
+
+/**
+ * The room of the call as the table knows it: each person's seat, name, score line and turn as the game shows them,
+ * the winners once the board has played the last move; in the lobby the seats with who is host.
+ */
+internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, playing: Boolean): List<RoomCard> {
+    val seats = t.seats.orEmpty()
+    val result = t.game?.obj("result")?.takeIf { t.status == "done" && !playing }
+    val won = when { result == null -> emptySet(); "winners" in result -> result.ints("winners").toSet(); else -> setOf(result.int("winner")) }
+    if (t.status == "lobby" || shown.isEmpty()) return seats.mapIndexed { i, s -> RoomCard(s.account, i, nameAt(names, i), if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", false) }
+    return shown.map { RoomCard(seats.getOrNull(it.seat)?.account.orEmpty(), it.seat, it.name, it.note, it.active && t.status == "playing", it.seat in won) }
+}
+
+/**
+ * The table with the room of a call: above it on a phone held upright, beside it when the screen is wider than high.
+ * The room is as large as the screen allows while the board and the controls stay whole; a touched face grows it, and
+ * the board under it gets smaller but stays where it is. Without a call the table has the whole place.
+ */
+@Composable
+internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth > maxHeight
+    val mw = maxWidth
+    val mh = maxHeight
+    // Back while a face is shown large makes it small again before it leaves the table.
+    androidx.activity.compose.BackHandler(room?.grown?.value != null) { room?.grown?.value = null }
+    val g by animateFloatAsState(if (room?.grown?.value != null) 1f else 0f, if (Ui.still) snap() else tween(260), label = "grow")
+    fun mix(a: Dp, b: Dp) = a + (b - a) * g
+    val gap = 6.dp
+    if (wide) Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+        if (room != null) {
+            val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
+            room.room(cards, true, Modifier.width(mix(base, maxOf(base, mw * 0.42f))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
+        }
+    } else Column(Modifier.fillMaxSize()) {
+        if (room != null) {
+            val base = (mh * 0.23f).coerceIn(112.dp, 230.dp)
+            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(mh * 0.46f, mw * 0.95f, base * 1.7f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
+            Spacer(Modifier.height(gap))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
 }

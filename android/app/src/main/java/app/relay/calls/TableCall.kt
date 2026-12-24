@@ -52,6 +52,8 @@ import app.relay.core.Bond
 import app.relay.core.ChatKind
 import app.relay.games.LocalCallStrip
 import app.relay.games.LocalSeatVideo
+import app.relay.games.LocalCallRoom
+import app.relay.games.CallRoomUi
 import app.relay.ui.Avatar
 import app.relay.ui.Glyph
 import app.relay.ui.IconBtn
@@ -124,9 +126,10 @@ private fun callable(graph: Graph, room: String): Boolean {
 private tailrec fun Context.activity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.activity()
 
 /**
- * Around a game table: during a call gives the table the live faces ([LocalSeatVideo]) and the call's strip
- * ([LocalCallStrip]); without one, a strip to call the people at the table. Leaving the table during a call brings the
- * call page back; when the call ends, the table goes on without it.
+ * Around a game table: during a call the table is a room with everybody in the call in it ([LocalCallRoom]): their live
+ * pictures, or their faces with a ring that moves with the voice, above the table (beside it on a wide screen) from the lobby
+ * to the end of the game, with the call's buttons on one's own picture. Without a call, a strip to call the people at the table.
+ * Leaving the table during a call brings the call page back; when the call ends, the table goes on without it.
  */
 @Composable
 fun TableCall(room: String, content: @Composable () -> Unit) {
@@ -139,9 +142,8 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val t = all[room]
     val c = now?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING }
     val seen = awake()
-    var big by remember { mutableStateOf<String?>(null) }
 
-    // Sitting down: the others send small pictures, and the voices are read for the rings.
+    // Sitting down: the others send pictures no larger than the table shows, and the voices are read for the rings.
     LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true } }
     DisposableEffect(room) {
         onDispose {
@@ -163,28 +165,43 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     // Everybody in the call is there: the table starts by itself.
     LaunchedEffect(t?.rev, c?.others?.size) { graph.startWhenAllSit(room) }
 
-    val me = graph.engine.me.collectAsStateWithLifecycle().value?.id
+    val meNow = graph.engine.me.collectAsStateWithLifecycle().value
+    val me = meNow?.id
+    // The small faces some boards draw at their seats (Shades) stay faces with a ring: the live pictures are in the room.
     val faces: ((String, Modifier) -> (@Composable () -> Unit)?)? = remember(c, me) {
         if (c == null) null else ({ who: String, m: Modifier ->
             val s = c.seats.find { it.who == who && it.here }
-            if (s == null && who != me) null else { val face: @Composable () -> Unit = { LiveFace(c, s, m) { big = who } }; face }
+            if (s == null && who != me) null else { val face: @Composable () -> Unit = { LiveFace(c, s, m) }; face }
         })
     }
-    val calling = rememberTableCaller(room)
-    val inCall: @Composable () -> Unit = { if (c != null) Shown { TableStrip(c) } }
-    val noCall: @Composable () -> Unit = { CallTheTable(calling) }
-    val strip = if (c != null) inCall else if (t != null && callable(graph, room)) noCall else null
-    CompositionLocalProvider(LocalSeatVideo provides faces, LocalCallStrip provides strip) {
-        Box(Modifier.fillMaxSize()) {
-            content()
-            val x = c
-            val who = big
-            AnimatedVisibility(x != null && who != null, Modifier.align(Alignment.Center), enter = fadeIn() + scaleIn(initialScale = 0.6f), exit = fadeOut() + scaleOut(targetScale = 0.6f)) {
-                if (x != null && who != null) LiveFace(x, x.seats.find { it.who == who && it.here }, Modifier.size(240.dp)) { big = null }
-            }
-        }
+    val grown = remember(room) { mutableStateOf<String?>(null) }
+    val ways by calls.route.ways.collectAsStateWithLifecycle()
+    val way by calls.route.now.collectAsStateWithLifecycle()
+    val roomUi = if (c == null || me == null || meNow == null) null else {
+        val accounts = remember(c, me, c.seats.map { it.who to it.place }) { (listOf(me) + c.seats.filter { it.place != Place.GONE }.map { it.who }).toSet() }
+        val self = Me(me, meNow.name.ifEmpty { "You" }, meNow.picture) { calls.room?.self }
+        val buttons = RoomActs(
+            mute = { calls.mute(!c.muted) },
+            camera = {
+                // The question for the camera is asked on the call page, where the answer can be shown.
+                if (c.camera || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { calls.camera(!c.camera); CallService.refresh(context) }
+                else context.startActivity(Calls.intent(context))
+            },
+            route = if (ways.size > 1) ({ val i = ways.indexOfFirst { it == way }; calls.route.choose(ways[(i + 1).mod(ways.size)]) }) else null,
+            routeIcon = when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up },
+            routeWords = "Sound from ${way?.name ?: "the phone"}",
+            end = { calls.hangUp() },
+            page = { context.startActivity(Calls.intent(context)) },
+            resume = { calls.resume() },
+            fit = { px -> calls.fit(px) },
+        )
+        CallRoomUi(accounts, grown, { cards, wide, m -> Shown { CallRoom(c, self, cards, wide, grown, buttons, m) } }) { acc -> c.seats.any { it.who == acc && it.here && it.small } }
     }
-    LaunchedEffect(big) { if (big != null) { delay(2_500); big = null } }
+    LaunchedEffect(c == null) { if (c == null) grown.value = null }
+    val calling = rememberTableCaller(room)
+    val noCall: @Composable () -> Unit = { CallTheTable(calling) }
+    val strip = if (c == null && t != null && callable(graph, room)) noCall else null
+    CompositionLocalProvider(LocalSeatVideo provides faces, LocalCallStrip provides strip, LocalCallRoom provides roomUi) { content() }
 }
 
 @Composable
@@ -193,39 +210,26 @@ private fun Shown(content: @Composable () -> Unit) {
     content()
 }
 
-/** One face at the table: the live picture when the camera is on, else the face with a ring that grows with the voice. */
+/** A small face at a seat on a board: the face with a ring that grows with the voice. */
 @Composable
-private fun LiveFace(c: Call, s: Seat?, modifier: Modifier, onTap: () -> Unit) {
-    val calls = LocalActs.current.graph.calls
-    val camera = if (s == null) c.camera else s.camera
-    val picture = if (s == null) calls.room?.self else s.picture
+private fun LiveFace(c: Call, s: Seat?, modifier: Modifier) {
     val name = s?.name ?: "You"
     val ring = Ui.dye.solid
-    val still = Ui.still
-    // Glides into the seat once, quickly; nothing moves afterwards unless somebody speaks.
-    val come = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { come.animateTo(1f, app.relay.ui.Motion.soft(still)) }
     BoxWithConstraints(
         modifier
-            .graphicsLayer { val k = 0.6f + 0.4f * come.value; scaleX = k; scaleY = k; alpha = come.value }
             .drawBehind {
                 val level = (s?.level ?: 0f).coerceIn(0f, 1f) // read while drawing: a level change redraws, nothing recomposes
-                if (level > 0.02f) drawCircle(ring, size.minDimension / 2f + 2.dp.toPx() + level * 4.dp.toPx(), style = Stroke(2.dp.toPx() + level * 2.dp.toPx()))
+                if (level > 0.02f) drawCircle(ring, size.minDimension / 2f + 1.dp.toPx() + level * 3.dp.toPx(), style = Stroke(1.5f.dp.toPx() + level * 1.5f.dp.toPx()))
             }
             .clip(CircleShape)
-            .background(Ui.dye.cloth)
-            .semantics { contentDescription = if (s == null) "You, in the call" else "$name, in the call"; onClick("Show larger") { onTap(); true } }
-            .clickable(onClick = onTap),
+            .semantics { contentDescription = if (s == null) "You, in the call" else "$name, in the call" },
         Alignment.Center,
-    ) {
-        if (camera && picture != null) Film(picture, s == null && c.front, Modifier.fillMaxSize())
-        else Avatar(s?.who ?: "me", name, s?.avatar, minOf(maxWidth, maxHeight))
-    }
+    ) { Avatar(s?.who ?: "me", name, s?.avatar, minOf(maxWidth, maxHeight)) }
 }
 
 /** The call at the top of the table: time, microphone, camera, sound, the call page and hang up. */
 @Composable
-private fun TableStrip(c: Call) {
+internal fun TableStrip(c: Call) {
     val graph = LocalActs.current.graph
     val calls = graph.calls
     val context = LocalContext.current

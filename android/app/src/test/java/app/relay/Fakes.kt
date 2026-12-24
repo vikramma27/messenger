@@ -45,6 +45,9 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override fun add(x: Ice) { routes++; go() }
     override suspend fun health() = Wire.Health(0.3f, false)
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
+    /** The size the other phone said it shows this one at; -1 until it says. */
+    var fitted = -1
+    override fun fit(px: Int) { fitted = px }
     override fun close() { closed = true; Air.wires.remove(id) }
 
     fun cut() { open = false; on.lost() }

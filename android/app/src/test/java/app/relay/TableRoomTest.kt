@@ -1,0 +1,300 @@
+package app.relay
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import app.relay.calls.Call
+import app.relay.calls.CallRoom
+import app.relay.calls.LocalFilm
+import app.relay.calls.Me
+import app.relay.calls.Place
+import app.relay.calls.Rates
+import app.relay.calls.RoomActs
+import app.relay.calls.Stage
+import app.relay.calls.TableAsk
+import app.relay.calls.fitted
+import app.relay.calls.openAsk
+import app.relay.calls.rates
+import app.relay.calls.wantOf
+import app.relay.core.Theme
+import app.relay.games.CallRoomUi
+import app.relay.games.ClockNow
+import app.relay.games.Beadfall
+import app.relay.games.Homeward
+import app.relay.games.Hushword
+import app.relay.games.LocalCallRoom
+import app.relay.games.LocalRoomCards
+import app.relay.games.LocalTurnClock
+import app.relay.games.Lobby
+import app.relay.games.SeatChip
+import app.relay.games.Shades
+import app.relay.games.TableWithRoom
+import app.relay.games.TurnStrip
+import app.relay.games.absentWords
+import app.relay.games.roomCardsOf
+import app.relay.ui.AppTheme
+import app.relay.ui.LocalHaptics
+import app.relay.ui.TopBar
+import app.relay.ui.Ui
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import app.relay.calls.Seat as CallSeat
+import app.relay.core.Room as Table
+
+/**
+ * In a call the table is a room with both people in it: large pictures above the board (beside it on a wide screen), from
+ * the lobby to the finale, whose turn told by the thread round the picture, every state of the call in the same place.
+ * Pictures of the real page parts in build/shots/faces; the live pictures are drawn stand-ins of two people.
+ */
+@RunWith(RobolectricTestRunner::class)
+class TableRoomTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val fx = BoardLooksTest()
+    private val names = listOf("You", "Contact", "Guest", "Computer 4")
+
+    // ---- the plumbing
+
+    @Test fun theOthersSendNoMoreThanTheTableShows() {
+        assertEquals("the call page asks for everything", 0, wantOf(""))
+        assertEquals("an older app's small", 480, wantOf("yes"))
+        assertEquals(360, wantOf("360"))
+        val full = rates(1, false)
+        assertEquals("nothing measured: as it comes", full.scale, fitted(full, 0, 720).scale, 0.0)
+        val small = fitted(full, 360, 720)
+        assertEquals("a picture 360 pixels long from a 720 camera: half", 2.0, small.scale, 0.01)
+        assertTrue("fewer bits for the smaller picture", small.video < full.video / 3)
+        assertEquals("the voice is never touched", full.sound, small.sound)
+        assertEquals("large pictures get all of it", full.video, fitted(full, 1400, 720).video)
+        val saving = rates(1, true)
+        assertTrue("less data never gets more", fitted(saving, 600, 360).video <= saving.video)
+    }
+
+    @Test fun anAskIsAnsweredOnceThisPhoneSits() {
+        val c = Call("c", "chat", false, false, "a1", "Contact", null, 0, true)
+        c.table = TableAsk("t1", "s", "ludo", "Contact", false, false)
+        assertEquals("t1", openAsk(c)?.room)
+        c.sat = "t1"
+        assertNull("sat down: the call page no longer asks", openAsk(c))
+        c.table = TableAsk("t2", "s", "beads", "Contact", false, false)
+        assertEquals("a new table is a new ask", "t2", openAsk(c)?.room)
+    }
+
+    @Test fun inACallNobodyIsCalledBack() {
+        assertEquals("Contact is in the call, not at the table yet.", absentWords("Contact", true, true))
+        assertEquals("Contact is not at the table.", absentWords("Contact", true, false))
+        assertEquals("Contact has no connection.", absentWords("Contact", false, true))
+    }
+
+    @Test fun theRoomKnowsScoresTurnsAndTheWinner() {
+        val start = fx.homeward().toMap().getValue("ludo-start").let { it.copy(status = "lobby") }.human()
+        val lobby = roomCardsOf(start, names, emptyList(), false)
+        assertEquals(listOf("Host", "Guest"), lobby.map { it.note })
+        val won = fx.homeward().toMap().getValue("ludo-won").human()
+        val cards = roomCardsOf(won, names, listOf(SeatChip(0, "You", "4 home", false), SeatChip(1, "Contact", "2 home", false)), false)
+        assertEquals(listOf(true, false), cards.map { it.won })
+        assertFalse("not before the board has played the last move", roomCardsOf(won, names, listOf(SeatChip(0, "You", "", false)), true).any { it.won })
+    }
+
+    // ---- the room on screen
+
+    private fun Table.human() = copy(seats = seats.orEmpty().mapIndexed { i, s -> s.copy(account = "a$i", bot = i > 1, online = true) })
+
+    private var shown by mutableStateOf<Table?>(null)
+    private var dark by mutableStateOf(false)
+    private var call by mutableStateOf(newCall(true))
+    private var clock by mutableStateOf<ClockNow?>(null)
+    private val grown = mutableStateOf<String?>(null)
+    private var films = 0
+
+    private fun newCall(video: Boolean, contactCamera: Boolean = video, myCamera: Boolean = video) =
+        Call("c", "chat", false, true, "a0", "Contact", null, 0, video).apply {
+            stage = Stage.ON; camera = myCamera
+            seats += CallSeat("a1", "Contact", null).apply { device = 1; place = Place.ON; camera = contactCamera; picture = if (contactCamera) "a1" else null; level = 0.5f }
+        }
+
+    // Stand-ins for the two live pictures: a head and shoulders of their own colours, easy to tell apart at arm's length.
+    private val fakeFilm: @Composable (Any?, Boolean, Modifier) -> Unit = { who, _, m ->
+        remember(who) { films++; 0 }
+        val one = who == "a1"
+        Canvas(m) {
+            val w = size.width; val h = size.height
+            drawRect(Brush.verticalGradient(if (one) listOf(Color(0xFF3E5C6E), Color(0xFF243641)) else listOf(Color(0xFF8C6A4F), Color(0xFF4E3A2C))))
+            val r = minOf(w, h) * 0.22f
+            val cx = w / 2; val cy = h * 0.46f
+            drawOval(if (one) Color(0xFF2E4A8C) else Color(0xFF7A3B2E), Offset(cx - r * 2.1f, cy + r * 1.05f), Size(r * 4.2f, r * 3f))
+            drawCircle(if (one) Color(0xFFE0B38F) else Color(0xFFC08A62), r, Offset(cx, cy))
+            drawArc(if (one) Color(0xFF1E1A18) else Color(0xFF3A2A20), 180f, 180f, true, Offset(cx - r * 1.05f, cy - r * 1.15f), Size(r * 2.1f, r * 1.6f))
+            if (one) drawRect(Color(0xFF1E1A18), Offset(cx - r * 1.05f, cy - r * 0.4f), Size(r * 0.3f, r * 1.1f))
+            drawCircle(Color(0xFF231A15), r * 0.1f, Offset(cx - r * 0.38f, cy + r * 0.05f)); drawCircle(Color(0xFF231A15), r * 0.1f, Offset(cx + r * 0.38f, cy + r * 0.05f))
+            drawArc(Color(0xFF6B2F2A), 20f, 140f, false, Offset(cx - r * 0.4f, cy + r * 0.1f), Size(r * 0.8f, r * 0.55f), style = Stroke(r * 0.09f))
+        }
+    }
+
+    @Composable
+    private fun Page() {
+        val t = shown ?: return
+        AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) {
+            val c = call
+            val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
+            val ui = CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, RoomActs(), m) }) { true }
+            val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
+            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
+                Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
+                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
+                    if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                        TableWithRoom(ui, roomCardsOf(t, names, cards.value, false)) {
+                            if (t.status == "lobby") Lobby(t, names, false, { _, _ -> }, {}, {}, {}, {}, false, {})
+                            else when (t.kind) {
+                                "words" -> Hushword(t, names, false, {}, {})
+                                "beads" -> Beadfall(t, names, false, {}, {})
+                                "ludo" -> Homeward(t, names, false, {}, {})
+                                else -> Shades(t, names, false, {}, {})
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scenes(): List<Pair<String, Table>> {
+        val h = fx.homeward().toMap(); val b = fx.bead().toMap(); val w = fx.hush(); val s = fx.shadesSet().toMap()
+        return listOf(
+            "lobby" to h.getValue("ludo-start").copy(status = "lobby").human(),
+            "homeward" to h.getValue("ludo-start").human(),
+            "homeward-four" to h.getValue("ludo-middle").human(),
+            "beadfall" to b.getValue("bead-middle").human(),
+            "hushword" to w[1].second.human(),
+            "shades" to s.getValue("shades-choose").human(),
+            "finale" to h.getValue("ludo-won").human(),
+        )
+    }
+
+    private fun show(t: Table, isDark: Boolean = false) { shown = null; rule.waitForIdle(); dark = isDark; shown = t; rule.mainClock.advanceTimeBy(2_500); rule.waitForIdle() }
+
+    private fun shoot(name: String) = captureScreenRoboImage("build/shots/faces/$name.png")
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    /** The room is large, and the board and the controls stay whole on the screen. */
+    private fun whole(what: String, least: Float) {
+        val root = rule.onNodeWithTag("call-room", useUnmergedTree = true).fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.last().boundsInRoot }
+        val room = bounds("call-room")
+        assertTrue("$what: the room is ${room.height / dens()} dp high", maxOf(room.height, room.width) / dens() >= least)
+        if (shown?.status == "playing") for (tag in listOf("board", "controls")) {
+            val b = bounds(tag)
+            assertTrue("$what: $tag ends at ${b.bottom}, inside ${root.bottom}", b.bottom <= root.bottom + 1 && b.right <= root.right + 1 && b.height > 40 * dens())
+        }
+    }
+
+    private fun dens() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.density
+
+    private fun press(label: String) {
+        val n = rule.onAllNodes(SemanticsMatcher("can be pressed: $label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }).fetchSemanticsNodes(false)
+        assertTrue("nothing to press: $label", n.isNotEmpty())
+        rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
+        rule.waitForIdle()
+    }
+
+    private fun every(prefix: String, least: Float) {
+        rule.setContent { Page() }
+        for ((name, t) in scenes()) for (d in listOf(false, true)) {
+            show(t, d)
+            whole("$prefix $name", least)
+            shoot("$prefix-$name${if (d) "-dark" else ""}")
+        }
+    }
+
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun phone() {
+        every("phone", 110f)
+        // A face touched grows, the board under it stays; touched again, back. My turn coming gives the board back too.
+        show(scenes().toMap().getValue("homeward-four"))
+        val before = bounds("call-room").height
+        val board = bounds("board")
+        press("Show larger")
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertTrue("the picture grew", bounds("call-room").height > before * 1.3f)
+        // The board folds smaller under the large face but stays on the screen, and the controls stay whole.
+        assertTrue("the board is still there: ${bounds("board").height / dens()} dp", bounds("board").height > 60 * dens())
+        whole("grown", 110f)
+        shoot("phone-grown")
+        press("Show smaller")
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals("back as it was", board, bounds("board"))
+        // States of the call, each in the same place: nothing under it moves.
+        val h = scenes().toMap().getValue("homeward")
+        show(h)
+        val still = bounds("board")
+        fun state(name: String, c: Call) { call = c; rule.mainClock.advanceTimeBy(600); rule.waitForIdle(); assertEquals("$name: the board stays", still, bounds("board")); shoot("phone-$name") }
+        state("voice", newCall(false))
+        state("camera-off", newCall(true, contactCamera = false))
+        state("my-camera-off", newCall(true, myCamera = false))
+        state("on-hold", newCall(true).apply { held = true })
+        state("reconnecting", newCall(true).apply { seats[0].place = Place.LOST })
+        state("weak", newCall(true).apply { seats[0].weak = true })
+        state("ringing", newCall(true).apply { seats[0].place = Place.RINGING; seats[0].device = 0 })
+        call = newCall(true)
+        // The turn clock runs round the picture of whose turn it is.
+        clock = ClockNow(30_000, 12_000, true, "You")
+        rule.mainClock.advanceTimeBy(300); rule.waitForIdle()
+        shoot("phone-clock")
+        clock = null
+        // The turn passes: the pictures are not made anew.
+        val made = films
+        // the table changes in place, as the service sends it: the page stays, only the turn moves on
+        shown = fx.homeward().toMap().getValue("ludo-stitch").human(); rule.mainClock.advanceTimeBy(2_500); rule.waitForIdle()
+        shown = fx.homeward().toMap().getValue("ludo-out").human(); rule.mainClock.advanceTimeBy(2_500); rule.waitForIdle()
+        assertTrue("pictures made anew on a turn change: ${films - made}", films - made <= 2)
+        assertTrue("both people are in the room", rule.onAllNodes(hasContentDescription("Contact", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        // The call's buttons are on my own picture, named for a screen reader.
+        for (l in listOf("Mute", "Stop video", "End the call")) assertTrue("button $l", rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false).isNotEmpty())
+        println("ROOM WORDS: " + rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }.filter { "You" in it || "Contact" in it }.take(4))
+    }
+
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun smallPhone() = every("small", 100f)
+
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
+    @Test fun tallPhoneLargeText() = every("tall", 130f)
+
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun phoneOnItsSide() = every("side", 170f)
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tablet() = every("tablet", 200f)
+
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun tabletUpright() = every("upright", 180f)
+}
