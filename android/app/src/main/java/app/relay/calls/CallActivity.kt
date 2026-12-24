@@ -100,18 +100,15 @@ class CallActivity : ComponentActivity() {
     private val lock = kotlinx.coroutines.flow.MutableStateFlow(true)
     private val keyguard get() = getSystemService(android.app.KeyguardManager::class.java)
     private val unlocked = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: Intent) { lock.value = keyguard.isKeyguardLocked } }
-    private val listener: Any? by lazy { if (Build.VERSION.SDK_INT >= 33) android.app.KeyguardManager.KeyguardLockedStateListener { lock.value = it } else null }
 
     private fun follow() {
         lock.value = keyguard.isKeyguardLocked
         val f = android.content.IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlocked, f, RECEIVER_NOT_EXPORTED) else registerReceiver(unlocked, f) // broadcasts of the system
-        if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.addKeyguardLockedStateListener(mainExecutor, listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
     }
 
     private fun unfollow() {
         runCatching { unregisterReceiver(unlocked) }
-        if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.removeKeyguardLockedStateListener(listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
     }
 
     private fun act(i: Intent?) {
