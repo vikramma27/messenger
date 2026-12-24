@@ -7,6 +7,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -98,5 +100,5 @@ class StatusLooksTest {
 
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAction() = performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
 private fun androidx.compose.ui.test.SemanticsNodeInteraction.performA11yAction(label: String) {
-    fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == label }.action()
+    performCustomAccessibilityActionWithLabel(label)
 }

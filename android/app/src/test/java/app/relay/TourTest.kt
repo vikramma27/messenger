@@ -25,7 +25,7 @@ import app.relay.core.Online
 import app.relay.core.FileState
 import app.relay.core.ListItem
 import app.relay.core.Phone
-import app.relay.core.Place as Spot
+import app.relay.core.Place as Location
 import app.relay.core.Poll
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -286,7 +286,7 @@ class TourTest {
         val group = e.chats.createGroup("Weekend circle", listOf(other.id), "Trips and food")
         until("group there") { other.e.dao.chat(group) != null }
         e.chats.sendPoll(group, Poll("Where do we go?", listOf("The hills", "The beach", "Stay at home")))
-        e.chats.sendPlace(group, Spot(13.0827, 80.2707, 12f, "The station"))
+        e.chats.sendPlace(group, Location(13.0827, 80.2707, 12f, "The station"))
         other.e.chats.send(group, "I can bring the food.")
         e.chats.schedule(other.id, e.now() + 50 * 3_600_000L, "Happy birthday! Lunch at twelve.")
         e.chats.schedule(other.id, e.now() + 9 * 3_600_000L, "Are you awake?")
