@@ -67,6 +67,7 @@ internal class Inbox(private val e: Engine) {
         val b = p.body
         if (b is Hello) return hello(d, b, c)
         if (b is JoinAsk) return with(e.joins) { asked(d.from, d.ts, b) }
+        if (b is Moved) return with(e.moves) { heard(d.from, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
             if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from), p.group, b); joined(p.group) }

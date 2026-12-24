@@ -57,7 +57,11 @@ internal class Mirror(private val e: Engine) {
         send(SyncLooks(chats = ids.mapNotNull { id -> chat(id)?.let { mark(id, t); look(it, t) } }, folders = folderList(), foldersAt = t))
     }
 
-    fun Tx.starred(ids: List<String>, on: Boolean) = send(if (on) SyncLooks(stars = ids) else SyncLooks(unstars = ids))
+    fun Tx.starred(ids: List<String>, on: Boolean) {
+        val t = e.now()
+        ids.forEach { put(Kv(AT + STAR + it, "$t:$on".encodeToByteArray())) }
+        send(if (on) SyncLooks(stars = ids) else SyncLooks(unstars = ids))
+    }
 
     /** Sends again what changed from [t] on: a phone linked at [t] did not hear it. */
     fun Tx.since(t: Long) {
@@ -65,7 +69,12 @@ internal class Mirror(private val e: Engine) {
         val looks = all.filter { at(it.id) >= t }.map { look(it, at(it.id)) }
         val people = all.mapNotNull { contact(it.id) }.filter { at("p/" + it.id) >= t }.map { look(it, at("p/" + it.id)) }
         val folderAt = at(FOLDERS).takeIf { it >= t }
-        if (looks.isNotEmpty() || people.isNotEmpty() || folderAt != null) send(SyncLooks(looks, people, if (folderAt != null) folderList() else null, folderAt ?: 0))
+        val stars = kvStarting(AT + STAR).mapNotNull { kv ->
+            val (at, on) = kv.v.decodeToString().split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            if ((at.toLongOrNull() ?: 0) >= t) kv.k.removePrefix(AT + STAR) to (on == "true") else null
+        }
+        if (looks.isNotEmpty() || people.isNotEmpty() || folderAt != null || stars.isNotEmpty())
+            send(SyncLooks(looks, people, if (folderAt != null) folderList() else null, folderAt ?: 0, stars.filter { it.second }.map { it.first }, stars.filter { !it.second }.map { it.first }))
     }
 
     /** What another phone of this person changed. A change that is older than the one here stays aside. */
@@ -97,5 +106,6 @@ internal class Mirror(private val e: Engine) {
     private companion object {
         const val AT = "look/"
         const val FOLDERS = "folders"
+        const val STAR = "s/"
     }
 }

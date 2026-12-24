@@ -111,17 +111,32 @@ fun SignedOutPage(host: MainActivity, graph: Graph, at: Long) {
     val key by produceState<String?>(null) { value = e.account.recoveryKey() }
     var busy by remember { mutableStateOf(false) }
     var erase by remember { mutableStateOf(false) }
+    var reopen by remember { mutableStateOf(false) }
+    val gone by produceState<Boolean?>(null, at) { value = e.account.accountGone() } // null: the service cannot be asked now
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         if (u != null) { busy = true; a.run({ a.say("The backup is saved") }) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException("no file")).use { engine.account.backup(it, true) } } finally { busy = false } } }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, androidx.compose.ui.Alignment.CenterVertically)) {
-        Say(if (restored) "Your backup is open, but not signed in" else "This phone was signed out on ${worded(at, "dMMMM")}", Type.headline, Modifier.semantics { heading() })
-        Say(if (restored) "The service did not take the account of this backup, or could not be reached. You can read the chats. Try again when the phone is online." else "It was removed from your account on another phone, or the service no longer knows the account. $SIGNED_OUT The chats on it stay here until you erase them.", Type.body, color = Ui.c.text2)
-        if (restored) Button("Try again", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Signed in again") }) { try { engine.account.enterAgain() } finally { busy = false } } }
+        if (gone == true) {
+            Say("The service no longer knows your account", Type.headline, Modifier.semantics { heading() })
+            Say("It was deleted, or the service lost it. You can open a new account with these chats. Your contacts and groups learn it by themselves, because your safety code stays the same. Contacts with an older version of the app have to connect with you again.", Type.body, color = Ui.c.text2)
+            Button("Open a new account with these chats", Modifier.fillMaxWidth(), busy = busy) { reopen = true }
+        } else {
+            Say(if (restored) "Your backup is open, but not signed in" else "This phone was signed out on ${worded(at, "dMMMM")}", Type.headline, Modifier.semantics { heading() })
+            Say(when {
+                gone == false && !restored -> "It was removed from your account on another phone. Your account still exists: link this phone again from a phone that is signed in. $SIGNED_OUT The chats on it stay here until you erase them."
+                restored -> "The service did not take the account of this backup, or could not be reached. You can read the chats. Try again when the phone is online."
+                else -> "It was removed from your account on another phone, or the service no longer knows the account. $SIGNED_OUT The chats on it stay here until you erase them."
+            }, Type.body, color = Ui.c.text2)
+        }
+        if (gone == true) Unit else if (restored) Button("Try again", Modifier.fillMaxWidth(), busy = busy) { busy = true; a.run({ a.say("Signed in again") }) { try { engine.account.enterAgain() } finally { busy = false } } }
         else Button("Link it again", Modifier.fillMaxWidth(), enabled = !busy) { graph.begin = "link"; a.run { engine.account.forgetHere() } }
         Button("Read the chats here", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { graph.reading.value = true }
         if (key != null) Button("Save a backup of what is here", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
         Button("Erase and start new", Modifier.fillMaxWidth(), Btn.TEXT, enabled = !busy) { erase = true }
+    }
+    if (reopen) Ask("Open a new account?", "Your chats, contacts and groups stay. Each contact sees a line in your chat that you have a new account.", "Open", danger = false, onNo = { reopen = false }) {
+        reopen = false; busy = true; a.run({ a.say("Your new account is open") }) { try { engine.account.reopen() } finally { busy = false } }
     }
     if (erase) Ask("Erase this phone?", if (key != null) "Every chat on it is erased. Save a backup first if you want to keep them." else "Every chat on it is erased and cannot come back.", "Erase", onNo = { erase = false }) { graph.reset() }
 }

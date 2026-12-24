@@ -112,6 +112,7 @@ class Engine(
     internal val finder = Finder(this)
     internal val mirror = Mirror(this)
     val joins = Joins(this)
+    internal val moves = Moves(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -261,6 +262,7 @@ class Engine(
         attempt { topUpKeys() }
         attempt { account.syncAccount() }
         attempt { account.renewPictures() }
+        scope.launch { attempt { moves.settle() } } // contacts who opened a new account
         scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
     }
 
@@ -378,6 +380,7 @@ class Engine(
         val c = contact(who) ?: return
         if (c.bond != Bond.FRIEND && c.bond != Bond.ASKING) return
         put(c.copy(bond = Bond.STRANGER))
+        put(Kv(Moves.WAS + who, c.bond.toString().encodeToByteArray())) // should they open a new account with the same identity
         if (chat(who) != null) with(chats) { notice(who, Notice("gone", listOf(who))) }
     }
 
