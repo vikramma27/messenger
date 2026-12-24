@@ -178,8 +178,10 @@ fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mo
 private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier) {
     val c = Ui.c
     val color = seatColor(p.seat)
+    // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
+    val away = isAway(p.seat)
     Row(
-        modifier.fillMaxHeight().clip(Shape.s).background(c.surface)
+        modifier.fillMaxHeight().graphicsLayer { alpha = if (away) 0.5f else 1f }.clip(Shape.s).background(c.surface)
             .drawBehind {
                 // The seat catches the light as the bead of the handover arrives, and the one before lets it go.
                 val ms = reel?.ms ?: REST
@@ -218,6 +220,7 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
         Say(text, Type.bodySmall, Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color = color, lines = 2, align = TextAlign.Center)
         if (now != null) TurnClock(now.total, now.left, now.mine, now.who, LocalStageKind.current, Modifier.matchParentSize())
+        CheerKey(Modifier.align(Alignment.CenterStart).size(CLOCK_SIDE * fs, h))
     }
 }
 
@@ -265,7 +268,7 @@ fun GameStage(
     ending: Finish? = null,
     ready: Boolean = true,
     header: @Composable () -> Unit = {},
-) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind) {
+) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
@@ -295,6 +298,7 @@ fun GameStage(
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
         }
     }
+    if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
     if (ending != null) Finale(kind, ending, ready, header)
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }

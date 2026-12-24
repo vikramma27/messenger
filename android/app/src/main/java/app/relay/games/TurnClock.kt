@@ -57,7 +57,10 @@ import kotlin.math.sin
 // passes them (a pulse, and on my own turn a tick and a touch). Time up: the reed beats the row in, a flash along the whole
 // width, and the word "Time". The light then walks to the next seat as at any handover.
 
-/** What the service said about the running turn clock; a new object for each word from the service. */
+/**
+ * What the service said about the running turn clock; a new object for each word from the service. When [left] is more than
+ * [total] the excess is a count-in before the first turn, shared by everybody: the seconds count down to the start.
+ */
 class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String)
 
 /** Given by the page while a turn clock runs; the stage's status room shows it. Nobody gives it when the table plays without one. */
@@ -91,7 +94,7 @@ private const val PLUCK = 5      // the rush: the last five seconds
 private const val UP_MS = 1400L  // how long "time is up" stays
 private const val MEND = 400f    // a correction from the service is mended in over this long, never a jump
 
-private enum class Phase { CALM, CLOSE, RUSH, UP }
+private enum class Phase { COUNT, CALM, CLOSE, RUSH, UP }
 
 /**
  * The turn clock. [total] and [left] in ms; [left] is what the service said when it arrived: it counts down from there on the
@@ -124,7 +127,7 @@ fun TurnClock(total: Long, left: Long, mine: Boolean, who: String, kind: String,
     val phase by remember(whole) {
         derivedStateOf {
             val r = clock.rest(clock.frame)
-            when { r <= 0 -> Phase.UP; r <= PLUCK * 1000L -> Phase.RUSH; r <= whole / 3 -> Phase.CLOSE; else -> Phase.CALM }
+            when { r > whole -> Phase.COUNT; r <= 0 -> Phase.UP; r <= PLUCK * 1000L -> Phase.RUSH; r <= whole / 3 -> Phase.CLOSE; else -> Phase.CALM }
         }
     }
     // Said aloud only at the start, at ten, at five and when time is up.
@@ -133,6 +136,7 @@ fun TurnClock(total: Long, left: Long, mine: Boolean, who: String, kind: String,
             val s = secs
             when {
                 phase == Phase.UP -> "Time is up."
+                phase == Phase.COUNT -> "Get ready."
                 s <= 5 && whole > 6000 -> "5 seconds left."
                 s <= 10 && whole > 11000 -> "10 seconds left."
                 else -> (if (mine) "Your turn, " else "$who's turn, ") + "${(whole + 999) / 1000} seconds."
@@ -160,8 +164,8 @@ fun TurnClock(total: Long, left: Long, mine: Boolean, who: String, kind: String,
         Box(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd), Alignment.Center) {
             val rush = phase == Phase.RUSH
             Say(
-                if (phase == Phase.UP) "Time" else "${secs}s",
-                (if (rush || phase == Phase.UP) Type.label else Type.labelSmall).copy(fontWeight = if (rush) FontWeight.Bold else FontWeight.Medium),
+                if (phase == Phase.UP) "Time" else if (phase == Phase.COUNT) "${(secs - (whole / 1000).toInt()).coerceAtLeast(1)}" else "${secs}s",
+                (if (rush || phase == Phase.UP || phase == Phase.COUNT) Type.label else Type.labelSmall).copy(fontWeight = if (rush || phase == Phase.COUNT) FontWeight.Bold else FontWeight.Medium),
                 Modifier.graphicsLayer {
                     if (still || !rush) return@graphicsLayer
                     val f = 1f - ((clock.rest(clock.frame) % 1000 + 1000) % 1000) / 1000f // 0 at a second's start
@@ -199,7 +203,7 @@ private val shuttlePath = Path()
 /** One row of weaving along the top edge: warp threads for the seconds, the weft laid behind the shuttle. */
 private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, line: Color, ink: Color, mine: Boolean, still: Boolean, side: Float) {
     val y = 2.dp.toPx()
-    val x0 = side * 0.5f
+    val x0 = side // the room at the start holds the cheer key
     val x1 = size.width - side
     if (x1 <= x0) return
     val n = (total / 1000).toInt().coerceIn(1, 60)
