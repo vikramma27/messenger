@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -283,4 +284,4 @@ fun Modifier.myRing(r: MyRing?, dye: Color, out: Dp, sign: Boolean = true): Modi
     })
 }
 
-private fun Modifier.drawWithContentAfter(block: DrawScope.() -> Unit) = androidx.compose.ui.draw.drawWithContent { drawContent(); block() }
+private fun Modifier.drawWithContentAfter(block: DrawScope.() -> Unit) = drawWithContent { drawContent(); block() }
