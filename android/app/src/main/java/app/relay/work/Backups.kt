@@ -39,16 +39,7 @@ object Backups {
         val s = e.settings.value
         val tree = Uri.parse(s.backupFolder)
         try {
-            val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val name = name(System.currentTimeMillis())
-            val file = DocumentsContract.createDocument(c.contentResolver, folder, "application/octet-stream", name) ?: throw IOException("no file")
-            try {
-                (c.contentResolver.openOutputStream(file, "w") ?: throw IOException("no file")).use { e.account.backup(it, s.backupMedia) }
-            } catch (x: Exception) {
-                runCatching { DocumentsContract.deleteDocument(c.contentResolver, file) }
-                throw x
-            }
-            old(c, tree).drop(KEEP).forEach { runCatching { DocumentsContract.deleteDocument(c.contentResolver, it) } }
+            keep(Folder(c, tree), name(System.currentTimeMillis())) { out -> e.account.backup(out, s.backupMedia) }
             e.save { it.copy(backupLast = System.currentTimeMillis(), backupError = "") }
         } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException) throw x
@@ -80,12 +71,64 @@ object Backups {
         e.save { it.copy(backupWarned = System.currentTimeMillis()) }
     }
 
-    /** This app's own backup files in the folder, newest first. */
-    private fun old(c: Context, tree: Uri): List<Uri> {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val all = ArrayList<Pair<String, String>>()
-        c.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { while (it.moveToNext()) all += it.getString(0) to it.getString(1).orEmpty() }
-        return all.filter { it.second.matches(Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(wagtongue|relaybackup)(\.bin)?""")) }.sortedByDescending { it.second }.map { DocumentsContract.buildDocumentUriUsingTree(tree, it.first) }
+    /** One copy in a file the person chose: when it fails half-way, the cut file goes again, so it is never taken for a whole one. */
+    suspend fun single(c: Context, u: Uri, write: suspend (java.io.OutputStream) -> Unit) = try {
+        (c.contentResolver.openOutputStream(u, "w") ?: throw IOException("no file")).use { write(it) }
+    } catch (x: Exception) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) { if (u.scheme == "file") java.io.File(u.path!!).delete() else runCatching { DocumentsContract.deleteDocument(c.contentResolver, u) }.recoverCatching { c.contentResolver.delete(u, null, null) } }
+        throw x
+    }
+
+    /** The folder of the backups, as far as they need it. A stand-in in the tests. */
+    interface Shelf {
+        /** Name to the file's own id. */
+        fun list(): Map<String, String>
+        /** The id of a new empty file, or null. */
+        fun create(name: String): String?
+        fun write(id: String): java.io.OutputStream?
+        /** The id under the new name, or null where the folder cannot rename. */
+        fun rename(id: String, name: String): String?
+        fun delete(id: String)
+    }
+
+    private class Folder(private val c: Context, private val tree: Uri) : Shelf {
+        private val r = c.contentResolver
+        private fun uri(id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+        override fun list(): Map<String, String> {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+            val all = HashMap<String, String>()
+            r.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { while (it.moveToNext()) all[it.getString(1).orEmpty()] = it.getString(0) }
+            return all
+        }
+        override fun create(name: String) = DocumentsContract.createDocument(r, uri(DocumentsContract.getTreeDocumentId(tree)), "application/octet-stream", name)?.let(DocumentsContract::getDocumentId)
+        override fun write(id: String) = r.openOutputStream(uri(id), "w")
+        override fun rename(id: String, name: String) = runCatching { DocumentsContract.renameDocument(r, uri(id), name) }.getOrNull()?.let(DocumentsContract::getDocumentId)
+        override fun delete(id: String) { runCatching { DocumentsContract.deleteDocument(r, uri(id)) } }
+    }
+
+    private val DONE = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(wagtongue|relaybackup)(\.bin)?""")
+    private val UNFINISHED = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.wagtongue\.part.*""")
+
+    /**
+     * A backup is written under a name that marks it unfinished and gets its own name only when whole: one that Android ended
+     * half-way never counts among the [KEEP] kept and goes at the next run. Older ones go only after a new one is complete.
+     */
+    internal suspend fun keep(shelf: Shelf, name: String, write: suspend (java.io.OutputStream) -> Unit) {
+        shelf.list().filterKeys { UNFINISHED.matches(it) }.values.forEach(shelf::delete)
+        val id = shelf.create("$name.part") ?: throw IOException("no file")
+        val done = try {
+            (shelf.write(id) ?: throw IOException("no file")).use { write(it) }
+            shelf.rename(id, name) ?: run { // a folder that cannot rename: the same once more under the final name
+                shelf.delete(id)
+                val again = shelf.create(name) ?: throw IOException("no file")
+                try { (shelf.write(again) ?: throw IOException("no file")).use { write(it) } } catch (x: Exception) { shelf.delete(again); throw x }
+                again
+            }
+        } catch (x: Exception) {
+            shelf.delete(id)
+            throw x
+        }
+        shelf.list().filterKeys { DONE.matches(it) }.toSortedMap(compareByDescending { it }).values.filter { it != done }.drop(KEEP - 1).forEach(shelf::delete)
     }
 
     class Daily(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {

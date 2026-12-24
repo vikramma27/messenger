@@ -169,9 +169,12 @@ object Attach {
         if (kind == FileKind.IMAGE) runCatching { bitmap(c, p.uri, 640) }.getOrNull()?.let { w = it.width; h = it.height; small = thumb(it) }
         if (kind == FileKind.AUDIO) millis = runCatching { MediaMetadataRetriever().use { it.setDataSource(c, p.uri); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
         val stream = try { c.contentResolver.openInputStream(p.uri) } catch (x: Exception) { throw Unsendable(words(x) ?: UNREADABLE, x) } ?: throw Unsendable(UNREADABLE)
-        try {
+        val made = try {
             e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { it.copyTo(out, 1 shl 16) } }
         } catch (x: IOException) { throw words(x)?.let { Unsendable(it, x) } ?: x }
+        // A source that tells no size is measured here, before anything goes: never refused later by the service.
+        if (p.size < 0) tooLarge(c, made.size)?.let { made.path?.let(e.files::drop); throw Unsendable(it) }
+        made
     }
 
     /** Videos are made smaller first: 720p, without the place where they were taken. */

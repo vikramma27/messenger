@@ -2,6 +2,7 @@ package app.relay.core
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -43,6 +44,18 @@ class OldFilesTest {
         a.back()
         b.has(g)
         assertArrayEquals(bytes, b.content(g))
+    }
+
+    /** The storage page counts only what is whole on this phone: a download that failed half-way holds a place but no file. */
+    @Test fun storageCountsOnlyWhatIsReallyHere() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.send(b.id, "look", listOf(a.video()))
+        b.has(g)
+        assertTrue(b.e.dao.storageFlow().first() > 0)
+        b.e.tx { update(b.file(g).copy(state = FileState.FAILED)) }
+        assertEquals(0L, b.e.dao.storageFlow().first())
+        assertTrue(b.e.dao.heavyFlow(null, 0, 0).first().isEmpty())
+        assertTrue(b.e.dao.sizesFlow(true).first().isEmpty())
     }
 
     @Test fun theServiceForgetsWhatEverybodyHasAndTheOtherPhoneSendsItAgain() = runBlocking {

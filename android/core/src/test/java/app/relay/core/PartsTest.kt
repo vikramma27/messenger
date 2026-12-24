@@ -177,6 +177,23 @@ class PartsTest {
         assertEquals("starts again after success", 0L, (v.unlock("0007") as Vault.Answer.Wrong).waitMillis)
     }
 
+    @Test fun openingRemovesWhatAHalfDoneImportLeft() = runBlocking {
+        val v = Box(folder()).vault()
+        v.create("2468")
+        val id = v.addFile(VaultKind.DOCUMENT, "Kept", "text/plain") { it.write("kept".encodeToByteArray()) }
+        val dir = v.space!!.files.dir
+        val kept = File(dir, v.space!!.dao.item(id)!!.path!!)
+        val stray = File(dir, "stray-old").apply { writeText("x") }
+        val half = File(dir, "stray.part").apply { writeText("x") }
+        val fresh = File(dir, "stray-new").apply { writeText("x") }
+        val old = System.currentTimeMillis() - 3_600_000L
+        listOf(kept, stray, half).forEach { assertTrue(it.setLastModified(old)) }
+        v.close()
+        assertEquals(Vault.Answer.Open, v.unlock("2468"))
+        assertFalse(stray.exists() || half.exists())
+        assertTrue(fresh.exists() && kept.exists())
+    }
+
     @Test fun theDecoyShowsAnotherVault() = runBlocking {
         val v = Box(folder()).vault()
         v.create("2468")

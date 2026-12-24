@@ -1,9 +1,12 @@
 package app.relay
 
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.paging.PagingSource
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Relay
 import app.relay.core.Vault
+import app.relay.core.VaultItem
+import app.relay.core.VaultKind
 import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Page
@@ -33,6 +36,19 @@ class VaultTest {
     @After fun tearDown() { app.phone.close(); relay.close() }
 
     private fun pin(p: String) { p.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
+
+    @Test fun thousandsOfNotesAreReadAPageAtATime() {
+        rule.see("Choose a PIN")
+        rule.work {
+            vault.create("258025")
+            val dao = vault.space!!.dao
+            repeat(2000) { dao.add(VaultItem(kind = VaultKind.NOTE, title = "Entry $it", createdAt = 1, changedAt = it + 1L)) }
+        }
+        val first = rule.work { vault.space!!.dao.paged(0, true, -1, "").load(PagingSource.LoadParams.Refresh(null, 60, false)) } as PagingSource.LoadResult.Page
+        assertEquals(60, first.data.size)
+        assertEquals("Entry 1999", first.data[0].title)
+        rule.see("Entry 1999")
+    }
 
     @Test fun keepsNotesBehindItsPin() {
         rule.tap("Choose a PIN")

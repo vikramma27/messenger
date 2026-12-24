@@ -268,6 +268,22 @@ class SafetyTest {
         assertEquals("the blocked side keeps the last position before the block", 13.09, (json.decodeFromString(Content.serializer(), b.e.dao.message(g)!!.extra) as Place).lat, 0.0)
     }
 
+    /** Offline for a while: one newest position waits, not a pile; another app cannot make a live location last for ever. */
+    @Test fun aLiveLocationSendsOneNewPositionAndHasAnEnd() = runBlocking {
+        val (a, b) = pair()
+        val end = a.e.now() + 3_600_000
+        val g = a.e.chats.sendPlace(b.id, Place(13.08, 80.27, until = end))
+        b.has(g)
+        a.e.wanted.value = false; until("offline") { a.e.online.value == Online.OFF }
+        for (i in 1..5) a.e.chats.movePlace(g, 13.0 + i / 100.0, 80.27, 5f, end)
+        assertEquals("one waits", 1, a.e.tx { outboxMoves(g) }.size)
+        a.e.wanted.value = true
+        until("the newest arrives") { (json.decodeFromString(Content.serializer(), b.e.dao.message(g)!!.extra) as Place).lat == 13.05 }
+        val t = 1_800_000_000_000L
+        assertEquals(t + LONGEST_LIVE, Place(1.0, 2.0, until = t + 1000 * LONGEST_LIVE).capped(t).until)
+        assertEquals("a place that is not live stays so", 0L, Place(1.0, 2.0).capped(t).until)
+    }
+
     /** "Delete for me" can be taken back for a moment, then it is gone for good. */
     @Test fun deletingForMeCanBeUndone() = runBlocking {
         val (a, b) = pair()
