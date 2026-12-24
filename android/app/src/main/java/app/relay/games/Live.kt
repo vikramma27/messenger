@@ -56,10 +56,8 @@ import kotlin.math.sin
 // their fan, blank tiles in their row), and a cheer can fly over the table. Everything here is a decoration on a table that
 // is complete without it: no signal, no change. Signals older than two seconds are ignored.
 
-// Hook-up in GamePage once Room.here and graph.tables.live are there (names as agreed):
-//   CompositionLocalProvider(LocalHere provides t.here, LocalSigns provides live[t.id].orEmpty().mapValues { (_, l) -> Sign(l.what, l.value, l.at) },
-//       LocalTell provides { what, value -> graph.tables.tell(t.id, what, value) }) { ... the game ... }
-// [Sign.at] is compared with this phone's System.currentTimeMillis(), so it should be the time the sign arrived here.
+// GamePage gives these from Room.here and graph.tables.live, and tells through graph.tables.tell.
+// [Sign.at] is the time the sign arrived here, by [app.relay.core.mono].
 
 /** What a person's hand is doing now: "aim", "shake", "hold", "typing" or "cheer", with its number and when it came. */
 class Sign(val what: String, val value: Int, val at: Long)
@@ -79,7 +77,7 @@ internal val LocalMyCheer = compositionLocalOf<MutableState<Sign?>?> { null }
 const val SIGN_LIFE = 2000L
 
 /** This phone's time for signs: [Sign.at] is measured on it. */
-fun signNow(): Long = System.currentTimeMillis()
+fun signNow(): Long = app.relay.core.mono()
 
 /** The sign of [seat] if it is of kind [what] and younger than two seconds; it goes by itself when it grows old. */
 @Composable

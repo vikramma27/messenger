@@ -108,6 +108,8 @@ fun GamePage(room: String, secret: String) {
     val closed = tables.closed.collectAsStateWithLifecycle().value[room]
     val connected = online == Online.ON
     val hints = engine.settings.collectAsStateWithLifecycle().value.gameHints
+    val liveAll by tables.live.collectAsStateWithLifecycle()
+    val liveHere = remember(liveAll[room]) { liveAll[room].orEmpty().mapValues { (_, l) -> Sign(l.what, l.value, l.at) } }
     fun hint(on: Boolean) = acts.run { engine.save { it.copy(gameHints = on) } }
     var failed by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -173,7 +175,13 @@ fun GamePage(room: String, secret: String) {
         if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }, { seat -> run { tables.op(room, "call", seat) } }) { run { tables.playFor(room) } }
         else if (t != null) TableNotes(t, seatNames(t))
                 // the clock in seconds lives on the stage (TurnClock); the total is the table's own
-        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L)) {
+        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(
+            LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L),
+            // Live: who has the table open, and what their hands are doing; my own hand is told to them.
+            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) t.here else null),
+            LocalSigns provides liveHere,
+            LocalTell provides { what, value -> tables.tell(room, what, value) },
+        ) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }

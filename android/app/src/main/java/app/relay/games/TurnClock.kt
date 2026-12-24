@@ -75,12 +75,15 @@ internal val LocalStageLight = compositionLocalOf { Color.Unspecified }
  */
 @Composable
 fun clockOf(t: Table?, on: Boolean, total: Long = 0L): ClockNow? {
-    if (t == null || !on || !t.quick || t.status != "playing" || t.timeLeft <= 0) return null
+    if (t == null || !on || t.clock <= 0 && !t.quick || t.status != "playing" || t.timeLeft <= 0 && t.startsIn <= 0) return null
     val mine = t.myTurn() || (t.kind == "words" && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val turn = t.game?.int("turn") ?: -1
     val who = if (t.kind == "words" || turn < 0) "Everybody" else nameAt(seatNames(t), turn)
-    return remember(t.rev, t.timeLeft, mine) {
-        ClockNow(if (total > 0) total else listOf(10_000L, 15_000L, 30_000L, 60_000L).firstOrNull { it >= t.timeLeft } ?: t.timeLeft, t.timeLeft, mine, who)
+    return remember(t.rev, t.timeLeft, t.startsIn, t.got, mine) {
+        // Counted from when this phone heard it (less the way), not from when the page got round to it; a count-in comes first.
+        val gone = if (t.got > 0) (app.relay.core.mono() - t.got).coerceAtLeast(0) else 0L
+        val whole = if (total > 0) total else listOf(10_000L, 15_000L, 30_000L, 60_000L).firstOrNull { it >= t.timeLeft } ?: t.timeLeft
+        ClockNow(whole, t.startsIn.coerceAtLeast(0) + t.timeLeft - gone, mine, who)
     }
 }
 
