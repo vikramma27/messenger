@@ -1,9 +1,11 @@
 package app.relay
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.net.Uri
 import android.os.Bundle
+import android.hardware.biometrics.BiometricManager as FingerLock
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
@@ -106,8 +108,8 @@ class SafetyAppTest {
     }
 
     @Test fun hidingWithoutAnyLockFirstSetsACode() {
-        shadowOf(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
-        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false)
+        shadowOf(app.getSystemService(FingerLock::class.java)).setCanAuthenticate(false)
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
         assertFalse("the test phone has no screen lock", rule.activity.canLock())
         rule.onAllNodes(hasText("Contact")).onFirst().performTouchInput { longClick() }
         rule.tap("More")
