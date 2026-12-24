@@ -175,6 +175,7 @@ class BoardLooksTest {
     // ---- the stage: the page's top bar above the board, and a result card as the page draws it
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
+    private var busy by mutableStateOf(false)
     private var clock by mutableStateOf<ClockNow?>(null)
     private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
     private var here by mutableStateOf<List<Int>?>(null)
@@ -242,8 +243,8 @@ class BoardLooksTest {
                         val send: (JsonObject) -> Unit = { actions(it.toString()) }
                         when (t.kind) {
                             "words" -> Hushword(t, names, false, send, header, hints = true)
-                            "beads" -> Beadfall(t, names, false, send, header, hints = true)
-                            "ludo" -> Homeward(t, names, false, send, header, hints = true)
+                            "beads" -> Beadfall(t, names, busy, send, header, hints = true)
+                            "ludo" -> Homeward(t, names, busy, send, header, hints = true)
                             else -> Shades(t, names, false, send, header)
                         }
                     }
@@ -271,6 +272,20 @@ class BoardLooksTest {
             rule.waitForIdle()
             steps[state].orEmpty().forEach { press(it) }
             captureScreenRoboImage("build/shots/boards/$name-$state${if (dark) "-dark" else ""}.png")
+        }
+    }
+
+    /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */
+    @Test fun aBusyBoardOffersNothing() {
+        fun offers() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes(false)
+            .flatMap { it.config[SemanticsActions.CustomActions] }.map { it.label }.filter { it.startsWith("Drop on") || it.startsWith("Pull your") || it.startsWith("Move your") }
+        rule.setContent { Stage(true) }
+        for (t in listOf(bead()[0].second, bead()[3].second, homeward().toMap().getValue("ludo-middle"))) {
+            shown = null; busy = false; rule.waitForIdle()
+            shown = t to false; rule.waitForIdle()
+            assertTrue("${t.kind}: a free board offers its moves", offers().isNotEmpty())
+            busy = true; rule.waitForIdle()
+            assertEquals("${t.kind}: a busy one offers none", emptyList<String>(), offers())
         }
     }
 

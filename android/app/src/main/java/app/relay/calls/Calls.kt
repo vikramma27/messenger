@@ -91,6 +91,9 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var table by mutableStateOf<TableAsk?>(null)
     /** The answers to one's own table: who comes (true) and who said not now (false), by account. */
     var answers by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    /** An answer has just come: it is said for a moment ([Calls.NEWS]), then the line shows the call's time again. */
+    var answered by mutableStateOf(false)
+    internal var saying: Job? = null
     /** The game table this phone shows instead of the call page. */
     var atTable by mutableStateOf<String?>(null)
     /** The table this phone sat down at when it was asked: that ask is answered, even while the call page is in front again. */
@@ -541,7 +544,12 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                 // two asks that cross: both phones keep the same one, the table with the smaller name
                 if (c.table?.room != t.room && (own == null || t.room < own.room)) { asked(c, TableAsk(t.room, t.secret, t.game, seat.name, false, s.sdp == "seated", seat.who)); c.answers = emptyMap() }
             }
-            "table-yes", "table-no" -> if (c.table?.mine == true && c.table?.room == s.sdp) c.answers = c.answers + (seat.who to (s.what == "table-yes"))
+            "table-yes", "table-no" -> if (c.table?.mine == true && c.table?.room == s.sdp) {
+                c.answers = c.answers + (seat.who to (s.what == "table-yes"))
+                c.answered = true
+                c.saying?.cancel()
+                c.saying = scope.launch { delay(NEWS); c.answered = false }
+            }
             "table-gone" -> if (c.table?.mine == false && c.table?.room == s.sdp) asked(c, null)
             "small" -> { seat.small = s.sdp.isNotEmpty(); seat.want = wantOf(s.sdp); seat.wire?.fit(seat.want); seat.wire?.share(c.others.size, c.saving) }
             "invite" -> {
@@ -849,6 +857,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     companion object {
         const val RING = 45_000L
         const val PATIENCE = 30_000L
+        /** How long the one who set a table reads who comes to it. */
+        const val NEWS = 8_000L
         const val PEOPLE = 6 // each phone sends to every other one, so more would drown a mobile connection
         const val VIDEO_PEOPLE = 4
         /** How long word of a group call is good for, and how often it is repeated. */

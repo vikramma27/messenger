@@ -395,7 +395,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 Modifier.fillMaxSize()
                     .semantics {
                         contentDescription = spoken
-                        customActions = moves.map { m ->
+                        customActions = if (busy) emptyList() else moves.map { m ->
                             val i = m.int("token")
                             CustomAccessibilityAction("Move your ${shapeNames[me.coerceIn(0, 5)]} piece ${i + 1} from ${placeWords(corner(me), steps(me, i))} to ${placeWords(corner(me), m.int("to"))}") { move(i); true }
                         }
