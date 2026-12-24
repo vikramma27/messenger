@@ -193,7 +193,12 @@ internal class Inbox(private val e: Engine) {
             }
             is GameInvite -> insert(MessageKind.GAME, "", json.encodeToString(Content.serializer(), b))
             is Poll -> insert(MessageKind.POLL, b.question.take(300), json.encodeToString(Content.serializer(), b.copy(options = b.options.take(12).map { it.take(120) })))
-            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) }?.let { put(Ballot(it.guid, from, b.picks.distinct().take(12).joinToString(","))) }
+            is Vote -> message(b.target)?.takeIf { it.chat == chat && (it.kind == MessageKind.POLL || it.kind == MessageKind.MEET) }?.let { x ->
+                // Only choices the poll has, and one alone where it asks for one: another app could send anything.
+                val poll = if (x.kind == MessageKind.POLL) runCatching { json.decodeFromString(Content.serializer(), x.extra) as Poll }.getOrNull() else null
+                val picks = b.picks.distinct().filter { it in 0 until (poll?.options?.size ?: 12) }
+                put(Ballot(x.guid, from, picks.take(if (poll?.many == false) 1 else 12).joinToString(",")))
+            }
             is ListState -> {
                 val old = list(b.list)
                 if (old == null || old.chat == chat && old.at < b.at) {

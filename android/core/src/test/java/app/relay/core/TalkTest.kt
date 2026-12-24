@@ -279,6 +279,8 @@ class TalkTest {
         until("poll") { b.e.dao.latest(a.id, 1).single().message.kind == MessageKind.POLL }
         b.e.chats.vote(b.e.dao.latest(a.id, 1).single().message, listOf(1))
         until("vote") { a.e.dao.latest(b.id, 1).single().ballots.singleOrNull()?.picks == "1" }
+        b.e.chats.vote(b.e.dao.latest(a.id, 1).single().message, listOf(0, 7, 1)) // no screen does this, but another app could
+        until("one choice only") { a.e.dao.latest(b.id, 1).single().ballots.singleOrNull()?.picks == "0" }
 
         val l = a.e.chats.createList(b.id, "Shopping")
         until("list") { b.e.dao.list(l) != null }
