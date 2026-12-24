@@ -243,12 +243,6 @@ fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
                 seatShape(i + 1, Offset(w * 0.5f, w * 0.42f), w * 0.08f, color)
             }
         }
-        "santhai" -> {
-            drawRect(color, Offset(w * 0.12f, w * 0.12f), Size(w * 0.76f, w * 0.76f), style = line)
-            listOf(0.04f to 0.04f, 0.76f to 0.04f, 0.76f to 0.76f, 0.04f to 0.76f).forEach { (x, y) -> drawRect(color, Offset(w * x, w * y), Size(w * 0.2f, w * 0.2f)) }
-            drawCircle(color, w * 0.18f, style = line)
-            drawCircle(color, w * 0.07f, style = line)
-        }
         else -> drawCircle(color, w * 0.3f, style = line)
     }
 }

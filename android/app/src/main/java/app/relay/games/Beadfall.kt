@@ -1,5 +1,7 @@
 package app.relay.games
 
+import kotlin.math.PI
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -148,6 +150,11 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val fallTo = if (dropped != null && !still) dropped.d.int("to") else -1
     val height = if (fallTo >= 0) (rows - 1 - fallTo / cols) + 1.35f else 0f
     val fall = remember(t.rev) { Animatable(height) }
+    // Their bead is seen first: it comes in from their side above the rail, aims at its thread, then falls.
+    val theirDrop = dropped != null && dropped.seat != me && fallTo >= 0
+    val aimIn = remember(t.rev) { Animatable(if (theirDrop) 0f else 1f) }
+    // My bead follows the finger from thread to thread; it is not there until I touch the board.
+    val hand = remember { Animatable(-1f) }
     val sinkCol = if (pulled != null && !still && fallTo < 0) pulled.d.int("col") else -1
     val slip = remember(t.rev) { Animatable(if (sinkCol >= 0) 0f else 1f) }
     val sink = remember(t.rev) { Animatable(if (sinkCol >= 0) 1f else 0f) }
@@ -164,6 +171,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
     LaunchedEffect(t.rev) {
         suspend fun land(col: Int) { tap.play(Tap.PICK); plucked = col; pluck.go() }
+        if (aimIn.value < 1f) { delay(120); aimIn.animateTo(1f, tween(420, easing = FastOutSlowInEasing)); delay(90) }
         if (fallTo >= 0) {
             val ms = (150 + 85 * sqrt(height)).toInt()
             launch { delay(ms.toLong()); land(fallTo % cols) }
@@ -240,7 +248,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         mineNow -> "Tap a thread, or hold the board, slide to a thread and let go."
         else -> "Their bead is on its way."
     }
-    GameStage(over = {
+    GameStage(light = if (!over && turn >= 0) dye(turn) else c.text2, over = {
         Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 header()
@@ -258,22 +266,32 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         Canvas(
             Modifier.fillMaxSize()
                 .semantics { contentDescription = spoken; customActions = actions }
+                .graphicsLayer {
+                    // Four in a row: the camera leans in on the line while it is tied, then lets go.
+                    val k = tie.value
+                    val lean = if (k < 1f) kotlin.math.sin(PI.toFloat() * k) * 0.06f else 0f
+                    val mid = line.takeIf { it.isNotEmpty() }?.let { l -> androidx.compose.ui.graphics.TransformOrigin((l.sumOf { it % cols } / l.size + 0.5f) / cols, 1f - (l.sumOf { it / cols } / l.size + 0.5f) / rows) }
+                    if (mid != null) transformOrigin = mid
+                    scaleX = 1f + lean; scaleY = 1f + lean
+                }
                 .pointerInput(t.rev, busy, pulling, look) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
                         var col = g.col(down.position.x)
                         aim = col
+                        if (col >= 0) scope.launch { if (hand.value < 0f || still) hand.snapTo(col.toFloat()) else hand.animateTo(col.toFloat(), Motion.snappy()) }
                         while (true) {
                             val e = awaitPointerEvent()
                             val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                             if (ch.isConsumed) { aim = -1; return@awaitEachGesture } // the page scrolled instead
                             if (!ch.pressed) break
                             val now = g.col(ch.position.x)
-                            if (now != col && now >= 0) { col = now; aim = now; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
+                            if (now != col && now >= 0) { col = now; aim = now; scope.launch { if (still) hand.snapTo(now.toFloat()) else hand.animateTo(now.toFloat(), Motion.snappy()) }; if (drops.containsKey(now) && !pulling) tap.play(Tap.PICK) }
                         }
                         aim = -1
                         choose(col)
+                        scope.launch { hand.snapTo(-1f) }
                     }
                 },
         ) {
@@ -308,11 +326,15 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 if (seat < 0) continue
                 val k = i % cols
                 var y = g.y(i / cols)
-                if (i == fallTo) y -= fall.value * g.q
+                var x = g.x(k)
+                if (i == fallTo) {
+                    y -= fall.value * g.q
+                    if (aimIn.value < 1f) { val from = g.left + cols * p + 0.6f * p; x = from + (x - from) * aimIn.value }
+                }
                 if (k == sinkCol) y -= sink.value * g.q
                 val leaving = pulling && k == pick && i / cols == 0
-                bead(seat, Offset(g.x(k), y), g.r, dye(seat), if (leaving) 0.45f else 1f)
-                if (i == last && fall.value == 0f) knot(Offset(g.x(k), y), c.surface, dye(seat), 0.1f * p, ring = 0f)
+                bead(seat, Offset(x, y), g.r, dye(seat), if (leaving) 0.45f else 1f)
+                if (i == last && fall.value == 0f) knot(Offset(x, y), c.surface, dye(seat), 0.1f * p, ring = 0f)
             }
             // The pulled bead slips off the side of its cord.
             if (sinkCol >= 0 && slip.value < 1f && pulled != null) bead(pulled.seat, Offset(g.x(sinkCol) + slip.value * 0.8f * p, g.y(0)), g.r, dye(pulled.seat), 1f - slip.value)
@@ -341,21 +363,28 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             // The bead in hand: it waits under the rail, shows where it would land, or is held back for a second look.
             if (!over && drops.isNotEmpty() && !pulling) {
                 val k = if (look >= 0) look else if (aim >= 0) aim else -1
+                val hx = hand.value
                 if (k >= 0) {
                     val d = drops[k]
+                    val bx = if (look < 0 && hx >= 0f) g.left + (hx + 0.5f) * p else g.x(k)
                     if (d != null) {
                         val to = d.int("to")
                         val land = Offset(g.x(k), g.y(to / cols))
+                        // The landing place, and a faint fall line down to it.
+                        drawLine(mine.copy(alpha = 0.35f), Offset(g.x(k), g.hover + g.r), Offset(g.x(k), land.y - g.r), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
                         seatShape(me, land, g.r, if (look == k) c.danger else mine, Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
                         val y = if (look == k) land.y + (g.hover - land.y) * lift.value else g.hover
-                        bead(me, Offset(g.x(k), y), g.r, mine)
-                    } else bead(me, Offset(g.x(k), g.hover), g.r, mine, 0.35f)
-                } else bead(me, Offset(g.x(cols / 2), g.hover), g.r, mine, 0.9f)
+                        bead(me, Offset(bx, y), g.r * 1.08f, mine)
+                    } else bead(me, Offset(bx, g.hover), g.r, mine, 0.35f)
+                } else {
+                    // Waiting in my hand at my end of the rail, small: touch the board to take it.
+                    bead(me, Offset(g.left - 0.05f * p, g.hover), g.r * 0.7f, mine, 0.85f)
+                }
             }
             if (theirs) {
                 val sl = slide.value
-                val home = g.x(if (last in cells.indices) last % cols else cols / 2)
-                bead(other, Offset(home + (1f - sl) * (g.left + cols * p - home + p), g.hover), g.r, dye(other), 0.6f * sl.coerceIn(0f, 1f))
+                val home = g.left + cols * p + 0.05f * p // their end of the rail
+                bead(other, Offset(home + (1f - sl) * p, g.hover), g.r * 0.7f, dye(other), 0.85f * sl.coerceIn(0f, 1f))
             }
         }
         // One tap surface per thread for screen readers and tests; touch goes to the board above.
