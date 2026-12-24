@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -303,7 +305,20 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val compact = maxHeight < 600.dp
         val keyHeight = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
         val playing = mine != null && !over && !done
+        val ended = t.status == "done" || over
+        val settled by remember(t.rev) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
         GameStage(
+            kind = "words",
+            opening = if (rows.isEmpty() && events.none { it.seat == me } && !over) t.id else null,
+            cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
+            ending = if (ended && t.status == "done") finishOf("words", game.obj("result"), names, me, if (found) "Found in ${rows.size}." else "The word is out.") else null,
+            ready = settled,
+            header = {
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    if (!found && mine != null) EndingCard(false, rows.size, par, gaveUp, answer, { 1f }, null)
+                    header()
+                }
+            },
             seats = {},
             square = false,
             controlsHeight = keyHeight * 3 + 12.dp,
@@ -316,11 +331,11 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 }
             },
             over = {
-                if (ask != 0 && playing || done && shown || t.status == "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                // My own end while the others still play; the end of the whole game is the stage's finale.
+                if (ask != 0 && playing || done && shown && t.status != "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(10.dp)) {
                         if (ask != 0 && playing) Controls(ask, busy, { asked = it }, ::lamp, ::stop)
                         if (done && shown) Ending(found, rows.size, par, gaveUp, answer, over, { glory.value })
-                        header()
                     }
                 }
             },
@@ -739,10 +754,15 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
         'e', 'b' -> c.surface2 to c.text
         else -> c.surface to c.text
     }
+    // A key has travel and weight: it stands on a darker lip, and under the finger the face goes down onto it.
+    val touch = remember { MutableInteractionSource() }
+    val down by touch.collectIsPressedAsState()
+    val lip = if (kind == '-') Color.Transparent else if (kind == 'g' || kind == 'y' || kind == 'k') Color.Black.copy(alpha = 0.28f) else c.lineStrong.copy(alpha = 0.55f)
+    Box(modifier.height(height).drawBehind { drawRoundRect(lip, Offset(0f, 3.dp.toPx()), Size(this.size.width, this.size.height - 3.dp.toPx()), CornerRadius(6.dp.toPx())) }) {
     Box(
-        modifier.height(height).clip(Shape.xs).background(bg)
+        Modifier.fillMaxWidth().height(height - 3.dp).graphicsLayer { translationY = if (down && enabled) 2.5f.dp.toPx() else 0f }.clip(Shape.xs).background(bg)
             .then(if (kind == ' ') Modifier.border(1.dp, c.line, Shape.xs) else if (kind == '-') Modifier.border(1.dp, c.line.copy(alpha = 0.6f), Shape.xs) else Modifier)
-            .clickable(enabled = enabled, onClickLabel = null, role = Role.Button, onClick = press)
+            .clickable(touch, null, enabled = enabled, onClickLabel = null, role = Role.Button, onClick = press)
             .clearAndSetSemantics { contentDescription = label; if (state.isNotEmpty()) stateDescription = state; role = Role.Button; if (!enabled) disabled(); onClick { press(); true } }
             .drawBehind {
                 val k = this.size.minDimension
@@ -767,6 +787,8 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
         Alignment.Center,
     ) {
         if (ch != null) Say(ch.uppercase(), Type.label.copy(fontSize = size, lineHeight = TextUnit.Unspecified), color = fg, lines = 1)
+        if (down && enabled) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.08f)))
+    }
     }
 }
 

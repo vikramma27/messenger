@@ -1,8 +1,12 @@
 package app.relay.games
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,38 +22,73 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import app.relay.ui.Dye
+import app.relay.ui.Knot
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.cloth
+import app.relay.ui.cord
+import app.relay.ui.gameName
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 // The still stage every game stands on. Nothing on it scrolls and nothing changes its place:
 // the call strip, the seats, the board, one status line and my controls each have a reserved room,
 // and a game fills its rooms without making them grow. On another's turn my controls rest where they are.
+//
+// The cinema lies over and under the rooms, never between them: each game has its own world behind the stage
+// (its ground, light and air), an opening that lifts away like a cloth, the light that walks from seat to seat
+// when the turn passes, and a finale that hangs a banner over the table. None of these moves a room.
 
 /** During a call: the live picture of the person with this account, made by the calls builder. Null: no call. */
 val LocalSeatVideo = staticCompositionLocalOf<((String, Modifier) -> (@Composable () -> Unit)?)?> { null }
@@ -67,58 +106,143 @@ fun SeatFace(account: String, modifier: Modifier, seat: Int = -1) {
     Box(modifier.clip(CircleShape).background(Ui.c.surface2), Alignment.Center) { if (seat >= 0) Mark(seat, 16.dp) }
 }
 
-/** Everybody at the table in one row of equal places; the one whose turn it is is lit. Fixed height. */
+/**
+ * Everybody at the table in equal places; the one whose turn it is is lit. Fixed height for the whole game.
+ * When names would not fit in one row (four players, or large text) the places stand in two rows of two.
+ * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
+ */
 @Composable
 fun SeatRow(list: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier) {
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-    Row(modifier.fillMaxWidth().height(48.dp * fs), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        list.forEach { p ->
-            val color = seatColor(p.seat)
-            Row(
-                Modifier.weight(1f).fillMaxHeight().clip(Shape.s).background(c.surface)
-                    .drawBehind {
-                        // The handover: a light runs along the next seat while the turn passes to it.
-                        val ms = reel?.ms ?: REST
-                        val hand = reel?.pace
-                        var glow = if (p.active) 1f else 0f
-                        if (hand != null && ms != REST && hand.handAt >= 0 && ms >= hand.handAt) {
-                            val x = span(ms, hand.handAt, hand.handAt + HANDOVER)
-                            glow = if (hand.handTo == p.seat) out3(x) else if (p.active) 1f - x else 0f
-                            if (hand.handTo == p.seat && x < 1f) drawRect(color.copy(alpha = 0.22f * (1f - x)), Offset.Zero, Size(size.width * out3(x), size.height))
-                        }
-                        if (glow > 0f) {
-                            drawRoundRect(color.copy(alpha = 0.16f * glow), Offset.Zero, size, CornerRadius(12.dp.toPx()))
-                            drawRoundRect(color.copy(alpha = glow), Offset(2.dp.toPx(), size.height - 4.dp.toPx()), Size((size.width - 4.dp.toPx()) * glow, 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
-                        }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val n = list.size.coerceAtLeast(1)
+        val gap = 6.dp
+        val each = (maxWidth - gap * (n - 1)) / n
+        val two = n >= 3 && each < 118.dp * fs
+        val cols = if (two) 2 else n
+        val h = if (two) 40.dp * fs else 48.dp * fs
+        val face = if (two) 24.dp else 30.dp
+        val colors = list.map { seatColor(it.seat) }
+        val seats = list.map { it.seat }
+        Column(
+            Modifier.fillMaxWidth().drawWithCache {
+                // The way of the light for the act on screen: worked out once per act, drawn every frame of the handover.
+                val pace = reel?.pace
+                val gapPx = gap.toPx(); val hPx = h.toPx()
+                val w = (size.width - gapPx * (cols - 1)) / cols
+                fun foot(i: Int) = Offset((i % cols) * (w + gapPx) + w / 2, (i / cols) * (hPx + gapPx) + hPx - 2.dp.toPx())
+                val to = if (pace != null && pace.handAt >= 0) seats.indexOf(pace.handTo) else -1
+                val from = if (pace != null && pace.handAt >= 0) seats.indexOf(pace.handFrom) else -1
+                val a = if (from >= 0) foot(from) else Offset.Unspecified
+                val b = if (to >= 0) foot(to) else Offset.Unspecified
+                val lift = if (from >= 0 && to >= 0 && from / cols == to / cols) -10.dp.toPx() else 0f
+                val ctrl = if (a.isSpecified && b.isSpecified) Offset((a.x + b.x) / 2, (a.y + b.y) / 2 + lift + 14.dp.toPx()) else Offset.Zero
+                val way = Path().apply { if (a.isSpecified && b.isSpecified) { moveTo(a.x, a.y); quadraticTo(ctrl.x, ctrl.y, b.x, b.y) } }
+                val color = if (to >= 0) colors[to] else c.ink
+                val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
+                val r = 4.dp.toPx()
+                onDrawWithContent {
+                    drawContent()
+                    val ms = reel?.ms ?: REST
+                    if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
+                    val x = span(ms, pace.handAt, pace.handAt + HANDOVER)
+                    if (x <= 0f || x >= 1f) return@onDrawWithContent
+                    drawPath(way, color.copy(alpha = 0.45f * sin(PI.toFloat() * x)), style = faint)
+                    val e = inOut(x)
+                    // The bead of light and its tail: a few drops along the curve behind it.
+                    for (k in 5 downTo 0) {
+                        val u = (e - k * 0.045f).coerceIn(0f, 1f)
+                        val q = 1 - u
+                        val p = Offset(q * q * a.x + 2 * q * u * ctrl.x + u * u * b.x, q * q * a.y + 2 * q * u * ctrl.y + u * u * b.y)
+                        val fade = (1f - k / 6f) * (1f - span(ms, pace.handAt + HANDOVER - 90, pace.handAt + HANDOVER))
+                        if (k == 0) drawCircle(color.copy(alpha = 0.25f * fade), r * 3.2f, p)
+                        drawCircle(if (k == 0) Color.White.copy(alpha = 0.9f * fade) else color.copy(alpha = 0.6f * fade), r * (1f - k * 0.12f), p)
                     }
-                    .border(1.dp, if (p.active) color else c.line, Shape.s).padding(horizontal = 6.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = "${p.name}, ${shapeNames[p.seat % 6]}" + (if (p.note.isNotEmpty()) ", ${p.note}" else "") + if (p.active) ", playing now" else "" },
-                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-            ) {
-                SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(30.dp), p.seat)
-                Column(Modifier.weight(1f)) {
-                    Say(p.name, Type.labelSmall, lines = 1)
-                    Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
+                }
+            },
+            Arrangement.spacedBy(gap),
+        ) {
+            list.chunked(cols).forEach { line ->
+                Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f)) }
+                    repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier) {
+    val c = Ui.c
+    val color = seatColor(p.seat)
+    Row(
+        modifier.fillMaxHeight().clip(Shape.s).background(c.surface)
+            .drawBehind {
+                // The seat catches the light as the bead of the handover arrives, and the one before lets it go.
+                val ms = reel?.ms ?: REST
+                val hand = reel?.pace
+                var glow = if (p.active) 1f else 0f
+                if (hand != null && ms != REST && hand.handAt >= 0 && ms >= hand.handAt) {
+                    val x = span(ms, hand.handAt, hand.handAt + HANDOVER)
+                    val y = span(ms, hand.handAt + HANDOVER * 11 / 20, hand.handAt + HANDOVER)
+                    glow = if (hand.handTo == p.seat) out3(y) else if (p.active || hand.handFrom == p.seat) 1f - x else 0f
+                    if (hand.handTo == p.seat && y > 0f && y < 1f) drawCircle(color.copy(alpha = 0.3f * (1f - y)), size.width * (0.2f + 0.8f * out3(y)), Offset(size.width / 2, size.height))
+                }
+                if (glow > 0f) {
+                    drawRoundRect(color.copy(alpha = 0.16f * glow), Offset.Zero, size, CornerRadius(12.dp.toPx()))
+                    drawRoundRect(color.copy(alpha = glow), Offset(2.dp.toPx(), size.height - 4.dp.toPx()), Size((size.width - 4.dp.toPx()) * glow, 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
+                }
+            }
+            .border(1.dp, if (p.active) color else c.line, Shape.s).padding(horizontal = 6.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${p.name}, ${shapeNames[p.seat % 6]}" + (if (p.note.isNotEmpty()) ", ${p.note}" else "") + if (p.active) ", playing now" else "" },
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
+        Column(Modifier.weight(1f)) {
+            Say(p.name, Type.labelSmall, lines = 1)
+            Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
+        }
+    }
+}
+
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
-fun StatusLine(text: String, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = Ui.c.text2) {
+fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
     val h = with(LocalDensity.current) { (Type.bodySmall.lineHeight * 2).toDp() } + 4.dp
     Box(modifier.fillMaxWidth().height(h).testTag("status").semantics { liveRegion = LiveRegionMode.Polite }, Alignment.Center) {
         Say(text, Type.bodySmall, color = color, lines = 2, align = TextAlign.Center)
     }
 }
 
+/** How the game ended for the one holding the phone. */
+enum class Mood { WIN, LOSS, DRAW }
+
+/** The finale: [mood], the dyes of the winner (or of the two who drew), the big words and one line under them. */
+class Finish(val mood: Mood, val dye: Dye, val other: Dye, val title: String, val line: String)
+
+/** The ending of a finished game, worked out from the service's result. */
+@Composable
+fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names: List<String>, me: Int, win: String): Finish? {
+    if (result == null) return null
+    val won = if ("winners" in result) result.ints("winners") else listOf(result.int("winner")).filter { it >= 0 }
+    val title = outcome(kind, result, names)
+    val ranks = result.ints("ranks")
+    return when {
+        won.isEmpty() -> Finish(Mood.DRAW, seatDye(ranks.getOrElse(0) { 0 }), seatDye(ranks.getOrElse(1) { 1 }), title, if (kind == "words") "The word kept its secret." else "Even, this time.")
+        me in won -> Finish(Mood.WIN, seatDye(me), seatDye(won.firstOrNull { it != me } ?: me), title, win)
+        else -> Finish(Mood.LOSS, seatDye(won.first()), seatDye(won.first()), title, if (me >= 0) "Well played." else win)
+    }
+}
+
 /**
  * The stage. [controls] get [controlsHeight] (grown with large text) at the bottom, in the thumb's reach;
  * the board takes all the rest. Wide screens put the board on the left and seats, status and controls beside it.
- * [over] lies on top of the board (the result card): it never pushes anything.
+ * [over] lies on top of the board: it never pushes anything.
+ * [kind] chooses the world behind the table; [opening] (the table's id while it is fresh) plays the opening once;
+ * [ending] hangs the finale over the whole stage once [ready] (the board's own last act has played), with [header]
+ * (the page's result card, where the score between two people turns over) rising under it.
  */
 @Composable
 fun GameStage(
@@ -129,50 +253,301 @@ fun GameStage(
     controlsHeight: Dp,
     over: @Composable () -> Unit = {},
     square: Boolean = true,
-    light: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
-) = BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified) Modifier.world(light) else Modifier)) {
-    val strip = LocalCallStrip.current
-    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-    val wide = maxWidth >= 720.dp || maxWidth > maxHeight
-    val ctl = controlsHeight * fs + if (wide && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
-    val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
-    if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-            val side = if (square) min(maxWidth, maxHeight) else maxWidth
-            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
-        }
-        Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+    light: Color = Color.Unspecified,
+    kind: String = "",
+    opening: Any? = null,
+    cast: List<Pair<Int, String>> = emptyList(),
+    ending: Finish? = null,
+    ready: Boolean = true,
+    header: @Composable () -> Unit = {},
+) = Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
+        val strip = LocalCallStrip.current
+        val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+        val wide = maxWidth >= 720.dp || maxWidth > maxHeight
+        val ctl = controlsHeight * fs + if (wide && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
+        val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
+        if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
+                val side = if (square) min(maxWidth, maxHeight) else maxWidth
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+            }
+            Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+                if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
+                seats()
+                status()
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { controls() }
+            }
+        } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-            seats()
-            status()
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { controls() }
+            Box(Modifier.widthIn(max = 720.dp)) { seats() }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+            }
+            Box(Modifier.widthIn(max = 720.dp)) { status() }
+            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
         }
-    } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-        if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-        Box(Modifier.widthIn(max = 720.dp)) { seats() }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
-            Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+    }
+    if (ending != null) Finale(kind, ending, ready, header)
+    if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
+}
+
+// ---- the worlds
+
+/**
+ * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
+ * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
+ * behind the frame. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
+ */
+@Composable
+private fun Modifier.world(kind: String, light: Color): Modifier {
+    val c = Ui.c
+    val still = Ui.still
+    val target = if (light.isSpecified) light else c.text2
+    var from by remember { mutableStateOf(target) }
+    var to by remember { mutableStateOf(target) }
+    val k = remember { Animatable(1f) }
+    LaunchedEffect(target) {
+        if (target == to) return@LaunchedEffect
+        from = lerp(from, to, k.value); to = target
+        if (still) k.snapTo(1f) else { k.snapTo(0f); k.animateTo(1f, tween(600)) }
+    }
+    val dye = if (kind.isEmpty()) null else gameDye(kind)
+    return drawWithCache {
+        val w = size.width; val h = size.height
+        val r = maxOf(w, h) * 0.75f
+        val pool = Offset(w / 2, h * 0.28f)
+        val poolFrom = Brush.radialGradient(listOf(from.copy(alpha = 0.22f), from.copy(alpha = 0.06f), Color.Transparent), pool, r)
+        val poolTo = Brush.radialGradient(listOf(to.copy(alpha = 0.22f), to.copy(alpha = 0.06f), Color.Transparent), pool, r)
+        val edge = Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (c.dark) 0.34f else 0.08f)), Offset(w / 2, h / 2), maxOf(w, h) * 0.8f)
+        val dark = c.dark
+        val ground: List<Pair<Brush, Path?>> = when (kind) {
+            "ludo" -> buildList {
+                // Evening in the courtyard: warm ground, three long shafts of light falling from the upper left.
+                add(Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.35f else 0.55f), c.bg)) to null)
+                for (i in 0 until 3) {
+                    val x0 = -w * 0.2f + i * w * 0.34f
+                    val shaft = Path().apply { moveTo(x0, 0f); lineTo(x0 + w * 0.16f, 0f); lineTo(x0 + w * 0.62f, h); lineTo(x0 + w * 0.36f, h); close() }
+                    add(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) 0.05f else 0.32f), Color.Transparent), Offset(x0, 0f), Offset(x0 + w * 0.5f, h)) to shaft)
+                }
+            }
+            "beads" -> listOf(
+                // Dusk behind the loom: the sky darkens upwards, the last glow lies low behind the frame.
+                Brush.verticalGradient(listOf(Color(if (dark) 0xFF1A1830 else 0xFFDCD7EC).copy(alpha = 0.9f), Color(if (dark) 0xFF2A1E26 else 0xFFF1E3D6).copy(alpha = 0.85f), Color(if (dark) 0xFF3B2A1C else 0xFFF7D9B6).copy(alpha = 0.9f))) to null,
+                Brush.radialGradient(listOf(Color(0xFFF7AF44).copy(alpha = if (dark) 0.22f else 0.30f), Color.Transparent), Offset(w * 0.5f, h * 0.95f), w * 0.9f) to null,
+            )
+            "vannam" -> listOf(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) 0.45f else 0.10f), Color.Transparent, Color.Black.copy(alpha = if (dark) 0.35f else 0.06f))) to null)
+            "words" -> buildList {
+                // Morning at the weaver's window: cool light and the shadow of four panes slanting across the wall.
+                add(Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.30f else 0.45f), c.bg)) to null)
+                val shade = Color.Black.copy(alpha = if (dark) 0.10f else 0.045f)
+                for (i in 0 until 2) {
+                    val x = w * (0.18f + i * 0.4f)
+                    add(Brush.linearGradient(listOf(shade, Color.Transparent), Offset(x, 0f), Offset(x + w * 0.3f, h)) to Path().apply { moveTo(x, 0f); lineTo(x + w * 0.05f, 0f); lineTo(x + w * 0.35f, h); lineTo(x + w * 0.3f, h); close() })
+                }
+                add(Brush.linearGradient(listOf(shade, Color.Transparent), Offset(0f, h * 0.3f), Offset(w, h * 0.45f)) to Path().apply { moveTo(0f, h * 0.30f); lineTo(w, h * 0.42f); lineTo(w, h * 0.45f); lineTo(0f, h * 0.33f); close() })
+            }
+            else -> emptyList()
         }
-        Box(Modifier.widthIn(max = 720.dp)) { status() }
-        Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { controls() }
+        onDrawBehind {
+            for ((brush, path) in ground) if (path == null) drawRect(brush) else drawPath(path, brush)
+            val x = k.value
+            if (x < 1f) drawRect(poolFrom, alpha = 1f - x)
+            drawRect(poolTo, alpha = x)
+            drawRect(edge)
+        }
     }
 }
 
+// ---- the opening
+
+private const val OPEN = 1500L
+
 /**
- * The world behind a game: a pool of light in the colour of whose turn it is, falling from above, and a dusk at the edges.
- * It moves only while the turn changes hands (about 600 ms), then rests.
+ * The opening: the game's cloth fills the stage, its sign is stitched in, its name and the players stand on it,
+ * then the cloth lifts away upwards and the table is there. About a second and a half; a tap lifts it at once.
+ * Reduced motion: the cloth stands as long, then is gone without moving.
  */
 @Composable
-private fun Modifier.world(light: androidx.compose.ui.graphics.Color): Modifier {
+private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     val still = Ui.still
-    val tint by androidx.compose.animation.animateColorAsState(light, androidx.compose.animation.core.tween(if (still) 0 else 600), label = "world")
-    val dusk = Ui.c.text
-    return drawWithCache {
-        val r = maxOf(size.width, size.height) * 0.75f
-        val pool = androidx.compose.ui.graphics.Brush.radialGradient(listOf(tint.copy(alpha = 0.20f), tint.copy(alpha = 0.06f), androidx.compose.ui.graphics.Color.Transparent), Offset(size.width / 2, size.height * 0.28f), r)
-        val edge = androidx.compose.ui.graphics.Brush.radialGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, dusk.copy(alpha = 0.07f)), Offset(size.width / 2, size.height / 2), maxOf(size.width, size.height) * 0.8f)
-        onDrawBehind { drawRect(pool); drawRect(edge) }
+    var gone by remember(key) { mutableStateOf(false) }
+    if (gone) return
+    val t = remember(key) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(key) {
+        if (still) { val s = withFrameMillis { it }; while (withFrameMillis { it } - s < OPEN) Unit }
+        else t.animateTo(1f, tween(OPEN.toInt(), easing = LinearEasing))
+        gone = true
+    }
+    val dye = gameDye(kind)
+    val on = dye.onCloth
+    val name = gameName(kind)
+    Box(
+        Modifier.fillMaxSize().clipToBounds().testTag("opening")
+            .graphicsLayer {
+                val ms = (t.value * OPEN).toLong()
+                val lift = if (still) 0f else inOut(span(ms, 1000, OPEN))
+                translationY = -lift * size.height
+            }
+            .pointerInput(key) { detectTapGestures { scope.launch { if (still) gone = true else if (t.value < 0.66f) t.snapTo(0.66f) } } }
+            .clearAndSetSemantics { contentDescription = "$name. " + cast.joinToString(", ") { it.second } },
+    ) {
+        Box(Modifier.fillMaxSize().cloth(dye.cloth))
+        // The hem: the cloth's lower edge, a running stitch and a shadow on the table below.
+        Canvas(Modifier.fillMaxSize()) {
+            val hem = size.height
+            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent), hem, hem + 18.dp.toPx()), Offset(0f, hem), Size(size.width, 18.dp.toPx()))
+            drawLine(on.copy(alpha = 0.6f), Offset(0f, hem - 8.dp.toPx()), Offset(size.width, hem - 8.dp.toPx()), 1.6f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+        }
+        Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Box(Modifier.size(132.dp).graphicsLayer {
+                val ms = if (still) OPEN else (t.value * OPEN).toLong()
+                val k = settle(span(ms, 0, 520))
+                scaleX = 0.7f + 0.3f * k; scaleY = scaleX; alpha = span(ms, 0, 200)
+            }, Alignment.Center) { Emblem(kind, 120.dp, on) }
+            // A thread is drawn across under the sign and tied in the middle.
+            Canvas(Modifier.fillMaxWidth().height(40.dp)) {
+                val ms = if (still) OPEN else (t.value * OPEN).toLong()
+                val x = out3(span(ms, 120, 760))
+                val y = size.height / 2
+                drawLine(on, Offset(size.width / 2 - size.width / 2 * x, y), Offset(size.width / 2 + size.width / 2 * x, y), 2.dp.toPx(), StrokeCap.Round)
+                val k = settle(span(ms, 600, 900))
+                if (k > 0f) drawCircle(on, 6.dp.toPx() * k, Offset(size.width / 2, y))
+            }
+            Box(Modifier.graphicsLayer {
+                val ms = if (still) OPEN else (t.value * OPEN).toLong()
+                val k = out3(span(ms, 180, 620))
+                alpha = k; translationY = (1f - k) * 18.dp.toPx()
+            }) { Say(name, Type.display, color = on, lines = 1) }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.graphicsLayer {
+                val ms = if (still) OPEN else (t.value * OPEN).toLong()
+                alpha = out3(span(ms, 380, 820))
+            }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                cast.take(4).forEach { (seat, who) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)), Alignment.Center) { Mark(seat, 14.dp) }
+                        Say(who, Type.label, color = on, lines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- the finale
+
+private const val FINALE = 2000L
+
+/**
+ * The finale: the table dims at its foot, a banner on two cords drops over the top of the stage, and the page's result
+ * (with the score between two people, which turns over there) rises from below.
+ * Won: the banner is cloth in the winner's dye; it swings once on its cords, a knot is tied on it and a ripple runs through the weave.
+ * Lost: plain paper with the winner's dye along its hem; it is lowered straight and slowly, without a swing.
+ * Draw: two cloths, one of each dye, meet in the middle where one knot ties their two cords together.
+ * A tap shows the end at once. Reduced motion: everything stands in its place at once.
+ */
+@Composable
+private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable () -> Unit) {
+    val still = Ui.still
+    val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
+    if (!ready) return
+    val scope = rememberCoroutineScope()
+    val c = Ui.c
+    val rising by remember(t) { derivedStateOf { t.value >= 0.42f } }
+    val moving by remember(t) { derivedStateOf { t.value < 1f } }
+    fun ms() = (t.value * FINALE).toLong()
+    BoxWithConstraints(
+        Modifier.fillMaxSize().clipToBounds().testTag("finale")
+            .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) } } }
+            .drawBehind {
+                val k = out3(span(ms(), 0, 600))
+                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = 0.92f * k)), 0f, size.height))
+            },
+    ) {
+        val rise: @Composable (Modifier) -> Unit = { m ->
+            if (rising) Box(
+                m.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
+                    val k = out3(span(ms(), 840, 1500))
+                    translationY = (1f - k) * 90.dp.toPx(); alpha = k
+                }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp),
+            ) { header() }
+        }
+        // On a wide, low screen the banner hangs on the left and the result rises on the right, so neither covers the other.
+        if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.weight(1f)) { Banner(e, { ms() }, moving) }
+            Column(Modifier.weight(1f).fillMaxHeight()) { Spacer(Modifier.weight(1f)); rise(Modifier) }
+        } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Banner(e, { ms() }, moving)
+            Spacer(Modifier.weight(1f))
+            rise(Modifier)
+        }
+    }
+}
+
+@Composable
+private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
+    val c = Ui.c
+    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val win = e.mood == Mood.WIN
+    val draw = e.mood == Mood.DRAW
+    val on = if (e.mood == Mood.LOSS) c.text else e.dye.onCloth
+    Column(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().graphicsLayer {
+            val x = ms()
+            transformOrigin = TransformOrigin(0.5f, 0f)
+            if (e.mood == Mood.LOSS) {
+                val k = inOut(span(x, 150, 1050)) // lowered straight and slowly
+                translationY = -(1f - k) * size.height * 1.2f
+            } else {
+                val k = settle(span(x, 120, 720))
+                translationY = -(1f - k) * size.height * 1.2f
+                // One swing on the cords, dying away.
+                val s = span(x, 600, 1800)
+                rotationZ = if (s > 0f && s < 1f) sin(s * PI.toFloat() * 3f) * 3.2f * exp(-3f * s) else 0f
+            }
+        }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // The two cords it hangs from.
+        val cordColor = if (e.mood == Mood.LOSS) c.lineStrong else e.dye.solid
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+            val a = size.width * 0.18f; val b = size.width * 0.82f
+            drawLine(cordColor, Offset(a, -size.height * 6), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+            drawLine(cordColor, Offset(b, -size.height * 6), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
+        }
+        Box(Modifier.fillMaxWidth().height(126.dp * fs).clip(Shape.l)) {
+            when {
+                draw -> Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight().cloth(e.dye.cloth))
+                    Box(Modifier.weight(1f).fillMaxHeight().cloth(e.other.cloth))
+                }
+                win -> Box(Modifier.fillMaxSize().cloth(e.dye.cloth, if (moving) 0.7f else 0f, null) { ms() / 90f })
+                else -> Box(Modifier.fillMaxSize().background(c.surface).drawBehind {
+                    drawRect(e.dye.solid, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 6.dp.toPx()))
+                })
+            }
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                val knotColor = on
+                val drawB = e.other.onCloth
+                Spacer(Modifier.fillMaxWidth().height(34.dp).drawWithCache {
+                    // The knot is worked out once per size; while it is tied only the share of it changes.
+                    val s = size.height / 7.6f
+                    val k = Knot.running(size.width / 2, size.height / 2 - s * 0.4f, s, 3.5f.dp.toPx(), if (draw) size.width * 0.15f else size.width * 0.3f, if (draw) size.width * 0.85f else size.width * 0.7f)
+                    onDrawBehind {
+                        val share = if (e.mood == Mood.LOSS) 1f else span(ms(), 650, 1350)
+                        k.upTo(share).forEach { cord(it, knotColor, 3.5f.dp.toPx()) }
+                        if (draw) drawLine(drawB.copy(alpha = 0.7f), Offset(size.width * 0.5f, size.height * 0.9f), Offset(size.width * 0.85f, size.height * 0.9f), 2.dp.toPx(), StrokeCap.Round)
+                    }
+                })
+                Say(e.title, Type.headline, color = on, lines = 1, align = TextAlign.Center)
+                Say(e.line, Type.bodySmall, color = on, lines = 2, align = TextAlign.Center)
+            }
+        }
     }
 }

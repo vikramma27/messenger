@@ -334,14 +334,26 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             else -> null
         }
     }.lastOrNull().orEmpty()
-    GameStage(light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2, over = header, controlsHeight = if (twist) 216.dp else 160.dp, seats = {
+    // My move waits: what waits for the chosen piece on its new square, in the status line (the turn card stays short).
+    val outlookNow = moves.firstOrNull { hints && it.int("token") == pick && "danger" in it }?.let { outlook(it, names) }
+    val toss = remember { Throw() }
+    val over = game.str("phase") == "over"
+    GameStage(
+        kind = "ludo",
+        light = if (shownTurn in players.indices) dyes[shownTurn and 3].solid else c.text2,
+        opening = if (fresh) t.id else null,
+        cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
+        ending = if (over && t.status == "done") finishOf("ludo", game.obj("result"), names, me, "All four home.") else null,
+        ready = !reel.playing,
+        header = header,
+        controlsHeight = if (twist) 216.dp else 160.dp, seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
             val note = listOf(if (rank > 0) "Finished $rank" else "${p.int("home", 0)} home", t.presence(seat).ifEmpty { if (p.flag("out")) "Left" else "" })
             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == turn)
         }, t.seats.orEmpty().map { it.account }, reel)
-    }, status = { StatusLine(said) }, board = {
+    }, status = { StatusLine(if (live && moves.isNotEmpty()) outlookNow ?: said else said, color = if (live && outlookNow != null && moves.firstOrNull { it.int("token") == pick }?.ints("danger")?.isNotEmpty() == true) c.warn else c.text2) }, board = {
         val spoken = "Game board, your yard at the bottom left. " + finalSpots.joinToString(". ") { (s, i, _) -> "${whose(nameAt(names, s))} ${shapeNames[s]} piece ${i + 1}, ${placeWords(corner(s), steps(s, i))}" }
         Box(
             Modifier.fillMaxSize().graphicsLayer {
@@ -531,7 +543,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         }
     }, controls = {
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().weight(1f)) { TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, send) }
+            Box(Modifier.fillMaxWidth().weight(1f)) { TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, toss, send) }
             if (twist) Box(Modifier.fillMaxWidth().height(50.dp)) { Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }) { n -> reel.skip(); send(action("choose") { put("dice", n) }) } }
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
@@ -541,7 +553,11 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         pick = moves[(i + 1) % moves.size].int("token")
                     }
                     Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
-                } else Button("Roll", Modifier.weight(1f), enabled = !busy && rollOk) { reel.skip(); send(action("roll")) }
+                } else {
+                    val who = if (turn >= 0) turn else me.coerceAtLeast(0)
+                    ThrowPad(!busy && rollOk, (act.game ?: game).int("dice", 0), seatDye(who).solid, seatDye(who).onSolid,
+                        if (turn < 0) "Game over" else turnWords(names, turn), if (!busy && rollOk) "Hold, then let go" else "", toss, Modifier.weight(1f)) { reel.skip(); send(action("roll")) }
+                }
             }
         }
     })
@@ -549,7 +565,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
 /** The die and what it means: the roll of whoever rolled, in their colour. */
 @Composable
-private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, send: (JsonObject) -> Unit) {
+private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, toss: Throw, send: (JsonObject) -> Unit) {
     val c = Ui.c
     val game = t.game ?: return
     val me = t.you
@@ -573,7 +589,7 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             var spin = 0f; var lift = 0f; var wob = 0f; var grow = 1f
             if (ms != REST && plan.rollAt >= 0) {
                 val x = span(ms, plan.rollAt, plan.rollAt + TUMBLE)
-                spin = tumbleSpin(x, plan.dice); lift = tumbleLift(x) * h * 1.4f
+                spin = tumbleSpin(x, plan.dice, toss.power); lift = tumbleLift(x) * h * 1.4f
             }
             if (ms != REST && plan.chooseAt >= 0) grow = 1f + 0.3f * (1 - settle(span(ms, plan.chooseAt, plan.chooseAt + 260)))
             if (ms != REST && plan.noMoveAt >= 0) { val x = span(ms, plan.noMoveAt, plan.noMoveAt + 220); wob = sin(x * PI.toFloat() * 3) * 9f * (1 - x) }
@@ -596,13 +612,13 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
                     turn >= 0 -> turnWords(names, turn)
                     else -> "Game over"
                 },
-                Type.title,
+                Type.title, lines = 1,
             )
             val shape = shapeNames[me.coerceIn(0, 5)]
-            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap your $shape or the dashed ring to move $dice ${if (dice == 1) "step" else "steps"}." else "Tap a $shape to see its way, then tap it again or its ring to move.", Type.bodySmall, color = c.text2)
-            else if (rolling) Say(if (choices.isEmpty()) "Roll the die: tap it, or Roll." else "Roll the die, or choose your number.", Type.bodySmall, color = c.text2)
-            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2)
-            moves.firstOrNull { hints && it.int("token") == pick && "danger" in it }?.let { m -> Say(outlook(m, names), Type.bodySmall, color = if (m.ints("danger").isEmpty()) c.text2 else c.warn) }
+            // Never more than two short lines under the title, so that the card holds them at any text size.
+            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.", Type.bodySmall, color = c.text2, lines = 2)
+            else if (rolling) Say(if (choices.isEmpty()) "Throw the die below, or tap it." else "Throw, or choose your number.", Type.bodySmall, color = c.text2, lines = 2)
+            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2, lines = 2)
         }
     }
 }
@@ -716,11 +732,11 @@ private fun DrawScope.arrow(at: Offset, dir: Offset, s: Float, color: Color, w: 
 private fun outlook(m: JsonObject, names: List<String>): String {
     val caught = m.int("catches")
     val dice = m.ints("danger")
-    val first = if (caught >= 0) "Sends ${whose(nameAt(names, caught))} piece back. " else ""
+    val first = if (caught >= 0) "Catches ${within(nameAt(names, caught))}. " else ""
     return first + when (dice.size) {
-        0 -> "It is safe there for now."
+        0 -> "Safe there for now."
         1 -> "A ${dice[0]} could catch it there."
-        else -> "A ${dice.dropLast(1).joinToString(", ")} or ${dice.last()} could catch it there."
+        else -> "A ${dice.dropLast(1).joinToString(", ")} or ${dice.last()} could catch it."
     }
 }
 

@@ -48,22 +48,23 @@ const val REST = Long.MAX_VALUE
 /** Somebody else's move stays on screen at least this long, so that it can be seen and understood. */
 const val OTHERS = 850L
 /** The turn passing from one seat to the next: a light travels, a soft sound. */
-const val HANDOVER = 500L
+const val HANDOVER = 650L
 
 /** One pace for every game: the act's own script, at least [OTHERS] for another's move, then the handover. */
 fun paced(t: Table, before: Table?): Paced {
     val s = scriptOf(t)
-    if (s.length <= 0L) return Paced(s, -1L, -1)
+    if (s.length <= 0L) return Paced(s, -1L, -1, -1)
     val others = t.events.orEmpty().any { it.seat >= 0 && it.seat != t.you }
     val body = if (others) maxOf(s.length, OTHERS) else s.length
     val from = before?.game?.let { if (it.str("phase") == "over") -1 else it.int("turn", -1) } ?: -1
     val to = t.game?.let { if (it.str("phase") == "over") -1 else it.int("turn", -1) } ?: -1
-    if (to < 0 || to == from && t.events.orEmpty().none { it.seat >= 0 && it.seat != to }) return Paced(Script(body, s.beats), -1L, -1)
-    return Paced(Script(body + HANDOVER, s.beats + Beat(body, app.relay.R.raw.pluck, if (to == t.you) 1.5f else 1.2f, 0.35f, if (to == t.you) Tap.PICK else null)), body, to)
+    if (to < 0 || to == from && t.events.orEmpty().none { it.seat >= 0 && it.seat != to }) return Paced(Script(body, s.beats), -1L, -1, -1)
+    val mover = t.events.orEmpty().lastOrNull { it.seat >= 0 }?.seat ?: from
+    return Paced(Script(body + HANDOVER, s.beats + Beat(body, app.relay.R.raw.pluck, if (to == t.you) 1.5f else 1.2f, 0.35f, if (to == t.you) Tap.PICK else null)), body, to, if (mover >= 0) mover else from)
 }
 
-/** A paced act: its script, and when and to whom the turn is handed over (-1: it is not). */
-class Paced(val script: Script, val handAt: Long, val handTo: Int)
+/** A paced act: its script, and when and to whom the turn is handed over (-1: it is not), and from whom: the light walks from [handFrom] to [handTo]. */
+class Paced(val script: Script, val handAt: Long, val handTo: Int, val handFrom: Int)
 
 @Stable
 class Reel internal constructor(first: Table, still: Boolean) {

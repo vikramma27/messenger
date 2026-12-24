@@ -25,7 +25,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.foundation.layout.Arrangement
+import app.relay.core.Duel
 import app.relay.core.GameEvent
+import app.relay.games.EndScore
+import app.relay.games.score
+import app.relay.ui.Button
 import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.games.Hushword
@@ -61,6 +66,7 @@ class CardsAndWordsTest {
     private fun ev(type: String, seat: Int, data: String = "{}") = GameEvent(type, seat, Json.parseToJsonElement(data))
     private fun table(kind: String, rev: Long, game: String, events: List<GameEvent> = emptyList(), seats: Int = 3, done: Boolean = false) = Table(
         "c$rev", kind, "", 0, if (done) "done" else "playing", rev, List(seats) { Seat("a$it", bot = it > 0, online = true) }, 0, 1, 6, 0, twist = true, game = json(game), events = events,
+        duels = if (done) listOf(Duel("a1", kind, 5, 3, 0, "wlwwlwlw")) else null,
     )
 
     // ---- Shades: plain ids 0..107 as in BoardLooksTest; X-ray 108..115, gift 116..119, trade 120..123 (suit = order of the four)
@@ -148,8 +154,10 @@ class CardsAndWordsTest {
                     TopBar(if (t.kind == "words") "Hushword" else "Shades", {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         val header: @Composable () -> Unit = {
-                            if (t.status == "done") Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp)) {
-                                Say("You won", Type.title); Say("Contact: 22 points left · Guest: 61 points left", Type.bodySmall, color = Ui.c.text2)
+                            // The page's result card as people see it: the score with Contact turning over, and Play again.
+                            if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()) }
+                                Button("Play again") {}
                             }
                         }
                         val send: (JsonObject) -> Unit = { sent += it.toString() }
@@ -293,7 +301,7 @@ class CardsAndWordsTest {
         shown = v.getValue("theirs") to false
         repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
         val list = listOf(
-            Triple("deal-dark", v.getValue("deal"), 300L), Triple("deal-run", v.getValue("deal"), 1100L), Triple("deal-flip", v.getValue("deal"), 2100L),
+            Triple("deal-open", v.getValue("deal"), 600L), Triple("deal-dark", v.getValue("deal"), 1600L), Triple("deal-run", v.getValue("deal"), 2400L), Triple("deal-flip", v.getValue("deal"), 3400L),
             Triple("play", v.getValue("theirs"), 420L), Triple("xray-ray", v.getValue("xray"), 900L), Triple("xray-open", v.getValue("xray"), 1700L),
             Triple("seen-ray", v.getValue("seen"), 1100L), Triple("gift-air", v.getValue("gift"), 900L), Triple("trade-air", v.getValue("trade"), 900L),
             Triple("penalty", v.getValue("penalty"), 1100L), Triple("handover", v.getValue("theirs"), 980L), Triple("won", v.getValue("won"), 1300L),

@@ -1,9 +1,45 @@
 package app.relay.games
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import app.relay.ui.Say
+import app.relay.ui.Shape
+import app.relay.ui.Tap
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import app.relay.ui.haptics
+import kotlinx.coroutines.launch
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -125,8 +161,8 @@ fun DrawScope.drawDie(cube: Cube, value: Int, at: Offset, h: Float, body: Color,
     }
 }
 
-/** How a roll moves: [x] 0 to 1 over the tumble. Returns spin (radians) and lift (shares of the edge). */
-fun tumbleSpin(x: Float, value: Int): Float = if (x >= 1f) 0f else (2.4f + 0.2f * value) * PI.toFloat() * (1f - x).let { it * it * (3 - 2 * it) }
+/** How a roll moves: [x] 0 to 1 over the tumble. Returns spin (radians) and lift (shares of the edge). [power] 0..1: how hard it was thrown. */
+fun tumbleSpin(x: Float, value: Int, power: Float = 0.5f): Float = if (x >= 1f) 0f else (2.4f + 0.2f * value) * (0.7f + 0.6f * power) * PI.toFloat() * (1f - x).let { it * it * (3 - 2 * it) }
 fun tumbleLift(x: Float): Float = if (x >= 1f) 0f else (1f - x) * abs(sin(PI.toFloat() * minOf(1f, x * 1.12f) * 2.5f)) * 0.9f
 
 /** A die that stands still, for small places. */
@@ -139,3 +175,70 @@ fun StillDie(value: Int, color: Color, pip: Color, side: Dp, modifier: Modifier 
 }
 
 internal fun hypot(x: Float, y: Float) = sqrt(x * x + y * y)
+
+/** How hard the last throw was, from the gesture: the tumble that follows turns more or less. */
+class Throw { var power by mutableFloatStateOf(0.5f) }
+
+/**
+ * The die one wants to throw: it lies on a strip of felt. Pressing gathers it into the hand (it sinks and trembles a little,
+ * a tick when it is ready), letting go throws it off to the side; a longer hold and a sweep of the finger throw harder.
+ * A plain tap throws too. It answers the touch in the next frame; it does not move when nobody touches it.
+ */
+@Composable
+fun ThrowPad(enabled: Boolean, value: Int, body: Color, pip: Color, words: String, hint: String, toss: Throw, modifier: Modifier = Modifier, onThrow: () -> Unit) {
+    val c = Ui.c
+    val still = Ui.still
+    val tap = haptics()
+    val scope = rememberCoroutineScope()
+    val gather = remember { Animatable(0f) }
+    val out = remember { Animatable(0f) }
+    LaunchedEffect(enabled) { if (enabled) { out.snapTo(0f); gather.snapTo(0f) } }
+    val cube = remember { Cube() }
+    Row(
+        modifier.fillMaxSize().clip(Shape.l).background(body.copy(alpha = if (enabled) 0.16f else 0.07f)).border(1.dp, if (enabled) body else c.line, Shape.l)
+            .pointerInput(enabled) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (!enabled) return@awaitEachGesture
+                    down.consume()
+                    tap.play(Tap.PICK)
+                    val start = down.uptimeMillis
+                    scope.launch { gather.snapTo(0.08f); if (!still) { gather.animateTo(1f, tween(650, easing = LinearEasing)); tap.play(Tap.THRESHOLD) } }
+                    var sweep = 0f
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        val ch = e.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) { val held = (ch.uptimeMillis - start).coerceAtLeast(0L); toss.power = (0.25f + held / 900f + sweep).coerceIn(0.2f, 1f); break }
+                        sweep = (kotlin.math.abs(ch.position.x - down.position.x) / (160.dp.toPx())).coerceAtMost(0.5f)
+                        ch.consume()
+                    }
+                    scope.launch {
+                        gather.stop()
+                        if (!still) out.animateTo(1f, tween(220, easing = FastOutLinearInEasing))
+                    }
+                    tap.play(Tap.SEND)
+                    onThrow()
+                }
+            }
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (enabled) "Roll the die" else words
+                role = Role.Button
+                if (enabled) onClick("Roll") { toss.power = 0.5f; onThrow(); true } else disabled()
+            }
+            .padding(horizontal = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.fillMaxHeight().padding(vertical = 2.dp).size(46.dp).graphicsLayer {
+            val g = gather.value; val o = out.value
+            scaleX = 1f - 0.16f * g + 0.1f * o; scaleY = scaleX
+            translationX = o * 160.dp.toPx(); alpha = 1f - o
+            rotationZ = if (g > 0f && g < 1f) sin(g * 38f) * 7f * g else 0f
+        }) {
+            drawDie(cube, if (value in 1..6) value else 6, Offset(size.width / 2, size.height * 0.46f), size.minDimension * 0.3f, if (enabled) body else body.copy(alpha = 0.5f), pip, 0.35f)
+        }
+        Column(Modifier.weight(1f)) {
+            Say(if (enabled) "Roll" else words, Type.titleSmall, color = c.text, lines = 1)
+            if (hint.isNotEmpty()) Say(hint, Type.meta, color = c.text2, lines = 1)
+        }
+    }
+}
