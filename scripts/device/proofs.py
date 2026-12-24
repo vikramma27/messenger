@@ -1,0 +1,202 @@
+"""What only a real Android can prove: the small window and calls in the background, Android's own call handling, the encrypted
+database, the security chip, and the vault with a finger. Every step asserts, and leaves the phone as it found it.
+Played after e2e:install,joinA,joinB,connect, for example proofs:telecom,pip,background,fingerprint,database,keystore"""
+import os, re, sqlite3, tempfile, time
+import emu
+from emu import adb, sh, see, tap, find, shot, words
+import e2e
+from e2e import A, B, home, front, down
+
+CODE = '258025'
+DB_WORDS = 'Zebrafinch at the harbour'
+
+# ---- calls
+
+def _call(video):
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(5)
+    sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
+    sh('cmd statusbar collapse'); time.sleep(1)
+
+def _services():
+    """The apps whose call runs as a foreground service."""
+    out = sh('dumpsys activity services', ok=False)
+    on = set()
+    for block in out.split('ServiceRecord{')[1:]:
+        m = re.search(r' (app\.wagtongue(?:\.debug)?)/[\w.]*CallService', block.split('\n', 1)[0])
+        if m and 'isForeground=true' in block: on.add(m.group(1))
+    return on
+
+def _hang():
+    """Ends the call on whichever side is easiest to reach; both must be gone afterwards."""
+    if _services():
+        e2e.callpage(B); e2e.press('End'); time.sleep(4)
+    assert not _services(), f'the call did not end: {_services()}'
+
+def _pinned():
+    return [l.strip()[:160] for l in sh('dumpsys activity activities', ok=False).splitlines() if re.search(r'(mode|windowingMode|mWindowingMode)=pinned', l)]
+
+def pip():
+    """139: leaving a video call puts it into a small window over the home screen."""
+    _call(True)
+    try:
+        assert not _pinned(), f'small window before leaving: {_pinned()}'
+        sh('input keyevent 3'); time.sleep(4); shot('p-pip')
+        small = _pinned()
+        print('pinned:', small[:4])
+        assert small, 'no small window after leaving the call page'
+        assert _services() == {A, B}, f'the call ended: {_services()}'
+    finally:
+        _hang()
+    assert not _pinned(), f'the small window stays after the call: {_pinned()}'
+
+def _clock(pkg):
+    """Seconds on the call page's timer."""
+    e2e.callpage(pkg)
+    s = words(); t = [w for w in s if re.fullmatch(r'\d{1,2}:\d\d', w)]
+    assert t, f'no timer: {s}'
+    assert any('Good connection' in w for w in s) or find('Good connection'), f'no good connection: {s}'
+    m, sec = t[0].split(':'); return int(m) * 60 + int(sec)
+
+def background():
+    """140, 137, 138: a voice call goes on while both apps are off the screen; the clock kept running."""
+    _call(False)
+    try:
+        sh('input keyevent 3'); time.sleep(1); t = time.time()
+        time.sleep(25); shot('p-background')
+        on = _services(); print('services in the background:', on)
+        assert on == {A, B}, f'the call does not go on in the background: {on}'
+        a = _clock(A); print('A shows', a, 's'); shot('p-background-a')
+        assert a >= 25, f'the call began again or stood still: {a} s after {time.time() - t:.0f} s away'
+    finally:
+        _hang()
+
+def telecom():
+    """143: Android itself knows of the call, and forgets it when it ends."""
+    def ours():
+        out = sh('dumpsys telecom', ok=False)
+        calls = out.split('mCalls:', 1)[1].split('mCallAudioManager', 1)[0] if 'mCalls:' in out else ''
+        return out, [l.strip()[:200] for l in calls.splitlines() if l.strip()]
+    print('before:', ours()[1][:6])
+    assert not any('app.wagtongue' in l for l in ours()[1]), 'a call is left over before the test'
+    _call(False)
+    try:
+        out, live = ours()
+        print('during:', live[:12]); print([l.strip()[:200] for l in out.splitlines() if 'app.wagtongue' in l][:12])
+        assert any('app.wagtongue' in l for l in live), 'Android does not list the call'
+    finally:
+        _hang()
+    time.sleep(3)
+    after = ours()[1]; print('after:', after[:6])
+    assert not any('app.wagtongue' in l for l in after), f'Android still holds the call: {after[:6]}'
+
+# ---- the vault
+
+def _digits(c):
+    import new
+    new.digits(c)
+
+def _vault():
+    """The vault of B, open. Made if there is none."""
+    e2e.section(B, 'Privacy'); down('Open the vault'); tap('Open the vault'); time.sleep(1.5)
+    if find('Choose a PIN', exact=True) and find('Continue', exact=True) is None:
+        tap('Choose a PIN', exact=True); time.sleep(1); _digits(CODE); see('The same PIN again'); _digits(CODE)
+    elif find('Tie the knot with your PIN'): _digits(CODE)
+    see('Lock now', 30)
+
+def _destroy():
+    _vault(); tap('More', exact=True); tap('PIN and fingerprint'); time.sleep(1); down('Delete the vault'); tap('Delete the vault'); time.sleep(1.5); tap('Delete the vault', exact=True); time.sleep(2)
+
+def _touch(n=1): adb('emu', 'finger', 'touch', str(n)); time.sleep(.7); adb('emu', 'finger', 'remove'); time.sleep(1.3)
+
+def _enroll():
+    """A screen lock and one finger, through Android's own pages. The finger is the emulator's."""
+    print(sh('locksettings set-pin 1111', ok=False))
+    sh('am start -a android.settings.FINGERPRINT_ENROLL'); time.sleep(3)
+    for _ in range(40):
+        s = words(); line = ' | '.join(s)
+        if find('Fingerprint added') or find('Done', exact=True): break
+        if 'Re-enter' in line or 'Confirm your PIN' in line or 'Enter your PIN' in line or 'your device PIN' in line: sh('input text 1111; input keyevent 66'); time.sleep(2); continue
+        n = next((w for w in ('I agree', 'Agree', 'More', 'Continue', 'Start', 'Next', 'NEXT') if find(w, exact=True)), None)
+        if n: tap(n, exact=True); time.sleep(1.5)
+        else: _touch()
+    shot('p-finger-enrolled'); print('enrolment ends with:', words()[:10])
+    if find('Done', exact=True): tap('Done', exact=True)
+    sh('input keyevent 3'); time.sleep(1)
+    assert 'count":1' in sh('dumpsys fingerprint', ok=False).replace(' ', ''), 'no finger was taken: ' + sh('dumpsys fingerprint', ok=False)[:300]
+
+def fingerprint():
+    """185, 190: the vault opens with the right finger only, and is locked again after the app was left."""
+    try:
+        _enroll()
+        _vault(); tap('More', exact=True); tap('PIN and fingerprint'); time.sleep(1); tap('Open with fingerprint'); time.sleep(2); shot('p-finger-ask')
+        _touch(1); time.sleep(1.5); sh('input keyevent 4'); time.sleep(1.5)   # the sheet goes
+        see('Lock now'); sh('input keyevent 3'); time.sleep(3); front(B); time.sleep(2)
+        assert not find('Lock now'), 'still open after the app was left'
+        if not find('Tie the knot with your PIN'): e2e.section(B, 'Privacy'); down('Open the vault'); tap('Open the vault'); time.sleep(2)
+        see('Open the vault', 20)           # Android's own question
+        _touch(2); time.sleep(1)
+        assert not find('Lock now'), 'a finger that was never enrolled opened it'
+        _touch(1); see('Lock now', 20); shot('p-finger-open')
+        _destroy()
+    finally:
+        sh('locksettings clear --old 1111', ok=False)
+
+# ---- what lies on the phone
+
+def _bytes(path):
+    return adb('exec-out', f'run-as {B} cat {path}', raw=True, ok=False)
+
+def _ls(folder): return sh(f'run-as {B} ls {folder}', ok=False).split()
+
+def _stop(): sh(f'am force-stop {B}'); time.sleep(2)
+
+def database():
+    """156: the database on the phone shows no header and no words, and opens with its own key only."""
+    home(B); tap('Local User', exact=True); emu.write('Message', DB_WORDS); tap('Send', exact=True); see(DB_WORDS); time.sleep(3)
+    main = _bytes('databases/app.db'); all = main + _bytes('databases/app.db-wal')
+    print('database:', len(main), 'bytes, with its log', len(all))
+    assert len(main) >= 4096, 'no database was read'
+    assert not main.startswith(b'SQLite format 3'), 'the database is not encrypted'
+    for w in (DB_WORDS.encode(), b'Local User', b'CREATE TABLE', b'sqlite_master'):
+        assert w not in all, f'{w} can be read in the database file'
+    # A wrong key: the vault's database is encrypted too, but with another key. Put in the place of the chats it must be refused.
+    _vault()
+    other = [f for f in _ls('databases') if re.fullmatch(r'vault\d\.db', f)]
+    assert other, f'no vault database: {_ls("databases")}'
+    _stop()
+    sh(f'run-as {B} sh -c "cd databases && cp app.db ../keep.db && (cp app.db-wal ../keep.wal; cp app.db-shm ../keep.shm; rm -f app.db-wal app.db-shm; cp {other[0]} app.db)"', ok=False)
+    try:
+        front(B); see('Your chats could not be opened', 60); shot('p-wrong-key')
+    finally:
+        _stop()
+        sh(f'run-as {B} sh -c "cp keep.db databases/app.db; rm -f databases/app.db-wal databases/app.db-shm; cp keep.wal databases/app.db-wal; cp keep.shm databases/app.db-shm; rm -f keep.db keep.wal keep.shm"', ok=False)
+    home(B); tap('Local User', exact=True); see(DB_WORDS, 30)
+    _destroy()
+
+def keystore():
+    """157: the keys live in Android's key store, and the database's key is sealed by a key that only this app has."""
+    adb('root', ok=False); time.sleep(3); adb('wait-for-device', ok=False); time.sleep(2)
+    try:
+        uid = int(sh(f'stat -c %u /data/data/{B}'))
+        d = tempfile.mkdtemp()
+        for f in ('persistent.sqlite', 'persistent.sqlite-wal'):
+            x = adb('exec-out', f'cat /data/misc/keystore/{f} 2>/dev/null', raw=True, ok=False)
+            with open(os.path.join(d, f), 'wb') as o: o.write(x)
+        c = sqlite3.connect(os.path.join(d, 'persistent.sqlite'))
+        names = {a.decode() if isinstance(a, bytes) else a for a, in c.execute('select alias from keyentry where namespace = ? and state = 1', (uid,)) if a}
+        c.close()
+        print('keys of the app in the key store:', sorted(names))
+        assert {'relay.wrap', 'relay.auth'} <= names, f'the keys are not in the key store: {names}'
+        mine, theirs = f'/data/data/{B}/no_backup/key', f'/data/data/{A}/no_backup/key'
+        size = int(sh(f'stat -c %s {mine}'))
+        assert size == 12 + 32 + 16, f'the database key is not stored sealed: {size} bytes'
+        _stop(); sh(f'cp {mine} /data/local/tmp/key.keep; cat {theirs} > {mine}')
+        try:
+            front(B); see('cannot be opened', 60); shot('p-other-chip-key')
+        finally:
+            _stop(); sh(f'cat /data/local/tmp/key.keep > {mine}; rm /data/local/tmp/key.keep')
+    finally:
+        adb('unroot', ok=False); time.sleep(3); adb('wait-for-device', ok=False); time.sleep(2)
+    home(B); see('Local User', 30)
