@@ -21,6 +21,15 @@ data class Invite(
 ) {
     fun link(scheme: String) = "$scheme://join?" + query()
 
+    /**
+     * The same as a web address that every messenger, mail and SMS app lets people tap. Everything after `#` stays on the phone:
+     * browsers never send it, so the service sees nothing of it. Its page offers to open the app.
+     */
+    fun web() = "https://${server.host}/#" + query()
+
+    /** What is shared: one plain sentence and the link. */
+    fun message(app: String) = "I would like to talk to you on $app. Open this on your phone: ${web()}"
+
     private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret)
         .filter { !it.second.isNullOrEmpty() }
         .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8").replace("+", "%20") }

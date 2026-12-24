@@ -232,8 +232,8 @@ fun InvitePage() {
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say("Good for one person, for 7 days. They install the app, scan this or open the link, and you are connected.", Type.body, Modifier.padding(bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
-                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.link(BuildConfig.SCHEME)), null)) } }
-                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.link(BuildConfig.SCHEME), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
+                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, c.getString(R.string.app_name)), null)) } }
+                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
                 Say("Whoever has the code can connect with you. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
             }
         }
@@ -252,7 +252,7 @@ fun ScanPage(what: Int) {
     }
     if (paste) Sheet({ paste = false }) {
         var t by remember { mutableStateOf("") }
-        Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) { Say("Paste the link", Type.title); Field(t, { t = it.trim() }, "", hint = "${BuildConfig.SCHEME}://join…", single = false, lines = 4); Button("Continue", enabled = t.isNotEmpty()) { paste = false; got = Invite.parse(t, BuildConfig.SCHEME); if (got == null) note = "That is not an invitation, or it is damaged." } }
+        Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) { Say("Paste the link", Type.title); Field(t, { t = it.trim() }, "", hint = "https://…", single = false, lines = 4); Button("Continue", enabled = t.isNotEmpty()) { paste = false; got = Invite.parse(t, BuildConfig.SCHEME); if (got == null) note = "That is not an invitation, or it is damaged." } }
     }
     got?.let { FriendLink(it, true) { got = null; nav.back() } }
 }
@@ -300,3 +300,6 @@ fun AskedPage() {
         }
     }
 }
+
+/** What "Send as a link" hands to the other apps: a sentence and an https link that can be tapped anywhere. */
+fun invitation(i: Invite, app: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, i.message(app))

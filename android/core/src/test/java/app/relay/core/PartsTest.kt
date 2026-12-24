@@ -28,6 +28,13 @@ class PartsTest {
         assertEquals(i, Invite.parse(i.link("relayapp"), "relayapp"))
         assertNull("another app's link", Invite.parse(i.link("relayapp"), "other"))
         for (bad in listOf("", "relayapp://join", "relayapp://join?h=", "https://example.com/", "relayapp://join?h=a b&c=1", "\u0000")) assertNull(bad, Invite.parse(bad, "relayapp"))
+        // The link that is shared: https, so that every app makes it tappable; everything secret after "#", which never reaches the service.
+        val web = i.web()
+        assertTrue(web, web.startsWith("https://home-server.example:8443/#"))
+        assertEquals("", java.net.URI(web).rawQuery.orEmpty())
+        assertEquals(i, Invite.parse(web, "relayapp"))
+        assertEquals("the same link arrives inside the sentence that is shared", i, Invite.parse(i.message("Wagtongue").substringAfter(": "), "relayapp"))
+        assertTrue(i.message("Wagtongue").startsWith("I would like to talk to you on Wagtongue. Open this on your phone: https://"))
     }
 
     // ---- message padding
