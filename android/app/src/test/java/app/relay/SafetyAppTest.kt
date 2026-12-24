@@ -1,7 +1,5 @@
 package app.relay
 
-import android.content.Intent
-import android.app.RemoteInput
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
