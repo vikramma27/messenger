@@ -61,7 +61,17 @@ class MainActivity : FragmentActivity() {
     }
 
     /** What the camera gave back is here before this: without an answer the lock decides as after any absence. */
-    override fun onResume() { super.onResume(); graph.lock.returned(false) }
+    override fun onResume() { super.onResume(); leaving = false; secure(); graph.lock.returned(false) }
+
+    /**
+     * Android 8 to 12 take the picture for the recent apps when the app leaves the front. With the app lock on, the window is
+     * secure from that moment and ordinary again on return, so screenshots inside the app stay possible. Android 13 and later
+     * are told not to take the picture at all.
+     */
+    private var leaving = false
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); away() }
+    override fun onPause() { away(); super.onPause() }
+    private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
@@ -89,7 +99,7 @@ class MainActivity : FragmentActivity() {
     fun guard(on: Boolean) { private += if (on) 1 else -1; secure() }
 
     private fun secure() {
-        val hide = private > 0 || (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.hideScreen == true
+        val hide = private > 0 || leaving || (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.hideScreen == true
         if (hide) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 

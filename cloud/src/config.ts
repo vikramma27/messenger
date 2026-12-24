@@ -108,7 +108,9 @@ export function loadConfig(env: Env): Config {
     // The turn timer: a second of it (tests make it short), the moment in which the last move is shown before the time starts,
     // the grace for a move on its way, how long a phone may stay away at the start of its turn, and when the others may nudge.
     clockSecondMs: num(env.CLOCK_SECOND_MS, 1000, 0.001),
-    clockAllowanceMs: num(env.CLOCK_ALLOWANCE_MS, 1500),
+    // The phones show what happened before a turn for at most 2 s (SHOWN_MAX in the app's Reel.kt: however many moves came in a
+    // row, the table catches up within it); 250 ms more for the news to arrive. Change both together.
+    clockAllowanceMs: num(env.CLOCK_ALLOWANCE_MS, 2250),
     clockGraceMs: num(env.CLOCK_GRACE_MS, 1500),
     absentMs: num(env.ABSENT_MS, 120000, 1),
     nudgeAfterMs: num(env.NUDGE_AFTER_MS, 86400000, 1),

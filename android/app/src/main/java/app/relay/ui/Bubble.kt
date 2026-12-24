@@ -192,7 +192,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val grow = remember(m.guid) { Animatable(if (fresh) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
-        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.clickable { t.onPick(x) } else Modifier)
+        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
             .then(if (swipe && canReply && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { if (abs(shift.value) >= far) t.onReply(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
             .drawBehind {
                 if (m.mine || !run.first) return@drawBehind
@@ -218,7 +218,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
-                                Modifier.widthIn(max = room).then(base).onHold { tap.play(Tap.LONG); if (picking) t.onPick(x) else t.onLong(x) }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                Modifier.widthIn(max = room).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 Inside(x, t)
@@ -276,6 +276,7 @@ private fun Inside(x: MessageItem, t: Thread) {
     val quiet = if (m.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     if (m.deleted) return Words("Message deleted", x, t, italic = true)
     when (m.kind) {
+        MessageKind.NEWER -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("A kind of message this app does not know yet", Type.bubble, color = quiet); Say("Update the app to see it.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
         MessageKind.LOST -> Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Say("Waiting for this message", Type.bubble, color = quiet); Say("It could not be opened, so this phone asked for it again. It comes when the sender is online.", Type.caption, color = quiet); Meta(x, t, Modifier.align(Alignment.End)) }
         MessageKind.CALL -> CallPiece(x, t)
         MessageKind.PLACE -> PlacePiece(x, t)
@@ -369,6 +370,26 @@ private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over:
         if (m.edited > 0 && !m.deleted) Text("edited", color = color, style = Type.meta)
         Text(clock(LocalContext.current, m.at), color = color, style = Type.meta, softWrap = false)
         if (m.mine && !m.deleted && !t.self) StateMark(m.state, color)
+    }
+}
+
+/**
+ * While messages are being picked, a touch anywhere on a message picks it: the photo, the poll, the link or the play button in it
+ * does not answer then. Seen before the parts of the message see it; a scroll is let through.
+ */
+@Composable
+private fun Modifier.pickOnTap(go: () -> Unit): Modifier {
+    val now by rememberUpdatedState(go)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var far = false
+            while (true) {
+                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) far = true
+                if (!c.pressed) { if (!far) { c.consume(); now() }; break }
+            }
+        }
     }
 }
 
@@ -491,7 +512,7 @@ private fun OncePiece(x: MessageItem, f: FileRow, t: Thread) {
     val open = !x.message.mine && !f.opened && f.state != FileState.GONE
     Row(Modifier.then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp), Alignment.Center) { if (open && f.state != FileState.READY && f.state != FileState.REMOTE) Loading(f, false, LocalTint()) else Glyph(if (open || x.message.mine) R.drawable.ic_looks_one else R.drawable.ic_visibility_off) }
-        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) "Can be opened once" else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
+        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
     }
 }
 
@@ -616,6 +637,8 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val p = remember(x.message.extra) { json.decodeFromString(Content.serializer(), x.message.extra) as Poll }
     val c = Ui.c
     val mine = x.message.mine
+    var closing by remember { mutableStateOf(false) }
+    if (closing) Ask("Close the poll?", "Nobody can choose any more, also you. This cannot be undone.", "Close", onNo = { closing = false }) { closing = false; a.run { chats.closePoll(x.message) } }
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val votes = remember(x.ballots, p) { counted(p, x.ballots) }
     val my = votes[t.me].orEmpty()
@@ -637,7 +660,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
-            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { a.run { chats.closePoll(x.message) } }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }

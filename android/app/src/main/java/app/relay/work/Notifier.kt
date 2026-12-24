@@ -210,7 +210,7 @@ class Notifier(private val graph: Graph) {
     /** Whether a chat may say something at all, by its own settings and the person's. */
     private fun heard(e: Engine, chat: Chat, mention: Boolean): Boolean {
         val s = e.settings.value
-        if (!s.notify || chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return false
+        if (!s.notify || chat.mutedUntil > e.now() && !mention) return false // a hidden chat says "New message" like any other: nobody misses a message
         return !(chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention)
     }
 
@@ -227,7 +227,7 @@ class Notifier(private val graph: Graph) {
      */
     private suspend fun again(e: Engine, id: String) {
         val t = talkOf(e, id)
-        if (t == null || t.list.isEmpty() || !e.settings.value.notify || t.chat.locked && e.settings.value.preview == Preview.NOTHING) { clear(id); return }
+        if (t == null || t.list.isEmpty() || !e.settings.value.notify) { clear(id); return }
         if (showing(id)) post(e, t, quiet = true)
     }
 
@@ -399,8 +399,9 @@ class Notifier(private val graph: Graph) {
     fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over the app's own line")
         .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setVisibility(NotificationCompat.VISIBILITY_SECRET).setContentIntent(open("home")).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
 
-    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home"): NotificationCompat.Builder {
-        val hidden = NotificationCompat.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }).build()
+    /** [shown]: the title on a locked screen that hides what notifications say; what it is, never who or where. */
+    fun base(channel: String, title: String, text: String, chat: String? = null, open: String = chat?.let { "chat/$it" } ?: "home", shown: String? = null): NotificationCompat.Builder {
+        val hidden = NotificationCompat.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(shown ?: when (channel) { MISSED -> "Missed call"; GAMES -> "Your turn"; REMIND -> "Reminder"; else -> "New message" }).build()
         return NotificationCompat.Builder(app, channel).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).setContentText(text.ifEmpty { null }).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open(open)).setOnlyAlertOnce(false)
     }

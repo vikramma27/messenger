@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -473,6 +474,10 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val tap = haptics()
     val c = Ui.c
     val me = t.you
+    // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
+    val holdBy = IntArray(6) { -1 }
+    for (k in 0 until 6) key(k) { if (k != me) holdBy[k] = signOf(k, "hold")?.value ?: -1 }
+    val hereTop = LocalHere.current
     val accounts = t.seats.orEmpty().map { it.account }
     fun can(type: String) = legal.any { it.str("type") == type }
     val mineNow = turn == me && me >= 0
@@ -570,7 +575,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
         ending = if (over && t.status == "done") finishOf("vannam", game.obj("result"), names, me, "Out of cards.") else null,
         ready = !reel.playing,
         header = header,
-        seats = {}, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, controls = {
+        seats = { CallFaces(accounts, players.map { it.int("seat") }, if (over) -1 else turn, me) }, square = false, controlsHeight = 56.dp, status = { StatusLine(status) }, controls = {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val goBack = choosing != null || aim != null
             when {
@@ -737,12 +742,14 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val open = cardsOf(p, "open")
                         val target = a != null && a.target < 0 && s in a.targets
                         val catchMe = s == catchable
-                        val words = "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
+                        val away = hereTop != null && s !in hereTop
+                        val hold = if (s == restTurn) holdBy.getOrElse(s) { -1 } else -1
+                        val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
                             (if (s == restTurn) ", playing now" else "") + t.presence(s).let { if (it.isEmpty()) "" else ", $it" }
                         Column(
-                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp)
+                            Modifier.offset((at.x - seatW / 2).dp, (at.y - seatH / 2).dp).size(seatW.dp, seatH.dp).graphicsLayer { alpha = if (away) 0.5f else 1f }
                                 .then(
                                     if (target) Modifier.clip(Shape.m).background(on.copy(alpha = 0.16f)).border(2.dp, on, Shape.m).clickable(role = Role.Button, onClickLabel = "Choose") { chooseSeat(s) }
                                     else if (catchMe && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Catch") { send(action("catch") { put("seat", s) }) }
@@ -756,7 +763,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.fillMaxWidth().height(fanH.dp)) {
-                                Fan(s, count, fanH, reel, plan, still)
+                                Fan(s, count, fanH, reel, plan, still, hold)
                                 // The cards I know lie open at the front of the fan, glassy while the ray passes.
                                 val mini = (fanH * 0.52f).coerceIn(14f, 40f)
                                 open.takeLast(3).forEachIndexed { k, card ->
@@ -932,7 +939,7 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
 
 /** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */
 @Composable
-private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean) {
+private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan, still: Boolean, hold: Int = -1) {
     val back = if (Ui.c.dark) BACK_NIGHT else BACK_DAY
     val ink = Ui.c.text
     val paper = Ui.c.surface
@@ -951,7 +958,8 @@ private fun Fan(seat: Int, count: Int, fanH: Float, reel: Reel, plan: ShadesPlan
         val rise = if (leaving == null || still) 0f else span(ms, leaving.at - 140, leaving.at)
         for (i in 0 until n) {
             val a = if (n == 1) 0f else -spread / 2 + step * i
-            val up = if (i == n - 1) rise * ch * 0.35f else 0f
+            // Live: the card they hold under their finger stands up out of the fan (which card, nobody sees).
+            val up = if (i == n - 1) rise * ch * 0.35f else if (hold >= 0 && i == (n - 1 - hold * (n - 1) / maxOf(1, held - 1)).coerceIn(0, n - 1)) ch * 0.3f else 0f
             rotate(a, o) {
                 val tl = Offset(o.x - cw / 2, o.y - ch * 1.05f - up)
                 drawRoundRect(Color.Black.copy(alpha = 0.22f), tl + Offset(1.dp.toPx(), 1.5f.dp.toPx()), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
@@ -1012,9 +1020,13 @@ private fun Hand(
     val left0 = (W - wide) / 2
     val tappable = gives ?: ready
     var pressed by remember { mutableIntStateOf(-1) }
+    TellOnChange("hold", pressed, true) // the others see a card of mine rise in my fan, never which
     val now by rememberUpdatedState(hand)
     val can by rememberUpdatedState(tappable)
-    fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = left0 + step * i; if (x >= l && x <= l + cw) k = i }; return k }
+    // The gesture is keyed on nothing, so a new hand or a room update never drops a card on its way: it reads the newest of these.
+    val geo by rememberUpdatedState(floatArrayOf(left0, step, cw))
+    val useNow by rememberUpdatedState(use)
+    fun pick(x: Float): Int { var k = -1; for (i in now.indices) { val l = geo[0] + geo[1] * i; if (x >= l && x <= l + geo[2]) k = i }; return k }
     val arrivals = plan.flights.filter { it.to == me && it.kind in ARRIVE }.sortedBy { it.at + it.ms }
     val handColor = Ui.dye.onCloth
     Box(
@@ -1024,7 +1036,7 @@ private fun Hand(
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent), 0f, 18.dp.toPx()))
                 if (mine) drawLine(handColor.copy(alpha = 0.9f), Offset(size.width * 0.2f, 3.dp.toPx()), Offset(size.width * 0.8f, 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
             }
-            .pointerInput(step, left0, cw) {
+            .pointerInput(Unit) {
                 val density = this
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -1041,7 +1053,7 @@ private fun Hand(
                         k = nk; pressed = k
                     }
                     pressed = -1
-                    if (k >= 0 && k < now.size) { launch.value = Offset(left0 + step * k + cw / 2, top + handH * 0.5f); use(now[k]) }
+                    if (k >= 0 && k < now.size) { launch.value = Offset(geo[0] + geo[1] * k + geo[2] / 2, top + handH * 0.5f); useNow(now[k]) }
                 }
             },
     ) {

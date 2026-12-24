@@ -66,6 +66,12 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var front by mutableStateOf(true)
     var muted by mutableStateOf(false)
     var held by mutableStateOf(false)
+    /** Over a locked phone the page must not say whose call this is (a hidden chat, or ringing at "Nothing"): set by the call page. */
+    var veiled by mutableStateOf(false)
+    /** The name, picture and colour the page may show now. */
+    val name get() = if (veiled) "Contact" else title
+    val face get() = if (veiled) null else avatar
+    val key get() = if (veiled) "" else chat
     var since by mutableLongStateOf(0) // elapsedRealtime when the first person was heard
     var note by mutableStateOf("")
     /** "camera" or "microphone": Android refused it, and the page says so with the way to the settings. */

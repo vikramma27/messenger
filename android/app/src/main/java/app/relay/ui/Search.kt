@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,7 +59,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     var part by rememberSaveable { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
     // Each answer knows what it was looked for with: "Nothing found" only once the words on screen were searched, never while that runs.
-    val found by produceState("" to emptyList<Hit>(), text) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.chats.search(text) }.getOrDefault(emptyList()) } }
+    var most by remember(text) { mutableIntStateOf(200) }
+    val found by produceState("" to emptyList<Hit>(), text, most) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.chats.search(text, most = most + 1) }.getOrDefault(emptyList()) } }
     val filed by produceState("" to emptyList<FileItem>(), text) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.engine.tx { findFiles(text.trim()) } }.getOrDefault(emptyList()) } }
     val hits = found.second; val files = filed.second
     val searched = found.first == text && filed.first == text
@@ -78,8 +80,10 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 items(people, { "c" + it.chat.id }) { x -> Box(woven()) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } } }
             }
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
-                item { Section("Messages") }
-                items(some, { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
+                val more = some.size > most // one more than shown came back: there are more
+                item { Section(if (more) "Messages, the newest $most" else "Messages") }
+                items(some.take(most), { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
+                if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
                 item { Section("Files") }

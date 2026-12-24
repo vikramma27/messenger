@@ -19,8 +19,8 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | First notification of a call service (before the database is asked) | `CallService` used the caller's name even in a hidden chat | wrong | repaired: no name until the full one replaces it (read in code; not testable without a real service start) |
 | Missed call | `Phone.kt` missed(): base() with public "Missed call"; hidden or Nothing: no name | right | read in code |
 | Share sheet and launcher shortcuts | `offer`/`shortcut`: never for a hidden chat; `forget` removes chats when hidden | right | read in code |
-| Recent apps picture with the app lock | `MainActivity.kt:58` setRecentsScreenshotEnabled(false) on Android 13 and later | right / better possible | Android 8-12 still show the picture unless "Hide screen" is on; would need FLAG_SECURE while locked (blocks screenshots too) - left, a decision for the owner |
-| Call page over a locked phone | `calls/CallScreen.kt:271` shows the name and face, also for a hidden chat | wrong | left: needs a lock-state listener on the call page (KeyguardManager callback on Android 13+, a check on resume before); about half a day |
+| Recent apps picture with the app lock | Android 13 and later: not taken. Android 8-12: it was taken | wrong on 8-12 | repaired: the window is secure while the app is away (onPause, onUserLeaveHint) and ordinary on return, so screenshots inside stay possible; `CallLooksTest.theRecentAppsPictureHidesWithTheLock` proves the flag. Unproven: whether every maker's launcher takes its picture after onPause; needs Android 8-12 phones |
+| Call page over a locked phone | showed the name and face, also for a hidden chat | wrong | repaired: a hidden chat's call (and any call ringing at "Nothing") shows "Contact" without face or colour until the phone is unlocked, also a waiting call and the small window; the page follows the lock (unlock broadcast, KeyguardManager listener on 13+); `CallLooksTest.aHiddenChatsCallOverALockedPhone`. Unlocking while the page is open needs the emulator |
 | Widgets | the app has none | right | - |
 
 ## Message notifications compared with what people know
@@ -40,8 +40,8 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | Notification for the open chat | `onScreen` | right | - |
 | Mention in a muted group | muted unless named | right | read in code |
 | After a restart of the phone | Android forgets all; the app showed nothing until the next message | wrong | repaired: unread chats shown again quietly at BOOT_COMPLETED; same test |
-| Hidden chat at "Nothing" | no notification at all, while other chats say "New message" | better possible | left: a ruling (silence may be wanted for hidden chats) |
-| Bubbles | not offered | better possible | left: needs a bubble activity that can be resized; about a day |
+| Hidden chat at "Nothing" | no notification at all | wrong (owner) | repaired: "New message" like every chat; `everyKindAtEveryLevel` |
+| Bubbles | not offered | right (owner's decision) | - |
 | Default "Who and what" and the switch on the lock page | `Settings.kt:23`, `ui/AppLock.kt:115` | right | `SafetyAppTest` |
 
 ## Calls, sounds, background, permissions, lock: not changed this round
@@ -51,9 +51,9 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | Video call on hold, connecting, reconnecting or without picture of the others | `calls/CallScreen.kt` hid the buttons and names after 4 s whenever somebody was filmed: no visible way to end a held call | wrong | repaired: they step aside only in a running call with a picture of the others, never with a screen reader; `CallTest.theButtonsStayOnHoldAndForAScreenReader` |
 | Sound files of the finished app | `raw/v_*`, `r_*`, `turn` looked up by name; kept by `res/raw/keep.xml` (from merged) | right | channels hold the sound by name (`android.resource://.../raw/v_loom`), which Android resolves when it plays, so channels made while the file was missing sound again after the update: no new channel round. Not checked on a device |
 | Receivers, services, provider of this area in the finished app | declared in the manifest, so the shrinker keeps them; no names looked up at run time in `work/` or `calls/` | right | read in code |
-| Asked to play over the call while the call is small | `TableInvite` drawn only on the full call page: nothing seen in the chat list | wrong | repaired: the line at the top says "Host wants to play Homeward" with Not now and Join for as long as the ask stands; `CallTest.theAskIsSeenEverywhereAndAnswered` (words), line itself needs the emulator |
+| Asked to play over the call while the call is small | `TableInvite` drawn only on the full call page: nothing seen in the chat list | wrong | repaired: the line at the top says "Host wants to play Homeward" with Not now and Join for as long as the ask stands; `CallTest.theAskIsSeenEverywhereAndAnswered` (words), picture test `CallLooksTest.theAskOnTheLineAndInTheSmallWindow` (light, dark, large text) |
 | Asked to play with the app in the background | nothing | wrong | repaired: notification of the games kind with sound and Join; goes when answered, taken back or the call ends; a hidden chat or "Nothing" says only "A game in your call"; same test and `anAskTakenBackOrEndedGoes` |
-| Asked to play in the small window | nothing | wrong | repaired: the word "Asked to play" (emulator only) |
+| Asked to play in the small window | nothing | wrong | repaired: the word "Asked to play"; same picture test |
 | The one who asked | heard nothing back | wrong | repaired: the table's strip says "Contact is coming" or "Contact: not now"; `theAskIsSeenEverywhereAndAnswered` |
 | The asker leaves the table before anybody came | the ask stayed on the other phones | wrong | repaired: taken back; `anAskTakenBackOrEndedGoes` |
 | Two asks that cross | each phone took the other's ask: both waited at different tables | wrong | repaired: both keep the table with the smaller name; `twoAsksThatCrossMeetAtOneTable` (with one side on hold) |

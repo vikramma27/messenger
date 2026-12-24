@@ -92,15 +92,19 @@ class Chats internal constructor(private val e: Engine) {
         refresh(m.chat)
     }
 
+    /** The people a draft names, kept with its words, so that "@Name" still reaches them after the app was ended. */
+    suspend fun keepNames(chat: String, named: String) = e.tx { if (named.isEmpty()) dropKv(NAMES + chat) else put(Kv(NAMES + chat, named.encodeToByteArray())) }
+    fun Tx.namesOf(chat: String): String = kv(NAMES + chat)?.decodeToString().orEmpty()
+
     internal fun Tx.eraseChat(id: String, whole: Boolean) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id)
+            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id)
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
-        after { e.emit(Event.Quiet(id)) }
+        after { e.emit(Event.Quiet(id)); e.emit(Event.Emptied(id)) }
     }
 
     internal fun Tx.eraseStory(guid: String) {
@@ -212,10 +216,13 @@ class Chats internal constructor(private val e: Engine) {
     /** Sends what is due. One that cannot go, because the person left meanwhile, stays with the reason and does not stop the others. */
     internal fun Tx.releaseDue(now: Long) {
         sweep(now)
-        val due = dueLater(now)
+        // Without a connection it waits here, where the twelve hours still count, rather than in the outbox for days.
+        val online = e.online.value == Online.ON
+        val due = dueLater(now) + if (online) laterFailed(OFFLINE) else emptyList()
         fun stop(l: Later, why: String) { val x = l.copy(failed = why); put(x); after { e.emit(Event.Stuck(x)) } }
         due.forEach { l ->
             if (now - l.at > TOO_LATE) stop(l, "late") // the phone was off; "good morning" two days later is for the person to decide
+            else if (!online) { if (l.failed != OFFLINE) put(l.copy(failed = OFFLINE)) }
             else try { release(l) } catch (x: IllegalStateException) { stop(l, x.message ?: "failed") }
         }
         if (due.isNotEmpty()) after { e.emit(Event.Planned) }
@@ -370,10 +377,11 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Finds words in all shown chats, or in one; [who] keeps only what that person wrote, also without words. */
-    suspend fun search(text: String, chat: String? = null, who: String? = null): List<Hit> {
+    /** The newest [most] matches. */
+    suspend fun search(text: String, chat: String? = null, who: String? = null, most: Int = 200): List<Hit> {
         val words = text.split(Regex("[\\s\"*]+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return if (who == null) emptyList() else e.tx { bySender(who, chat) }
-        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who) }
+        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who, most) }
     }
 
     /** The days of a chat that have messages, as days since 1970 in the phone's time zone. */
@@ -730,6 +738,7 @@ class Chats internal constructor(private val e: Engine) {
         val next = old.copy(lat = lat, lon = lon, accuracy = accuracy, until = minOf(until, old.until))
         update(m.copy(extra = json.encodeToString(Content.serializer(), next), edited = e.now()))
         val to = runCatching { writable(m.chat) }.getOrNull() ?: return@tx false
+        outboxMoves(guid).forEach { dropOutbox(it) } // offline for hours: the newest position goes, not a pile of old ones
         say(to, PlaceMove(guid, lat, lon, accuracy, next.until))
         true
     }
@@ -851,8 +860,13 @@ class Chats internal constructor(private val e: Engine) {
         say(writable(l.chat), ListState(n.id, n.title, n.at, n.gone))
     }
 
-    suspend fun putItem(list: ListRow, x: ListItem) = e.tx {
-        val n = x.copy(at = maxOf(e.now(), (item(x.id)?.at ?: 0) + 1), who = e.need().id)
+    /**
+     * [change] is made to the item as it is now, read in the same step: words changed while somebody ticked it off keep the tick.
+     * A new item is [x] itself.
+     */
+    suspend fun putItem(list: ListRow, x: ListItem, change: (ListItem) -> ListItem = { x }) = e.tx {
+        val was = item(x.id)
+        val n = (if (was == null) x else change(was)).copy(at = maxOf(e.now(), (was?.at ?: 0) + 1), who = e.need().id)
         put(n)
         say(writable(list.chat), ListEntry(n.list, n.id, n.text, n.done, n.position, n.at, n.gone))
     }
@@ -876,6 +890,9 @@ class Chats internal constructor(private val e: Engine) {
         const val EDIT_TIME = 24 * 3_600_000L
         /** Before a group id: from when on only admins write, in the time of the service. */
         internal const val QUIET_AT = "quietAt/"
+        internal const val NAMES = "draftNames/"
+        /** A planned message whose time came without a connection: it goes once there is one. */
+        const val OFFLINE = "offline"
         /** Before an account id: what the person was before they were blocked. */
         internal const val BLOCKED_FROM = "blockedFrom/"
         private const val TOO_LATE = 12 * 3_600_000L

@@ -90,13 +90,21 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
     val tap = haptics()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val today = remember { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
+    // Open over midnight: "today" moves on, and the time chosen stays the same time.
+    val tick = rememberNow(30_000) / 60_000
+    val date = remember(tick) { Calendar.getInstance().run { get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) } }
+    val today = remember(date) { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
     fun at(minutes: Int) = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, Math.floorDiv(minutes, 1440)); set(Calendar.HOUR_OF_DAY, Math.floorMod(minutes, 1440) / 60); set(Calendar.MINUTE, Math.floorMod(minutes, 60)) }.timeInMillis
-    val clockNow = remember { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
+    val clockNow = remember(tick) { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
     val first = (clockNow + 5 + 14) / 15 * 15
     val last = first + DAYS * 1440
     val reel = remember { Animatable(1440f + 8 * 60) }
-    LaunchedEffect(Unit) { reel.updateBounds(first.toFloat(), last.toFloat()) }
+    var was by remember { mutableStateOf(today.timeInMillis) }
+    LaunchedEffect(first, today) {
+        val days = Math.round((today.timeInMillis - was) / 86_400_000.0).toInt()
+        if (days != 0) { was = today.timeInMillis; reel.updateBounds(null, null); reel.snapTo(reel.value - days * 1440) }
+        reel.updateBounds(first.toFloat(), last.toFloat())
+    }
     val chosen = Math.round(reel.value / 15) * 15
     val dayOf = Math.floorDiv(chosen, 1440)
     LaunchedEffect(chosen) { if (reel.isRunning || reel.value != 1440f + 8 * 60) tap.play(Tap.PICK) }
@@ -234,6 +242,7 @@ fun waits(x: LaterItem): String = x.later.body.replace('\n', ' ').ifBlank {
 
 private fun trouble(why: String) = when (why) {
     "late" -> "The phone was off or offline at that time. Nothing was sent."
+    app.relay.core.Chats.OFFLINE -> "Waiting for a connection. It goes once the phone is online, up to 12 hours late."
     "not_connected" -> "You are not connected with this person any more."
     "left" -> "You are no longer in this group."
     else -> "It could not be sent."
@@ -268,9 +277,10 @@ fun WaitingPage(chat: String?) {
     val (access, _) = rememberAccess()
     val all by remember(chat) { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(null)
     val names = titles()
-    var open by remember { mutableStateOf<LaterItem?>(null) }
-    var part by remember { mutableStateOf("") }
-    fun close() { open = null; part = "" }
+    // Which message and which sheet are open stays through the lock; the message is read again from the list.
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    fun close() { opened = null; part = "" }
     Column(Modifier.fillMaxSize()) {
         val list = all
         TopBar("Sends later", { nav.back() })
@@ -283,17 +293,17 @@ fun WaitingPage(chat: String?) {
             LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 32.dp)) {
                 list.groupBy { day(a.wall(it.later.at)) }.forEach { (d, all) ->
                     item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp), color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
-                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { open = x; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { open = x; part = what } } } }
+                    items(all, { it.later.guid }) { x -> Box(Modifier.animateItem()) { Tied(x, names[x.later.chat].orEmpty(), { a.run { chats.sendLaterNow(x.later.guid) } }, { opened = x.later.guid; part = "time" }) { what -> if (what == "chat") nav.talk(x.later.chat) else { opened = x.later.guid; part = what } } } }
                 }
                 item("end") { Text("NOTHING AFTER THIS", Modifier.padding(start = 44.dp, top = 20.dp), color = Ui.c.text3, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
             }
         }
     }
-    val x = open ?: return
+    val x = all?.firstOrNull { it.later.guid == opened } ?: return
     val guid = x.later.guid
     when (part) {
         "time" -> TimeSheet("Send later", WAITS_HERE, "Send", ::close) { t -> close(); a.run { chats.reschedule(guid, due(t)); say("It goes out ${dayAndTimeIn(c, t)}.") } }
-        "text" -> RewriteSheet(x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
+        "text" -> RewriteSheet(guid, x.later.body, x.files.isEmpty(), ::close) { t -> close(); a.run { chats.rewriteLater(guid, t) } }
         "drop" -> Ask("Delete this scheduled message?", "It will not be sent. This cannot be undone.", "Delete", onNo = ::close) { close(); a.run { chats.cancelLater(guid) } }
         else -> close()
     }
@@ -325,8 +335,9 @@ private fun Tied(x: LaterItem, name: String, onNow: () -> Unit, onTime: () -> Un
 }
 
 @Composable
-private fun RewriteSheet(start: String, needed: Boolean, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(onClose) {
-    var t by remember { mutableStateOf(start) }
+private fun RewriteSheet(guid: String, start: String, needed: Boolean, onClose: () -> Unit, onDone: (String) -> Unit) = Sheet(onClose) {
+    val kept = rememberKept("rewrite/$guid", kotlinx.serialization.serializer<String>()) { start }
+    var t by kept::value
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("Change the words", Type.title)
         Field(t, { t = it }, "", hint = "Message", single = false, lines = 8)

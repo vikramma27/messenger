@@ -45,7 +45,7 @@ data class Chat(
 @Entity(primaryKeys = ["chat", "who"], indices = [Index("who")])
 data class Member(val chat: String, val who: String, val admin: Boolean)
 
-object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9 }
+object MessageKind { const val TEXT = 0; const val NOTICE = 1; const val CALL = 2; const val PLACE = 3; const val GAME = 4; const val POLL = 5; const val LIST = 6; const val LOST = 7; const val CARD = 8; const val MEET = 9; const val NEWER = 10 }
 object SendState { const val WAITING = 0; const val SENT = 1; const val DELIVERED = 2; const val READ = 3; const val FAILED = 4 }
 
 @Entity(indices = [Index("guid", unique = true), Index("chat", "at", "id"), Index("chat", "read"), Index("expiresAt")])
@@ -268,7 +268,11 @@ interface Dao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Message): Long
     @Update fun update(x: Message)
     @Query("SELECT * FROM Message WHERE guid=:guid") fun message(guid: String): Message?
+    /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
+    /** A chat from its start, a part at a time: what comes after [at] and [id]. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE AND (at>:at OR at=:at AND id>:id) ORDER BY at, id LIMIT :n") fun onwards(chat: String, at: Long, id: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>
     /** The invitation that brought a game table into a chat. */
@@ -306,8 +310,8 @@ interface Dao {
     @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
         FROM MessageText JOIN Message ON Message.id=MessageText.rowid JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
         WHERE MessageText.body MATCH :match AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat)
-        AND (:who IS NULL OR Message.sender=:who) ORDER BY Message.at DESC LIMIT 200""")
-    fun search(match: String, chat: String?, who: String?): List<Hit>
+        AND (:who IS NULL OR Message.sender=:who) ORDER BY Message.at DESC LIMIT :most""")
+    fun search(match: String, chat: String?, who: String?, most: Int = 200): List<Hit>
     /** Everything somebody wrote, newest first, when no words are given. */
     @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
         FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
@@ -355,13 +359,13 @@ interface Dao {
     @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT 300") fun linksFlow(chat: String?): Flow<List<Message>>
     @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0 AND h.locked=0") fun groupsWith(who: String): Flow<List<Chat>>
     @Query("SELECT * FROM FileRow WHERE id=:id") fun fileFlow(id: Long): Flow<FileRow?>
-    @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL") fun storageFlow(): Flow<Long>
+    @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL AND state=2") fun storageFlow(): Flow<Long>
     /** Per chat, largest first; hidden chats only while they are open ([hidden]). Stickers kept on the shelf are not a chat's. */
     @Query("""SELECT m.chat chat, SUM(f.size) bytes, COUNT(*) count FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE f.path IS NOT NULL AND (:hidden OR m.chat $SHOWN) GROUP BY m.chat ORDER BY bytes DESC""") fun sizesFlow(hidden: Boolean): Flow<List<ChatSize>>
+        WHERE f.path IS NOT NULL AND f.state=2 AND (:hidden OR m.chat $SHOWN) GROUP BY m.chat ORDER BY bytes DESC""") fun sizesFlow(hidden: Boolean): Flow<List<ChatSize>>
     /** Files on this phone of at least [least] bytes, or forwarded at least [forwards] times; in one chat or in all that are shown. */
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE f.path IS NOT NULL AND f.size>=:least AND m.forwarded>=:forwards AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) ORDER BY f.size DESC LIMIT 500""")
+        WHERE f.path IS NOT NULL AND f.state=2 AND f.size>=:least AND m.forwarded>=:forwards AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) ORDER BY f.size DESC LIMIT 500""")
     fun heavyFlow(chat: String?, least: Long, forwards: Int): Flow<List<FileItem>>
 
     // sending
@@ -376,6 +380,8 @@ interface Dao {
     @Query("UPDATE Outbox SET nextAt=0 WHERE ready=1 AND targets LIKE '%' || :who || '%'") fun release(who: String)
     @Query("SELECT * FROM Outbox WHERE guid=:guid AND shows=1") fun outboxOf(guid: String): Outbox?
     @Query("DELETE FROM Outbox WHERE id=:id") fun dropOutbox(id: Long)
+    /** Positions of a live location that have not gone yet. */
+    @Query("SELECT id FROM Outbox WHERE packet LIKE '%\"placeMove\"%' AND packet LIKE '%' || :target || '%'") fun outboxMoves(target: String): List<Long>
     @Query("SELECT COUNT(*) FROM Outbox") fun outboxFlow(): Flow<Int>
     @Query("UPDATE Outbox SET nextAt=0 WHERE nextAt<9223372036854775807") fun retryAll()
     @Upsert fun put(x: Sent)
@@ -467,6 +473,8 @@ interface Dao {
     @Query("SELECT * FROM Reminder WHERE message=:m AND done=0") fun remindersOf(m: String): List<Reminder>
     @Query("DELETE FROM Reminder WHERE message=:m") fun dropRemindersOfMessage(m: String): Int
     @Query("SELECT COUNT(*) FROM Reminder WHERE done=0 AND missed=1") fun untoldFlow(): Flow<Int>
+    /** Those of hidden chats: shown only after the person confirmed it is them. */
+    @Query("SELECT * FROM Reminder WHERE done=0 AND chat IN (SELECT id FROM Chat WHERE locked=1) ORDER BY missed=0, at") fun hiddenRemindersFlow(): Flow<List<Reminder>>
     @Query("UPDATE Reminder SET missed=2 WHERE missed=1") fun told()
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
@@ -477,6 +485,7 @@ interface Dao {
     @Query("SELECT * FROM Later WHERE guid=:guid") fun later(guid: String): Later?
     @Query("SELECT * FROM Later WHERE at<=:now AND failed='' ORDER BY at, made") fun dueLater(now: Long): List<Later>
     @Query("SELECT MIN(at) FROM Later WHERE failed=''") fun nextLater(): Long?
+    @Query("SELECT * FROM Later WHERE failed=:why ORDER BY at, made") fun laterFailed(why: String): List<Later>
     @Query("SELECT * FROM Later WHERE chat=:chat") fun laterOf(chat: String): List<Later>
     @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
     @Query("DELETE FROM Later WHERE guid=:guid") fun dropLater(guid: String)

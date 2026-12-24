@@ -40,6 +40,9 @@ def words(): return [n[0] for n in nodes() if n[0]]
 def high():
     """Height of the screen in pixels."""
     return int(sh('wm size').split()[-1].split('x')[1])
+def wide():
+    """Is the screen set wide, for both apps side by side?"""
+    w, h = map(int, sh('wm size').split()[-1].split('x')); return w > h
 def swipe(x1, y1, x2, y2, ms=300):
     """Places are given for a screen of 1080 x 2340 and fitted to the real one."""
     w, h = map(int, sh('wm size').split()[-1].split('x')); sh(f'input swipe {x1*w//1080} {y1*h//2340} {x2*w//1080} {y2*h//2340} {ms}')

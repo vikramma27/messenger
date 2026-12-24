@@ -95,7 +95,6 @@ import app.relay.core.Message
 import app.relay.core.Secrets
 import app.relay.core.json
 import kotlinx.serialization.Serializable
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -139,6 +138,7 @@ class StatusTo(val hours: Int, val hidden: Set<String>)
 fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply: Message? = null, onClose: () -> Unit, status: (() -> StatusTo)? = null, extra: @Composable () -> Unit = {}, onFailed: (String) -> Unit = {}, onSent: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
+    val nav = LocalNav.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val drafts = remember { mutableStateListOf<Draft>() }
     var loaded by remember { mutableStateOf(false) }
@@ -146,7 +146,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
     var each by remember { mutableStateOf(false) }
     var once by remember { mutableStateOf(false) }
     // What was written, drawn, cut and chosen here outlives the lock, turning the phone and Android ending the app. It goes when the page is left.
-    val desk = remember(chat) { Desk(c, a.graph.secrets, chat) }
+    val desk = remember(chat) { SendDesk(c, a.graph.secrets, chat) }
     var finished by remember { mutableStateOf(false) }
     fun keepDesk() { if (loaded && !finished) desk.put(uris, drafts, words, each, once) }
     LaunchedEffect(uris) {
@@ -204,14 +204,19 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val app = c.applicationContext
         if (status != null) { // each picture or part is a status of its own, made and posted in order in the background
             val to = status()
-            val pieces = list.flatMap { d ->
+            val made = list.flatMap { d ->
                 val cuts = if (d.video && d.split) Shrink.parts(d.millis, d.from, d.cut().to).map { it.copy(mute = d.mute, look = d.steps.now) } else listOf(d.cut())
                 val t = if (each && list.size > 1) d.caption.trim() else words.trim()
                 cuts.mapIndexed { k, cut ->
-                    Media.Piece(if (k == 0) t else "") { share -> Attach.file(app, a.engine, d.p, false, false, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), cut, share) }
+                    d.p.uri to Media.Piece(if (k == 0) t else "") { share -> Attach.file(app, a.engine, d.p, false, false, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), cut, share) }
                 }
             }
-            a.engine.media.postMaking(pieces, to.hours, to.hidden) { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) }
+            // Until every part is posted it is written down: when Android ends the app meanwhile, the status place offers the rest again.
+            val sources = made.map { it.first }
+            val mark = Unposted.mark()
+            Unposted.keep(app, mark, sources)
+            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) },
+                onGone = { Unposted.drop(app, mark); sources.distinct().forEach(::drop) }, onPosted = { i -> Unposted.keep(app, mark, sources.drop(i)) })
             return went()
         }
         if (sticker || at != null) { // these wait for the file on the page: a sticker is quick, a planned message keeps its files
@@ -236,10 +241,13 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
         val asked = groups.map { (t, ds) -> Triple(t, ds, ds.map(::part)) }
         a.run {
             asked.forEachIndexed { n, (t, ds, parts) ->
+                // What the camera took is still here when its message could not be made: it is not lost, it can be tried again.
+                val taken = ds.map { it.p.uri }.firstOrNull { it.scheme == "file" }?.takeIf { java.io.File(it.path.orEmpty()).exists() }
                 // The message is taken back when its picture cannot be made: the words go back into the box, nothing typed is lost.
                 engine.media.sendMaking(chat, t, parts, if (n == 0) reply else null, onFail = { x ->
                     val why = Attach.words(x) ?: explain(x)
-                    if (t.isEmpty()) say(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); say("$why Your words are back in the box.") }
+                    fun tell(w: String) = if (taken != null) say(w, "Try again") { nav.go(Page.Camera(chat, taken.toString())) } else say(w)
+                    if (t.isEmpty()) tell(why) else a.run { chats.change(chat) { it.copy(draft = listOf(it.draft.trimEnd(), t).filter(String::isNotEmpty).joinToString(" ")) }; onFailed(t); tell("$why Your words are back in the box.") }
                 }) { i, share ->
                     val d = ds[i]
                     Attach.file(app, engine, d.p, asDocs || parts[i].kind == FileKind.FILE && d.p.kind != FileKind.AUDIO, parts[i].once, Attach.Edits(if (d.photo) d.steps.now else PhotoEdit()), d.cut(), share).also { drop(d.p.uri) }
@@ -651,23 +659,16 @@ fun Stop(guid: String) {
     }
 }
 
-/** One page per chat, sealed with this phone's key, outside backups. */
-private class Desk(c: android.content.Context, private val secrets: Secrets, chat: String) {
-    private val f = File(File(c.noBackupFilesDir, "send-page"), java.security.MessageDigest.getInstance("SHA-256").digest("page:$chat".toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+/** One send page per chat, sealed with this phone's key, outside backups. */
+private class SendDesk(c: android.content.Context, secrets: Secrets, chat: String) {
+    private val d = Desk(c, secrets, chat)
 
     fun put(uris: List<Uri>, drafts: List<Draft>, words: String, each: Boolean, once: Boolean) {
-        runCatching {
-            val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { d -> KeptPart(d.p.uri.toString(), d.caption, d.from, d.to, d.mute, d.window, d.split, KeptLook.of(d.steps.now)) })
-            f.parentFile!!.mkdirs()
-            val next = File(f.parentFile, f.name + ".new")
-            next.writeBytes(secrets.seal(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray()))
-            if (!next.renameTo(f)) { f.delete(); next.renameTo(f) }
-        } // a full phone: the page itself still works, only this copy is missing
+        val page = KeptPage(uris.map(Uri::toString), words, each, once, drafts.map { x -> KeptPart(x.p.uri.toString(), x.caption, x.from, x.to, x.mute, x.window, x.split, KeptLook.of(x.steps.now)) })
+        d.put(json.encodeToString(KeptPage.serializer(), page).encodeToByteArray())
     }
 
-    fun get(uris: List<Uri>): KeptPage? = runCatching {
-        if (!f.exists()) null else json.decodeFromString(KeptPage.serializer(), secrets.open(f.readBytes()).decodeToString()).takeIf { it.uris == uris.map(Uri::toString) }
-    }.getOrNull()
+    fun get(uris: List<Uri>): KeptPage? = d.get()?.let { runCatching { json.decodeFromString(KeptPage.serializer(), it.decodeToString()) }.getOrNull() }?.takeIf { it.uris == uris.map(Uri::toString) }
 
-    fun drop() { f.delete() }
+    fun drop() = d.drop()
 }

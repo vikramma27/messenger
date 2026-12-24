@@ -108,6 +108,14 @@ private sealed interface Filter {
     data object Groups : Filter
     data object Later : Filter
     data class In(val folder: Long) : Filter
+
+    companion object {
+        /** Kept when a chat is opened and the list comes back. */
+        val saver = androidx.compose.runtime.saveable.Saver<Filter, String>(
+            save = { when (it) { All -> "all"; Unread -> "unread"; Groups -> "groups"; Later -> "later"; is In -> "in:${it.folder}" } },
+            restore = { when (it) { "unread" -> Unread; "groups" -> Groups; "later" -> Later; else -> it.removePrefix("in:").toLongOrNull()?.let(::In) ?: All } },
+        )
+    }
 }
 
 @Composable
@@ -121,7 +129,7 @@ fun ChatList() {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
     val waiting = later.groupingBy { it.later.chat }.eachCount()
-    var filter by remember { mutableStateOf<Filter>(Filter.All) }
+    var filter by rememberSaveable(stateSaver = Filter.saver) { mutableStateOf<Filter>(Filter.All) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var fresh by remember { mutableStateOf(false) }
@@ -130,7 +138,8 @@ fun ChatList() {
     val list = rememberLazyListState()
     val lifted by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
     val open = all.orEmpty().filter { !it.chat.archived && !it.chat.locked }
-    val shown = open.filter { x ->
+    // A folder and "Later" are chosen on purpose: their archived chats show there too.
+    val shown = (if (filter is Filter.In || filter == Filter.Later) all.orEmpty().filter { !it.chat.locked } else open).filter { x ->
         when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> inFolders.any { it.chat == x.chat.id && it.folder == f.folder } }
     }
     val unread = open.count { it.chat.unread > 0 || it.chat.markedUnread }
@@ -138,6 +147,7 @@ fun ChatList() {
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
     LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
+    LaunchedEffect(filter) { picked = emptySet() } // what was picked under another filter is out of sight
     BackHandler(picked.isNotEmpty()) { picked = emptySet() }
     BackHandler(searching) { searching = false }
     if (searching) return Search(all.orEmpty().filter { !it.chat.locked }) { searching = false }
@@ -192,7 +202,7 @@ fun ChatList() {
                 }
             }
         }
-        if (picked.isEmpty() && open.isNotEmpty() && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
+        if (picked.isEmpty() && (open.isNotEmpty() || archived > 0) && room() == Room.COMPACT) Fab(R.drawable.ic_edit, "New chat", Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp)) { fresh = true }
     }
     if (fresh) Sheet({ fresh = false }) {
         fun go(p: Page) { fresh = false; nav.go(p) }
@@ -366,7 +376,11 @@ private fun PickedBar(all: List<ChatItem>, onDone: () -> Unit) {
     TopBar("${all.size}", onDone) {
         IconBtn(if (pinned) R.drawable.ic_push_pin_fill else R.drawable.ic_push_pin, if (pinned) "Unpin" else "Pin") { val t = a.engine.now(); each { it.copy(pinned = if (pinned) 0 else t) } }
         IconBtn(R.drawable.ic_notifications_off, "Mute") { mute = true }
-        IconBtn(R.drawable.ic_archive, "Archive") { each { it.copy(archived = true, pinned = 0) } }
+        IconBtn(R.drawable.ic_archive, "Archive") {
+            val was = all.map { it.chat.id to it.chat.pinned }
+            each { it.copy(archived = true, pinned = 0) }
+            a.say(if (was.size == 1) "Archived" else "${was.size} archived", "Undo") { a.run { was.forEach { (id, pin) -> chats.change(id) { it.copy(archived = false, pinned = pin) } } } }
+        }
         Menu(listOf(
             if (unread) MenuItem("Mark as read", R.drawable.ic_done_all) { val ids = all.map { it.chat.id }; onDone(); a.run { ids.forEach { chats.read(it) } } }
             else MenuItem("Mark as unread", R.drawable.ic_mark_chat_unread) { each { it.copy(markedUnread = true) } },

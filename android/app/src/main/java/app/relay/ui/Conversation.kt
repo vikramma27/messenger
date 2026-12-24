@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the list starts: how many messages are new, and the position to show first. */
-private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?)
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "")
 
 @Composable
 fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(chat) {
@@ -103,7 +103,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(c
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid)
+            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -136,12 +136,26 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
-    val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft) } // also the answer or the change in progress, after the lock or turning
+    val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft).apply { named += Writing.pairs(start.names) } } // also the answer or the change in progress, after the lock or turning
     LaunchedEffect(w) { w.reread { g -> a.engine.tx { message(g) } } }
+    // A hidden chat closes when the app goes, as its list does; not for the camera or a picker opened from here.
+    val host = LocalHost.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (x.chat.locked && host != null && !a.graph.lock.tripping && !host.isChangingConfigurations) nav.home() }
+    // The answered message was deleted meanwhile, here or by its sender: the bar goes too (a status answered is not a message).
+    val answering = w.reply?.guid
+    LaunchedEffect(answering) {
+        if (answering != null) a.dao.messageFlow(answering).collect { x ->
+            val m = x?.message
+            val went = if (m == null) a.engine.tx { story(answering) } == null else m.deleted || m.away > 0
+            if (went && w.reply?.guid == answering) w.reply = null
+        }
+    }
     var picked by remember { mutableStateOf(emptyMap<String, MessageItem>()) }
     var actions by remember { mutableStateOf<MessageItem?>(null) }
     var files by rememberSaveable { mutableStateOf<List<Uri>?>(null) } // what was picked is still here after the lock
     var asDocs by rememberSaveable { mutableStateOf(false) }
+    var camera by rememberSaveable { mutableStateOf(false) } // taken here, so that the answer in progress goes with the photo
+    var shot by rememberSaveable { mutableStateOf(false) } // the files are the camera's: thrown away, they go
     var seeking by remember { mutableStateOf(false) }
     val later by remember { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val next = if (embedded) emptyList() else later.take(3)
@@ -194,7 +208,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         if (f.state != FileState.READY) return openFile(m, f)
         // What follows the one that just ended: the next voice message of the same person, each once, then silence.
         a.graph.voice.play(e, f, chat, name(m.message.sender)) { done ->
-            e.tx { message(done.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
+            e.tx { message(done.message)?.let { cur -> saidAfter(chat, cur.sender, cur.at, 200).filter { v -> v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
         }
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
@@ -205,7 +219,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val dye = Ui.dye
     Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
-            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin) { picked = emptyMap() }
+            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, { seeking = false }) { jumpTo(it) }
             !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
         }
@@ -265,12 +279,13 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         Column(pad) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
-                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }) { if (s.sounds) Sounds.sent(context) }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }) { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
     }
     actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
-    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { files = null; w.done() } }
+    if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
+    files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
 
 private const val SWING = 6f
@@ -331,9 +346,10 @@ private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String)
     var i by remember { mutableIntStateOf(0) }
     if (all.isEmpty()) return
     val m = all[i % all.size]
+    val kind by produceState(-1, m.guid) { value = a.engine.tx { files(m.guid).firstOrNull()?.kind } ?: -1 } // a voice message is not called a photo
     Row(Modifier.fillMaxWidth().background(Ui.c.surface).clickable(onClickLabel = "Go to the message") { onJump(m.guid); i++ }.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_push_pin_fill, size = 18.dp, tint = Ui.dye.solid)
-        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.dye.solid); Say(preview(m, FileKind.IMAGE.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
+        Column(Modifier.weight(1f)) { Say("Pinned · ${name(m.sender)}", Type.captionBold, color = Ui.dye.solid); Say(preview(m, kind.takeIf { m.body.isBlank() } ?: -1), Type.bodySmall, lines = 1) }
         if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = Ui.c.text3, style = Type.meta)
     }
     Line()
@@ -468,7 +484,7 @@ private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, on
 private fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
 
 @Composable
-private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, onDone: () -> Unit) {
+private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -478,7 +494,15 @@ private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, onD
     TopBar("${all.size}", onDone, line = true) {
         val star = list.any { !it.starred }
         IconBtn(R.drawable.ic_star, if (star) "Star" else "Remove the stars") { onDone(); a.run { chats.star(list, star) } }
-        IconBtn(R.drawable.ic_content_copy, "Copy", enabled = text.isNotEmpty()) { copy(c, text.joinToString("\n") { it.body }); onDone() }
+        IconBtn(R.drawable.ic_content_copy, "Copy", enabled = text.isNotEmpty()) {
+            // Read again: words changed since they were picked are copied as they are now. Several get who and when.
+            val ids = text.map { it.guid }
+            onDone()
+            a.run {
+                val now = engine.tx { ids.mapNotNull { message(it) }.filter { it.body.isNotBlank() && !it.deleted } }
+                if (now.isNotEmpty()) copy(c, if (now.size == 1) now[0].body else now.joinToString("\n") { m -> "${if (m.mine) "You" else name(m.sender)}, ${dayAndTime(c, m.at)}: ${m.body}" })
+            }
+        }
         IconBtn(R.drawable.ic_forward, "Forward", enabled = list.all { forwards(it) && !it.deleted } && all.none { m -> m.files.any { it.once } }) { onDone(); nav.go(Page.Forward(list.map { it.guid })) }
         IconBtn(R.drawable.ic_delete, "Delete") { delete = true }
     }
@@ -495,6 +519,22 @@ private fun RemindSheet(m: Message, chat: String, onClose: () -> Unit) {
 }
 
 /** Saves decrypted copies where the person chooses. */
+/** Writes each file; one that fails is removed again, never left cut. Returns how many are whole. */
+internal suspend fun saveAll(all: List<FileRow>, create: (FileRow) -> Uri?, write: suspend (FileRow, Uri) -> Unit, unmake: (Uri) -> Unit): Int {
+    var n = 0
+    for (f in all) {
+        val u = runCatching { create(f) }.getOrNull() ?: continue
+        try { write(f, u); n++ } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) { unmake(u); throw x }; unmake(u) }
+    }
+    return n
+}
+
+internal fun savedWords(n: Int, of: Int) = when {
+    n == of -> "Saved ${plural(n, "file")}"
+    n == 0 -> "Nothing could be saved. The phone may be full, or the files are not on it."
+    else -> "Saved $n of $of files. The others could not be written."
+}
+
 class Saver(private val one: (FileRow) -> Unit, private val many: (List<FileRow>) -> Unit) { fun save(all: List<FileRow>) = if (all.size == 1) one(all[0]) else many(all) }
 
 @Composable
@@ -504,14 +544,14 @@ fun rememberSaver(): Saver {
     var all by remember { mutableStateOf(emptyList<FileRow>()) }
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { write(f, u); say("Saved") } } }
+    fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
-            var done = 0 // said as it is: never "Saved 5" when only some were
-            val failed = runCatching { all.forEach { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f))?.let { write(f, it); done++ } } }.exceptionOrNull()
-            if (failed != null && (failed is kotlinx.coroutines.CancellationException || done == 0)) throw failed
-            say(if (done == all.size) "Saved ${plural(all.size, "file")}" else "Saved $done of ${all.size} files. The others could not be saved there.")
+            val list = all
+            val n = saveAll(list, { f -> android.provider.DocumentsContract.createDocument(c.contentResolver, folder, f.mime, fileName(f)) }, { f, u -> write(f, u) }, { unmake(it) })
+            say(savedWords(n, list.size))
         }
     }
     return remember { Saver({ all = listOf(it); one.launch(fileName(it)) }, { all = it; many.launch(null) }) }

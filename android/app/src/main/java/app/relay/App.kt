@@ -15,6 +15,7 @@ import app.relay.calls.Calls
 import app.relay.core.AppCode
 import app.relay.core.ServerRef
 import app.relay.core.Engine
+import app.relay.core.Event
 import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
@@ -134,6 +135,7 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
+        scope.launch { e.events.collect { if (it is Event.Emptied) voice.drafts.drop(it.chat) } } // a voice draft goes with the chat
         // Connected while the app is on screen, during calls, or always if the person wants messages at once.
         scope.launch {
             combine(e.me, e.settings, visible, calls.busy) { me, s, v, busy -> Triple(me != null, s.stayConnected && s.introDone, v || busy) }.distinctUntilChanged().collect { (joined, always, now) ->
@@ -171,6 +173,8 @@ class AppLock(private val graph: Graph) {
     internal fun begin(e: Engine) { shown.value = e.settings.value.lock && e.me.value != null }
     internal fun left() { leftAt = android.os.SystemClock.elapsedRealtime() }
     private var trip = 0L
+    /** Gone to the camera or a picker of this app, to come back with something. */
+    val tripping get() = trip > 0
 
     /** The person goes to the phone's camera from here, to come back with a picture. */
     fun trip() { trip = android.os.SystemClock.elapsedRealtime() }

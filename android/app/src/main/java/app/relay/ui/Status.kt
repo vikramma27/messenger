@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -90,9 +94,11 @@ fun NewStatusPage(camera: Boolean) {
     val hidden = rememberSaveable(saver = listSaver<MutableList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<String>() } // kept when Android makes the page anew
     var who by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
+    val loaded by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(null)
+    val friends = loaded.orEmpty()
     var primed by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(friends) { if (!primed && friends.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.clear(); hidden.addAll(StatusWho.hidden(w, friends.map { it.id })); primed = true } } // as chosen under "Who sees my status"
+    // Nothing goes before "Who sees my status" is known: a status that should be hidden from somebody must never reach them first.
+    LaunchedEffect(loaded) { val l = loaded ?: return@LaunchedEffect; if (!primed) { if (l.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.clear(); hidden.addAll(StatusWho.hidden(w, l.map { it.id })) }; primed = true } } // as chosen under "Who sees my status"
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) { files.clear(); files.addAll(it) } }
     var gone by remember { mutableStateOf(false) }
     fun leave(keep: Boolean = false) { if (gone) return; gone = true; if (!keep) files.forEach(::drop); nav.back() } // what is sent is still being made from the camera's file
@@ -105,6 +111,7 @@ fun NewStatusPage(camera: Boolean) {
         // The camera app ends a video after 90 seconds where it follows that; a longer one is cut or split on the next page.
         shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST) { files.clear(); files += it; shoot = false }
         // Photos and videos get the same last look as in a chat: words and drawing on them, cutting, sound off; videos longer than 90 seconds are cut or split.
+        files.isNotEmpty() && !primed -> Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { Spinner(color = Color.White) }
         files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
         else -> {
             androidx.activity.compose.BackHandler { leave() }
@@ -130,7 +137,7 @@ fun NewStatusPage(camera: Boolean) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Reach()
                     Box(Modifier.weight(1f))
-                    Button("Share", enabled = words.isNotBlank(), busy = busy, small = true) { post() }
+                    Button("Share", enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
                 }
             }
         }
@@ -236,10 +243,13 @@ fun StatusPage(who: String) {
             detectTapGestures(onPress = { hold = true; tryAwaitRelease(); hold = false }, onLongPress = {} /* held to look longer: letting go is no tap */, onTap = { if (it.x < size.width / 3) move(-1) else move(1) })
         }.pointerInput(mine) {
             if (!mine) detectVerticalDragGestures { ch, by -> if (by < -12) { ch.consume(); feel = true } } // swipe up: the reactions
-        }.semantics { onClick("Next") { move(1); true } }, Alignment.Center) {
+        }.semantics {
+            onClick("Next") { move(1); true }
+            customActions = listOf(androidx.compose.ui.semantics.CustomAccessibilityAction("Previous") { move(-1); true }, androidx.compose.ui.semantics.CustomAccessibilityAction("Next") { move(1); true })
+        }, Alignment.Center) {
             if (s != null) androidx.compose.runtime.key(s.guid) {
                 if (video) StoryVideo(f!!, s, paused, muted, { done, whole -> scope.launch { share.snapTo(if (whole > 0) (done.toFloat() / whole).coerceIn(0f, 1f) else 0f) } }) { move(1) }
-                else Part(s, f, ready)
+                else Part(s, f, ready, "part ${at + 1} of ${all.orEmpty().size}")
             }
         }
         if (mine && s != null) Refused("story:${s.guid}", Color.White)
@@ -357,14 +367,14 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
         } } }, Modifier.aspectRatio(shape).semantics { contentDescription = "Status video" })
         if (bad) Say("This video cannot be played on this phone.", color = Color.White)
         else if (!ready) Spinner(48.dp, Color.White)
-        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
+        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
 }
 
 @Composable
-private fun Part(s: Story, f: FileRow?, ready: Boolean) {
+private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
     val a = LocalActs.current
-    if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.padding(28.dp), Color.White, align = TextAlign.Center)
+    if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -374,9 +384,9 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean) {
             }
             !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black); Spinner(color = Color.White) }
             f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
-            else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600, Color.Black)
+            else -> Picture(f, Modifier.fillMaxSize().semantics { contentDescription = listOf("Status photo", which, s.text.take(200)).filter { it.isNotBlank() }.joinToString(", ") }, ContentScale.Fit, 1600, Color.Black)
         }
-        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
+        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
 }
 

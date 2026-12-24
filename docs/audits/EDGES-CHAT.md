@@ -36,6 +36,19 @@ Line numbers are those of the code before the repair.
 | Adding to a shared list that can no longer be written | the typed item was lost (ui/Collect.kt:150) | wrong | comes back into the field; not checked by a test |
 | Wallpaper: the photo of all chats, then "Set for this chat" | blank wallpaper (ui/Wallpaper.kt:325) | wrong | the photo becomes the chat's own; not checked by a test |
 | Wallpaper photo when the phone is full | the app crashed, the old file could be cut (ui/Wallpaper.kt:225) | wrong, crash | written aside first, the person is told; not checked by a test |
+| View once seen a second time after the app ended, the lock or a call; the sender never told | burned when the viewer closed (ui/Viewer.kt:133, Bubble.kt:495) | wrong | spent and unreadable before the first frame, shown from memory; "Opened" for the sender (`aViewOnceLookCountsTheMomentItIsShownAndTellsTheSender`, `aViewOnceLookIsSpentTheMomentItIsShownEvenIfTheAppEnds`) |
+| Photo from the camera drops the answer in progress | ui/Camera.kt:55 | wrong | camera inside the chat, the answer goes with it (`aPhotoFromTheCameraGoesAsTheAnswerInProgress`) |
+| Poll, event, drawing, contact card, forward and share choices, rewrite sheet lost on the lock | ui/Composer.kt:669, Cards.kt:84, 191, Stickers.kt:119, Collect.kt:286, 321, Waiting.kt:329 | wrong | one sealed keeping, that of the send page (`aPollBeingWrittenComesBackAfterTheLock`, `anEventACardAndADrawingComeBackAfterTheLock`, `chatsChosenToForwardToAndNewWordsForAPlannedMessageComeBackAfterTheLock`) |
+| Mentions lost with the draft; two people with the same name | ui/Composer.kt:141, 149 | wrong | kept with the draft, told apart by place (`twoPeopleWithTheSameNameAreToldApartAndNamesStayWithTheDraft`) |
+| Selection mode opened photos, voice, links, polls | ui/Bubble.kt:221, 469, 504 | wrong | every tap picks (`whilePickingATouchOnAPollPicksTheMessageAndDoesNotVote`) |
+| Voice draft: hidden during a change, back after Delete, left after "Clear chat" | ui/Composer.kt:251, 406, 429, core/Chats.kt:88 | wrong | `aMessageCanBeChangedWhileAVoiceDraftWaits`, `throwingAwayRightAfterStopAndListenLeavesNothing`, `emptyingTheChatTakesItsVoiceDraft` |
+| Voice plays on after its message is deleted; "Play on" only in the newest 200 | ui/Audio.kt:323, Conversation.kt:192 | wrong | stops (`aVoiceMessageDeletedWhileItPlaysStops`); next voice from the database (`theVoiceThatFollowsIsFoundAlsoFarBackInALongChat`) |
+| Planned message offline beyond 12 hours; service time offset lost when the app ends | core/Chats.kt:199-206, Engine.kt:105 | wrong | `aPlannedMessageWithoutAConnectionWaitsWhereTheTwelveHoursCount`, `theServiceTimeIsKeptWhenTheAppIsEnded` |
+| Editing a list item while it is ticked undoes the tick | ui/Collect.kt:166 | wrong | `wordsOfAListItemChangedWhileSomebodyTicksItKeepTheTick` |
+| Export of a chat | none | better possible | a zip (chat.txt + media) through Android's "save as"; hidden chats only after confirming; view once never in it (`anExportedChatHasTheWordsAndFilesButNeverAViewOnceLook`) |
+| A new kind of message from a newer app shows nothing | core/Content.kt:171 | better possible | "Update the app to see it" (`aKindOfMessageOnlyANewerAppKnowsSaysSoInsteadOfNothing`) |
+| `remindersTheyCouldNotShowAreToldLater` flaky | app SafetyAppTest | wrong | the activity is stopped before the reminder, so the race cannot happen |
+| Reply bar after its message went; emoji panel with the field; RTL slide; pinned kind; empty edit; copy of several; empty-chat question; chat list filter, folders, "Later", "New chat", selection, archive Undo; filter and gallery tab saved; 200+ search; link card on send with close; event deleted meanwhile; poll close asks; hidden reminders behind the lock; time sheet at midnight; "Mute" sheet; 11th chat told; hidden chat closes on leaving; short sound loss; call while recording; picker grants kept | as listed in round 1 | wrong / better possible | repaired; on screen or phone only, no unit test each (see the report) |
 
 ## Right as it is
 
@@ -56,43 +69,7 @@ Line numbers are those of the code before the repair.
 
 ## Left, with the reason
 
-| case | where | verdict | what it would take |
-|---|---|---|---|
-| Poll, event, drawing, contact card, forward and share choices, rewrite sheet lost when the lock appears | ui/Composer.kt:669, Cards.kt:84, 191, Stickers.kt:119, Collect.kt:286, 321, Waiting.kt:329 | wrong | the same keeping as the send page, sheet by sheet |
-| Mentions of a draft lost when leaving the chat; two people with the same name | ui/Composer.kt:141, 149 | wrong | store mentions with the draft (a Kv row per chat) and track positions |
-| Reply bar stays when the answered message is deleted (no quote goes now) | ui/Composer.kt:244 | better possible | clear `w.reply` when its message goes |
-| Tap on the field while the emoji panel is open shows both | ui/Composer.kt:260 | wrong | close the panel on a tap in the field |
-| Selection mode: tapping a photo, voice or link opens it instead of selecting | ui/Bubble.kt:221, 469, 504 | wrong | a clickable layer over the bubble while selecting |
-| A voice draft cannot be kept while a message is changed | ui/Composer.kt:251 | wrong | show the text row while changing |
-| Delete on a voice draft right after "Stop and listen" can come back | ui/Composer.kt:406, 429 | wrong | keep the save job and join it before dropping |
-| Voice draft stays after "Clear chat" or "Delete this chat"; voice keeps playing a message deleted under it | core/Chats.kt:88-99, Audio.kt:323 | wrong | drop the draft and stop the player from the erase event |
-| A notification sound pauses a voice message for good | ui/Audio.kt:213 | better possible | keep focus on a short loss and go on after it |
-| "Play on" looks only at the newest 200 messages | ui/Conversation.kt:192 | wrong | ask the database for the next voice message after this one |
-| Right-to-left: slide to cancel still needs a slide to the left | ui/Composer.kt:504 | wrong | mirror the direction |
-| Pinned voice, document or sticker called "Photo" | ui/Conversation.kt:330 | wrong | pass the real kind |
-| Edit with all words erased does nothing | ui/Composer.kt:219 | better possible | offer to delete the message |
-| Copy of several messages has no names or times; copy after a selected one went copies old words | ui/Conversation.kt:470-474 | better possible | keep guids, read again, prefix name and time |
-| A planned message waits in the outbox longer than 12 hours when the phone is offline | core/Chats.kt:199-206 | wrong | the same limit for unsent planned messages |
-| The service time offset is lost when Android ends the app: planned messages early or late on a wrong clock | core/Engine.kt:105 | wrong | keep the offset in Kv |
-| "Empty the chat" also cancels planned messages without saying so | core/Chats.kt:90, ui/Info.kt:243 | wrong | name the count in the question |
-| Editing a list item while somebody ticks it undoes the tick | ui/Collect.kt:166 | wrong | change only the words, read inside the transaction |
-| Archived chats in a folder, filter "Later" with only archived planned messages, all chats put away hides "New chat" | ui/ChatList.kt:123-205 | wrong | count and show consistently |
-| Selection kept across filters; archiving several says nothing | ui/ChatList.kt:134, 369 | better possible | clear on change; "N archived" with Undo |
-| Filter and gallery tab reset after opening a chat | ui/ChatList.kt:124, Info.kt:310 | better possible | `rememberSaveable` |
-| More than 200 search matches cut without a word | core/Db.kt:309 | better possible | "200+" and more on demand |
-| A new kind of message from a newer app shows nothing | core/Content.kt:171 | better possible | an "Update the app to see this" line |
-| Link preview fetched on every pause in typing, its picture uploaded before sending, no way to remove the card | ui/Composer.kt:298, WebCard.kt:74 | better possible | upload on send, a close button |
-| Sender of a view-once never learns it was opened | ui/Bubble.kt:495 | better possible | an "opened" receipt |
-| Change of an event deleted from another phone can throw | ui/Cards.kt:188 | wrong | decode with `runCatching` and go back |
-| Closing a poll asks nothing | ui/Bubble.kt:640 | better possible | a question first |
-| Hidden reminders cannot be seen or cancelled | core/Db.kt:462 | better possible | list them behind the lock |
-| Time sheet open over midnight keeps "today" | ui/Waiting.kt:93 | wrong | recompute at the change of date |
-| "Mute" on a muted chat unmutes at once | ui/Info.kt:286 | better possible | always open the sheet |
-| An 11th chat when forwarding does nothing | ui/Collect.kt:256 | better possible | say "Up to 10 chats" |
-| A hidden chat page itself stays open after the app goes (only the list closes) | ui/Conversation.kt | better possible | close a hidden chat on ON_STOP as the list does |
-| Export of a chat | none | better possible | a streamed text export |
-| Phone call while recording a voice message on the chat screen | ui/Composer.kt:378 | not checked, needs a real phone | audio focus while recording |
-| Picker grants after Android ended the app: the kept send page may find its files unreadable | ui/Send.kt | not checked, needs a real phone | copy picked files into the app at once |
+None.
 
 ## Seen in other areas
 

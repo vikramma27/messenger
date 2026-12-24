@@ -190,7 +190,7 @@ class Media internal constructor(private val e: Engine) {
      * Makes the parts one after the other in the background, also after the page that asked has closed, and posts each when it is made, so
      * that they keep their order. A failure stops there and goes to [onFail] with a way to go on from the part that failed.
      */
-    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
+    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
         val mark = newId()
         fun from(k: Int) {
             val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -205,8 +205,11 @@ class Media internal constructor(private val e: Engine) {
                             e.chats.postStory(pieces[i].text, style, f, hours, hideFrom)
                         } catch (x: Throwable) { made?.path?.let(e.files::drop); throw x }
                         i++
+                        onPosted(i)
                     }
+                    onGone() // all posted: nothing waits any more
                 } catch (x: CancellationException) {
+                    onGone() // stopped by the person
                     throw x
                 } catch (x: Throwable) {
                     val at = i
@@ -454,6 +457,27 @@ class Media internal constructor(private val e: Engine) {
 
     /** For pictures stored as "path:key". */
     fun open(picture: String): InputStream = e.files.open(picture.substringBefore(':'), picture.substringAfter(':'))
+
+    /**
+     * A view-once photo or video is about to be shown: it is read into memory, then marked as seen, taken off storage and told to
+     * the sender, all before the first frame. Ending the app, the lock or a crash after this never gives a second look.
+     * Null when it was seen already, also on another phone, or cannot be read.
+     */
+    suspend fun lookOnce(f: FileRow): ByteArray? {
+        val first = e.dao.file(f.id)?.takeIf { it.once && !it.opened && it.state == FileState.READY && it.path != null } ?: return null
+        val bytes = withContext(Dispatchers.IO) { runCatching { open(first).use { it.readBytes() } }.getOrNull() } ?: return null
+        return e.tx {
+            val now = file(f.id)?.takeIf { !it.opened && it.path != null } ?: return@tx null
+            update(now.copy(opened = true, path = null, state = FileState.GONE, thumb = null, key = ""))
+            after { e.files.drop(now.path) }
+            message(now.message)?.takeIf { !it.mine }?.let { m ->
+                val group = chat(m.chat)?.takeIf { it.kind == ChatKind.GROUP }?.id
+                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group) }
+                with(e.chats) { sync(OnceOpened(m.guid)) }
+            }
+            bytes
+        }
+    }
 
     /** A photo that may be looked at once: after this, only the note that it existed remains. */
     suspend fun burn(f: FileRow) = e.tx {
