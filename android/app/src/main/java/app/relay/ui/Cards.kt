@@ -189,7 +189,7 @@ fun MeetingPage(chat: String, guid: String?) {
     val nav = LocalNav.current
     val c = LocalContext.current
     // Read once: an event deleted meanwhile (also from another phone) says so and closes, instead of waiting for ever.
-    val old by produceState<Pair<Boolean, Meet?>>(guid == null to null, guid) { if (guid != null) value = true to a.engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { runCatching { json.decodeFromString(Content.serializer(), it.extra) as? Meet }.getOrNull() } }
+    val old by produceState<Pair<Boolean, Meet?>>(Pair(guid == null, null), guid) { if (guid != null) value = true to a.engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { runCatching { json.decodeFromString(Content.serializer(), it.extra) as? Meet }.getOrNull() } }
     if (guid != null && !old.first) return Column(Modifier.fillMaxSize()) { TopBar("Change the event", { nav.back() }); Skeleton(3) }
     val o = old.second
     if (guid != null && o == null) { LaunchedEffect(Unit) { a.say("This event is not there any more."); nav.back() }; return }
