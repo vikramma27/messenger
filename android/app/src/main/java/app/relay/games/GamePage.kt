@@ -666,6 +666,8 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
 @Composable
 internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
+    // Back while a face is shown large makes it small again before it leaves the table.
+    androidx.activity.compose.BackHandler(room?.grown?.value != null) { room?.grown?.value = null }
     val g by animateFloatAsState(if (room?.grown?.value != null) 1f else 0f, if (Ui.still) snap() else tween(260), label = "grow")
     fun mix(a: Dp, b: Dp) = a + (b - a) * g
     val gap = 6.dp

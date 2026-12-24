@@ -189,6 +189,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
     val cheered = if (s != null && seat >= 0) signOf(seat, "cheer") else null
     val words = buildList {
         add(if (s == null) "You" else name)
+        add("in the call")
         if (card?.note?.isNotEmpty() == true) add(card.note)
         if (active) add("playing now")
         if (card?.won == true) add("won")
