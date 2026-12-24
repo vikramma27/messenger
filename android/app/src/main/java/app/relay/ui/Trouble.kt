@@ -114,7 +114,7 @@ fun SignedOutPage(host: MainActivity, graph: Graph, at: Long) {
     var reopen by remember { mutableStateOf(false) }
     val gone by produceState<Boolean?>(null, at) { value = e.account.accountGone() } // null: the service cannot be asked now
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-        if (u != null) { busy = true; a.run({ a.say("The backup is saved") }) { try { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException("no file")).use { engine.account.backup(it, true) } } finally { busy = false } } }
+        if (u != null) { busy = true; a.run({ a.say("The backup is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, true) } } finally { busy = false } } }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, androidx.compose.ui.Alignment.CenterVertically)) {
         if (gone == true) {
