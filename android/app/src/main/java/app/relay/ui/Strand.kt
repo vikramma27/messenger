@@ -239,6 +239,7 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
         hand.shown.clear(); slots.forEach { s -> s.id?.let { hand.shown += it } }
         used = slots.count { it.used() }
     }
+    val tall = { if (still) (if (used > 0) ROW.value else 0f) else height.value } // still: no movement, the row is there or not
     LaunchedEffect(used, still) {
         val target = if (used > 0) ROW.value else 0f
         if (still || cut[0]) { cut[0] = false; height.snapTo(target) } else height.animateTo(target, if (target > 0) Motion.soft() else tween(Film.UNPICK, easing = Film.leave))
@@ -267,18 +268,18 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
     val words = spoken(writers)
     val names = if (group) writers.take(MAX).joinToString(", ") { it.name } else ""
     Box(
-        Modifier.fillMaxWidth().layout { m, k -> val h = (height.value.dp).roundToPx().coerceAtLeast(0); val p = m.measure(k.copy(minHeight = 0, maxHeight = ROW.roundToPx())); layout(p.width, h) { p.place(0, h - p.height) } }
+        Modifier.fillMaxWidth().layout { m, k -> val h = (tall().dp).roundToPx().coerceAtLeast(0); val p = m.measure(k.copy(minHeight = 0, maxHeight = ROW.roundToPx())); layout(p.width, h) { p.place(0, h - p.height) } }
             .then(if (writers.isEmpty()) Modifier.clearAndSetSemantics { } else Modifier.clearAndSetSemantics { contentDescription = words; liveRegion = LiveRegionMode.Polite }),
     ) {
         val stage = remember { Stage() }
         Canvas(Modifier.fillMaxWidth().height(ROW)) {
-            val t = if (still) Long.MAX_VALUE / 4 else frame
+            val t = if (still) Long.MAX_VALUE / 4 + used else frame
             stage.size(this)
-            clipRect(top = size.height - height.value.dp.toPx() - 2.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
+            clipRect(top = size.height - tall().dp.toPx() - 2.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
                 if (rtl) scale(-1f, 1f) { stage.draw(this, slots, dyes, tint, ground, c.dark, t, still) } else stage.draw(this, slots, dyes, tint, ground, c.dark, t, still)
             }
         }
-        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (height.value / ROW.value).coerceIn(0f, 1f) }, dyes[0].solid, 1)
+        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (tall() / ROW.value).coerceIn(0f, 1f) }, dyes[0].solid, 1)
     }
 }
 
@@ -344,7 +345,7 @@ private class Stage {
         line.reset()
         for (j in 0..10) {
             val u = j / 10f
-            val y = end.y + 2.4.dp.toPx() * sin(PI * 3 * u + 2 * PI * k / n).toFloat() * sin(PI * u).toFloat()
+            val y = end.y + 1.8.dp.toPx() * sin(PI * 1.5 * u + 2 * PI * k / n).toFloat() * sin(PI * u).toFloat()
             val x = knotAt.x + (x1 - knotAt.x) * u
             if (j == 0) line.moveTo(x, y) else line.lineTo(x, y)
         }
@@ -352,6 +353,13 @@ private class Stage {
     }
 
     private fun place(m: PathMeasure, len: Float, at: Float): Float { val l = len * d; var x = (at * d) % l; if (x < 0) x += l; return x }
+
+    /** A piece of the edge from [a] to [b], counted the other way round, so the stitches go up from the tie and over the top. */
+    private fun piece(m: PathMeasure, a: Float, b: Float) {
+        val l = m.length
+        val x0 = l - b; val x1 = l - a
+        if (x0 >= 0f) m.getSegment(x0, x1, seg, true) else { m.getSegment(0f, x1, seg, true); m.getSegment(l + x0, l, seg, true) }
+    }
 
     /** Running stitches along the edge; every second round a little inside, so the edge fills like a hem. */
     private fun sew(s: DrawScope, sl: Slot, dye: Color, t: Long, pull: Float, still: Boolean) = with(s) {
@@ -366,19 +374,19 @@ private class Stage {
             val a = place(m, len, f); val b = a + n.len(k) * d * grown
             val fade = if (near) ((k + 1) / 3f).coerceAtMost(1f) else 1f
             seg.reset()
-            if (b <= m.length) m.getSegment(a, b, seg, true) else { m.getSegment(a, m.length, seg, true); m.getSegment(0f, b - m.length, seg, true) }
+            piece(m, a, b)
             drawPath(seg, dye.copy(alpha = fade), style = stitch)
-            if (k == n.count - 1) { val e = b % m.length; tip = m.getPosition(e); dir = m.getTangent(e) }
+            if (k == n.count - 1) { val e = m.length - (b % m.length); tip = m.getPosition(e); dir = -m.getTangent(e) }
         }
         if (n.pulledAt >= 0 && t - n.pulledAt < 140) {
             val f = n.pulledFrom; val round = (f / lap).toInt()
             val m = if (round % 2 == 0) outerM else innerM
             val a = place(m, if (round % 2 == 0) lap else lapIn, f)
             val b = (a + n.pulledLen * d * (1f - (t - n.pulledAt) / 140f)).coerceAtMost(m.length)
-            seg.reset(); m.getSegment(a, b, seg, true); drawPath(seg, dye.copy(alpha = 0.7f), style = stitch)
+            seg.reset(); piece(m, a, b); drawPath(seg, dye.copy(alpha = 0.7f), style = stitch)
         }
         // The loose end: it leads while they write, hangs and sways when they stop, and slips in when it ends.
-        val quiet = if (still) Long.MAX_VALUE / 8 else t - maxOf(sl.heardAt + PAUSE, n.touched + 1_400)
+        val quiet = if (still) Long.MAX_VALUE / 8 else t - maxOf(sl.heardAt + PAUSE, n.touched + 600)
         val hang = if (quiet <= 0) 0.2f else (0.2f + 0.8f * (quiet / 900f)).coerceAtMost(1f)
         val sway = if (quiet <= 0 || still) 0f else 0.34f * sin(2 * PI * quiet / 1_700.0).toFloat() * exp(-quiet / 2_600.0).toFloat()
         val along = atan2(dir.y, dir.x)
@@ -544,7 +552,7 @@ fun Modifier.pulledTight(on: Boolean, shape: Outline, color: Color): Modifier {
     if (!on || Ui.still) return this
     val q = remember { Animatable(0f) }
     LaunchedEffect(Unit) { q.animateTo(1f, tween(420, easing = androidx.compose.animation.core.LinearEasing)) }
-    return graphicsLayer { alpha = ((q.value - 0.12f) / 0.38f).coerceIn(0f, 1f) }.drawWithCache {
+    return drawWithCache {
         val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
         val m = PathMeasure().apply { setPath(edge, true) }
         val piece = Path()
@@ -560,5 +568,5 @@ fun Modifier.pulledTight(on: Boolean, shape: Outline, color: Color): Modifier {
             var at = 0f
             while (at < m.length) { piece.reset(); m.getSegment(at, (at + run).coerceAtMost(m.length), piece, true); drawPath(piece, color.copy(alpha = fade), style = stroke); at += every }
         }
-    }
+    }.graphicsLayer { alpha = ((q.value - 0.04f) / 0.3f).coerceIn(0f, 1f) } // the bubble shows through while the stitches close
 }
