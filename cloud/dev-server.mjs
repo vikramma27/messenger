@@ -45,6 +45,8 @@ function fail(msg) {
 
 // ---- config.json
 
+const TIMER_VARS = ["CLOCK_SECOND_MS", "CLOCK_ALLOWANCE_MS", "CLOCK_GRACE_MS", "ABSENT_MS", "NUDGE_AFTER_MS", "BOT_DELAY_MS"];
+
 const DEFAULTS = { name: "Private relay", listen: ":8443", publicHost: "", maxAttachmentMB: 100, attachmentDays: 30 };
 
 function loadConfig(dir) {
@@ -197,6 +199,8 @@ async function serve(dir) {
         MAX_BLOB_MB: String(cfg.maxAttachmentMB), BLOB_DAYS: String(cfg.attachmentDays), FILE_SHARDS: "4",
         // Every phone of a test reaches the server from one address, so address limits stay off here.
         NO_LIMITS: "true", ADMIN_TOKEN: adminToken,
+        // Tests of the app may shorten the turn timer and its waits ("vars" in config.json); nothing else can be set this way.
+        ...Object.fromEntries(Object.entries(cfg.vars ?? {}).filter(([k]) => TIMER_VARS.includes(k)).map(([k, v]) => [k, String(v)])),
       },
     }],
   }));

@@ -10,7 +10,7 @@ REL = os.environ.get('REL', 'dist/app-x86_64.apk')
 DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')
 MAIN = '/app.relay.MainActivity'
 
-def front(pkg): sh(f'am start -W -n {pkg}{MAIN}'); time.sleep(1.2)
+def front(pkg): sh(f'am start -n {pkg}{MAIN}'); time.sleep(1.6) # without -W: Android sometimes never says that an app already in front has been shown
 def home(pkg):
     front(pkg)
     if find('Locked', exact=True): # an earlier step has set this code
