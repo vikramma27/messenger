@@ -11,15 +11,17 @@
 | Cloudflare STUN (`stun.cloudflare.com`) | finding a way for calls | free | any other public STUN address (`STUN_URLS`) |
 | GitHub, repository | source, builds, deployment of the service | free. Actions: minutes and storage are limited (private repositories 2,000 minutes a month, 500 MB); when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
 | GitHub Pages | website | free (public repository) | any web space; the site is plain files |
-| OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their usage policy applies and was not checked against real use | switch "Maps" off: positions are sent as numbers |
+| OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [search policy](https://operations.osmfoundation.org/policies/nominatim/) apply (see [below](#openstreetmap-the-tile-policy-point-by-point)) | switch "Maps" off: positions are sent as numbers |
 | huggingface.co | the list of language models that fit phones (asked for on the assistant's settings page, at most once a day) and the one-time download of one, only if somebody wants it | free, no account | the phone's own model, or no model; the addresses are in two places (`ai/Catalogue.kt`, and `ai/Brain.kt` for the two models that are always listed) |
 | AICore and ML Kit (Google) | the phone's own model | free, runs on the phone; the library is not open source | build with `-PphoneAi=false`; a downloaded model |
-| Android's speech recogniser | text of voice messages | free, runs on the phone (Android 13 or newer) | the button disappears |
-| npm registry, Maven Central, Google Maven, Signal's Maven | libraries while building | free | Gradle and npm keep local copies |
+| Android's speech recogniser | text of voice messages | free, asks for recognition on the phone (Android 13 or newer) | the button disappears |
+| Gradle itself (services.gradle.org), Android SDK, JDK (Temurin) | the tools that build the app | free | copies already on a PC keep working |
+| osv.dev (OSV) | the `weaknesses` job looks up known faults in the libraries | free | the job fails or is removed; the app is not touched |
+| npm registry, Maven Central, Google Maven, Gradle Plugin Portal, Signal's Maven | libraries while building | free | Gradle and npm keep local copies |
 
 ### The ten points for the ones that matter
 
-The other rows of the table above are used rarely, cost nothing and can be left out. "Not published" and "not checked" mean what they say.
+The remaining rows of the table above are in the tables further down. "Not published" and "not checked" mean what they say.
 
 | Point | Cloudflare (service, STUN, TURN) | GitHub (source, builds, website) | OpenStreetMap | Hugging Face |
 |---|---|---|---|---|
@@ -28,11 +30,80 @@ The other rows of the table above are used rarely, cost nothing and can be left 
 | Limits of the free offer | 100,000 requests and 100,000 written rows a day, then it stops until 00:00 UTC | 2,000 build minutes a month for private repositories | a fair-use policy, no fixed number | not published for downloads without an account |
 | Storage | 5 GB; the service refuses uploads beyond 4.5 GB | 500 MB for the results of builds, deleted after some days | none used | none used |
 | Bandwidth | none counted for the service; 1,000 GB a month for TURN | website: a soft limit of 100 GB a month | fair use; the app keeps pictures it has seen | not published; each model is fetched once per phone |
-| Users or requests | 2,000 accounts (own limit) | one Maintainer | few, only while a map is open | the list once a day, on the assistant's page |
-| Restrictions of the interface | the code uses Durable Objects and WebSockets | builds need Actions; TURN and build secrets live there | the app names itself; heavy use is forbidden | only models that need no account are offered |
+| Users or requests | 2,000 accounts (own limit) | one Maintainer | two tile requests at a time (own limit) | the list once a day, on the assistant's page |
+| Restrictions of the interface | the code uses Durable Objects and WebSockets | builds need Actions; TURN and build secrets live there | the app must name itself; no bulk or advance loading, no offline maps, no heavy use | only models that need no account are offered |
 | Can one host it oneself | yes: the same code runs in `workerd` on a computer (see [cloud/README.md](../cloud/README.md)); nobody has to | yes: `scripts/setup` builds on a PC, the site is plain files | yes, large | yes: a model is one file on any web space |
-| Dependence | medium: storage and connections use Cloudflare's interfaces | low | low, one address in the code | low, two addresses in the code |
+| Dependence | medium: storage and connections use Cloudflare's interfaces | low | low, two addresses in the code (tiles and search) | low, two addresses in the code |
 | Long term | the free plan can change; phones keep all chats, so moving loses only accounts | the free plan can change; the source is on the Maintainer's computer too | run by a foundation | a company; downloaded models keep working |
+
+### The phone's own model and speech
+
+| Point | AICore and ML Kit (Gemini Nano) | Android's speech recogniser |
+|---|---|---|
+| Setup cost | ₹0, no account or key | ₹0 |
+| Monthly cost | ₹0; no fee per request, the model runs on the phone ([ML Kit GenAI](https://developers.google.com/ml-kit/genai)) | ₹0 |
+| Limits of the free offer | a quota for each app; when busy or over the battery quota the app has to wait ([ML Kit GenAI](https://developers.google.com/ml-kit/genai)). The numbers are not confirmed | not confirmed |
+| Storage | none of the app's own; AICore keeps the model. Its size is not confirmed | none of the app's own; size of a language pack not confirmed |
+| Bandwidth | the model is downloaded by the phone; size not confirmed | a language may have to be downloaded ([SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)); size not confirmed |
+| Users or requests | only phones and tablets on Google's list; users must be 18 or older ([GenAI terms](https://developers.google.com/ml-kit/genai-terms)) | only phones with an on-device recogniser (the app asks first) |
+| Restrictions of the interface | only while the app is on the screen ([ML Kit GenAI](https://developers.google.com/ml-kit/genai)); no medical use, no building of competing models, Preview models not in production ([GenAI terms](https://developers.google.com/ml-kit/genai-terms)). ML Kit sends usage and performance figures to Google, and users must be told ([ML Kit terms](https://developers.google.com/ml-kit/terms)) | main thread only; needs the microphone permission. The general recogniser is likely to send audio to servers ([SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)); the app asks for the on-device one and sets [prefer offline](https://developer.android.com/reference/android/speech/RecognizerIntent#EXTRA_PREFER_OFFLINE), which a recogniser may ignore |
+| Can one host it oneself | no; a downloaded model run by LiteRT-LM ([Apache 2.0](https://github.com/google-ai-edge/LiteRT-LM)) is the other way | no; it is part of the phone |
+| Dependence | low: one file (`PhoneBrain.kt`), and `-PphoneAi=false` builds without it. The library is closed | low: one file (`Ears.kt`) |
+| Long term | Google's prompt library is generally available, some features are experimental ([Prompt API](https://developers.google.com/ml-kit/genai/prompt/android)). Google may change it; how much notice is not confirmed | the reference page marks the two on-device calls the app uses as deprecated, with "API level 10000", and names another way ([SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)). Check this at each yearly update |
+
+The app uses no text-to-speech.
+
+The preview models are offered in the app as a choice. Google's terms say that services labelled Preview cannot be used in production ([GenAI terms](https://developers.google.com/ml-kit/genai-terms)). Decide about this before a public release.
+
+### Where libraries come from while building
+
+| Point | Maven Central | Google Maven | Gradle Plugin Portal | npm registry |
+|---|---|---|---|---|
+| Setup cost | ₹0, no account to download | ₹0, no account | ₹0, no account to download | ₹0, no account to download |
+| Monthly cost | ₹0 in the free tier; heavy users may have to pay ([terms](https://repo1.maven.org/terms.html)) | ₹0; a price is not confirmed | ₹0 ([terms](https://plugins.gradle.org/docs/terms)) | ₹0 ([terms](https://docs.npmjs.com/policies/open-source-terms)) |
+| Limits of the free offer | a free tier set by the company; numbers not published ([terms](https://repo1.maven.org/terms.html), [429](https://central.sonatype.org/faq/429-error/)) | not confirmed | no abuse, no overload; numbers not confirmed ([terms](https://plugins.gradle.org/docs/terms)) | more than 5 million requests a month is not reasonable ([terms](https://docs.npmjs.com/policies/open-source-terms)) |
+| Storage | none used by us there | none | none | none |
+| Bandwidth | not published; blocks of up to 30 days, or longer for abuse ([429](https://central.sonatype.org/faq/429-error/)) | not confirmed | not confirmed | no separate figure; see requests |
+| Users or requests | counted by network address or organisation, so build machines that share one can be slowed ([429](https://central.sonatype.org/faq/429-error/)) | not confirmed | not confirmed | per person or organisation |
+| Restrictions of the interface | no scraping or mirroring; no commercial use without permission ([terms](https://repo1.maven.org/terms.html)) | each library has its own licence; terms for the server itself not confirmed | no scraping, no going round limits | no strain on the servers |
+| Can one host it oneself | yes: a local cache or mirror of the few files used | yes: the same | yes: the same | yes: `npm` keeps a cache, a registry of one's own is possible |
+| Dependence | medium: most libraries come from here | medium: the Android libraries come from here | low: build plugins only | low: tools for the service only |
+| Long term | the terms can change without notice ([terms](https://repo1.maven.org/terms.html)) | run by Google ([about](https://developer.android.com/build/remote-repositories)) | Gradle may limit or stop it at any time ([terms](https://plugins.gradle.org/docs/terms)) | either side may end the agreement ([terms](https://docs.npmjs.com/policies/open-source-terms)) |
+
+### Other things the build needs
+
+| Point | Signal's Maven (libsignal) | Gradle, Android SDK, JDK | OSV (osv.dev) |
+|---|---|---|---|
+| Setup cost | ₹0, no account | ₹0; the SDK licence has to be accepted ([licence](https://developer.android.com/studio/terms)) | ₹0 |
+| Monthly cost | ₹0 | ₹0: the SDK is royalty-free ([licence](https://developer.android.com/studio/terms)), Gradle is Apache 2.0 ([licences](https://docs.gradle.org/current/userguide/licenses.html)); a price for Temurin is not stated on [its support page](https://adoptium.net/support/) | a price is not confirmed |
+| Limits of the free offer | not confirmed | not confirmed | no limit on requests now ([API](https://google.github.io/osv.dev/api/)) |
+| Storage | none | none there; gigabytes on the build PC | none |
+| Bandwidth | not confirmed | not confirmed | a reply of at most 32 MiB over HTTP/1.1 ([API](https://google.github.io/osv.dev/api/)) |
+| Users or requests | not confirmed | not confirmed | once for each build |
+| Restrictions of the interface | libsignal is AGPL-3.0; use outside Signal is not supported and it may change without notice ([README](https://github.com/signalapp/libsignal)) | the SDK may only be used to make apps for Android ([licence](https://developer.android.com/studio/terms)) | none stated |
+| Can one host it oneself | yes: keep the files, or build libsignal from source ([README](https://github.com/signalapp/libsignal)) | yes: keep the installed copies | not needed; the job can be left out |
+| Dependence | high: the encryption is built on libsignal | medium: an Android app needs these | low |
+| Long term | Signal keeps it for its own app; this server's future is not promised | Google may stop or change the SDK ([licence](https://developer.android.com/studio/terms)); Java 21 builds until at least September 2031 ([Temurin](https://adoptium.net/support/)) | not confirmed |
+
+### OpenStreetMap: the tile policy, point by point
+
+Checked against the [tile policy](https://operations.osmfoundation.org/policies/tiles/) and the code in `ui/Map.kt`.
+
+| The policy asks | The app |
+|---|---|
+| the address `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | kept |
+| a User-Agent that names the app, not a library's default | kept: application ID and version |
+| no Referer from a native app | kept |
+| obey the cache headers, or keep tiles at least 7 days; never ask to skip caches | kept: a 40 MB cache that follows the headers. Android may empty it when the phone is short of space |
+| no bulk or advance loading, no offline maps | the map loads only what is on the screen. Sending a place loads the few tiles around it for the small picture in the message |
+| no heavy use | two tile requests at a time |
+| the attribution is visible on the map | kept on the two map pages. The small picture of a place in a message has none |
+| advised: change the address without an app update | not done: the address is in the code |
+| advised: a link to [report a map fault](https://www.openstreetmap.org/fixthemap) | not done |
+
+The small picture in a message may count as a thumbnail, which needs no attribution ([attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)). This is not confirmed; a credit on it would remove the doubt. The service gives no guarantee and may block an app without notice.
+
+The place search has its own [policy](https://operations.osmfoundation.org/policies/nominatim/): at most 1 request a second for all users of the app together, a User-Agent that names the app, attribution, results kept in a cache, no search while typing, and a way to switch the service off without an app update. The app names itself, searches only when asked and keeps what the server allows to be kept. It does not itself hold to 1 request a second, and it cannot be switched off from outside.
 
 Not used, because they cost money or see data: Firebase, Twilio, Agora, commercial map services, cloud speech, cloud AI, crash reporting, analytics, link-preview services (the sender's phone makes the preview itself).
 
