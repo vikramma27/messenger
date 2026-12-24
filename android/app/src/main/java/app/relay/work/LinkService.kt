@@ -43,14 +43,18 @@ class LinkService : Service() {
 
     companion object {
         const val CHECK = "check"
+        /** The own line was asked for (and with it its quiet notification); for tests and the settings. */
+        @Volatile var on = false
+            private set
 
         fun start(c: Context) {
-            try { ContextCompat.startForegroundService(c, Intent(c, LinkService::class.java)) } catch (_: IllegalStateException) { }
+            try { ContextCompat.startForegroundService(c, Intent(c, LinkService::class.java)); on = true } catch (_: IllegalStateException) { }
             check(c)
         }
 
         /** Ends the permanent connection. The check about every 15 minutes goes on: messages still come without it, as the settings say. */
         fun stop(c: Context) {
+            on = false
             c.stopService(Intent(c, LinkService::class.java))
             check(c)
         }

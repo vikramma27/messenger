@@ -22,7 +22,7 @@ import kotlin.coroutines.resume
 fun googlePush(app: Application): Pusher = GooglePush(app)
 
 private class GooglePush(private val app: Application) : Pusher {
-    private val options: FirebaseOptions? = if (BuildConfig.FCM_APP.isEmpty() || BuildConfig.FCM_PROJECT.isEmpty()) null else
+    private val options: FirebaseOptions? = if (listOf(BuildConfig.FCM_APP, BuildConfig.FCM_PROJECT, BuildConfig.FCM_KEY, BuildConfig.FCM_SENDER).any { it.isEmpty() }) null else
         FirebaseOptions.Builder().setApplicationId(BuildConfig.FCM_APP).setProjectId(BuildConfig.FCM_PROJECT)
             .setApiKey(BuildConfig.FCM_KEY).setGcmSenderId(BuildConfig.FCM_SENDER).build()
 
