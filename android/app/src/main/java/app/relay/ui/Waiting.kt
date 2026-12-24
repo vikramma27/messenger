@@ -234,6 +234,7 @@ fun waits(x: LaterItem): String = x.later.body.replace('\n', ' ').ifBlank {
 
 private fun trouble(why: String) = when (why) {
     "late" -> "The phone was off or offline at that time. Nothing was sent."
+    app.relay.core.Chats.OFFLINE -> "Waiting for a connection. It goes once the phone is online, up to 12 hours late."
     "not_connected" -> "You are not connected with this person any more."
     "left" -> "You are no longer in this group."
     else -> "It could not be sent."

@@ -223,7 +223,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     /** Plays [f], or pauses it when it plays. [next] names what follows the one that just ended, to be played on its own. */
     fun play(e: Engine, f: FileRow, chat: String, name: String, next: suspend (FileRow) -> Triple<FileRow, String, String>? = { null }) {
         fun track(x: FileRow, ch: String, who: String): Track = Track(x, ch, who, { ChannelSource { e.media.seek(x) } },
-            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, m -> f?.path == null || m == null || m.deleted || m.away > 0 }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
+            kotlinx.coroutines.flow.combine(e.dao.fileFlow(x.id), e.dao.messageFlow(x.message)) { f, x -> val m = x?.message; f?.path == null || m == null || m.deleted || m.away > 0 }) { done -> next(done)?.let { (g, h, n) -> track(g, h, n) } }
         go(track(f, chat, name))
     }
 

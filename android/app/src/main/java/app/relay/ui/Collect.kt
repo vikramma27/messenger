@@ -153,14 +153,14 @@ fun ListPage(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
-                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) a.run { done.forEach { chats.putItem(list, it.copy(gone = true)) } } },
+                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } } } },
                 MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
         }
         val items = all
         if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", "Write the first thing below.", Modifier.weight(1f))
         else LazyColumn(Modifier.weight(1f)) {
             items(items, { it.id }) { x ->
-                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x.copy(done = !x.done)) } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x) { now -> now.copy(done = !x.done) } } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.ink, Ui.c.lineStrong, Ui.c.onInk))
                     Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
                     IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { edit = x }
@@ -173,7 +173,7 @@ fun ListPage(id: String) {
         }
     }
     edit?.let { x ->
-        Words2("Change", x.text, 500, { edit = null }, danger = "Take it out", onDanger = { edit = null; if (list != null) a.run { chats.putItem(list, x.copy(gone = true)) } }) { t -> edit = null; if (list != null) a.run { chats.putItem(list, x.copy(text = t)) } }
+        Words2("Change", x.text, 500, { edit = null }, danger = "Take it out", onDanger = { edit = null; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> edit = null; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
     }
     if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
     if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }

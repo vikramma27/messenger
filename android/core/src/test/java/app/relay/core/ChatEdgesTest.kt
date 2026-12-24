@@ -156,4 +156,42 @@ class ChatEdgesTest {
         val at = a.e.dao.message(first)!!.at
         assertEquals(second, a.e.tx { saidAfter(b.id, b.id, at, 200) }.first { it.files.isNotEmpty() }.message.guid)
     }
+
+    @Test fun aPlannedMessageWithoutAConnectionWaitsWhereTheTwelveHoursCount() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.schedule(b.id, a.e.now() + 1_500, "Good morning")
+        relay.down()
+        until("no connection") { a.e.online.value != Online.ON }
+        until("held for the connection") { a.e.dao.later(g)?.failed == Chats.OFFLINE }
+        a.e.tx { put(later(g)!!.copy(at = a.e.now() - 13 * Engine.HOUR)) } // the connection stays away for thirteen hours
+        relay.up()
+        until("not sent half a day late: the person decides", 40) { a.e.dao.later(g)?.failed == "late" }
+        assertTrue(b.text(a.id).none { it.body == "Good morning" })
+    }
+
+    @Test fun theServiceTimeIsKeptWhenTheAppIsEnded() = runBlocking {
+        val (a, _) = pair()
+        a.moved = 2 * Engine.HOUR // this phone's clock is two hours ahead
+        a.down(); a.up(); a.online()
+        until("the service's time is learnt") { kotlin.math.abs(a.e.now() - System.currentTimeMillis()) < 60_000 }
+        until("and kept") { a.e.dao.kv(Engine.OFFSET)?.decodeToString()?.toLongOrNull()?.let { it < -Engine.HOUR } == true }
+        relay.down()
+        a.down(); a.up() // ended by Android, started again without a connection
+        assertTrue("still the service's time", kotlin.math.abs(a.e.now() - System.currentTimeMillis()) < 60_000)
+        relay.up()
+    }
+
+    @Test fun wordsOfAListItemChangedWhileSomebodyTicksItKeepTheTick() = runBlocking {
+        val (a, b) = pair()
+        val l = a.e.chats.createList(b.id, "Shopping")
+        until("list") { b.e.dao.list(l) != null }
+        a.e.chats.putItem(a.e.dao.list(l)!!, ListItem("item-000000000001", l, "Milk", false, 1.0, 0, a.id))
+        until("item") { b.e.dao.itemsFlow(l).first().singleOrNull()?.text == "Milk" }
+        val seen = a.e.dao.itemsFlow(l).first().single() // the change sheet opens with this
+        b.e.chats.putItem(b.e.dao.list(l)!!, b.e.dao.itemsFlow(l).first().single()) { it.copy(done = true) }
+        until("ticked here too") { a.e.dao.itemsFlow(l).first().single().done }
+        a.e.chats.putItem(a.e.dao.list(l)!!, seen) { it.copy(text = "Oat milk") }
+        until("the new words there") { b.e.dao.itemsFlow(l).first().single().text == "Oat milk" }
+        assertTrue("the tick stays", b.e.dao.itemsFlow(l).first().single().done && a.e.dao.itemsFlow(l).first().single().done)
+    }
 }

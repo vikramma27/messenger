@@ -268,7 +268,6 @@ interface Dao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Message): Long
     @Update fun update(x: Message)
     @Query("SELECT * FROM Message WHERE guid=:guid") fun message(guid: String): Message?
-    @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<Message?>
     /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
@@ -480,6 +479,7 @@ interface Dao {
     @Query("SELECT * FROM Later WHERE guid=:guid") fun later(guid: String): Later?
     @Query("SELECT * FROM Later WHERE at<=:now AND failed='' ORDER BY at, made") fun dueLater(now: Long): List<Later>
     @Query("SELECT MIN(at) FROM Later WHERE failed=''") fun nextLater(): Long?
+    @Query("SELECT * FROM Later WHERE failed=:why ORDER BY at, made") fun laterFailed(why: String): List<Later>
     @Query("SELECT * FROM Later WHERE chat=:chat") fun laterOf(chat: String): List<Later>
     @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
     @Query("DELETE FROM Later WHERE guid=:guid") fun dropLater(guid: String)

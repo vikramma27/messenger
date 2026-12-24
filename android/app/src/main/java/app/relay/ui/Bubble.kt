@@ -372,12 +372,11 @@ private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over:
     }
 }
 
-/** A long press anywhere on the message, also on a photo, a quote or a card inside it: seen before the parts see it, and kept from them. */
-@Composable
 /**
  * While messages are being picked, a touch anywhere on a message picks it: the photo, the poll, the link or the play button in it
  * does not answer then. Seen before the parts of the message see it; a scroll is let through.
  */
+@Composable
 private fun Modifier.pickOnTap(go: () -> Unit): Modifier {
     val now by rememberUpdatedState(go)
     return pointerInput(Unit) {
@@ -393,6 +392,8 @@ private fun Modifier.pickOnTap(go: () -> Unit): Modifier {
     }
 }
 
+/** A long press anywhere on the message, also on a photo, a quote or a card inside it: seen before the parts see it, and kept from them. */
+@Composable
 private fun Modifier.onHold(go: () -> Unit): Modifier {
     val now by rememberUpdatedState(go)
     return pointerInput(Unit) {

@@ -216,10 +216,13 @@ class Chats internal constructor(private val e: Engine) {
     /** Sends what is due. One that cannot go, because the person left meanwhile, stays with the reason and does not stop the others. */
     internal fun Tx.releaseDue(now: Long) {
         sweep(now)
-        val due = dueLater(now)
+        // Without a connection it waits here, where the twelve hours still count, rather than in the outbox for days.
+        val online = e.online.value == Online.ON
+        val due = dueLater(now) + if (online) laterFailed(OFFLINE) else emptyList()
         fun stop(l: Later, why: String) { val x = l.copy(failed = why); put(x); after { e.emit(Event.Stuck(x)) } }
         due.forEach { l ->
             if (now - l.at > TOO_LATE) stop(l, "late") // the phone was off; "good morning" two days later is for the person to decide
+            else if (!online) { if (l.failed != OFFLINE) put(l.copy(failed = OFFLINE)) }
             else try { release(l) } catch (x: IllegalStateException) { stop(l, x.message ?: "failed") }
         }
         if (due.isNotEmpty()) after { e.emit(Event.Planned) }
@@ -855,8 +858,13 @@ class Chats internal constructor(private val e: Engine) {
         say(writable(l.chat), ListState(n.id, n.title, n.at, n.gone))
     }
 
-    suspend fun putItem(list: ListRow, x: ListItem) = e.tx {
-        val n = x.copy(at = maxOf(e.now(), (item(x.id)?.at ?: 0) + 1), who = e.need().id)
+    /**
+     * [change] is made to the item as it is now, read in the same step: words changed while somebody ticked it off keep the tick.
+     * A new item is [x] itself.
+     */
+    suspend fun putItem(list: ListRow, x: ListItem, change: (ListItem) -> ListItem = { x }) = e.tx {
+        val was = item(x.id)
+        val n = (if (was == null) x else change(was)).copy(at = maxOf(e.now(), (was?.at ?: 0) + 1), who = e.need().id)
         put(n)
         say(writable(list.chat), ListEntry(n.list, n.id, n.text, n.done, n.position, n.at, n.gone))
     }
@@ -881,6 +889,8 @@ class Chats internal constructor(private val e: Engine) {
         /** Before a group id: from when on only admins write, in the time of the service. */
         internal const val QUIET_AT = "quietAt/"
         internal const val NAMES = "draftNames/"
+        /** A planned message whose time came without a connection: it goes once there is one. */
+        const val OFFLINE = "offline"
         /** Before an account id: what the person was before they were blocked. */
         internal const val BLOCKED_FROM = "blockedFrom/"
         private const val TOO_LATE = 12 * 3_600_000L

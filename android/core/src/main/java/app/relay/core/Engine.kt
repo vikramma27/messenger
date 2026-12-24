@@ -130,13 +130,16 @@ class Engine(
     /** The server's clock, so that every phone sorts messages the same way. */
     fun now() = clock() + offset
 
-    internal fun setServerTime(t: Long) { set = clock() to steady(); offset = t - set.first }
+    internal fun setServerTime(t: Long) { set = clock() to steady(); offset = t - set.first; keepOffset() }
+
+    /** Kept, so that after Android ended the app and before the service answers, planned messages still go at the right time. */
+    private fun keepOffset() { val o = offset; scope.launch { runCatching { tx { put(Kv(OFFSET, o.toString().encodeToByteArray())) } } } }
 
     /**
      * The answer at sign-in was late by the time it took to travel, so the clock lags a little. It is never behind a time
      * the server has named already: what somebody writes next must not appear above what is there.
      */
-    internal fun atLeast(t: Long) { val lag = t - now(); if (lag > 0) offset += lag }
+    internal fun atLeast(t: Long) { val lag = t - now(); if (lag > 0) { offset += lag; if (lag > 60_000) keepOffset() } }
 
     /** Somebody changed the phone's clock while the app was running: the common time stays what it was. */
     fun clockMoved() {
@@ -144,11 +147,13 @@ class Engine(
         val wall = clock(); val even = steady()
         offset += set.first + (even - set.second) - wall
         set = wall to even
+        keepOffset()
     }
 
     suspend fun start() {
         val (m, s) = tx {
             resetLoading()
+            kv(OFFSET)?.decodeToString()?.toLongOrNull()?.let { offset = it }
             kv(ME)?.let { json.decodeFromString<Me>(it.decodeToString()) } to kv(SETTINGS)?.let { json.decodeFromString<Settings>(it.decodeToString()) }
         }
         s?.let { settings.value = it }
@@ -225,6 +230,7 @@ class Engine(
                 val server = net().server
                 socket = net().connect()
                 online.value = Online.ON
+                upkeep() // planned messages held while there was no connection
                 wait = 1_000
                 coroutineScope {
                     val chores = launch { afterConnect() }
@@ -573,6 +579,7 @@ class Engine(
     companion object {
         internal const val TAG = "relay"
         internal const val ME = "me"
+        internal const val OFFSET = "serverOffset"
         internal const val SETTINGS = "settings"
         internal const val OUT = "signedOut"
         const val HOUR = 3_600_000L
