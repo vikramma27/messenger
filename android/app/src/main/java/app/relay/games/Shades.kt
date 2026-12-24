@@ -312,9 +312,6 @@ private class ShadesPlan(t: Table) {
     init {
         val g = t.game
         val me = t.you
-    // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
-    val holdTop = if (turn >= 0 && turn != me) signOf(turn, "hold")?.value ?: -1 else -1
-    val hereTop = LocalHere.current
         val players = g?.objs("players").orEmpty()
         val order = players.filter { !it.flag("out") }.map { it.int("seat") }
         var dir = g?.int("dir", 1) ?: 1
@@ -476,6 +473,9 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
     val tap = haptics()
     val c = Ui.c
     val me = t.you
+    // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
+    val holdTop = if (turn >= 0 && turn != me) signOf(turn, "hold")?.value ?: -1 else -1
+    val hereTop = LocalHere.current
     val accounts = t.seats.orEmpty().map { it.account }
     fun can(type: String) = legal.any { it.str("type") == type }
     val mineNow = turn == me && me >= 0
