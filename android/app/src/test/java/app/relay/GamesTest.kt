@@ -9,7 +9,9 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Event
 import app.relay.core.MessageKind
@@ -530,6 +532,24 @@ class GamesTest {
         rule.runOnUiThread { app.graph.tables.take(stale, asked) }
         assertTrue("the table stays", t.id in app.graph.tables.rooms.value)
         assertFalse("and is not said to be closed", t.id in app.graph.tables.closed.value)
+    }
+
+    /** Both let the time run out: the app plays for both, then the table waits; a touch, or opening the table again, is being back. */
+    @Test fun theTableWaitsUntilSomebodyIsBack() {
+        timers("CLOCK_SECOND_MS" to "50", "CLOCK_ALLOWANCE_MS" to "100", "CLOCK_GRACE_MS" to "100", "COUNT_IN_MS" to "0", "BOT_DELAY_MS" to "1")
+        val t = liveTable(clock = 10)
+        until("the table waits", 60) { table().resting }
+        rule.see("The app plays for you. Touch the table to go on yourself.")
+        rule.shot("game-resting")
+        rule.onAllNodes(hasTestTag("table-board")).onFirst().performTouchInput { click() }
+        until("back by a touch") { !table().seats!![0].auto && !table().resting }
+        // away again; then this person leaves the table and opens it again: that is being back too
+        until("waits again", 60) { table().resting }
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.see("Chats")
+        go(Page.Game(t.id, t.secret))
+        until("back by opening the table") { !table().seats!![0].auto }
+        assertTrue("Contact is still played for", runBlocking { other.e.net().room(t.id) }.seats!![1].auto)
     }
 
     // ---- games without a connection (F18)
