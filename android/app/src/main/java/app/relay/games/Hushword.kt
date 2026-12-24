@@ -760,14 +760,14 @@ private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state
         else -> c.surface to c.text
     }
     // A key has travel and weight: it stands on a darker lip, and under the finger the face goes down onto it.
-    val touch = remember { MutableInteractionSource() }
-    val down by touch.collectIsPressedAsState()
+    val fingers = remember { mutableIntStateOf(0) }
+    val down = fingers.intValue > 0
     val lip = if (kind == '-') Color.Transparent else if (kind == 'g' || kind == 'y' || kind == 'k') Color.Black.copy(alpha = 0.28f) else c.lineStrong.copy(alpha = 0.55f)
     Box(modifier.height(height).drawBehind { drawRoundRect(lip, Offset(0f, 3.dp.toPx()), Size(this.size.width, this.size.height - 3.dp.toPx()), CornerRadius(6.dp.toPx())) }) {
     Box(
         Modifier.fillMaxWidth().height(height - 3.dp).graphicsLayer { translationY = if (down && enabled) 2.5f.dp.toPx() else 0f }.clip(Shape.xs).background(bg)
             .then(if (kind == ' ') Modifier.border(1.dp, c.line, Shape.xs) else if (kind == '-') Modifier.border(1.dp, c.line.copy(alpha = 0.6f), Shape.xs) else Modifier)
-            .clickable(touch, null, enabled = enabled, onClickLabel = null, role = Role.Button, onClick = press)
+            .onLand(enabled, fingers, press) // the letter counts when the finger lands, never lost to an update before it lifts
             .clearAndSetSemantics { contentDescription = label; if (state.isNotEmpty()) stateDescription = state; role = Role.Button; if (!enabled) disabled(); onClick { press(); true } }
             .drawBehind {
                 val k = this.size.minDimension

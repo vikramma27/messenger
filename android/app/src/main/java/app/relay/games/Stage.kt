@@ -39,6 +39,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -560,3 +562,28 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
         }
     }
 }
+
+/**
+ * Answers a touch the moment a finger lands, as a phone's keyboard does: a second finger may land before the first is up,
+ * and nothing that happens between down and up (a room update, a change of [enabled], an animation, a move of the finger)
+ * takes the press back. [held] counts the fingers on it, for the look of a key that is down. Screen readers keep their click
+ * through the semantics of the caller.
+ */
+@Composable
+fun Modifier.onLand(enabled: Boolean, held: androidx.compose.runtime.MutableIntState? = null, press: () -> Unit): Modifier {
+    val on = androidx.compose.runtime.rememberUpdatedState(enabled)
+    val act = androidx.compose.runtime.rememberUpdatedState(press)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent()
+                for (ch in e.changes) {
+                    if (ch.changedToDownIgnoreConsumed()) {
+                        if (on.value) { ch.consume(); held?.let { it.intValue++ }; act.value() }
+                    } else if (ch.changedToUpIgnoreConsumed()) held?.let { if (it.intValue > 0) it.intValue-- }
+                }
+            }
+        }
+    }
+}
+
