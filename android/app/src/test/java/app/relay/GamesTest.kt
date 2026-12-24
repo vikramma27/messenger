@@ -55,7 +55,7 @@ import org.robolectric.annotation.Config
 
 /** The games on screen, with the real server as referee: every move is made by touching what a player sees. */
 @RunWith(RobolectricTestRunner::class)
-class GamesTest {
+open class GamesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val e get() = app.phone.e
@@ -335,7 +335,10 @@ class GamesTest {
     @Test fun theGuestSeesTheTimerChangeAtOnce() {
         val t = runBlocking { other.e.net().createRoom("ludo") }
         go(Page.Game(t.id, t.secret))
-        rule.see("Waiting for the host to start.", 60) // the first test of a run starts slowly
+        // the first test of a run starts slowly; if it never comes, the message says what this phone knew
+        try { rule.see("Waiting for the host to start.", 60) } catch (x: AssertionError) {
+            throw AssertionError("${x.message}\nonline=${e.online.value} open=${e.open.value} tables=${app.graph.tables.rooms.value.keys} closed=${app.graph.tables.closed.value.keys} joined=${runCatching { runBlocking { e.net().room(t.id) }.you }.getOrElse { it.toString() }}", x)
+        }
         rule.see("No timer")
         runBlocking { other.e.net().setClock(t.id, 60) }
         rule.see("60 seconds a turn")
