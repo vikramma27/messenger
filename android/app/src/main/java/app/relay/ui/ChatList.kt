@@ -133,7 +133,7 @@ fun ChatList() {
         when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> x.chat.folder == f.folder }
     }
     val unread = open.count { it.chat.unread > 0 || it.chat.markedUnread }
-    val keyed by produceState(false) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
+    val keyed by produceState(false, s.backupNoted, s.backupLast) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
     LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
@@ -160,8 +160,10 @@ fun ChatList() {
                         }
                     }
                     if (asked.isNotEmpty()) item("asked") { Nudge(R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) } }
-                    if (!s.backupNoted && s.backupFolder.isEmpty() && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
-                        Nudge(R.drawable.ic_key, if (keyed) "Backups are not running" else "Make a recovery key", if (keyed) "Choose a folder on this phone for them. Your recovery key stays the same." else "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
+                    val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
+                    if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, s.backupLast).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
+                    else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
+                        Nudge(R.drawable.ic_key, "Make a recovery key", "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
                     if (s.missedLocked && !access.first.fullScreen) item("screen") {
                         Nudge(R.drawable.ic_call, "You missed a call on the lock screen", "Allow full-screen calls, so your phone can show them.", { a.run { engine.save { it.copy(missedLocked = false) } } }) { access.first.askFullScreen() }

@@ -12,7 +12,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.relay.core.Engine
+import app.relay.core.Settings
+import app.relay.core.Trouble
 import app.relay.graph
+import app.relay.ui.backupTrouble
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -49,9 +52,32 @@ object Backups {
             e.save { it.copy(backupLast = System.currentTimeMillis(), backupError = "") }
         } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException) throw x
-            e.save { it.copy(backupError = if (x is SecurityException) "folder" else "write") }
+            e.save { it.copy(backupError = if (x is SecurityException || x is IllegalArgumentException) "folder" else if (Trouble.of(x) == Trouble.FULL) "full" else "write") }
             throw IOException(x)
         }
+    }
+
+    /** What is wrong with the backups of a person who has a recovery key. Null: they run. */
+    enum class Health { NONE, FOLDER, LATE }
+
+    fun health(s: Settings, keyed: Boolean, now: Long): Health? = when {
+        !keyed -> null // "Make a recovery key" is its own reminder
+        s.backupFolder.isEmpty() || s.backupLast == 0L -> if (s.backupError == "folder") Health.FOLDER else Health.NONE // until the first file exists
+        s.backupError == "folder" -> Health.FOLDER
+        now - s.backupLast > LATE -> Health.LATE
+        else -> null
+    }
+
+    const val LATE = 3 * Engine.DAY
+
+    /** One quiet notification when backups have stopped: once, until a backup works again. */
+    suspend fun warn(c: Context, e: Engine) {
+        val s = e.settings.value
+        val h = health(s, e.account.recoveryKey() != null, System.currentTimeMillis()) ?: return
+        if (h == Health.NONE || s.backupWarned > s.backupLast) return
+        val (title, text) = backupTrouble(h, s.backupLast)
+        c.graph.notifier.let { it.show("backup", it.base(app.relay.work.Notifier.QUIET, title, text)) }
+        e.save { it.copy(backupWarned = System.currentTimeMillis()) }
     }
 
     /** This app's own backup files in the folder, newest first. */
@@ -66,7 +92,7 @@ object Backups {
         override suspend fun doWork(): Result {
             val e = applicationContext.graph.ready()
             if (e.me.value == null || e.settings.value.backupFolder.isEmpty() || e.account.recoveryKey() == null) return Result.success()
-            return try { run(applicationContext, e); Result.success() } catch (_: IOException) { if (runAttemptCount < 3) Result.retry() else Result.failure() }
+            return try { run(applicationContext, e); Result.success() } catch (_: IOException) { if (runAttemptCount < 3) Result.retry() else Result.failure() } finally { warn(applicationContext, e) }
         }
     }
 }

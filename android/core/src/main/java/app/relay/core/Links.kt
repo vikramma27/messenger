@@ -18,10 +18,23 @@ data class ServerRef(val host: String, val pin: String? = null, val name: String
 data class Invite(
     val server: ServerRef, val code: String? = null,
     val user: String? = null, val who: String = "", val key: String? = null, val secret: String? = null,
+    /** A group's link: the group, and its name to show before joining. */
+    val group: String? = null, val title: String = "",
 ) {
     fun link(scheme: String) = "$scheme://join?" + query()
 
-    private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret)
+    /**
+     * The same as a web address that every messenger, mail and SMS app lets people tap. Everything after `#` stays on the phone:
+     * browsers never send it, so the service sees nothing of it. Its page offers to open the app.
+     */
+    fun web() = "https://${server.host}/#" + query()
+
+    /** What is shared: one plain sentence and the link. */
+    fun message(app: String) =
+        if (group != null) "Join the group “${title.ifEmpty { "of $who" }}” on $app. Open this on your phone: ${web()}"
+        else "I would like to talk to you on $app. Open this on your phone: ${web()}"
+
+    private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret, "g" to group, "t" to title)
         .filter { !it.second.isNullOrEmpty() }
         .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
 
@@ -40,7 +53,7 @@ data class Invite(
             val q = raw.split('&').filter { '=' in it }.associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
             fun token(k: String) = q[k]?.also { require(TOKEN.matches(it)) { k } }
             val host = q.getValue("h").also { require(HOST.matches(it)) { "host" } }
-            Invite(ServerRef(host, token("p"), q["n"].orEmpty().take(60)), token("c"), token("u"), q["w"].orEmpty().take(60), token("k"), token("s"))
+            Invite(ServerRef(host, token("p"), q["n"].orEmpty().take(60)), token("c"), token("u"), q["w"].orEmpty().take(60), token("k"), token("s"), token("g"), q["t"].orEmpty().take(80))
         }.getOrNull()
     }
 }

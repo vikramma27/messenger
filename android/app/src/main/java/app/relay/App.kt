@@ -60,7 +60,14 @@ open class Graph(val app: Application) {
         class Open(val engine: Engine) : State
         /** The key to the data is gone with a reset of the phone's security chip. */
         data object Locked : State
+        /** The chats could not be opened: a damaged database, or a full phone. [why] says which, see [app.relay.core.Trouble]. */
+        class Broken(val why: Throwable) : State
     }
+
+    /** Where the first page starts: "link" after this phone was signed out and the person wants to link it again. */
+    var begin: String? = null
+    /** The person chose to read the chats of a signed-out phone. */
+    val reading = MutableStateFlow(false)
 
     val state = MutableStateFlow<State>(State.Opening)
     open val secrets: Secrets by lazy { KeystoreSecrets() }
@@ -89,18 +96,30 @@ open class Graph(val app: Application) {
     suspend fun ready(): Engine = state.combine(MutableStateFlow(0)) { s, _ -> (s as? State.Open)?.engine }.filterNotNull().first().also { e -> e.ready.first { it } }
 
     fun start() {
-        scope.launch(Dispatchers.IO) {
-            val e = try { openEngine() } catch (_: Store.Locked) { state.value = State.Locked; return@launch }
-            e.start()
-            lock.begin(e)
-            state.value = State.Open(e)
-            launch(Dispatchers.Main) { run(e) }
-        }
+        open()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { lock.back(); visible.value = true }
             override fun onStop(owner: LifecycleOwner) { lock.left(); visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
         })
     }
+
+    private fun open() {
+        scope.launch(Dispatchers.IO) {
+            var made: Engine? = null
+            val e = try { openEngine().also { made = it; it.start() } } catch (_: Store.Locked) { state.value = State.Locked; return@launch } catch (x: Exception) {
+                // A damaged file or a full phone: a page with a way out, never an app that ends at every start.
+                made?.let { runCatching { it.stop(); it.db.close() } }
+                state.value = State.Broken(x)
+                return@launch
+            }
+            lock.begin(e)
+            state.value = State.Open(e)
+            launch(Dispatchers.Main) { run(e) }
+        }
+    }
+
+    /** "Try again" on the page of chats that could not be opened. */
+    fun openAgain() { if (state.value is State.Broken) { state.value = State.Opening; open() } }
 
     private fun run(e: Engine) {
         val net = app.getSystemService(ConnectivityManager::class.java)
@@ -120,11 +139,13 @@ open class Graph(val app: Application) {
                 if (joined) Backups.plan(app)
             }
         }
+        scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         scope.launch {
+            var was = false
             visible.collect { v ->
-                if (!v) return@collect
-                val friends = e.tx { friends().map { it.id } }
-                e.chats.hereIAm(friends)
+                // Leaving the screen is said as well: "online" ends when the person has gone, not minutes later.
+                if (v || was) e.chats.hereIAm(e.tx { friends().map { it.id } }, online = v)
+                was = v
             }
         }
     }

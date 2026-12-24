@@ -2,6 +2,7 @@ package app.relay.core
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Everything a person does with chats, people, groups, stories and lists. */
@@ -57,7 +58,7 @@ class Chats internal constructor(private val e: Engine) {
 
     internal fun Tx.erase(guid: String) {
         forget(guid)
-        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid)
+        dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid)
     }
 
     /** "This message was deleted": the place stays, the content goes. */
@@ -182,11 +183,27 @@ class Chats internal constructor(private val e: Engine) {
         if (due.isNotEmpty()) after { e.emit(Event.Planned) }
     }
 
+    /** Sends a message again that did not go. When nothing of it waits to go any more, it is made anew from what is shown. */
     suspend fun retry(guid: String) = e.tx {
-        waiting(guid)
-        outboxOf(guid)?.let { update(it.copy(tries = 0, nextAt = 0)) }
+        val m = message(guid)?.takeIf { it.mine && !it.deleted } ?: return@tx
+        dropKv(Engine.WHY + guid)
+        val row = outboxOf(guid)
+        if (row != null) update(row.copy(tries = 0, nextAt = 0))
+        else if (m.kind == MessageKind.TEXT) {
+            val c = writable(m.chat)
+            val files = files(guid).filter { it.path != null }
+            files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
+            val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
+            val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
+            say(c, Text(m.body, files.map { it.ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty())
+        } else return@tx
+        update(m.copy(state = SendState.WAITING))
+        refresh(m.chat)
         after { e.wakeSender(); e.media.resume() }
     }
+
+    /** Why a message did not go, or still waits: one of the WHY_ words of [Engine], or null. */
+    fun why(guid: String) = e.dao.kvFlow(Engine.WHY + guid).map { it?.decodeToString() }
 
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         val now = message(m.guid) ?: return@tx
@@ -230,7 +247,7 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Pin(m.guid, on), guid)
     }
 
-    suspend fun star(all: List<Message>, on: Boolean) = e.tx { all.forEach { m -> message(m.guid)?.let { update(it.copy(starred = on)) } } }
+    suspend fun star(all: List<Message>, on: Boolean) = e.tx { all.forEach { m -> message(m.guid)?.let { update(it.copy(starred = on)) } }; with(e.mirror) { starred(all.map { it.guid }, on) } }
 
     /** Forwards messages, with their files, to several chats. */
     suspend fun forward(all: List<Message>, to: List<String>) {
@@ -317,7 +334,7 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- chat settings
 
-    suspend fun change(id: String, f: (Chat) -> Chat) = e.tx { put(f(ensure(id))) }
+    suspend fun change(id: String, f: (Chat) -> Chat) = e.tx { val was = ensure(id); val now = f(was); put(now); with(e.mirror) { chatChanged(was, now) } }
 
     suspend fun setTimer(id: String, seconds: Int) = e.tx {
         val c = writable(id)
@@ -339,12 +356,14 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun folder(name: String, chats: List<String>, id: Long = 0): Long = e.tx {
         val key = put(Folder(id, name, 0)).let { if (id != 0L) id else it }
+        val were = this.chats().filter { it.folder == key }.map { it.id }
         emptyFolder(key)
         chats.forEach { c -> chat(c)?.let { put(it.copy(folder = key)) } }
+        with(e.mirror) { foldersChanged((were + chats).distinct()) }
         key
     }
 
-    suspend fun dropFolder(id: Long) = e.tx { emptyFolder(id); dropFolder(id) }
+    suspend fun dropFolder(id: Long) = e.tx { val were = chats().filter { it.folder == id }.map { it.id }; emptyFolder(id); dropFolder(id); with(e.mirror) { foldersChanged(were) } }
 
     // ---- people
 
@@ -406,7 +425,7 @@ class Chats internal constructor(private val e: Engine) {
         syncContact(c.copy(bond = Bond.STRANGER))
     }
 
-    suspend fun changeContact(id: String, f: (Contact) -> Contact) = e.tx { contact(id)?.let { put(f(it)); syncContact(f(it)) } }
+    suspend fun changeContact(id: String, f: (Contact) -> Contact) = e.tx { contact(id)?.let { val n = f(it); put(n); syncContact(n); with(e.mirror) { personChanged(it, n) } } }
 
     // ---- groups
 
@@ -425,7 +444,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Sends the group as it now stands to everybody in it, and to [also], who were just removed. */
-    private fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList()) {
+    internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList()) {
         val me = e.need()
         check(member(c.id, me.id)?.admin == true) { "admin_only" }
         val now = chat(c.id) ?: c // counters may have moved since [c] was read

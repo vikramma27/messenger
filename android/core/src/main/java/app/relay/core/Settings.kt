@@ -58,6 +58,8 @@ data class Settings(
     val backupError: String = "",
     val backupNoted: Boolean = false,
     val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
+    /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
+    val backupWarned: Long = 0,
     // first steps
     val introDone: Boolean = false,
 )

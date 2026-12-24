@@ -14,8 +14,8 @@ import app.relay.core.MessageKind
 import app.relay.core.Notice
 import app.relay.core.Place
 import app.relay.core.Refused
+import app.relay.core.Trouble
 import app.relay.core.json
-import java.io.IOException
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -51,7 +51,16 @@ fun explain(x: Throwable): String = when (x) {
         else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
     }
     is SSLException -> "This network does not let the app reach the real service safely. Try another network."
-    is IOException -> "No connection to the service. Check your network and try again."
+    else -> when (Trouble.of(x)) {
+        Trouble.FULL -> "This phone is full. Free some space, then try again."
+        Trouble.UNREADABLE -> "This file cannot be read. It may have been moved or deleted."
+        Trouble.PHONE -> "Something on this phone went wrong. Try again."
+        Trouble.NETWORK -> "No connection to the service. Check your network and try again."
+        null -> plain(x)
+    }
+}
+
+private fun plain(x: Throwable): String = when (x) {
     is SecurityException -> "Android did not allow this. Check the app's permissions."
     else -> when (x.message) {
         "left" -> "You are no longer in this group."
@@ -65,8 +74,6 @@ fun explain(x: Throwable): String = when (x) {
         "wrong_file" -> "This is not a backup made by this app, or it is damaged."
         "newer_app" -> "This backup was made by a newer version. Update the app first."
         "damaged" -> "The copy arrived damaged. Try again."
-        "bad_address" -> "This is not an address. It looks like home.example.net:8443."
-        "other_server" -> "The service does not know your account."
         "past" -> "Choose a time that is still to come."
         "yourself" -> "That is your own code."
         "pin_taken" -> "Choose a different PIN."
@@ -75,6 +82,31 @@ fun explain(x: Throwable): String = when (x) {
         "speech" -> "Nothing was understood. Try again."
         else -> "That did not work. Try again."
     }
+}
+
+/** Why a message did not go: one sentence, see [app.relay.core.Engine.WHY]. */
+fun notSent(why: String?): String = when (why) {
+    "too_large" -> "It is larger than the service takes. Send it smaller, or in parts."
+    "refused" -> "The service did not take it. Try again; if that fails, delete it."
+    "limit" -> "The free service has reached its limit for now. The app keeps trying by itself."
+    "gone" -> "This account no longer exists."
+    "undelivered" -> "Not delivered: the phone was not reached for 30 days."
+    "upload" -> "A file of it could not be sent."
+    else -> "It could not be sent."
+}
+
+/** Title and sentence when backups do not run; the same in the chat list and the notification. */
+fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, String> = when (h) {
+    app.relay.work.Backups.Health.NONE -> "Backups are not running" to "Choose a folder for them. Until the first one is written, your chats are only on this phone."
+    app.relay.work.Backups.Health.FOLDER -> "Backups have stopped" to "The folder for them can no longer be opened. Choose it again."
+    app.relay.work.Backups.Health.LATE -> "No backup since ${worded(last, "dMMMM")}" to "The newer ones could not be written. Open Backup to see why."
+}
+
+/** The line under "Backup and recovery" in the settings. */
+fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context): String = when {
+    h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
+    last == 0L -> "Not running"
+    else -> "Not running since ${worded(last, "dMMMM")}"
 }
 
 /** One line for lists and notifications. */
@@ -113,9 +145,11 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
     return when (n.what) {
         "friends" -> "You are connected. Messages and calls are encrypted end to end."
         "bye" -> "$a has ended the connection."
+        "gone" -> "$a no longer has an account. Messages cannot reach them."
         "key" -> "The safety code with $a has changed. They may have a new phone."
         "created" -> "$a created the group"
         "added" -> "$a added ${rest()}"
+        "joinAsk" -> "$a asks to join with the group's link. Admins let people in under Link in the group's info."
         "removed" -> "$a removed ${rest()}"
         "removedMe" -> "$a removed you from the group"
         "left" -> "$a left the group"

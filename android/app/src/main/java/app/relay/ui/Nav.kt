@@ -95,7 +95,7 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     fun clear() { note = null }
 
     fun run(onDone: () -> Unit = {}, block: suspend Acts.() -> Unit): Job = scope.launch {
-        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { say(explain(x)) }
+        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(explain(x), "Free up space") { freeSpace(graph.app) } else say(explain(x)) }
     }
 
     /** Gets a file that is not on this phone and says what happens when it is not here at once. */

@@ -102,7 +102,9 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Item("Privacy", "Receipts, last seen, app lock, maps, links", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
         if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
-        Item("Backup and recovery", if (s.backupLast > 0) "Last one ${moment(c, s.backupLast)}" else "None yet", R.drawable.ic_backup) { nav.go(Page.Backup) }; Line()
+        val keyed by androidx.compose.runtime.produceState(false, s.backupLast) { value = a.engine.account.recoveryKey() != null }
+        val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
+        Item("Backup and recovery", backupLine(health, s.backupLast, c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
         Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
     }
     Card {

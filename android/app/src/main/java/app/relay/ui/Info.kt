@@ -181,6 +181,7 @@ private fun GroupInfo(x: ChatItem) {
     val call = rememberCaller()
     var who by remember { mutableStateOf<Person2?>(null) }
     var add by remember { mutableStateOf(false) }
+    var joinLink by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
     Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
@@ -189,7 +190,9 @@ private fun GroupInfo(x: ChatItem) {
         Quick(R.drawable.ic_call, "Call") { call(id, false) }
         Quick(R.drawable.ic_videocam, "Video") { call(id, true) }
         if (admin) Quick(R.drawable.ic_person_add, "Add") { add = true }
+        if (admin) Quick(R.drawable.ic_link, "Link") { joinLink = true }
     }
+    if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
     Section(plural(people.size, "member"))
@@ -266,7 +269,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     var mute by remember { mutableStateOf(false) }
     val muted = x.chat.mutedUntil > now
     Section("This chat")
-    Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on this phone") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
+    Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
     Card {
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()

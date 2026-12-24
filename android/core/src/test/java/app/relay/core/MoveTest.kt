@@ -86,20 +86,6 @@ class MoveTest {
         until("the old phone is told") { a.e.online.value == Online.OFF && !a.e.wanted.value }
     }
 
-    @Test fun theServerGetsANewAddress() = runBlocking {
-        Relay().use { relay -> Relay().use { stranger ->
-            relay.join("Local User", "local_user").use { a ->
-                relay.down(); relay.move(); relay.up()
-                until("offline") { a.e.online.value != Online.ON }
-                assertTrue(runCatching { a.e.account.moveServer(stranger.host) }.isFailure) // has another key
-                assertTrue(runCatching { a.e.account.moveServer("no address!") }.isFailure)
-                a.e.account.moveServer("https://${relay.host}/")
-                a.online()
-                assertEquals(relay.host, a.e.me.value!!.server.host)
-            }
-        } }
-    }
-
     @Test fun aSecondPhoneJoinsWithACode() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         a.e.chats.send(b.id, "before")
@@ -136,6 +122,68 @@ class MoveTest {
         assertTrue(n.text(b.id).none { it.body == "only one now" })
     }
 
+    private suspend fun link(a: Phone, n: Phone) = kotlinx.coroutines.coroutineScope {
+        val code = a.e.account.openLink()
+        val joining = async { n.e.account.link(code) {} }
+        val who = a.e.account.awaitNewcomer(code)!!
+        a.e.account.admit(code, who, history = true)
+        joining.await()
+    }
+
+    @Test fun aRemovedPhoneStopsKeepsItsChatsAndCanBeLinkedAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        b.e.chats.send(a.id, "before")
+        until("on both") { n.text(b.id).any { it.body == "before" } }
+
+        a.e.account.removeDevice(n.e.me.value!!.device)
+        until("signed out") { n.e.signedOut.value > 0 && n.e.online.value == Online.OFF }
+        n.e.wanted.value = true; n.e.kick() // the app comes to the front again
+        delay(2_000)
+        assertEquals("no further attempts to connect", Online.OFF, n.e.online.value)
+        n.down(); n.up() // killed and started again
+        assertTrue("still signed out", n.e.signedOut.value > 0)
+        delay(1_500)
+        assertEquals(Online.OFF, n.e.online.value)
+        assertEquals("the chats stay readable", "before", n.text(b.id).single().body)
+
+        n.e.account.forgetHere()
+        until("asks to be linked") { n.e.me.value == null && n.e.signedOut.value == 0L }
+        link(a, n)
+        n.online()
+        b.e.chats.send(a.id, "after")
+        until("it gets messages again") { n.text(b.id).any { it.body == "after" } }
+        assertEquals(1, n.text(b.id).count { it.body == "before" })
+        assertEquals(2, a.e.account.devices().devices.size)
+    }
+
+    @Test fun aBackupOpensWithoutTheService() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = a.e.chats.send(b.id, "kept")
+        until("sent") { a.e.dao.message(g)!!.state == SendState.DELIVERED }
+        val key = a.e.account.newRecoveryKey()
+        a.e.account.setRecoveryKey(key)
+        val file = ByteArrayOutputStream().also { a.e.account.backup(it, media = false) }.toByteArray()
+        a.close(); phones -= a
+        relay.down() // the service cannot be reached, or does not know the account
+
+        val n = phone("New phone")
+        n.e.account.restore(file.inputStream(), key)
+        assertEquals("the chats can be read", "kept", n.text(b.id).single().body)
+        assertTrue(n.e.signedOut.value > 0)
+        assertEquals(0, n.e.me.value!!.device)
+
+        relay.up()
+        b.e.kick()
+        n.e.account.enterAgain()
+        n.online()
+        assertEquals(0L, n.e.signedOut.value)
+        b.e.chats.send(n.id, "welcome back")
+        until("arrives") { n.text(b.id).any { it.body == "welcome back" } }
+    }
+
     @Test fun aStrangerCannotUseALinkCode() = runBlocking {
         val a = person("Host")
         val code = a.e.account.openLink()
@@ -145,5 +193,77 @@ class MoveTest {
         joining.cancel()
         delay(100)
         assertNull(n.e.me.value)
+    }
+
+    @Test fun aLinkedPhoneGetsThePhotosAndFilesInTheBackground() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val sent = (1..3).map { i ->
+            val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note$i.txt") { it.write("text $i".encodeToByteArray()) }
+            b.e.chats.send(a.id, "", listOf(f))
+        }
+        until("on the old phone") { sent.all { a.e.dao.files(it).singleOrNull()?.state == FileState.READY } }
+        val n = phone("Tablet")
+        val count = async { n.e.account.copying.first { it != null }!! }
+        link(a, n)
+        n.online()
+        assertEquals("a count of what is to come", 3, count.await().all)
+        until("all here", 60) { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        sent.forEachIndexed { i, g -> assertEquals("text ${i + 1}", n.e.media.open(n.e.dao.files(g).single()).use { it.readBytes().decodeToString() }) }
+        assertNull("nothing left to resume", n.e.tx { kv(Accounts.COPY) })
+    }
+
+    @Test fun copyingGoesOnAfterABreak() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val sent = (1..2).map { i ->
+            val f = b.e.media.prepare(FileKind.FILE, "text/plain", "note$i.txt") { it.write("text $i".encodeToByteArray()) }
+            b.e.chats.send(a.id, "", listOf(f))
+        }
+        until("on the old phone") { sent.all { a.e.dao.files(it).singleOrNull()?.state == FileState.READY } }
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        until("here once") { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        // As if the tablet had been switched off half way: the files are not here yet, and it knows that two are owed.
+        n.e.tx {
+            sent.forEach { g -> files(g).forEach { update(it.copy(state = FileState.REMOTE, path = null)) } }
+            put(Kv(Accounts.COPY, sent.flatMap { g -> files(g).map { it.id } }.joinToString(",").encodeToByteArray()))
+        }
+        n.down(); n.up()
+        n.online()
+        until("all here after the break", 60) { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
+        assertNull(n.e.tx { kv(Accounts.COPY) })
+    }
+
+    @Test fun starsMutesFoldersHiddenChatsAndNamesAreTheSameOnBothPhones() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = b.e.chats.send(a.id, "keep this")
+        until("arrives") { a.e.dao.message(g) != null }
+        val n = phone("Tablet")
+        link(a, n)
+        n.online()
+        until("copied") { n.e.dao.message(g) != null }
+
+        a.e.chats.change(b.id) { it.copy(pinned = 7, mutedUntil = Long.MAX_VALUE, locked = true) }
+        a.e.chats.folder("Work", listOf(b.id))
+        a.e.chats.changeContact(b.id) { it.copy(alias = "Contact", labels = "team", note = "met at work", favourite = true) }
+        until("the same on the tablet") {
+            val c = n.e.dao.chat(b.id)!!; val p = n.e.tx { contact(b.id) }!!
+            val f = n.e.tx { folders() }
+            c.pinned == 7L && c.mutedUntil == Long.MAX_VALUE && c.locked &&
+                f.singleOrNull()?.name == "Work" && c.folder == f.single().id && p.alias == "Contact" && p.labels == "team" && p.note == "met at work" && p.favourite
+        }
+
+        a.e.chats.star(listOf(a.e.dao.message(g)!!), true)
+        until("the star too") { n.e.dao.message(g)!!.starred }
+
+        // And back: a change on the tablet reaches the phone.
+        n.e.chats.change(b.id) { it.copy(locked = false, mutedUntil = 0) }
+        n.e.chats.star(listOf(n.e.dao.message(g)!!), false)
+        n.e.chats.dropFolder(n.e.tx { folders() }.single().id)
+        until("the same on the phone") {
+            val c = a.e.dao.chat(b.id)!!
+            !c.locked && c.mutedUntil == 0L && c.folder == 0L && a.e.tx { folders() }.isEmpty() && !a.e.dao.message(g)!!.starred
+        }
+        assertEquals("what did not change stays", 7L, a.e.dao.chat(b.id)!!.pinned)
     }
 }

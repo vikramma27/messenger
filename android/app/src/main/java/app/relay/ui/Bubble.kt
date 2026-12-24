@@ -224,7 +224,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         }
                     }
                     if (x.reactions.isNotEmpty()) Reactions(x, t)
-                    if (m.state == SendState.FAILED && m.mine) FailedLine(m)
+                    if (m.state == SendState.FAILED && m.mine) NotSentLine(m) else if (m.state == SendState.WAITING && m.mine) WaitingWhy(m)
                 }
             }
         }
@@ -245,12 +245,6 @@ private fun say(x: MessageItem, t: Thread): String {
         if (m.mine && !t.self) append(", ").append(when (m.state) { SendState.WAITING -> "waiting"; SendState.SENT -> "sent"; SendState.DELIVERED -> "delivered"; SendState.READ -> "read"; else -> "not sent" })
         if (x.reactions.isNotEmpty()) append(", ").append(plural(x.reactions.size, "reaction")).append(": ").append(x.reactions.joinToString(" ") { it.emoji })
     }
-}
-
-@Composable
-private fun FailedLine(m: Message) {
-    val a = LocalActs.current
-    Say("Not sent · Retry", Type.captionBold, Modifier.clip(Shape.s).clickable { a.run { chats.retry(m.guid) } }.padding(horizontal = 8.dp, vertical = 8.dp), Ui.c.danger)
 }
 
 @Composable

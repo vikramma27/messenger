@@ -1,0 +1,53 @@
+package app.relay
+
+import android.content.Intent
+import app.relay.core.Engine
+import app.relay.core.Invite
+import app.relay.core.Refused
+import app.relay.core.ServerRef
+import app.relay.ui.explain
+import app.relay.ui.invitation
+import app.relay.ui.notSent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** What the app says when something goes wrong, and what it shares. */
+@RunWith(RobolectricTestRunner::class)
+class WordsTest {
+    @Test fun troubleOnThePhoneIsNotANetworkFault() {
+        val network = "No connection to the service. Check your network and try again."
+        val full = "This phone is full. Free some space, then try again."
+        for ((x, words) in listOf(
+            java.io.IOException("write failed: ENOSPC (No space left on device)") to full,
+            android.database.sqlite.SQLiteFullException("database or disk is full") to full,
+            java.io.IOException(java.io.IOException("No space left on device")) to full, // a backup that cannot be written
+            java.io.FileNotFoundException("/storage/x.jpg: open failed: ENOENT") to "This file cannot be read. It may have been moved or deleted.",
+            java.net.UnknownHostException("service") to network,
+            java.net.SocketTimeoutException() to network,
+            Refused(507, "quota_exceeded") to "The free service has reached its limit for now. Try again later.",
+            IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group.",
+        )) assertEquals(x.toString(), words, explain(x))
+    }
+
+    @Test fun everyReasonForANotSentMessageIsASentence() {
+        for (why in listOf(Engine.WHY_LARGE, Engine.WHY_REFUSED, Engine.WHY_LIMIT, Engine.WHY_GONE, Engine.WHY_UNDELIVERED, Engine.WHY_UPLOAD, null)) {
+            val s = notSent(why)
+            assertTrue(s, s.endsWith(".") && s.length in 10..120)
+            assertFalse(s, s.contains("server", ignoreCase = true))
+        }
+        assertEquals("This account no longer exists.", notSent(Engine.WHY_GONE))
+        assertEquals("Not delivered: the phone was not reached for 30 days.", notSent(Engine.WHY_UNDELIVERED))
+    }
+
+    @Test fun theSharedInvitationCanBeTapped() {
+        val i = Invite(ServerRef("service.example", null, "Wagtongue"), "code-1234567890", "user-1234567890", "Local User", "k".repeat(43), "secret-1234567890")
+        val text = invitation(i, "Wagtongue").getStringExtra(Intent.EXTRA_TEXT)!!
+        assertTrue(text, text.startsWith("I would like to talk to you on Wagtongue. Open this on your phone: https://service.example/#"))
+        assertFalse("nothing secret before #", text.substringBefore('#').contains("secret"))
+        assertEquals(i, Invite.parse(text.substringAfter(": "), BuildConfig.SCHEME))
+    }
+}

@@ -91,7 +91,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     val sound = rememberChime()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var chapter by rememberSaveable { mutableStateOf(if (joined) Chapter.REACH else Chapter.BEGIN) }
+    var chapter by rememberSaveable { mutableStateOf(if (joined) Chapter.REACH else if (graph.begin == "link") Chapter.LINK.also { graph.begin = null } else Chapter.BEGIN) }
     var station by rememberSaveable { mutableIntStateOf(-1) }
     var invited by rememberSaveable { mutableStateOf<String?>(null) }
     val invite = remember(invited) { invited?.let { Invite.parse(it, BuildConfig.SCHEME) } }

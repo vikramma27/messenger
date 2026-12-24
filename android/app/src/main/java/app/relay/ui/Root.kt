@@ -73,6 +73,7 @@ fun Root(host: MainActivity, state: Graph.State) {
         when (state) {
             Graph.State.Opening -> Unit
             Graph.State.Locked -> LockedOut(host)
+            is Graph.State.Broken -> BrokenPage(host, state.why)
             is Graph.State.Open -> {
                 val e = state.engine
                 val me by e.me.collectAsStateWithLifecycle()
@@ -81,10 +82,12 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val door by host.door.collectAsStateWithLifecycle()
                 val acts = remember { Acts(host.graph, host.graph.scope) }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
+                val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     when {
                         locked -> LockScreen(host)
+                        me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
                         me == null || !s.introDone -> Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null }
                         else -> kept.SaveableStateProvider("pages") { Pages(host, door) }
                     }

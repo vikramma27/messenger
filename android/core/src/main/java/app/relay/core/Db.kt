@@ -184,6 +184,8 @@ interface Dao {
     @Query("SELECT v FROM Kv WHERE k=:k") fun kvFlow(k: String): Flow<ByteArray?>
     @Upsert fun put(x: Kv)
     @Query("DELETE FROM Kv WHERE k=:k") fun dropKv(k: String)
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStarting(prefix: String): List<Kv>
+    @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStartingFlow(prefix: String): Flow<List<Kv>>
 
     // people
     @Upsert fun put(x: Contact)
@@ -248,6 +250,8 @@ interface Dao {
     @Query("UPDATE Message SET state=:state WHERE guid=:guid AND mine=1 AND (state<:state OR state=4)") fun advance(guid: String, state: Int)
     @Query("UPDATE Message SET state=4 WHERE guid=:guid AND mine=1 AND state=0") fun failed(guid: String)
     @Query("UPDATE Message SET state=0 WHERE guid=:guid AND mine=1 AND state=4") fun waiting(guid: String)
+    /** Sent to one person, never delivered, and older than what the service keeps. */
+    @Query("SELECT guid FROM Message WHERE mine=1 AND state=1 AND kind=0 AND deleted=0 AND at<:before AND chat IN (SELECT id FROM Chat WHERE kind=0)") fun undelivered(before: Long): List<String>
     /** Accepted by the server: its clock orders the message the same way on every phone. */
     // The other phone may confirm a message before the server's [first] answer is written down: the state then stays, but the times are the server's all the same.
     @Query("""UPDATE Message SET at=CASE WHEN :first OR state IN (0,4) THEN :at ELSE at END, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :at+timer*1000 ELSE expiresAt END,
@@ -373,6 +377,11 @@ interface Dao {
     @Upsert fun put(x: Folder): Long
     @Query("SELECT id, mark, -1 dye FROM Contact WHERE mark!='' UNION ALL SELECT id, '' mark, CASE WHEN dye>=0 THEN dye ELSE hue END dye FROM Chat WHERE dye>=0 OR hue>=0") fun looksFlow(): Flow<List<Look>>
     @Query("SELECT * FROM Folder ORDER BY position, id") fun foldersFlow(): Flow<List<Folder>>
+    @Query("SELECT * FROM Folder ORDER BY position, id") fun folders(): List<Folder>
+    /** Of [ids], the files of messages, here or still to come; then those a new phone still has to get from the other one. */
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun ofMessages(ids: List<Long>): List<Long>
+    @Query("SELECT id FROM FileRow WHERE id IN (:ids) AND state IN (0,3) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun toCopy(ids: List<Long>): List<Long>
+    @Query("SELECT COUNT(*) FROM FileRow WHERE id IN (:ids) AND state IN (0,1,3,5) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun leftToCopy(ids: List<Long>): Int
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: Long)
     @Query("UPDATE Chat SET folder=0 WHERE folder=:id") fun emptyFolder(id: Long)
 
@@ -421,4 +430,12 @@ interface Dao {
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
+
+    companion object {
+        /**
+         * One for every step from a version to the next. A new version of a table needs its step here, and its schema file in
+         * `schemas/` must be kept: `TakeOverTest` opens a database of every stored version with the current code.
+         */
+        val MIGRATIONS: Array<androidx.room.migration.Migration> = arrayOf()
+    }
 }

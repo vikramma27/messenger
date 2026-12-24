@@ -232,8 +232,8 @@ fun InvitePage() {
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say("Good for one person, for 7 days. They install the app, scan this or open the link, and you are connected.", Type.body, Modifier.padding(bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
-                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.link(BuildConfig.SCHEME)), null)) } }
-                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.link(BuildConfig.SCHEME), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
+                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, c.getString(R.string.app_name)), null)) } }
+                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
                 Say("Whoever has the code can connect with you. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
             }
         }
@@ -252,7 +252,7 @@ fun ScanPage(what: Int) {
     }
     if (paste) Sheet({ paste = false }) {
         var t by remember { mutableStateOf("") }
-        Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) { Say("Paste the link", Type.title); Field(t, { t = it.trim() }, "", hint = "${BuildConfig.SCHEME}://join…", single = false, lines = 4); Button("Continue", enabled = t.isNotEmpty()) { paste = false; got = Invite.parse(t, BuildConfig.SCHEME); if (got == null) note = "That is not an invitation, or it is damaged." } }
+        Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) { Say("Paste the link", Type.title); Field(t, { t = it.trim() }, "", hint = "https://…", single = false, lines = 4); Button("Continue", enabled = t.isNotEmpty()) { paste = false; got = Invite.parse(t, BuildConfig.SCHEME); if (got == null) note = "That is not an invitation, or it is damaged." } }
     }
     got?.let { FriendLink(it, true) { got = null; nav.back() } }
 }
@@ -267,9 +267,16 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         val who = invite.user
+        val group = invite.group
         if (who == null) { Say("This invitation is for a new account", Type.title, align = TextAlign.Center); Say("You already have one on this phone. Pass the invitation on to the person it is for.", color = Ui.c.text2, align = TextAlign.Center) }
         else if (who == me?.id) Say("This is your own invitation. Somebody else has to scan it.", Type.title, align = TextAlign.Center)
         else if (!same) { Say("This invitation is for another version of the app", Type.title, align = TextAlign.Center); Say("${invite.who.ifEmpty { "This person" }} uses a different service, so you cannot reach each other. Install the same app on both phones.", color = Ui.c.text2, align = TextAlign.Center); Button("Show my invitation") { onClose(); nav.go(Page.Invite()) } }
+        else if (group != null) {
+            Avatar(group, invite.title, null, 72.dp, group = true)
+            Say(invite.title.ifEmpty { "A group" }, Type.headline, align = TextAlign.Center)
+            Say("${invite.who.ifEmpty { "An admin" }} invites you to this group. You are in once an admin lets you in.", color = Ui.c.text2, align = TextAlign.Center)
+            Button("Ask to join", busy = busy) { busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
+        }
         else {
             Avatar(who, invite.who, null, 72.dp)
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline)
@@ -300,3 +307,6 @@ fun AskedPage() {
         }
     }
 }
+
+/** What "Send as a link" hands to the other apps: a sentence and an https link that can be tapped anywhere. */
+fun invitation(i: Invite, app: String): Intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, i.message(app))

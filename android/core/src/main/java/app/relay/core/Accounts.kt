@@ -24,16 +24,6 @@ class Accounts internal constructor(private val e: Engine) {
     /** Looks at the server behind an invitation without joining it. A wrong key fails here. */
     suspend fun look(server: ServerRef): ServerInfo = api(server).info()
 
-    /** The same server has a new address, for example after a change of the internet provider. It must know this account. */
-    suspend fun moveServer(address: String) {
-        val host = address.trim().substringAfter("://").trimEnd('/')
-        require(Invite.HOST.matches(host)) { "bad_address" }
-        val next = e.need().server.copy(host = host)
-        check(Api(next, e::signIn).me().accountId == e.need().id) { "other_server" }
-        e.tx { with(e) { saveMe(need().copy(server = next)) } }
-        e.kick()
-    }
-
     // ---- join
 
     /** Opens an account. An invitation is not needed for that; it only says who becomes the first contact. */
@@ -76,6 +66,8 @@ class Accounts internal constructor(private val e: Engine) {
     private fun Tx.settle(m: Me) {
         put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME, mark = m.mark))
         with(e) { saveMe(m) }
+        dropKv(Engine.OUT)
+        after { e.signedOut.value = 0 }
     }
 
     private fun Tx.forgetAccount() {
@@ -171,10 +163,32 @@ class Accounts internal constructor(private val e: Engine) {
         if (new.isNotEmpty()) e.meet(m.id, new)
     }
 
-    /** The server says this phone no longer belongs to the account. The messages stay readable. */
+    /**
+     * The service says this phone no longer belongs to the account, or it does not know the account any more. Both look the same
+     * from here. The chats stay readable; the phone does not try again until the person links it again or erases it.
+     */
     internal suspend fun removed() {
         e.wanted.value = false
-        e.emit(Event.Removed)
+        if (signOut()) e.emit(Event.Removed)
+    }
+
+    /** True the first time. */
+    private suspend fun signOut(): Boolean = e.tx {
+        if (kv(Engine.OUT) != null) return@tx false
+        val t = e.now()
+        put(Kv(Engine.OUT, t.toString().encodeToByteArray()))
+        after { e.signedOut.value = t }
+        true
+    }
+
+    /**
+     * A signed-out phone is to be linked to the account again: it forgets the account, keeps its chats, and [link] brings
+     * the account back together with what the other phone has.
+     */
+    suspend fun forgetHere() = e.tx {
+        forgetAccount()
+        dropKv(Engine.OUT)
+        after { e.me.value = null; e.signedOut.value = 0 }
     }
 
     suspend fun deleteAccount() {
@@ -208,11 +222,30 @@ class Accounts internal constructor(private val e: Engine) {
         val key = tidy(typed) ?: throw IllegalArgumentException("wrong_key")
         withContext(Dispatchers.IO) { Archive(e).read(input, key.encodeToByteArray()) }
         e.tx { put(Kv(BACKUP_KEY, key.encodeToByteArray())) }
+        return try {
+            enter(replace = true)
+        } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException) throw x
+            // The backup was opened: its chats stay readable on this phone, also when the service does not know the account
+            // or cannot be reached. The page for a signed-out phone says what can be done.
+            val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw x
+            val m = old.copy(device = 0)
+            e.save { it.copy(backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
+            e.tx { settle(m) }
+            signOut()
+            m
+        }
+    }
+
+    /** A restored backup whose account the service did not take: "Try again" on the page of a signed-out phone. */
+    suspend fun enterAgain(): Me {
+        check(e.signedOut.value > 0 && e.me.value?.device == 0) { "not_restored" }
         return enter(replace = true)
     }
 
     private suspend fun enter(replace: Boolean): Me {
         val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw IllegalArgumentException("wrong_file")
+        val had = e.tx { chats().isNotEmpty() && !replace }
         try {
             val a = api(old.server)
             e.secrets.newAuthKey()
@@ -227,7 +260,8 @@ class Accounts internal constructor(private val e: Engine) {
             e.tx { settle(m) }
             return m
         } catch (x: Exception) {
-            withContext(Dispatchers.IO) { Archive(e).clear() } // never leave half an account behind
+            // Never half an account behind. A restore keeps what it read (see [restore]); a phone linked again keeps its own chats.
+            if (!replace) { if (had) e.tx { forgetAccount() } else withContext(Dispatchers.IO) { Archive(e).clear() } }
             throw x
         }
     }
@@ -286,6 +320,21 @@ class Accounts internal constructor(private val e: Engine) {
         } finally {
             file.delete()
         }
+        meetNewPhone(e.now())
+    }
+
+    /** The new phone signs in a moment later. Until this phone knows it, what is changed here would not reach it. */
+    private fun meetNewPhone(t0: Long) = e.scope.launch {
+        val m = e.me.value ?: return@launch
+        val had = e.tx { devices(m.id).map { it.device }.toSet() }
+        repeat(30) {
+            kotlinx.coroutines.delay(2_000)
+            val now = try { e.net().devices().devices.map { it.id } } catch (x: java.io.IOException) { return@repeat }
+            if (now.any { it != m.device && it !in had }) {
+                e.attempt { syncDevices(); e.tx { with(e.mirror) { since(t0) } } } // what changed here meanwhile
+                return@launch
+            }
+        }
     }
 
     /** New phone: [show] displays the check code while the old phone decides. */
@@ -321,6 +370,52 @@ class Accounts internal constructor(private val e: Engine) {
         return m
     }
 
+    // ---- the files of a new phone
+
+    /** How far a new phone is with getting the photos, videos and files of its chats. Null: nothing to do. */
+    data class Copying(val done: Int, val all: Int)
+    val copying = kotlinx.coroutines.flow.MutableStateFlow<Copying?>(null)
+    private val copyLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * A linked phone, or one restored from a backup without photos, gets the files the other phone had, in the background, a few at
+     * a time: from the service while it still has them, otherwise from the other phone of the account or of the chat. Newest first,
+     * as people look at those first. It goes on after a break, and stops when all are here or none is left to get.
+     */
+    internal suspend fun copyFiles() {
+        val listed = e.tx { kv(COPY) }?.decodeToString()?.split(',')?.mapNotNull { it.toLongOrNull() } ?: return
+        if (!copyLock.tryLock()) return
+        try {
+            val ids = e.tx { listed.chunked(500).flatMap { ofMessages(it) } } // not profile pictures, nor what was deleted meanwhile
+            val all = ids.size
+            val tried = HashMap<Long, Int>()
+            var since = e.now()
+            while (true) {
+                val left = e.tx { ids.chunked(500).sumOf { leftToCopy(it) } }
+                copying.value = Copying((all - left).coerceIn(0, all), all)
+                val next = e.tx { ids.chunked(500).flatMap { toCopy(it) } }.sortedDescending().filter { (tried[it] ?: 0) < 2 }.take(4)
+                if (next.isEmpty()) {
+                    // The rest was asked of the other phone, or failed twice: after a day of waiting it is left to a tap.
+                    if (left == 0 || e.now() - since > Engine.DAY) break
+                    kotlinx.coroutines.delay(5_000)
+                    continue
+                }
+                for (id in next) {
+                    tried[id] = (tried[id] ?: 0) + 1
+                    if (e.media.fetch(id) == FileState.FAILED && e.online.value != Online.ON) return // a break: the next connection goes on
+                }
+                since = e.now()
+            }
+            e.tx { dropKv(COPY) }
+            copying.value = null
+        } catch (x: Exception) {
+            if (x is kotlinx.coroutines.CancellationException || x is java.io.IOException) throw x
+            e.fault("copying files", x)
+        } finally {
+            copyLock.unlock()
+        }
+    }
+
     private fun checkCode(c: LinkCode, pub: ByteArray): String {
         val d = Hkdf.computeHkdf("HmacSha256", pub, c.key.unb64(), "check".encodeToByteArray(), 4)
         val n = ((d[0].toInt() and 0x7f) shl 24 or ((d[1].toInt() and 0xff) shl 16) or ((d[2].toInt() and 0xff) shl 8) or (d[3].toInt() and 0xff)) % 1_000_000
@@ -332,10 +427,11 @@ class Accounts internal constructor(private val e: Engine) {
         d.digest().b64()
     }
 
-    private companion object {
+    internal companion object {
         const val PICTURES = "pictures"
         const val CODES = "codes"
         const val BACKUP_KEY = "backupKey"
+        const val COPY = "copyFiles"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
         const val KEY_LENGTH = 30
         val HELLO = "relay-link-hello".encodeToByteArray()
