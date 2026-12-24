@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Phone
 import app.relay.core.Relay
+import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.online
@@ -27,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** The three games on screen, with the real server as referee: every move is made by touching what a player sees. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,11 +73,11 @@ class GamesTest {
         return null
     }
 
-    private fun play(kind: String, moves: Int, vararg names: String) {
+    private fun play(kind: String, moves: Int, vararg names: String, look: String = "") {
         go(Page.NewGame(kind))
         rule.tap("Play against the app")
         rule.see("Start the game")
-        rule.shot("game-$kind-table")
+        rule.shot("game-$kind-table$look")
         val id = table().id
         rule.tap("Start the game")
         fun now() = app.graph.tables.rooms.value.getValue(id)
@@ -90,7 +92,7 @@ class GamesTest {
             done += what
             runCatching { rule.waitUntil(5_000) { rule.waitForIdle(); now().rev > rev } } // choosing a colour first does not change the table yet
         }
-        rule.shot("game-$kind")
+        rule.shot("game-$kind$look")
         println("PLAYED $kind: $done")
         assertTrue("$kind: only $done", done.size >= moves || now().status == "done")
         // The app's own players may still be moving: phone and service must come to the same table, not be there at once.
@@ -101,6 +103,14 @@ class GamesTest {
 
     @Test fun homewardAgainstTheApp() = play("ludo", 12, "Move here", "Roll")
     @Test fun shadesAgainstTheApp() = play("vannam", 8, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card")
+
+    /** The same tables in the dark theme, at the size and sharpness of the pictures on the website. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun homewardAtNight() { dark(); play("ludo", 12, "Move here", "Roll", look = "-dark") }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun shadesAtNight() { dark(); play("vannam", 6, "=Ink", "=Marigold", "=Leaf", "=Rose", "can be played", "Pass", "Draw a card", look = "-dark") }
+    private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
+
     @Test fun bazaarAgainstTheApp() = play("santhai", 12, "Roll the dice", "Buy for", "Leave the auction", "Decline the trade", "Pay ", "Do not buy", "End turn")
 
     /** A friend takes a seat, the connection breaks in the middle, and both go on with the same table. */
