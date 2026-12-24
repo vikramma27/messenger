@@ -161,6 +161,9 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val tries = game.int("tries", 8).coerceIn(1, 12)
     val par = game.int("par", 6).coerceIn(1, tries)
     val players = game.objs("players")
+    // Live signs are read here, at the top, and handed down: reads deep inside nested layouts did not follow a change.
+    val typingBy = players.map { it.int("seat") }.filter { it != me }.associateWith { signOf(it, "typing")?.value ?: -1 }
+    val hereTop = LocalHere.current
     val mine = players.firstOrNull { it.int("seat") == me }
     val rows = rowsOf(mine)
     val legal = game.objs("legal")
@@ -364,12 +367,12 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }.semantics { contentDescription = spoken; customActions = actions },
                     )
                     Column(Modifier.align(Alignment.TopStart).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
+                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
                         Spacer(Modifier.weight(1f))
                         if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", true, !busy, { onLamp -> lantern(onLamp) }) { asked = 1 }
                     }
                     Column(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
+                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
                         Spacer(Modifier.weight(1f))
                         if (stopOk && ask == 0 && playing) SideKey("Give up", null, false, !busy, null) { asked = 2 }
                     }
@@ -642,7 +645,7 @@ private fun DrawScope.lantern(color: Color) {
 // ---- the others: small swatches of their colours, live
 
 @Composable
-private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: Boolean) {
+private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: Boolean, typingNow: Int = -1, away: Boolean = false) {
     val c = Ui.c
     val h = hues()
     val seat = p.int("seat")
@@ -660,8 +663,7 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
     LaunchedEffect(rows.size) { if (still) grown.snapTo(rows.size.toFloat()) else grown.animateTo(rows.size.toFloat(), tween(760, easing = LinearEasing)) }
     val ended = p.flag("found") || p.flag("done")
     // Live: blank tiles come into their next row as they type (how many letters, never which), and they dim when away.
-    val typing = if (ended) -1 else signOf(seat, "typing")?.value ?: -1
-    val away = isAway(seat)
+    val typing = if (ended) -1 else typingNow
     val tieOff = remember(seat) { Animatable(if (ended) 1f else 0f) }
     LaunchedEffect(ended) { if (!ended) tieOff.snapTo(0f) else if (still) tieOff.snapTo(1f) else { delay(420); tieOff.animateTo(1f, tween(520)) } }
     val told = rows.mapIndexed { i, r ->

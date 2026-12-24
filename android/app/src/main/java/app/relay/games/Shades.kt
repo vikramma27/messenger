@@ -312,6 +312,9 @@ private class ShadesPlan(t: Table) {
     init {
         val g = t.game
         val me = t.you
+    // Live signs are read here, at the top: reads deep inside the table's nested layouts did not follow a change.
+    val holdTop = if (turn >= 0 && turn != me) signOf(turn, "hold")?.value ?: -1 else -1
+    val hereTop = LocalHere.current
         val players = g?.objs("players").orEmpty()
         val order = players.filter { !it.flag("out") }.map { it.int("seat") }
         var dir = g?.int("dir", 1) ?: 1
@@ -737,8 +740,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val open = cardsOf(p, "open")
                         val target = a != null && a.target < 0 && s in a.targets
                         val catchMe = s == catchable
-                        val away = isAway(s)
-                        val hold = if (s == restTurn) signOf(s, "hold")?.value ?: -1 else -1
+                        val away = hereTop != null && s !in hereTop
+                        val hold = if (s == restTurn && s == turn) holdTop else -1
                         val words = (if (hold >= 0) "holding a card up, " else "") + "${nameAt(names, s)}, ${shapeNames[s % 6]}, ${if (count == 1) "1 card" else "$count cards"}" +
                             (if (open.isNotEmpty()) ", you know " + open.joinToString(" and ") { it.name } else "") +
                             (if (p.flag("last")) ", called last card" else "") + (if (catchMe) ", did not call last card" else "") +
