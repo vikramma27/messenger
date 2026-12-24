@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -329,7 +330,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
 
     TableLayout(square = false, header = header, board = {
         Dyed(gameDye("vannam")) {
-            BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 640.dp).height(if (maxWidth < 360.dp) 280.dp else 320.dp).clip(Shape.l).cloth(Ui.dye.cloth)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 640.dp).height(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 280.dp else 320.dp).clip(Shape.l).cloth(Ui.dye.cloth)) {
                 val w = maxWidth; val h = maxHeight
                 val on = Ui.dye.onCloth
                 val cardW = if (w < 360.dp) 64.dp else 76.dp
@@ -544,7 +545,7 @@ private fun Fan(count: Int, active: Boolean, on: Color, reel: Reel, plan: Shades
         for (i in 0 until n) {
             val a = if (n == 1) 0f else (i - (n - 1) / 2f) * (60f / n.coerceAtLeast(3))
             val o = Offset(size.width / 2, size.height - up + 4.dp.toPx())
-            androidx.compose.ui.graphics.drawscope.rotate(a, o) {
+            rotate(a, o) {
                 drawRoundRect(back, Offset(o.x - cw / 2, o.y - ch), Size(cw, ch), CornerRadius(2.5f.dp.toPx()))
                 drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(o.x - cw / 2, o.y - ch), Size(cw, ch), CornerRadius(2.5f.dp.toPx()), style = Stroke(1.dp.toPx()))
             }
