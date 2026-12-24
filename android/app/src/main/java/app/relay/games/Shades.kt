@@ -580,13 +580,13 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                 val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
                 val W = maxWidth.value; val H = maxHeight.value
                 val cwH = minOf(W * 0.17f, H * 0.19f).coerceIn(44f, 86f)
-                val handH = cwH * 1.5f + 30f
+                val handH = cwH * 1.5f + 24f
                 val tH = H - handH
                 val n = others.size.coerceAtLeast(1)
                 val short = tH < 300f
-                val fanH = if (short) 30f else 44f
+                val fanH = if (short) 30f else (tH * 0.16f).coerceIn(44f, 92f)
                 val seatH = fanH + 22f * fs + 4f
-                val seatW = (W / n).coerceAtMost(132f)
+                val seatW = (W / n).coerceAtMost(maxOf(132f, fanH * 2.4f))
                 val curve = if (short || n < 3) 0f else minOf(28f, tH * 0.06f)
                 val seatAt = others.mapIndexed { i, s ->
                     val x = W * (i + 0.5f) / n
@@ -594,7 +594,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     s to Offset(x, 6f + seatH / 2 + curve * edge * edge)
                 }.toMap()
                 val seatsBottom = 6f + seatH + curve
-                val cardW = minOf(W * 0.2f, (tH - seatsBottom - 28f) / 1.725f).coerceIn(38f, 96f)
+                val cardW = minOf(W * 0.23f, (tH - seatsBottom - 28f) / 1.725f).coerceIn(38f, 112f)
                 val cx = W / 2; val cy = seatsBottom + (tH - seatsBottom) / 2f
                 val drawAt = Offset(cx - cardW * 0.8f, cy)
                 val playedAt = Offset(cx + cardW * 0.8f, cy)
@@ -645,8 +645,8 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                         val (spot, lean, _) = light(ms)
                         val sp = Offset(spot.x.dp.toPx(), spot.y.dp.toPx())
                         val up = if (plan.dealing && ms != REST) out3(span(ms, plan.lampUp, plan.lampUp + 700)) else 1f
-                        val r = size.minDimension * 0.62f
-                        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.16f * up), inForce.copy(alpha = 0.06f * up), Color.Transparent), sp, r), r, sp)
+                        val r = size.minDimension * 0.7f
+                        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f * up), inForce.copy(alpha = 0.10f * up), Color.Transparent), sp, r), r, sp)
                         // The felt edge of the table.
                         drawRoundRect(Color.Black.copy(alpha = 0.18f), Offset(6.dp.toPx(), 6.dp.toPx()), Size(size.width - 12.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(22.dp.toPx()), style = Stroke(2.dp.toPx()))
                     })
@@ -748,7 +748,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             Box(Modifier.fillMaxWidth().height(fanH.dp)) {
                                 Fan(s, count, fanH, reel, plan, still)
                                 // The cards I know lie open at the front of the fan, glassy while the ray passes.
-                                val mini = (fanH * 0.5f).coerceIn(14f, 24f)
+                                val mini = (fanH * 0.52f).coerceIn(14f, 40f)
                                 open.takeLast(3).forEachIndexed { k, card ->
                                     val fresh = card.id in (opened[s] ?: emptySet())
                                     val ray = plan.rays.lastOrNull { it.to == s }
@@ -1055,11 +1055,11 @@ private fun Hand(
             val desc = card.name + (if (card.id == drawn) ", just drawn" else "") + (if (seen.isNotEmpty()) ", known to " + seen.joinToString(" and ") { within(nameAt(names, it)) } else "") +
                 if (gives != null && canUse) ", can be given" else if (canUse) ", can be played" else ""
             Box(
-                Modifier.offset((left0 + step * i).dp, 22.dp)
+                Modifier.offset((left0 + step * i).dp, 14.dp)
                     .graphicsLayer {
                         val ms = reel.ms
                         val dealt = if (ms != REST && plan.dealing) plan.flights.count { it.to == me && it.kind == Fly.DEAL && ms >= it.at + it.ms } else Int.MAX_VALUE
-                        alpha = (if (i < dealt) 1f else 0f) * (if (dimmed) 0.55f else 1f) * (if (k >= 0 && come.value <= 0f) 0f else 1f)
+                        alpha = (if (i < dealt) 1f else 0f) * (if (k >= 0 && come.value <= 0f) 0f else 1f)
                         translationY = -stand.value * 9.dp.toPx() + bend * bend * 8.dp.toPx() + (1 - come.value) * 30.dp.toPx()
                         rotationZ = bend * 7f
                         rotationY = (1 - come.value) * 180f
@@ -1073,6 +1073,7 @@ private fun Hand(
                     },
             ) {
                 CardFace(card, cw.dp)
+                if (dimmed) Box(Modifier.size(cw.dp, (cw * 1.5f).dp).clip(CARD).background(Color.Black.copy(alpha = if (c.dark) 0.45f else 0.28f)))
                 if (seen.isNotEmpty()) Canvas(Modifier.align(Alignment.TopEnd).offset((-3).dp, 3.dp).size(16.dp)) {
                     drawCircle(Color.White, size.minDimension / 2)
                     eye(center, size.minDimension * 0.36f, c.ink, Color.White, 1.4f.dp.toPx())

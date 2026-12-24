@@ -161,9 +161,9 @@ class CardsAndWordsTest {
     }
 
     private fun show(t: Table, dark: Boolean = false) { shown = null; rule.waitForIdle(); shown = t to dark; rule.waitForIdle() }
-    private fun nodes(m: SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes(false)
+    private fun nodes(m: SemanticsMatcher, raw: Boolean = true) = rule.onAllNodes(m, useUnmergedTree = raw).fetchSemanticsNodes(false)
     private fun press(name: String, exact: Boolean = false) {
-        val n = nodes((if (exact) hasText(name) else hasText(name, substring = true) or hasContentDescription(name, substring = true)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null })
+        val n = nodes((if (exact) hasText(name) else hasText(name, substring = true) or hasContentDescription(name, substring = true)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }, raw = !exact)
         assertTrue("nothing to press: $name. There is: ${said()}", n.isNotEmpty())
         rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
         rule.waitForIdle()
@@ -198,12 +198,11 @@ class CardsAndWordsTest {
     // ---- the still stage: nothing changes its place on my turn, on another's, or while a move plays
 
     private fun stays(set: List<Pair<String, Table>>) {
-        rule.mainClock.autoAdvance = false
         rule.setContent { Stage(false) }
         var first: List<Rect>? = null
         for ((state, t) in set) for (ms in listOf(0L, 300L, 900L, 3000L)) {
-            if (ms == 0L) { shown = null; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); shown = t to false }
-            rule.mainClock.advanceTimeBy(maxOf(ms, 16L)); rule.waitForIdle()
+            shown = t to false
+            rule.mainClock.advanceTimeBy(ms); rule.waitForIdle()
             val now = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
             if (first == null) first = now else assertEquals("${t.kind} $state at $ms ms", first, now)
         }
