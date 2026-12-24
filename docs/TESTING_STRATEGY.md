@@ -4,7 +4,7 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 
 | Level | What | Where | Runs |
 |---|---|---|---|
-| Service | protocol, limits (messages a day, database size, file shares), sign-up and proof of work, sign-in, storage, blobs, pairing, game rules, whole games played by computer players, measured cost of actions | `cloud/test` (86 tests, `npm test`), types by `npm run check` | each build (`build.yml`, `service.yml`) |
+| Service | protocol, limits (messages a day, database size, file shares), sign-up and proof of work, sign-in, storage, blobs, pairing, game rules, whole games played by computer players, measured cost of actions | `cloud/test` (87 tests, `npm test`), types by `npm run check` | each build (`build.yml`, `service.yml`) |
 | Engine | two and three phones over the real service (`dev-server.mjs`): messages, groups, edits, receipts, order, offline queue, damaged sessions, changed keys, files, view once, polls, lists, places, status, timers, linking, backup and restore, vault | `android/core/src/test` | each build |
 | Calls | two and three engines, simulated media: answer, decline, unanswered, busy, both at once, groups, lost and restored connection, giving up | `CallTest` | each build |
 | Assistant | language detection, quoting without inventing, replies, download that breaks off and goes on, damaged download | `AssistantTest` | each build |
