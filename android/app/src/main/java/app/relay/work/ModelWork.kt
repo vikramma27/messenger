@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 class ModelWork(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         val r = fetchOnly { name, share -> front(name, share) }
-        if (r is Result.Success) applicationContext.graph.ready().save { it.copy(aiEngine = inputData.getString(ID).orEmpty()) }
+        if (r == Result.success()) applicationContext.graph.ready().save { it.copy(aiEngine = inputData.getString(ID).orEmpty()) }
         return r
     }
 

@@ -94,6 +94,8 @@ data class CallSignal(
     val video: Boolean = false, val sdp: String = "", val ice: List<Ice> = emptyList(), val people: List<String> = emptyList(),
     /** Addresses one device, because every pair of phones in a call has its own connection. */
     val device: Long = 0, val muted: Boolean = false, val camera: Boolean = false,
+    /** "table": a game table set up from the call, for everybody in it. */
+    val table: GameInvite? = null,
 ) : Content
 
 @Serializable data class Ice(val mid: String, val line: Int, val sdp: String)

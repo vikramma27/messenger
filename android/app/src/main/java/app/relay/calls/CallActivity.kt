@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -43,8 +44,12 @@ import kotlinx.coroutines.launch
 class CallActivity : ComponentActivity() {
     private var small by mutableStateOf(false)
     private var then: (() -> Unit)? = null
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val go = then; then = null; if (r[Manifest.permission.RECORD_AUDIO] != false && has(Manifest.permission.RECORD_AUDIO)) go?.invoke() else refused = true }
-    private var refused by mutableStateOf(false)
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> val go = then; then = null; if (r[Manifest.permission.RECORD_AUDIO] != false && has(Manifest.permission.RECORD_AUDIO)) go?.invoke() else graph.calls.now.value?.denied = "microphone" }
+    /** Android's own question before the screen is shared. */
+    private val screen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == RESULT_OK && data != null) CallService.share(this) { graph.calls.share(data) }
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -69,7 +74,12 @@ class CallActivity : ComponentActivity() {
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
                         LaunchedEffect(x.stage, x.muted, x.video) { shape(x) }
-                        CallScreen(x, small, refused, ::answer, ::camera) { if (!shrink()) moveTaskToBack(true) }
+                        // A call started from a game table: once answered, this phone goes straight to its seat there.
+                        val t = x.table
+                        LaunchedEffect(t, x.stage) {
+                            if (t != null && t.seated && !t.mine && x.stage != Stage.ASKING && x.stage != Stage.OVER && runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room)
+                        }
+                        CallScreen(x, small, false, ::answer, ::camera, ::shareScreen, ::toTable) { if (!shrink()) moveTaskToBack(true) }
                     }
                 }
             }
@@ -83,6 +93,7 @@ class CallActivity : ComponentActivity() {
     private fun act(i: Intent?) {
         when (i?.action) {
             ANSWER -> answer(graph.calls.now.value?.video == true)
+            SWAP -> graph.calls.endAndAnswer()
         }
         i?.action = null
     }
@@ -92,13 +103,26 @@ class CallActivity : ComponentActivity() {
     private fun answer(video: Boolean) {
         val need = listOfNotNull(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA.takeIf { video }, Manifest.permission.BLUETOOTH_CONNECT.takeIf { Build.VERSION.SDK_INT >= 31 }).filter { !has(it) }
         if (need.isEmpty() || need.none { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }) graph.calls.answer(video)
-        else { then = { graph.calls.answer(video && has(Manifest.permission.CAMERA)) }; ask.launch(need.toTypedArray()) }
+        else { then = { val c = graph.calls.now.value; graph.calls.answer(video && has(Manifest.permission.CAMERA)); if (video && !has(Manifest.permission.CAMERA)) c?.denied = "camera" }; ask.launch(need.toTypedArray()) }
     }
 
     private fun camera(on: Boolean) {
         if (!on || has(Manifest.permission.CAMERA)) graph.calls.camera(on)
-        else { then = { if (has(Manifest.permission.CAMERA)) { graph.calls.camera(true); CallService.refresh(this) } }; ask.launch(arrayOf(Manifest.permission.CAMERA)) }
+        else { then = { if (has(Manifest.permission.CAMERA)) { graph.calls.camera(true); CallService.refresh(this) } else graph.calls.now.value?.denied = "camera" }; ask.launch(arrayOf(Manifest.permission.CAMERA)) }
         if (on) CallService.refresh(this)
+    }
+
+    /** Asks Android first; it shows its own question, and only a yes starts the sharing. */
+    private fun shareScreen(on: Boolean) {
+        if (!on) return graph.calls.share(null)
+        runCatching { screen.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) }.onFailure { graph.calls.now.value?.note = "Your screen cannot be shared on this phone" }
+    }
+
+    /** The call folds into the game table in the main window: this page closes, without the small window, and the call goes on. */
+    private fun toTable(room: String) {
+        if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) }
+        graph.openTable(this, room)
+        finishAndRemoveTask()
     }
 
     // ---- the small window over other apps
@@ -115,8 +139,11 @@ class CallActivity : ComponentActivity() {
     private fun shrink(): Boolean = graph.calls.now.value?.let(::talking) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
+    override fun onStart() { super.onStart(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
+    override fun onStop() { watched(false); super.onStop() }
+    private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open) graph.calls.watched = on && !small }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
-    override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on }
+    override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
-    companion object { const val ANSWER = "answer" }
+    companion object { const val ANSWER = "answer"; const val SWAP = "swap" }
 }

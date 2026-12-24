@@ -249,6 +249,7 @@ private fun CallsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val relay by produceState<Boolean?>(null) { value = runCatching { a.engine.net().info().turn }.getOrNull() }
     val without = relay == false
     Card { Toggle("Hide my internet address", if (without) "The service has no relay at the moment. Without one, the person you call can see your internet address." else "Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later.", s.relayCalls, enabled = !without || s.relayCalls, icon = R.drawable.ic_dns) { on -> set { it.copy(relayCalls = on) } } }
+    app.relay.calls.CallChoices(s, set, relay)
     Card { Item("Calls on the lock screen", if (full) "Allowed. A call fills the screen and rings." else "Not allowed. A call only shows as a notification while the phone is locked.", R.drawable.ic_call, end = { if (!full) Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { if (!full) access.askFullScreen() else access.openDetails() } }
     Card { Item("Ringtone", Tone.title(c, s.ringTone, true), R.drawable.ic_music_note, end = { Glyph(R.drawable.ic_chevron_right, tint = Ui.c.text3) }) { nav.go(Page.Sounds(Notifier.CALLS)) } }
     Say("Up to 6 people can talk in one call, up to 4 with video. Every phone sends its sound and picture to each of the others, so nobody in between can listen.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)

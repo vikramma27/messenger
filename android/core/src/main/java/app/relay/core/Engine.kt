@@ -97,6 +97,9 @@ class Engine(
     /** The chat on screen, so its messages are read at once and raise no notification. */
     val open = MutableStateFlow<String?>(null)
 
+    /** Set by the app: a call with this id runs here, so its signals count also from somebody who was added to it and is no contact. */
+    @Volatile var callOpen: (String) -> Boolean = { false }
+
     internal val crypto = Crypto(dao, ::now) { who -> current?.newIdentity(who) }
     private var current: Tx? = null
     @Volatile private var offset = 0L

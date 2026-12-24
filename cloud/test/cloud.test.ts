@@ -240,6 +240,7 @@ describe("TURN", () => {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");
       const c = await joined(s, "guest_three");
+      assert.equal((await (await fetch(s.url + "/v1/server")).json() as { turn: boolean }).turn, true);
       const t = (await a.do("GET", "/v1/turn")).json;
       assert.equal(t.username, "u-1");
       assert.equal(t.credential, "c-1");
@@ -258,6 +259,8 @@ describe("TURN", () => {
       assert.equal(over.username, "");
       assert.deepEqual(over.urls, ["stun:stun.cloudflare.com:3478"]);
       assert.equal(calls.length, 2);
+      // The app's settings say whether a relay is there: used up for the month counts as none.
+      assert.equal((await (await fetch(s.url + "/v1/server")).json() as { turn: boolean }).turn, false);
       await s.restart(); // the counter is stored
       assert.equal((await (await joined(s, "guest_four")).do("GET", "/v1/turn")).json.username, "");
       assert.equal(calls.length, 2);

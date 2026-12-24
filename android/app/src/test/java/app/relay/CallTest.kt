@@ -3,9 +3,21 @@ package app.relay
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import android.os.SystemClock
+import app.relay.calls.GroupRing
+import app.relay.calls.Live
 import app.relay.calls.Place
+import app.relay.calls.Route
+import app.relay.calls.Saver
 import app.relay.calls.Stage
+import app.relay.calls.callTable
+import app.relay.calls.liveLine
+import app.relay.calls.setTable
+import app.relay.calls.startWhenAllSit
+import app.relay.calls.rates
+import app.relay.core.Bond
 import app.relay.core.CallEnd
+import app.relay.core.CallRow
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -61,7 +73,7 @@ class CallTest {
     private fun tick(real: Long, moved: Long = real) { Thread.sleep(real); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(moved)) }
 
     /** Like [wait], with the main thread's clock running fifty times as fast: for the time limits of a call. */
-    private fun pass(what: String, most: Int, ok: () -> Boolean) { repeat(most) { if (ok()) return; tick(20, 1000) }; check(ok()) { "not within $most s: $what; A ${a.call?.stage} ${a.log}, B ${b.call?.stage} ${b.log}" } }
+    private fun pass(what: String, most: Int, step: Long = 1000, real: Long = 20, ok: () -> Boolean) { repeat(most) { if (ok()) return; tick(real, step) }; check(ok()) { "not within $most steps: $what; A ${a.call?.stage} ${a.log}, B ${b.call?.stage} ${b.log}" } }
 
     private fun Side.free() = call.let { it == null || it.stage == Stage.OVER }
 
@@ -212,10 +224,12 @@ class CallTest {
         val c = Side(work { relay.join("Third", "third_one") })
         try {
             work { befriend(c.phone, b.phone) }
-            connect()
+            // While a call runs, a second one waits (aSecondCallWaits); while one still rings, a second hears "busy" at once.
+            a.ring(b.phone.id, false)
+            wait("ringing") { b.call?.stage == Stage.ASKING }
             c.ring(b.phone.id, false)
-            wait("told") { c.log.contains("ended") }
-            assertEquals(Stage.ON, b.call?.stage)
+            wait("told") { c.log.contains("ended") && c.call?.note == "On another call" }
+            assertEquals(Stage.ASKING, b.call?.stage)
             assertEquals(b.call!!.chat, a.phone.id)
             wait("noted") { b.rows().any { it.chat == c.phone.id && it.end == CallEnd.MISSED } }
         } finally { c.phone.close() }
@@ -237,5 +251,341 @@ class CallTest {
             c.calls.hangUp()
             wait("over") { a.call == null || a.call?.stage == Stage.OVER }
         } finally { c.phone.close() }
+    }
+
+    // ---- three phones
+
+    /** A third phone, a group of all three made by A, and the test. B and C know each other only when [friends]. */
+    private fun three(friends: Boolean = true, block: (Side, String) -> Unit) {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(a.phone, c.phone); if (friends) befriend(b.phone, c.phone) }
+            val g = work { a.phone.e.chats.createGroup("Circle", listOf(b.phone.id, c.phone.id)) }
+            wait("group everywhere") { b.phone.e.dao.chat(g) != null && c.phone.e.dao.chat(g) != null }
+            block(c, g)
+        } finally { c.phone.close() }
+    }
+
+    private fun talking(vararg all: Side) = all.all { s -> s.call?.stage == Stage.ON && s.call!!.others.count { it.place == Place.ON } == all.size - 1 }
+
+    /** B8: whoever declined, missed, was busy or left is rung again, not only who never had the call. */
+    @Test fun ringingAgainReachesWhoDeclinedOrLeft() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(false); c.calls.decline()
+        wait("two talk, one declined") { talking(a, b) && a.call!!.seats.first { it.who == c.phone.id }.place == Place.GONE && c.free() }
+        a.calls.ringAgain()
+        wait("who declined rings again") { c.call?.stage == Stage.ASKING }
+        c.calls.answer(false)
+        wait("all three", 30) { talking(a, b, c) }
+        b.calls.hangUp()
+        wait("who left is out") { b.free() && a.call?.others?.size == 1 }
+        a.calls.ringAgain()
+        wait("who left rings again") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("all three again", 30) { talking(a, b, c) }
+    }
+
+    /** B17: the other side turns its camera on in a voice call: this phone goes from the earpiece to the loudspeaker, a headset stays. */
+    @Test fun videoInAVoiceCallMovesToTheLoudspeaker() {
+        val r = b.graph.outside.route
+        fun ways(vararg k: Route.Kind) { r.ways.value = k.map { Route.Way(it.name, it.name, it) }; r.now.value = r.ways.value.first(); r.pick = { r.now.value = it } }
+        ways(Route.Kind.EARPIECE, Route.Kind.SPEAKER)
+        connect()
+        a.calls.camera(true)
+        wait("loudspeaker") { r.now.value?.kind == Route.Kind.SPEAKER }
+        a.calls.hangUp()
+        pass("screens closed", 15) { a.call == null && b.call == null }
+        ways(Route.Kind.WIRED, Route.Kind.EARPIECE, Route.Kind.SPEAKER)
+        connect()
+        a.calls.camera(true)
+        wait("the picture is there") { b.call!!.seats[0].camera && b.call!!.video }
+        assertEquals(Route.Kind.WIRED, r.now.value?.kind)
+    }
+
+    /** M14, F15: a phone that was off at the ring hears of the call, joins it, leaves, and joins again; when all have left, the word goes away. */
+    @Test fun aGroupCallCanBeJoinedLaterAndAgain() = three { c, g ->
+        c.phone.e.wanted.value = false
+        wait("C is off") { c.phone.e.online.value == app.relay.core.Online.OFF }
+        a.ring(g, false)
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        c.phone.e.wanted.value = true
+        wait("C hears of the call", 30) { c.calls.fresh(g) != null || c.call?.stage == Stage.ASKING }
+        if (c.call?.stage == Stage.ASKING) c.calls.decline() // the ring was still kept for it: say no first, then join
+        wait("C sees the call", 30) { c.free() && c.calls.fresh(g)?.people?.size == 2 }
+        assertEquals("Call going on, 2 people", liveLine(c.calls.fresh(g)!!))
+        c.ring(g, false) // what "Join" does
+        wait("all three", 30) { talking(a, b, c) }
+        c.calls.hangUp()
+        wait("C sees it go on without it") { c.free() && c.calls.fresh(g)?.people?.size == 2 && a.call?.others?.size == 1 }
+        c.ring(g, false)
+        wait("C is back", 30) { talking(a, b, c) }
+        b.calls.hangUp()
+        wait("B sees the call") { b.free() && b.calls.fresh(g) != null }
+        a.calls.hangUp()
+        wait("C was the last") { c.free() }
+        wait("the call is over everywhere") { b.calls.live.value[g] == null && a.calls.live.value[g] == null }
+    }
+
+    /** F15: in a group of more than six only the chosen ones ring; the others can still come in while there is room. */
+    @Test fun onlyTheChosenRingAndTheOthersCanJoin() = three { c, g ->
+        a.graph.scope.launch { a.calls.ring(g, false, only = listOf(b.phone.id)) }
+        wait("B rings") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        wait("two talk") { talking(a, b) }
+        wait("C sees the call") { c.calls.fresh(g) != null }
+        assertNull("C was not rung", c.call)
+        c.ring(g, false)
+        wait("all three", 30) { talking(a, b, c) }
+    }
+
+    /** F15: a full call says so, and joining it starts nothing that fails. */
+    @Test fun aFullCallIsShownAsFull() {
+        val l = Live("x1", "g1", "Circle", null, List(6) { "p$it" }, false, 0, SystemClock.elapsedRealtime() + 60_000)
+        assertEquals("Call going on, 6 people · Full", liveLine(l))
+        a.calls.live.value = mapOf("g1" to l)
+        var why: String? = null
+        a.graph.scope.launch { why = a.calls.ring("g1", false) }
+        wait("answered") { why != null }
+        assertTrue(why!!, "full" in why!!)
+        assertNull(a.call)
+    }
+
+    /** F15: "Add somebody" turns a call between two into one of three, also when the two others are no contacts of each other. */
+    @Test fun somebodyIsAddedToACallBetweenTwo() = three(friends = false) { c, _ ->
+        connect()
+        assertTrue(work { a.calls.candidates() }.any { it.first == c.phone.id })
+        a.calls.add(listOf(c.phone.id))
+        wait("C rings") { c.call?.stage == Stage.ASKING }
+        c.calls.answer(false)
+        wait("all three", 30) { talking(a, b, c) }
+    }
+
+    /** M12: a second call rings softly inside the first; declined, the caller hears "busy"; then "End and answer". */
+    @Test fun aSecondCallWaits() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(c.phone, b.phone) }
+            connect()
+            c.ring(b.phone.id, false)
+            wait("it waits") { b.calls.waiting.value != null && "waiting" in b.log && c.call?.seats?.first()?.place == Place.RINGING }
+            assertEquals(Stage.ON, b.call?.stage)
+            assertFalse("no loud ring inside a call", b.log.count { it == "incoming" } > 1)
+            b.calls.declineWaiting()
+            wait("the caller hears busy") { c.call?.stage == Stage.OVER && c.call!!.note == "On another call" }
+            assertEquals(Stage.ON, b.call?.stage)
+            c.calls.close()
+            c.ring(b.phone.id, false)
+            wait("it waits again") { b.calls.waiting.value != null }
+            b.calls.endAndAnswer()
+            wait("B talks with C", 30) { b.call?.chat == c.phone.id && talking(b, c) }
+            wait("A was left") { a.free() }
+        } finally { c.phone.close() }
+    }
+
+    /** M12: not answered, the waiting call tells "busy" before the caller gives up. */
+    @Test fun aWaitingCallNotAnsweredIsBusy() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(c.phone, b.phone) }
+            connect()
+            c.ring(b.phone.id, false)
+            wait("it waits") { b.calls.waiting.value != null }
+            pass("B gives up first", 60) { b.calls.waiting.value == null }
+            wait("the word busy arrives before the caller gives up") { c.call?.stage == Stage.OVER }
+            assertEquals("On another call", c.call!!.note)
+            assertEquals(Stage.ON, b.call?.stage)
+            wait("noted as missed") { b.rows().any { it.chat == c.phone.id && it.end == CallEnd.MISSED } }
+        } finally { c.phone.close() }
+    }
+
+    /** M12: the running call ends while another waits: that one now rings as usual. */
+    @Test fun theWaitingCallRingsWhenTheFirstEnds() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(c.phone, b.phone) }
+            connect()
+            c.ring(b.phone.id, false)
+            wait("it waits") { b.calls.waiting.value != null }
+            a.calls.hangUp()
+            wait("it rings now") { b.call?.chat == c.phone.id && b.call?.stage == Stage.ASKING && b.calls.waiting.value == null }
+            b.calls.answer(false)
+            wait("B talks with C", 30) { talking(b, c) }
+        } finally { c.phone.close() }
+    }
+
+    /** M12: during an ordinary phone call the app rings softly; declined, the caller hears "busy". */
+    @Test fun duringAPhoneCallItRingsSoftly() {
+        b.graph.outside.sim = true
+        a.ring(b.phone.id, false)
+        wait("soft") { b.call?.stage == Stage.ASKING && "incoming softly" in b.log }
+        b.calls.decline()
+        wait("busy") { a.call?.stage == Stage.OVER && a.call!!.note == "On another call" }
+    }
+
+    /** F16: a call missed while the phone was locked and not allowed to show it sets the mark for the hint. */
+    @Test fun aCallMissedOnTheLockScreenIsMarked() {
+        b.graph.outside.hidden = true
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        pass("given up", 60) { a.free() && b.free() }
+        wait("marked") { b.phone.e.settings.value.missedLocked }
+        assertFalse(a.phone.e.settings.value.missedLocked)
+    }
+
+    /** F29: two networks that never meet: both end screens say so and what helps. */
+    @Test fun networksThatCannotMeetAreNamed() {
+        Air.down = true
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING }
+        b.calls.answer(false)
+        pass("given up", 60, real = 200) { "ended" in a.log && "ended" in b.log } // slower: the reason has to arrive before the hangup
+        for (s in listOf(a, b)) assertEquals("These two networks do not let the phones reach each other. Try Wi-Fi on one side.", s.graph.outside.notes.last())
+    }
+
+    /** "Use less data for calls": always, or by itself on mobile data; the rates really go down. */
+    @Test fun lessDataLowersTheRates() {
+        runBlocking { a.phone.e.save { it.copy(callSaver = Saver.ALWAYS) } }
+        connect(video = true)
+        wait("A saves") { a.studio.thrift && a.studio.wires.all { it.shared?.second == true } }
+        assertFalse(b.studio.thrift)
+        runBlocking { b.phone.e.save { it.copy(callSaver = Saver.MOBILE) } }
+        b.phone.e.media.metered = { true }
+        pass("B saves on mobile data", 15) { b.studio.thrift && b.studio.wires.all { it.shared?.second == true } }
+        b.phone.e.media.metered = { false }
+        pass("and not on Wi-Fi", 15) { !b.studio.thrift }
+        val full = rates(1, false); val less = rates(1, true)
+        assertTrue(less.video < full.video / 4 && less.scale > full.scale && less.sound!! < 32_000)
+        assertTrue(rates(3, true).video < rates(3, false).video)
+    }
+
+    /** "Who may ring you in groups": only contacts. Who is no contact does not ring this phone; who is, does. */
+    @Test fun onlyContactsRingInGroups() = three { c, g ->
+        runBlocking { c.phone.e.tx { put(contact(b.phone.id)!!.copy(bond = Bond.STRANGER)) } }
+        b.ring(g, false)
+        wait("all others ring, while everybody may") { a.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.hangUp()
+        wait("over") { a.free() && c.free() && b.free() }
+        pass("screens closed", 15) { a.call == null && b.call == null && c.call == null }
+        runBlocking { c.phone.e.save { it.copy(groupRing = GroupRing.CONTACTS) } }
+        b.ring(g, false)
+        wait("A rings") { a.call?.stage == Stage.ASKING }
+        Thread.sleep(800); tick(5)
+        assertNull("C does not ring for somebody who is no contact", c.call)
+        b.calls.hangUp()
+        pass("screens closed", 15) { a.call == null && b.call == null }
+        a.ring(g, false)
+        wait("a contact rings C") { c.call?.stage == Stage.ASKING }
+    }
+
+    /** Screen sharing: the others get a picture while it runs, and nothing when it ends. */
+    @Test fun theScreenIsShared() {
+        connect()
+        a.calls.share("grant")
+        wait("shared") { a.studio.sharing && a.call!!.sharing && b.call!!.seats[0].camera }
+        a.calls.share(null)
+        wait("stopped") { !a.studio.sharing && !a.call!!.sharing && !b.call!!.seats[0].camera }
+    }
+
+    /** The app is killed during a call: the history kept it while it ran, and the next start closes it with a line in the chat. */
+    @Test fun aKilledAppKeepsTheCall() {
+        connect()
+        wait("kept while it runs") { b.rows().any { it.endedAt == 0L && it.answeredAt > 0 } }
+        a.calls.hangUp()
+        wait("history") { a.rows().all { it.endedAt > 0 } && b.rows().all { it.endedAt > 0 } }
+        val id = "k" + System.nanoTime()
+        work { a.phone.e.chats.saveCall(CallRow(id, b.phone.id, a.phone.id, true, false, a.phone.e.now() - 60_000, a.phone.e.now() - 50_000, 0, CallEnd.DONE, true)) }
+        Side(a.phone) // the app starts again
+        wait("closed") { a.rows().any { it.id == id && it.endedAt > 0 } }
+        wait("in the chat") { a.phone.e.dao.message("c-$id") != null }
+    }
+
+    // ---- the call sits down at a game table
+
+    /** Sets a table from A's call and waits until B is asked to sit down. */
+    private fun setTable(kind: String = "ludo", vararg asked: Side = arrayOf(b)): String {
+        val room = work { a.graph.setTable(kind) }
+        wait("asked to sit down") { asked.all { s -> s.call?.table?.room == room && s.call?.table?.mine == false } }
+        assertEquals("Host", b.call!!.table!!.by)
+        return room
+    }
+
+    private fun Side.sit(room: String) { val t = call!!.table!!; work { graph.tables.join(t.room, t.secret) }; calls.sitAt(room) }
+
+    /** Call, table, back: the pictures get small at the table and large again, and the connection is never made anew. */
+    @Test fun theCallGoesToTheTableAndBack() {
+        connect(video = true)
+        val wires = a.studio.wires.size to b.studio.wires.size
+        val room = setTable()
+        a.calls.sitAt(room); b.sit(room)
+        wait("small pictures both ways") { a.studio.wires.last().shared?.second == true && b.studio.wires.last().shared?.second == true }
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("the table starts by itself when both sit") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+        b.calls.sitAt(null) // B leaves the table: the call page again
+        wait("B's pictures large again") { a.studio.wires.last().shared?.second == false }
+        assertEquals("the talk never broke", wires, a.studio.wires.size to b.studio.wires.size)
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        assertTrue(b.call!!.video)
+    }
+
+    /** The call ends at the table: the table stays and goes on. */
+    @Test fun theCallEndsAtTheTable() {
+        connect()
+        val room = setTable()
+        a.calls.sitAt(room); b.sit(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("playing") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+        a.calls.hangUp()
+        wait("over") { a.free() && b.free() }
+        work { b.graph.tables.load(room) }
+        assertEquals("the game goes on without the call", "playing", b.graph.tables.rooms.value[room]?.status)
+    }
+
+    /** The other one says "Not now": the call goes on, the table waits, nothing starts by itself. */
+    @Test fun theSecondPersonDeclinesTheTable() {
+        connect()
+        val room = setTable("beads")
+        b.calls.notNow()
+        assertNull(b.call!!.table)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        assertEquals("lobby", a.graph.tables.rooms.value[room]?.status)
+        assertTrue(a.call?.stage == Stage.ON && b.call?.stage == Stage.ON && a.call!!.table?.mine == true)
+    }
+
+    /** A group call of four sits down at one table, and it starts when all four are there. */
+    @Test fun aGroupCallOfFourSitsDown() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        val d = Side(work { relay.join("Fourth", "fourth_one") })
+        try {
+            work { for (x in listOf(c, d)) befriend(a.phone, x.phone); befriend(b.phone, c.phone); befriend(b.phone, d.phone); befriend(c.phone, d.phone) }
+            val g = work { a.phone.e.chats.createGroup("Circle", listOf(b.phone.id, c.phone.id, d.phone.id)) }
+            wait("group everywhere") { listOf(b, c, d).all { it.phone.e.dao.chat(g) != null } }
+            a.ring(g, false)
+            wait("three ring") { listOf(b, c, d).all { it.call?.stage == Stage.ASKING } }
+            listOf(b, c, d).forEach { it.calls.answer(false) }
+            wait("all four", 40) { talking(a, b, c, d) }
+            val room = setTable("ludo", b, c, d)
+            a.calls.sitAt(room)
+            listOf(b, c).forEach { it.sit(room) }
+            work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+            assertEquals("not before the fourth", "lobby", a.graph.tables.rooms.value[room]?.status)
+            d.sit(room)
+            wait("all four sit, it starts") { work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+            assertTrue(talking(a, b, c, d))
+        } finally { c.phone.close(); d.phone.close() }
+    }
+
+    /** From a table without a call: "Call the table" rings the other, and on answering both are in their seats at once. */
+    @Test fun theTableCallsItsPeople() {
+        val t = work { a.graph.tables.create("beads") }
+        work { a.phone.e.chats.inviteToGame(b.phone.id, t); b.graph.tables.join(t.id, t.secret) }
+        work { a.graph.tables.load(t.id) }
+        assertNull(work { a.graph.callTable(t.id, false) })
+        wait("B rings, from the table") { b.call?.stage == Stage.ASKING && b.call?.table?.seated == true && b.call?.table?.room == t.id }
+        assertEquals(t.id, a.call?.atTable)
+        b.calls.answer(false)
+        wait("talking") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
     }
 }

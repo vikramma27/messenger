@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import android.os.SystemClock
 import app.relay.R
+import app.relay.calls.Live
+import app.relay.calls.liveLine
 import app.relay.calls.rememberCaller
 import app.relay.core.CallEnd
 import app.relay.core.CallItem
@@ -44,12 +47,21 @@ fun CallsTab() {
     var clear by remember { mutableStateOf(false) }
     LaunchedEffect(all?.firstOrNull()?.call?.id) { a.run { engine.tx { callsSeen() } }; all?.map { it.call.chat }?.distinct()?.forEach { a.graph.notifier.cancel("m-$it") } }
     val list = all?.filter { !missed || it.call.end == CallEnd.MISSED }
+    val going by a.graph.calls.live.collectAsStateWithLifecycle()
+    val mine by a.graph.calls.now.collectAsStateWithLifecycle()
+    val (access, seen) = rememberAccess()
+    val full = remember(seen) { access.fullScreen }
+    // Calls in groups that go on without this phone: one line each, with the way in.
+    val open = going.values.filter { l -> l.until > SystemClock.elapsedRealtime() && mine?.let { it.chat == l.chat && it.stage != app.relay.calls.Stage.OVER } != true }.sortedByDescending { it.at }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             HomeBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
+            if (!full) Item("Calls cannot show on the lock screen", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", R.drawable.ic_call, end = { Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { access.askFullScreen() }
+            open.forEach { l -> Going(l) { call(l.chat, false) } }
             if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
             when {
                 list == null -> Skeleton()
+                all!!.isEmpty() && open.isNotEmpty() -> Unit
                 all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call") { new = true }
                 list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.")
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list, { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } } }
@@ -59,6 +71,17 @@ fun CallsTab() {
     }
     if (new) PickCall({ new = false }) { chat, video -> new = false; call(chat, video) }
     if (clear) Ask("Delete the call history?", "The list on this phone is emptied. The lines in your chats stay.", "Delete", onNo = { clear = false }) { clear = false; a.run { engine.tx { dropCalls() } } }
+}
+
+/** A call that goes on in a group: who is in it, and Join while there is room. */
+@Composable
+private fun Going(l: Live, onJoin: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(enabled = !l.full, onClickLabel = "Join the call", onClick = onJoin).heightIn(min = 76.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Avatar(l.chat, l.title, l.avatar, 52.dp, group = true)
+    Column(Modifier.weight(1f)) {
+        Say(l.title, Type.titleSmall, color = Ui.c.text, lines = 1)
+        Say(liveLine(l), Type.bodySmall, color = if (l.full) Ui.c.text2 else Ui.c.success, lines = 1)
+    }
+    if (!l.full) Button("Join", small = true, icon = if (l.video) R.drawable.ic_videocam else R.drawable.ic_call, onClick = onJoin)
 }
 
 @Composable
@@ -77,7 +100,9 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
         if (big) Say(time, Type.caption, color = Ui.c.text2)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(if (missed) R.drawable.ic_call_missed else if (k.mine) R.drawable.ic_call_made else R.drawable.ic_call_received, size = 16.dp, tint = if (missed) Ui.c.danger else Ui.c.text3)
-            Say(listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "").filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = Ui.c.text2, lines = 1)
+            val words = if (k.endedAt == 0L) "Going on now" // kept while it runs, so that a killed app still has it
+                else listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "").filter { it.isNotEmpty() }.joinToString(" · ")
+            Say(words, Type.bodySmall, color = Ui.c.text2, lines = 1)
         }
     }
     IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.ink, onClick = onCall)
@@ -94,7 +119,7 @@ private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = S
     Say("New call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     LazyColumn(Modifier.weight(1f, false)) {
         items(friends, { it.id }) { p -> PersonRow(p, { both(p.id) }) { onCall(p.id, false) } }
-        if (groups.isNotEmpty()) { item { Section("Groups, up to 6 people in a call") }; items(groups, { it.chat.id }) { g -> Item(g.title, end = { both(g.chat.id) }) { onCall(g.chat.id, false) } } }
+        if (groups.isNotEmpty()) { item { Section("Groups, up to 6 people in a call; in larger ones you choose whom to ring") }; items(groups, { it.chat.id }) { g -> Item(g.title, end = { both(g.chat.id) }) { onCall(g.chat.id, false) } } }
         if (friends.isEmpty()) item { Say("You can call somebody as soon as you are connected.", Type.body, Modifier.padding(32.dp), Ui.c.text2) }
     }
 }

@@ -42,7 +42,7 @@ import app.relay.ui.gameName
 import app.relay.core.Room as Table
 
 /** All games, in the order in which they are shown. */
-val gameKinds = listOf("words", "beads", "ludo", "vannam", "santhai")
+val gameKinds = listOf("words", "beads", "ludo", "vannam")
 
 @Composable fun gameDye(kind: String) = Ui.c.dyes[when (kind) { "ludo" -> 0; "vannam" -> 4; "words" -> 5; "beads" -> 1; else -> 2 }]
 
