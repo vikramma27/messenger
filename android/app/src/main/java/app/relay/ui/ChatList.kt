@@ -286,6 +286,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val typing = live.entries.any { (k, v) -> v.typingUntil > a.engine.now() && (k == chat.id || k.startsWith(chat.id + "/")) }
     val tap = haptics()
     val dye = dyeOf(chat.id)
+    val voiced by a.graph.voice.drafts.chats.collectAsStateWithLifecycle()
     val still = Ui.still
     val pluck = rememberPluck()
     val newest = last?.takeIf { !it.mine }?.guid
@@ -320,6 +321,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                 val tone = if (new) c.text else c.text2
                 when {
                     typing -> Say("typing…", Type.bodySmall, Modifier.weight(1f), dye.solid, 1)
+                    chat.id in voiced && !new -> Say("Voice draft", Type.bodySmall, Modifier.weight(1f), c.warn, 1)
                     chat.draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(chat.draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
