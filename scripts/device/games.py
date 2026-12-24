@@ -37,6 +37,41 @@ def alone():
         word(w); shot(f'g-word-{w}')
     if maybe('Give up'): tap('Give up', exact=True); time.sleep(2)
     shot('g-word-end'); print(words()[:14])
+def loose():
+    """Does every touch of a key count? Words are typed into Hushword and taken away again, touched in three ways: each key by its own command right after the
+    screen was read, the same after a rest, and all in one go on the phone. Then the same on Android's own keyboard, to know what the phone itself loses."""
+    WORDS = ('stone', 'crate', 'light', 'bumpy', 'whack', 'fudge', 'vinyl', 'zebra')
+    def touch(places, how):
+        if how == 'one go': sh('; '.join(f'input tap {x} {y}' for x, y in places)); return
+        if how == 'rested': time.sleep(2)
+        for x, y in places: sh(f'input tap {x} {y}'); time.sleep(.15)
+    def lost(want, have):
+        """The places in the word whose letter is missing (0 the first)."""
+        out = []; j = 0
+        for i, c in enumerate(want):
+            if j < len(have) and have[j] == c: j += 1
+            else: out.append(i)
+        return out
+    def run(where, place, gone, read, most=75):
+        for how in ('at once', 'rested', 'one go'):
+            end = time.time() + most; n = keys_ = away = left = 0; bad = []
+            while time.time() < end:
+                w = WORDS[n % len(WORDS)]; n += 1; touch([place(c) for c in w], how); time.sleep(.8); have = read(); m = lost(w, have); keys_ += 5
+                if m or have != w: bad.append((w, have, m))
+                touch([place(gone)] * len(have), how); time.sleep(.8); rest = read(); away += len(have); left += len(rest)
+                if rest: touch([place(gone)] * (len(rest) + 3), 'rested'); time.sleep(.8)
+            print(f'LOST {where}, {how}: {sum(len(b[2]) for b in bad)} of {keys_} letters, {left} of {away} deletions: {bad}', flush=True)
+    play(A); tap('Hushword'); time.sleep(1); tap('Play alone'); start_game(); see('Send the guess'); time.sleep(4); k = keys()
+    def mid(b): return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    def row():
+        d = next(n[2] for n in nodes() if 'typing: ' in (n[2] or '')).split('typing: ')[1].split('.')[0]; return '' if d == 'nothing yet' else d.replace(' ', '').lower()
+    sh('logcat -c', ok=False); run('Hushword', lambda c: mid(k[c.upper()] if len(c) == 1 else k[c]), 'Delete the last letter', row); shot('g-loose')
+    print('the phone about its touches:', sh("logcat -d | grep -E 'InputDispatcher|AccessibilityInputFilter|TouchExplorer|Skipped [0-9]+ frames' | tail -25", ok=False)[:3500])
+    w0, h0 = map(int, sh('wm size').split()[-1].split('x'))
+    KEY = {c: (40 + 71 * i, 1170) for i, c in enumerate('qwertyuiop')} | {c: (75 + 71 * i, 1265) for i, c in enumerate('asdfghjkl')} | {c: (146 + 71 * i, 1362) for i, c in enumerate('zxcvbnm')} | {'<': (661, 1362)}
+    sh('am start -a android.settings.SETTINGS'); time.sleep(4); tap(next(x for x in ('Search settings', 'Search Settings', 'Search') if find(x))); time.sleep(4)
+    def field(): t = next((n[1] for n in nodes() if 'EditText' in (n[4] or '')), ''); return '' if t.lower().startswith('search') else t.lower()
+    run("Android's keyboard", lambda c: (KEY[c][0] * w0 // 720, KEY[c][1] * h0 // 1560), '<', field); sh('input keyevent 3')
 def hints(on):
     """The switch stays as it was left, also from one game to the next: it may stand right already."""
     tap('More', exact=True); see('Rules', exact=True)
