@@ -127,7 +127,8 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Read again: a message that was deleted or ran out while the answer was being written is not quoted any more. */
-    private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f // a status is no message: it is quoted as it was = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
+    // A status is no message: it is quoted as it was.
+    private fun Tx.quote(was: Message?) = was?.let { w -> message(w.guid)?.takeIf { !it.deleted } ?: w.takeIf { message(w.guid) == null && story(w.guid) != null } }?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
     private fun Extra.text() = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), this)
     private fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
 
