@@ -6,10 +6,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.MimeTypeMap
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -105,8 +103,7 @@ class ChatEdgesAppTest {
     @Test fun anAnswerInProgressSurvivesTheLockAndTurning() {
         rule.work { other.e.chats.send(me, "Are you coming tonight?") }
         talk()
-        rule.see("Are you coming tonight?")
-        rule.onAllNodes(hasText("Are you coming tonight?"), useUnmergedTree = true).onLast().performTouchInput { longClick() }
+        rule.see("Are you coming tonight?").performTouchInput { longClick() }
         rule.tap("Reply")
         rule.see("Replying to")
         rule.write("Message", "Yes, at eight")
