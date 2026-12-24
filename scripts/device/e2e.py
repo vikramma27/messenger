@@ -82,7 +82,7 @@ def wipe(pkg):
     section(pkg, 'Privacy'); down('Delete my account'); tap('Delete my account'); see('Delete your account?'); write('Type DELETE', 'DELETE'); hide(); tap('Delete everything', exact=True); time.sleep(1.5)
     if find('Your code for this app'):
         import new; new.digits(new.CODE)
-    see('Begin', 60); print('account deleted:', pkg)
+    time.sleep(8); front(pkg); see('Begin', 60); print('account deleted:', pkg) # Android clears the app and ends it
 def wipeA(): wipe(A)
 def wipeB(): wipe(B)
 TAG = os.environ.get('TAG', '') # handles are unique at the service: every run on another computer takes its own
@@ -111,13 +111,27 @@ def notify():
     front(B); write('Message', 'Are you there'); tap('Send'); time.sleep(4)
     sh('cmd statusbar expand-notifications'); time.sleep(1.5); shot('a-notification'); print(words()[:30]); sh('cmd statusbar collapse')
 
+def answer():
+    """Android names the button of its call notification 'Answer', or 'Video' for a call with a picture."""
+    end = time.time() + 25
+    while time.time() < end:
+        for name in ('\u2068Answer', '\u2068Video'):
+            if find(name): return tap(name)
+        time.sleep(0.4)
+    see('\u2068Answer', 1)
+def callpage(pkg):
+    """The page of the running call: from the line at the top of the app, when it is not in front."""
+    front(pkg)
+    if not find('Make the call small'): sh(f'input tap {emu.high() * 500 // 2340} {emu.high() * 130 // 2340}')
+    see('Make the call small'); time.sleep(0.8)
+
 def call(video=False):
     kind = 'video' if video else 'voice'
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call' if video else 'Voice call'); time.sleep(3); shot(f'a-{kind}-calling'); print('caller:', words()[:14])
     time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); shot(f'b-{kind}-ringing')
-    tap('\u2068Answer', 25); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
+    answer(); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
     print(sh("dumpsys notification --noredact | grep -E 'android.callType|android.text=String \\(Incoming'", ok=False)); print(sh("dumpsys activity services app.relay.messenger.debug | grep -E 'ServiceRecord.*Call|types=|foregroundServiceType'", ok=False)[:400])
     time.sleep(4); shot(f'b-{kind}-later'); print(sh('dumpsys activity services | grep -c "ServiceRecord.*CallService"', ok=False), 'call services')
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
@@ -126,7 +140,7 @@ def press(name):
     """A round button of the call page: the button is above its name."""
     b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
 def hang():
-    home(A); f = find('Contact', exact=True); sh(f'input tap {emu.high() * 500 // 2340} {emu.high() * 130 // 2340}'); time.sleep(2.5); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
+    callpage(A); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
 
 def later():
     """A message for in one hour; the app is ended; the clock moves on; the message must still arrive."""
