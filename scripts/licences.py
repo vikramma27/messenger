@@ -6,6 +6,11 @@
 Reads the .pom files Gradle has downloaded. Writes
 android/app/src/main/assets/licences.txt (shown in the app) and docs/DEPENDENCY_LICENSES.md.
 Stops with an error when a part has no known licence, so nothing slips through unseen.
+
+The language models are not parts of the app: a person downloads them. Their licences stand apart from the engine's,
+in the part "Models" of the document, made from the list in android/app/src/main/java/app/relay/ai/Brain.kt.
+    python scripts/licences.py --models     only that part, without Gradle
+Stops with an error when a model on the list is missing from scripts/licence-notes.txt (the text shown in the app).
 """
 import os
 import re
@@ -46,6 +51,47 @@ def licence(group, name, version, depth=0):
     return licence(text(up, "groupId"), text(up, "artifactId"), text(up, "version"), depth + 1) if up is not None else None
 
 
+BRAIN = ROOT / "android/app/src/main/java/app/relay/ai/Brain.kt"
+MODEL = re.compile(r'Model\("([^"]+)", "([^"]+)", "[^"]*", "(https://huggingface\.co/([^/]+)/([^/]+)/[^"]+)",\s*([\d_]+), "[0-9a-f]{64}", (\d+), [\d_]+(?:, (?:licence = )?"([^"]+)")?(?:, [^)]*)?\)')
+MAKERS = {"Qwen": "Alibaba Cloud (Qwen team)", "Gemma": "Google DeepMind", "Whisper": "OpenAI"}
+LICENCES = {"apache-2.0": ("Apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0"), "mit": ("MIT", "https://opensource.org/license/mit")}
+
+
+def models():
+    """The models the app offers by name, with maker, size and licence."""
+    found = []
+    for m in MODEL.finditer(BRAIN.read_text(encoding="utf-8")):
+        name, url, house, repo, size, lic = m[2], m[3], m[4], m[5], int(m[6].replace("_", "")), (m[8] or "apache-2.0")
+        short, link = LICENCES.get(lic.lower(), (lic, ""))
+        maker = next((v for k, v in MAKERS.items() if name.startswith(k)), "")
+        found.append((name, maker, f"{size / 1e9:.2f} GB", f"[{house}/{repo}](https://huggingface.co/{house}/{repo})", f"[{short}]({link})" if link else short))
+    if not found:
+        sys.exit("No model found in " + str(BRAIN))
+    notes = (ROOT / "scripts/licence-notes.txt").read_text(encoding="utf-8")
+    lost = [f[0] for f in found if f[0] not in notes]
+    if lost:
+        sys.exit("The text in the app does not name: " + ", ".join(lost) + " (scripts/licence-notes.txt, LANGUAGE MODELS)")
+    return found
+
+
+def model_part():
+    rows = [("Model", "Made by", "File", "Comes from", "Licence of the model"), ("---",) * 5] + models()
+    return ("<!-- models -->\n## Models (apart from the engine)\n\nThe app contains no model. A person downloads one when they choose it, straight from Hugging Face, without an account. "
+            "Each model stands under its own licence, which the list in the app names beside its size. The engine that runs them, LiteRT-LM "
+            "(`com.google.ai.edge.litertlm:litertlm-android`), is a part of the app under the Apache License 2.0 and is listed below with the other parts. "
+            "Gemini Nano is not downloaded by the app: on phones that have it, it belongs to Android (AICore) and is used through ML Kit "
+            "(`com.google.mlkit:genai-prompt`) under the ML Kit Terms of Service.\n\n"
+            + "\n".join("| " + " | ".join(r) + " |" for r in rows) + "\n\nFurther models that the app finds on the site's list show their licence "
+            "as the site gives it; the list keeps only those that need no account.\n<!-- /models -->\n")
+
+
+def with_models(head):
+    part = model_part()
+    if "<!-- models -->" in head:
+        return re.sub(r"<!-- models -->.*?<!-- /models -->\n", lambda _: part, head, flags=re.S)
+    return head.rstrip("\n") + "\n\n" + part + "\n"
+
+
 def app(listing):
     parts = set()
     for line in Path(listing).read_text(encoding="utf-8").splitlines():
@@ -56,6 +102,12 @@ def app(listing):
 
 
 def main():
+    doc = ROOT / "docs/DEPENDENCY_LICENSES.md"
+    if sys.argv[1:] == ["--models"]:
+        head, _, rest = doc.read_text(encoding="utf-8").partition("<!-- generated -->")
+        doc.write_text(with_models(head) + "<!-- generated -->" + rest, encoding="utf-8", newline="\n")
+        print(f"{len(models())} models")
+        return
     parts, missing = [], []
     for group, name, version in app(sys.argv[1]):
         found = licence(group, name, version)
@@ -82,8 +134,7 @@ def main():
     counts = {}
     for *_, short, _ in parts:
         counts[short] = counts.get(short, 0) + 1
-    doc = (ROOT / "docs/DEPENDENCY_LICENSES.md")
-    head = doc.read_text(encoding="utf-8").split("<!-- generated -->")[0] if doc.exists() else "# Dependency licences\n\n"
+    head = with_models(doc.read_text(encoding="utf-8").split("<!-- generated -->")[0] if doc.exists() else "# Dependency licences\n\n")
     doc.write_text(head + "<!-- generated -->\n## App: parts by licence\n\n" + table([("Licence", "Parts"), ("---", "---")] + [(k, str(v)) for k, v in sorted(counts.items())])
                    + "\n\n## App: every part in the release build\n\n" + table([("Part", "Version", "Licence"), ("---", "---", "---")] + [(f"{g}:{n}", v, s) for g, n, v, s, _ in parts])
                    + "\n\n## Service\n\nThe program on Cloudflare has no outside parts of its own; the packages in `cloud/package.json` are for building and testing only. The word list of Hushword (`cloud/src/games/wordlist.ts`) is made from SCOWL (its full notice: `docs/licences/SCOWL.txt`) and from ENABLE (public domain).\n", encoding="utf-8", newline="\n")
