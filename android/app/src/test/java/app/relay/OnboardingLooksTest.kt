@@ -1,0 +1,137 @@
+package app.relay
+
+import android.provider.Settings.Global
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Theme
+import app.relay.ui.AppTheme
+import app.relay.ui.Chapter
+import app.relay.ui.LocalHaptics
+import app.relay.ui.OnboardingView
+import app.relay.ui.Story
+import app.relay.ui.Turns
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Every step of the onboarding, drawn from hand-written states: in the middle of its motion and at its end. Pictures in build/shots/onboarding. */
+@RunWith(RobolectricTestRunner::class)
+class OnboardingLooksTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val drawn = "20,60 26,40 36,30 48,34 52,48 46,62 40,58 44,44 58,36 70,40 76,54 72,70 62,78"
+    private val named = Story(Chapter.MARK, name = "Local User", handle = "local_user", dye = 4, drawn = drawn)
+    private val reach = named.copy(chapter = Chapter.REACH, me = "local-user-id")
+
+    /** Name, the state it comes from (for the picture in the middle of the move), and the state itself. */
+    private val all: List<Triple<String, Story, Story>> = listOf(
+        Triple("begin-invited", Story(Chapter.BEGIN), Story(Chapter.BEGIN, who = "Contact")),
+        Triple("invite", Story(Chapter.BEGIN), Story(Chapter.INVITE)),
+        Triple("paste-bad", Story(Chapter.INVITE), Story(Chapter.PASTE, typed = "https://example.com/", problem = "That is not an invitation. Ask for a new link or code.")),
+        Triple("mark-empty", Story(Chapter.BEGIN), Story(Chapter.MARK, dye = 0)),
+        Triple("mark-invited", Story(Chapter.BEGIN, who = "Contact"), Story(Chapter.MARK, who = "Contact", dye = 2)),
+        Triple("mark-filled", Story(Chapter.MARK, dye = 0), named),
+        Triple("mark-taken", named, named.copy(taken = true)),
+        Triple("mark-offline", named, named.copy(problem = "No connection to the service. Check your network and try again.")),
+        Triple("mark-slow", named, named.copy(busy = true, slow = true)),
+        Triple("restore", Story(Chapter.BEGIN), Story(Chapter.RESTORE)),
+        Triple("restore-key", Story(Chapter.RESTORE), Story(Chapter.RESTORE, chosen = true, key = "AB12C-DE34F-GH56J")),
+        Triple("restore-busy", Story(Chapter.RESTORE, chosen = true, key = "AB12C-DE34F-GH56J"), Story(Chapter.RESTORE, chosen = true, busy = true, key = "AB12C-DE34F-GH56J-KL78M-NP90Q-RS12T")),
+        Triple("link", Story(Chapter.BEGIN), Story(Chapter.LINK)),
+        Triple("link-check", Story(Chapter.LINK), Story(Chapter.LINK, check = "482913")),
+        Triple("reach-notifications", named, reach),
+        Triple("reach-refused", reach, reach.copy(refused = true)),
+        Triple("reach-calls", reach, reach.copy(station = 1)),
+        Triple("reach-calls-allowed", reach.copy(station = 1), reach.copy(station = 1, allowed = listOf(false, true, false, false))),
+        Triple("reach-delivery", reach.copy(station = 1), reach.copy(station = 2)),
+        Triple("reach-delivery-allowed", reach.copy(station = 2), reach.copy(station = 2, allowed = listOf(false, false, true, false))),
+        Triple("reach-times", reach.copy(station = 2), reach.copy(station = 3)),
+        Triple("reach-later", reach.copy(station = 3), reach.copy(station = 4, allowed = listOf(true, false, true, false))),
+        Triple("land", reach.copy(station = 4), reach.copy(chapter = Chapter.LAND, station = 4)),
+    )
+
+    private var shown by mutableStateOf<Story?>(null)
+    private var dark = false
+
+    @Composable
+    private fun Stage(still: Boolean) {
+        val s = shown ?: return
+        AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
+            CompositionLocalProvider(LocalHaptics provides false) { OnboardingView(s, Turns()) }
+        }
+    }
+
+    private fun moving() = Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+    private fun shot(dir: String, name: String) = captureScreenRoboImage("build/shots/onboarding/$dir/$name.png")
+    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+
+    /** The first launch: the knot of the splash comes undone, the cloth floods out of it and the panel rises. */
+    private fun opening(dir: String) {
+        rule.mainClock.autoAdvance = false
+        shown = Story(Chapter.BEGIN)
+        rule.setContent { Stage(false) }
+        rule.waitForIdle()
+        for ((name, at) in listOf("begin-0-splash" to 16L, "begin-1-flood" to 420L, "begin-2-untie" to 500L, "begin-3-rise" to 500L, "begin-4-talk" to 480L, "begin" to 2_600L)) { pass(at); shot(dir, name) }
+    }
+
+    /** Each state twice: a quarter of a second after it starts, and when everything has come to rest. */
+    private fun walk(dir: String, set: List<Triple<String, Story, Story>>, middle: Boolean = true) {
+        for ((name, from, to) in set) {
+            shown = from; pass(3_000)
+            shown = to; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            if (middle) { pass(260); shot(dir, "$name-mid") }
+            pass(3_200); shot(dir, name)
+        }
+    }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun phone() { moving(); opening("phone"); walk("phone", all) }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun phoneDark() { moving(); dark = true; opening("dark"); walk("dark", all, middle = false) }
+
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun small() { moving(); opening("small"); walk("small", all, middle = false) }
+
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun landscape() { moving(); opening("landscape"); walk("landscape", all.filterIndexed { i, _ -> i % 2 == 0 } + all.last(), middle = false) }
+
+    @Config(qualifiers = "w800dp-h1280dp-mdpi")
+    @Test fun tablet() { moving(); opening("tablet"); walk("tablet", all.filterIndexed { i, _ -> i % 3 == 0 }, middle = false) }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletWide() { moving(); dark = true; opening("tablet-wide"); walk("tablet-wide", all.filterIndexed { i, _ -> i % 3 == 1 }, middle = false) }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
+    @Test fun largeText() { moving(); opening("large"); walk("large", all.filter { it.first in setOf("mark-filled", "mark-slow", "restore-key", "link-check", "reach-notifications", "reach-later") }, middle = false) }
+
+    /** Reduced motion: the same content as still pictures, and every word in reading order for a screen reader. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun still() {
+        shown = Story(Chapter.BEGIN)
+        rule.setContent { Stage(true) }
+        rule.waitForIdle(); shot("still", "begin")
+        for ((name, _, to) in all) { shown = to; rule.waitForIdle(); shot("still", name) }
+        shown = named; rule.waitForIdle()
+        val order = rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        println("ONBOARDING READS: $order")
+        assertTrue("drawing area is named", rule.onAllNodes(hasContentDescription("Drawing area", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        assertTrue("the panel title is there", rule.onAllNodes(hasText("Make your mark")).fetchSemanticsNodes(false).isNotEmpty())
+        shown = reach; rule.waitForIdle()
+        for (w in listOf("Notifications", "Allow", "Not now", "Start now")) assertTrue("reach shows $w", rule.onAllNodes(hasText(w)).fetchSemanticsNodes(false).isNotEmpty())
+    }
+}
