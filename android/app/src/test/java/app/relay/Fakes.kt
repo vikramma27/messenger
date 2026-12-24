@@ -65,11 +65,13 @@ class FakeStudio : Studio {
     override fun mic(on: Boolean) { mic = on }
     override fun sound(on: Boolean) { sound = on }
     override fun camera(on: Boolean, front: Boolean): Boolean { camera = on && hasCamera; return hasCamera || !on }
-    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) camera = false; return true }
+    /** As Android's own "stop sharing" in its bar does it. */
+    var stopShare: () -> Unit = {}
+    override fun screen(grant: Any?, stopped: () -> Unit): Boolean { sharing = grant != null; if (sharing) camera = false; stopShare = { sharing = false; stopped() }; return true }
     override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
-    override fun close() { closed = true; mic = false; camera = false }
+    override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 
 class FakeOutside : Calls.Outside {
@@ -87,4 +89,7 @@ class FakeOutside : Calls.Outside {
     val notes = java.util.concurrent.CopyOnWriteArrayList<String>()
     override fun ended(c: Call, end: Int) { log += "ended"; notes += c.note }
     override fun missed(row: CallRow, title: String) { log += "missed" }
+    /** The asks to a table as the notification would show them: the room, or null when it went. */
+    val asks = java.util.concurrent.CopyOnWriteArrayList<String>()
+    override fun asked(c: Call, t: app.relay.calls.TableAsk?) { asks += t?.room ?: "-" }
 }

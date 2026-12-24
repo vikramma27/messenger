@@ -22,7 +22,7 @@ def finger():
     print(sh('locksettings set-pin 1111', ok=False)); sh('am start -a android.settings.FINGERPRINT_ENROLL'); time.sleep(3); shot('f-1'); print(words())
 def touch(n=1): adb('emu', 'finger', 'touch', str(n)); time.sleep(.6); adb('emu', 'finger', 'remove'); time.sleep(1.2)
 def sounds():
-    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Messages', exact=True); time.sleep(1.5); shot('s-1'); print(words())
+    e2e.section(A, 'Notifications and sounds'); e2e.down('Loom'); tap('Loom', exact=True); time.sleep(1.5); see('Calls', exact=True); shot('s-1'); print(words())
     # Every kind must be heard while the choices are swiped: Android's own list says which players of this app have started.
     def started(): return len(re.findall(r'event:started', sh("dumpsys audio | sed -n '/playback activity/,$p'")))
     quiet = []

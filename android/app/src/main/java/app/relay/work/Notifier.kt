@@ -30,6 +30,8 @@ import app.relay.core.ChatKind
 import app.relay.core.Contact
 import app.relay.core.Engine
 import app.relay.core.Event
+import app.relay.core.FileKind
+import app.relay.core.FileState
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Preview
@@ -177,9 +179,12 @@ class Notifier(private val graph: Graph) {
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked"))
             is Event.Friends -> if (s.notify && !graph.visible.value) show("a-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id))
-            is Event.Quiet -> clear(x.chat)
+            is Event.Quiet -> again(e, x.chat)
             is Event.Planned -> Timers.plan(app, e)
-            is Event.Stuck -> show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL) x.later.body.take(120) else "Open the app to see why", open = "waiting"))
+            is Event.Stuck -> {
+                val hidden = e.tx { chat(x.later.chat) }?.locked != false
+                show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting"))
+            }
             is Event.Table -> table(e, x)
             Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here."))
             else -> Unit
@@ -188,37 +193,99 @@ class Notifier(private val graph: Graph) {
 
     private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.open.value == chat
 
+    /** A chat as its notification shows it: who wrote last and the unread messages, at most eight. */
+    private class Talk(val chat: Chat, val who: Contact, val list: List<Triple<Message, Contact?, app.relay.core.FileRow?>>)
+
+    private suspend fun talkOf(e: Engine, id: String, sender: String? = null): Talk? = e.tx {
+        val chat = chat(id) ?: return@tx null
+        val list = unread(id).filter { it.kind != MessageKind.NOTICE }.takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
+        val who = contact(sender ?: list.lastOrNull()?.first?.sender ?: id) ?: return@tx null
+        Talk(chat, who, list)
+    }
+
+    /** Whether the chat's notification is up now. */
+    private fun showing(chat: String) = runCatching { system.activeNotifications.any { it.id == MESSAGE && it.tag == chat } }.getOrDefault(false)
+    private val system get() = app.getSystemService(NotificationManager::class.java)
+
+    /** Whether a chat may say something at all, by its own settings and the person's. */
+    private fun heard(e: Engine, chat: Chat, mention: Boolean): Boolean {
+        val s = e.settings.value
+        if (!s.notify || chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return false
+        return !(chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention)
+    }
+
     private suspend fun message(e: Engine, m: Message, mention: Boolean) {
         if (onScreen(e, m.chat) || m.kind == MessageKind.NOTICE) return
-        val s = e.settings.value
-        val (chat, who, list) = e.tx { Triple(chat(m.chat), contact(m.sender), unread(m.chat).filter { it.kind != MessageKind.NOTICE }.takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()?.kind) }) }
-        if (chat == null || who == null) return
-        if (chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return
-        if (chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention) return
-        suspend fun post() = try { manager.notify(chat.id, MESSAGE, withContext(Dispatchers.IO) { talk(e, chat, who, list) }); true } catch (_: SecurityException) { false }
-        if (!post()) {
-            // Android refuses the whole notification if the app may no longer read the sound picked for it: a message is worth more than its sound.
-            val kind = if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
-            if (!s.tone(kind).startsWith("content:")) return // not allowed at all: the chat list still shows it
-            e.save { it.withTone(kind, Tone.PHONE) }; voiced(kind, e.settings.value)
-            post()
+        val t = talkOf(e, m.chat, m.sender) ?: return
+        if (t.list.isEmpty() || !heard(e, t.chat, mention)) return
+        post(e, t, quiet = false)
+    }
+
+    /**
+     * Something changed in a chat whose notification may be up: read here or on another phone, a message edited, deleted
+     * or gone by its timer. Nothing unread: it goes. Otherwise it shows what is true now, without a sound.
+     */
+    private suspend fun again(e: Engine, id: String) {
+        val t = talkOf(e, id)
+        if (t == null || t.list.isEmpty() || !e.settings.value.notify || t.chat.locked && e.settings.value.preview == Preview.NOTHING) { clear(id); return }
+        if (showing(id)) post(e, t, quiet = true)
+    }
+
+    /** After the phone started again Android has forgotten every notification: the unread chats are shown once more, quietly. */
+    suspend fun restore(e: Engine) {
+        if (!e.settings.value.notify) return
+        for (c in e.tx { chats() }.filter { it.unread > 0 }.sortedBy { it.lastAt }) {
+            if (!heard(e, c, c.mentions > 0) || showing(c.id)) continue
+            val t = talkOf(e, c.id) ?: continue
+            if (t.list.isNotEmpty()) post(e, t, quiet = true)
         }
     }
 
-    private suspend fun talk(e: Engine, chat: Chat, who: Contact, list: List<Triple<Message, Contact?, Int?>>): Notification {
+    /** The answer written in the notification shows in it while it is sent, as one's own line. */
+    suspend fun answering(e: Engine, chat: String, words: String) {
+        val t = talkOf(e, chat) ?: return
+        if (t.list.isNotEmpty() && showing(chat)) post(e, t, quiet = true, answer = words)
+    }
+
+    private suspend fun post(e: Engine, t: Talk, quiet: Boolean, answer: String? = null): Boolean {
+        suspend fun go() = try {
+            val n = withContext(Dispatchers.IO) { talk(e, t, quiet, answer) }
+            manager.notify(t.chat.id, MESSAGE, n); summary(with = t.chat.id to n); true
+        } catch (_: SecurityException) { false }
+        if (go()) return true
+        // Android refuses the whole notification if the app may no longer read the sound picked for it: a message is worth more than its sound.
+        val kind = if (t.chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
+        if (!e.settings.value.tone(kind).startsWith("content:")) return false // not allowed at all: the chat list still shows it
+        e.save { it.withTone(kind, Tone.PHONE) }; voiced(kind, e.settings.value)
+        return go()
+    }
+
+    private suspend fun talk(e: Engine, t: Talk, quiet: Boolean, answer: String?): Notification {
+        val (chat, who, list) = Triple(t.chat, t.who, t.list)
         val s = e.settings.value
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
         val title = if (group) chat.title else who.shown
         val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup("messages")
-        if (level == Preview.NOTHING) return b.setContentText(if (list.size == 1) "New message" else "${list.size} new messages").build()
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup(GROUP)
+        if (quiet) b.setSilent(true).setOnlyAlertOnce(true)
+        val count = if (list.size == 1) "New message" else "${list.size} new messages"
+        // What the summary of several chats may say about this one.
+        b.extras.putInt(COUNT, list.size)
+        when (level) {
+            Preview.ALL -> b.extras.putString(LINE, "$title: ${words(list.last().first, list.last().third)}")
+            Preview.NAME -> b.extras.putString(LINE, "$title: " + if (list.size == 1) "new message" else "${list.size} new messages")
+        }
+        if (level == Preview.NOTHING) return b.setContentText(count).build()
         val me = Person.Builder().setName("You").setKey("me").build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title.takeIf { group }).setGroupConversation(group)
         for ((m, c, file) in list) {
             val p = Person.Builder().setName(c?.shown ?: "Contact").setKey(m.sender).setIcon(face(e, c?.avatar, m.sender)).build()
-            style.addMessage(if (level == Preview.ALL) preview(m, file ?: -1) else "New message", m.at, p)
+            val line = NotificationCompat.MessagingStyle.Message(if (level == Preview.ALL) words(m, file) else "New message", m.at, p)
+            if (level == Preview.ALL && !m.deleted && file != null) picture(e, file)?.let { line.setData("image/jpeg", it) }
+            style.addMessage(line)
         }
+        if (answer != null) style.addMessage(answer, e.now(), null as Person?)
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
         // An answer without opening the app. On a locked phone Android asks for the unlocking first, so nobody else writes in this person's name.
@@ -226,6 +293,47 @@ class Notifier(private val graph: Graph) {
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).setShowsUserInterface(false).setAuthenticationRequired(true).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
+    }
+
+    /** The words of one message in a notification: a voice message says how long it is. */
+    private fun words(m: Message, f: app.relay.core.FileRow?): String {
+        if (!m.deleted && m.body.isBlank() && f?.kind == FileKind.VOICE && f.millis > 0) return "Voice message (${length(f.millis)})"
+        return preview(m, f?.kind ?: -1)
+    }
+
+    /**
+     * The small picture of a photo or a video, as Android shows it in the notification: the photo itself once it is on the
+     * phone, else its preview. Never of what was sent to be seen once.
+     */
+    private fun picture(e: Engine, f: app.relay.core.FileRow): Uri? {
+        if (f.once || f.kind != FileKind.IMAGE && f.kind != FileKind.VIDEO) return null
+        val whole = f.kind == FileKind.IMAGE && f.state == FileState.READY && f.path != null
+        val thumb = f.thumb
+        if (!whole && thumb == null) return null
+        return ShareProvider.keep(app, "n-${f.id}", "photo.jpg", "image/jpeg") { if (whole) e.media.open(f) else thumb!!.inputStream() }
+    }
+
+    /**
+     * One notification for several chats, as Android groups them: how many messages from how many chats, and a line for each
+     * chat as far as notifications may tell. [with] has just been posted, [without] has just gone: Android may not know yet.
+     */
+    private fun summary(with: Pair<String, Notification>? = null, without: String? = null) = runCatching {
+        val up = system.activeNotifications.filter { it.id == MESSAGE && it.tag != SUMMARY && it.notification.group == GROUP && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+            .associate { it.tag to it.notification }.toMutableMap()
+        with?.let { up[it.first] = it.second }
+        without?.let { up.remove(it) }
+        if (up.size < 2) { manager.cancel(SUMMARY, MESSAGE); return@runCatching }
+        val all = up.values.sortedByDescending { it.`when` }
+        val n = all.sumOf { it.extras.getInt(COUNT, 1) }
+        val title = "$n new messages from ${all.size} chats"
+        val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        val lines = all.mapNotNull { it.extras.getString(LINE) }.take(6)
+        lines.forEach { style.addLine(it) }
+        val hidden = NotificationCompat.Builder(app, all.first().channelId).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).build()
+        val b = NotificationCompat.Builder(app, all.first().channelId).setSmallIcon(R.drawable.mark).setColor(COLOR).setContentTitle(title).setContentText(lines.firstOrNull())
+            .setStyle(style).setGroup(GROUP).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true).setNumber(n)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open("home")).setAutoCancel(true)
+        post(SUMMARY, b)
     }
 
     /** Lets Android show the chat as a conversation, with its own settings. Holds no message text; never for a hidden chat. */
@@ -305,7 +413,7 @@ class Notifier(private val graph: Graph) {
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
     fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun clear(chat: String) { manager.cancel(chat, MESSAGE); manager.cancel("r-$chat", MESSAGE) }
+    fun clear(chat: String) { manager.cancel(chat, MESSAGE); manager.cancel("r-$chat", MESSAGE); summary(without = chat) }
     fun cancel(tag: String) = manager.cancel(tag, MESSAGE)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -319,6 +427,10 @@ class Notifier(private val graph: Graph) {
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
+        /** The group of all chats' notifications, its summary, and what each chat tells the summary. */
+        const val GROUP = "messages"; const val SUMMARY = "summary"; private const val LINE = "relay.line"; private const val COUNT = "relay.count"
+        /** The length of a voice message, as 0:12. */
+        fun length(ms: Long): String { val t = (ms + 500) / 1000; return "${t / 60}:${(t % 60).toString().padStart(2, '0')}" }
         /** Category of the chats in Android's share sheet, as in res/xml/shortcuts.xml. */
         const val SHARE = "app.relay.SHARE"
         private const val CHAT = "chat."
@@ -349,8 +461,9 @@ class ActionReceiver : BroadcastReceiver() {
                 when (i.action) {
                     Notifier.READ -> e.chats.read(chat)
                     Notifier.REPLY -> RemoteInput.getResultsFromIntent(i)?.getCharSequence(Notifier.REPLY)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        e.chats.read(chat)
+                        c.graph.notifier.answering(e, chat, it) // the answer shows at once; without a connection it waits in the chat and goes later
                         e.chats.send(chat, it)
+                        e.chats.read(chat)
                     }
                 }
                 c.graph.notifier.clear(chat)

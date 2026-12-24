@@ -190,6 +190,8 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
     when (m) {
         is Mind.Simple -> Card(out = 0.dp) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Say(if (m.own != null) "This phone has Gemini Nano" else "Simple helpers are on", Type.titleSmall)
+            val failed by a.graph.assistant.failed.collectAsStateWithLifecycle()
+            failed?.let { Say(problem(it), Type.bodySmall, color = Ui.c.danger) } // why the last download did not finish
             Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
             Button(if (m.own != null) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.own != null) a.graph.assistant.fetch(m.own) else onSettings() }
         } }
