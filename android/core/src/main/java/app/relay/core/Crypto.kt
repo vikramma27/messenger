@@ -42,7 +42,7 @@ import java.util.UUID
  */
 class Crypto(private val dao: Dao, private val now: () -> Long, private val onNewIdentity: (account: String) -> Unit) {
 
-    private object Type { const val ONE_TIME = 0; const val SIGNED = 1; const val KYBER_ONCE = 2; const val KYBER_LAST = 3 }
+    internal object Type { const val ONE_TIME = 0; const val SIGNED = 1; const val KYBER_ONCE = 2; const val KYBER_LAST = 3 }
 
     // ---- this account
 
