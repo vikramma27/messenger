@@ -81,7 +81,7 @@ fun PlayTab() {
         ?: if (t.seats.orEmpty().any { it.bot }) "Against the app" else if (t.seats.orEmpty().size == 1 && t.status != "lobby") "On your own" else "Table"
 
     Column(Modifier.fillMaxSize()) {
-        TopBar("Play")
+        HomeBar("Play")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }

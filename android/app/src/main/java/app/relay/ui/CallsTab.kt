@@ -46,7 +46,7 @@ fun CallsTab() {
     val list = all?.filter { !missed || it.call.end == CallEnd.MISSED }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
+            HomeBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
             if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
             when {
                 list == null -> Skeleton()

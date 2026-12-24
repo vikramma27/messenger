@@ -76,7 +76,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Hushword, Beadfall, Homeward, Shades, Bazaar: rules | yes | yes | yes | in the service |
+| Hushword, Beadfall, Homeward, Shades: rules | yes | yes | yes | in the service |
 | Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; only tables with two or more people have a time limit |
 | Chat and calls during a game | yes | no | part | the game page opens the chat; the call screen offers "Play a game together" |
 

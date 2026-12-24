@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.startup.InitializationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
+import app.relay.ai.Assistant
+import app.relay.ai.Catalogue
 import app.relay.calls.Calls
 import app.relay.core.Engine
 import app.relay.core.Phone
@@ -57,12 +59,17 @@ private fun wakeTheScreen() {
     queue.clear(); field("scheduledTrampolineDispatch").setBoolean(d, false); field("scheduledFrameDispatch").setBoolean(d, false)
 }
 
+/** Stands in for Hugging Face; nothing answers here unless a test says so. */
+var modelSite = "http://127.0.0.1:9"
+
 open class BenchGraph(app: Application, val phone: Phone, private val studio: FakeStudio = FakeStudio(), val outside: FakeOutside = FakeOutside()) : Graph(app) {
     override val secrets get() = phone.secrets
     override val deviceName get() = phone.name
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside) }
+    /** Without Google's library and without the internet. */
+    override val assistant by lazy { Assistant(this, { emptyList() }, catalogue = Catalogue(app, modelSite)) }
 }
 
 typealias Rule = AndroidComposeTestRule<*, MainActivity>

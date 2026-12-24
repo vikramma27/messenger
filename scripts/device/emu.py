@@ -1,0 +1,87 @@
+"""Drives an emulator (port 5580 only) by what is written on the screen. No window is ever opened."""
+import os, re, subprocess, sys, time, xml.etree.ElementTree as E
+SDK = (os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or '').replace('\\', '/').rstrip('/') + '/'
+OUT = os.environ.get('OUT', 'build/device') + '/'
+QUIET = {'creationflags': 0x08000000} if os.name == 'nt' else {}
+EXE = '.exe' if os.name == 'nt' else ''
+SERIAL = 'emulator-5580'
+def adb(*a, raw=False, ok=True, t=60):
+    r = subprocess.run([SDK + 'platform-tools/adb' + EXE, '-s', SERIAL, *a], capture_output=True, timeout=t, **QUIET)
+    if ok and r.returncode: raise RuntimeError(f"adb {a}: {(r.stderr or r.stdout)[:300]}")
+    return r.stdout if raw else r.stdout.decode('utf-8', 'replace').strip()
+def sh(c, **k): return adb('shell', c, **k)
+def start():
+    a = [SDK + 'emulator/emulator' + EXE, '-avd', os.environ.get('AVD', 'relay_s26u'), '-port', '5580', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', '3072', '-cores', '4']
+    os.makedirs(OUT, exist_ok=True)
+    p = subprocess.Popen(a, stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT, **QUIET)
+    end = time.time() + 600
+    while time.time() < end:
+        try:
+            if sh('getprop sys.boot_completed', ok=False, t=10) == '1': return print('booted')
+        except Exception: pass
+        if p.poll() is not None: break
+        time.sleep(4)
+    print(open(OUT + 'emulator.log', encoding='utf-8', errors='replace').read()[-1500:])
+    sys.exit('did not boot')
+def nodes():
+    for _ in range(4):
+        x = adb('exec-out', 'uiautomator dump /dev/tty', raw=True, ok=False).decode('utf-8', 'replace')
+        i, j = x.find('<?xml'), x.rfind('</hierarchy>')
+        if i >= 0 and j > 0:
+            out = []
+            for n in E.fromstring(x[i:j + 12]).iter('node'):
+                w = n.get('text') or n.get('content-desc')
+                b = list(map(int, re.findall(r'\d+', n.get('bounds'))))
+                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package')))
+            return out
+        time.sleep(0.6)
+    return []
+def words(): return [n[0] for n in nodes() if n[0]]
+def find(t, exact=False):
+    m = [n for n in nodes() if t in (n[1], n[2])] or ([] if exact else [n for n in nodes() if t.lower() in (n[1] + '|' + n[2]).lower()])
+    return m[-1] if m else None
+def see(t, s=25, exact=False):
+    end = time.time() + s
+    while time.time() < end:
+        n = find(t, exact)
+        if n: return n
+        time.sleep(0.4)
+    shot('FAIL'); raise AssertionError(f'not on screen: {t!r}. There is: {words()}')
+def tap(t, s=25, exact=False):
+    b = see(t, s, exact)[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.5)
+def write(label, text):
+    """Taps the field under or with this label and types (ASCII only)."""
+    f = [n for n in nodes() if 'EditText' in (n[4] or '')]
+    l = find(label); assert f, f'no field; {words()}'
+    b = min(f, key=lambda n: abs(n[3][1] - (l[3][1] if l else 0)))[3]
+    sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
+    sh("input text '" + text.replace(' ', '%s').replace("'", "") + "'")
+    for _ in range(30):
+        if any(text.replace("'", "") in n[1] for n in nodes() if 'EditText' in (n[4] or '')): return
+        time.sleep(0.4)
+    raise AssertionError(f'typed text did not arrive: {text!r}')
+def back(): sh('input keyevent 4'); time.sleep(0.5)
+def shot(name):
+    os.makedirs(OUT, exist_ok=True); p = f'{OUT}{name}.png'
+    open(p, 'wb').write(adb('exec-out', 'screencap -p', raw=True)); return p
+def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
+def calm(most=240):
+    """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""
+    end = time.time() + most; quiet = 0
+    while time.time() < end and quiet < 3:
+        busy = [float(x) for x in re.findall(r'(\d+)%idle', sh('top -b -n 1 -d 3 | head -8', ok=False, t=30))]
+        cores = float(sh('nproc', ok=False) or 1) * 100
+        quiet = quiet + 1 if busy and busy[-1] > cores * 0.6 else 0
+        time.sleep(3)
+    print('calm' if quiet >= 3 else 'still busy', round(most - (end - time.time())), 's', flush=True)
+def stuck():
+    """Every time an app did not answer for five seconds: which one, why, and what its main thread did then."""
+    l = [x for x in adb('logcat', '-d', '-s', 'ActivityManager:E', ok=False).splitlines() if 'ANR in' in x or 'Reason:' in x]
+    adb('root', ok=False); time.sleep(3)
+    for f in sh('ls /data/anr', ok=False).split()[:3]:
+        t = sh(f'cat /data/anr/{f}', ok=False); i = t.find('"main"')
+        if i >= 0: l += ['-- ' + f] + t[i:i + 2500].splitlines()
+    return l
+def stop(): adb('emu', 'kill', ok=False)
+def open_link(pkg, link): sh(f"am start -W -a android.intent.action.VIEW -d '{link}' {pkg}"); time.sleep(1)
+if __name__ == '__main__': globals()[sys.argv[1]](*sys.argv[2:])

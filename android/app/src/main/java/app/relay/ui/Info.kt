@@ -112,7 +112,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
             Quick(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }
             Quick(R.drawable.ic_call, "Call") { call(p.id, false) }
             Quick(R.drawable.ic_videocam, "Video") { call(p.id, true) }
-            if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = 2 }
+            if (x != null) Quick(R.drawable.ic_casino, "Play") { nav.home(); nav.tab = Spot.PLAY }
         } else when (p.bond) {
             Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
             Bond.ASKED -> Say("Waiting for an answer", color = Ui.c.text2)

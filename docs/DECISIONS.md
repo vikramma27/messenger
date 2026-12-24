@@ -11,7 +11,7 @@ Short records: what, why, what it costs. Newest last. A record that was replaced
 7. **No push service.** Google would learn when messages arrive, and a project would have to be kept. Cost: a quiet notification while connected, or messages after up to 15 minutes. The person chooses.
 8. **Mesh calls.** End-to-end encryption without a trick, and no media server. Cost: 6 people, 4 with video.
 9. **The server referees games.** Fair dice and hidden cards need a neutral place. Cost: it can see the moves. Chat during a game stays encrypted. *Still true, with the service in the role of the server (21).*
-10. **Own games with own rules, names and pictures.** Hushword, Beadfall, Homeward, Shades and Bazaar are in the style of well-known games but copy no protected name, board or picture.
+10. **Own games with own rules, names and pictures.** Hushword, Beadfall, Homeward and Shades are in the style of well-known games but copy no protected name, board or picture.
 11. **The phone's own language model first, then a downloaded one, then honest simple helpers.** Nobody needs to download 2 GB to write a message. Without a model the app does not pretend to be clever.
 12. **Google's library for the phone's own model is optional at build time** (`-PphoneAi=false`). It is not open source, which does not fit AGPL-3.0 if the app is given to others. The default has it, because it was asked for.
 13. **Two vaults always exist.** So storage does not show whether the second PIN is in use. It is described as hiding, never as encryption.

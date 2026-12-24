@@ -2,13 +2,30 @@ package app.relay
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
+import app.relay.ai.Brain
+import app.relay.ai.Catalogue
+import app.relay.ai.MODELS
 import app.relay.ai.Mind
 import app.relay.ai.Model
 import app.relay.ai.Models
+import app.relay.ai.Own
 import app.relay.ai.Simple
+import app.relay.ai.nanoName
+import app.relay.ai.offered
+import app.relay.core.Chat
+import app.relay.core.ChatKind
+import app.relay.core.Contact
+import app.relay.core.Message
 import app.relay.core.Phone
+import app.relay.work.ModelWork
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,12 +106,174 @@ class AssistantTest {
         try {
             val g = BenchGraph(ApplicationProvider.getApplicationContext(), phone).also { it.state.value = Graph.State.Open(phone.e) }
             var made = 0
-            val a = Assistant(g) { made++; null }
+            val a = Assistant(g, { made++; emptyList() })
             assertNull(a.ask(Assistant.Task.ASK, "Hello"))
             assertEquals(0, made); assertEquals(Mind.Off, a.mind.value)
             phone.e.save { it.copy(ai = true) }
             assertNull(a.ask(Assistant.Task.ASK, "Hello")) // on, but no model on this phone
-            assertEquals(Mind.Simple(false), a.mind.value)
+            assertEquals(Mind.Simple(null), a.mind.value)
         } finally { phone.close() }
+    }
+
+    // ---- a model that only repeats what it was given
+
+    private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null) : Brain {
+        override val name = "Echo"; override val reach = 5_000
+        var given = ""; var rested = 0; var writing = false
+        override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flow { given = text; writing = true; hold?.await(); writing = false; emit("answer") }
+        override fun rest() { if (!writing) rested++ }
+        override fun close() = Unit
+    }
+
+    /** The assistant with [brain] behind a model file that is there. */
+    private fun bench(brain: Brain, patience: Long = 60_000, work: suspend (Phone, Assistant) -> Unit) {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val phone = Phone("Local User phone")
+        try {
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            val a = Assistant(g, { emptyList() }, { _, _ -> brain }, patience)
+            a.models.file(MODELS.first()).apply { parentFile!!.mkdirs(); writeText("model") }
+            runBlocking { phone.e.save { it.copy(ai = true) }; work(phone, a) }
+            a.models.drop(MODELS.first())
+        } finally { phone.close() }
+    }
+
+    private suspend fun Phone.chat(id: String, name: String, vararg texts: String, locked: Boolean = false, from: Long = 1_000_000) = e.tx {
+        put(Contact(id, handle = name.lowercase(), name = name)); put(Chat(id, ChatKind.DIRECT, locked = locked))
+        texts.forEachIndexed { i, s -> add(Message(guid = "$id-$i", chat = id, sender = if (s.startsWith("Me: ")) "" else id, mine = s.startsWith("Me: "), at = from + i * 1_000, body = s.removePrefix("Me: "))) }
+    }
+
+    @Test fun aQuestionIsAnsweredFromTheChats() { val echo = Echo(); bench(echo) { p, a ->
+        p.chat("c1", "Contact", "The train leaves at seven", "Bring the blue umbrella", "Me: I will bring the umbrella", "Good night")
+        p.chat("c2", "Guest", "Rain tomorrow, take an umbrella", "Lunch at noon")
+        p.chat("c3", "Host", "The umbrella hides a secret", locked = true)
+        val found = a.find("Who said something about the umbrella?")
+        assertEquals(setOf("c1-1", "c1-2", "c2-0"), found.map { it.message.guid }.toSet())
+        assertEquals("answer", a.answer("Who said something about the umbrella?", found)!!.last())
+        assertTrue(echo.given, "Contact" in echo.given && "Me, " in echo.given && "blue umbrella" in echo.given && echo.given.endsWith("Question: Who said something about the umbrella?"))
+        assertFalse("a locked chat stays closed", "secret" in echo.given)
+        assertTrue("a name alone means the end of that chat", a.find("What did Guest say?").any { it.message.guid == "c2-1" })
+        assertTrue(a.find("volcano").isEmpty()); assertTrue(a.find("what is this?").isEmpty())
+    } }
+
+    @Test fun theModelLeavesTheMemory() { val echo = Echo(); bench(echo, patience = 200) { _, a ->
+        a.ask(Assistant.Task.ASK, "Hello")!!.last(); assertEquals(0, echo.rested)
+        idle { echo.rested > 0 }
+        val before = echo.rested
+        (ApplicationProvider.getApplicationContext<Application>()).onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        idle { echo.rested > before }
+    } }
+
+    @Test fun nobodyTakesTheModelAwayInTheMiddleOfASentence() { val hold = kotlinx.coroutines.CompletableDeferred<Unit>(); val echo = Echo(hold); bench(echo) { _, a ->
+        val answer = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { a.ask(Assistant.Task.ASK, "Hello")!!.last() }
+        idle { echo.writing }
+        a.rest(); Thread.sleep(100); assertEquals(0, echo.rested)
+        hold.complete(Unit); assertEquals("answer", answer.await())
+    } }
+
+    /** Lets the main thread work until [done]. */
+    private fun idle(done: () -> Boolean) { val end = System.currentTimeMillis() + 5_000; while (!done()) { assertTrue("waited too long", System.currentTimeMillis() < end); org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) } }
+
+    @Test fun guessesWhoSpeaksWhat() {
+        assertEquals("ta", Simple.speech(listOf("எப்படி இருக்கீங்க?", "நாளைக்கு வரேன்", "ok sure"), "en"))
+        assertEquals("ta", Simple.speech(listOf("Epdi irukka, seri vaa", "naan varen, neenga?", "See you there"), "en"))
+        assertEquals("en", Simple.speech(listOf("How are you?", "See you there", "Good night"), "ta"))
+        assertEquals("ta", Simple.speech(emptyList(), "tl")); assertEquals("en", Simple.speech(listOf("ok"), "en"))
+        assertEquals(listOf("umbrella", "kudai", "குடை"), Simple.words("Who said the umbrella / kudai / குடை?"))
+    }
+
+    @Test fun theListHoldsOnlyWhatRunsOnAPhone() {
+        val all = Catalogue.choose(javaClass.getResource("/models.json")!!.readText())
+        println("MODELS " + all.joinToString { it.repo + " = " + it.file })
+        assertTrue("${all.size}", all.size in 6..20)
+        assertTrue(all.any { it.repo == "gemma-4-E2B-it-litert-lm" && it.file == "gemma-4-E2B-it.litertlm" }); assertTrue(all.any { it.repo == "Qwen3-1.7B" })
+        assertTrue(all.none { Regex("embed|whisper|parakeet|kokoro|tts|-VL|Tensor|Qualcomm|MediaTek|intel|web|gpu", RegexOption.IGNORE_CASE).containsMatchIn(it.repo + it.file) })
+        assertEquals(all.size, all.map { it.repo }.toSet().size)
+        assertEquals("Gemma 4 E2B", Catalogue.title("gemma-4-E2B-it-litert-lm")); assertEquals("Qwen2.5 1.5B", Catalogue.title("Qwen2.5-1.5B-Instruct"))
+        assertEquals(listOf(4, 7, 14), listOf(343_000_000L, 2_482_000_000L, 7_000_000_000L).map(Catalogue::memory))
+        assertEquals("Gemma 4 E2B", Catalogue.best(MODELS, 12)!!.name); assertEquals("Qwen3 0.6B", Catalogue.best(MODELS, 6)!!.name); assertNull(Catalogue.best(MODELS, 2))
+    }
+
+    @Test fun theListComesFromTheSiteOnceADay() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        var asked = 0; var there = true
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                if (x.requestMethod == "HEAD") { x.responseHeaders.add("X-Linked-Size", "977184032"); x.responseHeaders.add("X-Linked-ETag", "\"" + "a".repeat(64) + "\""); x.responseHeaders.add("Location", "http://127.0.0.1:9/"); x.sendResponseHeaders(302, -1) }
+                else { asked++; val b = javaClass.getResource("/models.json")!!.readBytes(); if (there) { x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } } else x.sendResponseHeaders(503, -1) }
+                x.close()
+            }
+            start()
+        }
+        try {
+            var now = System.currentTimeMillis()
+            fun list() = Catalogue(app, "http://127.0.0.1:${server.address.port}") { now }
+            assertEquals(MODELS.map { it.id }, list().known().map { it.id })
+            there = false; assertTrue(runCatching { runBlocking { list().look() } }.isFailure)
+            there = true; val all = runBlocking { list().look() }
+            val q = all.first { it.id == "Qwen3-1.7B" }
+            assertEquals(977184032L, q.size); assertEquals(5, q.memory); assertEquals("apache-2.0", q.licence); assertTrue(q.url.endsWith("/litert-community/Qwen3-1.7B/resolve/main/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"))
+            assertEquals("each model once", all.size, all.map { it.name }.toSet().size)
+            val before = asked; runBlocking { list().look() }; assertEquals(before, asked)
+            now += 90_000_000; there = false; assertEquals("the old list is better than none", all.size, runBlocking { list().look() }.size)
+        } finally { server.stop(0) }
+    }
+
+    private class Built(override val id: String, var now: Own.Status) : Own {
+        override val name = "Gemini Nano 4"; override val reach = 6_000; var fetched = 0
+        override suspend fun status() = now
+        override fun download() = kotlinx.coroutines.flow.flow { fetched++; emit(0.5f); now = Own.Status.Ready; emit(1f) }
+        override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flowOf("nano")
+        override fun close() = Unit
+    }
+
+    @Test fun thePhonesOwnModelIsFoundAndUsed() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val phone = Phone("Local User phone")
+        try {
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            val stable = Built("phone", Own.Status.No(606)); val preview = Built("phone-preview", Own.Status.No(0))
+            val a = Assistant(g, { listOf(stable, preview) })
+            runBlocking {
+                phone.e.save { it.copy(ai = true) }
+                a.wake()
+                assertEquals(Mind.Simple(null), a.mind.value); assertEquals(Own.Status.No(606), a.nanos.value!!.first().status)
+                preview.now = Own.Status.Can
+                a.lookAgain()
+                if (preview.fetched == 0) { assertEquals(Mind.Simple("phone-preview"), a.mind.value); a.fetch("phone-preview") } // on Wi-Fi it fetches by itself
+                idle { a.mind.value == Mind.Ready("Gemini Nano 4") }
+                assertEquals(1, preview.fetched); assertEquals("phone-preview", phone.e.settings.value.aiEngine)
+                assertEquals("nano", a.ask(Assistant.Task.ASK, "Hello")!!.last())
+            }
+        } finally { phone.close() }
+        assertEquals(listOf("Gemini Nano 4, fast", "Gemini Nano 3", "Gemini Nano 4", null), listOf("nano-v4-fast", "nano-v3", "NANO-V4-full", "something").map(::nanoName))
+    }
+
+    @Test fun theDownloadGoesOnWithoutTheApp() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val data = Random(3).nextBytes(400_000)
+        var broken = true
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                val from = x.requestHeaders.getFirst("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+                val part = data.copyOfRange(from, data.size)
+                x.sendResponseHeaders(if (from > 0) 206 else 200, part.size.toLong())
+                try { if (broken) { broken = false; x.responseBody.write(part, 0, 150_000); x.responseBody.flush() } else x.responseBody.use { it.write(part) } } finally { x.close() }
+            }
+            start()
+        }
+        val was = offered
+        val m = Model("test", "Test", "", "http://127.0.0.1:${server.address.port}/", data.size.toLong(), MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }, 1, 100)
+        offered = listOf(m)
+        try {
+            fun go() = runBlocking { TestListenableWorkerBuilder<ModelWork>(app).setInputData(Data.Builder().putString("id", "test").build()).build().fetchOnly() }
+            assertEquals("the line broke: it tries again by itself", ListenableWorker.Result.retry(), go())
+            val half = Models(app).started(m); assertTrue("$half", half in 1 until data.size)
+            assertEquals(ListenableWorker.Result.success(), go())
+            assertTrue(Models(app).file(m).readBytes().contentEquals(data))
+        } finally { offered = was; server.stop(0); Models(app).drop(m) }
     }
 }

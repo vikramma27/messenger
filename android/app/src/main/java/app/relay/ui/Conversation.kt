@@ -297,7 +297,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
         val muted = x.chat.mutedUntil > now
         Menu(listOfNotNull(
             MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
-            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = 3 } else null,
+            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
             if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Sends later", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },
             MenuItem("Photos, files and links", R.drawable.ic_photo_library) { nav.go(Page.Gallery(x.chat.id)) },

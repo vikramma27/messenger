@@ -4,7 +4,7 @@ import { Kinds, newGame, restoreGame } from "../src/games/index.ts";
 import { Splitmix, hostile, midGame, setRNG, snap, tryApply, viewJSON, viewMap } from "./gamehelp.ts";
 
 // The shared helpers (splitmix and script RNGs, simulate, hostile, inLegal, legalAccepted, ...)
-// live in gamehelp.ts. The engine-specific tests are in ludo/vannam/santhai.test.ts.
+// live in gamehelp.ts. The engine-specific tests are in ludo/vannam.test.ts.
 
 test("TestNewAndKinds", () => {
   for (const k of Kinds) {

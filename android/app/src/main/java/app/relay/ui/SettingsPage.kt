@@ -184,7 +184,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var timer by remember { mutableStateOf(false) }
     Card {
         Item("Disappearing messages", "New chats start with: ${TIMERS.find { it.first == s.timer }?.second ?: span(s.timer)}", R.drawable.ic_timer) { timer = true }; Line()
-        Toggle("Status", "Shows the status of your contacts above your chats.", s.showStatus, icon = R.drawable.ic_auto_stories) { on -> set { it.copy(showStatus = on) } }
+        Toggle("Status", "A place in the bar for the status of your contacts and for yours. They disappear after 24 hours.", s.showStatus, icon = R.drawable.ic_auto_stories) { on -> set { it.copy(showStatus = on) } }
     }
     Section("Writing")
     Card {

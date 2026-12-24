@@ -35,6 +35,7 @@ import app.relay.core.newId
 import app.relay.core.online
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.Spot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -247,7 +248,7 @@ class TourTest {
         val bad = ArrayList<String>()
         fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
         val nav = rule.activity.nav!!
-        listOf("chats", "calls", "play", "assistant").forEachIndexed { i, n -> page("tab-$n") { nav.home(); nav.tab = i } }
+        Spot.entries.forEach { s -> page("tab-${s.name.lowercase()}") { nav.home(); nav.tab = s }; rule.see("You") } // one's own picture is at every place
         pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
         val acts = Acts(app.graph, app.graph.scope)
         fun call(name: String, group: Boolean = false, video: Boolean = false, set: Call.() -> Unit) = page("call-$name") {
