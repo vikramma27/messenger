@@ -10,6 +10,7 @@ import app.relay.core.Relay
 import app.relay.core.Story
 import app.relay.core.StoryViewer
 import app.relay.ui.Page
+import app.relay.ui.Spot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -112,9 +113,9 @@ class BackWaysTest {
         val now = e.now()
         rule.work { e.tx { add(Story("s2", "c1", now, now + 86_400_000, "Morning", 0, false)) } }
         rule.runOnUiThread { rule.activity.door.value = Door.Open("status/c1") }
-        rule.waitUntil(10_000) { rule.activity.nav!!.tab == app.relay.ui.Spot.STATUS }
+        rule.waitUntil(10_000) { rule.activity.nav!!.tab == Spot.STATUS }
         if (top() == Page.Status("c1")) back() // the part may have run out and closed the page by itself already
         assertEquals(Page.Home, top())
-        assertEquals(app.relay.ui.Spot.STATUS, rule.activity.nav!!.tab)
+        assertEquals(Spot.STATUS, rule.activity.nav!!.tab)
     }
 }
