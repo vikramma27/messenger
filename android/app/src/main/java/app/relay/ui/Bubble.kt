@@ -518,12 +518,12 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     val c = Ui.c
     val mine = x.message.mine
     val now by a.graph.voice.now.collectAsStateWithLifecycle()
+    val marks by a.graph.voice.marks.collectAsStateWithLifecycle()
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val on = now?.takeIf { it.file.id == f.id }
+    val at = on?.at ?: marks[f.id]
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
-    val bars = remember(f.wave) { Recorder.bars(f.wave) }
-    val share = if (on != null && f.millis > 0) (on.at.toFloat() / f.millis).coerceIn(0f, 1f) else 0f
     var text by remember(f.id) { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val can = a.graph.assistant.canHear
@@ -537,20 +537,14 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
             }
             Column(Modifier.weight(1f)) {
                 if (f.kind == FileKind.AUDIO && f.name.isNotEmpty()) Say(f.name, Type.titleSmall, lines = 1)
-                Canvas(Modifier.fillMaxWidth().height(32.dp).pointerInput(f.id) { detectTapGestures { o -> if (a.graph.voice.now.value?.file?.id == f.id) a.graph.voice.seek(o.x / size.width) else t.onPlay(x, f) } }.semantics { contentDescription = "${length(f.millis)} long" }) {
-                    // The voice is a plucked string: as wide as it was loud, with a bead where the ear is.
-                    val base = if (mine) c.onBubbleOut else c.text; val h = size.height / 2; val top = h - 2.dp.toPx()
-                    fun y(u: Float): Float { val i = u * (bars.size - 1); val k = i.toInt().coerceIn(0, bars.size - 1); val v = bars[k] + (bars[minOf(k + 1, bars.size - 1)] - bars[k]) * (i - k); return h + top * v.coerceIn(0.08f, 1f) * sin(2 * Math.PI.toFloat() * 22 * u) }
-                    fun string(a: Float, b: Float) = androidx.compose.ui.graphics.Path().apply { val n = (260 * (b - a)).toInt().coerceAtLeast(2); for (i in 0..n) { val u = a + (b - a) * i / n; if (i == 0) moveTo(u * size.width, y(u)) else lineTo(u * size.width, y(u)) } }
-                    val round = androidx.compose.ui.graphics.StrokeCap.Round
-                    if (share < 1f) drawPath(string(share, 1f), base.copy(alpha = 0.42f), style = Stroke(1.5.dp.toPx(), cap = round))
-                    if (share > 0f) { drawPath(string(0f, share), base, style = Stroke(1.9.dp.toPx(), cap = round)); drawCircle(base, 4.dp.toPx(), Offset(share * size.width, y(share))) }
-                }
+                // Drag along the string to choose where it plays from, also before the first play.
+                VoiceString(f.wave, f.millis, at, on?.playing == true, if (mine) c.onBubbleOut else c.text) { share -> a.graph.voice.seek(f, share) }
             }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(if (on != null) "${length(on.at)} / ${length(f.millis)}" else length(f.millis), color = quiet, style = Type.meta)
+            Text(if (at != null && at > 0) "${length(at)} / ${length(f.millis)}" else length(f.millis), color = quiet, style = Type.meta)
             if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
+            if (on?.ear == true) Glyph(R.drawable.ic_phone, size = 16.dp, tint = quiet, label = "Through the earpiece")
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             Spacer(Modifier.weight(1f))
         }
@@ -559,6 +553,12 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
 }
 
 // ---- calls, places, polls, lists
+
+/** The choices of each person as they count: only those the poll has, and one at most where only one may be chosen, whatever another phone sent. */
+internal fun counted(p: Poll, all: List<app.relay.core.Ballot>): Map<String, List<Int>> = all.associate { b ->
+    val picks = b.picks.split(',').mapNotNull(String::toIntOrNull).filter { it in p.options.indices }.distinct()
+    b.who to if (p.many) picks else picks.take(1)
+}
 
 @Composable
 private fun CallPiece(x: MessageItem, t: Thread) {
@@ -606,7 +606,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val c = Ui.c
     val mine = x.message.mine
     val quiet = if (mine) c.bubbleOutMeta else c.text2
-    val votes = x.ballots.associate { it.who to it.picks.split(',').mapNotNull(String::toIntOrNull) }
+    val votes = remember(x.ballots, p) { counted(p, x.ballots) }
     val my = votes[t.me].orEmpty()
     val people = votes.count { it.value.isNotEmpty() }
     var who by remember { mutableStateOf(false) }
