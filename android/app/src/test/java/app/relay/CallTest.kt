@@ -109,6 +109,29 @@ class CallTest {
         }
     }
 
+    /** Set-up time and delay of the signals between two engines on one computer (studio stood in): the numbers go to build/measurements. */
+    @Test fun setUpTimeAndDelayOnOneComputer() {
+        val rang = ArrayList<Long>(); val on = ArrayList<Long>()
+        repeat(5) {
+            val t0 = System.nanoTime()
+            a.ring(b.phone.id, false)
+            wait("ringing") { b.call?.stage == Stage.ASKING }
+            val t1 = System.nanoTime(); rang += (t1 - t0) / 1_000_000
+            b.calls.answer(false)
+            wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+            on += (System.nanoTime() - t1) / 1_000_000
+            a.calls.hangUp()
+            wait("both free") { a.free() && b.free() }
+            pass("screens closed", 15) { a.call == null && b.call == null }
+        }
+        val ring = rang.sorted()[2]; val up = on.sorted()[2]
+        java.io.File("build/measurements").apply { mkdirs() }.resolve("call.txt").writeText("ring reaches the other engine: median $ring ms of $rang
+answer to both connected: median $up ms of $on
+")
+        assertTrue("the ring takes $ring ms to arrive", ring < 3000)
+        assertTrue("connecting takes $up ms after the answer", up < 5000)
+    }
+
     @Test fun callIsAnsweredAndEnded() {
         connect()
         assertTrue(a.studio.mic && b.studio.mic)
