@@ -303,10 +303,20 @@ class Engine(
         }
     }
 
+    /** The message on its way at this moment: the others may have it before this phone hears so. */
+    @Volatile private var leaving: String? = null
+    private val begun = now()
+
+    /** Whether nobody can have this message yet. In doubt it is no: then taking it back is told to the others as well. */
+    internal fun Tx.stillHere(m: Message): Boolean {
+        val row = outboxOf(m.guid) ?: return false
+        return m.state != SendState.SENT && row.tries == 0 && (!row.ready || leaving != m.guid && m.at >= begun)
+    }
+
     private suspend fun drain() {
         var after = 0L
         while (me.value != null) {
-            val row = tx { nextOutbox(now(), after) } ?: return
+            val row = tx { nextOutbox(now(), after)?.also { leaving = it.guid } } ?: return
             after = row.id
             try {
                 deliver(row)
@@ -320,6 +330,8 @@ class Engine(
             } catch (_: IOException) {
                 tx { later(row) }
                 return // no network: everything else waits as well
+            } finally {
+                leaving = null
             }
         }
     }

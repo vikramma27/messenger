@@ -273,6 +273,17 @@ class TalkTest {
         until("gone although it was overtaken") { a.e.dao.message("overtaken") == null }
     }
 
+    /** The other phone can have a message before the own one hears that it was sent. Taking it back in that moment must reach the other phone. */
+    @Test fun takenBackWhileItIsBeingSent() = runBlocking {
+        val (a, b) = pair()
+        repeat(40) { i ->
+            val g = a.e.chats.send(b.id, "Number $i")
+            until("number $i") { b.e.dao.message(g) != null }
+            a.e.chats.delete(listOf(a.e.dao.message(g)!!), everywhere = true)
+        }
+        until("all taken back") { b.text(a.id).none { it.body.startsWith("Number") && !it.deleted } }
+    }
+
     @Test fun pollsListsPlacesAndStatus() = runBlocking {
         val (a, b) = pair()
         a.e.chats.sendPoll(b.id, Poll("Lunch?", listOf("Dosa", "Idli")))
