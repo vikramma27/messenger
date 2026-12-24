@@ -41,6 +41,7 @@ import app.relay.core.unb64
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -68,6 +69,7 @@ import kotlinx.coroutines.delay
 import app.relay.R
 import app.relay.core.FileKind
 import app.relay.core.FileRow
+import app.relay.core.FileState
 import app.relay.core.Story
 
 /** Words are printed on cloth; every colour keeps white text readable (at least 4.5 to 1). */
@@ -159,6 +161,12 @@ fun StatusPage(who: String) {
     var sheet by remember { mutableStateOf(false) }
     var feel by remember { mutableStateOf(false) }
     var words by remember(now) { mutableStateOf("") }
+    var typing by remember { mutableStateOf(false) }
+    var dropping by remember { mutableStateOf(false) }
+    // The order of the people as it was when the viewer opened: a person who was just seen moves down in the list, and the next
+    // one must still be the next one. Who comes new goes to the end.
+    var order by rememberSaveable { mutableStateOf(listOf<String>()) }
+    LaunchedEffect(people) { people?.map { it.contact.id }?.let { ids -> order = order.filter { it in ids || it == now } + ids.filter { it !in order } } }
     val audio = remember { c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var muted by rememberSaveable { mutableStateOf(audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) } // follows the phone's silent mode
     val mine = now == me?.id
@@ -173,7 +181,7 @@ fun StatusPage(who: String) {
     val f = files.firstOrNull()
     val ready = f == null || f.path != null
     val video = f?.kind == FileKind.VIDEO && ready
-    LaunchedEffect(s?.guid) { if (s != null && !s.seen) a.run { chats.seenStory(s) } }
+    LaunchedEffect(s?.guid, ready) { if (s != null && !s.seen && ready) a.run { chats.seenStory(s) } } // seen when it could be seen
     LaunchedEffect(f?.id, ready) { if (f != null && !ready) a.run { engine.media.fetch(f.id) } }
     // The next part is brought ahead of time only on Wi-Fi or another network that costs nothing.
     val next = all?.getOrNull(at + 1)
@@ -186,15 +194,15 @@ fun StatusPage(who: String) {
         val list = all ?: return
         feel = false
         if (at + by in list.indices) { at += by; return }
-        val order = people?.map { it.contact.id }.orEmpty()
-        val nextWho = order.getOrNull(order.indexOf(now) + by)
+        val here = order.indexOf(now) // -1: a muted person, opened on its own
+        val nextWho = if (here < 0) null else order.getOrNull(here + by)
         if (nextWho == null || mine) { if (by > 0) nav.back() else at = 0 } else now = nextWho
     }
 
     val share = remember { Animatable(0f) }
     val length = SHOWN + (s?.text?.length ?: 0) * 40
     val reader = (c.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
-    val paused = hold || sheet || feel || away || words.isNotEmpty()
+    val paused = hold || sheet || feel || away || words.isNotEmpty() || typing || dropping
     LaunchedEffect(s?.guid) { share.snapTo(0f) }
     LaunchedEffect(s?.guid, paused, ready, video) {
         if (s == null || paused || !ready || reader || video) return@LaunchedEffect // a screen reader needs its own time; a video counts itself
@@ -225,7 +233,7 @@ fun StatusPage(who: String) {
         }
         if (mine) Posting()
         Box(Modifier.weight(1f).fillMaxWidth().pointerInput(now, at, all?.size) {
-            detectTapGestures(onPress = { hold = true; tryAwaitRelease(); hold = false }, onTap = { if (it.x < size.width / 3) move(-1) else move(1) })
+            detectTapGestures(onPress = { hold = true; tryAwaitRelease(); hold = false }, onLongPress = {} /* held to look longer: letting go is no tap */, onTap = { if (it.x < size.width / 3) move(-1) else move(1) })
         }.pointerInput(mine) {
             if (!mine) detectVerticalDragGestures { ch, by -> if (by < -12) { ch.consume(); feel = true } } // swipe up: the reactions
         }.semantics { onClick("Next") { move(1); true } }, Alignment.Center) {
@@ -241,7 +249,8 @@ fun StatusPage(who: String) {
             Row(Modifier.clip(Shape.full).clickable(enabled = seen.isNotEmpty()) { sheet = true }.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_visibility, tint = Color.White, size = 20.dp); Say(if (seen.isEmpty()) "Nobody has seen it yet" else "Seen by ${seen.size}", Type.label, color = Color.White) }
             val saver = rememberSaver()
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
-            IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { a.run { chats.deleteStory(s) } }
+            IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
+            if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
             if (sheet) Sheet({ sheet = false }) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p ->
@@ -252,22 +261,26 @@ fun StatusPage(who: String) {
         } else if (s != null && person != null) Column(Modifier.fillMaxWidth()) {
             // A reaction or an answer goes to their chat, quoting this part of the status with its picture.
             var tick by remember(s.guid) { mutableIntStateOf(0) }
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
             val sent by androidx.compose.runtime.produceState<Message?>(null, s.guid, tick) { value = a.engine.tx { Stories.myReaction(this, person.id, s.guid) } }
+            var going by remember(s.guid) { mutableStateOf(false) } // a second quick tap waits for the first: never two reactions
             fun react(e: String) {
+                if (going) return
                 val was = sent
                 feel = false
-                if (was?.body == e) { a.run { chats.delete(listOf(was), everywhere = true); tick++ } ; return } // the same once more takes it back, in both chats
+                going = true
+                if (was?.body == e) { a.run { try { chats.delete(listOf(was), everywhere = true); tick++ } finally { going = false } }; return } // the same once more takes it back, in both chats
                 burst = e
-                a.run { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") }
+                a.run { try { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") } finally { going = false } }
             }
             if (feel) Feelings(sent?.body, ::react)
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Field(words, { words = it.take(2000) }, "", Modifier.weight(1f), "Reply to ${person.shown}")
+                Field(words, { words = it.take(2000) }, "", Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }, "Reply to ${person.shown}") // the part waits while an answer is begun
                 if (words.isBlank()) {
                     IconBtn(R.drawable.ic_mood, "More reactions", tint = Color.White) { feel = !feel }
                     IconBtn(if (sent?.body == LOVE) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (sent?.body == LOVE) "Take back the heart" else "React with a heart", tint = if (sent?.body == LOVE) Ui.c.danger else Color.White) { react(LOVE) }
                 } else Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send") {
-                    val t = words.trim(); words = ""
+                    val t = words.trim(); words = ""; focus.clearFocus() // sent: the status goes on
                     a.run({ a.say("Sent to ${person.shown}") }) { chats.send(person.id, t, reply = quoted(s)) }
                 }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
             }
@@ -354,6 +367,11 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean) {
     if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.padding(28.dp), Color.White, align = TextAlign.Center)
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
+            !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                val gone = f.state == FileState.GONE
+                Say(if (gone) "This part is not there any more." else "This part could not be loaded. Check the connection.", Type.body, color = Color.White, align = androidx.compose.ui.text.style.TextAlign.Center)
+                if (!gone) Button("Try again", small = true) { a.run { engine.media.fetch(f.id) } }
+            }
             !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black); Spinner(color = Color.White) }
             f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
             else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600, Color.Black)

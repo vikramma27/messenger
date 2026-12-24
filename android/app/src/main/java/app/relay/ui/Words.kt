@@ -66,6 +66,7 @@ private fun plain(x: Throwable): String = when (x) {
         "left" -> "You are no longer in this group."
         "not_connected" -> "You are not connected with this person any more."
         "admin_only" -> "Only a group admin can do this."
+        "admins_write" -> "Only admins write in this group."
         "last_admin" -> "Make somebody else admin first."
         "creator" -> "The person who made the group stays in it, as an admin."
         "closed" -> "This poll is closed."
@@ -76,7 +77,11 @@ private fun plain(x: Throwable): String = when (x) {
         "wrong_file" -> "This is not a backup made by this app, or it is damaged."
         "newer_app" -> "This backup was made by a newer version. Update the app first."
         "damaged" -> "The copy arrived damaged. Try again."
+        "link_stopped" -> "The other phone stopped the linking. Show a new code there to try again."
         "past" -> "Choose a time that is still to come."
+        "gone" -> "This message is not there any more."
+        "too_late" -> "A message can be changed for 24 hours after it was sent."
+        "already_sent" -> "It has already gone out."
         "yourself" -> "That is your own code."
         "pin_taken" -> "Choose a different PIN."
         "short_pin" -> "Use at least 4 digits."
@@ -160,6 +165,8 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "about" -> "$a changed the description"
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }
         "pinned" -> "$a pinned a message"
+        "quiet" -> "$a let only admins write. Everybody can still read, react and vote."
+        "loud" -> "$a let everybody write again"
         else -> if (you) "You changed the chat" else "$a changed the chat"
     }
 }

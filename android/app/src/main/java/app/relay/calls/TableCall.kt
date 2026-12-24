@@ -39,7 +39,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -232,7 +234,7 @@ private fun TableStrip(c: Call) {
     val p = Ui.c
     Row(Modifier.fillMaxSize().background(p.surface2).padding(horizontal = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Glyph(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 16.dp, tint = p.success)
-        Say(elapsed(c), Type.label, Modifier.padding(start = 6.dp).weight(1f).clickable(onClickLabel = "Open the call page") { context.startActivity(Calls.intent(context)) }, p.text, 1)
+        Say(answerWords(c) ?: elapsed(c), Type.label, Modifier.padding(start = 6.dp).weight(1f).clickable(onClickLabel = "Open the call page") { context.startActivity(Calls.intent(context)) }.semantics { liveRegion = LiveRegionMode.Polite }, p.text, 1)
         IconBtn(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", tint = if (c.muted) p.danger else p.text, size = 20.dp) { calls.mute(!c.muted) }
         IconBtn(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", size = 20.dp) {
             // The question for the camera is asked on the call page, where the answer can be shown.

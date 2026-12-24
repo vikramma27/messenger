@@ -444,6 +444,22 @@ class BoardLooksTest {
         clock = null
     }
 
+    /** After a time-out the same person can have the same full time once more: the clock starts again and does not stay at "Time". */
+    @Test fun theClockStartsAgainWithTheSameTime() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        shown = homeward().toMap().getValue("ludo-choose") to false
+        repeat(8) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        fun says(words: String) = rule.onNode(hasContentDescription(words), useUnmergedTree = true).assertExists()
+        repeat(2) {
+            clock = ClockNow(10_000, 10_000, true, "Contact")
+            rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); says("Your turn, 10 seconds.")
+            rule.mainClock.advanceTimeBy(11_000); rule.waitForIdle(); says("Time is up.")
+        }
+        clock = null
+    }
+
     /** The clock in its last seconds on a small phone, a phone on its side and a tablet. */
     private fun clockRush(dir: String) {
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)

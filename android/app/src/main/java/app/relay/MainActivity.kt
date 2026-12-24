@@ -73,8 +73,12 @@ class MainActivity : FragmentActivity() {
                 BuildConfig.SCHEME -> Door.Link(u.toString())
                 else -> null
             }
-            Intent.ACTION_SEND -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
-            Intent.ACTION_SEND_MULTIPLE -> Door.Share(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign).take(30), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+            Intent.ACTION_SEND -> Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val all = IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign)
+                if (all.size > MOST_SHARED) android.widget.Toast.makeText(this, "Only the first $MOST_SHARED of ${all.size} files were taken.", android.widget.Toast.LENGTH_LONG).show()
+                Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), all.take(MOST_SHARED), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+            }
             else -> null
         } ?: door.value
     }
@@ -112,3 +116,6 @@ class MainActivity : FragmentActivity() {
     fun canLock() = graph.code.on.value || hasPhoneLock()
     fun hasPhoneLock() = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
 }
+
+/** The most files that are taken at once from another app. */
+const val MOST_SHARED = 30

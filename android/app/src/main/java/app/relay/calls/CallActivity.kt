@@ -94,6 +94,8 @@ class CallActivity : ComponentActivity() {
         when (i?.action) {
             ANSWER -> answer(graph.calls.now.value?.video == true)
             SWAP -> graph.calls.endAndAnswer()
+            // "Join" from the line at the top or from the notification: sit down, and the call goes on at the table
+            TABLE -> graph.calls.now.value?.table?.takeIf { !it.mine }?.let { t -> lifecycleScope.launch { if (runCatching { graph.tables.join(t.room, t.secret) }.isSuccess) toTable(t.room) else graph.calls.now.value?.note = "The table is no longer open" } }
         }
         i?.action = null
     }
@@ -147,5 +149,5 @@ class CallActivity : ComponentActivity() {
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
-    companion object { const val ANSWER = "answer"; const val SWAP = "swap" }
+    companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table" }
 }
