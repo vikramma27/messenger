@@ -1,5 +1,5 @@
-"""Makes the app's sounds: plucked strings, computed (Karplus-Strong; own work, CC0). Run: python scripts/sounds.py"""
-import math, os, random, struct, subprocess
+"""Makes the app's sounds: plucked strings, computed (Karplus-Strong; own work, CC0). Run: python scripts/sounds.py [NAME...]"""
+import math, os, random, struct, subprocess, sys
 
 RATE = 24000
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "raw")
@@ -43,6 +43,17 @@ def swish(seconds, level):
     return out
 
 
+def knock(freq, seconds=0.16, level=0.5):
+    """Wood on wood: three overtones of a small bar that die away at once, and the touch itself."""
+    rnd = random.Random(int(freq))
+    out = []
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        x = sum(a * math.sin(2 * math.pi * freq * k * t) * math.exp(-t * d) for k, a, d in ((1, 1, 38), (2.76, 0.5, 70), (5.4, 0.22, 130)))
+        out.append(level * 0.6 * (x + rnd.uniform(-1, 1) * 0.5 * math.exp(-t * 700)) * min(1, i / 12))
+    return out
+
+
 def quiet(seconds):
     return [0.0] * int(seconds * RATE)
 
@@ -65,12 +76,16 @@ SOUNDS = {
     "turn": mix((0, pluck(C5, 0.6, 0.4)), (0.12, pluck(E5, 0.6, 0.4)), (0.24, pluck(G5, 0.9, 0.4))),
     "ring": mix((0, STRAND), (1.32, STRAND)) + quiet(1.0),
     "dialing": pluck(D4, 1.4, 0.22) + quiet(2.0),
+    "bead": knock(620),  # played higher or lower for the place where the bead lands
+    "dice": mix((0, knock(700, level=0.3)), (0.09, knock(880, level=0.38)), (0.17, knock(640, level=0.34)), (0.29, knock(800, level=0.42)), (0.43, knock(560, level=0.5))),
+    "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
 }
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for name, samples in SOUNDS.items():
+    for name in sys.argv[1:] or SOUNDS:  # names on the command line: only these
+        samples = SOUNDS[name]
         raw = b"".join(struct.pack("<h", int(max(-1, min(1, x)) * 32000)) for x in samples)
         path = os.path.join(OUT, name + ".ogg")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",

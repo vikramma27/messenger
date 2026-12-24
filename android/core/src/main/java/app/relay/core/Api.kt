@@ -87,7 +87,7 @@ data class NewDevice(val name: String, val authKey: String, val registrationId: 
 @Serializable
 data class Room(
     val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
-    val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val game: JsonObject? = null, val events: List<GameEvent>? = null,
+    val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val twist: Boolean? = null, val game: JsonObject? = null, val events: List<GameEvent>? = null,
 )
 
 private val JSON = "application/json".toMediaType()
@@ -166,6 +166,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
     suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
+    /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
+    suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
     suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
     suspend fun play(id: String, action: JsonObject): Room = ask("POST", "/v1/rooms/$id/action", buildJsonObject { put("action", action) })
 

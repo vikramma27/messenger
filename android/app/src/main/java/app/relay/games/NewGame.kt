@@ -62,13 +62,13 @@ fun NewGamePage(kind: String, chat: String?) {
     var busy by remember { mutableStateOf(false) }
 
     // Without a chat the second seat goes to the app; more can be added in the lobby.
-    fun open(target: String?) {
+    fun open(target: String?, alone: Boolean = false) {
         if (busy) return
         busy = true
         acts.run {
             try {
                 val t = graph.tables.create(kind)
-                if (target != null) chats.inviteToGame(target, t) else graph.tables.op(t.id, "addBot")
+                if (target != null) chats.inviteToGame(target, t) else if (!alone) graph.tables.op(t.id, "addBot")
                 nav.replace(Page.Game(t.id, t.secret))
             } finally {
                 busy = false
@@ -82,7 +82,8 @@ fun NewGamePage(kind: String, chat: String?) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 GameHead(kind, about(kind))
                 if (chat == null) {
-                    Item("Play against the app", "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
+                    if (kind == "words") Item("Play alone", "One word, just for you.", R.drawable.ic_person, enabled = !busy) { open(null, alone = true) }
+                    Item("Play against the app", if (kind == "beads") "A computer player takes the other seat." else "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
                     Section("Or invite a chat")
                     ChatRows(chatTargets(), !busy) { open(it) }
                 } else {

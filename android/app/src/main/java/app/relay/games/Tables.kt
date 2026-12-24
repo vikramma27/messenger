@@ -41,6 +41,8 @@ class Tables(private val graph: Graph) {
     suspend fun act(id: String, action: JsonObject) = keep(net().play(id, action))
     suspend fun op(id: String, op: String, seat: Int = 0) = keep(net().roomOp(id, op, seat))
 
+    suspend fun twist(id: String, on: Boolean) = keep(net().setRoom(id, on))
+
     suspend fun leave(id: String) {
         net().leaveRoom(id)
         all.update { it - id }

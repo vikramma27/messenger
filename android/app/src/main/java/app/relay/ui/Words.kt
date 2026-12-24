@@ -45,6 +45,7 @@ fun explain(x: Throwable): String = when (x) {
         "too_many_rooms" -> "You have too many open tables. Finish or leave one first."
         "not_your_turn" -> "It is not your turn."
         "illegal_action", "bad_action" -> "That move is not possible any more. The table has just changed."
+        "unknown_word" -> "This word is not in the list. It costs no guess."
         "game_over", "not_playing" -> "This game is over."
         "already_used" -> "This code was already used. Show a new one."
         else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
@@ -102,7 +103,7 @@ fun callWords(c: CallNote, mine: Boolean): String {
     }
 }
 
-fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; else -> "Game" }
+fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; "words" -> "Hushword"; "beads" -> "Beadfall"; else -> "Game" }
 
 /** Lines the app writes into a chat. [name] turns an account id into "You" or a name. */
 fun noticeWords(n: Notice, name: (String) -> String): String {

@@ -95,6 +95,11 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.heading
+import app.relay.games.Emblem
+import app.relay.games.about
+import app.relay.games.crowd
+import app.relay.games.gameDye
+import app.relay.games.gameKinds
 import app.relay.R
 import app.relay.core.Contact
 import app.relay.core.FileRow
@@ -378,9 +383,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     if (part == "game") return Sheet(onClose) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
-        Item("Homeward", "Bring your four pieces home. 2 to 4 people", R.drawable.ic_casino) { open("ludo") }
-        Item("Shades", "Play your cards by colour. 2 to 6 people", R.drawable.ic_palette) { open("vannam") }
-        Item("Bazaar", "Buy streets, build, trade. 2 to 6 people", R.drawable.ic_storefront) { open("santhai") }
+        gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } }
     }
     Sheet(onClose) {
         val all = listOf(

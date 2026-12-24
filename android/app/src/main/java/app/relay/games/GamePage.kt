@@ -1,9 +1,22 @@
 package app.relay.games
 
+import android.os.SystemClock
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import app.relay.ui.Toggle
+import kotlinx.coroutines.delay
+import kotlin.math.sqrt
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.SoundPool
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +106,8 @@ fun GamePage(room: String, secret: String) {
     }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" }
     DisposableEffect(room) { onDispose { engine.open.value = null } }
-    TurnSound(t?.myTurn())
+    TurnSound(t?.takeIf { it.kind != "words" }?.myTurn())
+    if (t != null) GameSounds(t)
 
     val tap = haptics()
     fun run(block: suspend () -> Unit) {
@@ -125,17 +139,20 @@ fun GamePage(room: String, secret: String) {
             )
         }
         if (!connected) Say("Offline. The game goes on when you are back.", Type.bodySmall, Modifier.fillMaxWidth().background(Ui.c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), Ui.c.warn)
+        if (t != null) TimeThread(t)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val why = failed
             when {
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
-                t.status == "lobby" -> Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { inviting = true }, { leaving = true })
+                t.status == "lobby" -> Lobby(t, sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { inviting = true }, { leaving = true })
                 else -> {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing"
                     val header: @Composable () -> Unit = { if (t.status == "done") Finished(t, names, sending || !connected) { run { tables.op(room, "rematch") } } }
                     when (t.kind) {
+                        "words" -> Hushword(t, names, busy, ::send, header)
+                        "beads" -> Beadfall(t, names, busy, ::send, header)
                         "ludo" -> Homeward(t, names, busy, ::send, header)
                         "vannam" -> Shades(t, names, busy, ::send, header)
                         "santhai" -> Bazaar(t, names, busy, ::send, header)
@@ -153,7 +170,7 @@ fun GamePage(room: String, secret: String) {
     if (rules && t != null) Sheet({ rules = false }, full = false) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
             Say("How to play ${gameName(t.kind)}", Type.title)
-            rulesOf(t.kind).forEach { Say(it, Type.body) }
+            rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
         }
     }
     if (inviting && t != null) Sheet({ inviting = false }) {
@@ -177,13 +194,13 @@ fun GamePage(room: String, secret: String) {
 }
 
 @Composable
-private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit) {
+private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit) {
     val names = seatNames(t)
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken. The game can start with ${t.minSeats}." else "All ${t.maxSeats} seats are taken.")
+            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
             Section("Seats")
             Card {
                 for (i in 0 until t.maxSeats) {
@@ -199,7 +216,15 @@ private fun Lobby(t: Table, busy: Boolean, op: (String, Int) -> Unit, onInvite: 
                     )
                 }
             }
-            Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            if (t.twist != null) {
+                Section("Rules")
+                Card {
+                    val (name, what) = twistOf(t.kind)
+                    if (host) Toggle(name, what, t.twist == true, !busy) { onTwist(it) }
+                    else Item(if (t.twist == true) name else "Plain rules", if (t.twist == true) what else "The host has switched the helpers and the twist off.")
+                }
+            }
+            Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
                 if (host) {
                     if (seats.size < t.minSeats) Say("At least ${t.minSeats} players are needed to start.", Type.bodySmall, color = Ui.c.text2)
                     Button("Start the game", enabled = !busy && seats.size >= t.minSeats) { op("start", 0) }
@@ -217,13 +242,81 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, again: () -> 
     val result = t.game?.obj("result") ?: return
     val scores = result.ints("scores")
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        Say("${nameAt(names, result.int("winner"))} won", Type.title)
-        result.ints("ranks").forEachIndexed { place, seat ->
-            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else " · worth $it coins" } ?: ""
+        Say(outcome(t.kind, result, names), Type.title)
+        val places = result.ints("places")
+        val rows = t.game?.objs("players").orEmpty()
+        if (t.kind != "beads" && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
+            val place = (places.getOrNull(seat) ?: (at + 1)) - 1
+            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else " · worth $it coins" }
+                ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
         if (t.you >= 0 && t.you == t.host) Button("Play again", enabled = !busy, onClick = again)
         else Say("The host can set up another round.", Type.bodySmall, color = Ui.c.text2)
+    }
+}
+
+/** What the switch at the table adds to a game's plain rules. */
+private fun twistOf(kind: String) = when (kind) {
+    "words" -> "Lamp and count" to "The lamp shows one letter for the price of a guess. A counter says how many words still fit."
+    "beads" -> "Pull and second look" to "Once a game you may pull your own bead off the bottom of a thread. You are warned before a move that lets the other finish."
+    else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice. You also see which squares are risky."
+}
+
+/** The time that is left before the service moves on, as a thread that burns down. */
+@Composable
+private fun TimeThread(t: Table) {
+    if (t.status != "playing" || t.timeLeft <= 0) return
+    var left by remember(t.rev, t.timeLeft) { mutableLongStateOf(t.timeLeft) }
+    LaunchedEffect(t.rev, t.timeLeft) {
+        val end = SystemClock.elapsedRealtime() + t.timeLeft
+        while (left > 0) { delay(minOf(1000L, left)); left = (end - SystemClock.elapsedRealtime()).coerceAtLeast(0) }
+    }
+    val whole = remember(t.game?.int("turn"), t.kind) { mutableLongStateOf(t.timeLeft) }
+    if (t.timeLeft > whole.longValue) whole.longValue = t.timeLeft
+    val secs = ((left + 999) / 1000).toInt()
+    val mine = t.myTurn()
+    val c = Ui.c
+    val color = if (mine && secs <= 15) c.danger else if (mine) c.ink else c.lineStrong
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clearAndSetSemantics { contentDescription = "${secs / 60} minutes ${secs % 60} seconds left" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.weight(1f).height(6.dp)) {
+            val y = size.height / 2; val x = size.width * (left.toFloat() / whole.longValue).coerceIn(0f, 1f)
+            drawLine(c.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            drawLine(color, Offset(0f, y), Offset(x, y), 2.4f.dp.toPx(), StrokeCap.Round)
+            drawCircle(color, 3.dp.toPx(), Offset(x, y))
+        }
+        Say("%d:%02d".format(secs / 60, secs % 60), Type.labelSmall, color = if (mine) color else c.text2)
+    }
+}
+
+/** What happens on the table can be heard: beads on wood, the die, and one string for each letter of a guess, higher the better it fits. */
+@Composable
+private fun GameSounds(t: Table) {
+    val context = LocalContext.current
+    val life = LocalLifecycleOwner.current.lifecycle
+    val pool = remember { SoundPool.Builder().setMaxStreams(6).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }
+    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended).associateWith { pool.load(context, it, 1) } }
+    DisposableEffect(pool) { onDispose { pool.release() } }
+    val still = Ui.still
+    var seen by remember(t.id) { mutableLongStateOf(t.rev) }
+    LaunchedEffect(t.rev) {
+        val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
+        seen = t.rev
+        if (!news) return@LaunchedEffect
+        fun play(res: Int, rate: Float = 1f, loud: Float = 0.8f) { pool.play(sound.getValue(res), loud, loud, 1, 0, rate) }
+        for (x in t.events.orEmpty()) when (x.type) {
+            "roll" -> play(R.raw.dice)
+            "move" -> play(R.raw.bead, 1.2f, 0.5f)
+            "capture" -> { delay(350); play(R.raw.bead, 0.6f) }
+            "home" -> { delay(350); play(R.raw.pluck, 1.5f) }
+            "drop" -> { delay(if (still) 0 else (150 + 85 * sqrt(5 - x.d.int("to") / 7 + 1.35f)).toLong()) /* as it lands */; play(R.raw.bead, 1f + 0.09f * (x.d.int("to") / 7)) }
+            "pull" -> { play(R.raw.bead, 0.7f); delay(220); play(R.raw.bead, 0.9f, 0.5f) }
+            "guess" -> if (x.seat == t.you) for (m in x.d.str("marks")) { play(R.raw.pluck, when (m) { 'g' -> 1.5f; 'y' -> 1.122f; else -> 0.561f }, if (m == '-') 0.4f else 0.8f); delay(if (still) 0 else 170) /* as the tiles turn */ }
+            "lamp" -> if (x.seat == t.you) play(R.raw.pluck, 2f, 0.6f)
+            "found" -> if (x.seat == t.you) { delay(200); play(R.raw.won) }
+            "missed" -> if (x.seat == t.you) play(R.raw.ended)
+            "four" -> { delay(700); play(if (x.seat == t.you) R.raw.won else R.raw.ended) }
+        }
     }
 }
 
@@ -250,13 +343,32 @@ private fun chime(context: Context) {
     }
 }
 
-private fun rulesOf(kind: String): List<String> = when (kind) {
-    "ludo" -> listOf(
-        "Roll a six to bring a piece out of its base. Move it clockwise round the ring and up your own lane to the centre.",
-        "Landing on another player's piece sends it back to base, except on the safe squares.",
-        "Two pieces of one colour on a square block the way for everyone else.",
-        "You roll again after a six, after sending a piece back, or after bringing one home. A third six in a row loses the turn.",
-        "The centre needs an exact roll. The first to bring all four pieces home wins.",
+private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
+    "words" -> listOfNotNull(
+        "One everyday word of five letters is hidden. Everybody at the table looks for the same one, on their own rows and at the same time.",
+        "Green: the letter is right and in its place. Yellow: it is in the word, but somewhere else. Grey: it is not in the word.",
+        "A letter that you use twice is coloured twice only if the word has it twice. Green ones are given first, then yellow from the left.",
+        "You have eight guesses. Found within six, you win. The last two are extra time: the word can still be found, but that is no win.",
+        "A word that is not in the list costs no guess. The others see your colours, never your letters. Fewest guesses win; the same number shares the place.",
+        "Nobody is hurried while all are guessing. When somebody has finished, the others have ten minutes.",
+        "The lamp shows one letter in its place. It costs a guess and works once a game.".takeIf { twist },
+        "The counter says how many everyday words still fit what you know.".takeIf { twist },
+    )
+    "beads" -> listOfNotNull(
+        "You choose one of seven threads. The bead falls to the lowest free place; six fit on a thread.",
+        "Four or more of your own beads in an unbroken line win at once: level, upright or slanting.",
+        "When all 42 places are full and nobody has four, it is a draw.",
+        "The next round is begun by the other one.",
+        "Once a game, instead of dropping a bead, you may pull your own bead off the bottom of a thread. Everything above comes down by one. If that gives both of you four, you win.".takeIf { twist },
+        "A second look: if a move would let the other finish four, the bead is held back once. Tap again to drop it anyway.".takeIf { twist },
+    )
+    "ludo" -> listOfNotNull(
+        "Roll a six to bring a piece out of its base. Move it clockwise round the ring of 52 squares and up your own lane to the centre.",
+        "Landing on another player's piece that stands alone sends it back to base. On the safe squares, the diamonds and the starts, nobody is sent back, and neither are two pieces that stand together.",
+        "A six gives you another roll. The third six in a row ends your turn.",
+        "The centre needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
+        "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
+        "Under the board you see whether a piece would be safe on its new square, and which numbers could catch it.".takeIf { twist },
     )
     "vannam" -> listOf(
         "Play a card that matches the colour, the number or the sign of the top card.",

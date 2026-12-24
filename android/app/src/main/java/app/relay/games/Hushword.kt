@@ -1,0 +1,745 @@
+package app.relay.games
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import app.relay.ui.Btn
+import app.relay.ui.Button
+import app.relay.ui.Knot
+import app.relay.ui.Pluck
+import app.relay.ui.Say
+import app.relay.ui.Shape
+import app.relay.ui.Tap
+import app.relay.ui.Type
+import app.relay.ui.Ui
+import app.relay.ui.cloth
+import app.relay.ui.cord
+import app.relay.ui.future
+import app.relay.ui.haptics
+import app.relay.ui.knot
+import app.relay.ui.rememberPluck
+import app.relay.ui.thread
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+import kotlin.math.abs
+import kotlin.math.min
+import app.relay.core.Room as Table
+
+// Hushword: everybody looks for the same hidden word of five letters at once.
+// Each guess is woven into a small cloth: five warp threads hang from a beam, every row is one pass of the weft.
+// Below row six (par) the warp runs dashed, as the future runs dashed in a conversation: that is extra time.
+// Colour never speaks alone: right place = closed knot and plain weave, elsewhere = open ring and twill, not there = bare paper.
+
+private const val FIVE = 5
+
+/** One row as the server sends it. A lamp row has [pos]; other players' rows come without letters. */
+private data class WordRow(val word: String, val marks: String, val pos: Int, val letter: String) {
+    val lamp get() = pos >= 0
+    fun mark(i: Int): Char = if (lamp) (if (i == pos) 'g' else ' ') else marks.getOrElse(i) { ' ' }
+    fun char(i: Int): Char? = if (lamp) letter.firstOrNull()?.takeIf { i == pos } else word.getOrNull(i)
+    val found get() = !lamp && marks.length == FIVE && marks.all { it == 'g' }
+}
+
+private fun rowsOf(p: JsonObject?): List<WordRow> = p?.objs("rows").orEmpty().map { r ->
+    if (r.containsKey("pos")) WordRow("", "", r.int("pos").coerceIn(0, FIVE - 1), r.str("letter").lowercase())
+    else WordRow(r.str("word").lowercase(), r.str("marks"), -1, "")
+}
+
+private fun markWords(m: Char) = when (m) { 'g' -> "right place"; 'y' -> "in the word, other place"; '-' -> "not in the word"; else -> "unknown" }
+private fun rank(m: Char) = when (m) { 'g' -> 3; 'y' -> 2; '-' -> 1; else -> 0 }
+
+private class Hues(val right: Color, val onRight: Color, val near: Color, val onNear: Color, val miss: Color, val onMiss: Color)
+
+@Composable
+private fun hues(): Hues { val c = Ui.c; return Hues(c.dyes[2].solid, c.dyes[2].onSolid, c.dyes[1].solid, c.dyes[1].onSolid, c.surface3, c.text2) }
+
+@Composable
+fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit) {
+    val game = t.game ?: return
+    val me = t.you
+    val tries = game.int("tries", 8).coerceIn(1, 12)
+    val par = game.int("par", 6).coerceIn(1, tries)
+    val players = game.objs("players")
+    val mine = players.firstOrNull { it.int("seat") == me }
+    val rows = rowsOf(mine)
+    val legal = game.objs("legal")
+    fun can(type: String) = legal.any { it.str("type") == type }
+    val canGuess = can("guess") && rows.size < tries
+    val lampOk = game.flag("lamp") && can("lamp") && rows.size < tries
+    val stopOk = can("stop")
+    val over = game.str("phase") == "over"
+    val answer = game.str("answer").lowercase()
+    val found = mine?.flag("found") == true || rows.lastOrNull()?.found == true
+    val done = mine != null && (mine.flag("done") || found || (!canGuess && (over || rows.size >= tries)))
+    val gaveUp = done && !found && rows.size < tries
+    val others = players.filter { it.int("seat") != me }
+    val waiting = others.count { !it.flag("done") && !it.flag("out") && !it.flag("found") }
+    val events = t.events.orEmpty()
+    val still = Ui.still
+    val tap = haptics()
+    val scope = rememberCoroutineScope()
+
+    // Typing is local. A refused guess keeps its letters; the next own row clears them.
+    var typed by remember(rows.size) { mutableStateOf("") }
+    var note by remember(rows.size) { mutableStateOf<String?>(null) }
+    var asked by remember { mutableIntStateOf(0) } // 1: the lamp, 2: giving up
+    val ask = if (asked == 1 && lampOk || asked == 2 && stopOk) asked else 0
+
+    // The row that was just woven turns tile after tile; a found row is tied off.
+    val woven = events.lastOrNull { it.seat == me && (it.type == "guess" || it.type == "lamp") }
+    val revealRow = if (woven != null && !still) rows.lastIndex else -1
+    val reveal = remember(t.rev) { Animatable(if (revealRow < 0) FIVE.toFloat() else 0f) }
+    val tied = events.any { it.seat == me && it.type == "found" }
+    val tie = remember(t.rev) { Animatable(if (still || !tied) 1f else 0f) }
+    val shown by remember(t.rev) { derivedStateOf { reveal.value >= FIVE } }
+    LaunchedEffect(t.rev) {
+        if (reveal.value < FIVE) reveal.animateTo(FIVE.toFloat(), tween(FIVE * 170, easing = LinearEasing))
+        if (tie.value < 1f) { tap.play(Tap.LOCK); tie.animateTo(1f, tween(1200, easing = FastOutSlowInEasing)) }
+    }
+    val shake = remember { Animatable(0f) }
+    val pluck = rememberPluck()
+    var plucked by remember { mutableIntStateOf(-1) }
+    val pluckJob = remember { arrayOfNulls<Job>(1) }
+
+    fun refuse(why: String) {
+        note = why
+        tap.play(Tap.ERROR)
+        if (!still) scope.launch { shake.snapTo(0f); shake.animateTo(0f, keyframes { durationMillis = 380; 9f at 50; -7f at 120; 5f at 190; -2.5f at 270 }) }
+    }
+    fun letter(ch: Char) {
+        if (!canGuess || typed.length >= FIVE) return
+        typed += ch
+        note = null
+        tap.play(Tap.PICK)
+        if (!still) { plucked = typed.length - 1; pluckJob[0]?.cancel(); pluckJob[0] = scope.launch { pluck.go() } }
+    }
+    fun back() { if (typed.isNotEmpty()) { typed = typed.dropLast(1); note = null } }
+    fun enter() {
+        if (!canGuess || busy) return
+        when {
+            typed.length < FIVE -> refuse("Five letters, please")
+            rows.any { !it.lamp && it.word == typed } -> refuse("You tried ${typed.uppercase()} already")
+            else -> { tap.play(Tap.SEND); send(action("guess") { put("word", typed) }) }
+        }
+    }
+    fun lamp() { if (lampOk && !busy) { asked = 0; send(action("lamp")) } }
+    fun stop() { if (stopOk && !busy) { asked = 0; send(action("stop")) } }
+
+    val news = events.lastOrNull { it.seat != me && it.type in setOf("found", "missed", "stopped", "forfeit", "lamp") }?.let { e ->
+        val who = nameAt(names, e.seat)
+        when (e.type) { "found" -> "$who found it in ${e.d.int("used", 0)}."; "missed" -> "$who ran out of rows."; "stopped" -> "$who gave up."; "forfeit" -> "$who left."; else -> "$who used the lamp." }
+    }
+    val fit = game.int("fit", -1).takeIf { game.flag("twist") && canGuess && it >= 0 }
+    val status = note ?: when {
+        fit != null -> if (fit == 1) "One word still fits" else "$fit words still fit"
+        news != null -> news
+        !canGuess -> ""
+        rows.size >= par -> "Extra time · row ${rows.size + 1} of $tries"
+        else -> "Row ${rows.size + 1} of $tries"
+    }
+
+    val states = remember(rows) {
+        val m = HashMap<Char, Char>()
+        rows.forEach { r -> for (i in 0 until FIVE) { val ch = r.char(i) ?: continue; val k = r.mark(i); if (rank(k) > rank(m[ch] ?: ' ')) m[ch] = k } }
+        m
+    }
+
+    val spoken = buildString {
+        append("Your cloth: $tries rows, the first $par within par. ")
+        rows.forEachIndexed { i, r ->
+            if (r.lamp) append("Row ${i + 1}, lamp: ${r.letter.uppercase().ifEmpty { "a letter" }} at place ${r.pos + 1}. ")
+            else append("Row ${i + 1}, ${r.word.uppercase().toList().joinToString(" ")}: " + (0 until FIVE).joinToString(", ") { "${r.word.getOrNull(it)?.uppercase() ?: ""} ${markWords(r.mark(it))}" } + ". ")
+        }
+        if (canGuess) append("Row ${rows.size + 1}, typing: " + (if (typed.isEmpty()) "nothing yet" else typed.uppercase().toList().joinToString(" ")) + ". ")
+        if (canGuess) append("${tries - rows.size} rows left.")
+    }
+    val actions = buildList {
+        if (canGuess && typed.length == FIVE) add(CustomAccessibilityAction("Send ${typed.uppercase()} as your guess") { enter(); true })
+        if (lampOk) add(CustomAccessibilityAction("Use the lamp. It shows one letter and costs one guess") { lamp(); true })
+        if (stopOk) add(CustomAccessibilityAction("Give up and see the word") { stop(); true })
+    }
+
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().focusRequester(focus).onKeyEvent { e ->
+            if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+            when (e.key) {
+                Key.Enter, Key.NumPadEnter -> { enter(); true }
+                Key.Backspace -> { back(); true }
+                else -> { val ch = e.utf16CodePoint.toChar().lowercaseChar(); if (ch in 'a'..'z') { letter(ch); true } else false }
+            }
+        }.focusable(),
+    ) {
+        val wide = maxWidth >= 720.dp
+        val tall = maxHeight
+        val compact = maxHeight < 700.dp
+        val keyHeight = if (wide) 56.dp else if (compact) 44.dp else 52.dp
+        val board: @Composable (Modifier) -> Unit = { m ->
+            WordCloth(
+                rows, tries, par, if (canGuess) rows.size else -1, typed, found, revealRow, { reveal.value }, { tie.value }, { shake.value }, pluck, { plucked },
+                m.semantics { contentDescription = spoken; customActions = actions },
+            )
+        }
+        val bottom: @Composable () -> Unit = {
+            if (done && shown) Ending(found, rows.size, par, gaveUp, answer, waiting, over) { tie.value }
+            else if (mine != null && !over) {
+                Controls(status, lampOk, stopOk, ask, busy, { asked = it }, ::lamp, ::stop)
+                Keys(states, keyHeight, canGuess && !busy, typed.length == FIVE, ::letter, ::enter, ::back)
+            } else if (status.isNotEmpty()) Say(status, Type.bodySmall, color = Ui.c.text2)
+        }
+        if (wide) Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                if (others.isNotEmpty()) Others(others, names, tries, par, false)
+                board(Modifier.weight(1f).fillMaxWidth())
+            }
+            Column(Modifier.width(400.dp).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = tall).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                header()
+                Spacer(Modifier.weight(1f))
+                bottom()
+            }
+        } else Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            Arrangement.spacedBy(if (compact) 6.dp else 10.dp), Alignment.CenterHorizontally,
+        ) {
+            header()
+            if (others.isNotEmpty()) Others(others, names, tries, par, compact)
+            board(Modifier.weight(1f).heightIn(min = 250.dp).widthIn(max = 640.dp).fillMaxWidth())
+            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) { bottom() }
+        }
+    }
+}
+
+// ---- the cloth
+
+private class WordGeo(size: Size, tries: Int, par: Int, max: Float) {
+    val extra: Float
+    val gap: Float
+    val u: Float
+    val left: Float
+    val beam: Float
+    private val top: Float
+    val par = par
+    init {
+        val hasExtra = tries > par
+        val high = 0.55f + tries + (tries - 1) * 0.14f + (if (hasExtra) 0.55f else 0f) + 0.45f
+        u = minOf(size.width / 6.5f, size.height / high, max)
+        gap = u * 0.14f
+        extra = if (hasExtra) u * 0.55f else 0f
+        left = (size.width - (FIVE * u + 4 * gap)) / 2
+        top = (size.height - high * u) / 2 + 0.55f * u
+        beam = top - 0.3f * u
+    }
+    fun x(col: Int) = left + col * (u + gap)
+    fun y(row: Int) = top + row * (u + gap) + if (row >= par) extra else 0f
+    val right get() = x(FIVE - 1) + u
+    val boundary get() = y(par) - (extra + gap) / 2
+    fun end(tries: Int) = y(tries - 1) + u + 0.3f * u
+}
+
+@Composable
+private fun WordCloth(
+    rows: List<WordRow>, tries: Int, par: Int, typingRow: Int, typed: String, found: Boolean, revealRow: Int,
+    reveal: () -> Float, tie: () -> Float, shake: () -> Float, pluck: Pluck, plucked: () -> Int, modifier: Modifier,
+) {
+    val c = Ui.c
+    val h = hues()
+    val measurer = rememberTextMeasurer(64)
+    val letterStyle = Type.title
+    val labelStyle = Type.labelSmall
+    Spacer(
+        modifier.drawWithCache {
+            val g = WordGeo(size, tries, par, 64.dp.toPx())
+            val u = g.u
+            val corner = CornerRadius(min(6.dp.toPx(), u * 0.16f))
+            val letters = HashMap<Char, TextLayoutResult>()
+            fun glyph(ch: Char) = letters.getOrPut(ch) { measurer.measure(ch.uppercase(), letterStyle.copy(fontSize = (u * 0.5f).toSp(), lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp)) }
+            val label = measurer.measure("EXTRA TIME", labelStyle.copy(letterSpacing = 0.14.em))
+            val hair = 1.2.dp.toPx()
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+            val dots = PathEffect.dashPathEffect(floatArrayOf(1.2.dp.toPx(), 3.dp.toPx()))
+            val bottom = g.end(tries)
+
+            fun DrawScope.letterAt(ch: Char?, tl: Offset, color: Color) {
+                ch ?: return
+                val l = glyph(ch)
+                drawText(l, color, Offset(tl.x + (u - l.size.width) / 2f, tl.y + (u - l.size.height) / 2f))
+            }
+
+            fun DrawScope.marked(tl: Offset, m: Char, ch: Char?, lampTile: Boolean) {
+                val s = Size(u, u)
+                when (m) {
+                    'g' -> {
+                        drawRoundRect(h.right, tl, s, corner)
+                        texture(tl, s, corner, 'g', h.onRight.copy(alpha = 0.13f))
+                        if (lampTile) flame(Offset(tl.x + u * 0.8f, tl.y + u * 0.2f), u * 0.1f, h.onRight)
+                        else drawCircle(h.onRight, u * 0.065f, Offset(tl.x + u * 0.81f, tl.y + u * 0.19f))
+                        letterAt(ch, tl, h.onRight)
+                    }
+                    'y' -> {
+                        drawRoundRect(h.near, tl, s, corner)
+                        texture(tl, s, corner, 'y', h.onNear.copy(alpha = 0.16f))
+                        drawCircle(h.onNear, u * 0.07f, Offset(tl.x + u * 0.81f, tl.y + u * 0.19f), style = Stroke(u * 0.03f))
+                        letterAt(ch, tl, h.onNear)
+                    }
+                    '-' -> {
+                        drawRoundRect(h.miss, tl, s, corner)
+                        letterAt(ch, tl, h.onMiss)
+                    }
+                    else -> drawRoundRect(c.lineStrong.copy(alpha = 0.6f), tl, s, corner, style = Stroke(hair, pathEffect = dots)) // the lamp skipped this place
+                }
+            }
+
+            onDrawBehind {
+                // Warp: five threads from the beam to the last row; dashed through extra time.
+                val pl = plucked()
+                for (j in 0 until FIVE) {
+                    val x = g.x(j) + u / 2
+                    val split = if (tries > par) g.boundary else bottom
+                    thread(Offset(x, g.beam), Offset(x, split), c.lineStrong.copy(alpha = 0.55f), hair, if (j == pl) pluck else null, 4.dp.toPx(), 1f)
+                    if (tries > par) drawLine(c.lineStrong.copy(alpha = 0.55f), Offset(x, split), Offset(x, bottom), hair, StrokeCap.Round, future())
+                    knot(Offset(x, bottom), c.lineStrong, c.bg, 2.6.dp.toPx(), ring = 1.5.dp.toPx())
+                }
+                // The beam they hang from.
+                val beam = Path().apply { moveTo(g.left - 0.4f * u, g.beam); lineTo(g.right + 0.4f * u, g.beam) }
+                cord(beam, c.text, (0.08f * u).coerceIn(3.dp.toPx(), 5.dp.toPx()))
+                for (j in 0 until FIVE) drawCircle(c.text, u * 0.06f, Offset(g.x(j) + u / 2, g.beam))
+                knot(Offset(g.left - 0.4f * u, g.beam), c.text, c.bg, u * 0.09f)
+                knot(Offset(g.right + 0.4f * u, g.beam), c.text, c.bg, u * 0.09f)
+
+                // Weft: every woven row has its pass of thread behind the tiles; the newest one runs in with the reveal.
+                rows.forEachIndexed { i, r ->
+                    if (i >= tries) return@forEachIndexed
+                    val y = g.y(i) + u / 2
+                    val from = g.left - 0.28f * u; val to = g.right + 0.28f * u
+                    val share = if (i == revealRow) (reveal() / FIVE).coerceIn(0f, 1f) else 1f
+                    if (found && i == rows.lastIndex) {
+                        val along = from + (to - from) * min(share, tie())
+                        cord(Path().apply { moveTo(from, y); lineTo(along, y) }, c.text, 3.dp.toPx())
+                        knot(Offset(from, y), c.text, c.bg, 4.dp.toPx())
+                        if (tie() >= 1f) knot(Offset(to, y), c.text, c.bg, 4.dp.toPx())
+                    } else drawLine(c.text.copy(alpha = 0.42f), Offset(from, y), Offset(from + (to - from) * share, y), 1.4.dp.toPx(), StrokeCap.Round, if (r.lamp) dots else null)
+                }
+
+                // Par: a tied line, and the words for what lies below it.
+                if (tries > par) {
+                    val y = g.boundary
+                    drawLine(c.text, Offset(g.left - 0.4f * u, y), Offset(g.right + 0.4f * u, y), 1.6.dp.toPx(), StrokeCap.Round)
+                    knot(Offset(g.left - 0.4f * u, y), c.text, c.bg, 3.dp.toPx(), ring = 1.8.dp.toPx())
+                    knot(Offset(g.right + 0.4f * u, y), c.text, c.bg, 3.dp.toPx(), ring = 1.8.dp.toPx())
+                    val pad = 8.dp.toPx()
+                    val lx = (g.left + g.right) / 2 - label.size.width / 2f
+                    drawRoundRect(c.bg, Offset(lx - pad, y - label.size.height / 2f - 2.dp.toPx()), Size(label.size.width + 2 * pad, label.size.height + 4.dp.toPx()), CornerRadius(label.size.height.toFloat()))
+                    drawText(label, c.text2, Offset(lx, y - label.size.height / 2f))
+                }
+
+                // Tiles.
+                for (i in 0 until tries) {
+                    val r = rows.getOrNull(i)
+                    val dx = if (i == typingRow) shake().dp.toPx() else 0f
+                    for (j in 0 until FIVE) {
+                        val tl = Offset(g.x(j) + dx, g.y(i))
+                        val s = Size(u, u)
+                        when {
+                            r != null -> {
+                                val p = if (i == revealRow) (reveal() - j).coerceIn(0f, 1f) else 1f
+                                val m = r.mark(j)
+                                val sy = abs(1f - 2f * p).coerceAtLeast(0.02f)
+                                scale(1f, sy, Offset(tl.x + u / 2, tl.y + u / 2)) {
+                                    if (p < 0.5f) {
+                                        drawRoundRect(c.surface, tl, s, corner)
+                                        drawRoundRect(c.text, tl, s, corner, style = Stroke(2.dp.toPx()))
+                                        letterAt(r.char(j), tl, c.text)
+                                    } else marked(tl, m, r.char(j), r.lamp && j == r.pos)
+                                }
+                            }
+                            i == typingRow -> {
+                                val ch = typed.getOrNull(j)
+                                drawRoundRect(c.surface, tl, s, corner)
+                                if (ch != null) { drawRoundRect(c.text, tl, s, corner, style = Stroke(2.dp.toPx())); letterAt(ch, tl, c.text) }
+                                else drawRoundRect(if (j == typed.length) c.text else c.lineStrong, tl, s, corner, style = Stroke(if (j == typed.length) 1.6.dp.toPx() else hair))
+                            }
+                            i >= par -> drawRoundRect(c.lineStrong.copy(alpha = 0.7f), tl, s, corner, style = Stroke(hair, pathEffect = dashes))
+                            else -> { drawRoundRect(c.surface, tl, s, corner); drawRoundRect(c.line, tl, s, corner, style = Stroke(hair)) }
+                        }
+                    }
+                }
+
+                // The shuttle waits at the row being woven, and crosses it while the row turns.
+                val shuttleRow = if (revealRow >= 0 && reveal() < FIVE) revealRow else typingRow
+                if (shuttleRow in 0 until tries) {
+                    val y = g.y(shuttleRow) + u / 2
+                    val run = if (shuttleRow == revealRow) (reveal() / FIVE).coerceIn(0f, 1f) else 0f
+                    val x = g.left - 0.3f * u + (g.right - g.left + 0.6f * u) * run
+                    shuttle(Offset(x, y), u * 0.42f, c.text, c.bg)
+                }
+            }
+        },
+    )
+}
+
+/** Plain weave for a letter in its place, twill for one that belongs elsewhere. */
+private fun DrawScope.texture(tl: Offset, s: Size, corner: CornerRadius, kind: Char, color: Color) {
+    val clip = Path().apply { addRoundRect(RoundRect(Rect(tl, s), corner)) }
+    val step = 3.5.dp.toPx()
+    val w = 0.8.dp.toPx()
+    clipPath(clip) {
+        if (kind == 'g') {
+            var x = tl.x + step / 2
+            while (x < tl.x + s.width) { drawLine(color, Offset(x, tl.y), Offset(x, tl.y + s.height), w); x += step }
+            var y = tl.y + step / 2
+            while (y < tl.y + s.height) { drawLine(color, Offset(tl.x, y), Offset(tl.x + s.width, y), w); y += step }
+        } else {
+            var k = -s.height
+            while (k < s.width) { drawLine(color, Offset(tl.x + k, tl.y + s.height), Offset(tl.x + k + s.height, tl.y), w * 1.6f); k += step * 1.5f }
+        }
+    }
+}
+
+/** A small flame: the lamp lit this letter. */
+private fun DrawScope.flame(at: Offset, r: Float, color: Color) {
+    val p = Path().apply {
+        moveTo(at.x, at.y - r * 1.5f)
+        cubicTo(at.x + r * 0.9f, at.y - r * 0.4f, at.x + r, at.y + r * 0.2f, at.x, at.y + r)
+        cubicTo(at.x - r, at.y + r * 0.2f, at.x - r * 0.9f, at.y - r * 0.4f, at.x, at.y - r * 1.5f)
+        close()
+    }
+    drawPath(p, color)
+}
+
+/** The weaver's shuttle: a boat with pointed ends and its bobbin. */
+private fun DrawScope.shuttle(at: Offset, len: Float, color: Color, hole: Color) {
+    val h = len * 0.32f
+    val p = Path().apply {
+        moveTo(at.x - len / 2, at.y)
+        cubicTo(at.x - len * 0.2f, at.y - h, at.x + len * 0.2f, at.y - h, at.x + len / 2, at.y)
+        cubicTo(at.x + len * 0.2f, at.y + h, at.x - len * 0.2f, at.y + h, at.x - len / 2, at.y)
+        close()
+    }
+    drawPath(p, color)
+    drawRoundRect(hole, Offset(at.x - len * 0.17f, at.y - h * 0.3f), Size(len * 0.34f, h * 0.6f), CornerRadius(h * 0.3f))
+}
+
+/** The lamp on its button: a lantern hanging from a thread. */
+private fun DrawScope.lantern(color: Color) {
+    val w = size.minDimension
+    val cx = size.width / 2
+    drawLine(color, Offset(cx, 0f), Offset(cx, w * 0.22f), w * 0.07f, StrokeCap.Round)
+    drawRoundRect(color, Offset(cx - w * 0.24f, w * 0.26f), Size(w * 0.48f, w * 0.6f), CornerRadius(w * 0.14f), style = Stroke(w * 0.08f))
+    flame(Offset(cx, w * 0.6f), w * 0.1f, color)
+}
+
+// ---- the others: small swatches of their colours, live
+
+@Composable
+private fun Others(list: List<JsonObject>, names: List<String>, tries: Int, par: Int, compact: Boolean) {
+    Box(Modifier.fillMaxWidth(), Alignment.Center) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
+            list.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact) }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: Boolean) {
+    val c = Ui.c
+    val h = hues()
+    val seat = p.int("seat")
+    val rows = rowsOf(p)
+    val used = p.int("used", rows.size)
+    val state = when {
+        p.flag("out") -> "Left"
+        p.flag("found") -> if (used <= par) "Found in $used" else "Found late"
+        p.flag("done") -> if (used >= tries) "Out of rows" else "Gave up"
+        else -> "Row ${minOf(used + 1, tries)}"
+    }
+    val told = rows.mapIndexed { i, r ->
+        if (r.lamp) "row ${i + 1} lamp" else "row ${i + 1}: ${r.marks.count { it == 'g' }} in place, ${r.marks.count { it == 'y' }} elsewhere" +
+            (if (r.word.isNotEmpty()) ", ${r.word.uppercase()}" else "")
+    }.joinToString("; ")
+    Column(
+        Modifier.widthIn(min = 52.dp).alpha(if (p.flag("out")) 0.45f else 1f).semantics(mergeDescendants = true) { contentDescription = "$name, ${shapeNames[seat.coerceIn(0, 5)]}: $state. $told" },
+        Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(32.dp, if (compact) 44.dp else 54.dp)) {
+            val gapK = 0.32f
+            val cell = minOf(size.width / (FIVE + (FIVE - 1) * gapK), (size.height - 3.dp.toPx()) / (tries + (tries - 1) * gapK))
+            val gap = cell * gapK
+            val left = (size.width - (FIVE * cell + (FIVE - 1) * gap)) / 2
+            fun y(i: Int) = i * (cell + gap) + if (i >= par) 3.dp.toPx() else 0f
+            val r = CornerRadius(cell * 0.2f)
+            if (tries > par) drawLine(c.text2, Offset(0f, y(par) - gap / 2 - 1.5.dp.toPx()), Offset(size.width, y(par) - gap / 2 - 1.5.dp.toPx()), 1.dp.toPx())
+            for (i in 0 until tries) for (j in 0 until FIVE) {
+                val tl = Offset(left + j * (cell + gap), y(i))
+                val s = Size(cell, cell)
+                when (rows.getOrNull(i)?.mark(j)) {
+                    'g' -> drawRoundRect(h.right, tl, s, r)
+                    'y' -> { drawRoundRect(h.near, tl, s, r, style = Stroke(1.dp.toPx())); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + cell); lineTo(tl.x + cell, tl.y + cell); close() }, h.near) }
+                    '-' -> drawRoundRect(c.lineStrong, tl, s, r, style = Stroke(0.9.dp.toPx()))
+                    ' ' -> drawRoundRect(c.lineStrong.copy(alpha = 0.5f), tl, s, r, style = Stroke(0.8.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 1.5.dp.toPx()))))
+                    else -> drawCircle(c.line, cell * 0.22f, tl + Offset(cell / 2, cell / 2))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, Type.meta, color = c.text, lines = 1) }
+        if (!compact) Say(state, Type.meta, color = c.text3, lines = 1)
+    }
+}
+
+// ---- lamp, giving up, and what just happened
+
+@Composable
+private fun Controls(status: String, lampOk: Boolean, stopOk: Boolean, ask: Int, busy: Boolean, onAsk: (Int) -> Unit, lamp: () -> Unit, stop: () -> Unit) {
+    val c = Ui.c
+    if (ask != 0) {
+        Column(
+            Modifier.fillMaxWidth().clip(Shape.m).background(c.surface).border(1.dp, c.line, Shape.m).padding(horizontal = 14.dp, vertical = 10.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(6.dp),
+        ) {
+            Say(if (ask == 1) "The lamp shows one letter in its place. It costs one guess." else "Give up and see the word? Your rows stay as they are.", Type.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (ask == 1) Button("Light the lamp", small = true, enabled = !busy, onClick = lamp) else Button("Give up", kind = Btn.DANGER, small = true, enabled = !busy, onClick = stop)
+                Button(if (ask == 1) "Not now" else "Keep going", kind = Btn.TEXT, small = true) { onAsk(0) }
+            }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (lampOk) Row(
+            Modifier.heightIn(min = 48.dp).clip(Shape.s).background(c.surface).border(1.2.dp, c.line, Shape.s)
+                .clickable(enabled = !busy, onClickLabel = "Ask about the lamp", role = Role.Button) { onAsk(1) }.padding(horizontal = 12.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            val ink = c.text
+            Canvas(Modifier.size(18.dp)) { lantern(ink) }
+            Column { Say("Lamp", Type.label, lines = 1); Say("Costs a guess", Type.meta, color = c.text2, lines = 1) }
+        }
+        if (stopOk) Button("Give up", kind = Btn.TEXT, small = true, enabled = !busy) { onAsk(2) }
+        Say(status, Type.caption, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, c.text2, lines = 2, align = TextAlign.End)
+    }
+}
+
+// ---- the keyboard
+
+private val keyRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+@Composable
+private fun Keys(states: Map<Char, Char>, height: Dp, enabled: Boolean, ready: Boolean, letter: (Char) -> Unit, enter: () -> Unit, back: () -> Unit) {
+    val d = LocalDensity.current
+    val size = with(d) { (19f * min(d.fontScale, 1.3f)).dp.toSp() }
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        keyRows.forEachIndexed { k, row ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp)) {
+                if (k == 1) Spacer(Modifier.weight(0.5f))
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Enter", if (ready) "Sends the guess" else "Needs five letters", enabled, if (ready) 'k' else 'e', null, size, enter)
+                row.forEach { ch -> KeyCap(Modifier.weight(1f), height, "${ch.uppercaseChar()}", states[ch]?.let { markWords(it) } ?: "", enabled, states[ch] ?: ' ', ch, size) { letter(ch) } }
+                if (k == 2) KeyCap(Modifier.weight(1.5f), height, "Delete", "the last letter", enabled, 'b', null, size, back)
+                if (k == 1) Spacer(Modifier.weight(0.5f))
+            }
+        }
+    }
+}
+
+/** [kind]: a mark, ' ' for a letter not yet used, 'e' Enter, 'k' Enter when five letters wait, 'b' Backspace. */
+@Composable
+private fun RowScope.KeyCap(modifier: Modifier, height: Dp, label: String, state: String, enabled: Boolean, kind: Char, ch: Char?, size: TextUnit, press: () -> Unit) {
+    val c = Ui.c
+    val h = hues()
+    val (bg, fg) = when (kind) {
+        'g' -> h.right to h.onRight
+        'y' -> h.near to h.onNear
+        '-' -> Color.Transparent to c.text3
+        'k' -> c.ink to c.onInk
+        'e', 'b' -> c.surface2 to c.text
+        else -> c.surface to c.text
+    }
+    Box(
+        modifier.height(height).clip(Shape.xs).background(bg)
+            .then(if (kind == ' ') Modifier.border(1.dp, c.line, Shape.xs) else if (kind == '-') Modifier.border(1.dp, c.line.copy(alpha = 0.6f), Shape.xs) else Modifier)
+            .clickable(enabled = enabled, onClickLabel = null, role = Role.Button, onClick = press)
+            .clearAndSetSemantics { contentDescription = label; if (state.isNotEmpty()) stateDescription = state; role = Role.Button; if (!enabled) disabled(); onClick { press(); true } }
+            .drawBehind {
+                val k = this.size.minDimension
+                when (kind) {
+                    'g' -> drawCircle(fg, 2.2.dp.toPx(), Offset(this.size.width - 6.dp.toPx(), 6.dp.toPx()))
+                    'y' -> drawCircle(fg, 2.4.dp.toPx(), Offset(this.size.width - 6.dp.toPx(), 6.dp.toPx()), style = Stroke(1.dp.toPx()))
+                    'e', 'k' -> {
+                        val cx = this.size.width / 2; val cy = this.size.height / 2; val s = k * 0.2f
+                        val p = Path().apply { moveTo(cx + s, cy - s * 0.9f); lineTo(cx + s, cy + s * 0.2f); lineTo(cx - s, cy + s * 0.2f) }
+                        drawPath(p, fg, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        drawPath(Path().apply { moveTo(cx - s * 0.45f, cy - s * 0.35f); lineTo(cx - s, cy + s * 0.2f); lineTo(cx - s * 0.45f, cy + s * 0.75f) }, fg, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                    'b' -> {
+                        val cx = this.size.width / 2; val cy = this.size.height / 2; val s = k * 0.2f
+                        val p = Path().apply { moveTo(cx - s * 1.3f, cy); lineTo(cx - s * 0.5f, cy - s * 0.8f); lineTo(cx + s * 1.2f, cy - s * 0.8f); lineTo(cx + s * 1.2f, cy + s * 0.8f); lineTo(cx - s * 0.5f, cy + s * 0.8f); close() }
+                        drawPath(p, fg, style = Stroke(1.8.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        drawLine(fg, Offset(cx - s * 0.05f, cy - s * 0.35f), Offset(cx + s * 0.65f, cy + s * 0.35f), 1.8.dp.toPx(), StrokeCap.Round)
+                        drawLine(fg, Offset(cx + s * 0.65f, cy - s * 0.35f), Offset(cx - s * 0.05f, cy + s * 0.35f), 1.8.dp.toPx(), StrokeCap.Round)
+                    }
+                    '-' -> drawLine(c.lineStrong.copy(alpha = 0.6f), Offset(this.size.width * 0.3f, this.size.height * 0.74f), Offset(this.size.width * 0.7f, this.size.height * 0.74f), 1.dp.toPx(), StrokeCap.Round)
+                }
+            },
+        Alignment.Center,
+    ) {
+        if (ch != null) Say(ch.uppercase(), Type.label.copy(fontSize = size, lineHeight = TextUnit.Unspecified), color = fg, lines = 1)
+    }
+}
+
+// ---- the end of my game
+
+@Composable
+private fun Ending(found: Boolean, used: Int, par: Int, gaveUp: Boolean, answer: String, waiting: Int, over: Boolean, tie: () -> Float) {
+    val c = Ui.c
+    val wait = if (!over && waiting > 0) (if (waiting == 1) "Waiting for one more player." else "Waiting for $waiting more players.") else null
+    if (found) {
+        val dye = c.dyes[5] // the game's own colour
+        Column(
+            Modifier.fillMaxWidth().clip(Shape.l).cloth(dye.cloth).padding(vertical = 18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+        ) {
+            val on = dye.onCloth
+            Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+                val s = size.height / 7.6f
+                val k = Knot.running(size.width / 2, size.height / 2 - s * 0.4f, s, 5.dp.toPx(), 0f, size.width)
+                k.upTo(tie()).forEach { cord(it, on, 5.dp.toPx()) }
+            }
+            Say(answer.uppercase(), Type.display.copy(letterSpacing = 0.22.em), color = on, lines = 1)
+            Say(if (used <= par) "Found in $used" else "Found late, in $used", Type.title, color = on)
+            Say(
+                (if (used <= par) "Within $par rows: a win." else "Rows ${par + 1} and up are extra time: neither won nor lost.") + (wait?.let { " $it" } ?: ""),
+                Type.bodySmall, Modifier.padding(horizontal = 20.dp), on, align = TextAlign.Center,
+            )
+        }
+    } else {
+        Column(
+            Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(18.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+        ) {
+            Say(if (gaveUp) "You stopped here" else "The word hid well", Type.title)
+            Say(if (gaveUp) "The word was" else "All rows woven. It was", Type.bodySmall, color = c.text2)
+            if (answer.length == FIVE) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.semantics { contentDescription = answer.uppercase() }) {
+                answer.forEach { ch ->
+                    Box(Modifier.size(44.dp).clip(Shape.xs).background(c.bg).border(1.6.dp, c.text, Shape.xs), Alignment.Center) { Say(ch.uppercase(), Type.title, color = c.text) }
+                }
+            }
+            Say("A good word for another round." + (wait?.let { " $it" } ?: ""), Type.bodySmall, color = c.text2, align = TextAlign.Center)
+        }
+    }
+}
+
+// ---- the emblem: two rows of a guess and a found row, tied off
+
+internal fun DrawScope.hushwordEmblem(color: Color) {
+    val w = size.minDimension
+    val o = Offset((size.width - w) / 2, (size.height - w) / 2)
+    val s = w * 0.14f
+    val g = w * 0.03f
+    val x0 = o.x + (w - (FIVE * s + 4 * g)) / 2
+    val rows = listOf("-y--g", "gy-g-", "ggggg")
+    val r = CornerRadius(s * 0.22f)
+    rows.forEachIndexed { k, marks ->
+        val y = o.y + w * (0.16f + k * 0.2f)
+        marks.forEachIndexed { i, m ->
+            val tl = Offset(x0 + i * (s + g), y)
+            when (m) {
+                'g' -> drawRoundRect(color, tl, Size(s, s), r)
+                'y' -> { drawRoundRect(color, tl, Size(s, s), r, style = Stroke(w * 0.022f)); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + s); lineTo(tl.x + s, tl.y + s); close() }, color) }
+                else -> drawRoundRect(color.copy(alpha = 0.4f), tl, Size(s, s), r, style = Stroke(w * 0.02f))
+            }
+        }
+    }
+    val y = o.y + w * 0.84f
+    drawLine(color, Offset(x0 - w * 0.04f, y), Offset(x0 + FIVE * s + 4 * g + w * 0.02f, y), w * 0.03f, StrokeCap.Round)
+    drawCircle(color, w * 0.045f, Offset(x0 - w * 0.04f, y))
+    drawCircle(color, w * 0.045f, Offset(x0 + FIVE * s + 4 * g + w * 0.04f, y))
+}

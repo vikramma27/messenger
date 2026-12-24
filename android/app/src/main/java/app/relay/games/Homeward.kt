@@ -1,5 +1,11 @@
 package app.relay.games
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import app.relay.ui.Shape
@@ -76,6 +82,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val players = game.objs("players")
     val legal = game.objs("legal")
     val moves = legal.filter { it.str("type") == "move" }
+    val choices = legal.filter { it.str("type") == "choose" }.map { it.int("dice") }
     val me = t.you
     val turn = game.int("turn")
     val events = t.events.orEmpty()
@@ -187,7 +194,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val chosen = i == pick
                 tokens.firstOrNull { it.seat == me && it.index == i }?.let { drawCircle(if (chosen) c.ink else colors[me.coerceIn(0, 3)], 14f * u, at(it.at), style = Stroke((if (chosen) 2.5f else 1.8f).dp.toPx())) }
                 val target = at(spot(corner(me), i, m.int("to")))
-                if (chosen) { drawCircle(c.surface, 12f * u, target); drawCircle(c.ink, 12f * u, target, style = Stroke(2.dp.toPx(), pathEffect = dashes)) } else drawCircle(c.ink, 6f * u, target, style = Stroke(1.5.dp.toPx()))
+                if (chosen) { drawCircle(c.surface, 12f * u, target); drawCircle(if (m.ints("danger").isEmpty()) c.ink else c.warn, 12f * u, target, style = Stroke(2.dp.toPx(), pathEffect = dashes)) } else drawCircle(c.ink, 6f * u, target, style = Stroke(1.5.dp.toPx()))
             }
         }
     }) {
@@ -212,21 +219,25 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     Type.title,
                 )
                 if (moves.isNotEmpty()) Say("Move a ${shapeNames[me.coerceIn(0, 5)]} $dice ${if (dice == 1) "step" else "steps"} to the dashed ring.", Type.bodySmall, color = c.text2)
-                else if (rolling) Say("Roll the die.", Type.bodySmall, color = c.text2)
+                else if (rolling) Say(if (choices.isEmpty()) "Roll the die." else "Roll the die, or choose your number.", Type.bodySmall, color = c.text2)
+                moves.firstOrNull { it.int("token") == pick && "danger" in it }?.let { m -> Say(outlook(m, names), Type.bodySmall, color = if (m.ints("danger").isEmpty()) c.text2 else c.warn) }
                 events.mapNotNull { e ->
                     val who = nameAt(names, e.seat)
                     when (e.type) {
+                        "choose" -> "$who chose the ${e.d.int("dice")} for three stitches."
+                        "stitch" -> if (e.seat == me) "You earned a stitch: ${e.d.int("count")} of 3." else null
                         "noMove" -> "$who rolled ${e.d.int("dice")}. No move."
                         "tripleSix" -> "Three sixes in a row for ${within(who)}. Turn passed."
                         "capture" -> "$who sent ${whose(within(nameAt(names, e.d.int("victim"))))} piece back to base."
                         "home" -> "$who brought a piece home."
-                        "finish" -> "$who finished."
+                        "finish" -> if (e.d.int("rank") == 1) "$who brought all four home and won." else "$who finished."
                         "forfeit" -> "$who left the game."
                         else -> null
                     }
                 }.forEach { Say(it, Type.bodySmall, color = c.text2) }
             }
         }
+        if (game.flag("twist") && me in players.indices) Stitches(players[me].int("stitches", 0), choices, busy) { n -> send(action("choose") { put("dice", n) }) }
         if (legal.any { it.str("type") == "roll" }) Button("Roll", enabled = !busy) { send(action("roll")) }
         if (moves.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL) {
@@ -234,6 +245,48 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 pick = moves[(i + 1) % moves.size].int("token")
             }
             Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
+        }
+    }
+}
+
+/** What waits for a piece on its new square. */
+private fun outlook(m: JsonObject, names: List<String>): String {
+    val caught = m.int("catches")
+    val dice = m.ints("danger")
+    val first = if (caught >= 0) "Sends ${whose(within(nameAt(names, caught)))} piece back. " else ""
+    return first + when (dice.size) {
+        0 -> "It is safe there for now."
+        1 -> "A ${dice[0]} could catch it there."
+        else -> "A ${dice.dropLast(1).joinToString(", ")} or ${dice.last()} could catch it there."
+    }
+}
+
+/** Patience: three stitches that fill up, and then the number of one's own choice. */
+@Composable
+private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, choose: (Int) -> Unit) {
+    val c = Ui.c
+    val solid = Ui.dye.solid
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, if (choices.isEmpty()) c.line else c.ink, Shape.l).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Patience: $count of 3 stitches" }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Canvas(Modifier.size(84.dp, 28.dp)) {
+                val w = size.width / 3; val y = size.height / 2
+                drawLine(c.line, Offset(0f, y), Offset(size.width, y), 1.5f.dp.toPx())
+                for (i in 0 until 3) { // a stitch is a small cross over the thread
+                    val x = w * (i + 0.5f); val r = 7.dp.toPx(); val on = i < count
+                    val ink = if (on) solid else c.lineStrong; val wide = (if (on) 3f else 1.5f).dp.toPx()
+                    drawLine(ink, Offset(x - r, y - r), Offset(x + r, y + r), wide, StrokeCap.Round)
+                    drawLine(ink, Offset(x + r, y - r), Offset(x - r, y + r), wide, StrokeCap.Round)
+                }
+            }
+            Say(if (count < 3) "A roll that moves nothing earns a stitch. Three buy a number of your choice." else if (choices.isEmpty()) "Three stitches: on your next turn you may choose your number." else "Three stitches: choose your number, or keep them and roll.", Type.bodySmall, color = c.text2)
+        }
+        if (choices.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            (1..6).forEach { n ->
+                val can = n in choices && !busy
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(Shape.s).background(if (can) c.ink else c.surface2).clickable(can, "Take the $n", Role.Button) { choose(n) }.semantics { contentDescription = "Choose $n" }, Alignment.Center) {
+                    Say("$n", Type.title, Modifier.clearAndSetSemantics { }, if (can) c.onInk else c.text2)
+                }
+            }
         }
     }
 }

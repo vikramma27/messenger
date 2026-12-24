@@ -17,9 +17,15 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.online
 import app.relay.core.until
+import app.relay.games.action
+import app.relay.games.flag
 import app.relay.games.myTurn
+import app.relay.games.obj
+import app.relay.games.objs
+import app.relay.games.str
 import app.relay.ui.Page
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -30,7 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The three games on screen, with the real server as referee: every move is made by touching what a player sees. */
+/** The games on screen, with the real server as referee: every move is made by touching what a player sees. */
 @RunWith(RobolectricTestRunner::class)
 class GamesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -112,6 +118,120 @@ class GamesTest {
     private fun dark() { runBlocking { e.save { it.copy(theme = Theme.DARK) } }; rule.waitForIdle() }
 
     @Test fun bazaarAgainstTheApp() = play("santhai", 12, "Roll the dice", "Buy for", "Leave the auction", "Decline the trade", "Pay ", "Do not buy", "End turn")
+
+    // ---- the hidden word and the beads: their boards are one drawing, so moves are made with the keys and with what a screen reader offers
+
+    private fun key(name: String) {
+        val m = SemanticsMatcher("key $name") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == name || it.startsWith("$name, ") } && n.config.getOrNull(SemanticsActions.OnClick) != null }
+        rule.onAllNodes(m).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+    }
+    private fun word(w: String) { w.uppercase().forEach { key("$it") }; key("Send the guess") }
+    private fun offers() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes(false).flatMap { it.config[SemanticsActions.CustomActions] }
+    /** Does the first thing the board offers that begins like this. */
+    private fun offer(vararg starts: String): String? {
+        val a = starts.firstNotNullOfOrNull { s -> offers().firstOrNull { it.label.startsWith(s) } } ?: return null
+        rule.runOnUiThread { a.action() }
+        rule.waitForIdle()
+        return a.label
+    }
+    private fun until(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${table()}. There is: ${rule.words()}", x) }
+    private fun rows(seat: Int = 0) = table().game!!.objs("players")[seat].objs("rows")
+
+    @Test fun theHiddenWordAlone() {
+        go(Page.NewGame("words"))
+        rule.shot("words-new")
+        rule.tap("Play alone")
+        rule.see("Lamp and count")
+        rule.shot("words-table")
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" }
+        word("zzzzz")
+        rule.see("This word is not in the list. It costs no guess.")
+        assertEquals(0, rows().size)
+        repeat(5) { key("Delete the last letter") }
+        word("stone"); until("first guess") { rows().size == 1 }
+        word("crate"); until("second guess") { rows().size == 2 || table().status == "done" }
+        if (table().game!!.flag("lamp")) {
+            rule.tap("Lamp"); rule.see("It costs one guess"); rule.tap("Light the lamp")
+            until("lamp") { rows().size == 3 }
+        }
+        rule.shot("words-lamp")
+        for (w in listOf("bumpy", "light", "whack", "fudge", "vinyl")) {
+            if (table().status == "done") break
+            val n = rows().size
+            word(w); until(w) { rows().size == n + 1 || table().status == "done" }
+            if (rows().size == 6) rule.shot("words-six")
+        }
+        if (table().status != "done") { rule.tap("Give up"); rule.tap("Give up") }
+        until("end") { table().status == "done" }
+        rule.see("Play again")
+        assertEquals(5, table().game!!.str("answer").length)
+        rule.shot("words-end")
+        rule.tap("Play again"); rule.see("Start the game")
+    }
+
+    /** Two phones at once: each sees the other's colours and not the letters, and the one who is late sees the time. */
+    @Test fun aFriendGuessesTheSameWord() {
+        go(Page.NewGame("words", other.id))
+        rule.tap("Open a table")
+        rule.see("Lamp and count")
+        val t = table()
+        runBlocking { other.e.net().joinRoom(t.id, t.secret) }
+        rule.see("Contact")
+        rule.tap("Lamp and count")
+        until("plain rules") { table().twist == false }
+        rule.tap("Lamp and count")
+        until("with the twist") { table().twist == true }
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" }
+        fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }
+        theirs("guess", "light")
+        word("stone")
+        until("both") { rows(0).size == 1 && rows(1).size == 1 }
+        assertTrue("the other's word is sent along", rows(1).single().let { it.str("word").isEmpty() && it.str("marks").length == 5 })
+        assertTrue(offers().toString(), rule.words().contains("Contact"))
+        assertEquals(0, table().timeLeft)
+        theirs("stop")
+        until("the clock runs") { table().timeLeft > 0 }
+        rule.shot("words-two")
+        rule.tap("Give up"); rule.tap("Give up")
+        until("end") { table().status == "done" }
+        rule.see("Nobody found it in six")
+        assertEquals("light", rows(1).single().str("word"))
+        rule.shot("words-two-end")
+    }
+
+    private fun beads(look: String = "") {
+        go(Page.NewGame("beads"))
+        rule.tap("Play against the app")
+        rule.see("Pull and second look")
+        rule.shot("beads-table$look")
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" }
+        var pulled = false; var held = false; var n = 0
+        while (table().status == "playing" && n < 45) {
+            until("my turn") { table().status == "done" || table().myTurn() && offers().any { it.label.startsWith("Drop on thread") } }
+            if (table().status == "done") break
+            val rev = table().rev
+            if (!pulled && n > 3) pulled = offer("Pull your bead") != null
+            if (rev == table().rev) offer(*listOf(3, 5, 2, 6, 4, 1, 7).drop(n % 3).map { "Drop on thread $it," }.toTypedArray(), "Drop on thread")
+            if (rule.words().contains("Drop it anyway")) { held = true; rule.shot("beads-second-look$look"); rule.tap("Drop it anyway") }
+            until("the move") { table().rev > rev }
+            if (++n == 6) rule.shot("beads-middle$look")
+        }
+        println("PLAYED beads: $n moves, pulled $pulled, second look $held, ${table().game?.obj("result")}")
+        until("end") { table().status == "done" }
+        rule.see("Play again")
+        rule.shot("beads-end$look")
+        rule.tap("Play again")
+        rule.see("Start the game")
+        assertEquals("the other one begins the next round", 1, table().you)
+    }
+    @Test fun beadsAgainstTheApp() = beads()
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun beadsAtNight() { dark(); beads("-dark") }
+    @Test fun allGamesOnTheirPage() { rule.tap("Play"); rule.see("Hushword"); rule.see("Bazaar"); rule.shot("play") }
 
     /** A friend takes a seat, the connection breaks in the middle, and both go on with the same table. */
     @Test fun aFriendJoinsAndTheTableSurvivesABreak() {

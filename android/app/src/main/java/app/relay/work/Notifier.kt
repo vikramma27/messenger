@@ -168,8 +168,12 @@ class Notifier(private val graph: Graph) {
         val mine = r.status == "playing" && (r.game?.get("turn") as? kotlinx.serialization.json.JsonPrimitive)?.content == r.you.toString()
         val key = "g-${r.id}"
         if (!mine || e.open.value == "game/${r.id}" && graph.visible.value) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
+        // Where all play at once it is always everybody's turn: news is only the start, and that somebody has finished and now waits.
+        val waits = r.kind == "words" && r.events.orEmpty().any { it.type == "found" || it.type == "missed" || it.type == "stopped" }
+        if (r.kind == "words" && !waits && !r.events.isNullOrEmpty()) return
+        if (waits) turns.remove(r.id)
         if (!e.settings.value.notify || turns.put(r.id, 1L) != null) return // one per turn
-        show(key, base(GAMES, "Your turn", gameName(r.kind), open = "game/${r.id}"))
+        show(key, base(GAMES, if (waits) "The others are waiting for your word" else "Your turn", gameName(r.kind), open = "game/${r.id}"))
     }
 
     fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over the app's own line")

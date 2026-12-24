@@ -160,6 +160,17 @@ fun SeatChips(list: List<SeatChip>) = Column(Modifier.fillMaxWidth(), Arrangemen
     }
 }
 
+/** How a game ended, in a few words. More than one can win a word, and nobody wins a draw. */
+fun outcome(kind: String, result: JsonObject, names: List<String>): String {
+    val won = if ("winners" in result) result.ints("winners") else listOf(result.int("winner")).filter { it >= 0 }
+    val who = won.map { nameAt(names, it) }.sortedByDescending { it == "You" }
+    return when {
+        who.isEmpty() -> if (kind == "words") "Nobody found it in six" else "A draw"
+        who.size == 1 -> "${who[0]} won"
+        else -> "${who.dropLast(1).joinToString(", ")} and ${within(who.last())} won"
+    }
+}
+
 // ---- the die: three changes of face, then the server's number
 
 @Composable
@@ -220,6 +231,8 @@ fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
             for (k in 0 until 4) { val a = (k * 90f - 45f) * (Math.PI.toFloat() / 180f); for (j in 1..3) drawCircle(color, w * 0.022f, center + Offset(r * (1 - j * 0.2f) * kotlin.math.cos(a), r * (1 - j * 0.2f) * kotlin.math.sin(a))) }
             drawCircle(color, w * 0.075f, style = Stroke(w * 0.035f))
         }
+        "words" -> hushwordEmblem(color)
+        "beads" -> beadfallEmblem(color)
         "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
             rotate(turn, Offset(w / 2, w)) {
                 val at = Offset(w * 0.32f, w * 0.18f)
