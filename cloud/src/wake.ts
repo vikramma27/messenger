@@ -50,7 +50,15 @@ export class Waker {
   /** What happened last: for the operator's stats, never with an address. */
   last: Outcome | "" = "";
 
-  constructor(private readonly key: ServiceKey | null, private readonly store: Store, private readonly later: (p: Promise<unknown>) => void) {}
+  private readonly key: ServiceKey | null;
+  private readonly store: Store;
+  private readonly later: (p: Promise<unknown>) => void;
+
+  constructor(key: ServiceKey | null, store: Store, later: (p: Promise<unknown>) => void) {
+    this.key = key;
+    this.store = store;
+    this.later = later;
+  }
 
   get on(): boolean {
     return this.key !== null;

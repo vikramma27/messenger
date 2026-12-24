@@ -1,5 +1,5 @@
 // Puts the service on Cloudflare: node deploy.mjs
-// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN.
+// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, FCM_KEY (wake-up signal).
 // It gives the account a workers.dev name if it has none (or the one in ADDRESS, if no other Worker would move with it), deploys, stores the secrets, waits until the
 // service answers, and writes its address into brand.properties, from where the app is built.
 import { spawnSync } from "node:child_process";
@@ -76,7 +76,7 @@ const host = `${WORKER}.${sub}.workers.dev`;
 
 wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `PUBLIC_HOST:${host}`]);
 
-const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "FCM_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
 
 // A new workers.dev name can take some minutes until every name server knows it.

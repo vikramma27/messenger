@@ -103,6 +103,11 @@ jobs:
       - uses: android-actions/setup-android@v4
         with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
       - uses: gradle/actions/setup-gradle@v6
+      - name: The wake-up signal (the owner's Firebase project), if there is one
+        env: { GS: "${{ secrets.GOOGLE_SERVICES }}" }
+        run: |
+          if [ -n "$GS" ]; then printf %s "$GS" > android/app/google-services.json; echo "wake-up signal: set up for the app"
+          else echo "wake-up signal: not set up (the app keeps its own line with its quiet notification)"; fi
       - name: App
         working-directory: android
         env:
@@ -118,7 +123,7 @@ jobs:
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then ./gradlew :app:assembleRelease :app:assembleDebug; mkdir -p ../second; cp app/build/outputs/apk/debug/*x86_64*.apk ../second/
           else ./gradlew :app:assembleRelease; fi
           mkdir -p ../dist && for f in app/build/outputs/apk/release/*.apk; do cp "$f" "../dist/$(basename "$f" | sed 's/^app-/app-/; s/-release//')"; done
-          rm -f /tmp/release.jks
+          rm -f /tmp/release.jks app/google-services.json
           for f in ../dist/*arm64*.apk; do s=$(stat -c %s "$f"); echo "$f $s bytes"; [ "$s" -lt 50000000 ] || { echo "The app must stay under 50 MB"; exit 1; }; done
           T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           for f in ../dist/*.apk; do "$T/aapt2" dump resources "$f" | grep -oE 'raw/[a-z_]+' | sort -u > /tmp/in; for s in app/src/main/res/raw/*.ogg; do n="raw/$(basename "$s" .ogg)"; grep -qx "$n" /tmp/in || { echo "$n is missing in $f"; exit 1; }; done; done; echo "every sound is in the app"
