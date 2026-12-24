@@ -188,9 +188,9 @@ fun TogetherPage(chat: String) {
                 }
             }
         }
-        if (lists?.isNotEmpty() == true || nudges?.isNotEmpty() == true) Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Button("List or note", kind = Btn.TONAL, icon = R.drawable.ic_add) { new = true }
-            Button("Reminder", icon = R.drawable.ic_alarm) { nav.go(Page.Nudge(chat)) }
+        if (lists?.isNotEmpty() == true || nudges?.isNotEmpty() == true) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            Button("List or note", Modifier.weight(1f), kind = Btn.TONAL, icon = R.drawable.ic_add) { new = true }
+            Button("Reminder", Modifier.weight(1f), icon = R.drawable.ic_alarm) { nav.go(Page.Nudge(chat)) }
         }
     }
     if (new) NewSharedSheet(chat) { new = false }
