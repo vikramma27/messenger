@@ -168,7 +168,7 @@ private fun Look(f: FileRow, front: Boolean, bars: Boolean, pull: (Float) -> Uni
     val e = LocalActs.current.engine
     when {
         f.state != FileState.READY -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-            Picture(f, Modifier.fillMaxSize(), ContentScale.Fit)
+            Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black)
             val all by e.media.progress.collectAsStateWithLifecycle()
             val a = LocalActs.current
             @Composable fun word(what: String, again: Boolean, above: @Composable () -> Unit = {}) = Column(Modifier.padding(24.dp).clip(Shape.m).background(Color.Black.copy(alpha = 0.6f)).then(if (again) Modifier.clickable(onClickLabel = "Try again") { a.run { load(f) } } else Modifier).padding(20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {

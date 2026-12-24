@@ -426,7 +426,7 @@ private val drawn = object : android.util.LruCache<String, ImageBitmap>(48 shl 2
 
 /** A picture from an attachment: the tiny copy first, the real one as soon as it is decoded. */
 @Composable
-fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.Crop, side: Int = 720) {
+fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.Crop, side: Int = 720, blank: Color = Ui.c.surface2) {
     val e = LocalActs.current.engine
     val small = remember(f.id, f.thumb == null) { f.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     val key = "${f.path}/$side"
@@ -445,7 +445,7 @@ fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.C
         }?.also { drawn.put(key, it) }
     }
     val b = big ?: small
-    if (b != null) Image(b, null, modifier, contentScale = scale) else Box(modifier.background(Ui.c.surface2))
+    if (b != null) Image(b, null, modifier, contentScale = scale) else Box(modifier.background(blank))
 }
 
 /** Progress, "tap to load" and "tap to retry" for one file. */

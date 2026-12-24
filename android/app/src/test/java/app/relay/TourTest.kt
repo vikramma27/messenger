@@ -170,19 +170,22 @@ class TourTest {
         assertEquals(FileState.ASKED, state())
         rule.shot("12-old-photo-asked")
         rule.work { other.e.wanted.value = true; until("back") { state() == FileState.READY } }
-        rule.waitForIdle()
+        rule.gone("Asking the other phones")
         rule.shot("13-old-photo-back")
         rule.tap("Photo")
         rule.shot("14-old-photo-open")
         rule.tap("Back")
         // Now nobody has it any more, and that is what it says.
         rule.work { other.e.media.free(other.e.dao.files(old)); e.media.free(e.dao.files(old)) }
-        rule.tap("Photo")
-        rule.see("No phone has it any more")
-        assertEquals(FileState.GONE, state())
-        rule.shot("15-old-photo-gone")
+        rule.see("Tap to load")
         rule.tap("Photo")
         rule.see("No phone in this chat has this file any more")
+        assertEquals(FileState.GONE, state())
+        rule.shot("15-old-photo-gone")
+        val gone = rule.work { e.dao.files(old).single().id }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Viewer(gone, other.id)) }
+        rule.see("No phone has it any more"); rule.see("Forward")
+        rule.shot("15-old-photo-gone-viewer")
     }
 
     /** The top of a call is dyed, in day and night: clock and battery must be white there. The controls below follow the app's own theme, not the phone's. */

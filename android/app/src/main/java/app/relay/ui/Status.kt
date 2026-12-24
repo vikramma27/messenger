@@ -211,9 +211,9 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean) {
     if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.padding(28.dp), Color.White, align = TextAlign.Center)
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
-            !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit); Spinner(color = Color.White) }
+            !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black); Spinner(color = Color.White) }
             f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
-            else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600)
+            else -> Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, 1600, Color.Black)
         }
         if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
