@@ -320,6 +320,21 @@ class Accounts internal constructor(private val e: Engine) {
         } finally {
             file.delete()
         }
+        meetNewPhone(e.now())
+    }
+
+    /** The new phone signs in a moment later. Until this phone knows it, what is changed here would not reach it. */
+    private fun meetNewPhone(t0: Long) = e.scope.launch {
+        val m = e.me.value ?: return@launch
+        val had = e.tx { devices(m.id).map { it.device }.toSet() }
+        repeat(30) {
+            kotlinx.coroutines.delay(2_000)
+            val now = try { e.net().devices().devices.map { it.id } } catch (x: java.io.IOException) { return@repeat }
+            if (now.any { it != m.device && it !in had }) {
+                e.attempt { syncDevices(); e.tx { with(e.mirror) { since(t0) } } } // what changed here meanwhile
+                return@launch
+            }
+        }
     }
 
     /** New phone: [show] displays the check code while the old phone decides. */
@@ -349,7 +364,6 @@ class Accounts internal constructor(private val e: Engine) {
             }
             e.tx { settle(m); chats().forEach { refresh(it.id, true) } }
             e.attempt { e.net().dropBlob(h.blob) }
-            e.scope.launch { e.attempt { copyFiles() } }
         } finally {
             file.delete()
         }

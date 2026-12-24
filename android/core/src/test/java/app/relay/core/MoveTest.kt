@@ -243,16 +243,18 @@ class MoveTest {
         n.online()
         until("copied") { n.e.dao.message(g) != null }
 
-        a.e.chats.star(listOf(a.e.dao.message(g)!!), true)
         a.e.chats.change(b.id) { it.copy(pinned = 7, mutedUntil = Long.MAX_VALUE, locked = true) }
         a.e.chats.folder("Work", listOf(b.id))
         a.e.chats.changeContact(b.id) { it.copy(alias = "Contact", labels = "team", note = "met at work", favourite = true) }
         until("the same on the tablet") {
             val c = n.e.dao.chat(b.id)!!; val p = n.e.tx { contact(b.id) }!!
             val f = n.e.tx { folders() }
-            n.e.dao.message(g)!!.starred && c.pinned == 7L && c.mutedUntil == Long.MAX_VALUE && c.locked &&
+            c.pinned == 7L && c.mutedUntil == Long.MAX_VALUE && c.locked &&
                 f.singleOrNull()?.name == "Work" && c.folder == f.single().id && p.alias == "Contact" && p.labels == "team" && p.note == "met at work" && p.favourite
         }
+
+        a.e.chats.star(listOf(a.e.dao.message(g)!!), true)
+        until("the star too") { n.e.dao.message(g)!!.starred }
 
         // And back: a change on the tablet reaches the phone.
         n.e.chats.change(b.id) { it.copy(locked = false, mutedUntil = 0) }

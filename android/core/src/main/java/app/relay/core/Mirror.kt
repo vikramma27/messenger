@@ -59,6 +59,15 @@ internal class Mirror(private val e: Engine) {
 
     fun Tx.starred(ids: List<String>, on: Boolean) = send(if (on) SyncLooks(stars = ids) else SyncLooks(unstars = ids))
 
+    /** Sends again what changed from [t] on: a phone linked at [t] did not hear it. */
+    fun Tx.since(t: Long) {
+        val all = chats()
+        val looks = all.filter { at(it.id) >= t }.map { look(it, at(it.id)) }
+        val people = all.mapNotNull { contact(it.id) }.filter { at("p/" + it.id) >= t }.map { look(it, at("p/" + it.id)) }
+        val folderAt = at(FOLDERS).takeIf { it >= t }
+        if (looks.isNotEmpty() || people.isNotEmpty() || folderAt != null) send(SyncLooks(looks, people, if (folderAt != null) folderList() else null, folderAt ?: 0))
+    }
+
     /** What another phone of this person changed. A change that is older than the one here stays aside. */
     fun Tx.take(s: SyncLooks) {
         if (s.folders != null && s.foldersAt >= at(FOLDERS)) {
