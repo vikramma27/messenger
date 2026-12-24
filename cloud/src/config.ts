@@ -27,9 +27,11 @@ export interface Env {
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
   STUN_URLS?: string;
-  TURN_TIMEOUT_MS?: string;
-  AWAY_TIMEOUT_MS?: string;
-  CALM_TIMEOUT_MS?: string;
+  CLOCK_SECOND_MS?: string;
+  CLOCK_ALLOWANCE_MS?: string;
+  CLOCK_GRACE_MS?: string;
+  ABSENT_MS?: string;
+  NUDGE_AFTER_MS?: string;
   BOT_DELAY_MS?: string;
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
@@ -57,9 +59,11 @@ export interface Config {
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
   stunUrls: string[];
-  turnTimeoutMs: number;
-  awayTimeoutMs: number;
-  calmTimeoutMs: number;
+  clockSecondMs: number;
+  clockAllowanceMs: number;
+  clockGraceMs: number;
+  absentMs: number;
+  nudgeAfterMs: number;
   botDelayMs: number;
   pairLifeMs: number;
   pairWaitMs: number;
@@ -98,9 +102,13 @@ export function loadConfig(env: Env): Config {
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),
     stunUrls: (env.STUN_URLS || "stun:stun.cloudflare.com:3478").split(",").map((s) => s.trim()).filter(Boolean),
-    turnTimeoutMs: num(env.TURN_TIMEOUT_MS, 60000, 1),
-    awayTimeoutMs: num(env.AWAY_TIMEOUT_MS, 20000, 1),
-    calmTimeoutMs: num(env.CALM_TIMEOUT_MS, 86400000, 1), // a day for a turn, unless the host wants it quick
+    // The turn timer: a second of it (tests make it short), the moment in which the last move is shown before the time starts,
+    // the grace for a move on its way, how long a phone may stay away at the start of its turn, and when the others may nudge.
+    clockSecondMs: num(env.CLOCK_SECOND_MS, 1000, 0.001),
+    clockAllowanceMs: num(env.CLOCK_ALLOWANCE_MS, 1500),
+    clockGraceMs: num(env.CLOCK_GRACE_MS, 1500),
+    absentMs: num(env.ABSENT_MS, 120000, 1),
+    nudgeAfterMs: num(env.NUDGE_AFTER_MS, 86400000, 1),
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
