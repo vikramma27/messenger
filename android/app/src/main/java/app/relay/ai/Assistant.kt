@@ -101,7 +101,9 @@ class Assistant(
     suspend fun wake() {
         val s = graph.engine.settings.value
         if (!s.ai) { sleep(); return }
-        if (brain != null || mind.value is Mind.Loading) return
+        if (brain != null) return
+        // While another model comes, one that is here already answers: the download may wait days for Wi-Fi.
+        if (mind.value is Mind.Loading) { brain = models.here().sortedByDescending { it.id == s.aiEngine }.firstOrNull()?.let { open(it, models.file(it)) }; return }
         mind.value = Mind.Looking
         val chosen = s.aiEngine
         val all = look()
@@ -123,7 +125,7 @@ class Assistant(
     }
 
     /** Looks again, for the person who has just updated something. */
-    suspend fun lookAgain() { if (mind.value !is Mind.Loading) { letGo(); asked = false; wake() } }
+    suspend fun lookAgain() { if (mind.value !is Mind.Loading) { letGo(); owns?.forEach { runCatching { it.close() } }; owns = null; asked = false; wake() } }
 
     private fun metered() = graph.app.getSystemService(ConnectivityManager::class.java).let { n -> n.getNetworkCapabilities(n.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true }
 
@@ -131,7 +133,11 @@ class Assistant(
 
     suspend fun choose(id: String) { graph.engine.save { it.copy(aiEngine = id) }; letGo(); wake() }
 
-    fun fetch(m: Model, anyNet: Boolean = false) { models.note(m); fetch(m.id, anyNet) }
+    fun fetch(m: Model, anyNet: Boolean = false) {
+        // A full phone cannot even keep the note about the model: it is said on the list, not ended by a crash.
+        try { models.note(m) } catch (x: java.io.IOException) { failed.value = IllegalStateException("no_space"); return }
+        fetch(m.id, anyNet)
+    }
 
     /** Loads a model, or lets Android fetch its own. It goes on when the app is left or the phone restarts. [anyNet]: mobile data may be used too. */
     fun fetch(id: String, anyNet: Boolean = false) {

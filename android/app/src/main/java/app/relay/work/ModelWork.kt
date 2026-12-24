@@ -47,10 +47,12 @@ class ModelWork(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             }
             Result.success()
         } catch (x: CancellationException) { throw x } catch (x: IOException) {
-            if (x.message?.startsWith("http 4") == true) no("gone") else Result.retry()
+            // Only an answer that says the file is not there means gone; "too many requests" and the like pass.
+            if (x.message in GONE) no("gone") else Result.retry()
         } catch (x: IllegalStateException) { no(x.message ?: "gone") }
     }
 
+    private val GONE = setOf("http 401", "http 403", "http 404", "http 410")
     private fun no(why: String) = Result.failure(Data.Builder().putString(WHY, why).build())
 
     /** A quiet notification keeps the download alive. Android may refuse it in the background: then the work goes on in pieces of ten minutes. */
