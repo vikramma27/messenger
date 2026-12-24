@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,7 +40,8 @@ fun GroupLinkSheet(group: String, onClose: () -> Unit) = Sheet(onClose) {
         } else {
             Qr(x.link(BuildConfig.SCHEME), Modifier.size(200.dp), "Code of the group's link")
             Say("Whoever has the link can ask to join. Nobody is in before an admin lets them in.", Type.bodySmall, color = Ui.c.text2, align = TextAlign.Center)
-            Button("Send the link", icon = R.drawable.ic_share) { c.startActivity(Intent.createChooser(invitation(x, c.getString(R.string.app_name)), null)) }
+            val app = stringResource(R.string.app_name)
+            Button("Send the link", icon = R.drawable.ic_share) { c.startActivity(Intent.createChooser(invitation(x, app), null)) }
             Row {
                 Button("Copy", kind = Btn.TEXT) { copy(c, x.web(), true); a.say("Copied") }
                 Button("New link", kind = Btn.TEXT) { renew = true }
