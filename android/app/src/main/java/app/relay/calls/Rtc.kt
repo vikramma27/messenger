@@ -240,10 +240,16 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
         private set
 
     /** Less for each when there are more: this phone sends its picture to everybody separately. */
+    private var thrift = false
+    private var want = 0
+
+    override fun fit(px: Int) { if (px == want) return; want = px; share(people, thrift) }
+
     override fun share(people: Int, thrift: Boolean) {
         this.people = people
+        this.thrift = thrift
         if (closed) return
-        val r = rates(people, thrift)
+        val r = fitted(rates(people, thrift), want, if (thrift) 360 else 720)
         pc.senders.forEach { s ->
             val kind = s.track()?.kind() ?: return@forEach
             val p = s.parameters
@@ -279,6 +285,18 @@ class Rates(val video: Int, val scale: Double, val sound: Int?)
 /** The picture gets less for each person when there are more; "less data" also halves the voice and quarters the picture. */
 fun rates(people: Int, thrift: Boolean): Rates = if (!thrift) when (people) { 0, 1 -> Rates(1_800_000, 1.0, null); 2 -> Rates(700_000, 1.5, null); else -> Rates(400_000, 2.0, null) }
     else when (people) { 0, 1 -> Rates(350_000, 2.0, 16_000); 2 -> Rates(200_000, 2.5, 16_000); else -> Rates(120_000, 3.0, 12_000) }
+
+/**
+ * No more picture than the other phone shows: a picture [want] pixels on its longer side, filled from a camera whose short side
+ * is [short], needs the camera's picture made smaller by short / want at most, and fewer bits for the smaller picture.
+ * The voice is never touched.
+ */
+fun fitted(r: Rates, want: Int, short: Int): Rates {
+    if (want <= 0 || want >= short) return r
+    val k = (short.toDouble() / want).coerceIn(1.0, 4.0)
+    if (k <= r.scale) return r
+    return Rates(minOf(r.video, maxOf(150_000, (1_800_000 / (k * k)).toInt())), k, r.sound)
+}
 
 /** Shows a video track, filling the view. Can be shaped and moved like any other view. */
 class VideoView(c: Context) : TextureView(c), VideoSink, TextureView.SurfaceTextureListener, RendererCommon.RendererEvents {

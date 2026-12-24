@@ -53,8 +53,10 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     internal val mine = ArrayList<Ice>()
     internal var flush: Job? = null
     internal var lostAt = 0L
-    /** They show the call at a game table: small pictures are enough. */
-    internal var small = false
+    /** They show the call at a game table: the pictures they show are small. */
+    var small by mutableStateOf(false)
+    /** The size, in pixels of its longer side, of the largest picture of this phone that they show; 0: as large as it comes. */
+    internal var want = 0
     val here get() = device != 0 && place != Place.GONE
 }
 
@@ -85,6 +87,10 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var answers by mutableStateOf<Map<String, Boolean>>(emptyMap())
     /** The game table this phone shows instead of the call page. */
     var atTable by mutableStateOf<String?>(null)
+    /** The table this phone sat down at when it was asked: that ask is answered, even while the call page is in front again. */
+    var sat by mutableStateOf<String?>(null)
+    /** The longer side, in pixels, of the largest picture the table shows now; 0 while nothing is measured. */
+    internal var fit = 0
     internal var saving = false
     internal var saved: Job? = null
     val seats = mutableStateListOf<Seat>()
@@ -138,6 +144,8 @@ interface Wire {
     fun add(x: Ice)
     suspend fun health(): Health
     fun share(people: Int, thrift: Boolean)
+    /** The largest picture the other phone shows of this one is [px] on its longer side (0: as large as it comes). */
+    fun fit(px: Int) {}
     fun close()
 }
 
@@ -445,7 +453,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     }
 
     /** The ask to a table comes, goes, or is answered: the line at the top and the notification follow. */
-    private fun asked(c: Call, t: TableAsk?) { c.table = t; outside.asked(c, t?.takeIf { !it.mine && c.atTable != it.room }) }
+    private fun asked(c: Call, t: TableAsk?) { c.table = t; outside.asked(c, t?.takeIf { !it.mine && c.atTable != it.room && c.sat != it.room }) }
 
     /** This phone shows the table, or the call page again (null). At the table the others send small pictures. */
     fun sitAt(room: String?) {
@@ -455,8 +463,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.atTable = room
         if (c.stage == Stage.OVER) return
         val t = c.table
+        if (t != null && !t.mine && room == t.room) c.sat = room
         scope.launch {
-            send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) "yes" else ""))
+            send(c, c.others.map { it.who }, signal(c, "small", sdp = if (room != null) smallWords(c) else ""))
             // the one who asked hears that this phone comes
             if (t != null && !t.mine && room == t.room) { outside.asked(c, null); send(c, if (t.from.isEmpty()) c.others.map { it.who } else listOf(t.from), signal(c, "table-yes", sdp = t.room)) }
             // the one who asked leaves the table before anybody came: the ask is taken back
@@ -466,6 +475,21 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             }
         }
     }
+
+    /**
+     * The table shows its pictures at most [px] on their longer side: the others are asked to send no more than that.
+     * Told again only when it changes by a step, so a growing picture does not flood the line.
+     */
+    fun fit(px: Int) {
+        val c = now.value?.takeIf { it.stage != Stage.OVER && it.atTable != null } ?: return
+        val step = if (px <= 0) 0 else ((px + FIT_STEP - 1) / FIT_STEP) * FIT_STEP
+        if (step == c.fit) return
+        c.fit = step
+        scope.launch { send(c, c.others.map { it.who }, signal(c, "small", sdp = smallWords(c))) }
+    }
+
+    /** What "small" says: the size asked for, or "yes" (older apps read any word as small) while nothing is measured. */
+    private fun smallWords(c: Call) = if (c.fit > 0) "${c.fit}" else "yes"
 
     // ---- signals
 
@@ -513,7 +537,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             }
             "table-yes", "table-no" -> if (c.table?.mine == true && c.table?.room == s.sdp) c.answers = c.answers + (seat.who to (s.what == "table-yes"))
             "table-gone" -> if (c.table?.mine == false && c.table?.room == s.sdp) asked(c, null)
-            "small" -> { seat.small = s.sdp.isNotEmpty(); seat.wire?.share(c.others.size, c.saving || seat.small) }
+            "small" -> { seat.small = s.sdp.isNotEmpty(); seat.want = wantOf(s.sdp); seat.wire?.fit(seat.want); seat.wire?.share(c.others.size, c.saving) }
             "invite" -> {
                 val new = s.people.filter { id -> id != me.id && c.seats.none { it.who == id } }
                 val names = e.tx { new.map { it to contact(it) } }
@@ -697,7 +721,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     if (t - s.lostAt > PATIENCE) { leave(s); settle(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED, "The connection was lost") } else mend(s)
                 }
                 val saving = saver()
-                if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { it.wire?.share(c.others.size, saving || it.small) } }
+                if (saving != c.saving) { c.saving = saving; room?.thrift(saving); c.seats.forEach { it.wire?.share(c.others.size, saving) } }
                 if (c.stage == Stage.ON) tellLive(c, force = true)
             }
         }
@@ -726,13 +750,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     s.place = Place.ON; s.lostAt = 0; heard(c)
                     // who came in later learns of the table and of the small pictures too
                     c.table?.takeIf { it.mine }?.let { send(c, listOf(s.who), tableSignal(c, it)) }
-                    if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = "yes"))
+                    if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = smallWords(c)))
                 }
             }
             override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s) } } }
             override fun picture(track: Any?) { scope.launch { s.picture = track } }
         })
-        c.seats.forEach { it.wire?.share(c.others.size, c.saving || it.small) }
+        c.seats.forEach { it.wire?.fit(it.want); it.wire?.share(c.others.size, c.saving) }
     }
 
     /** The caller waits as long for a connection as the answering phone, and then knows why it did not come. */
@@ -827,3 +851,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun intent(c: android.content.Context, act: String = "") = Intent(c, CallActivity::class.java).setAction(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
+
+/** Pictures at a table are asked for in steps of this many pixels. */
+internal const val FIT_STEP = 120
+
+/** The size a "small" signal asks for: its number, a middle size for the older "yes", nothing for the call page. */
+internal fun wantOf(words: String): Int = when { words.isEmpty() -> 0; else -> words.toIntOrNull()?.coerceIn(FIT_STEP, 4_000) ?: 480 }
