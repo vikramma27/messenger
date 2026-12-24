@@ -136,7 +136,7 @@ internal class Inbox(private val e: Engine) {
             chat(chat)?.let { c -> if (c.archived && c.mutedUntil < e.now() && !mine) put(c.copy(archived = false)) }
             refresh(chat)
             if (mention) chat(chat)?.let { put(it.copy(mentions = it.mentions + 1)) }
-            touchTyping(chat, from, p.ts)
+            touchTyping(chat, from, p.at)
             after {
                 if (x.expiresAt > 0) e.upkeep()
                 if (!mine) e.emit(Event.Incoming(x, mention))
@@ -192,7 +192,7 @@ internal class Inbox(private val e: Engine) {
             }
             is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
             is Typing -> if (e.settings.value.typing) e.touch(if (chat == from) from else "$chat/$from") { l -> // both ways: who shows none sees none
-                if (b.on && p.ts <= l.done) l.copy(online = true) // came after their message, on a slower way
+                if (b.on && p.at <= l.done) l.copy(online = true) // came after their message, on a slower way
                 else l.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, kind = Writes.of(b), pace = b.pace.coerceIn(0, 4), undo = b.on && b.undo, stitched = if (b.on) e.now() else l.stitched, online = true)
             }
             is Presence -> {
