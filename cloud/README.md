@@ -139,6 +139,12 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 - `GET /v1/server` says `turn: true` only when both TURN secrets are set; without them `GET /v1/turn` returns STUN only, and the app offers no hidden-address calls.
 - Tokens are `account.device.secret`; clients treat them as opaque.
 
-## Not verified without a real account
+## The real service
 
-Billing counts of rows, hibernation timing, the Realtime TURN API and Worker CPU time with 100 MB uploads cannot be checked without a real Cloudflare account. In detail: billing counts (what Cloudflare counts as a row, a request or a WebSocket message); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `new_sqlite_classes` migration and `apac` placement on the real service; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 100 MB uploads; behaviour with real TLS and the real Android client. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).
+Deployed on 24 December 2026. `node test/probe.ts https://<address>` lets two pretend phones use it once and deletes their accounts again. Result of that day, from one office line: sign-up of two accounts 1.5 s, a message on the other phone after 0.34 s, a message kept for a phone that was away, a file of 0.3 MB and one of 12 MB there and back unchanged (1.8 s and 10.1 s), a whole game with the same score on both sides, a game against three computer players (their moves run from the alarm).
+
+`node look.mjs` (or the Service workflow with "look") shows the errors of the running service for half a minute. It prints no addresses and nothing about people.
+
+## Not verified on the real service
+
+Billing counts (what Cloudflare counts as a row, a request or a WebSocket message); real hibernation and eviction timing (locally the object state is cleared by a test hook and by restarting the runtime); the `apac` placement; the real Realtime TURN API (mocked); Worker CPU time per request; memory use with 100 MB uploads; many phones at the same time. The local runtime is Miniflare 4.20260730.0 (workerd 1.20260730.1, compatibility date 2026-08-01); `wrangler` 4.177.0 bundles the Worker (164 KiB, 44 KiB gzipped).

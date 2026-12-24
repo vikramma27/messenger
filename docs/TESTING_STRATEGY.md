@@ -30,7 +30,9 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 - A bug gets a test that fails first.
 - No fixed waiting times: tests wait for a state, with a limit.
 - No test needs the internet.
+- Each class of app tests gets a Java process of its own: a picture test that stops the screen clock would stop it for the next class too.
+- The database steps of the service that are in use are locked by their fingerprints: new steps go to the end.
 
 ## Not tested
 
-Anything that needs a real Cloudflare account (billing of rows and requests; hibernation timing; the TURN interface; CPU time with 100 MB uploads), the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The deployment was rehearsed only against a pretend Cloudflare.
+On the real service: billing of rows and requests, hibernation timing, the TURN interface, CPU time with 100 MB uploads, the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The real service itself is checked with `cloud/test/probe.ts`: two pretend phones sign up, write, send files, play, and delete their accounts.

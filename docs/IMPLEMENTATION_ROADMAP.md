@@ -3,7 +3,7 @@
 | Phase | Content | State |
 |---|---|---|
 | 1 | Requirements, research, technology and design decisions | done |
-| 2 | Service: accounts, keys, mailbox, files, WebSocket, STUN and optional TURN, games. First built as an own Go server, replaced by the cloud service (DECISIONS 21) | done in code; not run on a real Cloudflare account |
+| 2 | Service: accounts, keys, mailbox, files, WebSocket, STUN and optional TURN, games. First built as an own Go server, replaced by the cloud service (DECISIONS 21) | done; in use since 24 December 2026 |
 | 3 | Engine: encryption, database, outbox and inbox, files, groups, linking, backup, vault | done |
 | 4 | Screens for everything the engine can do | done |
 | 5 | Calls | done |

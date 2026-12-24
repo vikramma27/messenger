@@ -2,7 +2,7 @@
 
 There is no server to run at home. The app talks to one service on Cloudflare's free plan. The Maintainer deploys it once; everybody else installs the app.
 
-The deployment was rehearsed against a pretend Cloudflare on a build computer, not against a real account. Nothing in this guide was run against a real Cloudflare account: see [what is not verified](../cloud/README.md#not-verified-without-a-real-account).
+The service was deployed this way on 24 December 2026 and checked with two pretend phones: see [the real service](../cloud/README.md#the-real-service) and [what is not verified](../cloud/README.md#not-verified-on-the-real-service).
 
 ## For people who use the app (Local User)
 

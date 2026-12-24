@@ -94,10 +94,10 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; 125 tests, see Test status |
+| Service code and its tests | done; 127 tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
-| Deployment workflow `service.yml` and `cloud/deploy.mjs` | written; rehearsed against a pretend Cloudflare, never against a real account |
-| Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified, cannot be without an account |
+| Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
+| Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
 | TURN | off until the Maintainer adds `TURN_KEY_ID` and `TURN_KEY_TOKEN` |
 
 ## Delivery
@@ -145,7 +145,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 
 - If the service loses an account, the app cannot register again and a backup cannot restore it (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - The service address cannot be changed in the app.
-- Nothing was seen on a real phone or against a real Cloudflare account.
+- Nothing was seen on a real phone. The real service was checked with two pretend phones (`cloud/test/probe.ts`), not under load.
 
 ## Limits that stay
 
@@ -166,7 +166,7 @@ Last run of everything: 24 December 2026, on the build computer (Windows) and on
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | 125 | `cloud/test`, `npm test` |
+| Service | 127 | `cloud/test`, `npm test` |
 | Engine | 43 | `android/core/src/test` (`TalkTest` 19, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 10) |
 | Assistant | 5 | `AssistantTest` |
 | Calls | 13 | `CallTest` |
