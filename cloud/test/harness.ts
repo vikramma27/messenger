@@ -16,7 +16,12 @@ export const ADMIN = "test-admin-token-0123456789";
 let bundled: Promise<string> | undefined;
 
 /** The Worker as one script: what `wrangler deploy` uploads. */
-export function bundle(): Promise<string> {
+export function bundle(src?: string): Promise<string> {
+  if (src) return build({ // another version of the service, e.g. the one in use, to test an upgrade
+    entryPoints: [join(src, "worker.ts")],
+    bundle: true, write: false, format: "esm", platform: "neutral", target: "es2022",
+    external: ["cloudflare:*"], mainFields: ["module", "main"], logLevel: "silent",
+  }).then((r) => r.outputFiles[0]!.text);
   bundled ??= build({
     entryPoints: [join(here, "..", "src", "worker.ts")],
     bundle: true, write: false, format: "esm", platform: "neutral", target: "es2022",
@@ -37,6 +42,8 @@ export interface StartOptions {
   vars?: Record<string, string>;
   secrets?: Record<string, string>;
   dir?: string;
+  /** The folder of another version's `src` to run instead of this one. */
+  src?: string;
   outbound?: (req: Request) => Response | Promise<Response>;
 }
 
@@ -44,7 +51,7 @@ export class Server {
   mf!: Miniflare;
   url = "";
   readonly dir: string;
-  private readonly opts: StartOptions;
+  private opts: StartOptions;
 
   private constructor(opts: StartOptions) {
     this.opts = opts;
@@ -61,7 +68,7 @@ export class Server {
     const o = {
       host: "127.0.0.1", port: 0, resourcePersistencePath: this.dir, verbose: false,
       workers: [{
-        modules: true, script: await bundle(), scriptPath: join(here, "worker.js"),
+        modules: true, script: await bundle(this.opts.src), scriptPath: join(here, "worker.js"),
         compatibilityDate: "2026-08-01",
         durableObjects: { HOME: { className: "Home", useSQLite: true }, FILES: { className: "Files", useSQLite: true } },
         bindings: { ...defaultVars, ADMIN_TOKEN: ADMIN, ...this.opts.vars, ...this.opts.secrets },
@@ -70,6 +77,12 @@ export class Server {
     };
     this.mf = new Miniflare(convertV4MiniflareOptions(o as unknown as Parameters<typeof convertV4MiniflareOptions>[0]));
     this.url = (await this.mf.ready).origin;
+  }
+
+  /** Stops the version given as `src` and starts this one on the same data, as a deployment would. */
+  async upgrade(): Promise<void> {
+    this.opts = { ...this.opts, src: undefined };
+    await this.restart();
   }
 
   /** Stops the process and starts a new one on the same data, as a restart of the object would. */
