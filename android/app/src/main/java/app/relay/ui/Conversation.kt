@@ -203,6 +203,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
         }
         ConnectionBanner()
+        if (group) app.relay.calls.CallGoingOn(chat)
         if (x.chat.until > 0 || x.chat.timer > 0) Box(Modifier.fillMaxWidth().heightIn(min = 2.dp).background(dye.solid))
         x.contact?.takeIf { it.changedAt > 0 }?.let { p ->
             Row(Modifier.fillMaxWidth().background(c.surface2).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
