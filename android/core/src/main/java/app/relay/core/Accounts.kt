@@ -81,17 +81,33 @@ class Accounts internal constructor(private val e: Engine) {
 
     // ---- codes for friends
 
-    @Serializable private data class Codes(val all: Map<String, Long> = emptyMap())
+    /** [all]: codes and until when they work. [used]: code and who came with it, so that their phones may ask again. */
+    @Serializable private data class Codes(val all: Map<String, Long> = emptyMap(), val used: Map<String, String> = emptyMap())
 
     private fun Tx.codes() = kv(CODES)?.let { json.decodeFromString(Codes.serializer(), it.decodeToString()) } ?: Codes()
     private fun Tx.save(c: Codes) = put(Kv(CODES, json.encodeToString(Codes.serializer(), c).encodeToByteArray()))
 
-    /** Good for one person, as the invitation page says: whoever comes with it later is a request like any other. */
-    internal fun Tx.redeem(secret: String): Boolean {
-        val all = codes().all
-        val hit = all.entries.firstOrNull { MessageDigest.isEqual(it.key.encodeToByteArray(), secret.encodeToByteArray()) } ?: return false
-        save(Codes(all.filterKeys { it != hit.key }.filterValues { it > e.now() }))
-        return hit.value > e.now()
+    /**
+     * Good for one person, as the invitation page says: whoever comes with it later is a request like any other. Every phone of
+     * this person knows the codes, so the one that is on answers.
+     */
+    internal fun Tx.redeem(secret: String, from: String): Boolean {
+        fun same(k: String) = MessageDigest.isEqual(k.encodeToByteArray(), secret.encodeToByteArray())
+        val c = codes()
+        c.used.entries.firstOrNull { same(it.key) }?.let { return it.value == from }
+        val hit = c.all.entries.firstOrNull { same(it.key) } ?: return false
+        if (hit.value <= e.now()) return false
+        save(Codes(c.all.filterKeys { it != hit.key }.filterValues { it > e.now() }, (c.used + (hit.key to from)).entries.toList().takeLast(MAX_USED).associate { it.key to it.value }))
+        with(e.chats) { sync(SyncLooks(usedCodes = mapOf(hit.key to from))) }
+        return true
+    }
+
+    /** From another phone of this person. */
+    internal fun Tx.takeCodes(all: Map<String, Long>, used: Map<String, String>) {
+        if (all.isEmpty() && used.isEmpty()) return
+        val c = codes()
+        val u = (c.used + used).entries.toList().takeLast(MAX_USED).associate { it.key to it.value }
+        save(Codes((c.all + all).filterKeys { it !in u }.filterValues { it > e.now() }, u))
     }
 
     /**
@@ -103,7 +119,9 @@ class Accounts internal constructor(private val e: Engine) {
         val code = if (door) e.net().invite().code else null
         return e.tx {
             val secret = randomBytes(16).b64()
-            save(Codes(codes().all.filterValues { it > e.now() } + (secret to e.now() + 7 * Engine.DAY)))
+            val until = e.now() + 7 * Engine.DAY
+            codes().let { save(it.copy(all = it.all.filterValues { t -> t > e.now() } + (secret to until))) }
+            with(e.chats) { sync(SyncLooks(codes = mapOf(secret to until))) }
             Invite(m.server, code, m.id, m.name, Crypto.fingerprint(e.crypto.identityKey), secret)
         }
     }
@@ -395,6 +413,11 @@ class Accounts internal constructor(private val e: Engine) {
         }
     }
 
+    /** Old phone: the person stopped. The new phone hears it at once, instead of waiting out its five minutes. */
+    suspend fun refuse(c: LinkCode) {
+        try { e.net().putPair(c.box, "old", STOP) } catch (x: Refused) { if (x.status != 404 && x.status != 409) throw x } // gone, or answered already
+    }
+
     /** New phone: [show] displays the check code while the old phone decides. */
     suspend fun link(c: LinkCode, show: (String) -> Unit): Me {
         check(e.me.value == null) { "already_joined" }
@@ -404,6 +427,7 @@ class Accounts internal constructor(private val e: Engine) {
         a.putPair(c.box, "new", AesGcmJce(c.key.unb64()).encrypt(pub + e.deviceName.encodeToByteArray(), HELLO))
         show(checkCode(c, pub))
         val note = withTimeout(300_000) { var n: ByteArray? = null; while (n == null) n = a.getPair(c.box, "old"); n }
+        check(note.size != STOP.size || !note.contentEquals(STOP)) { "link_stopped" }
         val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, note.copyOf(32)), c.key.unb64(), HANDOVER, 32)
         val h = json.decodeFromString(Handover.serializer(), AesGcmJce(shared).decrypt(note.copyOfRange(32, note.size), HANDOVER).decodeToString())
         e.tx {
@@ -511,10 +535,13 @@ class Accounts internal constructor(private val e: Engine) {
         const val CODES = "codes"
         const val BACKUP_KEY = "backupKey"
         const val COPY = "copyFiles"
+        const val MAX_USED = 200
         const val HANDING = "handover"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
         const val KEY_LENGTH = 30
         val HELLO = "relay-link-hello".encodeToByteArray()
+        /** The old phone's "no": one byte, where a real answer has more than a hundred. */
+        val STOP = byteArrayOf(0)
         val HANDOVER = "relay-link-handover".encodeToByteArray()
     }
 }

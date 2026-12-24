@@ -222,6 +222,8 @@ fun InviteCard(message: Message, invite: GameInvite) {
             Column {
                 Say(gameName(invite.game), Type.titleSmall)
                 Say(state, Type.bodySmall)
+                // the timer as it is now when this phone knows the table, else as it was when the invitation was made
+                (t?.clock ?: invite.clock.takeIf { it >= 0 })?.let { Say(clockWords(it), Type.bodySmall) }
             }
         }
         Button(if (t == null) "Join" else "Open", kind = Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) }

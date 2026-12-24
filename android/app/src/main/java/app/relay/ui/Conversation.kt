@@ -76,6 +76,7 @@ import app.relay.core.Chats
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
+import app.relay.core.Everyone
 import app.relay.core.Contact
 import app.relay.core.FileKind
 import app.relay.core.FileRow
@@ -127,6 +128,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val members by remember { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val who = remember(everyone) { everyone.associateBy { it.id } }
     val names by rememberUpdatedState(who)
+    // Messages that come while the chat is open are woven in once; the ones already there when it opened just stand.
+    val opened = remember { e.now() }
+    val woven = remember { HashSet<String>() }
     fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
     val items = pages(chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }
     val list = rememberLazyListState()
@@ -242,11 +246,12 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     val newDay = older == null && i + 1 >= items.itemCount || older != null && day(older.at) != day(m.message.at)
                     fun near(o: Message?) = o != null && o.kind != MessageKind.NOTICE && o.sender == m.message.sender && kotlin.math.abs(o.at - m.message.at) < 180_000
                     val mark = m.message.guid == start.first
-                    Column(Modifier.fillMaxWidth().then(if (i == 0) Modifier.animateItem(fadeInSpec = Motion.medium(), placementSpec = null, fadeOutSpec = null) else Modifier)) {
+                    val fresh = remember(m.message.guid) { i == 0 && m.message.at >= opened && woven.add(m.message.guid) }
+                    Column(woven().fillMaxWidth().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x))
+                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x) && (admin || !Everyone.quiet(x.chat.everyone)))
                     }
                 }
             }
@@ -258,7 +263,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         if (!embedded && later.any { it.later.failed.isNotEmpty() }) WaitingStrip(chat)
         val pad = if (embedded) Modifier.imePadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
         Column(pad) {
-            if (writable(x)) {
+            if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }) { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
@@ -292,7 +297,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     }
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, group = group)
+            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column { Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1); Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1) }
         }
         if (writable(x) && x.chat.kind != ChatKind.SELF) {
@@ -366,6 +371,7 @@ private fun Closed(x: ChatItem) {
     Column(Modifier.fillMaxWidth().background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
         when {
             x.chat.left -> { Say("You are no longer in this group. You can still read it.", Type.bodySmall, color = Ui.c.text2); Button("Delete this chat", kind = Btn.TEXT) { nav.back(); a.run { chats.clear(x.chat.id, true) } } }
+            x.chat.kind == ChatKind.GROUP && Everyone.quiet(x.chat.everyone) -> Say("Only admins write in this group. You can read, react and vote.", Type.bodySmall, color = Ui.c.text2)
             p?.bond == Bond.ASKING -> { Say("${p.shown} wants to connect with you.", Type.body); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Button("Decline", kind = Btn.TONAL, small = true) { a.run { chats.answer(p.id, false) } }; Button("Accept", small = true) { a.run { chats.answer(p.id, true) } } } }
             p?.bond == Bond.ASKED -> Say("Waiting for ${p.shown} to accept. Then you can write and call.", Type.bodySmall, color = Ui.c.text2)
             p?.bond == Bond.BLOCKED -> { Say("You blocked ${p.shown}.", Type.bodySmall, color = Ui.c.text2); Button("Unblock", kind = Btn.TONAL, small = true) { a.run { chats.block(p.id, false) } } }

@@ -83,7 +83,7 @@ fun ChatInfo(chat: String) {
 
 @Composable
 private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp) }
+    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
     Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
@@ -199,7 +199,9 @@ private fun GroupInfo(x: ChatItem) {
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
     if (admin && !x.chat.left) Card(Modifier.padding(top = 12.dp)) {
-        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", x.chat.everyone == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+        Toggle("Only admins name everybody", "Who writes @everybody reaches all members, also those who are muted.", Everyone.naming(x.chat.everyone) == Everyone.ADMINS, icon = R.drawable.ic_groups) { on -> a.run { chats.setEveryone(id, if (on) Everyone.ADMINS else Everyone.ALL) } }
+        Line()
+        Toggle("Only admins write", "The others read, react and vote. Every phone in the group keeps to it.", Everyone.quiet(x.chat.everyone), icon = R.drawable.ic_edit) { on -> a.run { chats.setQuiet(id, on) } }
     }
     Section(plural(people.size, "member"))
     Card {

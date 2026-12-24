@@ -10,7 +10,7 @@ REL = os.environ.get('REL', 'dist/app-x86_64.apk')
 DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')
 MAIN = '/app.relay.MainActivity'
 
-def front(pkg): sh(f'am start -W -n {pkg}{MAIN}'); time.sleep(1.2)
+def front(pkg): sh(f'am start -n {pkg}{MAIN}'); time.sleep(1.6) # without -W: Android sometimes never says that an app already in front has been shown
 def home(pkg):
     front(pkg)
     if find('Locked', exact=True): # an earlier step has set this code
@@ -159,10 +159,12 @@ def call(video=False):
     answer(); time.sleep(6); shot(f'b-{kind}-talking'); print('answered:', words()[:20])
     print(sh("dumpsys notification --noredact | grep -E 'android.callType|android.text=String \\(Incoming'", ok=False)); print(sh("dumpsys activity services app.relay.messenger.debug | grep -E 'ServiceRecord.*Call|types=|foregroundServiceType'", ok=False)[:400])
     time.sleep(4); shot(f'b-{kind}-later'); print(sh('dumpsys activity services | grep -c "ServiceRecord.*CallService"', ok=False), 'call services')
+    press('More'); time.sleep(1.4); shot(f'b-{kind}-more'); print('more:', words()); back(); time.sleep(1)
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
 def videocall(): call(True)
 def press(name):
     """A round button of the call page: the button is above its name."""
+    if not emu.find(name, True): emu.swipe(540, 1400, 541, 1400, 60); time.sleep(.8) # a running video hides its buttons until it is touched
     b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
 def hang():
     callpage(A); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')

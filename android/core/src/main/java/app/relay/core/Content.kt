@@ -90,9 +90,19 @@ data class GroupState(
     val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, val dye: Int = -1,
     /** Who made the group; no later admin can remove them or take their right. Empty in groups from older apps. */ val creator: String = "",
     /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int = Everyone.ALL,
+    /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean = false,
 ) : Content
 
-object Everyone { const val ALL = 0; const val ADMINS = 1; /** The [Mention.who] that names everybody in a group. */ const val WHO = "*" }
+/**
+ * Who may do what in a group. The column `everyone` of a chat holds both: the lowest bit says who names everybody at once,
+ * [QUIET] that only admins write.
+ */
+object Everyone {
+    const val ALL = 0; const val ADMINS = 1; /** The [Mention.who] that names everybody in a group. */ const val WHO = "*"
+    const val QUIET = 2
+    fun naming(everyone: Int) = everyone and 1
+    fun quiet(everyone: Int) = everyone and QUIET != 0
+}
 
 @Serializable @SerialName("leave") data object Leave : Content
 /** [default]: the sender's choice for every new chat, sent when the chat began; where both sides have one, the shorter counts. */
@@ -128,7 +138,8 @@ data class PersonCard(val name: String, val phones: List<String> = emptyList(), 
 data class Meet(val title: String, val from: Long, val to: Long = 0, val where: String = "", val note: String = "", val place: Place? = null, val off: Boolean = false) : Content
 @Serializable @SerialName("meetMove") data class MeetMove(val target: String, val meet: Meet) : Content
 
-@Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String) : Content
+/** [clock]: seconds for a turn when the invitation was made, 0 no timer, -1 not told (older apps). */
+@Serializable @SerialName("game") data class GameInvite(val room: String, val game: String, val secret: String, val clock: Int = -1) : Content
 @Serializable @SerialName("poll") data class Poll(val question: String, val options: List<String>, val many: Boolean = false, /** Set on the phones when the poll was closed; never sent. */ val closed: Boolean = false) : Content
 @Serializable @SerialName("vote") data class Vote(val target: String, val picks: List<Int>) : Content
 /** The one who asked closes the poll: no more votes count. */

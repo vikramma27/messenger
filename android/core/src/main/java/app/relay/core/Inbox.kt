@@ -17,7 +17,9 @@ internal class Inbox(private val e: Engine) {
                 }
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
             }
-            "room" -> f.room?.let { e.emit(Event.Table(it)) }
+            "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))) }
+            "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
+            "clock" -> socket.clocked()
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }
     }
@@ -79,13 +81,16 @@ internal class Inbox(private val e: Engine) {
         if (b is Moved) return with(e.moves) { heard(d.from, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
-            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from), p.group, b); joined(p.group) }
+            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from, b), p.group, b); joined(p.group) }
             val chat = chat(p.group)
             if (chat?.left == true) return
             if (chat == null || member(p.group, d.from) == null) {
                 if (d.id > 0 && (c?.bond == Bond.FRIEND || chat != null)) add(Parked(group = p.group, who = d.from, packet = json.encodeToString(Packet.serializer(), p), at = d.ts))
                 return
             }
+            // Only admins write: something new from somebody else is left aside, whatever app sent it. Reacting, voting, editing or
+            // deleting what was there before stays possible. What was written before the switch still counts.
+            if (b.new && with(e.chats) { quietFor(chat, d.from) } && d.ts >= (kv(Chats.QUIET_AT + p.group)?.decodeToString()?.toLongOrNull() ?: 0)) return
             return content(m, p.group, d.from, d.fromDevice, p, d.ts)
         }
         if (c?.bond != Bond.FRIEND && !(b is CallSignal && e.callOpen(b.call))) return
@@ -234,11 +239,16 @@ internal class Inbox(private val e: Engine) {
                 if (old == null || old.list == b.list && old.at < b.at) put(ListItem(b.item, b.list, b.text.take(500), b.done, b.order, b.at, from, b.gone))
             }
             is Leave -> with(e.chats) { memberLeft(chat, from, p.id, ts) }
+            is GroupDoor -> with(e.joins) { door(chat, from, b) }
             is Want -> with(e.finder) { wanted(from, device, chat, p.group, b) }
             is Have -> with(e.finder) { found(from, device, b) }
             else -> Unit // belongs elsewhere, or a trick
         }
     }
+
+    /** What makes something new in a chat, as opposed to answering what is there. */
+    private val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
+        this is ListState || this is Typing
 
     private fun touchTyping(chat: String, from: String) {
         val key = if (chat == from) from else "$chat/$from"
@@ -261,7 +271,7 @@ internal class Inbox(private val e: Engine) {
 
     private fun Tx.hello(d: Delivery, b: Hello, old: Contact?) {
         val c = (old ?: Contact(d.from)).copy(name = b.me.name.take(60), handle = b.me.handle.take(24), about = b.me.about.take(200), mark = Mark.checked(b.me.mark), profileAt = d.ts)
-        val invited = b.secret != null && e.account.run { redeem(b.secret) }
+        val invited = b.secret != null && e.account.run { redeem(b.secret, d.from) }
         val yes = c.bond == Bond.FRIEND || c.bond == Bond.ASKED || invited
         if (!yes) {
             put(c.copy(bond = Bond.ASKING, hello = b.note.take(300)))
@@ -325,9 +335,14 @@ internal class Inbox(private val e: Engine) {
             b.people.forEach { put(Member(id, it.id, it.admin)) }
             val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
             put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye.takeIf { it in 0..7 } ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar,
-                creator = creator, everyone = if (b.everyone == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL))
+                creator = creator, everyone = (if (b.everyone == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL) or (if (b.quiet) Everyone.QUIET else 0)))
+            val was = old != null && Everyone.quiet(old.everyone)
+            if (b.quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, b.rev.toString().encodeToByteArray()))
+            if (!b.quiet) dropKv(Chats.QUIET_AT + id)
+            if (active && was != b.quiet) notice(id, Notice(if (b.quiet) "quiet" else "loud", listOf(from)))
             after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
             val now = b.people.map { it.id }.toSet()
+            with(e.joins) { inside(id, now) }
             if (!active) notice(id, Notice("added", listOf(from, m.id))) else {
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }

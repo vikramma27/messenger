@@ -39,6 +39,9 @@ import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
 import app.relay.ui.gameName
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -256,19 +259,25 @@ class Notifier(private val graph: Graph) {
     }
 
     private val turns = HashMap<String, Long>()
-    private val REMINDED = 1L shl 40 // marks a turn whose reminder was shown
+    private val nudges = HashMap<String, Long>()
 
     private fun table(e: Engine, x: Event.Table) {
         val r = x.room
         val mine = r.status == "playing" && (r.game?.get("turn") as? kotlinx.serialization.json.JsonPrimitive)?.content == r.you.toString()
         val key = "g-${r.id}"
-        if (!mine || e.open.value == "game/${r.id}" && graph.visible.value) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
-        // A day for a turn: an hour before its end the service tells the phone once more, and the phone says it quietly, once.
-        if (!r.quick && r.timeLeft in 1..3_660_000L && turns[r.id] != r.rev + REMINDED) {
-            turns[r.id] = r.rev + REMINDED
-            val m = (r.timeLeft + 59_999L) / 60_000L
-            val title = if (m >= 50) "Your turn ends in an hour" else if (m <= 1) "Your turn ends in a minute" else "Your turn ends in $m minutes"
-            if (e.settings.value.notify) show(key, base(GAMES, title, "${gameName(r.kind)}: after that the app makes a simple move for you.", open = "game/${r.id}").setSilent(true))
+        val looking = e.open.value == "game/${r.id}" && graph.visible.value
+        // Somebody at the table calls this person back (they are not at it): said once for each call.
+        val call = r.events.orEmpty().firstOrNull { it.type == "call" && (it.data as? JsonObject)?.get("to")?.jsonPrimitive?.intOrNull == r.you }
+        if (call != null && !looking) {
+            if (e.settings.value.notify) show(key, base(GAMES, "The others are waiting for you at the table", gameName(r.kind), open = "game/${r.id}"))
+            return
+        }
+        if (!mine || looking) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
+        // Without a timer, after a day of waiting, the others may nudge: said once for each nudge.
+        if (r.nudged > 0 && nudges[r.id] != r.nudged.toLong()) {
+            nudges[r.id] = r.nudged.toLong()
+            turns[r.id] = 1L // this is the news of this turn
+            if (e.settings.value.notify) show(key, base(GAMES, "The others are waiting for your move", "${gameName(r.kind)}: you were nudged.", open = "game/${r.id}"))
             return
         }
         // Where all play at once it is always everybody's turn: news is only the start, and that somebody has finished and now waits.

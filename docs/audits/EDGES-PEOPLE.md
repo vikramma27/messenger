@@ -39,8 +39,8 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Tapping "Connect" twice / for a friend | friend: only marks verified (core/Chats.kt:492); busy flag on the button | right | - |
 | Request while they also asked me | both ways meet: `accept` (core/Chats.kt:493) | right | - |
 | Handle search, not found or not allowed | "Nobody with this handle can be found..." (ui/People.kt:87) | right | - |
-| Report a person | no such action: there is no moderator behind the service | better | needs a ruling: a report nobody reads would be a false promise; "Block" is the honest action |
-| Invitation answered on the inviter's second phone | that phone has no copy of the code and shows a request until the first phone's answer arrives | better | larger: the codes would have to travel to the other phones (SyncLooks) |
+| Report a person | no such action: there is no moderator behind the service | decided | none: there is no moderator; Block is the honest action, and no text promises a report |
+| Invitation answered on the inviter's second phone | that phone has no copy of the code and shows a request until the first phone's answer arrives | wrong | codes and their use travel to the other phones (SyncLooks); whichever is on connects (core/Accounts.kt redeem) - GroupEdgesTest.theSecondPhoneAnswersAnInvitationWhileTheFirstIsOff |
 
 ## Groups
 
@@ -51,8 +51,8 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | More than 50 | refused with "A group can have up to 50 people." in all three ways (create, add, let in) | right | - |
 | Two admins change at once | `rev` decides, the later news wins on every phone (core/Inbox.kt groupState) | right | - |
 | Join link renewed or switched off | old asks are ignored (core/Joins.kt asked) | right | - |
-| Only admins write | not there | better | larger: a field in GroupState; older apps would not keep to it |
-| Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | better | larger: asks are kept on that admin's phones only |
+| Only admins write | not there | better | switch "Only admins write" for admins (ui/Info.kt); the others see why; every receiving phone leaves new messages from others aside; reactions and votes stay (core/Chats.kt setQuiet, core/Inbox.kt) - GroupEdgesTest.onlyAdminsWriteAndEveryPhoneKeepsToIt |
+| Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | wrong | the link names the other admins; asks and answers travel between all admins (GroupDoor), and to who becomes admin or inherits; letting in wins over a decline - GroupEdgesTest (3 tests) |
 
 ## Several phones, recovery, account
 
@@ -61,7 +61,7 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Phone removed | signed out at once, chats stay readable, can be linked again (core/Accounts.kt removed) | right | - |
 | One phone offline for weeks | messages wait 30 days on the service, then "Not delivered" (core/Engine.kt:532) | right | - |
 | Five devices | "Five devices are linked already" (ui/Devices.kt:77) | right | - |
-| "Stop" on the old phone while linking | the new phone waits out its five minutes | better | small but needs a new message on the pairing box (service) |
+| "Stop" on the old phone while linking | the new phone waits out its five minutes | better | the old phone leaves a one-byte stop in the pairing box; the new phone says so at once, no service change - GroupEdgesTest.stopOnTheOldPhoneIsHeardAtOnce, PeopleAppTest |
 | Delete the account offline | nothing deleted, "No connection" | right | - |
 | Restore a backup without the service knowing the account | chats readable, "open again" offered (core/Accounts.kt reopen) | right | - |
 

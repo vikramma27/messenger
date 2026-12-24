@@ -39,9 +39,14 @@ class ShareProvider : ContentProvider() {
         if (mode != "r") throw SecurityException("read only")
         val (read, write) = ParcelFileDescriptor.createReliablePipe()
         thread(name = "lend") {
+            // The other app may stop reading, the file may be gone, or the vault may lock meanwhile: never a crash, and the other
+            // app learns that the file is not whole, instead of keeping a cut one.
+            val out = java.io.FileOutputStream(write.fileDescriptor)
             try {
-                ParcelFileDescriptor.AutoCloseOutputStream(write).use { out -> l.open().use { it.copyTo(out, 1 shl 16) } }
-            } catch (_: IOException) { // the other app stopped reading
+                l.open().use { it.copyTo(out, 1 shl 16) }
+                out.flush(); write.close()
+            } catch (x: Exception) {
+                runCatching { write.closeWithError(if (x is IOException) "stopped" else "not readable") }
             }
         }
         return read

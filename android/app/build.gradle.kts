@@ -51,7 +51,7 @@ android {
         debug { applicationIdSuffix = ".debug" } // can be installed next to the real app: two accounts on one phone
         release {
             isMinifyEnabled = true
-            isShrinkResources = true
+            isShrinkResources = false // it cannot see what is looked up by name and once took the message sounds out; it saved less than a megabyte
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
