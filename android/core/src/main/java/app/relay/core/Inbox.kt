@@ -75,7 +75,7 @@ internal class Inbox(private val e: Engine) {
             }
             return content(m, p.group, d.from, d.fromDevice, p, d.ts)
         }
-        if (c?.bond != Bond.FRIEND) return
+        if (c?.bond != Bond.FRIEND && !(b is CallSignal && e.callOpen(b.call))) return
         if (b is Bye) { put(c.copy(bond = Bond.STRANGER)); return with(e.chats) { notice(c.id, Notice("bye", listOf(c.id))) } }
         content(m, d.from, d.from, d.fromDevice, p, d.ts)
     }

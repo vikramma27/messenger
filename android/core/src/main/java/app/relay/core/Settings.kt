@@ -31,6 +31,8 @@ data class Settings(
     val stayConnected: Boolean = true,
     val sounds: Boolean = false, // in an open chat
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
+    val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always
+    val groupRing: Int = 0, // who rings this phone in groups: 0 everybody in the group, 1 only contacts
     // look
     val theme: Int = Theme.SYSTEM,
     val textScale: Float = 1f,
