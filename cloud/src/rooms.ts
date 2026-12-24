@@ -26,6 +26,8 @@ export interface Seat {
   left?: boolean;
   /** Turns in a row that the app had to play because the person did not. */
   missed?: number;
+  /** After the end: this person would like another round. Only the host can start it. */
+  again?: boolean;
 }
 
 /** Whoever misses so many turns in a row at the calm pace has left the game: nobody should wait for days on end. */
@@ -120,6 +122,7 @@ export class Rooms {
       if (r.gone || r.due === 0 || r.due > now || r.status !== "playing" || !r.game) continue;
       let seat = r.game.turn();
       let ev: GameEvent[];
+      let out = ""; // the person the app took out of the game: their phone is told once more
       try {
         const all = r.game.waiting?.();
         if (all && r.deadline > 0 && r.deadline <= now) {
@@ -137,8 +140,10 @@ export class Rooms {
           ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat))];
           if (!r.quick && (r.seats[seat]!.missed ?? 0) >= MISSES && r.game.result() === null) {
             r.seats[seat]!.left = true;
+            out = r.seats[seat]!.account ?? "";
             ev.push(...r.game.forfeit(seat));
             if (!r.seats.some((s) => s.account && !s.left)) {
+              if (out) this.h.pushRoom(out, { ...this.view(r, out), events: ev });
               this.remove(r);
               continue;
             }
@@ -151,6 +156,7 @@ export class Rooms {
       }
       try {
         this.commit(r, ev);
+        if (out) this.h.pushRoom(out, this.view(r, out));
       } catch (e) {
         console.error("save game", String(e));
       }
@@ -294,7 +300,8 @@ export class Rooms {
     const you = r.seatOf(account);
     const v: Record<string, unknown> = {
       id: r.id, kind: r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
-      seats: r.seats.map(({ missed: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")) })),
+      // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
+      seats: r.seats.map(({ missed, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
@@ -401,6 +408,11 @@ export class Rooms {
       case "leave":
         this.leave(rm, account);
         return {};
+      case "again": // anybody may ask for another round; it changes nothing but the wish
+        if (rm.status !== "done") throw conflict("not_done");
+        if (rm.seats[me]!.again) return this.view(rm, account);
+        rm.seats[me]!.again = true;
+        return finish([{ type: "again", seat: me, data: null }]);
       case "action": {
         if (rm.status !== "playing" || !rm.game) throw conflict("not_playing");
         const v = q.value("action");
@@ -450,7 +462,10 @@ export class Rooms {
       case "rematch":
         if (rm.status !== "done") throw conflict("not_done");
         rm.seats = rm.seats.filter((x) => !x.left);
-        for (const s of rm.seats) delete s.missed;
+        for (const s of rm.seats) {
+          delete s.missed;
+          delete s.again;
+        }
         rm.seats.push(rm.seats.shift()!); // somebody else begins the next round
         rm.game = null;
         rm.snap = "";

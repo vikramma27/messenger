@@ -588,6 +588,8 @@ describe("the games with a twist", () => {
       assert.ok(Date.now() - start >= day - 50, "not before the day is over");
       assert.deepEqual(v.events[0], { type: "played_for", seat: 0, data: { missed: 1, left: false } });
       assert.ok(!("missed" in v.seats[0]));
+      assert.equal(v.seats[0].played, 1, "the table says that the app played for this person");
+      assert.ok(!("played" in v.seats[1]), "and not for the one who plays");
       await b.want(200, b.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } }));
       for (let i = 2; i <= 3; i++) { // one of them does not come back, the other one plays on
         await until((x) => x.status === "done" || x.game.turn === 1);
@@ -598,6 +600,37 @@ describe("the games with a twist", () => {
       assert.ok(v.seats[0].left && v.events.some((e: any) => e.type === "played_for" && e.data.missed === 3 && e.data.left), JSON.stringify(v));
       assert.equal(v.game.result.winner, 1);
       await a.want(404, a.do("GET", path));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("another round: anybody at the table may ask for it, the host starts it", async () => {
+    const s = await Server.start({ vars: { TURN_TIMEOUT_MS: "1", AWAY_TIMEOUT_MS: "1", BOT_DELAY_MS: "1" } });
+    try {
+      const [a, b, c] = [await joined(s, "round_a"), await joined(s, "round_b"), await joined(s, "round_c")];
+      const made = (await a.do("POST", "/v1/rooms", { kind: "beads", quick: true })).json;
+      assert.equal(made.quick, true);
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      await b.fails(409, "not_done", "POST", `${path}/again`, none);
+      await a.want(200, a.do("POST", `${path}/start`, none));
+      const end = Date.now() + 30_000;
+      let v = (await b.do("GET", path)).json;
+      while (v.status !== "done") { assert.ok(Date.now() < end, JSON.stringify(v)); await new Promise((r) => setTimeout(r, 25)); v = (await b.do("GET", path)).json; }
+      assert.ok(v.seats.some((x: any) => x.played > 0), "the app played for somebody: " + JSON.stringify(v.seats));
+      assert.ok(v.seats.every((x: any) => !x.left), "a quick table takes nobody out");
+      await c.want(404, c.do("POST", `${path}/again`, none));
+      v = (await b.do("POST", `${path}/again`, none)).json;
+      assert.equal(v.seats[1].again, true);
+      assert.deepEqual(v.events, [{ type: "again", seat: 1, data: null }]);
+      await b.want(200, b.do("POST", `${path}/again`, none)); // twice is the same
+      const host = (await a.do("GET", path)).json;
+      assert.ok(host.seats[1].again && !host.seats[0].again, JSON.stringify(host.seats));
+      await b.want(403, b.do("POST", `${path}/rematch`, none));
+      v = (await a.do("POST", `${path}/rematch`, none)).json;
+      assert.equal(v.status, "lobby");
+      assert.ok(v.seats.every((x: any) => !x.again && !x.played), JSON.stringify(v.seats));
     } finally {
       await s.stop();
     }
