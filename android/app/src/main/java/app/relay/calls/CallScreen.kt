@@ -264,7 +264,7 @@ internal fun barsMayHide(c: Call, reader: Boolean) = !reader && !c.held && c.sta
 
 /** The call while nobody is filmed: cloth in the other person's colour, their name in the largest letters, their face, and two cords. */
 @Composable
-private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
+private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, high: Dp = 0.dp, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
     val dye = Ui.dye
     val still = Ui.still
     val seen = awake()
@@ -272,18 +272,26 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     LaunchedEffect(ringing, seen) { if (ringing && !still && seen) { val t0 = withFrameNanos { it } - (phase.floatValue / 2.4f * 1e9f).toLong(); while (true) phase.floatValue = (withFrameNanos { it } - t0) / 1e9f * 2.4f } }
     val space = maxHeight - low // what is left above the panel
     val flat = maxWidth > maxHeight
-    val face = if (space < 420.dp) 88.dp else 140.dp
-    val centre = if (flat) space / 2 + 10.dp else maxOf(space * 0.6f, 250.dp).coerceAtMost(space - face / 2 - 24.dp)
+    // [high]: how tall the notices at the top are (on hold, an ask to a table). Upright, the words and the face make way downwards; lying down, the notices
+    // have the left half and the words stand under the face.
+    val told = high > 0.dp
+    val beside = flat && told
+    var said by remember { mutableStateOf(0.dp) } // where the words end
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val face = if (space < 420.dp || told && space - said < 200.dp) 88.dp else 140.dp
+    val centre = if (flat) space / 2 + (if (beside) (-16).dp else 10.dp) else maxOf(space * 0.6f, 250.dp, said + face / 2 + 16.dp).coerceAtMost(space - face / 2 - 24.dp)
+    val faceless = told && !flat && said + 12.dp > centre - face / 2 // large print on a small phone: who it is counts more than the picture
+    val top by androidx.compose.animation.core.animateDpAsState(if (beside) centre + face / 2 + 4.dp else if (told) 56.dp + high + 12.dp else if (flat) 0.dp else 40.dp, Motion.snappy(true), label = "words")
     val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
     Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
         Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
-            Cords(ringing, together, level, centre, face, awake = seen)
-            Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2), group = c.group)
+            if (!beside) Cords(ringing, together, level, centre, face, awake = seen)
+            if (!faceless) Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2), group = c.group)
         }
-        Column((if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart) else Modifier.fillMaxWidth()).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (flat) 0.dp else 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column((if (beside) Modifier.fillMaxWidth(0.5f).align(Alignment.TopEnd) else if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart).statusBarsPadding() else Modifier.fillMaxWidth().onSizeChanged { said = with(d) { it.height.toDp() } }.statusBarsPadding()).padding(start = 24.dp, end = 24.dp, top = top), horizontalAlignment = Alignment.CenterHorizontally) {
             Say(line, Type.label.copy(letterSpacing = 0.6.sp), Modifier.semantics { if (!together) liveRegion = LiveRegionMode.Polite }, dye.onCloth, align = TextAlign.Center)
-            Say(c.name, if (c.name.length > 14) Type.display else Type.callName, Modifier.padding(top = 4.dp).semantics { heading() }, dye.onCloth, 2, TextAlign.Center)
-            Say(note, Type.bodySmall, Modifier.padding(top = 4.dp), dye.onCloth, 2, TextAlign.Center)
+            Say(c.name, if (beside || told && space - top < 230.dp) Type.title else if (c.name.length > 14 || told) Type.display else Type.callName, Modifier.padding(top = if (beside) 0.dp else 4.dp).semantics { heading() }, dye.onCloth, if (beside) 1 else 2, TextAlign.Center)
+            Say(note, Type.bodySmall, Modifier.padding(top = if (beside) 0.dp else 4.dp), dye.onCloth, 2, TextAlign.Center)
             extra()
         }
     }
@@ -341,11 +349,12 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     val live = c.others
     val ink = if (filmed) Color.White else Ui.dye.onCloth
     var low by remember { mutableStateOf(150.dp) }
+    var high by remember { mutableStateOf(0.dp) } // the notices at the top
     val d = androidx.compose.ui.platform.LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (calm) bars = !bars } }) {
         val wide = maxWidth > maxHeight
         if (filmed) Films(c, live, wide)
-        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f) { if (c.many && !c.veiled) People(c) }
+        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f, high = high) { if (c.many && !c.veiled) People(c) }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
             Row(Modifier.fillMaxWidth().background(if (filmed) Color.Black.copy(alpha = 0.35f) else Color.Transparent).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(R.drawable.ic_keyboard_arrow_down, "Make the call small", tint = ink, onClick = onShrink)
@@ -353,7 +362,8 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
                 if (c.camera) IconBtn(R.drawable.ic_cameraswitch, "Switch camera", tint = ink) { a.graph.calls.flip() }
             }
         }
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        val half = wide && !filmed // lying down: the face and the words keep the right half
+        Column(Modifier.align(if (half) Alignment.TopStart else Alignment.TopCenter).statusBarsPadding().then(if (half) Modifier.fillMaxWidth(0.5f) else Modifier).padding(top = 56.dp, start = 12.dp, end = 12.dp).widthIn(max = 520.dp).fillMaxWidth().onSizeChanged { high = with(d) { it.height.toDp() } }, Arrangement.spacedBy(8.dp)) {
             Waiting()
             openAsk(c)?.let { TableInvite(it, onTable) } ?: c.table?.takeIf { c.atTable == null && (it.mine || c.sat == it.room) }?.let { BackToTable(it, onTable) }
             if (c.sharing) Sharing { onShare(false) }
