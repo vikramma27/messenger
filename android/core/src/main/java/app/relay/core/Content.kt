@@ -48,6 +48,10 @@ data class FileRef(
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 
+/** A card as another phone sent it, made safe to show and to open: only a web address that stands in the words, with words of a sensible length. */
+fun LinkCard.safeIn(text: String): LinkCard? =
+    takeIf { (url.startsWith("https://", true) || url.startsWith("http://", true)) && url.length <= 2048 && text.contains(url) }?.copy(title = title.take(200), about = about.take(400))
+
 @Serializable @SerialName("edit") data class EditText(val target: String, val text: String, val mentions: List<Mention> = emptyList()) : Content
 @Serializable @SerialName("delete") data class Delete(val target: String) : Content
 /** A null emoji takes the reaction back. */

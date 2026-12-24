@@ -323,6 +323,7 @@ interface Dao {
     @Insert fun add(x: OldText)
     @Query("SELECT * FROM OldText WHERE message=:m ORDER BY at") fun oldTextFlow(m: String): Flow<List<OldText>>
     @Upsert fun put(x: Ballot)
+    @Query("SELECT * FROM Ballot WHERE message=:m AND who=:who") fun ballot(m: String, who: String): Ballot?
 
     // attachments
     @Insert fun add(x: FileRow): Long
@@ -470,6 +471,7 @@ interface Dao {
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
     @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelfFlow(): Flow<List<FileRow>>
+    @Query("SELECT COUNT(*) FROM FileRow WHERE message='$SHELF' AND name=:hash") fun onShelf(hash: String): Int
     @Query("DELETE FROM FileRow WHERE id=:id") fun dropFile(id: Long)
     @Upsert fun put(x: Later)
     @Query("SELECT * FROM Later WHERE guid=:guid") fun later(guid: String): Later?
