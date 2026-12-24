@@ -117,8 +117,9 @@ class AssistantTest {
 
     // ---- a model that only repeats what it was given
 
-    private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null) : Brain {
+    private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null, private val tongues: Set<String>? = null) : Brain {
         override val name = "Echo"; override val reach = 5_000
+        override fun writes(language: String) = tongues?.contains(language) ?: true
         var given = ""; var rules = ""; var rested = 0; var writing = false
         override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flow { given = text; this@Echo.rules = rules; writing = true; hold?.await(); writing = false; emit("answer") }
         override fun rest() { if (!writing) rested++ }
@@ -394,5 +395,35 @@ class AssistantTest {
         assertEquals(emptyList<String>(), parts.filter { cloud.containsMatchIn(it) })
         val ai = parts.filter { Regex("litertlm|mlkit:genai", RegexOption.IGNORE_CASE).containsMatchIn(it) }
         assertTrue(ai.toString(), ai.isNotEmpty() && ai.all { it.startsWith("com.google.ai.edge.litertlm:") || it.startsWith("com.google.mlkit:genai-") })
+    }
+    /** A model that the measurement found weak at Tamil or Tanglish (android/minds) is not asked in them: it says so instead (rows 206, 207). */
+    @Test fun aModelWeakAtTamilIsNotAskedInTamil() { val echo = Echo(tongues = setOf("en")); bench(echo) { p, a ->
+        assertEquals(app.relay.ai.cannot("Echo", "ta"), a.ask(Assistant.Task.TRANSLATE, "I will be late", "ta")!!.last())
+        assertEquals(app.relay.ai.cannot("Echo", "tl"), a.rewrite("sorry da, ippo free ah?")!!.last())
+        assertEquals("the model was not asked", "", echo.given)
+        assertEquals("answer", a.ask(Assistant.Task.TRANSLATE, "Naalaiku varen", "en")!!.last())
+        p.e.save { it.copy(aiReplies = true) }
+        p.chat("c5", "Contact", "Saptiya? Enna panra?")
+        assertEquals("the simple replies, not the weak model", Simple.replies("Saptiya? Enna panra?"), a.replies("c5"))
+    } }
+
+    /** Which languages each model is offered for, as measured: Qwen3 English only, Gemma all three; an unmeasured model English only. */
+    @Test fun eachModelIsOfferedOnlyForTheLanguagesItWrites() {
+        val small = MODELS.first { it.name == "Qwen3 0.6B" }; val large = MODELS.first { it.name == "Gemma 4 E2B" }
+        assertTrue(small.writes("en")); assertFalse(small.writes("ta")); assertFalse(small.writes("tl"))
+        assertTrue(large.writes("ta") && large.writes("tl"))
+        assertFalse(Model("x", "Qwen3 1.7B", "", "", 1, "", 4, 5_000).writes("ta"))
+        assertTrue(Model("x", "Gemma 4 E4B", "", "", 1, "", 9, 10_000).writes("tl"))
+        assertTrue("an old note without languages still reads", kotlinx.serialization.json.Json.decodeFromString<Model>("""{"id":"x","name":"Phi","about":"","url":"","size":1,"sha256":"","memory":4,"reach":1}""").writes("en"))
+    }
+
+    /** A model that thinks on and on is stopped: no answer, said so, instead of minutes of nothing (seen with Qwen3 in the measurement). */
+    @Test fun aModelThatThinksOnAndOnIsStopped() {
+        assertFalse(app.relay.ai.Rules.lost("<think>short</think>The answer"))
+        assertFalse(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_000)))
+        assertTrue(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_600)))
+        assertFalse(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_600) + "</think>Yes"))
+        assertEquals("The answer", app.relay.ai.Rules.clean("<think>short</think>The answer"))
+        assertTrue(app.relay.ai.Rules.system("Qwen3 0.6B", "Rules.").endsWith("/no_think")); assertEquals("Rules.", app.relay.ai.Rules.system("Gemma 4 E2B", "Rules."))
     }
 }

@@ -166,6 +166,7 @@ class Assistant(
     suspend fun ask(t: Task, text: String, language: String = graph.engine.settings.value.aiLanguage): Flow<String>? {
         wake()
         val b = brain ?: return null
+        if (!b.writes(language)) return kotlinx.coroutines.flow.flowOf(cannot(b.name, language)) // a measured weak answer is worse than none
         quiet?.cancel()
         return b.ask(rules(t, language), text.takeLast(b.reach)).onCompletion { restSoon() }
     }
@@ -235,7 +236,7 @@ class Assistant(
         known[last.guid]?.let { return it }
         val quick = Simple.replies(last.body)
         wake()
-        if (brain?.asleep != false || graph.calls.now.value != null) return quick // not worth gigabytes of memory, nor a stutter in a call
+        if (brain?.asleep != false || graph.calls.now.value != null || brain?.writes(Simple.language(last.body)) == false) return quick // not worth gigabytes of memory, nor a stutter in a call
         val l = lines(chat, 8)
         val made = withTimeoutOrNull(8_000) {
             ask(Task.REPLY, Rules.replies(l.joinToString("\n") { "${it.first}: ${it.second}" }), Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
@@ -259,5 +260,11 @@ class Assistant(
 
     companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
 }
+
+/** Said instead of an answer in a language the model writes badly. */
+fun cannot(model: String, language: String) = "$model does not write ${if (language == "ta") "Tamil" else "Tanglish"} well enough, so it does not try. Gemma 4 E2B does: choose it in the assistant's settings, or choose English above."
+
+/** The reason given by a model that thought on and on without an answer. */
+const val LOST = "lost"
 
 const val NOTHING_WRITTEN = "There is no written message in this chat to read."

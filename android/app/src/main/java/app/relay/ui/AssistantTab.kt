@@ -88,13 +88,16 @@ internal fun refusal(x: Exception) = when ((x as? Own.Refused)?.why) {
     Own.Why.HIDDEN -> "Android's model only answers while the app is open. Stay here and try again."
     Own.Why.LONG -> "That is too much text for the phone's model. Try a shorter piece."
     Own.Why.GONE -> "Android's model is not there at the moment. Look in the assistant's settings."
-    else -> "That did not work. Try a shorter text, or another model in the settings."
+    else -> if (x.message == app.relay.ai.LOST) NO_ANSWER else "That did not work. Try a shorter text, or another model in the settings."
 }
+
+/** Said when a model ends without a word, or thinks on without an answer. */
+internal const val NO_ANSWER = "No answer came. Try again, ask in fewer words, or choose another model in the settings."
 
 private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     t.busy = true; t.bad = false; t.text = ""
     t.job = graph.scope.launch {
-        try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else f.collect { t.text = it } }
+        try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else { f.collect { t.text = it }; if (t.text.isBlank()) { t.text = NO_ANSWER; t.bad = true } } }
         catch (x: CancellationException) { throw x }
         catch (x: Exception) { t.text = refusal(x); t.bad = true }
         finally { t.busy = false }

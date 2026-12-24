@@ -79,16 +79,17 @@ fun ask(engine: Engine, pick: Pick, q: Question): Answer {
     val rules = Rules.of(task, language)
     var all = ""; var first: Long? = null
     val t0 = System.nanoTime()
-    val done = runBlocking {
+    val done = try { runBlocking {
         withTimeoutOrNull(180_000) {
-            engine.createConversation(ConversationConfig(Contents.of(rules))).use { talk ->
+            engine.createConversation(ConversationConfig(Contents.of(Rules.system(pick.name, rules)))).use { talk ->
                 talk.sendMessageStream(Rules.say(pick.name, body.takeLast(pick.reach))).collect { r ->
                     all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+                    if (Rules.lost(all)) throw Lost() // the app stops here too and says that no answer came
                     if (first == null && Rules.clean(all).isNotBlank()) first = System.nanoTime()
                 }
             }
         }
-    }
+    } } catch (_: Lost) { null }
     val end = System.nanoTime()
     val text = Rules.clean(all).trim()
     val words = text.split(Regex("\\s+")).count { it.isNotEmpty() }
@@ -96,6 +97,8 @@ fun ask(engine: Engine, pick: Pick, q: Question): Answer {
     val wps = first?.let { s -> ((end - s) / 1e9).takeIf { it > 0.2 }?.let { words / it } }
     return Answer(q.id, task, language, "$rules\n---\n$body", text, all, f, (end - t0) / 1e9, words, wps, done == null)
 }
+
+class Lost : Exception()
 
 /** Downloads once, goes on where it stopped, keeps the file only if every byte is right. */
 fun fetch(p: Pick, dir: File): File {

@@ -24,8 +24,12 @@ object Rules {
     /** The question for three smart replies; [chat] as lines "Name: text". */
     fun replies(chat: String) = "Give three different short replies, one per line, no numbers.\n$chat"
 
-    /** Qwen3 thinks aloud unless told not to. */
+    /** Qwen3 thinks aloud unless told not to, and the measurement showed that it often does even then: told twice. */
     fun say(model: String, text: String) = if (model.startsWith("Qwen3")) "$text /no_think" else text
+    fun system(model: String, rules: String) = if (model.startsWith("Qwen3")) "$rules /no_think" else rules
+
+    /** Still thinking after this many characters: no answer will come in a time anybody waits. */
+    fun lost(all: String) = all.lastIndexOf("<think>").let { it >= 0 && it > all.lastIndexOf("</think>") && all.length - it > 1_500 }
 
     /** The answer without the model's thinking. */
     fun clean(all: String) = all.replace(THINKING, "").trimStart()
