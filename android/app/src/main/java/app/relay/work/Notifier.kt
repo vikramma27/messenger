@@ -210,7 +210,7 @@ class Notifier(private val graph: Graph) {
     /** Whether a chat may say something at all, by its own settings and the person's. */
     private fun heard(e: Engine, chat: Chat, mention: Boolean): Boolean {
         val s = e.settings.value
-        if (!s.notify || chat.mutedUntil > e.now() && !mention || chat.locked && s.preview == Preview.NOTHING) return false
+        if (!s.notify ||  chat.locked && s.preview == Preview.NOTHING) return false
         return !(chat.kind == ChatKind.GROUP && s.groupMentionsOnly && !mention)
     }
 

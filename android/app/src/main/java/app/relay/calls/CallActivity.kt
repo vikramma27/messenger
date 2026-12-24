@@ -144,7 +144,7 @@ class CallActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onStart() { super.onStart(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
-    override fun onStop() { watched(false); super.onStop() }
+    override fun onStop() { watched(false); if (!isChangingConfigurations) graph.calls.now.value?.takeIf { !it.video && it.stage == Stage.ON }?.let { graph.calls.hangUp() }; super.onStop() }
     private fun watched(on: Boolean) { if (graph.state.value is Graph.State.Open) graph.calls.watched = on && !small }
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (Build.VERSION.SDK_INT < 31) shrink() }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }

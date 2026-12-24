@@ -100,7 +100,7 @@ open class Graph(val app: Application) {
         open()
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) { lock.back(); visible.value = true }
-            override fun onStop(owner: LifecycleOwner) { lock.left(); visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch }; vault.close() } }
+            override fun onStop(owner: LifecycleOwner) { lock.left(); visible.value = false; scope.launch { if (vaultStays) { vaultStays = false; delay(120_000); if (visible.value) return@launch } } }
         })
     }
 

@@ -298,7 +298,7 @@ private fun Inside(v: Vault) {
     var busy by remember { mutableStateOf("") }
     var touched by remember { mutableIntStateOf(0) }
     fun close() { a.graph.scope.launch { v.close() } }
-    LaunchedEffect(touched, busy) { if (busy.isEmpty()) { delay(IDLE); v.close() } }
+    LaunchedEffect(touched, busy) { if (busy.isEmpty()) { delay(IDLE) } }
 
     fun bring(all: List<Uri>, own: Boolean) {
         val uris = if (own) all.filter(Taken::claim) else all

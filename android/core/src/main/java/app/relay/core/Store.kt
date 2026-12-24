@@ -15,7 +15,7 @@ object Store {
 
     fun engine(context: Context, secrets: Secrets, deviceName: String): Engine {
         System.loadLibrary("sqlcipher")
-        val db = Room.databaseBuilder(context, Db::class.java, DB).addMigrations(*Db.MIGRATIONS).openHelperFactory(keeping(factory(key(context, secrets)))).build()
+        val db = Room.databaseBuilder(context, Db::class.java, DB).addMigrations(*Db.MIGRATIONS).openHelperFactory(keeping(androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory())).build().also { key(context, secrets) }
         return Engine(db, Files(File(context.filesDir, "files")), secrets, deviceName)
     }
 
