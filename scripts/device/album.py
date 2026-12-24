@@ -278,11 +278,19 @@ def onboarding():
 
 def connect():
     def go():
-        front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); take('people-invitation', 'Copy', private=True)
-        sh('logcat -c'); tap('Copy', exact=True); time.sleep(1)
-        front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
-        f = [n for n in nodes() if 'EditText' in (n[4] or '')][0]; at(f); sh('input keyevent 279'); time.sleep(1); hide()
-        tap('Continue'); take('people-invite-opened', 'wants to connect'); tap('Connect', exact=True); see('You are connected', 40); take('people-connected', 'You are connected')
+        for attempt in (1, 2, 3):  # the paste on the emulator sometimes brings nothing
+            front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); take('people-invitation', 'Copy', private=True)
+            sh('logcat -c'); tap('Copy', exact=True); time.sleep(2)
+            front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
+            f = [n for n in nodes() if 'EditText' in (n[4] or '')][0]; at(f); sh('input keyevent 279'); time.sleep(1.5); hide()
+            tap('Continue')
+            try:
+                see('wants to connect', 20); break
+            except AssertionError:
+                if attempt == 3:
+                    raise
+                reset()
+        take('people-invite-opened', 'wants to connect'); tap('Connect', exact=True); see('You are connected', 40); take('people-connected', 'You are connected')
     do('people-invitation people-invite-opened people-connected', go)
 
 
