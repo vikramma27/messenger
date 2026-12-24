@@ -32,8 +32,15 @@ data class Chat(
     val pinned: Long = 0, val mutedUntil: Long = 0, val archived: Boolean = false, val locked: Boolean = false, val markedUnread: Boolean = false,
     val unread: Int = 0, val mentions: Int = 0, val lastAt: Long = 0, val lastId: Long? = null,
     val draft: String = "", val timer: Int = 0, val until: Long = 0, val rev: Long = 0, val left: Boolean = false,
-    val folder: Long = 0, /** Colour chosen on this phone, or -1. */ val dye: Int = -1, /** The group's own colour, the same for everybody in it, or -1. */ val hue: Int = -1,
+    /** The first folder it was put in; [InFolder] holds them all. */ val folder: Long = 0, /** Colour chosen on this phone, or -1. */ val dye: Int = -1, /** The group's own colour, the same for everybody in it, or -1. */ val hue: Int = -1,
+    /** A sound of its own (see Tone in the app); empty: the one for all chats. */ @ColumnInfo(defaultValue = "''") val tone: String = "",
+    /** Goes up with every new sound of its own: Android wants a new channel for it. */ @ColumnInfo(defaultValue = "0") val toneRound: Int = 0,
+    /** Who made the group; empty when not known. */ @ColumnInfo(defaultValue = "''") val creator: String = "",
+    /** Who may name everybody at once, see [Everyone]. */ @ColumnInfo(defaultValue = "0") val everyone: Int = 0,
 )
+
+/** A chat in a folder; a chat may be in several. */
+@Entity(primaryKeys = ["chat", "folder"], indices = [Index("folder")]) data class InFolder(val chat: String, val folder: Long)
 
 @Entity(primaryKeys = ["chat", "who"], indices = [Index("who")])
 data class Member(val chat: String, val who: String, val admin: Boolean)
@@ -48,6 +55,8 @@ data class Message(
     val kind: Int = MessageKind.TEXT, val body: String = "", val extra: String = "", val reply: String = "",
     val state: Int = SendState.WAITING, val read: Boolean = true, val edited: Long = 0, val deleted: Boolean = false,
     val starred: Boolean = false, val forwarded: Int = 0, val timer: Int = 0, val expiresAt: Long = 0, val pinned: Long = 0,
+    /** The pin ends by itself at this time; 0: it stays. */ @ColumnInfo(defaultValue = "0") val pinUntil: Long = 0,
+    /** Deleted for me at this time, and still to be had back for a moment; 0: shown. */ @ColumnInfo(defaultValue = "0") val away: Long = 0,
 )
 
 // Tamil vowel signs count as letters, otherwise words would be cut in pieces.
@@ -145,7 +154,10 @@ data class Story(@PrimaryKey val guid: String, val who: String, val at: Long, va
 @Entity(indices = [Index("list")])
 data class ListItem(@PrimaryKey val id: String, val list: String, val text: String, val done: Boolean, val position: Double, val at: Long, val who: String, val gone: Boolean = false)
 
-@Entity(indices = [Index("at")]) data class Reminder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String, val at: Long, val chat: String? = null, val message: String? = null, val done: Boolean = false)
+/** [missed]: it was due while the phone could not show it ([Missed]); it waits in the app. */
+@Entity(indices = [Index("at")]) data class Reminder(@PrimaryKey(autoGenerate = true) val id: Long = 0, val text: String, val at: Long, val chat: String? = null, val message: String? = null, val done: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val missed: Int = 0)
+object Missed { const val NO = 0; const val UNTOLD = 1; const val TOLD = 2 }
 
 // ---- what screens read
 
@@ -174,8 +186,20 @@ data class Person2(@Embedded val contact: Contact, val admin: Boolean)
 data class FileItem(@Embedded val file: FileRow, val at: Long, val chat: String, val sender: String, val body: String)
 data class StoryGroup(@Embedded val contact: Contact, val count: Int, val fresh: Int, val latest: Long)
 data class CallItem(@Embedded val call: CallRow, val title: String, val avatar: String?)
+/** Space a chat takes on this phone. */
+data class ChatSize(val chat: String, val bytes: Long, val count: Int)
+/** A chat that may appear in Android's share sheet. */
+data class ShareChat(val id: String, val kind: Int, val title: String, val avatar: String?)
+data class Seen(val id: String, val hidden: Boolean)
 
 private const val NAME = "COALESCE(NULLIF(c.alias,''),NULLIF(c.name,''),c.handle,'')"
+
+/**
+ * The one rule for hidden chats: a column holding a chat id is followed by this, and nothing of a hidden chat
+ * appears in lists that span all chats. Inside one chat, reached through the lock, everything shows.
+ */
+private const val SHOWN = "NOT IN (SELECT id FROM Chat WHERE locked=1)"
+private const val HERE = "away=0"
 
 @androidx.room.Dao
 interface Dao {
@@ -203,12 +227,18 @@ interface Dao {
     @Query("SELECT * FROM Chat WHERE id=:id") fun chat(id: String): Chat?
     @Query("SELECT * FROM Chat") fun chats(): List<Chat>
     @Query("DELETE FROM Chat WHERE id=:id") fun dropChat(id: String)
+    /** Every chat, and whether Android's launcher and share sheet must forget it: hidden, or with somebody blocked. */
+    @Query("SELECT h.id id, (h.locked=1 OR (h.kind=0 AND COALESCE((SELECT bond FROM Contact WHERE id=h.id),0)=4)) hidden FROM Chat h") fun seenFlow(): Flow<List<Seen>>
+    /** The chats that may be offered in Android's share sheet: recent, open for writing, never hidden. */
+    @Query("""SELECT h.id id, h.kind kind, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
+        FROM Chat h LEFT JOIN Contact c ON c.id=h.id AND h.kind=0 WHERE h.locked=0 AND h.`left`=0 AND h.archived=0 AND (h.kind=1 OR h.kind=0 AND c.bond=3)
+        ORDER BY h.lastAt DESC LIMIT :n""") fun shareFlow(n: Int): Flow<List<ShareChat>>
     @Query("SELECT MIN(`until`) FROM Chat WHERE `until`>0") fun nextRoomEnd(): Long?
     @Query("SELECT avatar FROM Contact WHERE avatar IS NOT NULL UNION SELECT avatar FROM Chat WHERE avatar IS NOT NULL") fun pictures(): List<String>
     @Query("""SELECT Chat.*, c.id c_id,c.name c_name,c.handle c_handle,c.about c_about,c.avatar c_avatar,c.alias c_alias,c.note c_note,c.favourite c_favourite,
         c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,c.mark c_mark,
         m.id m_id,m.guid m_guid,m.chat m_chat,m.sender m_sender,m.mine m_mine,m.at m_at,m.kind m_kind,m.body m_body,m.extra m_extra,m.reply m_reply,m.state m_state,m.read m_read,
-        m.edited m_edited,m.deleted m_deleted,m.starred m_starred,m.forwarded m_forwarded,m.timer m_timer,m.expiresAt m_expiresAt,m.pinned m_pinned,
+        m.edited m_edited,m.deleted m_deleted,m.starred m_starred,m.forwarded m_forwarded,m.timer m_timer,m.expiresAt m_expiresAt,m.pinned m_pinned,m.pinUntil m_pinUntil,m.away m_away,
         (SELECT kind FROM FileRow WHERE message=m.guid LIMIT 1) lastFile, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=m.sender) lastName
         FROM Chat LEFT JOIN Contact c ON c.id=Chat.id AND Chat.kind=0 LEFT JOIN Message m ON m.id=Chat.lastId
         WHERE (Chat.kind!=0 OR c.bond!=4) ORDER BY Chat.pinned DESC, Chat.lastAt DESC""")
@@ -216,13 +246,13 @@ interface Dao {
     @Query("""SELECT Chat.*, c.id c_id,c.name c_name,c.handle c_handle,c.about c_about,c.avatar c_avatar,c.alias c_alias,c.note c_note,c.favourite c_favourite,
         c.labels c_labels,c.bond c_bond,c.verified c_verified,c.changedAt c_changedAt,c.profileAt c_profileAt,c.seenAt c_seenAt,c.hello c_hello,c.hideStory c_hideStory,c.mark c_mark,
         NULL m_id,NULL m_guid,NULL m_chat,NULL m_sender,NULL m_mine,NULL m_at,NULL m_kind,NULL m_body,NULL m_extra,NULL m_reply,NULL m_state,NULL m_read,
-        NULL m_edited,NULL m_deleted,NULL m_starred,NULL m_forwarded,NULL m_timer,NULL m_expiresAt,NULL m_pinned, NULL lastFile, NULL lastName
+        NULL m_edited,NULL m_deleted,NULL m_starred,NULL m_forwarded,NULL m_timer,NULL m_expiresAt,NULL m_pinned,NULL m_pinUntil,NULL m_away, NULL lastFile, NULL lastName
         FROM Chat LEFT JOIN Contact c ON c.id=Chat.id AND Chat.kind=0 WHERE Chat.id=:id""")
     fun chatFlow(id: String): Flow<ChatItem?>
     /** Recomputes the newest message and the counters from the messages themselves. */
-    @Query("""UPDATE Chat SET lastId=(SELECT id FROM Message WHERE chat=:id ORDER BY at DESC, id DESC LIMIT 1),
-        lastAt=MAX(CASE WHEN :keep THEN lastAt ELSE 0 END, COALESCE((SELECT at FROM Message WHERE chat=:id ORDER BY at DESC, id DESC LIMIT 1),lastAt)),
-        unread=(SELECT COUNT(*) FROM Message WHERE chat=:id AND read=0) WHERE id=:id""")
+    @Query("""UPDATE Chat SET lastId=(SELECT id FROM Message WHERE chat=:id AND $HERE ORDER BY at DESC, id DESC LIMIT 1),
+        lastAt=MAX(CASE WHEN :keep THEN lastAt ELSE 0 END, COALESCE((SELECT at FROM Message WHERE chat=:id AND $HERE ORDER BY at DESC, id DESC LIMIT 1),lastAt)),
+        unread=(SELECT COUNT(*) FROM Message WHERE chat=:id AND read=0 AND $HERE) WHERE id=:id""")
     fun refresh(id: String, keep: Boolean = false)
     @Query("SELECT COALESCE(SUM(unread),0) FROM Chat WHERE archived=0 AND mutedUntil<:now") fun unreadFlow(now: Long): Flow<Int>
 
@@ -239,12 +269,12 @@ interface Dao {
     @Update fun update(x: Message)
     @Query("SELECT * FROM Message WHERE guid=:guid") fun message(guid: String): Message?
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
-    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
-    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC LIMIT :n") fun latest(chat: String, n: Int): List<MessageItem>
     /** The invitation that brought a game table into a chat. */
     @Query("SELECT * FROM Message WHERE chat=:chat AND kind=${MessageKind.PLACE} AND deleted=0 ORDER BY at DESC LIMIT 50") fun placesFlow(chat: String): Flow<List<Message>>
     @Query("SELECT * FROM Message WHERE kind=4 AND deleted=0 AND extra LIKE '%' || :room || '%' LIMIT 1") fun gameMessage(room: String): Message?
-    @Query("SELECT COUNT(*) FROM Message WHERE chat=:chat AND (at>:at OR (at=:at AND id>:id))") fun newerThan(chat: String, at: Long, id: Long): Int
+    @Query("SELECT COUNT(*) FROM Message WHERE chat=:chat AND $HERE AND (at>:at OR (at=:at AND id>:id))") fun newerThan(chat: String, at: Long, id: Long): Int
     @Query("SELECT * FROM Message WHERE chat=:chat AND read=0 ORDER BY at") fun unread(chat: String): List<Message>
     @Query("UPDATE Message SET read=1, expiresAt=CASE WHEN timer>0 AND expiresAt=0 THEN :now+timer*1000 ELSE expiresAt END WHERE chat=:chat AND read=0 AND at<=:upTo") fun markRead(chat: String, upTo: Long, now: Long)
     @Query("UPDATE Message SET state=:state WHERE guid=:guid AND mine=1 AND (state<:state OR state=4)") fun advance(guid: String, state: Int)
@@ -260,12 +290,29 @@ interface Dao {
     @Query("SELECT MIN(expiresAt) FROM Message WHERE expiresAt>0") fun nextExpiry(): Long?
     @Query("DELETE FROM Message WHERE guid=:guid") fun dropMessage(guid: String)
     @Query("SELECT guid FROM Message WHERE chat=:chat") fun guids(chat: String): List<String>
-    @Transaction @Query("SELECT * FROM Message WHERE starred=1 AND deleted=0 ORDER BY at DESC") fun starredFlow(): Flow<List<MessageItem>>
+    @Query("UPDATE Message SET away=:at WHERE guid IN (:guids)") fun away(guids: List<String>, at: Long)
+    @Query("SELECT guid FROM Message WHERE away>0 AND away<=:before") fun goneAway(before: Long): List<String>
+    @Query("SELECT DISTINCT chat FROM Message WHERE guid IN (:guids)") fun chatsOf(guids: List<String>): List<String>
+    @Query("SELECT * FROM Message WHERE pinned>0 AND pinUntil>0 AND pinUntil<=:now") fun pinsOver(now: Long): List<Message>
+    @Query("SELECT MIN(pinUntil) FROM Message WHERE pinned>0 AND pinUntil>0") fun nextPinEnd(): Long?
+    /** Live locations this phone shares; their end is in the message. */
+    @Query("SELECT * FROM Message WHERE mine=1 AND kind=${MessageKind.PLACE} AND deleted=0 AND at>:after") fun ownPlaces(after: Long): List<Message>
+    /** The day of every message of a chat, as days since 1970 in [offset] milliseconds from UTC. */
+    @Query("SELECT DISTINCT (at+:offset)/86400000 FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE}") fun days(chat: String, offset: Long): List<Long>
+    /** The first message on or after a time, to jump to it. */
+    @Query("SELECT guid FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE} AND at>=:at ORDER BY at, id LIMIT 1") fun firstFrom(chat: String, at: Long): String?
+    @Transaction @Query("SELECT * FROM Message WHERE starred=1 AND deleted=0 AND $HERE AND chat $SHOWN ORDER BY at DESC") fun starredFlow(): Flow<List<MessageItem>>
     @Query("SELECT * FROM Message WHERE chat=:chat AND pinned>0 AND deleted=0 ORDER BY pinned DESC LIMIT 20") fun pinnedFlow(chat: String): Flow<List<Message>>
     @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
         FROM MessageText JOIN Message ON Message.id=MessageText.rowid JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
-        WHERE MessageText.body MATCH :match AND Message.deleted=0 AND h.locked=0 AND (:chat IS NULL OR Message.chat=:chat) ORDER BY Message.at DESC LIMIT 200""")
-    fun search(match: String, chat: String?): List<Hit>
+        WHERE MessageText.body MATCH :match AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat)
+        AND (:who IS NULL OR Message.sender=:who) ORDER BY Message.at DESC LIMIT 200""")
+    fun search(match: String, chat: String?, who: String?): List<Hit>
+    /** Everything somebody wrote, newest first, when no words are given. */
+    @Query("""SELECT Message.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, (SELECT COALESCE(NULLIF(alias,''),NULLIF(name,''),handle) FROM Contact WHERE id=Message.sender) senderName
+        FROM Message JOIN Chat h ON h.id=Message.chat LEFT JOIN Contact c ON c.id=h.id
+        WHERE Message.sender=:who AND Message.kind=0 AND Message.deleted=0 AND Message.away=0 AND (:chat IS NULL AND h.locked=0 OR Message.chat=:chat) ORDER BY Message.at DESC LIMIT 200""")
+    fun bySender(who: String, chat: String?): List<Hit>
 
     @Upsert fun put(x: Reaction)
     @Query("DELETE FROM Reaction WHERE message=:m AND who=:who") fun dropReaction(m: String, who: String)
@@ -299,15 +346,22 @@ interface Dao {
     @Query("SELECT * FROM Held LIMIT 100") fun held(): List<Held>
     @Query("DELETE FROM Held WHERE blob IN (:blobs)") fun dropHeld(blobs: List<String>)
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE m.deleted=0 AND f.once=0 AND (:chat IS NULL OR m.chat=:chat) AND f.kind IN (:kinds) ORDER BY m.at DESC""") fun gallery(chat: String?, kinds: List<Int>): PagingSource<Int, FileItem>
+        WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) AND f.kind IN (:kinds) ORDER BY m.at DESC""") fun gallery(chat: String?, kinds: List<Int>): PagingSource<Int, FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message JOIN Chat h ON h.id=m.chat
         WHERE m.deleted=0 AND f.once=0 AND h.locked=0 AND f.name LIKE '%' || :text || '%' ORDER BY m.at DESC LIMIT 50""") fun findFiles(text: String): List<FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
         WHERE m.deleted=0 AND f.once=0 AND m.chat=:chat AND f.kind IN (0,1) ORDER BY m.at, f.id""") fun looksFlow(chat: String): Flow<List<FileItem>>
-    @Query("SELECT * FROM Message WHERE (:chat IS NULL OR chat=:chat) AND deleted=0 AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT 300") fun linksFlow(chat: String?): Flow<List<Message>>
-    @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0") fun groupsWith(who: String): Flow<List<Chat>>
+    @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT 300") fun linksFlow(chat: String?): Flow<List<Message>>
+    @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0 AND h.locked=0") fun groupsWith(who: String): Flow<List<Chat>>
     @Query("SELECT * FROM FileRow WHERE id=:id") fun fileFlow(id: Long): Flow<FileRow?>
     @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL") fun storageFlow(): Flow<Long>
+    /** Per chat, largest first; hidden chats only while they are open ([hidden]). Stickers kept on the shelf are not a chat's. */
+    @Query("""SELECT m.chat chat, SUM(f.size) bytes, COUNT(*) count FROM FileRow f JOIN Message m ON m.guid=f.message
+        WHERE f.path IS NOT NULL AND (:hidden OR m.chat $SHOWN) GROUP BY m.chat ORDER BY bytes DESC""") fun sizesFlow(hidden: Boolean): Flow<List<ChatSize>>
+    /** Files on this phone of at least [least] bytes, or forwarded at least [forwards] times; in one chat or in all that are shown. */
+    @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
+        WHERE f.path IS NOT NULL AND f.size>=:least AND m.forwarded>=:forwards AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) ORDER BY f.size DESC LIMIT 500""")
+    fun heavyFlow(chat: String?, least: Long, forwards: Int): Flow<List<FileItem>>
 
     // sending
     @Insert fun add(x: Outbox): Long
@@ -356,8 +410,8 @@ interface Dao {
     @Upsert fun put(x: CallRow)
     @Query("SELECT * FROM CallRow WHERE id=:id") fun call(id: String): CallRow?
     @Query("""SELECT CallRow.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
-        FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id ORDER BY startedAt DESC LIMIT 500""") fun callsFlow(): Flow<List<CallItem>>
-    @Query("SELECT COUNT(*) FROM CallRow WHERE seen=0") fun missedFlow(): Flow<Int>
+        FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id WHERE h.locked=0 ORDER BY startedAt DESC LIMIT 500""") fun callsFlow(): Flow<List<CallItem>>
+    @Query("SELECT COUNT(*) FROM CallRow WHERE seen=0 AND chat $SHOWN") fun missedFlow(): Flow<Int>
     @Query("UPDATE CallRow SET seen=1") fun callsSeen()
     @Query("DELETE FROM CallRow") fun dropCalls()
 
@@ -389,19 +443,30 @@ interface Dao {
     @Query("SELECT COUNT(*) FROM FileRow WHERE id IN (:ids) AND state IN (0,1,3,5) AND once=0 AND message IN (SELECT guid FROM Message WHERE deleted=0)") fun leftToCopy(ids: List<Long>): Int
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: Long)
     @Query("UPDATE Chat SET folder=0 WHERE folder=:id") fun emptyFolder(id: Long)
+    @Upsert fun put(x: InFolder)
+    @Query("DELETE FROM InFolder WHERE folder=:id") fun dropInFolder(id: Long)
+    @Query("SELECT chat FROM InFolder WHERE folder=:id") fun inFolder(id: Long): List<String>
+    @Query("DELETE FROM InFolder WHERE chat=:chat") fun dropFoldersOf(chat: String)
+    @Query("SELECT * FROM InFolder") fun inFoldersFlow(): Flow<List<InFolder>>
+    @Query("SELECT folder FROM InFolder WHERE chat=:chat") fun foldersOf(chat: String): List<Long>
 
     @Upsert fun put(x: ListRow)
     @Upsert fun put(x: ListItem)
     @Query("SELECT * FROM ListRow WHERE id=:id") fun list(id: String): ListRow?
     @Query("SELECT * FROM ListItem WHERE id=:id") fun item(id: String): ListItem?
-    @Query("SELECT * FROM ListRow WHERE gone=0 AND (:chat IS NULL OR chat=:chat) ORDER BY at DESC") fun listsFlow(chat: String?): Flow<List<ListRow>>
+    @Query("SELECT * FROM ListRow WHERE gone=0 AND (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at DESC") fun listsFlow(chat: String?): Flow<List<ListRow>>
     @Query("SELECT * FROM ListRow WHERE id=:id") fun listFlow(id: String): Flow<ListRow?>
     @Query("SELECT * FROM ListItem WHERE list=:id AND gone=0 ORDER BY done, position") fun itemsFlow(id: String): Flow<List<ListItem>>
 
     @Upsert fun put(x: Reminder): Long
-    @Query("SELECT * FROM Reminder WHERE done=0 ORDER BY at") fun remindersFlow(): Flow<List<Reminder>>
-    @Query("SELECT * FROM Reminder WHERE done=0 AND at<=:now") fun dueReminders(now: Long): List<Reminder>
-    @Query("SELECT MIN(at) FROM Reminder WHERE done=0") fun nextReminder(): Long?
+    @Query("SELECT * FROM Reminder WHERE done=0 AND (chat IS NULL OR chat $SHOWN) ORDER BY missed=0, at") fun remindersFlow(): Flow<List<Reminder>>
+    @Query("SELECT * FROM Reminder WHERE done=0 AND missed=0 AND at<=:now") fun dueReminders(now: Long): List<Reminder>
+    @Query("SELECT MIN(at) FROM Reminder WHERE done=0 AND missed=0") fun nextReminder(): Long?
+    @Query("SELECT * FROM Reminder WHERE id=:id") fun reminder(id: Long): Reminder?
+    @Query("SELECT * FROM Reminder WHERE message=:m AND done=0") fun remindersOf(m: String): List<Reminder>
+    @Query("DELETE FROM Reminder WHERE message=:m") fun dropRemindersOfMessage(m: String): Int
+    @Query("SELECT COUNT(*) FROM Reminder WHERE done=0 AND missed=1") fun untoldFlow(): Flow<Int>
+    @Query("UPDATE Reminder SET missed=2 WHERE missed=1") fun told()
     @Query("DELETE FROM Reminder WHERE id=:id") fun dropReminder(id: Long)
 
     @Query("SELECT * FROM FileRow WHERE message='$SHELF' ORDER BY id DESC") fun shelfFlow(): Flow<List<FileRow>>
@@ -411,7 +476,7 @@ interface Dao {
     @Query("SELECT * FROM Later WHERE at<=:now AND failed='' ORDER BY at, made") fun dueLater(now: Long): List<Later>
     @Query("SELECT MIN(at) FROM Later WHERE failed=''") fun nextLater(): Long?
     @Query("SELECT * FROM Later WHERE chat=:chat") fun laterOf(chat: String): List<Later>
-    @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
+    @Transaction @Query("SELECT * FROM Later WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) ORDER BY at, made") fun laterFlow(chat: String?): Flow<List<LaterItem>>
     @Query("DELETE FROM Later WHERE guid=:guid") fun dropLater(guid: String)
 
     // erasing what belongs to a message
@@ -428,13 +493,21 @@ interface Dao {
 }
 
 @Database(
-    version = 1, exportSchema = true,
+    version = 2, exportSchema = true,
     entities = [Kv::class, Contact::class, Chat::class, Member::class, Message::class, MessageText::class, FileRow::class, Reaction::class, Receipt::class,
         OldText::class, Ballot::class, Outbox::class, Sent::class, Parked::class, PeerDevice::class, SessionRow::class, KeyRow::class, IdentityRow::class, CallRow::class, Story::class,
-        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class],
+        StoryViewer::class, Folder::class, ListRow::class, ListItem::class, Reminder::class, Later::class, Ask::class, Held::class, InFolder::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = Db.Two::class)],
 )
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Dao
+
+    /** 2: several folders per chat, own sounds, the creator of a group, pins that end, deleting with a way back, missed reminders. */
+    class Two : androidx.room.migration.AutoMigrationSpec {
+        override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("INSERT OR IGNORE INTO InFolder(chat, folder) SELECT id, folder FROM Chat WHERE folder>0")
+        }
+    }
 
     companion object {
         /**

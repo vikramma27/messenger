@@ -225,7 +225,8 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
     }
     val wait = until > 0 && left > 0
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
-    val knot = (maxHeight - 620.dp).coerceIn(0.dp, 210.dp)
+    val knot = (maxHeight - (if (foot == null) 620 else 700).dp) // the line at the foot is seen without scrolling
+        .coerceIn(0.dp, 210.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { if (onBack != null) IconBtn(R.drawable.ic_close, "Close", onClick = onBack) else Spacer(Modifier.height(48.dp)); Spacer(Modifier.weight(1f)); if (note != null) Say(note, Type.caption, Modifier.padding(end = 16.dp), Ui.c.text2) }
         if (knot > 90.dp) TiedKnot(pin.length, bad != null, Modifier.size(knot)) else Spacer(Modifier.height(12.dp))

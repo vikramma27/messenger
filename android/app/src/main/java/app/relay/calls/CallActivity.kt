@@ -131,12 +131,14 @@ class CallActivity : ComponentActivity() {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         fun button(icon: Int, name: String, act: String) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getService(this, act.hashCode(), Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
-        if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(talking(c)).setSeamlessResizeEnabled(false)
+        if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(pictured(c)).setSeamlessResizeEnabled(false)
         runCatching { setPictureInPictureParams(p.build()) }
     }
 
     private fun talking(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER
-    private fun shrink(): Boolean = graph.calls.now.value?.let(::talking) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
+    /** Only a call with a picture floats over other apps. A voice call has nothing to show there: the line at the top of the app and Android's own sign stand for it. */
+    private fun pictured(c: Call) = talking(c) && c.video
+    private fun shrink(): Boolean = graph.calls.now.value?.let(::pictured) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onStart() { super.onStart(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table

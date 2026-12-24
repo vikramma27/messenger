@@ -33,7 +33,9 @@ import app.relay.core.Event
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Preview
+import app.relay.core.Seen
 import app.relay.core.Settings
+import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
 import app.relay.ui.gameName
@@ -45,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import app.relay.core.Bond
 import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
@@ -61,7 +64,7 @@ class Notifier(private val graph: Graph) {
         fun channel(id: String, name: String, about: String, importance: Int, change: NotificationChannel.() -> Unit = {}) =
             NotificationChannel(id, name, importance).apply { description = about; lockscreenVisibility = Notification.VISIBILITY_PRIVATE; change() }
         manager.createNotificationChannels(listOf(
-            channel(QUIET, "Reactions and requests", "Reactions, contact requests and new status", NotificationManager.IMPORTANCE_LOW),
+            channel(QUIET, "Reactions and requests", "Reactions, contact requests and new status of favourites", NotificationManager.IMPORTANCE_LOW),
             channel(GAMES, "Games", "When it is your turn", NotificationManager.IMPORTANCE_DEFAULT) { setSound(Uri.parse("android.resource://${app.packageName}/raw/turn"), talk) },
             channel(CALLS, "Incoming calls", "Rings when somebody calls", NotificationManager.IMPORTANCE_HIGH) { setSound(null, null); enableVibration(false) }, // the app rings itself, so that answering stops it at once
             channel(ONGOING, "Ongoing calls", "Shown during a call", NotificationManager.IMPORTANCE_LOW),
@@ -96,20 +99,78 @@ class Notifier(private val graph: Graph) {
         return c.sound != want && Tone.readable(app, s.tone(kind)) || want != null && c.importance < NotificationManager.IMPORTANCE_DEFAULT
     }
 
+    /**
+     * The channel of a chat with a sound of its own, made when it is first needed. Android keeps a channel's sound, so a new
+     * sound makes a new channel; vibration and importance chosen in Android for the old one go along.
+     */
+    private fun own(chat: Chat, s: Settings): String {
+        val id = "$CHAT${chat.id}.${chat.toneRound}"
+        if (manager.getNotificationChannel(id) != null) return id
+        val kind = if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES
+        val old = manager.notificationChannels.filter { it.id.startsWith("$CHAT${chat.id}.") }
+        val base = old.firstOrNull() ?: manager.getNotificationChannel(channel(kind, s))
+        manager.createNotificationChannel(NotificationChannel(id, if (chat.kind == ChatKind.GROUP) "Group with its own sound" else "Chat with its own sound", base?.importance ?: NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "A chat for which you chose a sound"
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            setSound(Tone.uri(app, chat.tone.takeIf { Tone.readable(app, it) } ?: Voice.LOOM.key, false), talk)
+            base?.let { vibrationPattern = it.vibrationPattern; enableVibration(it.shouldVibrate()); setShowBadge(it.canShowBadge()) }
+            if (Build.VERSION.SDK_INT >= 30) setConversationId(channel(kind, s), chat.id)
+        })
+        old.forEach { manager.deleteNotificationChannel(it.id) }
+        return id
+    }
+
+    /** The channel a chat's messages are shown in now. */
+    fun channelOf(chat: Chat, s: Settings): String = if (chat.tone.isNotEmpty() && !chat.locked) own(chat, s) else channel(if (chat.kind == ChatKind.GROUP) GROUPS else MESSAGES, s)
+
+    /** Takes away the own channel of a chat that has none any more. */
+    fun dropOwn(chat: String) = manager.notificationChannels.filter { it.id.startsWith("$CHAT$chat.") }.forEach { manager.deleteNotificationChannel(it.id) }
+
     fun start(e: Engine) {
         voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value)
         graph.scope.launch { e.settings.map { it.messageRound to it.groupRound }.distinctUntilChanged().collect { voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value) } }
-        graph.scope.launch { e.events.collect { handle(e, it) } }
+        // One event that cannot be shown must not end all notifications after it.
+        graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
+        graph.scope.launch { e.dao.seenFlow().collect { forget(it) } }
+        graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
+        graph.scope.launch { PlaceService.resume(app) }
+    }
+
+    /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
+    private fun forget(all: List<Seen>) = runCatching {
+        val keep = all.filter { !it.hidden }.map { it.id }.toSet()
+        val known = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }
+        val gone = known.filter { it !in keep }
+        if (gone.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(app, gone)
+        // A chat that has just been hidden takes its reactions along; later ones show without a name.
+        val now = all.filter { it.hidden }.map { it.id }.toSet()
+        (now - (hidden ?: now)).forEach { manager.cancel("r-$it", MESSAGE) }
+        hidden = now
+    }
+    @Volatile private var hidden: Set<String>? = null
+
+    /** The most recent chats appear in Android's share sheet; picking one opens it with what was shared. Never a hidden one. */
+    private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
+        for (x in chats) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
+            .setIntent(intent("chat/${x.id}")).setIcon(face(e, x.avatar, x.id, x.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
     }
 
     private suspend fun handle(e: Engine, x: Event) {
         val s = e.settings.value
         when (x) {
             is Event.Incoming -> if (s.notify) message(e, x.message, x.mention)
+            // One per chat, the latest on top; it goes when the chat is read. Nothing of a hidden chat shows.
             is Event.Reacted -> if (s.notify && s.reactionsNotify && !onScreen(e, x.message.chat)) {
                 val (chat, who) = e.tx { chat(x.message.chat) to contact(x.who) }
-                if (chat != null && chat.mutedUntil < e.now()) show("r-${x.message.guid}", base(QUIET, if (s.preview == Preview.NOTHING) "New reaction" else "${who?.shown} reacted ${x.emoji}", if (s.preview == Preview.ALL) preview(x.message, 0) else "", chat.id))
+                if (chat != null && chat.mutedUntil < e.now()) {
+                    val (title, text) = reactionWords(s.preview, chat.locked, who?.shown, x.emoji, preview(x.message, 0))
+                    show("r-${chat.id}", base(QUIET, title, text, chat.id).setGroup("reactions"))
+                }
+            }
+            is Event.Story -> if (s.notify && s.showStatus) {
+                val (who, hidden) = e.tx { contact(x.who) to (chat(x.who)?.locked == true) }
+                if (who != null && who.favourite && !who.hideStory) show("s-${who.id}", base(QUIET, "New status", if (s.preview == Preview.NOTHING || hidden) "" else who.shown, open = if (hidden) "home" else "status/${who.id}").setGroup("status"))
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked"))
             is Event.Friends -> if (s.notify && !graph.visible.value) show("a-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id))
@@ -146,7 +207,7 @@ class Notifier(private val graph: Graph) {
         val level = if (chat.locked) Preview.NOTHING else s.preview
         val group = chat.kind == ChatKind.GROUP
         val title = if (group) chat.title else who.shown
-        val b = base(channel(if (group) GROUPS else MESSAGES, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
+        val b = base(channelOf(chat, s), if (level == Preview.NOTHING) app.getString(R.string.app_name) else title, "", chat.id)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE).setNumber(list.size).setGroup("messages")
         if (level == Preview.NOTHING) return b.setContentText(if (list.size == 1) "New message" else "${list.size} new messages").build()
         val me = Person.Builder().setName("You").setKey("me").build()
@@ -157,16 +218,18 @@ class Notifier(private val graph: Graph) {
         }
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
-        if (level == Preview.ALL) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", action(REPLY, chat.id, true))
+        // An answer without opening the app. On a locked phone Android asks for the unlocking first, so nobody else writes in this person's name.
+        if (!chat.left && (group || who.bond == Bond.FRIEND)) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", action(REPLY, chat.id, true))
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).setShowsUserInterface(false).setAuthenticationRequired(true).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
     }
 
-    /** Lets Android show the chat as a conversation, with its own settings. Holds no message text. */
+    /** Lets Android show the chat as a conversation, with its own settings. Holds no message text; never for a hidden chat. */
     private suspend fun shortcut(e: Engine, chat: Chat, title: String, who: Contact) = runCatching {
+        if (chat.locked) return@runCatching
         ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, chat.id).setLongLived(true).setShortLabel(title.ifBlank { "Chat" }).setIntent(intent("chat/${chat.id}"))
-            .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, chat.id, chat.kind == ChatKind.GROUP)).setCategories(setOf("app.relay.SHARE")).build())
+            .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, chat.id, chat.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
     }
 
     /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
@@ -216,9 +279,15 @@ class Notifier(private val graph: Graph) {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setContentIntent(open(open)).setOnlyAlertOnce(false)
     }
 
-    fun show(tag: String, b: NotificationCompat.Builder) = try { manager.notify(tag, MESSAGE, b.build()) } catch (_: SecurityException) { }
+    fun show(tag: String, b: NotificationCompat.Builder) { post(tag, b) }
 
-    fun clear(chat: String) = manager.cancel(chat, MESSAGE)
+    /** False when Android did not take it. */
+    fun post(tag: String, b: NotificationCompat.Builder): Boolean = try { manager.notify(tag, MESSAGE, b.build()); true } catch (_: SecurityException) { false }
+
+    /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
+    fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    fun clear(chat: String) { manager.cancel(chat, MESSAGE); manager.cancel("r-$chat", MESSAGE) }
     fun cancel(tag: String) = manager.cancel(tag, MESSAGE)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -232,6 +301,18 @@ class Notifier(private val graph: Graph) {
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5
         const val REPLY = "reply"; const val READ = "read"
+        /** Category of the chats in Android's share sheet, as in res/xml/shortcuts.xml. */
+        const val SHARE = "app.relay.SHARE"
+        private const val CHAT = "chat."
+        /** How many chats the share sheet gets. */
+        private const val SHARED = 4
+
+        /** What a reaction says, by what notifications may show; a hidden chat gives nothing away. */
+        fun reactionWords(preview: Int, hidden: Boolean, who: String?, emoji: String, what: String): Pair<String, String> = when {
+            hidden || preview == Preview.NOTHING -> "New reaction" to ""
+            preview == Preview.NAME -> "${who ?: "Contact"} reacted $emoji" to ""
+            else -> "${who ?: "Contact"} reacted $emoji" to what
+        }
         const val COLOR = 0xFF2B3A9E.toInt()
         private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         /** The channel that messages, groups or anything else is shown in now. */
@@ -255,7 +336,10 @@ class ActionReceiver : BroadcastReceiver() {
                     }
                 }
                 c.graph.notifier.clear(chat)
-            } catch (_: IllegalStateException) { // the chat was left meanwhile
+            } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
+                if (x is kotlinx.coroutines.CancellationException) throw x
+                c.graph.notifier.clear(chat)
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else "You can no longer write in this chat.", chat)) }
             } finally { done.finish() }
         }
     }

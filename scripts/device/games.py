@@ -119,11 +119,11 @@ def shades():
     print('new cards played:', seen)
 def atcall():
     """A voice call, a table in it, both at the table, the call page and back, hang up: the game stays."""
-    from e2e import press
+    from e2e import press, answer, callpage
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); tap('\u2068Answer', 25); time.sleep(6)
-    front(A); time.sleep(1.5); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks')
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
+    callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks')
     front(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
     if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(2); shot('g-call-rolled')
     back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])

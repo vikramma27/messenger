@@ -9,7 +9,9 @@ import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import app.relay.core.ChatKind
 import app.relay.core.Engine
+import app.relay.core.Missed
 import app.relay.core.Preview
 import app.relay.graph
 import kotlinx.coroutines.delay
@@ -33,11 +35,32 @@ object Timers {
         }
     }
 
+    /**
+     * Shows what is due. A reminder is done only once it was shown: with notifications off or refused it stays, and the app
+     * tells about it at the next opening. Its words follow what notifications may show; a hidden chat gives nothing away.
+     */
     suspend fun remind(c: Context, e: Engine) {
-        val hide = e.settings.value.preview == Preview.NOTHING
+        val s = e.settings.value
         val n = c.graph.notifier
-        e.tx { dueReminders(System.currentTimeMillis()).onEach { put(it.copy(done = true)) } }
-            .forEach { r -> n.show("m-${r.id}", n.base(Notifier.REMIND, "Reminder", if (hide) "" else r.text, r.chat)) }
+        val can = s.notify && n.allowed(Notifier.REMIND)
+        val due = e.tx {
+            dueReminders(System.currentTimeMillis()).map { r ->
+                val chat = r.chat?.let { chat(it) }
+                Triple(r, chat?.locked == true, chat?.let { if (it.kind == ChatKind.DIRECT) contact(it.id)?.shown else it.title })
+            }
+        }
+        for ((r, hidden, where) in due) {
+            val (title, text) = reminderWords(s.preview, hidden, where, r.text)
+            val shown = can && n.post("m-${r.id}", n.base(Notifier.REMIND, title, text, r.chat))
+            e.tx { reminder(r.id)?.let { put(if (shown) it.copy(done = true) else it.copy(missed = Missed.UNTOLD)) } }
+        }
+    }
+
+    /** Title and text of a reminder's notification. */
+    fun reminderWords(preview: Int, hidden: Boolean, where: String?, text: String): Pair<String, String> = when {
+        hidden || preview == Preview.NOTHING -> "Reminder" to ""
+        preview == Preview.NAME -> "Reminder" to (where?.let { "About a message in the chat with $it" } ?: "Open the app to see it")
+        else -> "Reminder" to text
     }
 }
 

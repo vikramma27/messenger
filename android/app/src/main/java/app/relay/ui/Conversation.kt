@@ -200,7 +200,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
             picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin) { picked = emptyMap() }
-            seeking -> SeekBar(chat, { seeking = false }) { jumpTo(it) }
+            seeking -> SeekBar(chat, members.map { it.contact }, { seeking = false }) { jumpTo(it) }
             !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
         }
         ConnectionBanner()
@@ -334,12 +334,14 @@ private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String)
 
 /** Finds words in this chat and walks from one place to the next. */
 @Composable
-private fun SeekBar(chat: String, onClose: () -> Unit, onJump: (String) -> Unit) {
+private fun SeekBar(chat: String, people: List<Contact>, onClose: () -> Unit, onJump: (String) -> Unit) {
     val a = LocalActs.current
+    val c = LocalContext.current
     var text by remember { mutableStateOf("") }
+    var who by remember { mutableStateOf<Contact?>(null) } // only what this person wrote
     var i by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    val hits by produceState(emptyList<Hit>(), text) { value = if (text.isBlank()) emptyList() else { delay(150); runCatching { a.chats.search(text, chat) }.getOrDefault(emptyList()) } }
+    val hits by produceState(emptyList<Hit>(), text, who) { value = if (text.isBlank() && who == null) emptyList() else { delay(150); runCatching { a.chats.search(text, chat, who?.id) }.getOrDefault(emptyList()) } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(hits) { i = 0; hits.firstOrNull()?.let { onJump(it.message.guid) } }
     fun step(d: Int) { if (hits.isNotEmpty()) { i = (i + d).mod(hits.size); onJump(hits[i].message.guid) } }
@@ -348,6 +350,8 @@ private fun SeekBar(chat: String, onClose: () -> Unit, onJump: (String) -> Unit)
             end = { if (text.isNotBlank()) Text(if (hits.isEmpty()) "None" else "${i + 1}/${hits.size}", color = Ui.c.text3, style = Type.meta) })
         IconBtn(R.drawable.ic_arrow_upward, "Older", enabled = hits.isNotEmpty()) { step(1) }
         IconBtn(R.drawable.ic_keyboard_arrow_down, "Newer", enabled = hits.isNotEmpty()) { step(-1) }
+        IconBtn(R.drawable.ic_event, "Go to a date") { askDay(c) { at -> a.run { chats.firstFrom(chat, at)?.let(onJump) ?: say("Nothing was written from that day on.") } } }
+        if (people.size > 1) Menu(listOf(MenuItem("Anybody", R.drawable.ic_person) { who = null }) + people.map { p -> MenuItem(p.shown, R.drawable.ic_person) { who = p } }, if (who == null) "By person" else "By ${who!!.shown}", R.drawable.ic_person, if (who == null) Ui.c.text else Ui.c.ink)
     })
 }
 
@@ -399,6 +403,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
     when (part) {
         "emoji" -> return Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
         "remind" -> return RemindSheet(m, chat.chat.id, onClose)
+        "pin" -> return PinSheet(m, onClose)
         "delete" -> return DeleteAsk(listOf(x), m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
         "ai" -> return app.relay.ui.AssistSheet(m, onClose)
     }
@@ -420,7 +425,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         Column(Modifier.verticalScrollable()) {
             if (alive) {
                 x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
-                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { act { chats.pin(m, m.pinned == 0L) } }
+                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else part = "pin" }
                 if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < Chats.EDIT_TIME) Item("Edit", "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
                 Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
                 if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
@@ -447,7 +452,7 @@ private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, on
     Sheet(onNo) {
         Say(if (list.size == 1) "Delete this message?" else "Delete ${list.size} messages?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (everybody) Item("Delete for everybody", "Their apps remove it too. Somebody may already have read or saved it.", R.drawable.ic_delete, danger = true) { onDone(); a.run { chats.delete(list, true) } }
-        Item("Delete for me", "On all your devices. The others keep it.", R.drawable.ic_visibility_off) { onDone(); a.run { chats.delete(list, false) } }
+        Item("Delete for me", "On all your devices. The others keep it.", R.drawable.ic_visibility_off) { onDone(); a.run { chats.delete(list, false); say("Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
         Item("Cancel", icon = R.drawable.ic_close, onClick = onNo)
     }
 }

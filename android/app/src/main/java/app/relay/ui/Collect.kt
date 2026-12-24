@@ -37,6 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import app.relay.core.FileKind
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -199,6 +203,13 @@ fun askTime(c: android.content.Context, start: Long, onTime: (Long) -> Unit) {
     }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
 }
 
+/** Asks for a day in the past and gives its first moment, on this phone's clock. */
+fun askDay(c: android.content.Context, onDay: (Long) -> Unit) {
+    val k = Calendar.getInstance()
+    DatePickerDialog(c, { _, y, m, d -> k.set(y, m, d, 0, 0, 0); k.set(Calendar.MILLISECOND, 0); onDay(k.timeInMillis) }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH))
+        .apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+}
+
 @Composable
 fun RemindersPage() {
     val a = LocalActs.current
@@ -215,7 +226,7 @@ fun RemindersPage() {
             if (list == null) Skeleton() else if (list.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder") { new = true }
             else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
                 items(list, { it.id }) { r ->
-                    Item(r.text, listOfNotNull(dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
+                    Item(r.text, listOfNotNull(if (r.missed != app.relay.core.Missed.NO) "Missed" else null, dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
                         IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it)) } }
                         IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.ink) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }
                     }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } }
@@ -273,6 +284,8 @@ fun SharePage(id: Int) {
     val c = LocalContext.current
     val x = remember { Outside[id] }
     var picked by remember { mutableStateOf(emptySet<String>()) }
+    // Picked in Android's share sheet: chosen already, unless it is hidden or closed by now.
+    LaunchedEffect(x?.chat) { x?.chat?.let { id -> if (a.engine.tx { chat(id) }?.let { !it.locked && !it.left } == true) picked = setOf(id) } }
     var words by rememberSaveable { mutableStateOf(x?.text.orEmpty()) }
     var one by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -306,15 +319,48 @@ fun ForwardPage(guids: List<String>) {
     val nav = LocalNav.current
     val all by produceState<List<Message>?>(null) { value = a.engine.tx { guids.mapNotNull { message(it) }.filter { !it.deleted }.sortedBy { it.at } } }
     var picked by remember { mutableStateOf(emptySet<String>()) }
+    var getting by remember { mutableIntStateOf(-1) } // files still on their way; -1: not sending
     val list = all
     LaunchedEffect(list) { if (list?.isEmpty() == true) nav.back() }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar("Forward to", { nav.back() }, note = list?.let { if (it.size == 1) preview(it[0], -1).ifEmpty { "1 message" } else "${it.size} messages" })
         ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
-        Box(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp)) {
-            Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null) {
-                a.run({ if (picked.size == 1) nav.talk(picked.first()) else { nav.back(); a.say("Forwarded to ${picked.size} chats") } }) { chats.forward(list!!, picked.toList()) }
+        Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+            if (getting > 0) Say("Getting ${plural(getting, "file")} from the chat first…", Type.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
+            Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null, busy = getting >= 0) {
+                val to = picked.toList()
+                getting = 0
+                a.run {
+                    try {
+                        val r = chats.forward(list!!, to) { getting = it }
+                        val missing = forwardWords(r)
+                        if (r.sent == 0) return@run say(missing ?: "Nothing could be forwarded.")
+                        if (to.size == 1) nav.talk(to.first()) else nav.back()
+                        say(missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
+                    } finally { getting = -1 }
+                }
             }
         }
     }
+}
+
+/** What forwarding left out, in plain words; null when everything went. */
+fun forwardWords(r: app.relay.core.Chats.Forwarded): String? {
+    val n = r.lost.values.sum()
+    if (n == 0 && r.messages == 0) return null
+    if (n == 0) return if (r.messages == 1) "1 message had nothing left to forward." else "${r.messages} messages had nothing left to forward."
+    val what = r.lost.entries.joinToString(" and ") { (k, v) -> plural(v, when (k) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice message"; FileKind.AUDIO -> "sound"; FileKind.STICKER -> "sticker"; else -> "file" }) }
+    return "$what could not be had and ${if (n == 1) "was" else "were"} not forwarded."
+}
+
+/** Pins a message for everybody, for a while or until somebody takes it off. */
+@Composable
+fun PinSheet(m: Message, onClose: () -> Unit) = Sheet(onClose) {
+    val a = LocalActs.current
+    fun pin(span: Long) { onClose(); a.run { chats.pin(m, true, if (span == 0L) 0 else engine.now() + span) } }
+    Say("Pin for everybody", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    Item("For a day") { pin(app.relay.core.Engine.DAY) }
+    Item("For a week") { pin(7 * app.relay.core.Engine.DAY) }
+    Item("For a month") { pin(30 * app.relay.core.Engine.DAY) }
+    Item("Until it is taken off") { pin(0) }
 }

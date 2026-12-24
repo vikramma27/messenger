@@ -42,14 +42,22 @@ class LinkService : Service() {
     }
 
     companion object {
+        const val CHECK = "check"
+
         fun start(c: Context) {
             try { ContextCompat.startForegroundService(c, Intent(c, LinkService::class.java)) } catch (_: IllegalStateException) { }
-            WorkManager.getInstance(c).enqueueUniquePeriodicWork("check", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Check>(15, TimeUnit.MINUTES).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build())
+            check(c)
         }
 
+        /** Ends the permanent connection. The check about every 15 minutes goes on: messages still come without it, as the settings say. */
         fun stop(c: Context) {
             c.stopService(Intent(c, LinkService::class.java))
-            WorkManager.getInstance(c).cancelUniqueWork("check")
+            check(c)
+        }
+
+        /** The safety net, in both states. */
+        fun check(c: Context) {
+            WorkManager.getInstance(c).enqueueUniquePeriodicWork(CHECK, ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Check>(15, TimeUnit.MINUTES).setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build())
         }
     }
 }
@@ -57,12 +65,16 @@ class LinkService : Service() {
 /** The safety net: fetches what is waiting even when the phone has stopped the service. */
 class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        val e = applicationContext.graph.ready()
+        val g = applicationContext.graph
+        val e = g.ready()
         if (e.me.value == null) return Result.success()
+        val always = e.settings.value.stayConnected
         e.wanted.value = true
         e.kick()
-        LinkService.start(applicationContext)
+        if (always) LinkService.start(applicationContext) // Android may have stopped it
         withTimeoutOrNull(30_000) { e.online.first { it == Online.ON }; delay(5_000) }
+        if (!always && !g.visible.value) e.wanted.value = false // without the permanent connection the line closes again
+        Timers.remind(applicationContext, e)
         return Result.success()
     }
 }
@@ -75,7 +87,7 @@ class BootReceiver : BroadcastReceiver() {
             withTimeoutOrNull(8_000) {
                 val e = c.graph.ready()
                 if (i.action == Intent.ACTION_TIME_CHANGED) e.clockMoved()
-                if (e.me.value != null && e.settings.value.stayConnected) LinkService.start(c)
+                if (e.me.value != null) { if (e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
                 Timers.remind(c, e)
                 Timers.plan(c, e)
             }

@@ -161,7 +161,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     // Everybody in the call is there: the table starts by itself.
     LaunchedEffect(t?.rev, c?.others?.size) { graph.startWhenAllSit(room) }
 
-    val me = graph.engine.me.value?.id
+    val me = graph.engine.me.collectAsStateWithLifecycle().value?.id
     val faces: ((String, Modifier) -> (@Composable () -> Unit)?)? = remember(c, me) {
         if (c == null) null else ({ who: String, m: Modifier ->
             val s = c.seats.find { it.who == who && it.here }

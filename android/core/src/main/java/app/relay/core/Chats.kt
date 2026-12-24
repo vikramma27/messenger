@@ -2,8 +2,10 @@ package app.relay.core
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything a person does with chats, people, groups, stories and lists. */
 class Chats internal constructor(private val e: Engine) {
@@ -13,6 +15,15 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.ensure(id: String): Chat = chat(id) ?: Chat(id, if (id == e.need().id) ChatKind.SELF else ChatKind.DIRECT, lastAt = e.now(), timer = e.settings.value.timer).also {
         put(it)
         if (id == e.need().id && contact(id) == null) put(Contact(id, e.need().name, e.need().handle, bond = Bond.ME))
+    }
+
+    /** A 1:1 that has just begun (the caller knows). A timer this phone sets for every new chat is told to the other side, so both follow it. */
+    internal fun Tx.begin(id: String) {
+        val c = chat(id) ?: return
+        if (c.kind != ChatKind.DIRECT || c.timer <= 0) return
+        val guid = newId()
+        notice(id, Notice("timer", listOf(e.need().id), c.timer.toString()), guid)
+        say(c, Timer(c.timer, default = true), guid)
     }
 
     internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now()) {
@@ -59,13 +70,18 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.erase(guid: String) {
         forget(guid)
         dropReactions(guid); dropReceipts(guid); dropOldText(guid); dropBallots(guid); dropOutboxOf(guid); dropSent(guid); dropMessage(guid); dropKv(Engine.WHY + guid)
+        unremind(guid)
     }
+
+    /** A reminder never outlives its message, nor keeps its words. */
+    private fun Tx.unremind(guid: String) { if (dropRemindersOfMessage(guid) > 0) after { e.emit(Event.Planned) } }
 
     /** "This message was deleted": the place stays, the content goes. */
     internal fun Tx.tombstone(m: Message) {
         forget(m.guid, m.mine)
         dropReactions(m.guid); dropOldText(m.guid); dropBallots(m.guid); dropSent(m.guid)
-        update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, read = true, kind = MessageKind.TEXT))
+        update(m.copy(body = "", extra = "", reply = "", deleted = true, starred = false, pinned = 0, pinUntil = 0, read = true, kind = MessageKind.TEXT))
+        unremind(m.guid)
         refresh(m.chat)
     }
 
@@ -73,7 +89,8 @@ class Chats internal constructor(private val e: Engine) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id)
+            dropMembers(id); dropItems(id); dropLists(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id)
+            after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
         after { e.emit(Event.Quiet(id)) }
@@ -92,11 +109,16 @@ class Chats internal constructor(private val e: Engine) {
     ): String = e.tx {
         fits(text, files)
         val c = writable(chat)
+        everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
         deliver(c, guid, text, files, quote(reply), Extra(mentions, link), forwarded)
         guid
     }
+
+    /** Whether this person may name everybody in [c] at once. */
+    internal fun Tx.mayNameAll(c: Chat, who: String) = c.kind == ChatKind.GROUP && (c.everyone != Everyone.ADMINS || member(c.id, who)?.admin == true)
+    private fun Tx.everyone(c: Chat, mentions: List<Mention>) = check(mentions.none { it.who == Everyone.WHO } || mayNameAll(c, e.need().id)) { "admin_only" }
 
     private fun fits(text: String, files: List<FileRow>) {
         require(text.isNotBlank() || files.isNotEmpty()) { "empty" }
@@ -133,6 +155,7 @@ class Chats internal constructor(private val e: Engine) {
         fits(text, files)
         require(at > e.now()) { "past" }
         val c = writable(chat)
+        everyone(c, mentions)
         val guid = newId()
         files.forEach { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
         put(Later(guid, chat, at, text, Extra(mentions, link).text(), quote(reply).text(), e.now()))
@@ -174,6 +197,7 @@ class Chats internal constructor(private val e: Engine) {
 
     /** Sends what is due. One that cannot go, because the person left meanwhile, stays with the reason and does not stop the others. */
     internal fun Tx.releaseDue(now: Long) {
+        sweep(now)
         val due = dueLater(now)
         fun stop(l: Later, why: String) { val x = l.copy(failed = why); put(x); after { e.emit(Event.Stuck(x)) } }
         due.forEach { l ->
@@ -210,11 +234,18 @@ class Chats internal constructor(private val e: Engine) {
         if (!now.mine || now.deleted || now.kind != MessageKind.TEXT || now.body == text || text.isBlank() || text.length > MAX_TEXT || e.now() - now.at > EDIT_TIME) return@tx
         add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         val old = if (now.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), now.extra)
-        update(now.copy(body = text, edited = e.now(), extra = json.encodeToString(Extra.serializer(), old.copy(mentions = mentions))))
-        say(writable(now.chat), EditText(now.guid, text, mentions))
+        val c = writable(now.chat)
+        everyone(c, mentions)
+        update(now.copy(body = text, edited = e.now(), extra = old.edited(text, mentions)))
+        say(c, EditText(now.guid, text, mentions))
     }
 
+    /**
+     * Deletes for everybody, or for this person only. "For me" can be taken back for [UNDO] milliseconds with [undoDelete];
+     * only then the messages leave this phone and the person's other phones.
+     */
     suspend fun delete(all: List<Message>, everywhere: Boolean) = e.tx {
+        val mine = ArrayList<String>()
         for (m in all.mapNotNull { message(it.guid) }) {
             val c = chat(m.chat) ?: continue
             val may = m.mine || c.kind == ChatKind.GROUP && member(c.id, e.need().id)?.admin == true
@@ -223,12 +254,35 @@ class Chats internal constructor(private val e: Engine) {
                 dropOutboxOf(m.guid)
                 tombstone(m)
                 say(c, Delete(m.guid))
-            } else {
+            } else if (everywhere) {
                 erase(m.guid)
-            }
+            } else mine += m.guid
+        }
+        if (mine.isNotEmpty()) {
+            away(mine, e.now())
+            after { e.scope.launch { delay(UNDO + 200); e.tx { sweep(e.now()) } } }
         }
         all.map { it.chat }.distinct().forEach { refresh(it) }
-        if (!everywhere) sync(SyncErase(all.map { it.guid }))
+        after { all.map { it.chat }.distinct().forEach { e.emit(Event.Quiet(it)) } }
+    }
+
+    /** Brings back what was just deleted for this person, if it is still here. */
+    suspend fun undoDelete(all: List<Message>) = e.tx {
+        val guids = all.map { it.guid }
+        away(guids, 0)
+        chatsOf(guids).forEach { refresh(it) }
+    }
+
+    /** What was deleted for me and not taken back leaves for good, here and on the person's other phones. Pins that ended go too. */
+    private fun Tx.sweep(now: Long) {
+        val gone = goneAway(now - UNDO)
+        if (gone.isNotEmpty()) {
+            val chats = chatsOf(gone)
+            gone.forEach { erase(it) }
+            chats.forEach { refresh(it) }
+            gone.chunked(200).forEach { sync(SyncErase(it)) }
+        }
+        pinsOver(now).forEach { update(it.copy(pinned = 0, pinUntil = 0)) }
     }
 
     suspend fun react(m: Message, emoji: String?) = e.tx {
@@ -237,37 +291,76 @@ class Chats internal constructor(private val e: Engine) {
         say(c, React(m.guid, emoji))
     }
 
-    suspend fun pin(m: Message, on: Boolean) = e.tx {
+    /** Pins for everybody in the chat; with [until] the pin ends by itself at that time. */
+    suspend fun pin(m: Message, on: Boolean, until: Long = 0) = e.tx {
         val now = message(m.guid)?.takeIf { !it.deleted } ?: return@tx
         val c = writable(m.chat)
         check(c.kind != ChatKind.GROUP || member(c.id, e.need().id)?.admin == true) { "admin_only" }
-        update(now.copy(pinned = if (on) e.now() else 0))
+        require(!on || until == 0L || until > e.now()) { "past" }
+        update(now.copy(pinned = if (on) e.now() else 0, pinUntil = if (on) until else 0))
         val guid = newId()
         if (on) notice(c.id, Notice("pinned", listOf(e.need().id), m.guid), guid)
-        say(c, Pin(m.guid, on), guid)
+        say(c, Pin(m.guid, on, if (on) until else 0), guid)
+        if (on && until > 0) after { unpinAt(until) }
     }
+
+    internal fun unpinAt(until: Long) { e.scope.launch { delay((until - e.now()).coerceAtLeast(0) + 100); e.tx { sweep(e.now()) } } }
 
     suspend fun star(all: List<Message>, on: Boolean) = e.tx { all.forEach { m -> message(m.guid)?.let { update(it.copy(starred = on)) } }; with(e.mirror) { starred(all.map { it.guid }, on) } }
 
-    /** Forwards messages, with their files, to several chats. */
-    suspend fun forward(all: List<Message>, to: List<String>) {
-        for (chat in to) for (m in all.sortedBy { it.at }) {
-            if (m.deleted) continue
-            if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); continue } // where it was, not a live share
-            if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); continue }
+    /**
+     * What forwarding did: [sent] messages per chat; [lost] files that no phone has any more, by [FileKind], and
+     * [messages] that went nowhere because nothing of them was left.
+     */
+    data class Forwarded(val sent: Int, val lost: Map<Int, Int> = emptyMap(), val messages: Int = 0)
+
+    /**
+     * Forwards messages, with their files, to several chats. Files that are not on this phone are fetched first;
+     * [getting] tells how many are still on their way. What cannot be had is counted, never sent as if it were there.
+     */
+    suspend fun forward(all: List<Message>, to: List<String>, getting: (Int) -> Unit = {}): Forwarded {
+        val list = all.filter { !it.deleted }.sortedBy { it.at }
+        // first everything that has to come from elsewhere, once for all chats
+        val wanted = e.tx { list.filter { it.kind == MessageKind.TEXT }.flatMap { files(it.guid) } }.filter { !it.once && it.state != FileState.READY }
+        val lost = HashMap<Int, Int>()
+        var left = wanted.size
+        if (left > 0) getting(left)
+        for (f in wanted) {
+            var state = runCatching { e.media.fetch(f.id) }.getOrDefault(FileState.FAILED)
+            if (state == FileState.ASKED) state = withTimeoutOrNull(FETCH_WAIT) { // another phone of the chat sends it
+                e.dao.fileFlow(f.id).first { it == null || it.state == FileState.READY || it.state == FileState.GONE }?.state ?: FileState.GONE
+            } ?: FileState.FAILED
+            if (state != FileState.READY) lost[f.kind] = (lost[f.kind] ?: 0) + 1
+            getting(--left)
+        }
+        var sent = 0
+        var empty = 0
+        for (chat in to) for (m in list) {
+            if (m.kind == MessageKind.PLACE) { val p = json.decodeFromString(Content.serializer(), m.extra) as Place; sendPlace(chat, p.copy(until = 0)); sent++; continue } // where it was, not a live share
+            if (m.kind == MessageKind.CARD) { sendCard(chat, json.decodeFromString(Content.serializer(), m.extra) as PersonCard); sent++; continue }
             if (m.kind != MessageKind.TEXT) continue
             val files = e.tx { files(m.guid) }.filter { it.state == FileState.READY && !it.once }.map { e.media.copy(it) }
-            if (m.body.isBlank() && files.isEmpty()) continue
+            if (m.body.isBlank() && files.isEmpty()) { if (chat == to.first()) empty++; continue }
             val link = m.extra.ifEmpty { null }?.let { json.decodeFromString(Extra.serializer(), it).link }
             send(chat, m.body, files, link = link, forwarded = m.forwarded + 1)
+            sent++
         }
+        return Forwarded(if (to.isEmpty()) 0 else sent / to.size, lost, empty)
     }
 
-    suspend fun search(text: String, chat: String? = null): List<Hit> {
+    /** Finds words in all shown chats, or in one; [who] keeps only what that person wrote, also without words. */
+    suspend fun search(text: String, chat: String? = null, who: String? = null): List<Hit> {
         val words = text.split(Regex("[\\s\"*]+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
-        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat) }
+        if (words.isEmpty()) return if (who == null) emptyList() else e.tx { bySender(who, chat) }
+        return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who) }
     }
+
+    /** The days of a chat that have messages, as days since 1970 in the phone's time zone. */
+    suspend fun days(chat: String, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Set<Long> =
+        e.tx { days(chat, zone.getOffset(e.now()).toLong()) }.toSet()
+
+    /** The first message of a chat on or after a time, to jump there. */
+    suspend fun firstFrom(chat: String, at: Long): String? = e.tx { firstFrom(chat, at) }
 
     // ---- reading
 
@@ -339,6 +432,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun setTimer(id: String, seconds: Int) = e.tx {
         val c = writable(id)
         if (c.kind == ChatKind.GROUP) {
+            check(member(id, e.need().id)?.admin == true) { "admin_only" }
             notice(id, Notice("timer", listOf(e.need().id), seconds.toString()))
             publish(c.copy(timer = seconds))
         } else {
@@ -354,16 +448,27 @@ class Chats internal constructor(private val e: Engine) {
         sync(SyncErase(chat = id))
     }
 
+    /** A folder with these chats. A chat may be in several folders. */
     suspend fun folder(name: String, chats: List<String>, id: Long = 0): Long = e.tx {
         val key = put(Folder(id, name, 0)).let { if (id != 0L) id else it }
-        val were = this.chats().filter { it.folder == key }.map { it.id }
+        val were = this.chats().filter { it.folder == key }.map { it.id } + inFolder(key)
+        dropInFolder(key)
         emptyFolder(key)
-        chats.forEach { c -> chat(c)?.let { put(it.copy(folder = key)) } }
+        chats.forEach { c -> chat(c)?.let { put(InFolder(it.id, key)); if (it.folder == 0L) put(it.copy(folder = key)) } }
         with(e.mirror) { foldersChanged((were + chats).distinct()) }
         key
     }
 
-    suspend fun dropFolder(id: Long) = e.tx { val were = chats().filter { it.folder == id }.map { it.id }; emptyFolder(id); dropFolder(id); with(e.mirror) { foldersChanged(were) } }
+    /** Puts one chat in exactly these folders. */
+    suspend fun folders(chat: String, ids: Set<Long>) = e.tx {
+        val c = chat(chat) ?: return@tx
+        dropFoldersOf(chat)
+        ids.forEach { put(InFolder(chat, it)) }
+        put(c.copy(folder = ids.minOrNull() ?: 0))
+        with(e.mirror) { foldersChanged(listOf(chat)) }
+    }
+
+    suspend fun dropFolder(id: Long) = e.tx { val were = chats().filter { it.folder == id }.map { it.id } + inFolder(id); dropInFolder(id); emptyFolder(id); dropFolder(id); with(e.mirror) { foldersChanged(were.distinct()) } }
 
     // ---- people
 
@@ -389,7 +494,7 @@ class Chats internal constructor(private val e: Engine) {
             val next = c.copy(name = c.name.ifEmpty { name }, handle = c.handle.ifEmpty { handle }, bond = if (accept) Bond.FRIEND else Bond.ASKED, verified = scanned && key != null, profileAt = e.now())
             put(next)
             with(e) { post(Hello(card(), accept, secret, note), listOf(id)) }
-            if (accept) { ensure(id); notice(id, Notice("friends", listOf(id))) }
+            if (accept) { val had = chat(id) != null; ensure(id); notice(id, Notice("friends", listOf(id))); if (!had) begin(id) }
             syncContact(next)
         }
     }
@@ -402,9 +507,11 @@ class Chats internal constructor(private val e: Engine) {
         val next = c.copy(bond = if (yes) Bond.FRIEND else Bond.STRANGER)
         put(next)
         if (yes) {
+            val had = chat(id) != null
             ensure(id)
             notice(id, Notice("friends", listOf(id)))
             with(e) { post(Hello(card(), accept = true), listOf(id)) }
+            if (!had) begin(id) // after the answer: the other phone takes content only from a friend
         }
         syncContact(next)
     }
@@ -433,7 +540,7 @@ class Chats internal constructor(private val e: Engine) {
         require(title.isNotBlank()) { "empty" }
         require(people.size < Engine.MAX_GROUP) { "too_many" }
         val id = newId()
-        val c = Chat(id, ChatKind.GROUP, title.trim().take(80), about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" }, lastAt = e.now(), timer = e.settings.value.timer, until = until, hue = dye.takeIf { it in 0..7 } ?: -1)
+        val c = Chat(id, ChatKind.GROUP, title.trim().take(80), about.trim().take(500), avatar = picture?.let { "${it.path}:${it.key}" }, lastAt = e.now(), timer = e.settings.value.timer, until = until, hue = dye.takeIf { it in 0..7 } ?: -1, creator = e.need().id)
         put(c)
         put(Member(id, e.need().id, true))
         people.distinct().filter { contact(it)?.bond == Bond.FRIEND }.forEach { put(Member(id, it, false)) }
@@ -443,12 +550,15 @@ class Chats internal constructor(private val e: Engine) {
         id
     }
 
-    /** Sends the group as it now stands to everybody in it, and to [also], who were just removed. */
-    internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList()) {
+    /**
+     * Sends the group as it now stands to everybody in it, and to [also], who were just removed. [checked]: the caller has made
+     * sure that this phone may, for when it has just given up its own right.
+     */
+    internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList(), checked: Boolean = false) {
         val me = e.need()
-        check(member(c.id, me.id)?.admin == true) { "admin_only" }
+        check(checked || member(c.id, me.id)?.admin == true) { "admin_only" }
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
-        val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, rev = maxOf(now.rev + 1, e.now()))
+        val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone, rev = maxOf(now.rev + 1, e.now()))
         put(next)
         val people = members(c.id).map { who ->
             val admin = member(c.id, who)!!.admin
@@ -456,7 +566,7 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
-        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue)
+        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, next.everyone)
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
         if (picture != null) { // the picture has to be on the server before the news about it
@@ -488,6 +598,8 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun removePerson(id: String, who: String) = e.tx {
         val c = writable(id)
+        check(who != c.creator || who == e.need().id) { "creator" }
+        check(member(id, e.need().id)?.admin == true) { "admin_only" }
         dropMember(id, who)
         notice(id, Notice("removed", listOf(e.need().id, who)))
         publish(c, also = listOf(who))
@@ -496,15 +608,19 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun setAdmin(id: String, who: String, on: Boolean) = e.tx {
         val c = writable(id)
         check(member(id, e.need().id)?.admin == true) { "admin_only" }
+        member(id, who) ?: error("gone")
         check(on || members(id).any { it != who && member(id, it)!!.admin }) { "last_admin" }
-        // This phone may give up its own rights; the news still has to go out while it has them.
-        if (who == e.need().id && !on) {
-            put(Member(id, who, true))
-            publish(c)
-            return@tx
-        }
+        check(on || who != c.creator || who == e.need().id) { "creator" }
         put(Member(id, who, on))
-        publish(c)
+        // This phone may give up its own right; it was an admin a moment ago, so the news still goes out.
+        publish(c, checked = true)
+    }
+
+    /** Who may name everybody at once, see [Everyone]. */
+    suspend fun setEveryone(id: String, mode: Int) = e.tx {
+        val c = writable(id)
+        require(mode == Everyone.ALL || mode == Everyone.ADMINS) { "mode" }
+        if (c.kind == ChatKind.GROUP && c.everyone != mode) publish(c.copy(everyone = mode))
     }
 
     suspend fun leave(id: String) = e.tx {
@@ -513,14 +629,15 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Leave)
         dropMember(id, e.need().id)
         notice(id, Notice("left", listOf(e.need().id)))
-        put(chat(id)!!.copy(left = true))
+        // No news written before this moment may put this phone back: only a new addition.
+        chat(id)!!.let { put(it.copy(left = true, rev = maxOf(it.rev, e.now()))) }
     }
 
     internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long) {
         if (chat(chat)?.kind != ChatKind.GROUP) return
         dropMember(chat, who)
         notice(chat, Notice("left", listOf(who)), guid, at)
-        if (who == e.need().id) return put(chat(chat)!!.copy(left = true))
+        if (who == e.need().id) return chat(chat)!!.let { put(it.copy(left = true, rev = maxOf(it.rev, at))) }
         // A group must not be left without somebody who can change it. Every phone picks the same person.
         val left = members(chat).sorted()
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
@@ -564,8 +681,14 @@ class Chats internal constructor(private val e: Engine) {
         val m = message(guid)?.takeIf { it.mine && it.kind == MessageKind.PLACE && !it.deleted } ?: return@tx
         val old = json.decodeFromString(Content.serializer(), m.extra) as Place
         val next = old.copy(lat = lat, lon = lon, accuracy = accuracy, until = minOf(until, old.until))
-        update(m.copy(extra = json.encodeToString(Content.serializer(), next)))
+        update(m.copy(extra = json.encodeToString(Content.serializer(), next), edited = e.now()))
         chat(m.chat)?.takeIf { !it.left }?.let { say(it, PlaceMove(guid, lat, lon, accuracy, next.until)) }
+    }
+
+    /** Live locations this phone is sharing now: message to the time the sharing ends. They outlast a restart of the app. */
+    suspend fun liveShares(): Map<String, Long> = e.tx {
+        val t = e.now()
+        ownPlaces(t - MAX_LIVE).mapNotNull { m -> (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Place)?.until?.takeIf { it > t }?.let { m.guid to it } }.toMap()
     }
 
     suspend fun sendPoll(chat: String, p: Poll) = e.tx {
@@ -611,12 +734,35 @@ class Chats internal constructor(private val e: Engine) {
         val old = json.decodeFromString(Content.serializer(), m.extra) as Meet
         if (old.from != x.from) { dropBallots(m.guid); put(Ballot(m.guid, m.sender, "0")) }
         update(m.copy(body = x.title, edited = e.now(), extra = json.encodeToString(Content.serializer(), x)))
+        // Reminders move with the meeting, by as much as it moved, and go when it is called off.
+        val reminders = remindersOf(m.guid)
+        if (reminders.isEmpty()) return
+        if (x.off) dropRemindersOfMessage(m.guid)
+        else reminders.forEach { r -> put(r.copy(text = x.title, at = r.at + (x.from - old.from), missed = Missed.NO)) }
+        after { e.emit(Event.Planned) }
     }
 
     suspend fun vote(m: Message, picks: List<Int>) = e.tx {
+        val now = message(m.guid) ?: return@tx
+        check(!closed(now)) { "closed" }
         put(Ballot(m.guid, e.need().id, picks.joinToString(",")))
         say(writable(m.chat), Vote(m.guid, picks))
     }
+
+    /** Closes a poll this person asked: the answers stand as they are. */
+    suspend fun closePoll(m: Message) = e.tx {
+        val now = message(m.guid)?.takeIf { it.mine && it.kind == MessageKind.POLL && !it.deleted } ?: return@tx
+        if (closed(now)) return@tx
+        endPoll(now)
+        say(writable(now.chat), PollEnd(now.guid))
+    }
+
+    internal fun Tx.endPoll(m: Message) {
+        val p = json.decodeFromString(Content.serializer(), m.extra) as? Poll ?: return
+        update(m.copy(extra = json.encodeToString(Content.serializer(), p.copy(closed = true))))
+    }
+
+    internal fun closed(m: Message) = m.kind == MessageKind.POLL && (runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull() as? Poll)?.closed == true
 
     suspend fun inviteToGame(chat: String, r: Room) = e.tx {
         val c = writable(chat)
@@ -668,7 +814,19 @@ class Chats internal constructor(private val e: Engine) {
         /** How long a message can be edited. */
         const val EDIT_TIME = 24 * 3_600_000L
         private const val TOO_LATE = 12 * 3_600_000L
+        /** How long "Delete for me" can be taken back. */
+        const val UNDO = 6_000L
+        /** How long forwarding waits for a file that another phone of the chat sends. */
+        internal var FETCH_WAIT = 30_000L
+        /** The longest live location that can be chosen, with room to spare. */
+        private const val MAX_LIVE = 9 * 3_600_000L
     }
+}
+
+/** The extra of a text after an edit: the card of a link goes when the link is no longer in the words. */
+internal fun Extra.edited(text: String, mentions: List<Mention>): String {
+    val next = copy(mentions = mentions, link = link?.takeIf { text.contains(it.url) })
+    return if (next.mentions.isEmpty() && next.link == null) "" else json.encodeToString(Extra.serializer(), next)
 }
 
 @kotlinx.serialization.Serializable data class CallNote(val video: Boolean, val end: Int, val millis: Long)
