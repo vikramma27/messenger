@@ -19,6 +19,7 @@ import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
 import app.relay.core.Vault
+import app.relay.ui.Taken
 import app.relay.work.Backups
 import app.relay.work.LinkService
 import app.relay.work.Notifier
@@ -127,7 +128,7 @@ open class Graph(val app: Application) {
         net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
         })
-        scope.launch(Dispatchers.IO) { app.relay.ui.Taken.tidy(app) }
+        scope.launch(Dispatchers.IO) { Taken.tidy(app) }
         notifier.start(e)
         calls.start(e)
         tables.start(e)
