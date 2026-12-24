@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import app.relay.core.Bond
 import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
@@ -217,7 +218,8 @@ class Notifier(private val graph: Graph) {
         }
         shortcut(e, chat, title, who)
         b.setStyle(style).setShortcutId(chat.id).setLocusId(androidx.core.content.LocusIdCompat(chat.id)).addPerson(Person.Builder().setName(who.shown).setKey(who.id).build())
-        if (level == Preview.ALL) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", action(REPLY, chat.id, true))
+        // An answer without opening the app. On a locked phone Android asks for the unlocking first, so nobody else writes in this person's name.
+        if (!chat.left && (group || who.bond == Bond.FRIEND)) b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_reply, "Reply", action(REPLY, chat.id, true))
             .addRemoteInput(RemoteInput.Builder(REPLY).setLabel("Message").build()).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).setShowsUserInterface(false).setAuthenticationRequired(true).build())
         b.addAction(NotificationCompat.Action.Builder(R.drawable.ic_done_all, "Mark as read", action(READ, chat.id, false)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ).setShowsUserInterface(false).build())
         return b.build()
@@ -334,7 +336,10 @@ class ActionReceiver : BroadcastReceiver() {
                     }
                 }
                 c.graph.notifier.clear(chat)
-            } catch (_: IllegalStateException) { // the chat was left meanwhile
+            } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
+                if (x is kotlinx.coroutines.CancellationException) throw x
+                c.graph.notifier.clear(chat)
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else "You can no longer write in this chat.", chat)) }
             } finally { done.finish() }
         }
     }

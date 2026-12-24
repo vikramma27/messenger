@@ -125,6 +125,15 @@ def callpage(pkg):
     if not find('Make the call small'): sh(f'input tap {emu.high() * 500 // 2340} {emu.high() * 130 // 2340}')
     see('Make the call small'); time.sleep(0.8)
 
+def reply():
+    """B writes while A is in the background: A answers inside the notification, and B gets it."""
+    home(A); sh('input keyevent 3'); say(B, 'Local User', 'Lunch at one'); time.sleep(3)
+    sh('cmd statusbar expand-notifications'); time.sleep(1.5)
+    if not find('Reply', exact=True): tap('Expand')
+    see('Reply', exact=True); shot('a-reply-1'); tap('Reply', exact=True); time.sleep(1.5); sh('input text Yes,%ssee%syou%sthere'); time.sleep(1); shot('a-reply-2')
+    sh('input keyevent 66') if not find('Send') else tap('Send'); time.sleep(3); shot('a-reply-3'); sh('cmd statusbar collapse')
+    front(B); see('Yes, see you there', 30); shot('b-reply')
+
 def call(video=False):
     kind = 'video' if video else 'voice'
     for p in (A, B):
@@ -158,7 +167,7 @@ def hard():
     home(A); tap('Contact', exact=True); t = time.time(); see('Written before the process was ended', 150); print(f'arrived after {time.time() - t:.0f}s, B runs as', pid(B)); shot('a-hard')
 def voice():
     """Hold the button, speak, let go."""
-    home(A); tap('Contact', exact=True); b = see('Hold to record a voice message', 20)[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2
+    home(A); tap('Contact', exact=True); b = see('Record a voice message', 20)[3]; x, y = (b[0]+b[2])//2, (b[1]+b[3])//2
     import threading; h = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 5000')); h.start(); time.sleep(2.5); shot('a-recording'); h.join(); time.sleep(3); shot('a-voice-sent'); print('A:', words()[6:12])
     home(B); tap('Local User', exact=True); time.sleep(4); shot('b-voice'); print('B:', [w for w in words() if 'oice' in w or 'Play' in w])
 def ways():

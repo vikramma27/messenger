@@ -84,6 +84,37 @@ class SafetyAppTest {
         return all(extras).joinToString(" | ")
     }
 
+    private fun Notification.button(name: String) = actions.orEmpty().singleOrNull { it.title.toString() == name }
+
+    /** As the phone does it: the words typed into the notification go to the app with the button's own message. */
+    private fun answer(n: Notification, words: String) {
+        val a = n.button("Reply")!!
+        val i = android.content.Intent()
+        android.app.RemoteInput.addResultsToIntent(a.remoteInputs, i, Bundle().apply { putCharSequence(a.remoteInputs.single().resultKey, words) })
+        a.actionIntent.send(app, 0, i)
+    }
+
+    @Test fun aMessageIsAnsweredFromTheNotification() {
+        assertEquals("as the app comes", Preview.NAME, e.settings.value.preview)
+        rule.work { b.e.chats.send(app.phone.id, "Lunch at one?") }
+        waitFor("a notification") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
+        val n = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)
+        assertTrue("both buttons", n.button("Reply") != null && n.button("Mark as read") != null)
+        answer(n, "Yes, see you there")
+        waitFor("the answer is in the chat") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "Yes, see you there" } }
+        rule.work { until("it arrives") { b.text(app.phone.id).any { it.body == "Yes, see you there" } } }
+        waitFor("answered, so read and gone") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) == null && e.dao.chat(b.id)!!.unread == 0 }
+
+        // somebody who is no longer a contact cannot be answered, and the person hears about it
+        rule.work { b.e.chats.send(app.phone.id, "One more thing") }
+        waitFor("the next one") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
+        val late = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)
+        rule.work { e.chats.block(b.id, true) }
+        answer(late, "Too late")
+        waitFor("said") { shadowOf(android).getNotification("n-${b.id}", Notifier.MESSAGE)?.text()?.contains("no longer write") == true }
+        assertTrue(e.dao.latest(b.id, 10).none { it.message.body == "Too late" })
+    }
+
     @Test fun aHiddenChatGivesNothingAwayOutside() {
         rule.work { app.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
         rule.work { b.e.chats.send(app.phone.id, "The door code is 4711"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body.contains("4711") } } }
