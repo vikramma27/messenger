@@ -29,6 +29,7 @@ export interface Env {
   STUN_URLS?: string;
   TURN_TIMEOUT_MS?: string;
   AWAY_TIMEOUT_MS?: string;
+  CALM_TIMEOUT_MS?: string;
   BOT_DELAY_MS?: string;
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
@@ -58,6 +59,7 @@ export interface Config {
   stunUrls: string[];
   turnTimeoutMs: number;
   awayTimeoutMs: number;
+  calmTimeoutMs: number;
   botDelayMs: number;
   pairLifeMs: number;
   pairWaitMs: number;
@@ -98,6 +100,7 @@ export function loadConfig(env: Env): Config {
     stunUrls: (env.STUN_URLS || "stun:stun.cloudflare.com:3478").split(",").map((s) => s.trim()).filter(Boolean),
     turnTimeoutMs: num(env.TURN_TIMEOUT_MS, 60000, 1),
     awayTimeoutMs: num(env.AWAY_TIMEOUT_MS, 20000, 1),
+    calmTimeoutMs: num(env.CALM_TIMEOUT_MS, 86400000, 1), // a day for a turn, unless the host wants it quick
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),

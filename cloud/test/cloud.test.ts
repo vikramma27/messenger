@@ -374,7 +374,7 @@ describe("hibernation and alarms", () => {
     try {
       const a = await joined(s, "guest_one");
       const b = await joined(s, "guest_two");
-      let rm = (await a.do("POST", "/v1/rooms", { kind: "ludo" })).json;
+      let rm = (await a.do("POST", "/v1/rooms", { kind: "ludo", quick: true })).json;
       const path = `/v1/rooms/${rm.id}`;
       await b.want(200, b.do("POST", `${path}/join`, { secret: rm.secret }));
       await a.want(200, a.do("POST", `${path}/addBot`, {}));
