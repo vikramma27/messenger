@@ -683,12 +683,15 @@ class Chats internal constructor(private val e: Engine) {
         guid
     }
 
-    suspend fun movePlace(guid: String, lat: Double, lon: Double, accuracy: Float, until: Long) = e.tx {
-        val m = message(guid)?.takeIf { it.mine && it.kind == MessageKind.PLACE && !it.deleted } ?: return@tx
-        val old = json.decodeFromString(Content.serializer(), m.extra) as Place
+    /** False when this share is over for good: its message was deleted, or nobody may get it any more (left, blocked, removed). */
+    suspend fun movePlace(guid: String, lat: Double, lon: Double, accuracy: Float, until: Long): Boolean = e.tx {
+        val m = message(guid)?.takeIf { it.mine && it.kind == MessageKind.PLACE && !it.deleted } ?: return@tx false
+        val old = runCatching { json.decodeFromString(Content.serializer(), m.extra) as Place }.getOrNull() ?: return@tx false
         val next = old.copy(lat = lat, lon = lon, accuracy = accuracy, until = minOf(until, old.until))
         update(m.copy(extra = json.encodeToString(Content.serializer(), next), edited = e.now()))
-        chat(m.chat)?.takeIf { !it.left }?.let { say(it, PlaceMove(guid, lat, lon, accuracy, next.until)) }
+        val to = runCatching { writable(m.chat) }.getOrNull() ?: return@tx false
+        say(to, PlaceMove(guid, lat, lon, accuracy, next.until))
+        true
     }
 
     /** Live locations this phone is sharing now: message to the time the sharing ends. They outlast a restart of the app. */
