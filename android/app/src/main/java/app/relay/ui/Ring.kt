@@ -164,7 +164,7 @@ internal fun ringsOf(e: Engine): StateFlow<Map<String, StoryGroup>> = synchroniz
     rings.getOrPut(e) {
         flow { while (true) { emit(Unit); delay(60_000 - e.now() % 60_000) } } // a status that ended goes at the minute
             .flatMapLatest { e.dao.storyGroupsFlow(e.now()) }.map { l -> l.associateBy { it.contact.id } }
-            .stateIn(e.scope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+            .stateIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate), SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 }
 
