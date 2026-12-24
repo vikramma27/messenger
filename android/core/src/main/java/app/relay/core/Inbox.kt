@@ -106,11 +106,11 @@ internal class Inbox(private val e: Engine) {
             is SyncLooks -> with(e.mirror) { take(b) }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
-                put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = Mark.checked(b.mark)))
+                put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = b.mark?.let(Mark::checked) ?: c.mark))
                 if (b.person.key.isNotEmpty()) e.crypto.learn(b.person.id, b.person.key.unb64())
                 if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
             }
-            is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = Mark.checked(b.mark))); after { media.fetchAvatar(null, b.avatar) } }
+            is ProfileCard -> with(e) { saveMe(need().copy(name = b.name, handle = b.handle, about = b.about, avatar = b.avatar, mark = b.mark?.let(Mark::checked) ?: need().mark)); after { media.fetchAvatar(null, b.avatar) } }
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
@@ -187,7 +187,7 @@ internal class Inbox(private val e: Engine) {
                 if (b.online && b.seen == 0L && e.open.value != null) after { e.chats.answerPresence(from) }
             }
             is ProfileCard -> if (!mine) contact(from)?.let {
-                put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), mark = Mark.checked(b.mark), profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))
+                put(it.copy(name = b.name.take(60), handle = b.handle.take(24), about = b.about.take(200), mark = b.mark?.let(Mark::checked) ?: it.mark, profileAt = ts, avatar = if (b.avatar == null) null else it.avatar))
                 after { e.media.fetchAvatar(from, b.avatar) }
             }
             // In a group only an admin sets the timer; in a chat of two, either side. Two defaults for a new chat: the shorter counts on both sides.
@@ -269,7 +269,7 @@ internal class Inbox(private val e: Engine) {
     }
 
     private fun Tx.hello(d: Delivery, b: Hello, old: Contact?) {
-        val c = (old ?: Contact(d.from)).copy(name = b.me.name.take(60), handle = b.me.handle.take(24), about = b.me.about.take(200), mark = Mark.checked(b.me.mark), profileAt = d.ts)
+        val c = (old ?: Contact(d.from)).copy(name = b.me.name.take(60), handle = b.me.handle.take(24), about = b.me.about.take(200), mark = b.me.mark?.let(Mark::checked) ?: old?.mark.orEmpty(), profileAt = d.ts)
         val invited = b.secret != null && e.account.run { redeem(b.secret, d.from) }
         val yes = c.bond == Bond.FRIEND || c.bond == Bond.ASKED || invited
         if (!yes) {
@@ -333,12 +333,15 @@ internal class Inbox(private val e: Engine) {
             dropMembers(id)
             b.people.forEach { put(Member(id, it.id, it.admin)) }
             val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
-            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye.takeIf { it in 0..7 } ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar,
-                creator = creator, everyone = (if (b.everyone == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL) or (if (b.quiet) Everyone.QUIET else 0)))
+            // A setting the sender's app does not know arrives as null and stays as it was.
             val was = old != null && Everyone.quiet(old.everyone)
-            if (b.quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, b.rev.toString().encodeToByteArray()))
-            if (!b.quiet) dropKv(Chats.QUIET_AT + id)
-            if (active && was != b.quiet) notice(id, Notice(if (b.quiet) "quiet" else "loud", listOf(from)))
+            val quiet = b.quiet ?: was
+            val naming = b.everyone?.let { if (it == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL } ?: old?.let { Everyone.naming(it.everyone) } ?: Everyone.ALL
+            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye?.let { d -> d.takeIf { it in 0..7 } ?: -1 } ?: old?.hue ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar,
+                creator = creator, everyone = naming or (if (quiet) Everyone.QUIET else 0)))
+            if (quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, b.rev.toString().encodeToByteArray()))
+            if (!quiet) dropKv(Chats.QUIET_AT + id)
+            if (active && was != quiet) notice(id, Notice(if (quiet) "quiet" else "loud", listOf(from)))
             after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }

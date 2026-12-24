@@ -57,7 +57,7 @@ data class FileRef(
 @Serializable @SerialName("receipt") data class Receipts(val read: Boolean, val ids: List<String>) : Content
 @Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false) : Content
 @Serializable @SerialName("presence") data class Presence(val online: Boolean, val seen: Long = 0) : Content
-@Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null, val mark: String = "") : Content
+@Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null, /** Null from an app that knows no marks: the mark stays as it was. */ val mark: String? = null) : Content
 
 /** Starts or accepts a contact. [secret] comes from the other person's code and lets their app accept at once. */
 @Serializable @SerialName("hello") data class Hello(val me: ProfileCard, val accept: Boolean = false, val secret: String? = null, val note: String = "") : Content
@@ -83,10 +83,11 @@ data class Person(val id: String, val name: String, val handle: String, val key:
 @Serializable @SerialName("group")
 data class GroupState(
     val rev: Long, val title: String, val people: List<Person>, val about: String = "", val avatar: FileRef? = null,
-    val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, val dye: Int = -1,
+    // The settings that came after the first version are null when the sender's app does not know them: they then stay as they were.
+    val timer: Int = 0, /** A temporary room erases itself on every phone at this time. */ val until: Long = 0, /** -1: none. */ val dye: Int? = null,
     /** Who made the group; no later admin can remove them or take their right. Empty in groups from older apps. */ val creator: String = "",
-    /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int = Everyone.ALL,
-    /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean = false,
+    /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int? = null,
+    /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean? = null,
 ) : Content
 
 /**
@@ -160,7 +161,7 @@ data class ListEntry(val list: String, val item: String, val text: String, val d
 /** Between the devices of one person. */
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
 @Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
-@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, val mark: String = "") : Content
+@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, /** Null: as before. */ val mark: String? = null) : Content
 
 object FileKind { const val IMAGE = 0; const val VIDEO = 1; const val VOICE = 2; const val AUDIO = 3; const val FILE = 4; const val STICKER = 5 }
 
