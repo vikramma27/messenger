@@ -271,6 +271,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     Section("This chat")
     Column(Modifier.padding(horizontal = 20.dp)) { Swatches(LocalLooks.current.dye(x.chat.id), "Colour on your devices") { n -> a.run { chats.change(x.chat.id) { it.copy(dye = n) } } } }
     Card {
+        WallpaperItem(x.chat.id); Line()
         Item("Disappearing messages", TIMERS.find { it.first == x.chat.timer }?.second ?: span(x.chat.timer), R.drawable.ic_timer, enabled = mayTimer) { timer = true }
         Line()
         Item("Mute", if (!muted) "Off" else if (x.chat.mutedUntil > now + 10 * 365 * Engine.DAY) "Always" else "Until ${dayAndTimeIn(c, x.chat.mutedUntil)}", R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true }

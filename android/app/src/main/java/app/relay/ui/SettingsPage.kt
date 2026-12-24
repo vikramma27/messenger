@@ -287,6 +287,8 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var size by remember { mutableFloatStateOf(s.textScale) }
     Section("Colours")
     Card { listOf(Theme.SYSTEM to "Follow the phone", Theme.LIGHT to "Day", Theme.DARK to "Night", Theme.BLACK to "Black, saves power on OLED screens").forEachIndexed { i, (t, n) -> if (i > 0) Line(); Choice(n, null, s.theme == t) { set { it.copy(theme = t) } } } }
+    Section("Wallpaper")
+    Card { WallpaperItem(null) }
     Section("Text size in this app")
     Card {
         Column(Modifier.padding(16.dp)) {

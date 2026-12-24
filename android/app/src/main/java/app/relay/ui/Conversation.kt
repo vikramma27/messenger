@@ -186,13 +186,13 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     }
     fun play(m: MessageItem, f: FileRow) {
         if (f.state != FileState.READY) return openFile(m, f)
-        a.graph.voice.play(e, f, chat, name(m.message.sender)) {
-            val n = a.graph.voice.now.value?.file ?: f
-            e.tx { message(n.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
+        // What follows the one that just ended: the next voice message of the same person, each once, then silence.
+        a.graph.voice.play(e, f, chat, name(m.message.sender)) { done ->
+            e.tx { message(done.message)?.let { cur -> latest(chat, 200).filter { v -> v.message.at > cur.at && v.message.sender == cur.sender && v.files.singleOrNull()?.let { it.kind == FileKind.VOICE && it.state == FileState.READY } == true }.minByOrNull { it.message.at } } }?.let { Triple(it.files[0], chat, name(it.message.sender)) }
         }
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { w.edit = null; w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }) }
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     BackHandler(seeking && picked.isEmpty()) { seeking = false }
 
@@ -213,6 +213,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         }
         PinnedStrip(chat, ::name) { jumpTo(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            ChatWallpaper(chat, Modifier.matchParentSize())
             // The thread of this conversation: from its first message to NOW, and dashed from there on.
             Canvas(Modifier.fillMaxSize()) {
                 val l = list.layoutInfo; val h = size.height; val x = 10.dp.toPx()
@@ -260,7 +261,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             } else Closed(x)
         }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.reply = null; w.edit = it; w.set(it.body); w.focus.requestFocus() }, ::pick) }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { files = null }) { files = null; w.done() } }
 }
 
@@ -527,10 +528,11 @@ fun VoiceStrip() {
     if (open == n.chat) return
     val nav = LocalNav.current
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp), Alignment.TopCenter) {
-        Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.play(a.engine, n.file, n.chat, n.name) }
+        Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message.ifEmpty { null }) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.toggle() }
             Say(n.name, Type.label, Modifier.weight(1f, false), Ui.c.text, 1)
             Text("  ${length(n.at)}", color = Ui.c.text, style = Type.meta)
+            if (n.more) IconBtn(R.drawable.ic_skip_next, "Next", tint = Ui.c.text, size = 20.dp) { a.graph.voice.skip() }
             IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.text, size = 20.dp) { a.graph.voice.stop() }
         }
     }
