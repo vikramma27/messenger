@@ -64,6 +64,10 @@ class SafetyAppTest {
     }
     @After fun tearDown() { b.close(); app.phone.close(); relay.close() }
 
+    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000, ok) } catch (x: Throwable) {
+        throw AssertionError("$what. Shown: ${shadowOf(android).allNotifications.map { it.text() }}; in the chat: ${e.dao.latest(b.id, 10).map { it.message.body }}; tone: ${e.dao.chat(b.id)?.tone}; channels: ${android.notificationChannels.map { it.id }}", x)
+    }
+
     private fun code(c: String) { c.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
 
     /** Every piece of text a notification carries, also inside its messages. */
@@ -80,15 +84,15 @@ class SafetyAppTest {
 
     @Test fun aHiddenChatGivesNothingAwayOutside() {
         rule.work { app.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
-        rule.work { b.e.chats.send(app.phone.id, "The door code is 4711") }
-        rule.waitUntil(20_000) { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
+        rule.work { b.e.chats.send(app.phone.id, "The door code is 4711"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body.contains("4711") } } }
+        waitFor("a notification") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
         val n = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)
         assertFalse("neither the words nor the name: ${n.text()}", n.text().contains("4711") || n.text().contains("Contact"))
 
         // a reaction from a hidden chat: only that there is one, and it goes when the chat is read
         rule.work { e.chats.send(b.id, "Noted") }
         rule.work { until("it arrives") { b.text(app.phone.id).any { it.body == "Noted" } }; b.e.chats.react(b.text(app.phone.id).first { it.body == "Noted" }, "👍") }
-        rule.waitUntil(20_000) { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) != null }
+        waitFor("the reaction") { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) != null }
         assertFalse(shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE).text().contains("Contact"))
 
         // opening it from the notification asks for the code first
@@ -98,10 +102,12 @@ class SafetyAppTest {
         rule.shot("hidden-open-asks")
         code("2580")
         rule.see("The door code is 4711")
-        rule.waitUntil(20_000) { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) == null && shadowOf(android).getNotification(b.id, Notifier.MESSAGE) == null }
+        waitFor("read, so gone") { shadowOf(android).getNotification("r-${b.id}", Notifier.MESSAGE) == null && shadowOf(android).getNotification(b.id, Notifier.MESSAGE) == null }
     }
 
     @Test fun hidingWithoutAnyLockFirstSetsACode() {
+        shadowOf(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false)
         assertFalse("the test phone has no screen lock", rule.activity.canLock())
         rule.onAllNodes(hasText("Contact")).onFirst().performTouchInput { longClick() }
         rule.tap("More")
@@ -152,7 +158,8 @@ class SafetyAppTest {
         assertTrue("its own channel", app.graph.notifier.channelOf(e.dao.chat(b.id)!!, e.settings.value).startsWith(id))
         assertEquals(Uri.parse("android.resource://${app.packageName}/raw/v_rain"), android.notificationChannels.single { it.id.startsWith(id) }.sound)
         rule.tap("The same as all chats")
-        rule.waitUntil(20_000) { e.dao.chat(b.id)!!.tone.isEmpty() && android.notificationChannels.none { it.id.startsWith(id) } }
+        waitFor("back to the sound of all chats") { e.dao.chat(b.id)!!.tone.isEmpty() }
+        waitFor("its channel gone") { android.notificationChannels.none { it.id.startsWith(id) } }
     }
 
     @Test fun storageTellsTheTruth() {

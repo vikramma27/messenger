@@ -128,7 +128,8 @@ class Notifier(private val graph: Graph) {
     fun start(e: Engine) {
         voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value)
         graph.scope.launch { e.settings.map { it.messageRound to it.groupRound }.distinctUntilChanged().collect { voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value) } }
-        graph.scope.launch { e.events.collect { handle(e, it) } }
+        // One event that cannot be shown must not end all notifications after it.
+        graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.dao.seenFlow().collect { forget(it) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }

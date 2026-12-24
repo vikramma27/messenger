@@ -275,7 +275,8 @@ internal class Inbox(private val e: Engine) {
     private fun Tx.groupState(m: Me, from: String, friend: Boolean, id: String, b: GroupState) {
         val old = chat(id)
         val active = old != null && !old.left
-        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && it.admin }
+        // An admin of the group as this phone knows it may send news, also news that ends their own right; a newcomer only hears from a friend who is admin in it.
+        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && (it.admin || active) }
         // A group this phone left counts too: news written before leaving cannot bring it back, only a new addition.
         if (!allowed || b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null || old != null && b.rev <= old.rev) return
         // Nobody but the creator removes the creator or takes away their right; they can still leave.
