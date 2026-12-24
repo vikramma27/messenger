@@ -43,7 +43,8 @@ data class FileRef(
     val wave: String = "", val thumb: String = "", val once: Boolean = false,
 )
 
-@Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1)
+/** [thumb]: the tiny picture of a quoted photo, video or status, so the answer shows what it answers. */
+@Serializable data class Quote(val id: String, val who: String, val text: String, val kind: Int = -1, val thumb: String = "", /** It quotes a status, not a message. */ val status: Boolean = false)
 @Serializable data class Mention(val who: String, val from: Int, val to: Int)
 @Serializable data class LinkCard(val url: String, val title: String, val about: String = "", val image: String = "")
 

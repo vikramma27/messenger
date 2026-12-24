@@ -102,7 +102,7 @@ class Chats internal constructor(private val e: Engine) {
         require(text.length <= MAX_TEXT) { "too_long" }
     }
 
-    private fun Tx.quote(m: Message?) = m?.let { Quote(it.guid, it.sender, it.body.take(140), files(it.guid).firstOrNull()?.kind ?: -1) }
+    private fun Tx.quote(m: Message?) = m?.let { val f = files(it.guid).firstOrNull(); Quote(it.guid, it.sender, it.body.take(140), f?.kind ?: -1, f?.takeIf { x -> x.kind == FileKind.IMAGE || x.kind == FileKind.VIDEO }?.thumb?.b64().orEmpty(), story(it.guid) != null) }
     private fun Extra.text() = if (mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), this)
     private fun Quote?.text() = this?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty()
 

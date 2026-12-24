@@ -369,6 +369,7 @@ interface Dao {
         WHERE s.expiresAt>:now AND c.hideStory=0 GROUP BY c.id ORDER BY c.bond=5 DESC, MIN(s.seen), latest DESC""") fun storyGroupsFlow(now: Long): Flow<List<StoryGroup>>
     @Upsert fun put(x: StoryViewer)
     @Query("SELECT c.*, 0 admin FROM StoryViewer v JOIN Contact c ON c.id=v.who WHERE v.story=:g ORDER BY v.at DESC") fun viewersFlow(g: String): Flow<List<Person2>>
+    @Query("SELECT * FROM StoryViewer WHERE story=:g") fun viewers(g: String): List<StoryViewer>
 
     @Upsert fun put(x: Folder): Long
     @Query("SELECT id, mark, -1 dye FROM Contact WHERE mark!='' UNION ALL SELECT id, '' mark, CASE WHEN dye>=0 THEN dye ELSE hue END dye FROM Chat WHERE dye>=0 OR hue>=0") fun looksFlow(): Flow<List<Look>>
