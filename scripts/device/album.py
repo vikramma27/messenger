@@ -172,7 +172,7 @@ def file_of(name):
     time.sleep(2)
     if not find(name):
         maybe('Show roots', 3); maybe('Downloads', 5); time.sleep(2)
-    reach(name, 4); tap(name); time.sleep(2.5)
+    emu.shot('diag-files-' + name.split()[0]); reach(name, 4); tap(name); time.sleep(2.5); emu.shot('diag-files-after-' + name.split()[0]); print('   after the file window:', words()[:12], flush=True)
 
 
 # ---------------------------------------------------------------- things to send, all drawn here
@@ -581,7 +581,7 @@ def vault():
         import re
         n = [x for x in nodes() if 'Lake' in (x[0] or '')]
         at(n[0]) if n else (reach('Lake.png', 3), tap('Lake.png'))
-        time.sleep(1); maybe('Open', 2) or maybe('Select', 2); time.sleep(3); maybe('Keep them', 5); time.sleep(1); _inside(); take('vault-photos', 'Lock now', private=True, pause=2)
+        emu.shot('diag-vault-picker'); time.sleep(1); maybe('Open', 2) or maybe('Select', 2); time.sleep(3); maybe('Keep them', 5); time.sleep(1); _inside(); take('vault-photos', 'Photo Lake', private=True, pause=2)
     do('vault-photos', photos)
 
     def paper():

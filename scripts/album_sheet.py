@@ -88,7 +88,7 @@ def gather(a):
     """The newest picture of each number out of all runs, and why the others are missing."""
     pics, why = os.path.join(a.out, 'pictures'), {}
     os.makedirs(pics, exist_ok=True)
-    for d in sorted(glob.glob(os.path.join(a.out, 'run?'))):
+    for d in sorted(glob.glob(os.path.join(a.out, 'run*') + os.sep), key=os.path.getmtime):  # later visits win
         for f in glob.glob(d + '/missed-*.json'):
             why.update(json.load(open(f, encoding='utf-8')))
         for f in glob.glob(d + '/[0-9][0-9][0-9]-*.png'):
