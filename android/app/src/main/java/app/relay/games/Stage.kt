@@ -131,12 +131,13 @@ fun GameStage(
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val ctl = controlsHeight * fs
     val wide = maxWidth >= 720.dp || maxWidth > maxHeight
+    val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
     if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
             val side = if (square) min(maxWidth, maxHeight) else maxWidth
             Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); over() }
         }
-        Column(Modifier.width(if (maxWidth >= 900.dp) 400.dp else 320.dp).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
             seats()
             status()

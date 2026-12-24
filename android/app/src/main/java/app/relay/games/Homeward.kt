@@ -619,7 +619,12 @@ private fun DrawScope.drawBoard(board: BoardPaths, u: Float, view: Int, cornerSe
     drawRoundRect(Color.Black.copy(alpha = if (dark) 0.35f else 0.08f), Offset(0.06f * u, 0.14f * u), Size(w - 0.12f * u, w - 0.1f * u), CornerRadius(0.7f * u))
     drawRoundRect(surface2, Offset.Zero, Size(w, w - 0.08f * u), CornerRadius(0.7f * u))
     fun box(o: Offset) = Offset((o.x - 0.5f) * u, (o.y - 0.5f) * u)
-    fun dyeOf(k: Int) = cornerSeat[k].takeIf { it >= 0 }?.let { dyes[it and 3] }
+    // The square board everybody knows: all four homes in colour, also when only two play.
+    // A seated corner wears its player's colour; an empty one takes a colour nobody wears, a little paler.
+    val unused = (0..3).filter { c -> cornerSeat.none { it >= 0 && (it and 3) == c } }.toMutableList()
+    val cornerDye = Array(4) { k -> cornerSeat[k].takeIf { it >= 0 }?.let { dyes[it and 3] } ?: dyes[unused.removeFirstOrNull() ?: k] }
+    val empty = BooleanArray(4) { cornerSeat[it] < 0 }
+    fun dyeOf(k: Int): Dye? = cornerDye[k]
     val gap = 0.05f * u
     val cell = Size(u - 2 * gap, u - 2 * gap)
     val round = CornerRadius(0.12f * u)
@@ -629,7 +634,7 @@ private fun DrawScope.drawBoard(board: BoardPaths, u: Float, view: Int, cornerSe
         val d = dyeOf(k)
         val a = turn(0f, 0f, k + view); val b = turn(6f, 6f, k + view)
         val o = Offset(minOf(a.x, b.x) * u, minOf(a.y, b.y) * u)
-        val patch = d?.solid ?: surface3
+        val patch = d?.solid?.let { if (empty[k]) it.copy(alpha = 0.55f) else it } ?: surface3
         drawRoundRect(patch, o + Offset(gap, gap), Size(6 * u - 2 * gap, 6 * u - 2 * gap), CornerRadius(0.55f * u))
         // The weave of the patch: fine threads, lighter one way and darker the other.
         val step = 0.24f * u
