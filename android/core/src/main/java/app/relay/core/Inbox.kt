@@ -151,7 +151,8 @@ internal class Inbox(private val e: Engine) {
                 // Named, named with everybody (where the sender may), or answered: all three count as being named.
                 val mention = !mine && (b.mentions.any { it.who == m.id } || b.reply?.let { q -> q.who == m.id && message(q.id)?.mine == true } == true ||
                     b.mentions.any { it.who == Everyone.WHO } && chat(chat)?.let { with(e.chats) { mayNameAll(it, from) } } == true)
-                val extra = if (b.mentions.isEmpty() && b.link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, b.link))
+                val link = b.link?.safeIn(b.text)
+                val extra = if (b.mentions.isEmpty() && link == null) "" else json.encodeToString(Extra.serializer(), Extra(b.mentions, link))
                 if (insert(MessageKind.TEXT, b.text, extra, b.reply?.let { json.encodeToString(Quote.serializer(), it) }.orEmpty(), b.timer, b.forwarded, mention)) {
                     b.files.take(MAX_FILES).forEach { f ->
                         val id = add(f.row(p.id))
