@@ -64,9 +64,10 @@ internal class Inbox(private val e: Engine) {
         seen(d.from, d.ts)
         val b = p.body
         if (b is Hello) return hello(d, b, c)
+        if (b is JoinAsk) return with(e.joins) { asked(d.from, d.ts, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
-            if (b is GroupState) return groupState(m, d.from, c?.bond == Bond.FRIEND, p.group, b)
+            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from), p.group, b); joined(p.group) }
             val chat = chat(p.group)
             if (chat?.left == true) return
             if (chat == null || member(p.group, d.from) == null) {
@@ -85,6 +86,7 @@ internal class Inbox(private val e: Engine) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
+            is SyncLooks -> with(e.mirror) { take(b) }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = Mark.checked(b.mark)))

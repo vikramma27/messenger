@@ -247,7 +247,7 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Pin(m.guid, on), guid)
     }
 
-    suspend fun star(all: List<Message>, on: Boolean) = e.tx { all.forEach { m -> message(m.guid)?.let { update(it.copy(starred = on)) } } }
+    suspend fun star(all: List<Message>, on: Boolean) = e.tx { all.forEach { m -> message(m.guid)?.let { update(it.copy(starred = on)) } }; with(e.mirror) { starred(all.map { it.guid }, on) } }
 
     /** Forwards messages, with their files, to several chats. */
     suspend fun forward(all: List<Message>, to: List<String>) {
@@ -334,7 +334,7 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- chat settings
 
-    suspend fun change(id: String, f: (Chat) -> Chat) = e.tx { put(f(ensure(id))) }
+    suspend fun change(id: String, f: (Chat) -> Chat) = e.tx { val was = ensure(id); val now = f(was); put(now); with(e.mirror) { chatChanged(was, now) } }
 
     suspend fun setTimer(id: String, seconds: Int) = e.tx {
         val c = writable(id)
@@ -356,12 +356,14 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun folder(name: String, chats: List<String>, id: Long = 0): Long = e.tx {
         val key = put(Folder(id, name, 0)).let { if (id != 0L) id else it }
+        val were = this.chats().filter { it.folder == key }.map { it.id }
         emptyFolder(key)
         chats.forEach { c -> chat(c)?.let { put(it.copy(folder = key)) } }
+        with(e.mirror) { foldersChanged((were + chats).distinct()) }
         key
     }
 
-    suspend fun dropFolder(id: Long) = e.tx { emptyFolder(id); dropFolder(id) }
+    suspend fun dropFolder(id: Long) = e.tx { val were = chats().filter { it.folder == id }.map { it.id }; emptyFolder(id); dropFolder(id); with(e.mirror) { foldersChanged(were) } }
 
     // ---- people
 
@@ -423,7 +425,7 @@ class Chats internal constructor(private val e: Engine) {
         syncContact(c.copy(bond = Bond.STRANGER))
     }
 
-    suspend fun changeContact(id: String, f: (Contact) -> Contact) = e.tx { contact(id)?.let { put(f(it)); syncContact(f(it)) } }
+    suspend fun changeContact(id: String, f: (Contact) -> Contact) = e.tx { contact(id)?.let { val n = f(it); put(n); syncContact(n); with(e.mirror) { personChanged(it, n) } } }
 
     // ---- groups
 
@@ -442,7 +444,7 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Sends the group as it now stands to everybody in it, and to [also], who were just removed. */
-    private fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList()) {
+    internal fun Tx.publish(c: Chat, picture: FileRow? = null, also: List<String> = emptyList()) {
         val me = e.need()
         check(member(c.id, me.id)?.admin == true) { "admin_only" }
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
