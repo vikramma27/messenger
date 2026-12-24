@@ -15,7 +15,7 @@ def home(pkg):
     front(pkg)
     for _ in range(4):
         if find('Assistant', exact=True) and not find('Back', exact=True):
-            n = [x for x in nodes() if x[3][1] > 2000 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
+            n = [x for x in nodes() if x[3][1] > emu.high() * 0.85 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
             if n: b = n[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.8)
             return
         back(); front(pkg)
@@ -43,10 +43,20 @@ def join(pkg, name, handle, pre):
     tap('Begin'); see('Make your mark'); time.sleep(1)
     mark(1 if handle.startswith('local_user') else 0)
     write('Your name', name); hide(); tap('Handle'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 24)); write('Handle', handle); hide(); shot(pre + '02-mark'); print([n[1] for n in emu.nodes() if 'EditText' in (n[4] or '')])
-    t = time.time(); tap('Continue'); see('Let it reach you', 60); print(f'signed up in {time.time() - t:.1f}s'); time.sleep(1); shot(pre + '03-permissions')
-    tap('Allow'); time.sleep(1.5); shot(pre + '03a-question'); print('system question:', words()[:8])
-    maybe('Allow', 4); alarms(); shot(pre + '03b-permissions')
-    tap('Start'); see('No threads yet', 40); time.sleep(1); shot(pre + '04-home')
+    t = time.time(); tap('Continue'); see('Let it reach you', 60); print(f'signed up in {time.time() - t:.1f}s'); time.sleep(3); permissions(pre)
+    see('No threads yet', 40); time.sleep(2); shot(pre + '04-home')
+def permissions(pre):
+    """One station for each permission. Android asks in a window or on a page of its own; afterwards the app goes on to the next station."""
+    for n in range(8):
+        see('Let it reach you', 20); time.sleep(1.5); shot(f'{pre}03-permission-{n}')
+        if find('Start', exact=True): break
+        if not find('Allow', exact=True): tap('Next', exact=True); continue
+        tap('Allow', exact=True); time.sleep(2); print('asked:', words()[:6]); shot(f'{pre}03-permission-{n}-android')
+        if find('Allow setting alarms and reminders'): alarms()
+        elif not find('Let it reach you') and not maybe('Allow', 3): back()
+        end = time.time() + 8
+        while not find('Let it reach you') and time.time() < end: back(); time.sleep(1.5)
+    tap('Start', exact=True)
 def alarms():
     """Android's own page for exact alarms: switch it on and come back."""
     time.sleep(1)
@@ -63,7 +73,7 @@ def down(text, times=8):
     """Scrolls until this is on the screen."""
     for _ in range(times):
         if find(text): return
-        sh('input swipe 540 1700 540 700 300'); time.sleep(.8)
+        emu.swipe(540, 1700, 540, 700, 300); time.sleep(.8)
     see(text, 2)
 def section(pkg, name):
     home(pkg); tap('You', exact=True); time.sleep(1); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
@@ -116,7 +126,7 @@ def press(name):
     """A round button of the call page: the button is above its name."""
     b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
 def hang():
-    home(A); f = find('Contact', exact=True); sh(f'input tap 500 130'); time.sleep(2.5); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
+    home(A); f = find('Contact', exact=True); sh(f'input tap {emu.high() * 500 // 2340} {emu.high() * 130 // 2340}'); time.sleep(2.5); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
 
 def later():
     """A message for in one hour; the app is ended; the clock moves on; the message must still arrive."""
