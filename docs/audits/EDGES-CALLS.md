@@ -48,6 +48,9 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 
 | Case | What happens now | Verdict |
 |---|---|---|
+| Video call on hold, connecting, reconnecting or without picture of the others | `calls/CallScreen.kt` hid the buttons and names after 4 s whenever somebody was filmed: no visible way to end a held call | wrong | repaired: they step aside only in a running call with a picture of the others, never with a screen reader; `CallTest.theButtonsStayOnHoldAndForAScreenReader` |
+| Sound files of the finished app | `raw/v_*`, `r_*`, `turn` looked up by name; kept by `res/raw/keep.xml` (from merged) | right | channels hold the sound by name (`android.resource://.../raw/v_loom`), which Android resolves when it plays, so channels made while the file was missing sound again after the update: no new channel round. Not checked on a device |
+| Receivers, services, provider of this area in the finished app | declared in the manifest, so the shrinker keeps them; no names looked up at run time in `work/` or `calls/` | right | read in code |
 | Ringing while a SIM call is on | `Calls.kt:560` soft tone | right (read in code) |
 | Do not disturb, silent, vibrate | `Phone.kt` ring() respects them | right (read in code) |
 | Ringtone gone or unreadable | falls back to the app's own voice | right (read in code) |

@@ -248,6 +248,9 @@ private fun Denied(c: Call, modifier: Modifier) {
     }
 }
 
+/** Buttons and names step aside only in a running call with a picture of the others; on hold, connecting, reconnecting, without picture or with a screen reader they stay. */
+internal fun barsMayHide(c: Call, reader: Boolean) = !reader && !c.held && c.stage == Stage.ON && c.others.any { it.camera && it.picture != null }
+
 /** The call while nobody is filmed: cloth in the other person's colour, their name in the largest letters, their face, and two cords. */
 @Composable
 private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
@@ -321,12 +324,13 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     val a = LocalActs.current
     var bars by remember { mutableStateOf(true) }
     val reader = (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
-    LaunchedEffect(bars, filmed) { if (filmed && bars && !reader) { delay(4_000); bars = false } else if (!filmed) bars = true }
+    val calm = filmed && barsMayHide(c, reader)
+    LaunchedEffect(bars, calm) { if (calm && bars) { delay(4_000); bars = false } else if (!calm) bars = true }
     val live = c.others
     val ink = if (filmed) Color.White else Ui.dye.onCloth
     var low by remember { mutableStateOf(150.dp) }
     val d = androidx.compose.ui.platform.LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(filmed) { detectTapGestures { if (filmed) bars = !bars } }) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (calm) bars = !bars } }) {
         val wide = maxWidth > maxHeight
         if (filmed) Films(c, live, wide)
         else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f) { if (c.many) People(c) }

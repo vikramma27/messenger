@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import app.relay.calls.barsMayHide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -134,6 +135,17 @@ class CallTest {
         b.calls.mute(true)
         wait("muted is shown") { a.call!!.seats[0].muted }
         assertFalse(b.studio.mic)
+    }
+
+    @Test fun theButtonsStayOnHoldAndForAScreenReader() {
+        connect(video = true)
+        wait("pictures") { a.call!!.seats[0].picture != null && a.call!!.others.any { it.camera && it.picture != null } }
+        assertTrue("a running video lets them step aside", barsMayHide(a.call!!, reader = false))
+        assertFalse("never with a screen reader", barsMayHide(a.call!!, reader = true))
+        a.calls.hold(true)
+        assertFalse("on hold they stay, or the call cannot be ended", barsMayHide(a.call!!, reader = false))
+        a.calls.hold(false)
+        assertTrue(barsMayHide(a.call!!, reader = false))
     }
 
     @Test fun declinedCall() {
