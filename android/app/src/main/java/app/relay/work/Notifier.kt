@@ -315,7 +315,7 @@ class Notifier(private val graph: Graph) {
      * chat as far as notifications may tell. [with] has just been posted, [without] has just gone: Android may not know yet.
      */
     private fun summary(with: Pair<String, Notification>? = null, without: String? = null) = runCatching {
-        val up = system.activeNotifications.filter { it.id == MESSAGE && it.tag != SUMMARY && it.notification.group == GROUP && !it.notification.isGroupSummary }
+        val up = system.activeNotifications.filter { it.id == MESSAGE && it.tag != SUMMARY && it.notification.group == GROUP && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
             .associate { it.tag to it.notification }.toMutableMap()
         with?.let { up[it.first] = it.second }
         without?.let { up.remove(it) }

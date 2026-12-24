@@ -1,0 +1,59 @@
+# Edge cases: calls, notifications, sounds, background, permissions, app lock
+
+Reviewed 24 December 2026 on branch `edges-calls`. Paths are under `android/app/src/main/java/app/relay/`.
+Verdict: right / wrong / better possible. "Repaired" names the test that proves it (all in `NotifyLevelsTest` unless said).
+
+## Privacy: the three ways (hidden chat, phone's lock screen setting, "Who and what / Who / Nothing")
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Message of a hidden chat, any level | `work/Notifier.kt` talk(): level forced to Nothing; app name, "New message", no person, no shortcut | right | proven at all levels: `everyKindAtEveryLevel` |
+| Message at Who / Nothing | Who: name and "New message" per line; Nothing: app name and count | right | `everyKindAtEveryLevel` |
+| Message on a locked screen that hides private content | public version "New message" | right | `everyKindAtEveryLevel` checks every public version |
+| Reaction, any level, hidden | `reactionWords` | right | `everyKindAtEveryLevel` |
+| New status of a favourite | name only, nothing for a hidden chat | right | `everyKindAtEveryLevel` |
+| Reminder about a message | `work/Timers.kt` reminderWords | right | `everyKindAtEveryLevel` |
+| Scheduled message that could not go out, hidden chat | showed the words of the message at "Who and what" even for a hidden chat | wrong | repaired: words only for a chat that is not hidden; `everyKindAtEveryLevel` |
+| Incoming call on a locked screen that hides private content | `calls/Phone.kt` build(): VISIBILITY_PUBLIC with the caller's name and face | wrong | repaired: private, with a public version "Contact" without face; `everyKindAtEveryLevel` |
+| Waiting call (second call) on a locked screen | same: public with name | wrong | repaired the same way (no test: needs a call in progress) |
+| First notification of a call service (before the database is asked) | `CallService` used the caller's name even in a hidden chat | wrong | repaired: no name until the full one replaces it (read in code; not testable without a real service start) |
+| Missed call | `Phone.kt` missed(): base() with public "Missed call"; hidden or Nothing: no name | right | read in code |
+| Share sheet and launcher shortcuts | `offer`/`shortcut`: never for a hidden chat; `forget` removes chats when hidden | right | read in code |
+| Recent apps picture with the app lock | `MainActivity.kt:58` setRecentsScreenshotEnabled(false) on Android 13 and later | right / better possible | Android 8-12 still show the picture unless "Hide screen" is on; would need FLAG_SECURE while locked (blocks screenshots too) - left, a decision for the owner |
+| Call page over a locked phone | `calls/CallScreen.kt:271` shows the name and face, also for a hidden chat | wrong | left: needs a lock-state listener on the call page (KeyguardManager callback on Android 13+, a check on resume before); about half a day |
+| Widgets | the app has none | right | - |
+
+## Message notifications compared with what people know
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Several messages of one chat | MessagingStyle, last 8 unread, count on the icon | right | - |
+| Several chats | each its own, grouped by Android only after four, no summary | wrong | repaired: summary "N new messages from M chats" with a line per chat as far as the level allows; `severalChatsInOneSummary` |
+| Photo | text "Photo" only | better possible | repaired: small picture (the photo once it is on the phone, else its preview); never for a view-once photo, never at Who or Nothing; `photosShowSmallVoiceSaysHowLong` |
+| Voice message | "Voice message" | better possible | repaired: "Voice message (0:12)"; same test |
+| Edited on the other side while shown | kept the old words | wrong | repaired: shows the new words without a sound (one line in `core/Inbox.kt`); `editedDeletedAnsweredAndAfterARestart` |
+| Deleted on the other side while shown | the whole notification went, other unread messages too | wrong | repaired: stays for the others and says "Message deleted"; same test |
+| Read here or on another phone | cancelled through Event.Quiet | right | covered by existing `SafetyAppTest` and the summary test |
+| Own reply from the notification | cancelled at once | better possible | repaired: the answer shows as own line while it is sent, then the chat is read; same test |
+| Reply without a connection | `Chats.send` stores and queues | right | existing `SafetyAppTest.aMessageIsAnsweredFromTheNotification` covers the sending |
+| Reply to somebody who blocked or left | "Your answer was not sent" | right | `SafetyAppTest` |
+| Notification for the open chat | `onScreen` | right | - |
+| Mention in a muted group | muted unless named | right | read in code |
+| After a restart of the phone | Android forgets all; the app showed nothing until the next message | wrong | repaired: unread chats shown again quietly at BOOT_COMPLETED; same test |
+| Hidden chat at "Nothing" | no notification at all, while other chats say "New message" | better possible | left: a ruling (silence may be wanted for hidden chats) |
+| Bubbles | not offered | better possible | left: needs a bubble activity that can be resized; about a day |
+| Default "Who and what" and the switch on the lock page | `Settings.kt:23`, `ui/AppLock.kt:115` | right | `SafetyAppTest` |
+
+## Calls, sounds, background, permissions, lock: not changed this round
+
+| Case | What happens now | Verdict |
+|---|---|---|
+| Ringing while a SIM call is on | `Calls.kt:560` soft tone | right (read in code) |
+| Do not disturb, silent, vibrate | `Phone.kt` ring() respects them | right (read in code) |
+| Ringtone gone or unreadable | falls back to the app's own voice | right (read in code) |
+| Doze, battery saver, makers that end apps | foreground link service plus a 15-minute check; onboarding asks to be left out of battery saving | not checked, needs a real phone |
+| Reboot, app update, changed clock or time zone | `work/LinkService.kt` BootReceiver restarts the link, reminders, plans | right (read in code) |
+| Force stop | Android allows nothing until the app is opened | right, as Android wants |
+| Headset, car, switching networks, screen sharing, lost camera | covered by `CallTest` on branch build-calls | not checked again |
+| Permissions refused for good or taken away during a call | `CallScreen.kt` note with "Open settings" | not checked, needs a real phone |
+| App lock with code, fingerprint, phone lock | `ui/AppLock.kt`, `LockTest` | not checked again |
