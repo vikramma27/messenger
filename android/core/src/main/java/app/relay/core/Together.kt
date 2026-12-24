@@ -53,6 +53,11 @@ class Together internal constructor(private val e: Engine) {
         val l = list(b.list)?.takeIf { it.chat == chat && (it.kind == Shared.NOTE || it.kind == Shared.LIST) } ?: return
         if (b.at <= 0 || b.at == l.bodyAt || "${b.at}" in l.versions.split(',')) return // sent twice, or a version this one grew from
         val text = b.text.take(NOTE)
+        // The whole of it, for a newcomer or a phone that kept no notes: taken over when newer, else nothing.
+        if (b.base == WHOLE) {
+            if (b.at > l.bodyAt) put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = seen(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
+            return
+        }
         // Written over what this phone has, or this phone had nothing yet: it simply follows.
         if (b.base == l.bodyAt || l.bodyAt == 0L) {
             put(l.copy(kind = Shared.NOTE, body = text, bodyAt = b.at, bodyWho = from, versions = seen(l.versions, b.at), other = b.other.take(NOTE), otherWho = b.otherWho, otherAt = b.otherAt))
@@ -270,7 +275,7 @@ class Together internal constructor(private val e: Engine) {
             send(ListState(l.id, l.title, l.at, l.gone, l.kind))
             if (!l.gone) {
                 allItems(l.id).forEach { send(ListEntry(l.id, it.id, it.text, it.done, it.position, it.at, it.gone)) }
-                if (l.bodyAt > 0) send(NoteState(l.id, l.body, l.bodyAt, 0, l.other, l.otherWho, l.otherAt))
+                if (l.bodyAt > 0) send(NoteState(l.id, l.body, l.bodyAt, WHOLE, l.other, l.otherWho, l.otherAt))
             }
         }
         val me = e.need().id
@@ -354,6 +359,8 @@ class Together internal constructor(private val e: Engine) {
         private const val MOST_ANSWERS = 2_000
         private const val KEEP_VERSIONS = 24
         internal const val LINE = "r-"
+        /** The base of a note sent whole, as an answer to [SharedAsk]. */
+        internal const val WHOLE = -1L
         private const val REFUSED = "nudgesOff/"
         private const val FLAGS = "nudgeFlags"
         private const val ASKED = "sharedAsked"

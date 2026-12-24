@@ -848,7 +848,7 @@ class Chats internal constructor(private val e: Engine) {
     suspend fun changeList(l: ListRow) = e.tx {
         val n = l.copy(at = maxOf(e.now(), l.at + 1))
         put(n)
-        say(writable(l.chat), ListState(n.id, n.title, n.at, n.gone))
+        say(writable(l.chat), ListState(n.id, n.title, n.at, n.gone, n.kind))
     }
 
     suspend fun putItem(list: ListRow, x: ListItem) = e.tx {
