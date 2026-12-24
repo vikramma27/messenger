@@ -104,7 +104,8 @@ class CallActivity : ComponentActivity() {
 
     private fun follow() {
         lock.value = keyguard.isKeyguardLocked
-        androidx.core.content.ContextCompat.registerReceiver(this, unlocked, android.content.IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        val f = android.content.IntentFilter().apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlocked, f, RECEIVER_NOT_EXPORTED) else registerReceiver(unlocked, f) // broadcasts of the system
         if (Build.VERSION.SDK_INT >= 33) runCatching { keyguard.addKeyguardLockedStateListener(mainExecutor, listener as android.app.KeyguardManager.KeyguardLockedStateListener) }
     }
 

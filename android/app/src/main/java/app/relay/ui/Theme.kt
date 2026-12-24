@@ -207,7 +207,9 @@ private fun saving(): Boolean {
     var on by remember { mutableStateOf(power?.isPowerSaveMode == true) }
     androidx.compose.runtime.DisposableEffect(context) {
         val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { on = power?.isPowerSaveMode == true } }
-        androidx.core.content.ContextCompat.registerReceiver(context, r, android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        // a broadcast of the system: before Android 13 no flag, and no permission of androidx that may be missing
+        val f = android.content.IntentFilter(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) context.registerReceiver(r, f, android.content.Context.RECEIVER_NOT_EXPORTED) else context.registerReceiver(r, f)
         onDispose { runCatching { context.unregisterReceiver(r) } }
     }
     return on
