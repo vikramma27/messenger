@@ -83,7 +83,7 @@ fun ChatInfo(chat: String) {
 
 @Composable
 private fun Face(id: String, name: String, ref: String?, under: String, group: Boolean = false) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
+    if (group) Avatar(id, name, ref, 96.dp, group = true) else StatusRing(id, 96.dp, person = false) { Avatar(id, name, ref, 96.dp, Modifier.shared(Travel.face(id), Shape.full)) }
     Say(name, Type.headline, Modifier.padding(top = 14.dp), align = TextAlign.Center)
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }

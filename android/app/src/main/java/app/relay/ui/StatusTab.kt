@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
@@ -277,7 +278,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
     val dye = s.me?.let { dyeOf(it.id) } ?: Ui.dye
     val seen = r?.viewers.orEmpty()
     val felt = s.mine.sumOf { it.reactions }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.testTag("my-status").fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(60.dp), Alignment.Center) {
                 val face = Modifier.size(52.dp).myRing(r, dye.solid, 4.dp, sign = false).clip(Shape.full)

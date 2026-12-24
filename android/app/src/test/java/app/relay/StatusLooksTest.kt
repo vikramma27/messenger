@@ -7,6 +7,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -61,7 +64,12 @@ class StatusLooksTest {
 
     private fun shoot(name: String, s: StatusBoardState, night: Boolean) { draw(s, night); captureScreenRoboImage("build/shots/status/$name-${if (night) "night" else "day"}.png") }
 
-    private val full = StatusBoardState(mine, listOf(Making("k", 0.4f, 2)), people, "All contacts except 1")
+    private val me = app.relay.ui.PersonFace("me", "Local User", null)
+    private val seen = listOf(app.relay.core.Contact("c1", name = "Contact"), app.relay.core.Contact("c3", name = "Host"), app.relay.core.Contact("c5", name = "Guest"), app.relay.core.Contact("c6", name = "Player"), app.relay.core.Contact("c7", name = "Player two"))
+    private val ring = app.relay.ui.MyRing(2, now - hour, now + 14 * hour, now, viewers = seen, news = true)
+    private val full = StatusBoardState(mine, listOf(Making("k", 0.4f, 2)), people, "All contacts except 1", 0, me, ring)
+    private val upNoTrouble = StatusBoardState(listOf(MyPart("m1", "Hello", 3, null, 5, 2, false)), emptyList(), people, "All contacts", 0, me, ring)
+    private val nothing = StatusBoardState(emptyList(), emptyList(), people, "All contacts", 0, me, null)
 
     @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun everythingAt360Day() {
         shoot("360-all", full, false)
@@ -94,7 +102,38 @@ class StatusLooksTest {
         captureScreenRoboImage("build/shots/status/360-muted-open-day.png")
     }
 
-    @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f) @Test fun largeText() = shoot("360-large-text", full, false)
+    @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f) @Test fun largeText() {
+        shoot("360-large-text", full, false)
+        // The three ways to add stand in one row, whatever the size of the text, and there is no fourth.
+        val tops = listOf("Camera", "Gallery", "Words").map { rule.onNode(hasContentDescription(it) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode().boundsInRoot }
+        assertEquals("one row", 1, tops.map { it.top }.distinct().size)
+        assertTrue("all inside the screen", tops.all { it.right <= rule.onRoot().fetchSemanticsNode().boundsInRoot.right + 0.5f })
+        assertTrue(rule.onAllNodes(hasText("Viewers")).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Who saw it belongs to the status itself: "Seen by 5" with the faces, a touch to the list. */
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun seenByWithTheFaces() {
+        var asked = false
+        draw(upNoTrouble, false, StatusActs(seenBy = { asked = true }))
+        rule.onNode(hasText("Seen by 5")).assertExists()
+        rule.onNode(hasContentDescription("Seen by 5: Contact and Host and 3 more", substring = true)).performClickAction()
+        assertTrue(asked)
+        captureScreenRoboImage("build/shots/status/360-seen-by-day.png")
+    }
+
+    /** Nothing jumps when the first part goes up or the last one ends: my piece keeps its height. */
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun myPieceKeepsItsSize() {
+        var s by androidx.compose.runtime.mutableStateOf(nothing)
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { StatusBoard(s, StatusActs(), head = { TopBar("Status", line = it) }) } } } }
+        val empty = rule.onNode(androidx.compose.ui.test.hasTestTag("my-status")).fetchSemanticsNode().boundsInRoot
+        captureScreenRoboImage("build/shots/status/360-mine-empty-day.png")
+        s = upNoTrouble; rule.waitForIdle()
+        val up = rule.onNode(androidx.compose.ui.test.hasTestTag("my-status")).fetchSemanticsNode().boundsInRoot
+        assertEquals("same height with and without a status", empty.height, up.height, 0.5f)
+    }
+
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun tablet() = shoot("tablet", full, false)
+    @Config(qualifiers = "w360dp-h800dp-night-xhdpi", fontScale = 2f) @Test fun largeTextNight() = shoot("360-large-text", full, true)
     @Config(qualifiers = "w800dp-h360dp-xhdpi") @Test fun landscape() = shoot("landscape", full, false)
 }
 
