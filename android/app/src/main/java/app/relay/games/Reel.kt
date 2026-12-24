@@ -49,6 +49,24 @@ const val REST = Long.MAX_VALUE
 const val OTHERS = 850L
 /** The turn passing from one seat to the next: a light travels, a soft sound. */
 const val HANDOVER = 650L
+/**
+ * However many moves come in a row (computers, extra turns, coming back), the table has shown them all at most this long after
+ * the last one came: it plays faster when it is behind. The service gives a turn's time only after this (its CLOCK_ALLOWANCE_MS,
+ * 250 ms more for the way): change both together.
+ */
+const val SHOWN_MAX = 2000L
+
+/** How fast the table plays: never slower than real time, at most four times, so that what waits is shown by [due]. */
+class Pacer {
+    private var due = -1L
+    /** News came at [now] (frame ms) while [left] ms of acts were still to be shown. */
+    fun arrive(now: Long, left: Long) { due = now + minOf(SHOWN_MAX, left) }
+    fun speed(now: Long, left: Long): Float = when {
+        due < 0 || left <= 0 -> 1f
+        due <= now -> 4f
+        else -> (left.toFloat() / (due - now)).coerceIn(1f, 4f)
+    }
+}
 
 /** One pace for every game: the act's own script, at least [OTHERS] for another's move, then the handover. */
 fun paced(t: Table, before: Table?): Paced {
@@ -92,6 +110,8 @@ class Reel internal constructor(first: Table, still: Boolean) {
     private var seen = first.rev
     private val queue = ArrayDeque<Table>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val pacer = Pacer()
+    @Volatile private var news = false // something came since the pacer last heard
     internal var away = false
     private var calm = still
 
@@ -115,7 +135,15 @@ class Reel internal constructor(first: Table, still: Boolean) {
         if (jump) { queue.clear(); before = act; act = t; pace = paced(t, before); rest(); return }
         queue.addLast(t)
         while (queue.size > 3) queue.removeFirst()
+        news = true
         wake.trySend(Unit)
+    }
+
+    private fun waiting(from: Table): Long {
+        var b = from
+        var sum = 0L
+        for (q in queue.toList()) { sum += paced(q, b).script.length; b = q }
+        return sum
     }
 
     /** A tap: everything that waits is shown as it is now. */
@@ -156,11 +184,18 @@ class Reel internal constructor(first: Table, still: Boolean) {
             return
         }
         ms = 0
-        val start = withFrameMillis { it }
+        var last = withFrameMillis { it }
+        var done = 0f
+        var behind = waiting(t) // the acts waiting behind this one, measured again only when news comes
         while (take == mine) {
             val now = withFrameMillis { it }
-            val hurry = if (queue.size >= 2) 1.3f else 1f // far behind: catch up a little, never at lightning speed
-            ms = (((now - start) * hurry).toLong()).coerceAtLeast(0L)
+            if (news) behind = waiting(t)
+            // what is still to be shown: the rest of this act and those waiting behind it
+            val left = (length - done).toLong() + behind
+            if (news) { news = false; pacer.arrive(now, left) }
+            done += (now - last) * pacer.speed(now, left)
+            last = now
+            ms = done.toLong().coerceAtLeast(0L)
             if (ms >= length) break
         }
         if (take == mine) rest()

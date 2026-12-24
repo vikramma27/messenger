@@ -282,9 +282,22 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         internal fun at(room: String) = ws.send(buildJsonObject { put("t", "at"); put("room", room) }.toString())
         internal fun tell(room: String, what: String, value: Int) = ws.send(buildJsonObject { put("t", "tell"); put("room", room); put("what", what); put("value", value) }.toString())
         private var asked = 0L
-        /** Measures how long news is on its way: the service answers {"t":"clock"} at once. */
-        internal fun clock() { asked = mono(); ws.send("""{"t":"clock","n":1}""") }
-        internal fun clocked() { if (asked > 0) delay = ((mono() - asked) / 2).coerceIn(0, 2_000); asked = 0 }
+        private var lately = 0L
+        private val trips = ArrayDeque<Long>()
+        /**
+         * Measures how long news is on its way: the service answers {"t":"clock"} at once. Three round trips one after the other
+         * at the start, then one now and then; the shortest of the last few is the one least held up, and half of it is taken.
+         */
+        internal fun clock() { if (asked == 0L) { asked = mono(); lately = asked; ws.send("""{"t":"clock","n":1}""") } }
+        internal fun clocked() {
+            if (asked == 0L) return
+            trips.addLast(mono() - asked); asked = 0
+            while (trips.size > 6) trips.removeFirst()
+            delay = (trips.min() / 2).coerceIn(0, 2_000)
+            if (trips.size < 3) clock()
+        }
+        /** Measures again when the last time is a while ago. */
+        internal fun fresh() { if (mono() - lately > 30_000) clock() }
         fun close() { if (live === this) live = null; ws.close(1000, null) }
 
         /** These files are not needed here any more; a frame "got" confirms it. */

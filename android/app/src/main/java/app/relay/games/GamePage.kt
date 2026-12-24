@@ -173,7 +173,7 @@ fun GamePage(room: String, secret: String) {
         if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }, { seat -> run { tables.op(room, "call", seat) } }) { run { tables.playFor(room) } }
         else if (t != null) TableNotes(t, seatNames(t))
                 // the clock in seconds lives on the stage (TurnClock); the total is the table's own
-        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L)) {
+        Box(Modifier.weight(1f).fillMaxWidth().testTag("table-board")) { CompositionLocalProvider(LocalReel provides reel, LocalTurnClock provides clockOf(sinceHeard(t), connected, (t?.clock ?: 0) * 1000L)) {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
@@ -377,6 +377,12 @@ private fun news(t: Table, names: List<String>): List<String> {
             else -> "The app played for $n."
         }
     }
+}
+
+/** The table with its time as it is now: counted from when the news left the service ([Table.got]), not from when the page drew it. */
+@Composable
+private fun sinceHeard(t: Table?): Table? = remember(t?.rev, t?.got, t?.timeLeft, t) {
+    if (t == null || t.got <= 0 || t.timeLeft <= 0) t else t.copy(timeLeft = (t.timeLeft - (mono() - t.got)).coerceAtLeast(1))
 }
 
 /** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
