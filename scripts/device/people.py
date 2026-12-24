@@ -32,7 +32,7 @@ def frame(p, k):
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for name, p in WHO.items():
-        f = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '12', '-i', '-', '-stream_loop', '0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f'{out}/{name}.mp4'], stdin=subprocess.PIPE)
+        f = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '12', '-i', '-', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f'{out}/{name}.mp4'], stdin=subprocess.PIPE)
         for k in range(N): f.stdin.write(frame(p, k).tobytes())
         f.stdin.close(); assert f.wait() == 0
         frame(p, 10).save(f'{out}/{name}.png')
