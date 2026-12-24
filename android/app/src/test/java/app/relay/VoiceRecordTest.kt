@@ -1,0 +1,144 @@
+package app.relay
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.FileKind
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.online
+import app.relay.core.until
+import app.relay.ui.VoiceDrafts
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+
+/** Recording: a tap records hands free, the recording waits as a draft to be heard, nothing is lost on Back or when the app goes away; pasted pictures. */
+@RunWith(RobolectricTestRunner::class)
+class VoiceRecordTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val voice get() = app.graph.voice
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        quietRig()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        relay = Relay()
+        other = runBlocking { relay.join("Contact", "contact_one") }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); app.phone.online(); befriend(app.phone, other); e.save { it.copy(introDone = true) } }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { rule.runOnUiThread { voice.stop() }; other.close(); app.phone.close(); relay.close() }
+
+    private fun open() { rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Record a voice message") }
+
+    /** What a screen reader does: the button's own click, no holding. */
+    private fun tapToRecord() {
+        val mic = rule.onNode(hasContentDescription("Record a voice message"))
+        mic.assert(SemanticsMatcher("can be clicked") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Record hands free" })
+        mic.performSemanticsAction(SemanticsActions.OnClick)
+        rule.see("Delete the recording")
+    }
+
+    private fun drafted() = rule.waitUntil(10_000) { voice.drafts.chats.value == setOf(other.id) }
+
+    @Test fun aTapRecordsHandsFreeAndTheDraftIsHeardBeforeItGoes() {
+        open()
+        tapToRecord()
+        rule.see("Pause"); rule.see("Stop and listen"); rule.see("Send")
+        rule.shot("record-1-hands-free")
+        rule.tap("Stop and listen")
+        rule.see("Send the voice message")
+        drafted()
+        rule.shot("record-2-draft")
+
+        rule.tap("Listen")
+        rule.waitUntil(5_000) { FakeSound.all.singleOrNull()?.playing == true }
+        assertEquals("Voice draft", voice.now.value!!.name)
+        rule.runOnUiThread { voice.pause() }
+
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.see("Voice draft")
+        rule.shot("record-3-list")
+
+        // Killed and started again: the draft is read from the phone, and only this phone can read it.
+        val again = VoiceDrafts(File(app.filesDir, "voice-drafts"), app.graph.secrets)
+        runBlocking { again.load() }
+        assertEquals(setOf(other.id), again.chats.value)
+        val d = runBlocking { again.get(other.id) }!!
+        val plain = d.bytes.copyOfRange(0, 64)
+        File(app.filesDir, "voice-drafts").listFiles()!!.forEach { f -> assertFalse("sealed on the phone: ${f.name}", f.readBytes().asList().windowed(64).any { it == plain.asList() }) }
+
+        open()
+        rule.see("Send the voice message")
+        rule.tap("Send the voice message")
+        rule.work { until("the voice message arrives") { other.e.dao.latest(me, 20).any { m -> m.files.any { it.kind == FileKind.VOICE && it.millis == d.millis } } } }
+        rule.waitUntil(10_000) { voice.drafts.chats.value.isEmpty() }
+        rule.gone("Send the voice message")
+    }
+
+    @Test fun backWhileRecordingAsksAndKeeps() {
+        open()
+        tapToRecord()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.see("Keep the recording?")
+        rule.shot("record-4-back")
+        rule.tap("Keep")
+        rule.see("Voice draft")
+        drafted()
+    }
+
+    @Test fun leavingTheAppKeepsTheRecording() {
+        open()
+        tapToRecord()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        drafted()
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.see("Send the voice message")
+        assertNotNull(runBlocking { voice.drafts.get(other.id) })
+        rule.tap("Throw away the voice draft")
+        rule.waitUntil(10_000) { voice.drafts.chats.value.isEmpty() }
+        rule.see("Record a voice message")
+    }
+
+    @Test fun pastedPicturesGoTogetherAsPictures() {
+        open()
+        fun png(name: String): Uri {
+            val f = File(app.cacheDir, "$name.png")
+            f.outputStream().use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3B5D4A.toInt()) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return Uri.fromFile(f)
+        }
+        val clip = ClipData(ClipDescription("pictures", arrayOf("image/png")), ClipData.Item(png("one"))).apply { addItem(ClipData.Item(png("two"))) }
+        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        rule.onAllNodes(hasSetTextAction()).onLast().performSemanticsAction(SemanticsActions.PasteText)
+        rule.see("1 of 2")
+        rule.shot("paste-two-pictures")
+    }
+}
