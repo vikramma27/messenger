@@ -1,8 +1,10 @@
 package app.relay
 
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.async
 import android.app.Application
 import android.provider.Settings.Global
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -36,9 +38,23 @@ class BenchApp : App() {
         // Robolectric does not run the start-up provider as a phone does. Without it the app never knows that it is on screen.
         WorkManagerTestInitHelper.initializeTestWorkManager(this)
         Robolectric.buildContentProvider(InitializationProvider::class.java).create()
+        wakeTheScreen()
         phone = Phone("Local User phone", start = false, context = this)
         return BenchGraph(this, phone)
     }
+}
+
+/**
+ * Compose hands work for the screen to one dispatcher that lives as long as the process. It remembers that it has asked the main thread
+ * for a turn. Robolectric empties the main thread's queue between two tests: if the dispatcher was waiting just then, it waits for ever,
+ * and every list of messages in the tests after it stays empty. On a phone nobody empties that queue. So each test starts it afresh.
+ */
+private fun wakeTheScreen() {
+    val d = AndroidUiDispatcher.Main[ContinuationInterceptor]!!
+    fun field(name: String) = d.javaClass.getDeclaredField(name).apply { isAccessible = true }
+    val waiting = field("scheduledTrampolineDispatch").getBoolean(d); val frame = field("scheduledFrameDispatch").getBoolean(d); val queue = field("toRunTrampolined").get(d) as MutableCollection<*>
+    if (waiting || frame || queue.isNotEmpty()) println("SCREEN ASLEEP: waiting $waiting, frame $frame, ${queue.size} left over from the test before")
+    queue.clear(); field("scheduledTrampolineDispatch").setBoolean(d, false); field("scheduledFrameDispatch").setBoolean(d, false)
 }
 
 open class BenchGraph(app: Application, val phone: Phone, private val studio: FakeStudio = FakeStudio(), val outside: FakeOutside = FakeOutside()) : Graph(app) {
