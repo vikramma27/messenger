@@ -300,7 +300,8 @@ class BoardLooksTest {
             "Beadfall" to listOf(b[0].second, b[1].second, b[2].second, b[3].second),
         )
         rule.setContent { Stage(false) }
-        for ((game, list) in sets) {
+        // The seat room is fixed for a game; four people stand in two rows, so tables are compared with others of their size.
+        for ((game, all) in sets) for (list in all.groupBy { it.seats.size }.values) {
             var first: List<androidx.compose.ui.geometry.Rect>? = null
             for (t in list) for (ms in listOf(0L, 300L, 2500L)) {
                 shown = t to false
