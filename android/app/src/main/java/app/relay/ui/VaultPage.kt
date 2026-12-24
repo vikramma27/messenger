@@ -257,7 +257,7 @@ private fun TiedKnot(digits: Int, wrong: Boolean, modifier: Modifier) {
     // The knot is worked out once for its size; each frame only draws it.
     androidx.compose.foundation.layout.Spacer(modifier.drawWithCache {
         val s = size.minDimension / 7.2f; val w = 7.dp.toPx()
-        val parts = Knot.closed(center.x, center.y + 0.3f * s, s, w, 48)
+        val parts = Knot.closed(size.width / 2, size.height / 2 + 0.3f * s, s, w, 48)
         val dots = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 6.dp.toPx())))
         onDrawBehind {
             parts.flatten().forEach { drawPath(it, if (wrong && digits == 0) color else line, style = dots) }

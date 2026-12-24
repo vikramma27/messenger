@@ -8,6 +8,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -119,6 +120,9 @@ class Course { var from: NavKey? = null; var to: NavKey? = null; var pop = false
     /** Called with the page now on top, before the pages are drawn. */
     fun top(k: NavKey?) { if (k != to) { from = to; to = k } }
 }
+
+/** True for the pages that follow the start at once: what the start drew last (the loose thread of the empty list) is already in place. */
+val LocalLanded = staticCompositionLocalOf { false }
 
 /** The pages share one stage, so that a face or a picture can travel from one page into the next. */
 @OptIn(ExperimentalSharedTransitionApi::class)
