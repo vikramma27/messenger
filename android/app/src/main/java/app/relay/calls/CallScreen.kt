@@ -280,13 +280,13 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     var said by remember { mutableStateOf(0.dp) } // where the words end
     val d = androidx.compose.ui.platform.LocalDensity.current
     val face = if (space < 420.dp || told && space - said < 200.dp) 88.dp else 140.dp
-    val centre = if (flat) space / 2 + (if (beside) (-16).dp else 10.dp) else maxOf(space * 0.6f, 250.dp, said + face / 2 + 16.dp).coerceAtMost(space - face / 2 - 24.dp)
+    val centre = if (flat) space / 2 + (if (beside) (-16).dp else 10.dp) else maxOf(space * 0.6f, 250.dp, said + face / 2 + 26.dp).coerceAtMost(space - face / 2 - 24.dp)
     val faceless = told && !flat && said + 12.dp > centre - face / 2 // large print on a small phone: who it is counts more than the picture
     val top by androidx.compose.animation.core.animateDpAsState(if (beside) centre + face / 2 + 4.dp else if (told) 56.dp + high + 12.dp else if (flat) 0.dp else 40.dp, Motion.snappy(true), label = "words")
     val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
     Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
         Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
-            if (!beside) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen)
+            if (!beside && !faceless) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen)
             if (!faceless) Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2).testTag("call-face"), group = c.group)
         }
         Column((if (beside) Modifier.fillMaxWidth(0.5f).align(Alignment.TopEnd) else if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart).statusBarsPadding() else Modifier.fillMaxWidth().onSizeChanged { said = with(d) { it.height.toDp() } }.statusBarsPadding()).padding(start = 24.dp, end = 24.dp, top = top), horizontalAlignment = Alignment.CenterHorizontally) {
