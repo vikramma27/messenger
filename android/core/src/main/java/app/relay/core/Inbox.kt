@@ -17,7 +17,9 @@ internal class Inbox(private val e: Engine) {
                 }
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
             }
-            "room" -> f.room?.let { e.emit(Event.Table(it)) }
+            "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))) }
+            "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
+            "clock" -> socket.clocked()
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }
         }
     }
