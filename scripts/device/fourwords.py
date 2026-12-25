@@ -1,4 +1,4 @@
-"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,alone,pair,three,line,one,call" python run.py.
+"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,alone,pair,three,line,one,call,touches" python run.py.
 The board is read as a screen reader reads it: the loom tells the rows of the word everybody is looking for, the four small cloths the way through the game. A player
 here knows the everyday words of the game and never guesses one that the rows rule out, like somebody who is good at it."""
 import os, re, time
@@ -211,6 +211,27 @@ def one():
     k = keys(); [at(k[c]) for c in 'CRANE']; at(k['Send the guess'])
     for i in range(10): shot(f'f-one-reveal-{i}')
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
+
+def touches():
+    """Every touch counts: the switch before the start turned again and again, and words typed and deleted as quickly as a person does it. For each touch: did Android hand it to the app, and did it do something?"""
+    lost = []; name = 'Four words in a row'
+    for against in ('Contact', 'Play against the app', 'Contact'):
+        table(against); down(name)
+        for n in range(4):
+            was, can, at_ = emu.checked(name); got = emu.handed(A, lambda: sh(f'input tap {at_[0]} {at_[1]}')); now = emu.checked(name)[0]
+            time.sleep(1.5); late = emu.checked(name)[0]; print(f'switch, {against}, touch {n + 1}: {was} -> {now} -> {late}, usable {can}, {got}', flush=True)
+            if now == was: lost.append(f'{against} {n + 1}'); shot(f'FAIL-touch-{len(lost)}'); emu.touches()
+    table('Play against the app'); start_game(); see('Word 1: ', 20); time.sleep(4)
+    for w in ('crane', 'light', 'stomp', 'juicy', 'fable', 'vodka', 'winds', 'hazel', 'proxy', 'quilt'):
+        loom = look()[0]; k = keys()
+        if 'Send the guess' not in k: break
+        old = typing(loom); assert old == '' or old not in w, old
+        got = emu.handed(A, lambda: sh('; '.join(f'input tap {(k[c][0] + k[c][2]) // 2} {(k[c][1] + k[c][3]) // 2}' for c in w.upper()))); there = look()[0]
+        b = k['Delete the last letter']; back = emu.handed(A, lambda: sh('; '.join([f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'] * 5))); then = look()[0]
+        if hand(then) != hand(loom): time.sleep(5); continue # the computer has found the word meanwhile: the letters went with it
+        print(f'{w}: {typing(there)!r} {got}, deleted: {typing(then)!r} {back}', flush=True)
+        if typing(there) != w or typing(then): lost.append(w); shot(f'FAIL-touch-{len(lost)}'); emu.touches(); [at(b) for _ in range(5)]
+    assert not lost, f'touches without effect: {lost}'
 
 def call():
     """Four words out of a video call: the board stands under the two faces, whole, and is played on both phones."""
