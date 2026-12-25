@@ -774,6 +774,15 @@ class HemlineTest {
         touch(middle(geo(6), 40)); assertEquals(listOf(line(40)), sent.toList())
     }
 
+    /** A touch in another's turn is no move, and it does not swallow the next one. */
+    @Test fun aTouchInTheOthersTurnDoesNotSwallowTheNextOne() {
+        begin()
+        val q = Quilt(2).also { it.turn = 1 }; sit(q.table()); val g = geo(5)
+        touch(middle(g, 12)); assertTrue("not my turn: $sent", sent.isEmpty())
+        q.sew(3); shown = q.table(); repeat(8) { pass(500) }
+        touch(middle(g, 12)); assertEquals("one touch, one line", listOf(line(12)), sent.toList())
+    }
+
     /** The table can change while the finger is on the cloth: what is let go is judged by the newest one. */
     @Test fun theTurnEndsUnderTheFinger() {
         begin()

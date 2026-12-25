@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -363,8 +364,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     // A finger may lie on the glass while the table goes on: what it may do is asked again when it is lifted.
     val canNow by rememberUpdatedState<(Int) -> Boolean>({ can(it) })
     val chooseNow by rememberUpdatedState<(Int) -> Boolean>({ choose(it) })
-    val finger = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(finger@{
-        val down = awaitFirstDown()
+    val finger = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(finger@{ down -> // the newest table, read when the finger comes down
         val geo = tray?.geo ?: return@finger
         if (!dealt) { scope.launch { deal.snapTo(1f) }; dealt = true; return@finger }
         if (!reel.current) { reel.skip(); return@finger } // the table is behind: show what is now
@@ -494,7 +494,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             }
                         }) else Deal(here) { deal.value }
                         // One place for each cloth, for screen readers and tests; a finger speaks to the whole tray.
-                        Box(Modifier.fillMaxSize().testTag("tray").semantics { contentDescription = "Tray with ${geo.rows} rows of ${geo.cols} cloths" }.pointerInput(Unit) { awaitEachGesture { finger.value(this) } }) {
+                        Box(Modifier.fillMaxSize().testTag("tray").semantics { contentDescription = "Tray with ${geo.rows} rows of ${geo.cols} cloths" }.pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); finger.value(this, down) } }) {
                             for (i in 0 until n) {
                                 val what = when {
                                     found[i] >= 0 -> "empty, the ${manyOf(cards[i])} are with ${within(who(found[i]))}"

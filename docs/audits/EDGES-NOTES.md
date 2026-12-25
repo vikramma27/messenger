@@ -20,7 +20,7 @@ The place "Note to self": the cloth (`ui/Notes.kt`), the patches (`ui/Bubble.kt`
 | "Delete for everybody" on a note | made no sense, and left "Message deleted" behind | better | one "Delete" with "Undo": `NotesPageTest.theActionsOfANoteAreThoseOfANote` |
 | New chats vanish by themselves (setting) | the notes took the same timer and went too | wrong | repaired: notes stay; `NotesTest.notesDoNotVanishBecauseNewChatsDo` |
 | A message of another chat is kept | "Note to self" in its actions; the other side hears nothing of it | new | `NotesPageTest.aMessageOfAnotherChatIsKept` |
-| A long press on the app's sign | "New note" with the keyboard open | new | `NotesPageTest.aLongPressOnTheAppsSignLeadsToANewNote` |
+| A long press on the app's sign | "New note" with the keyboard open, once: not again on the way back from another page | new | `NotesPageTest.aLongPressOnTheAppsSignLeadsToANewNote` |
 | The notes are hidden | the way from the app's sign goes, an old one asks for the lock first | right | `NotesPageTest.aLongPressOnTheAppsSignLeadsToANewNote` |
 | Small phone, lying down, large text, tablet | the cloth gets narrow or steps aside, nothing is cut | right | `NotesPageTest.onTheNarrowestPhone`, `lyingDown`, `withLargeText`, `onATablet` |
 | A jump to an old note while many notes were pinned since | it lands on the note; what is only told to the chat is not counted | new | `NotesPageTest.aJumpAmongTheNotesCountsOnlyNotes` |
