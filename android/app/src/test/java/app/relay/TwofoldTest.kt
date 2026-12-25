@@ -402,6 +402,17 @@ class TwofoldTest {
         assertEquals(emptyList<String>(), sent)
     }
 
+    /** A touch in another's turn turns nothing, and it does not swallow the next one. */
+    @Test fun aTouchInTheOthersTurnDoesNotSwallowTheNextOne() {
+        rule.setContent { Page(true) }
+        val c = rest(20)[2]
+        show(Trays.table(4, pairs = some, turn = 1)); press(c); rule.waitForIdle()
+        assertEquals("not my turn", emptyList<String>(), sent)
+        shown = Trays.table(5, pairs = some, turn = 0, events = listOf(Trays.fold(1, rest(20)[0], rest(20)[1]))); rule.waitForIdle()
+        press(c); rule.waitForIdle()
+        assertEquals("one touch, one cloth", listOf(act(c)), sent)
+    }
+
     @Test fun nothingIsTurnedWhileTwoLieOpen() {
         rule.mainClock.autoAdvance = false
         moving(); rule.setContent { Page(false) }
