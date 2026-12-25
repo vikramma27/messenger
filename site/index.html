@@ -6,9 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'">
 <title>{{name}}: a private messenger for the people you know</title>
 <meta name="description" content="{{name}} is a free, private messenger for Android. Chats, calls and files are end-to-end encrypted. With games, a vault and an assistant that runs on the phone. No phone number, no e-mail, no password.">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#BF3D24" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#96250E" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#2A0C05">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{name}}">
 <meta property="og:description" content="A private messenger for the people you know. One thread, held by two people.">
@@ -20,99 +19,161 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="anek.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
-<script src="main.js" defer></script>
+<link rel="stylesheet" href="film.css">
+<script src="film.js"></script>
 </head>
 <body>
-<a class="skip" href="#start">Skip to the content</a>
-<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
-  <defs>
-    <linearGradient id="fg1" gradientUnits="userSpaceOnUse" x1="41.1" y1="0" x2="54.5" y2="0"><stop offset="0" stop-color="#F4B93F"/><stop offset="1" stop-color="#F8F6F1"/></linearGradient>
-    <symbol id="sign" viewBox="0 0 108 108"><path d="M-1.46 82.16L-0.25 82.15L1.53 82.12L3.27 82.09L4.96 82.05L6.62 82.01L8.23 81.97L9.81 81.92L11.34 81.86L12.84 81.8L14.31 81.73L15.74 81.65L17.13 81.57L18.49 81.47L19.81 81.38L21.11 81.27L22.37 81.15L23.61 81.03L24.81 80.89L26.37 80.7L27.88 80.48L29.35 80.25L30.77 80L32.15 79.72L33.49 79.42L34.79 79.1L36.05 78.75L37.27 78.38L38.47 77.98L39.63 77.55L40.76 77.09L41.85 76.6L42.66 76.21L34.74 71.32L33.43 71.7L32.05 72.06L30.6 72.38L29.38 72.63L28.1 72.86L26.77 73.07L25.38 73.26L23.94 73.44L22.43 73.61L20.86 73.76L19.64 73.87L18.38 73.96L17.09 74.05L15.76 74.14L14.39 74.21L12.99 74.28L11.54 74.35L10.05 74.4L8.52 74.45L6.95 74.5L5.34 74.54L3.68 74.58L1.98 74.61L0.24 74.64L-1.55 74.66zM66.94 70.84L68.14 70.38L69.32 69.88L70.48 69.33L71.62 68.73L72.74 68.08L73.83 67.37L74.88 66.6L75.89 65.76L76.86 64.86L77.77 63.89L78.63 62.86L79.42 61.75L80.13 60.57L80.77 59.32L81.33 58.01L81.79 56.63L82.16 55.19L82.44 53.69L82.61 52.14L82.68 50.94L82.68 49.45L82.64 48.13L82.55 46.85L82.41 45.6L82.22 44.38L81.99 43.2L81.64 41.77L81.22 40.4L80.72 39.08L80.16 37.82L79.53 36.61L78.83 35.47L78.07 34.39L77.25 33.37L76.37 32.41L75.44 31.52L74.46 30.69L73.44 29.93L72.38 29.23L71.28 28.59L70.15 28.01L68.99 27.49L67.8 27.02L66.59 26.6L65.36 26.24L64.1 25.92L62.82 25.65L61.53 25.42L60.21 25.24L58.89 25.09L57.55 24.98L56.19 24.91L54.82 24.88L54.01 24.87L53.99 32.37L55.19 32.38L56.59 32.44L57.96 32.54L59.28 32.68L60.57 32.86L61.8 33.09L62.99 33.37L64.32 33.75L65.57 34.19L66.74 34.69L67.84 35.25L69 35.97L70.05 36.77L71.01 37.65L71.87 38.63L72.65 39.72L73.25 40.77L73.78 41.93L74.24 43.19L74.57 44.38L74.83 45.66L75.03 47.04L75.13 48.27L75.19 49.58L75.17 50.99L75.05 52.34L74.84 53.58L74.46 54.93L73.98 56.15L73.38 57.26L72.68 58.29L71.87 59.24L70.95 60.12L69.93 60.94L68.8 61.7L67.57 62.39L66.48 62.93L65.33 63.42L64.14 63.88L62.9 64.29L61.62 64.66L60.32 65L58.99 65.3L57.65 65.56L56.3 65.8L54.95 66L53.6 66.18L52.27 66.34L51.74 66.4z" fill="#F8F6F1"/><path d="M53.99 24.87L52.6 24.89L51.21 24.96L49.84 25.07L48.48 25.23L47.14 25.43L45.82 25.68L44.52 25.98L43.24 26.32L41.99 26.72L40.76 27.17L39.56 27.66L38.39 28.21L37.25 28.81L36.15 29.47L35.08 30.18L34.05 30.94L33.07 31.76L32.13 32.63L31.24 33.56L30.4 34.54L29.62 35.58L28.89 36.67L28.23 37.81L27.62 39L27.09 40.24L26.62 41.53L26.22 42.86L25.9 44.23L25.64 45.64L25.46 47.1L25.35 48.59L25.31 49.81L25.33 51.04L25.41 52.24L25.6 53.71L25.89 55.14L26.27 56.53L26.74 57.88L27.29 59.17L27.93 60.42L28.63 61.62L29.41 62.76L30.24 63.86L31.14 64.91L32.08 65.91L33.08 66.86L34.12 67.78L35.19 68.65L36.31 69.48L37.46 70.27L38.64 71.03L39.85 71.76L41.08 72.45L42.33 73.12L43.61 73.75L44.9 74.36L46.21 74.94L47.52 75.5L48.85 76.03L50.18 76.54L51.52 77.03L52.86 77.5L54.19 77.96L55.53 78.39L56.67 78.76L57.95 79.15L59.27 79.51L60.63 79.85L61.8 80.11L63.02 80.34L64.3 80.56L65.63 80.76L67.02 80.95L68.49 81.11L69.72 81.23L71 81.35L72.34 81.45L73.75 81.54L75.22 81.63L76.77 81.71L77.97 81.77L79.23 81.82L80.52 81.86L81.87 81.91L83.26 81.95L84.71 81.98L86.2 82.02L87.75 82.05L89.36 82.08L91.03 82.1L92.75 82.12L94.54 82.14L95.76 82.16L97.02 82.17L98.3 82.18L99.61 82.19L100.96 82.2L102.33 82.2L103.73 82.21L105.17 82.22L106.63 82.22L108.13 82.23L109.66 82.23L109.68 74.73L108.15 74.73L106.66 74.72L105.2 74.72L103.77 74.71L102.37 74.7L101 74.7L99.66 74.69L98.36 74.68L97.08 74.67L95.83 74.66L94.62 74.65L92.84 74.63L91.13 74.6L89.48 74.58L87.89 74.55L86.36 74.52L84.89 74.49L83.46 74.45L82.1 74.41L80.78 74.37L79.51 74.32L78.3 74.27L76.75 74.2L75.28 74.12L73.88 74.04L72.56 73.95L71.31 73.85L69.83 73.71L68.46 73.56L67.16 73.4L65.95 73.23L64.59 73.01L63.32 72.76L62.12 72.5L60.79 72.16L59.52 71.79L58.31 71.4L57.05 71L55.8 70.58L54.55 70.15L53.31 69.7L52.08 69.24L50.86 68.76L49.66 68.27L48.49 67.75L47.33 67.22L46.2 66.67L45.1 66.1L44.03 65.52L42.8 64.79L41.62 64.03L40.5 63.26L39.45 62.45L38.46 61.62L37.55 60.77L36.72 59.89L35.84 58.84L35.07 57.76L34.41 56.65L33.87 55.5L33.43 54.3L33.1 53.05L32.9 51.73L32.81 50.33L32.84 48.95L32.94 47.63L33.12 46.37L33.37 45.18L33.74 43.89L34.2 42.68L34.73 41.55L35.35 40.49L36.04 39.51L36.92 38.47L37.89 37.51L38.82 36.73L39.83 36.01L40.92 35.36L42.07 34.76L43.29 34.23L44.58 33.76L45.74 33.41L46.95 33.11L48.19 32.86L49.47 32.66L50.79 32.51L52.15 32.42L53.53 32.37L54.01 32.37z" fill="#F4B93F"/><path d="M53.99 24.87L52.6 24.89L51.21 24.96L49.84 25.07L48.48 25.23L47.14 25.43L45.82 25.68L44.52 25.98L43.24 26.32L41.99 26.72L40.76 27.17L39.56 27.66L42.59 34.53L43.84 34.02L45.16 33.58L46.34 33.25L47.56 32.98L48.83 32.75L50.13 32.58L51.47 32.46L52.84 32.39L54.01 32.37z" fill="url(#fg1)"/></symbol>
-  </defs>
-</svg>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="stage" aria-hidden="true"><canvas class="cloth"></canvas><canvas class="rope"></canvas></div>
+<canvas class="rope front" aria-hidden="true"></canvas>
+<div class="bars" aria-hidden="true"></div>
 
-<header class="hero cloth" id="top">
-  <nav class="bar wrap" aria-label="Page">
-    <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.14 20.29L2.53 20.24L2.92 20.19L3.29 20.14L3.66 20.08L4.02 20.02L4.37 19.95L4.71 19.88L5.04 19.8L5.37 19.72L5.69 19.64L6 19.55L6.31 19.45L6.61 19.35L6.9 19.25L7.19 19.14L7.47 19.02L7.74 18.9L8.1 18.73L8.19 18.69L5.81 17.3L5.47 17.41L5.11 17.52L4.73 17.61L4.34 17.7L4.04 17.77L3.73 17.83L3.4 17.89L3.07 17.95L2.73 18L2.37 18.05L2.01 18.09L1.88 18.11L1.67 18.15L1.47 18.24L1.29 18.36L1.14 18.52L1.03 18.7L0.95 18.9L0.91 19.12L0.92 19.33L0.96 19.54L1.05 19.74L1.17 19.92L1.33 20.07L1.51 20.18L1.71 20.26L1.92 20.3zM15.6 17.15L15.91 17.05L16.21 16.95L16.51 16.84L16.81 16.72L17.1 16.59L17.39 16.46L17.68 16.31L17.96 16.16L18.23 15.99L18.5 15.82L18.77 15.64L19.02 15.44L19.27 15.23L19.51 15.01L19.74 14.78L19.96 14.53L20.17 14.27L20.37 14L20.55 13.72L20.72 13.42L20.88 13.11L21.02 12.79L21.14 12.46L21.25 12.11L21.34 11.75L21.41 11.39L21.46 11.01L21.49 10.62L21.51 10.22L21.51 9.86L21.5 9.53L21.48 9.2L21.45 8.89L21.42 8.58L21.37 8.27L21.32 7.98L21.23 7.59L21.14 7.22L21.02 6.86L20.89 6.51L20.75 6.17L20.59 5.84L20.42 5.53L20.24 5.23L20.04 4.94L19.83 4.67L19.6 4.41L19.37 4.16L19.12 3.93L18.86 3.71L18.6 3.5L18.32 3.31L18.04 3.13L17.75 2.96L17.45 2.81L17.15 2.67L16.84 2.53L16.52 2.42L16.2 2.31L15.87 2.21L15.54 2.12L15.2 2.04L14.86 1.97L14.51 1.91L14.16 1.86L13.81 1.82L13.45 1.79L13.09 1.76L12.73 1.74L12.37 1.73L12 1.73L12 3.93L12.33 3.93L12.65 3.94L12.96 3.96L13.27 3.98L13.58 4.01L13.88 4.04L14.24 4.1L14.6 4.16L14.94 4.24L15.27 4.33L15.59 4.42L15.9 4.53L16.2 4.65L16.48 4.78L16.75 4.92L17.05 5.11L17.34 5.31L17.6 5.53L17.85 5.76L18.08 6.02L18.3 6.29L18.49 6.59L18.64 6.85L18.77 7.14L18.89 7.44L19 7.76L19.1 8.11L19.17 8.47L19.22 8.78L19.26 9.11L19.29 9.45L19.31 9.8L19.31 10.18L19.29 10.57L19.25 10.94L19.19 11.28L19.1 11.6L19 11.9L18.88 12.18L18.71 12.51L18.51 12.82L18.29 13.1L18.04 13.37L17.77 13.62L17.53 13.81L17.28 13.99L17.01 14.17L16.73 14.33L16.43 14.48L16.12 14.62L15.8 14.75L15.47 14.87L15.13 14.99L14.79 15.09L14.44 15.19L14.08 15.28L13.72 15.36L13.35 15.43L12.98 15.5L12.62 15.56L12.25 15.61L11.89 15.66L11.52 15.7L11.17 15.74z"/><path d="M12 1.73L11.63 1.73L11.25 1.75L10.89 1.77L10.52 1.81L10.16 1.85L9.8 1.9L9.45 1.96L9.1 2.04L8.76 2.12L8.42 2.21L8.09 2.32L7.76 2.43L7.44 2.56L7.12 2.69L6.81 2.84L6.51 3L6.21 3.17L5.93 3.35L5.65 3.54L5.38 3.74L5.11 3.96L4.86 4.18L4.62 4.42L4.39 4.67L4.17 4.93L3.96 5.2L3.77 5.49L3.58 5.78L3.41 6.09L3.26 6.4L3.11 6.73L2.98 7.06L2.87 7.41L2.77 7.76L2.68 8.13L2.61 8.5L2.56 8.88L2.52 9.27L2.5 9.67L2.49 9.98L2.49 10.28L2.51 10.58L2.54 10.98L2.6 11.36L2.68 11.74L2.78 12.1L2.9 12.46L3.03 12.81L3.18 13.15L3.35 13.47L3.54 13.79L3.74 14.1L3.95 14.39L4.17 14.68L4.41 14.96L4.66 15.22L4.92 15.48L5.19 15.73L5.47 15.97L5.76 16.2L6.06 16.42L6.36 16.64L6.67 16.84L6.99 17.04L7.31 17.23L7.64 17.42L7.97 17.6L8.31 17.77L8.65 17.94L9 18.1L9.35 18.26L9.7 18.41L10.06 18.56L10.41 18.7L10.77 18.84L11.13 18.97L11.49 19.1L11.85 19.22L12.21 19.34L12.56 19.46L12.88 19.56L13.24 19.67L13.52 19.75L13.82 19.83L14.12 19.91L14.43 19.98L14.74 20.05L15.07 20.11L15.41 20.17L15.76 20.22L16.13 20.28L16.51 20.32L16.9 20.37L17.21 20.4L17.53 20.43L17.86 20.45L18.2 20.48L18.55 20.5L18.91 20.53L19.29 20.55L19.69 20.57L20.09 20.59L20.51 20.6L20.95 20.62L21.25 20.63L21.56 20.64L21.87 20.65L22.09 20.63L22.29 20.58L22.49 20.48L22.66 20.35L22.8 20.18L22.91 20L22.97 19.79L23 19.58L22.99 19.36L22.93 19.16L22.83 18.96L22.7 18.79L22.54 18.65L22.35 18.54L22.15 18.48L21.93 18.45L21.62 18.44L21.32 18.43L20.88 18.42L20.46 18.4L20.05 18.38L19.66 18.36L19.29 18.35L18.93 18.32L18.58 18.3L18.25 18.28L17.93 18.25L17.62 18.23L17.23 18.19L16.86 18.15L16.5 18.11L16.17 18.06L15.85 18.01L15.54 17.96L15.18 17.89L14.83 17.82L14.5 17.74L14.18 17.65L13.87 17.56L13.57 17.47L13.23 17.36L12.89 17.25L12.55 17.14L12.21 17.02L11.88 16.9L11.54 16.78L11.21 16.65L10.88 16.52L10.55 16.38L10.23 16.25L9.92 16.1L9.6 15.96L9.3 15.81L9 15.65L8.7 15.5L8.42 15.33L8.14 15.17L7.87 15L7.6 14.82L7.35 14.64L7.11 14.46L6.82 14.23L6.54 13.98L6.29 13.74L6.05 13.49L5.83 13.23L5.63 12.96L5.44 12.69L5.28 12.42L5.14 12.13L5.01 11.84L4.91 11.54L4.82 11.23L4.76 10.91L4.71 10.57L4.69 10.22L4.69 9.92L4.7 9.6L4.73 9.3L4.77 8.93L4.84 8.58L4.92 8.24L5.01 7.93L5.12 7.62L5.25 7.33L5.39 7.06L5.54 6.8L5.74 6.5L5.96 6.22L6.2 5.95L6.46 5.7L6.69 5.51L6.93 5.32L7.18 5.15L7.45 4.99L7.73 4.84L8.02 4.7L8.33 4.57L8.64 4.45L8.97 4.35L9.31 4.25L9.66 4.17L10.01 4.1L10.38 4.04L10.68 4L10.98 3.97L11.29 3.95L11.6 3.94L11.92 3.93L12 3.93z"/></svg><span>{{name}}</span></a>
-    <ul>
-      <li><a href="#sealed">Privacy</a></li>
-      <li><a href="#play">Games</a></li>
-      <li><a href="#getting">Download</a></li>
-    </ul>
+<header class="bar">
+  <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.14 20.29L2.53 20.24L2.92 20.19L3.29 20.14L3.66 20.08L4.02 20.02L4.37 19.95L4.71 19.88L5.04 19.8L5.37 19.72L5.69 19.64L6 19.55L6.31 19.45L6.61 19.35L6.9 19.25L7.19 19.14L7.47 19.02L7.74 18.9L8.1 18.73L8.19 18.69L5.81 17.3L5.47 17.41L5.11 17.52L4.73 17.61L4.34 17.7L4.04 17.77L3.73 17.83L3.4 17.89L3.07 17.95L2.73 18L2.37 18.05L2.01 18.09L1.88 18.11L1.67 18.15L1.47 18.24L1.29 18.36L1.14 18.52L1.03 18.7L0.95 18.9L0.91 19.12L0.92 19.33L0.96 19.54L1.05 19.74L1.17 19.92L1.33 20.07L1.51 20.18L1.71 20.26L1.92 20.3zM15.6 17.15L15.91 17.05L16.21 16.95L16.51 16.84L16.81 16.72L17.1 16.59L17.39 16.46L17.68 16.31L17.96 16.16L18.23 15.99L18.5 15.82L18.77 15.64L19.02 15.44L19.27 15.23L19.51 15.01L19.74 14.78L19.96 14.53L20.17 14.27L20.37 14L20.55 13.72L20.72 13.42L20.88 13.11L21.02 12.79L21.14 12.46L21.25 12.11L21.34 11.75L21.41 11.39L21.46 11.01L21.49 10.62L21.51 10.22L21.51 9.86L21.5 9.53L21.48 9.2L21.45 8.89L21.42 8.58L21.37 8.27L21.32 7.98L21.23 7.59L21.14 7.22L21.02 6.86L20.89 6.51L20.75 6.17L20.59 5.84L20.42 5.53L20.24 5.23L20.04 4.94L19.83 4.67L19.6 4.41L19.37 4.16L19.12 3.93L18.86 3.71L18.6 3.5L18.32 3.31L18.04 3.13L17.75 2.96L17.45 2.81L17.15 2.67L16.84 2.53L16.52 2.42L16.2 2.31L15.87 2.21L15.54 2.12L15.2 2.04L14.86 1.97L14.51 1.91L14.16 1.86L13.81 1.82L13.45 1.79L13.09 1.76L12.73 1.74L12.37 1.73L12 1.73L12 3.93L12.33 3.93L12.65 3.94L12.96 3.96L13.27 3.98L13.58 4.01L13.88 4.04L14.24 4.1L14.6 4.16L14.94 4.24L15.27 4.33L15.59 4.42L15.9 4.53L16.2 4.65L16.48 4.78L16.75 4.92L17.05 5.11L17.34 5.31L17.6 5.53L17.85 5.76L18.08 6.02L18.3 6.29L18.49 6.59L18.64 6.85L18.77 7.14L18.89 7.44L19 7.76L19.1 8.11L19.17 8.47L19.22 8.78L19.26 9.11L19.29 9.45L19.31 9.8L19.31 10.18L19.29 10.57L19.25 10.94L19.19 11.28L19.1 11.6L19 11.9L18.88 12.18L18.71 12.51L18.51 12.82L18.29 13.1L18.04 13.37L17.77 13.62L17.53 13.81L17.28 13.99L17.01 14.17L16.73 14.33L16.43 14.48L16.12 14.62L15.8 14.75L15.47 14.87L15.13 14.99L14.79 15.09L14.44 15.19L14.08 15.28L13.72 15.36L13.35 15.43L12.98 15.5L12.62 15.56L12.25 15.61L11.89 15.66L11.52 15.7L11.17 15.74z"/><path d="M12 1.73L11.63 1.73L11.25 1.75L10.89 1.77L10.52 1.81L10.16 1.85L9.8 1.9L9.45 1.96L9.1 2.04L8.76 2.12L8.42 2.21L8.09 2.32L7.76 2.43L7.44 2.56L7.12 2.69L6.81 2.84L6.51 3L6.21 3.17L5.93 3.35L5.65 3.54L5.38 3.74L5.11 3.96L4.86 4.18L4.62 4.42L4.39 4.67L4.17 4.93L3.96 5.2L3.77 5.49L3.58 5.78L3.41 6.09L3.26 6.4L3.11 6.73L2.98 7.06L2.87 7.41L2.77 7.76L2.68 8.13L2.61 8.5L2.56 8.88L2.52 9.27L2.5 9.67L2.49 9.98L2.49 10.28L2.51 10.58L2.54 10.98L2.6 11.36L2.68 11.74L2.78 12.1L2.9 12.46L3.03 12.81L3.18 13.15L3.35 13.47L3.54 13.79L3.74 14.1L3.95 14.39L4.17 14.68L4.41 14.96L4.66 15.22L4.92 15.48L5.19 15.73L5.47 15.97L5.76 16.2L6.06 16.42L6.36 16.64L6.67 16.84L6.99 17.04L7.31 17.23L7.64 17.42L7.97 17.6L8.31 17.77L8.65 17.94L9 18.1L9.35 18.26L9.7 18.41L10.06 18.56L10.41 18.7L10.77 18.84L11.13 18.97L11.49 19.1L11.85 19.22L12.21 19.34L12.56 19.46L12.88 19.56L13.24 19.67L13.52 19.75L13.82 19.83L14.12 19.91L14.43 19.98L14.74 20.05L15.07 20.11L15.41 20.17L15.76 20.22L16.13 20.28L16.51 20.32L16.9 20.37L17.21 20.4L17.53 20.43L17.86 20.45L18.2 20.48L18.55 20.5L18.91 20.53L19.29 20.55L19.69 20.57L20.09 20.59L20.51 20.6L20.95 20.62L21.25 20.63L21.56 20.64L21.87 20.65L22.09 20.63L22.29 20.58L22.49 20.48L22.66 20.35L22.8 20.18L22.91 20L22.97 19.79L23 19.58L22.99 19.36L22.93 19.16L22.83 18.96L22.7 18.79L22.54 18.65L22.35 18.54L22.15 18.48L21.93 18.45L21.62 18.44L21.32 18.43L20.88 18.42L20.46 18.4L20.05 18.38L19.66 18.36L19.29 18.35L18.93 18.32L18.58 18.3L18.25 18.28L17.93 18.25L17.62 18.23L17.23 18.19L16.86 18.15L16.5 18.11L16.17 18.06L15.85 18.01L15.54 17.96L15.18 17.89L14.83 17.82L14.5 17.74L14.18 17.65L13.87 17.56L13.57 17.47L13.23 17.36L12.89 17.25L12.55 17.14L12.21 17.02L11.88 16.9L11.54 16.78L11.21 16.65L10.88 16.52L10.55 16.38L10.23 16.25L9.92 16.1L9.6 15.96L9.3 15.81L9 15.65L8.7 15.5L8.42 15.33L8.14 15.17L7.87 15L7.6 14.82L7.35 14.64L7.11 14.46L6.82 14.23L6.54 13.98L6.29 13.74L6.05 13.49L5.83 13.23L5.63 12.96L5.44 12.69L5.28 12.42L5.14 12.13L5.01 11.84L4.91 11.54L4.82 11.23L4.76 10.91L4.71 10.57L4.69 10.22L4.69 9.92L4.7 9.6L4.73 9.3L4.77 8.93L4.84 8.58L4.92 8.24L5.01 7.93L5.12 7.62L5.25 7.33L5.39 7.06L5.54 6.8L5.74 6.5L5.96 6.22L6.2 5.95L6.46 5.7L6.69 5.51L6.93 5.32L7.18 5.15L7.45 4.99L7.73 4.84L8.02 4.7L8.33 4.57L8.64 4.45L8.97 4.35L9.31 4.25L9.66 4.17L10.01 4.1L10.38 4.04L10.68 4L10.98 3.97L11.29 3.95L11.6 3.94L11.92 3.93L12 3.93z"/></svg>{{name}}</a>
+  <nav aria-label="Page">
+    <a href="#sealed">Privacy</a>
+    <a href="#play">Games</a>
+    <a href="#getting">Download</a>
   </nav>
-  <div class="hero-in wrap">
-    <svg class="sign hero-sign" data-start viewBox="0 0 108 108" overflow="visible" aria-hidden="true" focusable="false">
-      <path class="tail tail-l" d="M-4000 78.41H1"/>
-      <use href="#sign"/>
-      <path class="tail tail-r" d="M105 78.48H4000"/>
-    </svg>
-    <h1 class="wordmark">{{name}}</h1>
-    <div class="hero-copy">
-      <p class="lede">A private messenger for the people you know.</p>
-      <p>Chats, voice and video calls, files, games, a vault and an assistant that runs on the phone. Free, with no adverts and no tracking.</p>
-      <p class="get"><a class="btn" href="{{download}}">Download for Android</a><span>Free, about 32 MB. Android 8 or newer.</span></p>
-      <p class="follow"><a href="#start">Follow the thread <span aria-hidden="true">&#8595;</span></a></p>
-    </div>
-  </div>
 </header>
+<a class="btn float" href="{{download}}">Download for Android</a>
 
 <main id="main">
 
-<section class="ch" id="start" aria-labelledby="start-t" data-ch>
-  <div class="wrap ch-in solo">
-    <div class="ch-text" data-rise>
-      <h2 id="start-t"><span class="k" data-knot></span>Start in a minute.</h2>
-      <p class="big">No phone number, no e-mail, no password. Nothing to host either: the service is always on.</p>
+<section class="act overture" id="top" data-act="overture" data-dye="madder">
+  <div class="hold">
+    <h1 class="wordmark" data-letters>{{name}}</h1>
+    <div class="opening">
+      <p class="lede">A private messenger for the people you know.</p>
+      <p class="small">Chats, voice and video calls, files, games, a vault and an assistant that runs on the phone. Free, with no adverts and no tracking.</p>
+      <p class="get"><a class="btn" href="{{download}}">Download for Android</a><span>Free, about 32 MB. Android 8 or newer.</span></p>
     </div>
-    <ol class="steps" data-rise>
-      <li><b>Install</b><span>the app from this page.</span></li>
-      <li><b>Choose a name</b><span>the one your people will see.</span></li>
-      <li><b>Connect</b><span>with an invitation. That is all.</span></li>
-    </ol>
+    <p class="hint" aria-hidden="true">Pull the thread</p>
   </div>
 </section>
 
-<section class="ch" id="threads" aria-labelledby="threads-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="threads-t"><span class="k" data-knot></span>Every chat is a thread.</h2>
-      <p class="big">Each person is a thread in a dye of their own. Their messages are tied to it, and a knot marks what you have not read.</p>
-      <p>Write, send photos and documents, record a voice message, or make a group for the family or the weekend.</p>
-      <p>Photos and videos stay in the chat for as long as you like. A phone that has lost one gets it back from another phone in the same chat.</p>
+<section class="act none" id="start" data-act="none" data-dye="night" aria-labelledby="none-t">
+  <div class="hold">
+    <h2 id="none-t"><span>No phone number.</span> <span>No e-mail.</span> <span>No password.</span></h2>
+    <p class="big after">Choose a name, send an invitation, talk. Nothing to host either: the service is always on.</p>
+  </div>
+</section>
+
+<section class="act say" id="say" data-act="say" data-dye="night" aria-labelledby="say-t">
+  <div class="hold">
+    <div class="beats">
+      <div class="beat"><h2 id="say-t">Say it to one person.</h2><p class="big own"><label for="own">Try words of your own. They stay on this page.</label><input id="own" type="text" maxlength="26" autocomplete="off" placeholder="The lake at six?"></p></div>
+      <div class="beat"><h2>On its way it is only yarn.</h2><p class="big">Messages, files and calls are end-to-end encrypted with Signal's own library: PQXDH to begin, then the Double Ratchet.</p></div>
+      <div class="beat"><h2>On their phone, words again.</h2><p class="big">Only the phones in the chat can open them.</p></div>
     </div>
-    <div class="ch-media duo" data-rise>
-      <picture class="phone"><source srcset="shots/chats-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/chats.webp" width="412" height="892" loading="lazy" decoding="async" alt="The chat list: a person and two groups, each with a mark in its own dye, and a status waiting to be seen."></picture>
-      <picture class="phone"><source srcset="shots/talk-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/talk.webp" width="412" height="892" loading="lazy" decoding="async" alt="A conversation: a photo of a lake at dusk, a Tamil message and a voice message, tied to a thread down the left edge."></picture>
+    <div class="line" data-line aria-hidden="true">The lake at six?</div>
+    <p class="fine carried">The service that carries it sees who sends to whom, when and how much. Not the words.</p>
+  </div>
+</section>
+
+<section class="act reel" id="inside" data-act="reel" data-dye="woad" aria-label="Inside the app">
+  <div class="hold">
+    <div class="device" aria-hidden="true"></div>
+    <article class="shot" id="threads" data-dye="woad" data-word="threads">
+      <div class="copy">
+        <h2>Every chat is a thread.</h2>
+        <p class="big">Each person is a thread in a dye of their own. Their messages are tied to it, and a knot marks what you have not read.</p>
+      </div>
+      <div class="pic"><img src="shots/chats.webp" width="412" height="892" loading="lazy" decoding="async" alt="The chat list: a person and two groups, each with a mark in its own dye, and a status waiting to be seen."></div>
+    </article>
+    <article class="shot" id="talk" data-dye="spruce" data-word="keepsakes">
+      <div class="copy">
+        <h2>What you share stays.</h2>
+        <p class="big">Write, send photos and documents, record a voice message, or make a group for the family or the weekend.</p>
+        <p class="fine">Photos and videos stay in the chat for as long as you like. A phone that has lost one gets it back from another phone in the same chat.</p>
+      </div>
+      <div class="pic"><img src="shots/talk.webp" width="412" height="892" loading="lazy" decoding="async" alt="A conversation: a photo of a lake at dusk, a Tamil message and a voice message, tied to a thread down the left edge."></div>
+    </article>
+    <article class="shot" id="calls" data-dye="indigo" data-word="voices">
+      <div class="copy">
+        <h2>Two cords in a call.</h2>
+        <p class="big">On screen you are two cords, one for each of you. While you talk, they twist into one braid.</p>
+        <p class="fine">Voice and video calls, one to one or with the whole group.</p>
+      </div>
+      <div class="pic"><img src="shots/call-dark.webp" width="412" height="892" loading="lazy" decoding="async" alt="A voice call: two cords braided under the other person's name, with mute, speaker, video and end buttons."></div>
+    </article>
+    <article class="shot" id="table" data-dye="plum" data-word="together">
+      <div class="copy">
+        <h2>Bored of only talking?</h2>
+        <p class="big">Set up a game without hanging up. The board gets the room, and the faces stay beside it.</p>
+      </div>
+      <div class="pic"><img src="shots/table.webp" width="412" height="892" loading="lazy" decoding="async" alt="A game of Homeward during a call: the board fills the page, and both people stand above it."></div>
+    </article>
+    <article class="shot" id="later" data-dye="marigold" data-word="tomorrow">
+      <div class="copy">
+        <h2>Write now. It arrives at the right moment.</h2>
+        <p class="big">Choose a time instead of sending at once. The message waits below the NOW line, on the dashed part of the thread.</p>
+        <p class="fine">It goes from your phone: if the phone is off then, it goes once the phone is back on. After 12 hours it asks you first.</p>
+      </div>
+      <div class="pic"><img src="shots/later.webp" width="412" height="892" loading="lazy" decoding="async" alt="Sends later: a birthday message for this evening waits on a dashed thread, with Send now and Change time."></div>
+    </article>
+    <article class="shot" id="assistant" data-dye="moss" data-word="at home">
+      <div class="copy">
+        <h2>An assistant that stays on the phone.</h2>
+        <p class="big">It sums up a chat, translates, rewrites your text and drafts a reply, in English, Tamil and Tanglish. It reads your chats on the phone and sends nothing anywhere.</p>
+        <details class="fine"><summary>What it needs</summary><p>It needs a phone with a built-in model, or a one-time model download: 1 GB for English only, 2.5 GB for English and Tamil, or 3.5 GB for Tanglish too. Without either, only the simple helpers are there.</p></details>
+        <figure class="tongues">
+        <p><span class="tag">English</span><span lang="en">Come a little early tomorrow, all right?</span></p>
+        <p><span class="tag" lang="ta">தமிழ்</span><span lang="ta">நாளைக்கு கொஞ்சம் சீக்கிரம் வா, சரியா?</span></p>
+        <p><span class="tag">Tanglish</span><span lang="ta-Latn">Naalaikku konjam seekiram vaa, sariyaa?</span></p>
+        <figcaption>One line, three ways.</figcaption>
+      </figure>
+      </div>
+      <div class="pic"><img src="shots/assistant.webp" width="412" height="892" loading="lazy" decoding="async" alt="The assistant: asked to sum up a chat, it lists the days and times found there, in Tamil and in English."></div>
+    </article>
+  </div>
+</section>
+
+<section class="act parade" id="play" data-act="parade" data-dye="madder" aria-labelledby="play-t">
+  <div class="hold">
+    <ul class="line-of-flags">
+      <li class="flag d-indigo"><span class="cloth-of"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><rect x="7" y="14" width="13" height="13" rx="3" opacity=".5"/><rect x="25" y="14" width="13" height="13" rx="3"/><rect x="43" y="14" width="13" height="13" rx="3" opacity=".5"/><rect x="61" y="14" width="13" height="13" rx="3" opacity=".5"/><rect x="25" y="34" width="13" height="13" rx="3"/><rect x="43" y="34" width="13" height="13" rx="3" opacity=".5"/></g><g fill="currentColor"><path d="M25 27V17L38 27zM25 47V37L38 47z"/><rect x="79" y="13" width="15" height="15" rx="3"/><rect x="6" y="33" width="15" height="15" rx="3"/><rect x="60" y="33" width="15" height="15" rx="3"/><rect x="79" y="33" width="15" height="15" rx="3"/><rect x="6" y="53" width="15" height="15" rx="3"/><rect x="24" y="53" width="15" height="15" rx="3"/><rect x="42" y="53" width="15" height="15" rx="3"/><rect x="60" y="53" width="15" height="15" rx="3"/><rect x="79" y="53" width="15" height="15" rx="3"/><circle cx="9" cy="84" r="5"/><circle cx="91" cy="84" r="5"/><rect x="9" y="82.5" width="82" height="3"/></g></svg><b>Hushword</b><span>1 to 6 people</span><i>Find the hidden word.</i></span></li>
+      <li class="flag d-marigold"><span class="cloth-of"><svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="currentColor" fill="none"><path d="M10 12H90" stroke-width="5" stroke-linecap="round"/><path d="M27 12V88M50 12V88M73 12V88" stroke-width="3"/></g><g fill="currentColor"><circle cx="27" cy="78" r="9"/><circle cx="50" cy="34" r="9"/><circle cx="50" cy="78" r="9"/></g><g fill="var(--dye)" stroke="currentColor" stroke-width="4"><rect x="19" y="47" width="16" height="16"/><rect x="65" y="70" width="16" height="16"/></g></svg><b>Beadfall</b><span>2 people</span><i>Four in a row, on strings.</i></span></li>
+      <li class="flag d-spruce"><span class="cloth-of"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4"><rect x="13" y="13" width="27" height="27" rx="5"/><rect x="60" y="13" width="27" height="27" rx="5"/><rect x="13" y="60" width="27" height="27" rx="5"/><rect x="60" y="60" width="27" height="27" rx="5"/></g><g fill="currentColor"><path d="M26.5 20l6.5 6.5-6.5 6.5-6.5-6.5zM73.5 20.5l6.5 11h-13zM68 68h11v11H68zM50 41.500l8.500 8.500-8.500 8.500-8.500-8.500z"/><circle cx="26.500" cy="73.500" r="5.500"/><circle cx="50" cy="31" r="2"/><circle cx="50" cy="69" r="2"/><circle cx="31" cy="50" r="2"/><circle cx="69" cy="50" r="2"/><circle cx="50" cy="25" r="2"/><circle cx="50" cy="75" r="2"/><circle cx="25" cy="50" r="2"/><circle cx="75" cy="50" r="2"/><circle cx="50" cy="19" r="2"/><circle cx="50" cy="81" r="2"/><circle cx="19" cy="50" r="2"/><circle cx="81" cy="50" r="2"/><circle cx="50" cy="13" r="2"/><circle cx="50" cy="87" r="2"/><circle cx="13" cy="50" r="2"/><circle cx="87" cy="50" r="2"/></g></svg><b>Homeward</b><span>2 to 4 people</span><i>Race your pieces home.</i></span></li>
+      <li class="flag hung"><span class="cloth-of"><img src="shots/homeward.webp" width="412" height="892" loading="lazy" decoding="async" alt="Homeward: a square race board with a yard in each corner, the die and whose turn it is."></span></li>
+      <li class="flag d-woad"><span class="cloth-of"><svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="currentColor" stroke-width="5" fill="var(--dye)"><rect x="32" y="20" width="36" height="54" rx="6" transform="rotate(-22 50 100)"/><rect x="32" y="20" width="36" height="54" rx="6" transform="rotate(22 50 100)"/><rect x="32" y="20" width="36" height="54" rx="6"/></g><g fill="currentColor"><path d="M50 34l9 15H41z"/><rect x="38.500" y="31" width="9" height="9" transform="rotate(-22 50 100)"/><circle cx="57" cy="35.500" r="5" transform="rotate(22 50 100)"/></g></svg><b>Shades</b><span>2 to 6 people</span><i>Match colours, empty your hand.</i></span></li>
+      <li class="flag hung"><span class="cloth-of"><img src="shots/shades.webp" width="412" height="892" loading="lazy" decoding="async" alt="Shades: a card game with numbered cards in colours."></span></li>
+    </ul>
+    <div class="copy">
+      <h2 id="play-t">Four games of our own.</h2>
+      <p class="big">Everybody plays on their own phone, and the invitation appears in the chat. No one free? Play against the app.</p>
+      <p class="fine">Hints are off until you want them, and only you see yours. The app keeps the score between you and each friend, game by game.</p>
     </div>
   </div>
 </section>
 
-<section class="ch flip" id="calls" aria-labelledby="calls-t" data-ch data-braid>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="calls-t"><span class="k" data-knot></span>Two cords in a call.</h2>
-      <p class="big">Voice and video calls, one to one or with the whole group.</p>
-      <p>On screen you are two cords, one for each of you. While you talk, they twist into one braid.</p>
-      <p>Bored of only talking? Set up a game without hanging up. The board gets the room, and the faces stay beside it.</p>
-    </div>
-    <div class="ch-media fan" data-rise>
-      <picture class="phone"><source srcset="shots/call-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/call.webp" width="412" height="892" loading="lazy" decoding="async" alt="A voice call: two cords braided under the other person's name, with mute, speaker, video and end buttons."></picture>
-      <picture class="phone"><source srcset="shots/table-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/table.webp" width="412" height="892" loading="lazy" decoding="async" alt="A game of Homeward during a call: the board fills the page, and both people stand above it."></picture>
-    </div>
-  </div>
+<section class="act roll" id="more" data-act="roll" data-dye="night" aria-labelledby="more-t">
+  <h2 id="more-t">Also on the thread</h2>
+  <ul class="credits">
+    <li class="d-marigold"><b>Live location</b><span>Show where you are while you are on your way.</span></li>
+    <li class="d-moss"><b>Events</b><span>A time and a place, for everyone in the chat.</span></li>
+    <li class="d-spruce"><b>Polls</b><span>Ask the group and count the answers.</span></li>
+    <li class="d-woad"><b>Lists and reminders</b><span>Shared by both of you; a reminder rings on their phone even when yours is off.</span></li>
+    <li class="d-indigo"><b>Drawings</b><span>Sketch it with a finger and send it.</span></li>
+    <li class="d-plum"><b>Stickers</b><span>For when words are too many.</span></li>
+    <li class="d-rose"><b>Voice messages</b><span>Speak instead of typing.</span></li>
+    <li class="d-madder"><b>Contacts</b><span>Send someone's details in a chat.</span></li>
+    <li class="d-marigold"><b>Disappearing messages</b><span>They remove themselves after the time you set.</span></li>
+    <li class="d-moss"><b>Locked chats</b><span>A chat that opens only after you unlock it.</span></li>
+    <li class="d-spruce"><b>Vault</b><span>Photos, documents and notes with their own PIN.</span></li>
+    <li class="d-woad"><b>Status</b><span>A short post for the people you know.</span></li>
+  </ul>
 </section>
 
-<section class="ch" id="sealed" aria-labelledby="sealed-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="sealed-t"><span class="k" data-knot></span>Sealed, and what is not.</h2>
-      <p class="big">Messages, files and calls are end-to-end encrypted with Signal's own library: PQXDH to begin, then the Double Ratchet. Only the phones in the chat can open them.</p>
-      <p>A service still has to carry them, and some things it cannot help seeing. Here they are, plainly.</p>
+<section class="act truth" id="sealed" data-act="truth" data-dye="indigo" aria-labelledby="sealed-t">
+  <div class="wrap">
+    <div class="copy" data-rise>
+      <h2 id="sealed-t">Sealed, and what is not.</h2>
+      <p class="big">A service still has to carry your messages, and some things it cannot help seeing. Here they are, plainly.</p>
       <p>While the app is closed, Google wakes your phone when something comes. Google learns that the phone was woken, not by whom or why, and you can switch that off.</p>
       <p><a href="privacy.html">Everything about it, on one page</a></p>
     </div>
-    <div class="ch-media ledger" data-rise>
+    <div class="ledger" data-rise>
       <div class="seal">
         <h3>Sealed between the phones</h3>
         <ul>
@@ -120,7 +181,6 @@
           <li>photos, files and voice messages</li>
           <li>voice and video calls</li>
         </ul>
-        <div class="weave" aria-hidden="true"><span></span><span></span><span></span></div>
       </div>
       <div class="open">
         <h3>What the service can see</h3>
@@ -136,115 +196,33 @@
   </div>
 </section>
 
-<section class="ch" id="more" aria-labelledby="more-t" data-ch>
-  <div class="wrap ch-in solo">
-    <div class="ch-text" data-rise>
-      <h2 id="more-t"><span class="k" data-knot></span>Everything else, tied on.</h2>
-      <p class="big">The small things people do every day, each on its own thread.</p>
-    </div>
-    <ul class="rack" data-rise>
-      <li class="d-marigold"><b>Live location</b><span>Show where you are while you are on your way.</span></li>
-      <li class="d-moss"><b>Events</b><span>A time and a place, for everyone in the chat.</span></li>
-      <li class="d-spruce"><b>Polls</b><span>Ask the group and count the answers.</span></li>
-      <li class="d-woad"><b>Lists and reminders</b><span>Shared by both of you; a reminder rings on their phone even when yours is off.</span></li>
-      <li class="d-indigo"><b>Drawings</b><span>Sketch it with a finger and send it.</span></li>
-      <li class="d-plum"><b>Stickers</b><span>For when words are too many.</span></li>
-      <li class="d-rose"><b>Voice messages</b><span>Speak instead of typing.</span></li>
-      <li class="d-madder"><b>Contacts</b><span>Send someone's details in a chat.</span></li>
-      <li class="d-marigold"><b>Disappearing messages</b><span>They remove themselves after the time you set.</span></li>
-      <li class="d-moss"><b>Locked chats</b><span>A chat that opens only after you unlock it.</span></li>
-      <li class="d-spruce"><b>Vault</b><span>Photos, documents and notes with their own PIN.</span></li>
-      <li class="d-woad"><b>Status</b><span>A short post for the people you know.</span></li>
-    </ul>
-  </div>
-</section>
-
-<section class="ch flip" id="play" aria-labelledby="play-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="play-t"><span class="k" data-knot></span>Four games of our own.</h2>
-      <p class="big">Find the hidden word, drop your beads, race home, play your cards. Everybody plays on their own phone, and the invitation appears in the chat.</p>
-      <p>Hints are off until you want them, and only you see yours. The app keeps the score between you and each friend, game by game. No one free? Play against the app. In a call you play on: the faces stay in sight above the board.</p>
-      <ul class="games">
-        <li class="d-indigo"><b>Hushword</b><span>1 to 6 people</span></li>
-        <li class="d-marigold"><b>Beadfall</b><span>2 people</span></li>
-        <li class="d-madder"><b>Homeward</b><span>2 to 4 people</span></li>
-        <li class="d-woad"><b>Shades</b><span>2 to 6 people</span></li>
-      </ul>
-    </div>
-    <div class="ch-media fan" data-rise>
-      <picture class="phone"><source srcset="shots/shades-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/shades.webp" width="412" height="892" loading="lazy" decoding="async" alt="Shades: a card game with numbered cards in colours."></picture>
-      <picture class="phone"><source srcset="shots/homeward-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/homeward.webp" width="412" height="892" loading="lazy" decoding="async" alt="Homeward: a square race board with a yard in each corner, the die and whose turn it is."></picture>
-    </div>
-  </div>
-</section>
-
-<section class="ch" id="assistant" aria-labelledby="assistant-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="assistant-t"><span class="k" data-knot></span>An assistant that stays on the phone.</h2>
-      <p class="big">It sums up a chat, translates, rewrites your text and drafts a reply, in English, Tamil and Tanglish. It reads your chats on the phone and sends nothing anywhere.</p>
-      <figure class="tongues">
-        <p><span class="tag">English</span><span lang="en">Come a little early tomorrow, all right?</span></p>
-        <p><span class="tag" lang="ta">தமிழ்</span><span lang="ta">நாளைக்கு கொஞ்சம் சீக்கிரம் வா, சரியா?</span></p>
-        <p><span class="tag">Tanglish</span><span lang="ta-Latn">Naalaikku konjam seekiram vaa, sariyaa?</span></p>
-        <figcaption>One line, three ways.</figcaption>
-      </figure>
-      <p class="note">It needs a phone with a built-in model, or a one-time model download: 1 GB for English only, 2.5 GB for English and Tamil, or 3.5 GB for Tanglish too. Without either, only the simple helpers are there.</p>
-    </div>
-    <div class="ch-media" data-rise>
-      <picture class="phone"><source srcset="shots/assistant-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/assistant.webp" width="412" height="892" loading="lazy" decoding="async" alt="The assistant: asked to sum up a chat, it lists the days and times found there, in Tamil and in English."></picture>
-    </div>
-  </div>
-</section>
-
-<div class="now" data-now role="separator" aria-label="Now. Below this line is what is still to come.">
-  <span class="now-label">Now<time data-now-time></time></span>
-</div>
-
-<section class="ch future flip" id="later" aria-labelledby="later-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="later-t"><span class="k" data-knot></span>Write now. It arrives at the right moment.</h2>
-      <p class="big">Choose a time instead of sending at once. The message waits below the NOW line, on the dashed part of the thread.</p>
-      <p>It goes from your phone: if the phone is off then, it goes once the phone is back on. After 12 hours it asks you first.</p>
-    </div>
-    <div class="ch-media" data-rise>
-      <picture class="phone"><source srcset="shots/later-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/later.webp" width="412" height="892" loading="lazy" decoding="async" alt="Sends later: a birthday message for this evening waits on a dashed thread, with Send now and Change time."></picture>
-    </div>
-  </div>
-</section>
-
-<section class="ch future" id="getting" aria-labelledby="getting-t" data-ch>
-  <div class="wrap ch-in">
-    <div class="ch-text" data-rise>
-      <h2 id="getting-t"><span class="k" data-knot></span>Get it here.</h2>
+<section class="act getting" id="getting" data-act="getting" data-dye="madder" aria-labelledby="getting-t">
+  <div class="wrap">
+    <div class="copy" data-rise>
+      <h2 id="getting-t">Take your end of the thread.</h2>
       <p class="big">{{name}} is not in the Play Store. It comes straight from this page, free of charge.</p>
       <p class="get"><a class="btn" href="{{download}}">Download for Android</a><span>About 32 MB. Android 8 or newer, 64-bit.</span></p>
-      <ol class="steps dashed">
+      <ol class="steps">
         <li><b>Open the downloaded file</b><span>on your phone, not on a computer.</span></li>
         <li><b>Allow it</b><span>Android asks once whether your browser may install apps, and it may say that it does not know the maker. It asks this for every app from outside the Play Store.</span></li>
         <li><b>Start it and choose a name</b><span>and you are in.</span></li>
       </ol>
-      <p>Somebody invited you? Open their link on your phone. It brings the app along, the app finds the invitation by itself, and the two of you are connected.</p>
-      <p>An invitation is good for one person, for 7 days, and whoever has it can connect with you. In person is safest: then the safety code counts as checked.</p>
-      <p class="note">This is a test version. A newer one goes over the old one, and your chats stay. <a href="https://github.com/{{repo}}/releases">All versions and what is new in them</a></p>
     </div>
-    <div class="ch-media" data-rise>
-      <picture class="phone"><source srcset="shots/invite-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/invite.webp" width="412" height="892" loading="lazy" decoding="async" alt="Your invitation: a QR code on a hanging tag, with Send as a link, Copy and New code."></picture>
+    <div class="invited" data-rise>
+      <div class="pic"><img src="shots/invite.webp" width="412" height="892" loading="lazy" decoding="async" alt="Your invitation: a QR code on a hanging tag, with Send as a link, Copy and New code."></div>
+      <h3>Somebody invited you?</h3>
+      <p>Open their link on your phone. It brings the app along, the app finds the invitation by itself, and the two of you are connected.</p>
+      <p class="fine">An invitation is good for one person, for 7 days, and whoever has it can connect with you. In person is safest: then the safety code counts as checked.</p>
     </div>
+    <p class="fine test">This is a test version. A newer one goes over the old one, and your chats stay. <a href="https://github.com/{{repo}}/releases">All versions and what is new in them</a></p>
   </div>
 </section>
 
-<section class="end cloth" id="end" aria-labelledby="end-t" data-end>
-  <div class="wrap end-in">
-    <svg class="sign end-sign" data-endsign viewBox="0 0 108 108" overflow="visible" aria-hidden="true" focusable="false">
-      <path class="tail tail-l" d="M-4000 78.41H1"/>
-      <use href="#sign"/>
-      <path class="tail tail-r" d="M105 78.48H4000"/>
-    </svg>
+<section class="act finale" id="end" data-act="finale" data-dye="night" aria-labelledby="end-t">
+  <div class="hold">
     <h2 id="end-t">One thread, held by two people.</h2>
-    <p>{{name}} is free. No adverts, no tracking, nothing to sell.</p>
+    <p class="big">{{name}} is free. No adverts, no tracking, nothing to sell.</p>
+    <p><a class="btn" href="{{download}}">Download for Android</a></p>
   </div>
 </section>
 
