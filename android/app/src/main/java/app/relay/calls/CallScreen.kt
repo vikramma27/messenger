@@ -373,7 +373,20 @@ private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, la
     Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
     Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
-    Say(name, Type.caption, color = label, lines = 2, align = TextAlign.Center) // the second line only where the first is too narrow
+    Under(name, label)
+}
+
+/** The name under a button. Two words may stand on two lines; one word is never broken: with large text on a narrow phone its letters are smaller instead. */
+@Composable
+private fun Under(name: String, color: Color) = BoxWithConstraints(contentAlignment = Alignment.TopCenter) {
+    val style = Type.caption
+    val measure = androidx.compose.ui.text.rememberTextMeasurer(4)
+    val room = constraints.maxWidth
+    val fit = remember(name, style, room, androidx.compose.ui.platform.LocalDensity.current) {
+        val wide = name.split(' ').maxOf { measure.measure(it, style, softWrap = false, maxLines = 1).size.width }
+        if (constraints.hasBoundedWidth && wide > room) (room - 1f).coerceAtLeast(1f) / wide else 1f
+    }
+    Say(name, if (fit < 1f) style.copy(fontSize = style.fontSize * fit) else style, color = color, lines = 2, align = TextAlign.Center)
 }
 
 @Composable
