@@ -241,7 +241,7 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) // also over a game table
+    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
 
     /** A chat as its notification shows it: who wrote last and the unread messages, at most eight. */
     private class Talk(val chat: Chat, val who: Contact, val list: List<Triple<Message, Contact?, app.relay.core.FileRow?>>)

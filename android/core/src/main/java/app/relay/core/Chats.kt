@@ -410,6 +410,13 @@ class Chats internal constructor(private val e: Engine) {
         reading = e.scope.launch { delay(400); if (e.shows(chat)) read(chat) }
     }
 
+    /** What came after the message [from] was read on another page, as during a call. Reading reaches back to the start: with older messages unread it is left for the chat itself. */
+    suspend fun readFrom(chat: String, from: Long): Boolean {
+        if (e.tx { unread(chat).any { it.id <= from } }) return false
+        read(chat)
+        return true
+    }
+
     suspend fun read(chat: String) = e.tx {
         val c = chat(chat) ?: return@tx
         val all = unread(chat)

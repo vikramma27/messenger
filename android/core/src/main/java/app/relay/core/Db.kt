@@ -303,6 +303,9 @@ interface Dao {
     /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
+    /** What was said in [chat] after the message [from], newest first: the words of a running call. Counted by arrival, for the other phone's clock may be wrong. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND id>:from AND deleted=0 AND $HERE AND kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL}) ORDER BY id DESC LIMIT 60") fun sinceFlow(chat: String, from: Long): Flow<List<MessageItem>>
+    @Query("SELECT COALESCE(MAX(id),0) FROM Message WHERE chat=:chat") fun newestId(chat: String): Long
     /** A chat from its start, a part at a time: what comes after [at] and [id]. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE AND (at>:at OR at=:at AND id>:id) ORDER BY at, id LIMIT :n") fun onwards(chat: String, at: Long, id: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
