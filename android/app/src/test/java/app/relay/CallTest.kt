@@ -125,9 +125,7 @@ class CallTest {
             pass("screens closed", 15) { a.call == null && b.call == null }
         }
         val ring = rang.sorted()[2]; val up = on.sorted()[2]
-        java.io.File("build/measurements").apply { mkdirs() }.resolve("call.txt").writeText("ring reaches the other engine: median $ring ms of $rang
-answer to both connected: median $up ms of $on
-")
+        java.io.File("build/measurements").apply { mkdirs() }.resolve("call.txt").writeText("ring reaches the other engine: median $ring ms of $rang\nanswer to both connected: median $up ms of $on\n")
         assertTrue("the ring takes $ring ms to arrive", ring < 3000)
         assertTrue("connecting takes $up ms after the answer", up < 5000)
     }
