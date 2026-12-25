@@ -1,0 +1,10 @@
+[
+ { "id": "here", "voice": "bm_george", "speed": 0.86, "gap": 1.6, "say": "Here, in the last light of the screen, we find one of nature's shyest creatures." },
+ { "id": "dots", "voice": "bm_george", "speed": 0.88, "gap": 0.7, "say": "Somebody is typing." },
+ { "id": "gone", "voice": "bm_george", "speed": 0.86, "gap": 1.3, "say": "And it is gone." },
+ { "id": "wait", "voice": "bm_george", "speed": 0.86, "gap": 0.9, "say": "We must not move. It frightens easily." },
+ { "id": "back", "voice": "bm_george", "speed": 0.9, "gap": 1.1, "say": "There! It has returned." },
+ { "id": "eleven", "voice": "bm_george", "speed": 0.86, "gap": 0.8, "say": "Eleven minutes. What could it be building? A letter? A poem?" },
+ { "id": "k", "voice": "bm_george", "speed": 0.82, "gap": 2.0, "say": "Okay.", "show": "“Ok.”" },
+ { "id": "magnificent", "voice": "bm_george", "speed": 0.8, "gap": 1.0, "say": "Magnificent." }
+]
