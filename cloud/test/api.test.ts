@@ -927,7 +927,7 @@ describe("page, headers, pairing", () => {
     try {
       const r = await fresh(s).do("GET", "/");
       const page = r.bytes.toString();
-      for (const words of [`href="${download}"`, "Get Wagtongue", "It finds this invitation by itself.", "I have the app: Open in Wagtongue", "clipboard.writeText", "Copy"]) assert.ok(page.includes(words), words);
+      for (const words of [`href="${download}"`, "Get Wagtongue", "It finds this invitation by itself.", "If it does not, open this link once more.", "I have the app: Open in Wagtongue", "clipboard.writeText", "Copy"]) assert.ok(page.includes(words), words);
       assert.ok(!page.includes("Ask the person who invited you for it"), "nobody has to ask for the app any more");
       assert.ok(!/server/i.test(page), "no word server");
       // What stands in the page's script is a script: a quote too many would leave a page whose buttons do nothing.
