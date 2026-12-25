@@ -30,6 +30,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Each turn begins with a moment to watch the last move | the clock counted "3, 2, 1" there; now it stands full | `RingTest.theMomentToWatchIsNoCountIn` |
 | Sentences that were not true (ten minutes, a week, "took you out", "up to a day") | corrected; when a table goes is now worked out from the table itself | `TableEdgesTest.aForgottenTableSaysWhenItGoes` |
 | Hushword: others are done while I still guess | not said anywhere; now it is | `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
+| Hushword, one word: nobody finds it, or both give up | pieces of the empty rows and half of "Gave up" looked out between the cards of the result; now the loom steps back and the cards stand together | `CardsAndWordsTest.nobodyFoundTheWordAndTheLoomStepsBack`, `CardsAndWordsTest.nobodyFoundTheWordOnTheSmallestPhone`, `CardsAndWordsTest.nobodyFoundTheWordLyingDown` |
 | Half a word is typed when the app lock closes over the table | the letters were gone | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
 | A table is left in the list while "Your turn" stands outside the app | the notification stayed | `TableEdgesTest.aTableLeftOnTheOtherPhoneGoesQuietly` |
 | A table is left while an answer about it, or a word the service had sent before, is still on its way | the table came back into the list | `TableEdgesTest.wordFromBeforeTheLeavingDoesNotBringTheTableBack` |

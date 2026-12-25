@@ -59,8 +59,13 @@ def write(w, before=None):
     have = typing(loom)
     if have != w: # did the touch reach the app, and does the key work now?
         shot(f'LOST-letters-{len(LOST)}'); emu.touches(); LOST.append(f'typed {w} in {took:.1f} s, there was {have!r}'); print('LOST', LOST[-1], flush=True)
-        letters_away(5); [(at(KEYS[c]), time.sleep(.2)) for c in w.upper()]; time.sleep(.4); have = typing(look()[0])
-        assert have == w or 'Send the guess' not in keys(), f'{LOST[-1]}; typed slowly once more: {have!r}'
+        for _ in range(4): # slowly once more, so that the game goes on; each loss is counted, and the step is red at its end
+            if have: letters_away(len(have))
+            [(at(KEYS[c]), time.sleep(.2)) for c in w.upper()]; time.sleep(.4); loom = look()[0]; have = typing(loom)
+            if have == w: break
+            if 'Send the guess' not in keys() or was and hand(loom) != was: return False
+            LOST.append(f'typed {w} slowly, there was {have!r}'); print('LOST', LOST[-1], flush=True)
+        assert have == w, f'the word cannot be typed at all: {LOST}'
     return have == w
 def go(): at(KEYS['Send the guess'])
 def send(): at(keys()['Send the guess'])
@@ -157,7 +162,7 @@ def together():
     # Both type: two rows of letters, the first who sends takes the row, the other keeps their letters.
     write('light'); shot('f-pair-both'); send(); time.sleep(3.5); shot('f-pair-both-sent'); front(B); time.sleep(1.5); loom, c, w = look(); shot('f-pair-both-b'); assert typing(loom) == 'cra', loom; assert rows(loom)[0][0] == 'light', loom
     # What was tried there is refused for everybody.
-    write('light'); send(); time.sleep(.8); see('tried LIGHT here already', 5); shot('f-pair-tried'); [at(k['Delete the last letter']) for _ in range(5)]
+    write('light'); send(); time.sleep(.8); see('tried LIGHT here already', 5); shot('f-pair-tried'); letters_away(5)
 
 def pair():
     """Two people: letters are seen while they are typed, both work at once, both count the same, and the last word ends it for both."""
@@ -237,8 +242,13 @@ def one():
     except AssertionError as x: LOST.append(str(x)); print('LOST', x, flush=True); assert not emu.checked('Four words in a row')[0], x # the second touch has turned it off: the rest is seen as well
     shot('f-one-lobby')
     home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); down('One word'); shot('f-one-guest'); front(A); start_game(); time.sleep(4); see('Send the guess'); w = look()[2]; assert 'Word 1: ' not in w, w; shot('f-one')
-    k = keys(); [at(k[c]) for c in 'CRANE']; at(k['Send the guess'])
+    k = keys(); [at(k[c]) for c in 'CRANE']; shot('f-one-typed'); at(k['Send the guess'])
     for i in range(10): shot(f'f-one-reveal-{i}')
+    if not find('Row 2 of 8'): # a letter was missing: the guess never went
+        LOST.append('typed CRANE for the one word, and the guess did not go: see f-one-typed'); print('LOST', LOST[-1], flush=True); emu.touches()
+        [at(k['Delete the last letter']) for _ in range(6)]; [(at(k[c]), time.sleep(.3)) for c in 'CRANE']; at(k['Send the guess'])
+        for i in range(10): shot(f'f-one-reveal-{i}')
+        see('Row 2 of 8', 10)
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
     time.sleep(2); shot('f-one-end'); nothing_lost()
 
