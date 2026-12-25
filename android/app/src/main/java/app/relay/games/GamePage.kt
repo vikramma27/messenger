@@ -314,7 +314,7 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
+            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
             LobbyScore(t, names)
             Section("Seats")
             Card {

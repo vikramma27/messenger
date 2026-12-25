@@ -167,7 +167,9 @@ class CloudPageTest {
     private fun looks(name: String, dark: Boolean = false, scale: Float = 1f) {
         enter(); note("Lamp oil"); photo(5); rule.work { e.save { it.copy(textScale = scale, theme = if (dark) app.relay.core.Theme.DARK else app.relay.core.Theme.LIGHT) } }
         page(); rule.see("Your own copy in Google Drive"); rule.shot("cloud-$name-off"); assertEquals(name, emptyList<String>(), rule.stumbles())
-        connect(); rule.see("In your Drive since"); rule.shot("cloud-$name-on"); assertEquals(name, emptyList<String>(), rule.stumbles())
+        connect(); rule.see("In your Drive since"); rule.shot("cloud-$name-on")
+        assertEquals("$name: the words of the message bar stand in line with those in the cards", 32f, rule.see("Everything is in your Google Drive").fetchSemanticsNode().boundsInRoot.left / rule.density.density, 1f)
+        assertEquals(name, emptyList<String>(), rule.stumbles())
     }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun inTheDark() = looks("dark", dark = true)
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("narrow")

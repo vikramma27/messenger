@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -93,6 +95,10 @@ class NotesPageTest {
         rule.runOnUiThread { nav.go(Page.You) }; rule.tap("Note to self")
         rule.see("A cloth only you can see"); rule.shot("notes-empty")
         assertTrue("the words speak of the cloth above, so its bare threads are there", rule.onAllNodes(hasTestTag("notes-cloth")).fetchSemanticsNodes(false).isNotEmpty())
+        // nothing is woven yet: the threads are the same from edge to edge, without a seam in the middle of nothing
+        rule.onNodeWithTag("notes-cloth").captureRoboImage("build/shots/notes-empty-cloth.png")
+        val b = android.graphics.BitmapFactory.decodeFile("build/shots/notes-empty-cloth.png")
+        for (y in 0 until b.height) { val l = b.getPixel(b.width / 10, y); val r = b.getPixel(b.width * 9 / 10, y); for (s in listOf(0, 8, 16)) assertTrue("line $y: ${Integer.toHexString(l)} and ${Integer.toHexString(r)}", kotlin.math.abs((l shr s and 255) - (r shr s and 255)) <= 6) }
         rule.write("Message", "Buy lamp oil #home"); rule.tap("Send")
         rule.holds("the note is there") { notes().size == 1 }
         rule.gone("A cloth only you can see"); rule.see("Buy lamp oil"); rule.see("1 note · only on your devices")

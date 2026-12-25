@@ -125,6 +125,8 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A poll and an event with double text | the time was cut in the poll and not there at all in the event; now it goes below when there is no room beside | `EvenTest.alsoWithDoubleText` |
 | A sheet that is opened from a row in a card | it took over the margin of the card, 4 dp beside its own heading | `EvenTest.headingsStandInLineWithWhatTheyAreOver` |
 | Beadfall asks before a risky drop, with large text | the sentence and both buttons ended in dots; now shorter words that fit | `BoardLooksTest.largeText` |
+| "Note to self" without a single note | the bare threads changed their tone at three quarters of the width, as if a cloth ended there; now they are the same from edge to edge | `NotesPageTest.anEmptyPlaceSaysWhatItIsFor` |
+| The line at the bottom that says what was done | it was 4 dp wider than the cards above it, and its words began 4 dp beside theirs | `CloudPageTest.withDoubleText` |
 | A short chat list with the row "Bring somebody in" | its words began 16 dp to the left of the names above | `EvenTest.whatBringsSomebodyInStandsInLineWithTheNames` |
 | Headings on the pages of a new group and in the sheet of the lock | 4 dp beside the fields and answers they stand over | `EvenTest.headingsStandInLineWithWhatTheyAreOver` |
 | A long explanation beside a switch (maps, link previews) | eight lines of three words; now it goes below, over the whole card | `EvenTest.aLongExplanationIsNotSqueezedBesideItsSwitch` |
