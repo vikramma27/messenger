@@ -59,6 +59,7 @@ the service, so those cases come first; then the hand, what is seen and said, th
 | Touched while there is no connection | nothing is sent, and nothing later | `TwofoldTest.aBusyTableTakesNothing`, `TwofoldTableTest.aClothDuringALostConnection` |
 | The turn ends under the finger | asked again when it is lifted: nothing is sent for another's turn | `TwofoldTest.theTurnEndsUnderTheFinger` |
 | My pair still flies and I want to go on | not while it is tied, then at once: the flight ends | `TwofoldTest.aHandNeedNotWaitForTheFlight` |
+| The flight is ended by my touch | the pair hung in the air until the next act, in the old state of the shared reel (every game: a skipped act was drawn once more at its old time and stayed so); now it lies on its pile and counts | `TwofoldTest.aHandNeedNotWaitForTheFlight` |
 | Touched while the cloths are being dealt | they lie there at once; it is no turn | `TwofoldTest.aTouchEndsTheDeal` |
 | Found places, open cloths, another's turn, somebody who only watches | nothing | `TwofoldTest.onlyWhatMayBeTurned` |
 

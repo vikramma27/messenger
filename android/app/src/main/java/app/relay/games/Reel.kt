@@ -190,6 +190,7 @@ class Reel internal constructor(first: Table, still: Boolean) {
         var behind = waiting(t) // the acts waiting behind this one, measured again only when news comes
         while (take == mine) {
             val now = withFrameMillis { it }
+            if (take != mine) return // skipped while this waited for the frame: the end is on the screen already and must stay there
             if (news) behind = waiting(t)
             // what is still to be shown: the rest of this act and those waiting behind it
             val left = (length - done).toLong() + behind
