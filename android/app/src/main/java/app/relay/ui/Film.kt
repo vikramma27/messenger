@@ -113,7 +113,7 @@ fun PageStage(stack: List<NavKey>, onBack: () -> Unit, entries: (NavKey) -> NavE
             NavDisplay(
                 stack, onBack = onBack, transitionSpec = { Film.page(way, false, still) }, popTransitionSpec = { Film.page(way, true, still) },
                 predictivePopTransitionSpec = { Film.page(way, true, still, finger = true) },
-                entryProvider = { k -> val e = entries(k); NavEntry(k, e.contentKey, e.metadata) { Pane(k, way) { e.Content() } } },
+                entryProvider = { k -> val e = entries(k); NavEntry(k, e.contentKey, e.metadata) { Pane(k, way, stack) { e.Content() } } },
             )
         }
     }
@@ -140,7 +140,7 @@ val LocalPane = compositionLocalOf<AnimatedVisibilityScope?> { null }
  */
 @OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 @Composable
-fun Pane(key: NavKey, way: Course, content: @Composable () -> Unit) {
+fun Pane(key: NavKey, way: Course, stack: List<NavKey>, content: @Composable () -> Unit) {
     val scope = LocalNavAnimatedContentScope.current
     val still = Ui.still
     val dye = Ui.dye.solid
@@ -148,9 +148,13 @@ fun Pane(key: NavKey, way: Course, content: @Composable () -> Unit) {
     val away = t.animateFloat({ tween(if (way.pop) Film.BACK else Film.PAGE, easing = LinearEasing) }, label = "edge") { if (it == EnterExitState.Visible) 0f else 1f }
     val lift = remember(key) { Film.lifted(key) }
     // A page on its way out takes no more touches: the second tap of a double tap on "Send" would send the same thing once more.
-    val leaves = t.targetState != EnterExitState.Visible
+    // Asked at each touch and of the stack itself: the movement begins some frames after the page was let go.
+    val held = Modifier.pointerInput(key, stack, t) { awaitPointerEventScope { while (true) {
+        val touch = awaitPointerEvent(PointerEventPass.Initial)
+        if (key !in stack || t.targetState != EnterExitState.Visible) touch.changes.forEach { it.consume() }
+    } } }
     CompositionLocalProvider(LocalPane provides scope) {
-        Box(Modifier.fillMaxSize().then(if (leaves) Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } } else Modifier).then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
+        Box(Modifier.fillMaxSize().then(held).then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
             drawContent()
             if (still || lift) return@drawWithContent
             val a = away.value
