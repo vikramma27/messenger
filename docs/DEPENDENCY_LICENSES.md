@@ -199,6 +199,7 @@ Further models that the app finds on the site's list show their licence as the s
 | com.google.android.datatransport:transport-api | 2.2.1 | Apache-2.0 |
 | com.google.android.datatransport:transport-backend-cct | 2.3.3 | Apache-2.0 |
 | com.google.android.datatransport:transport-runtime | 2.2.6 | Apache-2.0 |
+| com.google.android.gms:play-services-auth | 22.0.0 | Android SDK licence |
 | com.google.android.gms:play-services-base | 18.5.0 | Android SDK licence |
 | com.google.android.gms:play-services-basement | 18.9.0 | Android SDK licence |
 | com.google.android.gms:play-services-tasks | 18.2.0 | Android SDK licence |

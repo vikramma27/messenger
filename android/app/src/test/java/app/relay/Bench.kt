@@ -116,6 +116,10 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val calls by lazy { Calls(this, { studio }, outside) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
+    /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
+    val google = FakeGrant()
+    val cloud = app.relay.core.FolderShelf(File(phone.root, "cloud"))
+    override val attics by lazy { app.relay.work.Attics(app, google) { cloud } }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }
@@ -201,4 +205,18 @@ class FakePush : app.relay.work.Pusher {
     /** What Google gives when it is asked for a new one. */
     @Volatile var next: String? = null
     override suspend fun renew() { renewed++; address = next }
+}
+
+/** Stands in for Google's page about the person's Drive. */
+class FakeGrant : app.relay.work.Grant {
+    @Volatile override var possible = false
+    /** What Google says next: yes, no, or nobody is reached. */
+    @Volatile var says: app.relay.work.Grant.Answer? = app.relay.work.Grant.Answer.Pass("pass")
+    /** How often the person chose an account; whose permission was given back. */
+    @Volatile var chosen = 0
+    @Volatile var back: String? = null
+    override suspend fun ask(choose: Boolean): app.relay.work.Grant.Answer { if (choose) chosen++; return says ?: throw java.io.IOException("google") }
+    override fun read(said: Intent?) = says!!
+    override suspend fun forget(pass: String) = Unit
+    override suspend fun giveBack(mail: String) { back = mail }
 }

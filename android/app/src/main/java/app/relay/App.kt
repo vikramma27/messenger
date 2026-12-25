@@ -25,9 +25,11 @@ import app.relay.ui.Recorder
 import app.relay.ui.Taken
 import app.relay.ui.Talk
 import app.relay.ui.Walls
+import app.relay.work.Attics
 import app.relay.work.Backups
 import app.relay.work.Delivery
 import app.relay.work.Pusher
+import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Notifier
@@ -104,6 +106,8 @@ open class Graph(val app: Application) {
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
     val delivery by lazy { Delivery(this) }
+    /** The copy in the person's own Google Drive; tests put a folder here. */
+    open val attics by lazy { Attics(app, googleGrant(app)) }
 
     val lock = AppLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
@@ -139,6 +143,7 @@ open class Graph(val app: Application) {
                 return@launch
             }
             lock.begin(e)
+            e.attic.shelf = { attics.shelf }
             state.value = State.Open(e)
             launch(Dispatchers.Main) { run(e) }
         }
@@ -183,6 +188,7 @@ open class Graph(val app: Application) {
                 if (joined) Backups.plan(app)
             }
         }
+        scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         scope.launch {
             var was = false

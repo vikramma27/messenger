@@ -327,12 +327,14 @@ class Accounts internal constructor(private val e: Engine) {
             // or cannot be reached. The page for a signed-out phone says what can be done.
             val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw x
             val m = old.copy(device = 0)
-            e.save { it.copy(backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
+            e.save { it.copy(backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, attic = false, atticLast = 0, atticError = "") }
             e.tx { settle(m) }
             signOut()
             m
         }
     }
+
+    internal suspend fun openHalf(door: ServerRef, id: String, proof: ByteArray) = api(door).openHalf(id, proof)
 
     /** Whether the service no longer has this phone's account: then [reopen] is possible. Null when that cannot be told now. */
     suspend fun accountGone(): Boolean? {
@@ -388,7 +390,7 @@ class Accounts internal constructor(private val e: Engine) {
             val m = old.copy(device = s.deviceId, handle = s.handle)
             // The choices of the person come along; what belongs to the old phone does not: its permissions and its folder for backups.
             val kept = e.tx { kv(Engine.SETTINGS) }?.let { json.decodeFromString(Settings.serializer(), it.decodeToString()) } ?: Settings()
-            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, missedLocked = false,
+            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, attic = false, atticLast = 0, atticError = "", missedLocked = false,
                 messageTone = tone(kept.messageTone, had), groupTone = tone(kept.groupTone, had), ringTone = tone(kept.ringTone, had)) }
             // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
             // they come with the next connection (see [handOver]), while the service still keeps the copy.

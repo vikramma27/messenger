@@ -16,6 +16,9 @@ const SHARE_LIFE_MS = 600000;
 /** The app's goodbye lives a week, and goes out right before the account is deleted. */
 const GOODBYE_TTL_MS = 7 * 86400000;
 const GOODBYE_AGE_MS = 600000;
+/** Of the halves of one account so many stay, and so many wrong codes may be tried. */
+const HALVES = 3;
+const HALF_TRIES = 10;
 const RECENT_MAX = 20000;
 /** The daily allowance is counted in tenths: a message handed straight to a connected phone is one, a stored one is ten. */
 const STORED = 10;
@@ -372,6 +375,7 @@ export class Store {
       this.run("DELETE FROM invites WHERE creator=?", id);
       for (const d of this.duels(id)) this.run("DELETE FROM duels WHERE me=? AND other=? AND kind=?", d.with, id, d.kind);
       this.run("DELETE FROM duels WHERE me=?", id);
+      this.dropHalves(id);
       this.run("DELETE FROM accounts WHERE id=?", id);
       if (this.accountCount > 0) this.accountCount--;
       return blobs.map((b) => str(b.id));
@@ -936,6 +940,48 @@ export class Store {
 
   pairPut(id: string, slot: "new" | "old", note: Uint8Array): void {
     this.run(`UPDATE pairs SET ${slot}_note=? WHERE id=?`, ab(note), id);
+  }
+
+  // ---- halves: what opens the copy a person keeps in their own cloud, together with their code
+
+  /** The newest few of an account stay: a new code counts only once the phone has written it down beside the copy. */
+  putHalf(id: string, account: string, proof: Uint8Array, half: Uint8Array): void {
+    this.tx(() => {
+      const now = Math.max(Date.now(), int(this.one("SELECT COALESCE(MAX(at),0) AS n FROM halves WHERE account=?", account)!.n) + 1);
+      this.run("INSERT INTO halves(id,account,proof,half,at) VALUES(?,?,?,?,?)", id, account, ab(proof), ab(half), now);
+      this.run("DELETE FROM halves WHERE account=? AND id NOT IN (SELECT id FROM halves WHERE account=? ORDER BY at DESC LIMIT ?)", account, account, HALVES);
+    });
+  }
+
+  /** How many tries are left, for the phone that made it. Null: it is gone. */
+  halfLeft(id: string, account: string): number | null {
+    const r = this.one("SELECT wrong FROM halves WHERE id=? AND account=?", id, account);
+    return r ? HALF_TRIES - int(r.wrong) : null;
+  }
+
+  /**
+   * The half for the right proof. A wrong one is counted before anything is said about it, and the last wrong one takes the half away
+   * for good: a code has six digits only, and nobody may try them all.
+   */
+  openHalf(id: string, proof: Uint8Array): { half: Uint8Array } | { left: number } | null {
+    return this.tx(() => {
+      const r = this.one("SELECT proof,half,wrong FROM halves WHERE id=?", id);
+      if (!r) return null;
+      if (equalBytes(bytes(r.proof), proof)) {
+        if (int(r.wrong) > 0) this.run("UPDATE halves SET wrong=0 WHERE id=?", id);
+        return { half: bytes(r.half) };
+      }
+      const left = HALF_TRIES - int(r.wrong) - 1;
+      if (left <= 0) this.run("DELETE FROM halves WHERE id=?", id);
+      else this.run("UPDATE halves SET wrong=wrong+1 WHERE id=?", id);
+      return { left: Math.max(0, left) };
+    });
+  }
+
+  /** [id] empty: all of the account, except [but]. */
+  dropHalves(account: string, id = "", but = ""): void {
+    if (id) this.run("DELETE FROM halves WHERE id=? AND account=?", id, account);
+    else this.run("DELETE FROM halves WHERE account=? AND id<>?", account, but);
   }
 
   // ---- upkeep
