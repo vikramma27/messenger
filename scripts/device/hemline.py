@@ -4,7 +4,7 @@ import re, time
 import emu
 from emu import sh, see, tap, tapif, shot, words, find, nodes
 from e2e import A, B, home, front, down, press, answer, callpage
-from games import play as page, start_game, invite, hints
+from games import play as page, start_game, hints
 
 SIDES = ('top', 'right', 'bottom', 'left')
 def look():
@@ -52,9 +52,13 @@ def line(k, drawn=False):
         p, w = look()
     raise AssertionError(f'the line {side} of {at} was touched twice and is not there')
 
+def pick():
+    """The Play page of the first phone, down to Hemline."""
+    page(A); down('Hemline'); time.sleep(.5); shot('h-page'); tap('Hemline', exact=True)
+
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""
-    page(A); shot('h-page'); tap('Hemline', exact=True); time.sleep(1.5); shot('h-new'); tap('Play against the app'); see('Gold thread'); time.sleep(1); shot('h-lobby')
+    pick(); time.sleep(1.5); shot('h-new'); tap('Play against the app'); see('Gold thread'); time.sleep(1); shot('h-lobby')
     down('do not see your hints'); shot('h-lobby-hints'); start_game()
     for i in range(6): shot(f'h-open-{i}') # the cloth of the opening, the pins falling
     turn(); hints(True); lost = 0
@@ -77,7 +81,9 @@ def play():
 
 def pair():
     """Two people: each line of one is there on the other's phone; one leaves in the middle and the other has won."""
-    invite('Hemline'); time.sleep(3); shot('h-pair-start')
+    pick(); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot('h-pair-lobby')
+    home(B); tap('Local User', exact=True); time.sleep(2); shot('h-pair-invite'); tap('Join', exact=True); time.sleep(2); shot('h-pair-joined')
+    front(A); start_game(); time.sleep(3); shot('h-pair-start')
     for k in range(9):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p); done = line(k, drawn=k % 2 == 1); assert done; shot(f'h-pair-{k}{n}')
@@ -90,7 +96,7 @@ def call():
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
-    callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('h-call-choice'); tap('Hemline'); time.sleep(4)
+    callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); down('Hemline'); shot('h-call-choice'); tap('Hemline', exact=True); time.sleep(4)
     front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); time.sleep(6); shot('h-call-start')
     try:
         for k in range(3):
