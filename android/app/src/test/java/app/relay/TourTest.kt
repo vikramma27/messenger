@@ -283,7 +283,7 @@ class TourTest {
         page("new-chat", false) { to(Page.NewChat) }
         page("new-group", false) { to(Page.NewGroup()) }
         page("edit-group", false) { to(Page.EditGroup(group)) }
-        page("give-card", false) { to(Page.GiveCard(other.id)) }
+        page("give-card", false) { to(Page.GiveCard(other.id)); rule.tap("Type it in") }
         page("meeting", false) { to(Page.Meeting(other.id)) }
         page("new-status", false) { to(Page.NewStatus(false)) }
         page("profile", false) { to(Page.Profile) }

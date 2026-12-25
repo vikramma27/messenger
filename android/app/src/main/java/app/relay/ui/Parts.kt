@@ -450,18 +450,19 @@ fun Field(
 }
 
 
-/** What does not fit scrolls, so that the last button can be reached on a small phone and with large text. [own]: the content brings a list or a scroller of its own. */
+/** What does not fit scrolls, so that the last button can be reached on a small phone and with large text. [own]: the content brings a list or a scroller of its own.
+ * [flush]: a whole page stands in it, down to the edge or the keyboard, on the colour of a page. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> ModalBottomSheet(
-    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
+fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> ModalBottomSheet(
+    onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = if (flush) Ui.c.bg else Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
     dragHandle = {
         // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
         val c = Ui.c.lineStrong; val pluck = rememberPluck(); val still = Ui.still
         LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
         Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
     },
-) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = if (flush) 0.dp else 12.dp)) {
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
     Said()
 } } } }

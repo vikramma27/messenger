@@ -196,6 +196,15 @@ fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).
     if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
 }
 
+/** The phone's own bar with the clock, [high] dp high. */
+fun Rule.clock(high: Int) {
+    runOnUiThread {
+        val room = androidx.core.graphics.Insets.of(0, (high * activity.resources.displayMetrics.density).toInt(), 0, 0)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), room).build())
+    }
+    waitForIdle()
+}
+
 /** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
 fun Rule.keyboard(high: Int) {
     runOnUiThread {
@@ -227,8 +236,10 @@ fun Rule.crooked(): List<String> {
             val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
             if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
         }
-        val key = generateSequence(n) { it.parent }.take(4).any { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
-        if (key && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
+        // A name on a button stands there alone; where more words stand in one key, it is a row with a person's name or a message, and those may be long.
+        val key = generateSequence(n) { it.parent }.take(4).firstOrNull { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
+        fun texts(x: androidx.compose.ui.semantics.SemanticsNode): Int = (if (x.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null) 1 else 0) + x.children.sumOf(::texts)
+        if (key != null && texts(key) == 1 && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
     }
     return seen.toList()
 }

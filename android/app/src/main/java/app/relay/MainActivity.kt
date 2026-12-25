@@ -26,6 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import app.relay.core.Theme
 import app.relay.ui.AppTheme
 import app.relay.ui.Root
+import app.relay.ui.Signs
 import app.relay.ui.foreign
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -41,6 +42,8 @@ class MainActivity : FragmentActivity() {
     val door = MutableStateFlow<Door?>(null)
     /** Where the person is; tests go straight to a page with it. */
     internal var nav: app.relay.ui.Nav? = null
+    /** Which pages want white signs on the system bars, and which dark ones. */
+    internal val signs = Signs()
     /** Pages with something very private on them; no screenshots while any is open. */
     private var private = 0
 
