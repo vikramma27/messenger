@@ -191,11 +191,11 @@ class Notifier(private val graph: Graph) {
             val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }.filter { it !in keep }
             if (gone.isNotEmpty()) { ShortcutManagerCompat.removeDynamicShortcuts(app, gone); ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
         }
-        // A chat that has just been hidden takes its reactions along, and what stands there of its messages loses name and words; later ones show without a name.
+        // A chat that has just been hidden takes its reactions and its status along, and what stands there of its messages and of a missed call loses name and words; later ones show without a name.
         val now = all.filter { it.hidden }.map { it.id }.toSet()
         val fresh = now - (hidden ?: now)
         hidden = now
-        fresh.forEach { manager.cancel("r-$it", MESSAGE); again(e, it) }
+        fresh.forEach { id -> listOf("r-", "s-", "f-").forEach { manager.cancel(it + id, MESSAGE) }; again(e, id); unnamed(id) }
     }
 
     /** Drawing a picture takes a moment, and the chat may be hidden meanwhile: it is looked at once more right before it is offered. */
@@ -252,7 +252,7 @@ class Notifier(private val graph: Graph) {
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request"))
             is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id, shown = "You are connected"))
-            is Event.Quiet -> again(e, x.chat)
+            is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
@@ -297,13 +297,28 @@ class Notifier(private val graph: Graph) {
 
     /**
      * Something changed in a chat whose notification may be up: read here or on another phone, a message edited, deleted
-     * or gone by its timer. Nothing unread: it goes. Otherwise it shows what is true now, without a sound.
+     * or gone by its timer. Nothing unread: it goes. Otherwise it shows what is true now, without a sound. A missed call has
+     * nothing to do with a message that was taken back: it stands until the chat was [seen].
      */
-    private suspend fun again(e: Engine, id: String) {
+    private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
         val t = talkOf(e, id)
-        if (t == null || t.list.isEmpty() || !e.settings.value.notify) { clear(id); return }
-        if (showing(id)) post(e, t, quiet = true)
+        if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
+        val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
+        if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
+        if (t == null || t.list.isEmpty()) { manager.cancel(id, MESSAGE); summary(without = id) }
+        else if (showing(id)) post(e, t, quiet = true)
     }
+
+    private fun standing(tag: String): Notification? = runCatching { system.activeNotifications.firstOrNull { it.tag == tag && it.id == MESSAGE }?.notification }.getOrNull()
+
+    /** The chat was hidden while its missed call stood there: that stays, without the name. */
+    private fun unnamed(id: String) {
+        val x = standing("m-$id")?.extras ?: return
+        if (x.getCharSequence(Notification.EXTRA_TEXT).isNullOrEmpty()) return
+        show("m-$id", missed(x.getCharSequence(Notification.EXTRA_TITLE).toString(), "").setSilent(true))
+    }
+
+    fun missed(title: String, who: String) = base(MISSED, title, who, open = "calls").setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
 
     /** After the phone started again Android has forgotten every notification: the unread chats are shown once more, quietly. */
     suspend fun restore(e: Engine) {

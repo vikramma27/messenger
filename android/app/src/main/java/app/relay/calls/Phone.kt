@@ -198,7 +198,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             val chat = e.tx { chat(row.chat) }
             if (chat != null && chat.mutedUntil > e.now()) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || chat?.locked == true
-            graph.notifier.show("m-${row.chat}", graph.notifier.base(Notifier.MISSED, if (row.video) "Missed video call" else "Missed call", if (hide) "" else title, open = "calls").setCategory(NotificationCompat.CATEGORY_MISSED_CALL))
+            graph.notifier.show("m-${row.chat}", graph.notifier.missed(if (row.video) "Missed video call" else "Missed call", if (hide) "" else title))
         }
     }
 

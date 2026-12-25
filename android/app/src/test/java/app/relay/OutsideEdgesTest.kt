@@ -161,6 +161,22 @@ class OutsideEdgesTest {
         assertNull("notifications are off", shown(tag, Notifier.MESSAGE))
     }
 
+    /** The caller takes a message back, or the chat is hidden: neither makes a missed call unmissed. Opening the chat does, also when nothing in it was new. */
+    @Test fun aMissedCallStandsUntilTheChatWasSeen() {
+        val out = PhoneOutside(bench.graph); val tag = "m-${b.id}"
+        val g = rule.work { b.e.chats.send(bench.phone.id, "At the gate") }
+        waitFor("the message") { shown(b.id, Notifier.MESSAGE) != null }
+        rule.work { e.chats.read(b.id) }; waitFor("it is read") { shown(b.id, Notifier.MESSAGE) == null }
+        out.missed(CallRow("late", b.id, b.id, false, false, e.now(), end = CallEnd.MISSED), "Host")
+        waitFor("the missed call") { shown(tag, Notifier.MESSAGE) != null }
+        rule.work { b.e.chats.delete(listOf(b.e.dao.message(g)!!), true); until("it is taken back") { e.dao.message(g)?.deleted != false }; delay(1_500) }
+        assertTrue("the missed call still stands, with its name", shown(tag, Notifier.MESSAGE)?.let { "Host" in said(it) } == true)
+        rule.work { bench.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
+        waitFor("hidden: it stands without the name") { shown(tag, Notifier.MESSAGE)?.let { "Host" !in said(it) && "Missed call" in said(it) } == true }
+        rule.work { e.chats.read(b.id) }
+        waitFor("the chat was seen") { shown(tag, Notifier.MESSAGE) == null }
+    }
+
     /** What a ringing call plays: the chosen tone; the app's own voice when that one was deleted from the phone; nothing where the person wants silence. */
     @Test fun aCallIsHeardWhenItsToneIsGoneAndSilentWhereSilenceIsWanted() {
         val gone = Uri.parse("content://media/external/audio/media/404"); val there = Uri.parse("content://media/external/audio/media/7")
