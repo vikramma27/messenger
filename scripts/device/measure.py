@@ -1,5 +1,5 @@
 """Measurements of the release app on the emulator, each with a limit: a run whose numbers get worse than the limit fails.
-Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,idle,leaks,memory,table"  (memory takes ten minutes).
+Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,idle,rest,leaks,memory,table"  (rest and memory take ten minutes each).
 The numbers go to OUT/measurements.json and as one table to OUT/measurements.md (and the job summary).
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
@@ -16,6 +16,9 @@ LIMITS = {
     'frames missed while scrolling a chat': (25.0, '%'),
     'processor, idle in front': (3.0, '% of one core'),
     'processor, idle in the background': (1.0, '% of one core'),
+    'processor in ten minutes of rest': (6.0, 's'),
+    'phone woken in ten minutes of rest': (3, 'times'),
+    'data in ten minutes of rest': (60.0, 'kB'),
     'memory after ten minutes of use': (300.0, 'MB'),
     'closed screens still in memory': (1, 'pieces'),
     'memory grown by opening and closing 12 times': (40.0, 'MB'),
@@ -74,6 +77,32 @@ def idle():
     keep('processor, idle in front', cpu_share(60), 'chat list shown, nothing happening, 60 s')
     sh('input keyevent KEYCODE_HOME'); time.sleep(10)
     keep('processor, idle in the background', cpu_share(60), 'app in the background, 60 s')
+
+def rest():
+    """What the app costs while nobody uses it: on battery, screen off, ten minutes. The phone's own books are read: time of the processor, alarms that woke the
+    phone, bytes. The battery itself is only a calculation of Android's for a phone that does not exist; it is printed, not judged."""
+    e2e.home(A); sh('input keyevent KEYCODE_HOME'); time.sleep(20)
+    sh('dumpsys battery unplug; svc power stayon false; dumpsys batterystats --reset; input keyevent 223', ok=False); time.sleep(5)
+    pid = e2e.pid(A)
+    def woken(): m = re.search(r':' + re.escape(A) + r'\s+\+\S+ running, (\d+) wakeups', sh('dumpsys alarm', ok=False)); return int(m.group(1)) if m else 0
+    def busy():
+        total = 0
+        for q in e2e.pid(A).split():
+            f = sh(f'cat /proc/{q}/stat', ok=False).rsplit(')', 1)[-1].split()
+            if len(f) > 12: total += int(f[11]) + int(f[12])
+        return total / 100
+    w0, c0 = woken(), busy()
+    time.sleep(600)
+    w1, c1 = woken(), busy(); books = sh(f'dumpsys batterystats {A}', ok=False); same = e2e.pid(A) == pid
+    sh('input keyevent 224; dumpsys battery reset; svc power stayon true', ok=False); time.sleep(2); sh('wm dismiss-keyguard', ok=False)
+    told = [l.strip() for l in books.splitlines() if re.search(r'Total cpu time|Wake lock|Wakeup alarm|Wi-?Fi network|Mobile network|Foreground services|Estimated|[Uu][Ii][Dd] u0a\d+:|Job ', l)]
+    print('   Android keeps in its books:\n     ' + '\n     '.join(told[:40]), flush=True)
+    units = {'B': 1 / 1024, 'KB': 1, 'MB': 1024}
+    data = sum(float(n) * units[u] for l in told if 'network' in l for n, u in re.findall(r'([\d.]+)(B|KB|MB) (?:received|sent)', l))
+    note = 'the same process all the time' if same else 'Android ended the process meanwhile'
+    keep('processor in ten minutes of rest', max(0.0, c1 - c0), note)
+    keep('phone woken in ten minutes of rest', max(0, w1 - w0), 'alarms of the app that wake the phone')
+    keep('data in ten minutes of rest', data, 'received and sent')
 
 def memory():
     """Ten minutes of use: chats, the chat, settings, back; then what the app holds (PSS, after it was told to free memory)."""
