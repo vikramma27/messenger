@@ -235,6 +235,8 @@ def rings(pkg):
     """An incoming call of this app is in the notifications; the caller's own note of the running call is not meant."""
     return any(f'pkg={pkg} ' in n and re.search(r'android\.callType=\w+ \(1\)', n) for n in sh('dumpsys notification --noredact', ok=False).split('NotificationRecord(')[1:])
 def sleeping():
+    for p in (A, B): # Android's question for the microphone would stand before the call
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     sh('input keyevent 3'); time.sleep(25) # A is left; its line closes after a short while
     home(B); tap('Local User', exact=True); time.sleep(1); write('Message', 'Sent while you slept')
     print(sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)); t = time.time()
