@@ -117,6 +117,7 @@ internal fun Loft(kinds: List<String>, columns: Int, high: Dp, onStart: (String)
     val down = remember { mutableStateMapOf<Int, Boolean>() } // the rows that have unrolled
     var early by remember { mutableStateOf(true) } // the rows that are there from the start unroll one after the other
     val rows = remember(kinds, columns) { loftRows(kinds, columns) }
+    val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 // the smallest phones: the words about the game need the room more than its picture
     LaunchedEffect(still, rows) {
         if (still) { scene.snapTo(1f); return@LaunchedEffect }
         delay(HANG.toLong()); early = false
@@ -188,7 +189,7 @@ private fun Line(row: Int, list: List<Hung>, columns: Int, high: Dp, wait: () ->
                     .onGloballyPositioned { onSeen(n, it.boundsInWindow().height > it.size.height * 0.9f) },
                 { out3(part(rise.value * HANG, begins(i), begins(i) + 560f)) },
                 { calm * (leans(rise.value * HANG, begins(i) + 380f, HANG - begins(i) - 380f, i + row, 2.8f) + leans(breeze.value * BREEZE, i * 60f, 700f, i + row, 1.6f)) },
-                { play(n) }, if (one.broad) 116.dp else if (high < 200.dp) 74.dp else 92.dp,
+                { play(n) }, if (one.broad) (if (slim) 80.dp else 116.dp) else if (high < 200.dp) 74.dp else 92.dp,
             ) { onStart(one.kind) }
         }
         repeat(empty) { Spacer(Modifier.weight(1f)) }
@@ -243,7 +244,7 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
             .clickable(touch, ripple(), role = Role.Button, onClickLabel = "Start ${gameName(kind)}", onClick = onClick).padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 18.dp),
         Alignment.Center,
     ) {
-        if (broad) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+        if (broad) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(if (large) 18.dp else 12.dp), Alignment.CenterVertically) {
             Emblem(kind, emblem, ink, dye, play)
             Column(Modifier.weight(1f)) {
                 Whole(gameName(kind), Type.headline, color = ink) // a name is never cut: beside the picture it gets smaller

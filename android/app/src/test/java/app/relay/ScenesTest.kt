@@ -47,6 +47,13 @@ class ScenesTest {
     private val e get() = app.phone.e
     private val nav get() = rule.activity.nav!!
     private val games = listOf("Hushword", "Beadfall", "Homeward", "Shades", "Rosewood", "Hemline", "Twofold")
+    /** What is said about the games and ends in dots. */
+    private fun cut(words: (String) -> String) = gameKinds.map(words).filter { text ->
+        rule.onAllNodes(hasText(text), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
+            val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+            laid.any { l -> l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1) }
+        }
+    }
     /** The names of games that need more width than they have: they end in dots. */
     private fun shortened() = games.filter { name ->
         rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
@@ -147,7 +154,8 @@ class ScenesTest {
         rule.mainClock.autoAdvance = true
     }
 
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened())
+        assertEquals("words about a game that are cut", emptyList<String>(), cut { app.relay.games.about(it) }) }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet") }
     @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
 
