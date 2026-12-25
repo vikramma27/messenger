@@ -445,7 +445,7 @@ internal class Inbox(private val e: Engine) {
             after { e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }
-            if (!active) { notice(id, Notice("added", listOf(from, m.id))); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
+            if (!active) { notice(id, Notice("added", listOf(from, m.id)), news = from != m.id); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
                 if (old!!.title != b.title) notice(id, Notice("title", listOf(from), b.title))
@@ -474,9 +474,6 @@ internal class Inbox(private val e: Engine) {
         const val OFF = "meetOff"; const val MOVED = "meetMoved"
     }
 }
-
-/** A line that is as much news as a message: it is counted and told like one. */
-val Message.news: Notice? get() = if (kind != MessageKind.NOTICE) null else runCatching { json.decodeFromString(Notice.serializer(), extra) }.getOrNull()?.takeIf { it.what == Notice.OFF || it.what == Notice.MOVED }
 
 internal fun FileRef.row(message: String) = FileRow(message = message, kind = kind, mime = mime.take(100), size = size, name = name.take(200), width = width, height = height, millis = millis,
     wave = wave.take(400), thumb = thumb.ifEmpty { null }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)

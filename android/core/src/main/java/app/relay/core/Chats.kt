@@ -27,7 +27,7 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Timer(c.timer, default = true), guid)
     }
 
-    /** [news]: it is told and counted like a message. */
+    /** [news]: it matters as much as a message, so it is counted and told like one. Every other line is never unread. */
     internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now(), news: Boolean = false) {
         val x = Message(guid = "n-$guid", chat = chat, sender = n.who.firstOrNull() ?: e.need().id, mine = false, at = at, kind = MessageKind.NOTICE,
             extra = json.encodeToString(Notice.serializer(), n), state = SendState.READ, read = !news)

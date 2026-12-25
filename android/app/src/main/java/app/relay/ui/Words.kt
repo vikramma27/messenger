@@ -12,7 +12,6 @@ import app.relay.core.FileKind
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Notice
-import app.relay.core.news
 import app.relay.core.Place
 import app.relay.core.Refused
 import app.relay.core.Trouble
@@ -149,7 +148,10 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.CARD -> "Contact: ${m.body}"
     m.kind == MessageKind.MEET -> "Event: ${m.body}"
     m.kind == MessageKind.NEWER -> "Update the app to see this message"
-    m.kind == MessageKind.NOTICE -> m.news?.let { (if (it.what == Notice.OFF) "Called off: " else "New time or place: ") + it.value.substringAfter(' ') }.orEmpty()
+    m.kind == MessageKind.NOTICE -> json.decodeFromString(Notice.serializer(), m.extra).let { when (it.what) { // only what is told outside the app; who did it stands beside it
+        Notice.OFF -> "Called off: ${it.value.substringAfter(' ')}"; Notice.MOVED -> "New time or place: ${it.value.substringAfter(' ')}"
+        "added" -> "Added you to the group"; "joinAsk" -> "Asks to join the group"; else -> ""
+    } }
     m.kind == MessageKind.LOST -> "Waiting for this message"
     m.body.isNotBlank() -> m.body.replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }

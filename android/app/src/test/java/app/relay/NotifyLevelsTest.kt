@@ -112,6 +112,19 @@ class NotifyLevelsTest {
         rule.tap("Host"); rule.see("Host called off \u201cDinner\u201d"); rule.shot("event-called-off")
     }
 
+    /** Only a line in the chat said it: who had been added knew nothing of it, and who asked to come in waited for an admin who knew nothing either. */
+    @Test fun beingAddedAndAskingToJoinAreTold() {
+        rule.work { e.save { it.copy(preview = Preview.ALL) } }
+        val g = rule.work { b.e.chats.createGroup("Circle", listOf(e.me.value!!.id)) }
+        waitFor("added") { shown(g)?.text()?.let { "Added you to the group" in it && "Circle" in it } == true }
+        val own = rule.work { e.chats.createGroup("Walkers", listOf(b.id)) }
+        val c = rule.work { relay.join("Third", "third_one") }
+        try {
+            rule.work { c.e.joins.ask(e.joins.make(own), "From the school") }
+            waitFor("somebody waits") { shown(own)?.text()?.let { "Asks to join the group" in it && "Third" in it } == true }
+        } finally { c.close() }
+    }
+
     @Test fun everyKindAtEveryLevel() {
         rule.work { app.graph.code.set("2580"); e.tx { put(contact(b.id)!!.copy(favourite = true)) } }
         var round = 0

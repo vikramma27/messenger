@@ -35,8 +35,6 @@ import app.relay.core.json
 import app.relay.core.FileKind
 import app.relay.core.FileState
 import app.relay.core.Message
-import app.relay.core.MessageKind
-import app.relay.core.news
 import app.relay.core.Preview
 import app.relay.core.Seen
 import app.relay.core.Settings
@@ -272,7 +270,7 @@ class Notifier(private val graph: Graph) {
 
     private suspend fun talkOf(e: Engine, id: String, sender: String? = null): Talk? = e.tx {
         val chat = chat(id) ?: return@tx null
-        val list = unread(id).filter { it.kind != MessageKind.NOTICE || it.news != null }.takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
+        val list = unread(id).takeLast(8).map { x -> Triple(x, contact(x.sender), files(x.guid).firstOrNull()) }
         val who = contact(sender ?: list.lastOrNull()?.first?.sender ?: id) ?: return@tx null
         Talk(chat, who, list)
     }
@@ -289,7 +287,7 @@ class Notifier(private val graph: Graph) {
     }
 
     private suspend fun message(e: Engine, m: Message, mention: Boolean) {
-        if (onScreen(e, m.chat) || m.kind == MessageKind.NOTICE && m.news == null) return
+        if (onScreen(e, m.chat)) return
         val t = talkOf(e, m.chat, m.sender) ?: return
         if (t.list.isEmpty() || !heard(e, t.chat, mention)) return
         lost(e, t.chat)
