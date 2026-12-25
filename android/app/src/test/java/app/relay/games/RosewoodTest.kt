@@ -95,10 +95,10 @@ class RosewoodTest {
     }
 
     private fun moving() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.mainClock.autoAdvance = false }
-    private fun wait(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     /** Shows a table from its beginning. */
     private fun open(t: Table, isDark: Boolean = false) {
-        shown = null; if (rule.mainClock.autoAdvance) rule.waitForIdle() else wait(100)
+        shown = null; if (rule.mainClock.autoAdvance) rule.waitForIdle() else pass(100)
         dark = isDark; shown = t
         if (rule.mainClock.autoAdvance) rule.waitForIdle() else { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
     }
@@ -113,7 +113,7 @@ class RosewoodTest {
         rule.runOnUiThread { n.first().config[SemanticsActions.OnClick].action?.invoke() }
         settle()
     }
-    private fun settle() { if (rule.mainClock.autoAdvance) rule.waitForIdle() else wait(50) }
+    private fun settle() { if (rule.mainClock.autoAdvance) rule.waitForIdle() else pass(50) }
     private fun shots() = rule.onNodeWithTag("rosewood").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
 
     // ---- how it looks
@@ -149,20 +149,20 @@ class RosewoodTest {
             rested("middle", d)
             val board = rule.onNodeWithTag("rosewood")
             board.performTouchInput { down(line(0f)); moveBy(Offset(dp(22f), 0f)); moveBy(Offset(dp(20f), 0f)) }
-            wait(50); picture("hand-slide$dir")
+            pass(50); picture("hand-slide$dir")
             board.performTouchInput { moveBy(Offset(0f, dp(40f))); moveBy(Offset(dp(-8f), dp(30f))) }
-            wait(50); picture("hand-pull$dir")
+            pass(50); picture("hand-pull$dir")
             hints = true
             board.performTouchInput { moveBy(Offset(dp(-22f), dp(70f))) }
-            wait(50); picture("hand-pull-hints$dir")
+            pass(50); picture("hand-pull-hints$dir")
             board.performTouchInput { cancel() }
-            wait(100)
+            pass(100)
             press("Aim at"); picture("aim-at$dir")
             hints = false
             // Somebody else aims.
             rested("theirs", d)
             signs = mapOf(1 to Sign("flick", flickCode(5000f, -0.35f, 0.93f, 0.8f), signNow()))
-            wait(700); picture("their-aim$dir")
+            pass(700); picture("their-aim$dir")
             signs = emptyMap()
         }
     }
@@ -170,17 +170,17 @@ class RosewoodTest {
     /** A place on my line, in the board's units from its middle. */
     private fun TouchInjectionScope.line(place: Float, up: Float = 0f) = Offset(width / 2f + place * width / (2 * WHOLE), height / 2f + (BASE - up) * width / (2 * WHOLE))
     /** Opens a table and lets its act play to the end. */
-    private fun rested(name: String, d: Boolean = false, change: (Table) -> Table = { it }) { open(change(rose(name).after), d); repeat(16) { wait(500) } }
+    private fun rested(name: String, d: Boolean = false, change: (Table) -> Table = { it }) { open(change(rose(name).after), d); repeat(16) { pass(500) } }
 
     /** Moments half way: the opening, a shot at its hardest, coins falling into the net, a coin coming back, the thread round the queen, powder, the lamp. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun moments() {
         moving()
         rule.setContent { Stage(false) }
-        open(rose("theirs").after); repeat(3) { wait(500) } // the first frames only load fonts and measure
+        open(rose("theirs").after); repeat(3) { pass(500) } // the first frames only load fonts and measure
         fun at(name: String, t: Table, vararg ms: Long, d: Boolean = false) {
             open(t, d); var now = 0L
-            ms.forEachIndexed { i, m -> wait(m - now); now = m; picture("moment-$name-${i + 1}") }
+            ms.forEachIndexed { i, m -> pass(m - now); now = m; picture("moment-$name-${i + 1}") }
         }
         at("opening", rose("start-2").after, 800, 1300, 1700, 2100, 2900)
         at("opening-dark", rose("start-4").after, 1650, 2000, d = true)
@@ -200,7 +200,7 @@ class RosewoodTest {
         rule.setContent { Stage(false) }
         var first: List<androidx.compose.ui.geometry.Rect>? = null
         for (n in listOf("middle", "theirs", "queen", "owes", "few-shots", "covered")) for (ms in listOf(0L, 400L, 9000L)) {
-            if (ms == 0L) open(rose(n).after) else wait(ms)
+            if (ms == 0L) open(rose(n).after) else pass(ms)
             val now = listOf("board", "controls", "status").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
             if (first == null) first = now else assertEquals("$n at $ms ms", first, now)
         }
@@ -211,7 +211,7 @@ class RosewoodTest {
     // ---- the hand sends what it means
 
     private fun ready(name: String = "middle", hand: () -> Unit) { moving(); rule.setContent { Stage(false) }; rested(name); sent.clear(); told.clear(); hand() }
-    private fun touch(what: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("rosewood").performTouchInput(what); wait(50) }
+    private fun touch(what: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("rosewood").performTouchInput(what); pass(50) }
     private fun placeOf(name: String = "middle") = nearestFree(rose(name).view.objs("legal")[0].ints("free"), 0f)
 
     @Test fun pulledBackAndLetGoTheStrikerIsShot() = ready {
@@ -290,13 +290,13 @@ class RosewoodTest {
     @Test fun oneShotForOneTurn() = ready {
         val shot: TouchInjectionScope.() -> Unit = { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
         touch(shot)
-        busy = true; wait(50)
+        busy = true; pass(50)
         touch(shot)
         assertEquals(1, sent.size)
-        busy = false; wait(300)
+        busy = false; pass(300)
         touch(shot)
         assertEquals("not before the striker is back", 1, sent.size)
-        wait(1200)
+        pass(1200)
         touch(shot)
         assertEquals(2, sent.size)
     }
@@ -304,7 +304,7 @@ class RosewoodTest {
     /** No connection, or a move on its way: nothing is offered and nothing is sent. */
     @Test fun aBusyBoardOffersNothing() = ready {
         assertTrue(shots().isNotEmpty())
-        busy = true; wait(50)
+        busy = true; pass(50)
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
         assertTrue("$sent", sent.isEmpty())
         assertTrue(shots().isEmpty())
@@ -324,9 +324,9 @@ class RosewoodTest {
     @Test fun theTableGoesOnUnderTheFinger() = ready {
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))) }
         shown = rose("theirs").after.copy(id = shown!!.id, rev = shown!!.rev + 1)
-        wait(50)
+        pass(50)
         touch { up() }
-        wait(9000)
+        pass(9000)
         assertTrue("$sent", sent.isEmpty())
     }
 
@@ -334,7 +334,7 @@ class RosewoodTest {
     @Test fun freshNamesDoNotTakeTheStrikerAway() = ready {
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))) }
         shown = shown!!.copy(here = listOf(0, 1), timeLeft = 5000)
-        wait(50)
+        pass(50)
         touch { up() }
         assertEquals(1, sent.size)
     }
@@ -342,7 +342,7 @@ class RosewoodTest {
     /** A touch while a shot is shown shows its end at once, and shoots nothing. */
     @Test fun aTouchSkipsWhatIsShown() {
         moving(); rule.setContent { Stage(false) }
-        open(rose("middle").after); wait(400)
+        open(rose("middle").after); pass(400)
         assertFalse("not my turn before I have seen it", sees("Your turn"))
         touch { down(line(0f)); moveBy(Offset(0f, dp(90f))); up() }
         assertTrue("${everything()}", sees("Your turn"))
@@ -352,13 +352,13 @@ class RosewoodTest {
     /** What a shot did is not said before it is seen. */
     @Test fun nothingIsToldBeforeItIsSeen() {
         moving(); rule.setContent { Stage(false) }
-        open(rose("covered-by-other").first!!); repeat(12) { wait(500) }
+        open(rose("covered-by-other").first!!); repeat(12) { pass(500) }
         val points = rose("covered-by-other").before!!.objs("players")[1].int("points", 0)
         shown = rose("covered-by-other").after
-        wait(600)
+        pass(600)
         assertTrue("${everything()}", sees("Contact shoots"))
         assertTrue("${everything()}", everything().any { it.contains("$points points") } && !sees("covered the queen"))
-        repeat(16) { wait(500) }
+        repeat(16) { pass(500) }
         assertTrue("${everything()}", sees("Contact covered the queen"))
     }
 
@@ -407,13 +407,13 @@ class RosewoodTest {
         val was = place()
         val steps = rule.onNodeWithTag("striker").fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Further to the left", "Further to the right"), steps.map { it.label })
-        rule.runOnUiThread { steps[1].action() }; wait(50)
+        rule.runOnUiThread { steps[1].action() }; pass(50)
         assertTrue("$was, then ${place()}", place() > was)
-        rule.onNodeWithTag("striker").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }; wait(50)
+        rule.onNodeWithTag("striker").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }; pass(50)
         assertTrue("${place()}", place() > 0.9f)
         assertTrue(rule.onNodeWithTag("striker").fetchSemanticsNode().config[SemanticsProperties.StateDescription].contains("to the right of the middle"))
         val now = shots()
-        rule.runOnUiThread { now.first().action() }; wait(50)
+        rule.runOnUiThread { now.first().action() }; pass(50)
         assertEquals(52, sent.single().int("power"))
     }
 
@@ -439,12 +439,12 @@ class RosewoodTest {
     /** The others hear of my aim at most four times a second, each time one small number; when I let go, no more. */
     @Test fun myAimIsToldLive() = ready {
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(20f))) }
-        repeat(20) { rule.onNodeWithTag("rosewood").performTouchInput { moveBy(Offset(dp(if (it % 2 == 0) 6f else -3f), dp(3f))) }; wait(100) }
+        repeat(20) { rule.onNodeWithTag("rosewood").performTouchInput { moveBy(Offset(dp(if (it % 2 == 0) 6f else -3f), dp(3f))) }; pass(100) }
         assertTrue("${told.size} in two seconds", told.size in 4..9)
         assertTrue(told.zipWithNext().all { (a, b) -> b.first - a.first >= 250 })
         assertTrue("$told", told.all { it.second in 0..32767 } && flickStrength(told.last().second) > 0.3f)
         val n = told.size
-        touch { up() }; busy = true; wait(2000)
+        touch { up() }; busy = true; pass(2000)
         assertTrue("${told.size} after $n", told.size <= n + 1)
     }
 
