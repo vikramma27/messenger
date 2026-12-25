@@ -400,23 +400,22 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         // Half a screen: all of the height goes to the word. The points stand beside it, and what happens is said over the board for a moment.
         // The same on a phone that lies down as soon as the column beside the board has no room for points, news and whole keys.
         val inCall = LocalCallRoom.current != null
-        val clock = LocalTurnClock.current.let { it != null && it.total > 0 }
+        val clock = LocalTurnSeconds.current > 0 || LocalTurnClock.current.let { it != null && it.total > 0 } // also between two words, when nobody has a time: the line stays
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val most = if (maxHeight < 600.dp) 42.dp else if (maxHeight < 760.dp) 48.dp else 54.dp
         val lying = maxWidth > maxHeight && maxWidth >= 584.dp
-        val news = if (clock) statusHigh + 8.dp else 0.dp
-        val full = sideKeys(maxHeight, (if (inCall) 8.dp else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)) + statusHigh + 8.dp, most)
-        val cramped = lying && (!full.second || full.first < 36.dp)
+        val full = sideKeys(maxHeight, if (inCall) 0.dp else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f) + 8.dp, statusHigh, most)
+        val cramped = lying && (!full.offer || full.keys < 36.dp)
         val low = cramped || maxHeight < 340.dp && maxWidth < 584.dp
-        val side = if (cramped) sideKeys(maxHeight, news, most) else full
-        val keyHeight = if (lying) side.first else if (low) 34.dp else most
-        val fewest = if (cramped) 126.dp + news + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp
+        val side = if (cramped) sideKeys(maxHeight, 0.dp, if (clock) statusHigh else 0.dp, most) else full
+        val keyHeight = if (lying) side.keys else if (low) 34.dp else most
+        val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
         var row by remember { mutableStateOf(Rect.Zero) } // where the places with the points stand, in the page
         val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
         val ended = over && t.status == "done"
         // Lower than that it does not get smaller any more: the page is moved with a finger.
-        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.second }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
+        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.offer }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
             kind = "words",
             opening = if (words.all { it.rows.isEmpty() } && at == 0 && !over) t.id else null,
             cast = players.indices.map { it to nameAt(names, it) },
@@ -427,7 +426,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             square = false,
             least = 236.dp,
             controlsHeight = (keyHeight * 3 + 12.dp) / fs, // the keys do not grow with the size of text: what they do not need is the board's
-            status = if (low && !clock) null else { { StatusLine(status) } },
+            status = if (low && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
             controls = {
                 if (carded) WordDone(now, at, t, players, names, finder)
                 else if (playing) Keys(known.mapValues { it.value.first }, keyHeight, true, letters().length == FIVE, { fingers.letter(it) }, { fingers.enter() }, { fingers.back() }, known.filterValues { it.first != '-' }.mapValues { finder(it.value.second) })

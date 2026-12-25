@@ -145,7 +145,7 @@ More points win; if equal, more whole words; if those are equal too, both win. W
 * `answer` only when the word is found or closed, or the game is over. Who has stopped is not told the other words: somebody still plays. Of a word that is `coming` nothing is told.
 * Twist, for the open word: `fit` (how many everyday words agree with all its rows) and `lamp` (may this person use it now).
 
-Actions: `{"type":"guess","cloth":0-3,"word":"crane"}`; `{"type":"lamp","cloth":0-3}` shows all one letter in its place, takes a shared row, once in a game for each person, never the last row. `cloth` names the word a guess was meant for: one that comes too late for a word is refused and never counts for the next. `{"type":"stop"}`. Besides the errors above: `already_tried` (that word was tried here, by whomever), `word_closed`. Both cost nothing.
+Actions: `{"type":"guess","cloth":0-3,"word":"crane"}`; `{"type":"lamp","cloth":0-3}` shows all one letter in its place, takes a shared row, once in a game for each person, never the last row; `{"type":"stop"}`. `cloth` names the word a guess was meant for: one that comes too late for a word is refused and never counts for the next. Besides the errors above: `already_tried` (that word was tried here, by whomever), `word_closed`. Both cost nothing.
 
 Events: `guess {cloth,row,marks,finds,points}`; `lamp {cloth,row,pos}`; `word {cloth,used}`; `closed {cloth}`; `next {cloth}`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
 
@@ -153,7 +153,7 @@ Events: `guess {cloth,row,marks,finds,points}`; `lamp {cloth,row,pos}`; `word {c
 
 **The computer** decides on a word, types it (signal `draft`, all letters at once; the phones show them one after the other, at the pace of a hand) and sends it 5 times the usual delay (0.9 s) later; after 13 to 25 times that delay it goes on. Before it sends it looks again whether the word still makes sense. It guesses like the computer of the one-word game and is beaten by a person who uses all that is known.
 
-**The timer.** Each has the time for each guess on their own. When it is up the app guesses any everyday word, using nothing of what is known; after three in a row it leaves the shared rows alone as long as somebody else plays.
+**The timer.** Each has the time for each guess on their own. When it is up the app guesses any everyday word, using nothing of what is known; after three in a row it leaves the shared rows alone as long as somebody else plays. Between two words nobody has a time; with the next word everybody's begins anew.
 
 The hidden word is one of 1,920 everyday words, without plurals, names or rude words; 8,839 words are accepted as guesses (`cloud/src/games/wordlist.ts`). Computer players guess words that fit, but one time in three remember only the green letters; they need about 4.5 guesses.
 
