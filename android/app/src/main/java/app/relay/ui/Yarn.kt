@@ -73,14 +73,14 @@ internal class Run {
     fun go(t: Long, now: Long, speed: Float): Float {
         if (now != said) { said = now; saidAt = t }
         val goal = now + (t - saidAt).coerceIn(0, 700) * speed
-        val dt = (t - last).coerceIn(0, 100)
+        val dt = if (last == 0L) 0L else (t - last).coerceIn(0, 100)
         last = t
         at += dt * speed
         val off = goal - at
         at = if (abs(off) > 600) goal else at + off * 0.12f
         return at
     }
-    fun rest(now: Long) { at = now.toFloat(); said = -1L }
+    fun rest(now: Long) { at = now.toFloat(); said = -1L; last = 0L }
 }
 
 /** The paths of one yarn, used again for every picture. */

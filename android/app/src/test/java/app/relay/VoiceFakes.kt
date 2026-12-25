@@ -75,6 +75,7 @@ fun quietRig(): FakeEar {
     Rig.sound = { FakeSound() }
     Rig.mic = { FakeMic(it) }
     Rig.ear = { ear }
+    Rig.listen = { null }
     return ear
 }
 

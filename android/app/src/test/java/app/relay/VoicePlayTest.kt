@@ -139,6 +139,23 @@ class VoicePlayTest {
         assertFalse(ear.dark)
     }
 
+    /** A sound file comes without a measure of its loudness: the phone listens through it once, and keeps what it heard. */
+    @Test fun aSoundFileIsHeardThroughOnceForItsYarn() {
+        val heard = java.util.concurrent.atomic.AtomicInteger()
+        val shape = Recorder.wave(listOf(10, 90, 30, 70))
+        app.relay.ui.Rig.listen = { s -> assertEquals("the whole file, readable", 3000L, s.size); heard.incrementAndGet(); shape }
+        rule.work {
+            other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name = "song.mp3", millis = 60_000) { it.write(ByteArray(3000) { b -> b.toByte() }) }))
+            until("the song is here") { e.dao.latest(other.id, 50).flatMap { it.files }.any { it.kind == FileKind.AUDIO && it.state == FileState.READY && it.path != null } }
+        }
+        open()
+        fun wave() = runBlocking { e.dao.latest(other.id, 50) }.flatMap { it.files }.first { it.kind == FileKind.AUDIO }.wave
+        rule.idleUntil(10_000) { wave() == shape }
+        rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see("Chats")
+        open(); Thread.sleep(300); rule.waitForIdle()
+        assertEquals("once is enough", 1, heard.get())
+    }
+
     @Test fun dragAlongTheStringBeforeTheFirstPlay() {
         voices(8)
         open()
