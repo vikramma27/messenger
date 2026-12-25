@@ -55,8 +55,10 @@ class LockTest {
         rule.tap("Lock the app"); rule.see("Stop locking the app"); code("258025")
         rule.see("Your code stays: it guards your hidden chats.")
         assertTrue("still guarded", app.graph.code.on.value); assertFalse(e.settings.value.lock)
-        rule.work { e.chats.change("c1") { it.copy(locked = false) } }
-        choose("258025")
+        // The same code locks the app again, but only for somebody who still knows it: a forgotten one would lock the owner out for good.
+        rule.tap("Lock the app"); rule.tap("A code of your own")
+        rule.see("Your code for this app"); code("111111"); rule.see("Wrong code"); assertFalse("not with a wrong one", e.settings.value.lock)
+        code("258025"); rule.see("Lock after"); assertTrue(e.settings.value.lock)
     }
 
     @Test fun aCodeOfOnesOwn() {

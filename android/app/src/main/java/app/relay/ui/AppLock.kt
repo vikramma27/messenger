@@ -43,12 +43,12 @@ private fun appFinger(c: Context) = Finger(c, "app.finger", "Use the code")
 
 /** A page over everything that is open, in a window of its own: what lies below keeps its state and cannot be read or touched. */
 @Composable
-internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) =
+internal fun Over(onClose: () -> Unit, content: @Composable () -> Unit) = Waits { waits ->
     Dialog(onClose, DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         val light = !Ui.c.dark
         SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } } } // the clock must stay readable
-        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { content() } }
+        Box(Modifier.fillMaxSize().background(Ui.c.bg)) { waits(content) } } }
 
 /** Asks for the app's own code, or for the finger that stands in for it. */
 @Composable
@@ -127,7 +127,7 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (!phone) runCatching { c.startActivity(Intent(ACTION_SECURITY_SETTINGS)) }
             else { how = false; if (!s.lock || own) host?.phoneLock("Lock the app") { drop(); lock(true) } }
         }
-        Choice("A code of your own", "Only for this app. Somebody who knows the phone's PIN does not get in.", s.lock && own) { how = false; if (!own) new = true else if (!s.lock) lock(true) } // set earlier for hidden chats
+        Choice("A code of your own", "Only for this app. Somebody who knows the phone's PIN does not get in.", s.lock && own) { how = false; if (!own) new = true else if (!s.lock) host?.confirm("Lock the app") { lock(true) } } // set earlier for hidden chats: who has forgotten it must not lock themselves out
     }
     if (new) Over({ new = false }) {
         NewCode({ new = false }) { code ->
