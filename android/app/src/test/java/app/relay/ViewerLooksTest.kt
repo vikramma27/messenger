@@ -172,6 +172,26 @@ class ViewerLooksTest {
         assertTrue("the place in the film is said in words", pos.any { it == "00:31 of 01:35" })
     }
 
+    /** A short sound of another app pauses the film and it goes on after it; not when the page was left meanwhile, and not when it was paused by hand. */
+    @Test fun aFilmGoesOnAfterAShortSoundOnlyWhileItIsLookedAt() {
+        val here = object : androidx.lifecycle.LifecycleOwner { val r = androidx.lifecycle.LifecycleRegistry(this); override val lifecycle get() = r }
+        rule.runOnUiThread { here.r.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        val pb = FakePlayback(playing = true)
+        rule.setContent { Stage() }
+        shown = { CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides here) { FilmPage(pb) } }; settle()
+        val sound = org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>().getSystemService(android.media.AudioManager::class.java))
+        fun other(change: Int) { rule.runOnUiThread { sound.lastAudioFocusRequest.listener.onAudioFocusChange(change) }; settle() }
+        other(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); assertEquals(false, pb.playing)
+        other(android.media.AudioManager.AUDIOFOCUS_GAIN); assertTrue("on again", pb.playing)
+        other(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        rule.runOnUiThread { here.r.currentState = androidx.lifecycle.Lifecycle.State.CREATED } // the app is left during the call
+        other(android.media.AudioManager.AUDIOFOCUS_GAIN); assertEquals("nothing sounds from an app that was left", false, pb.playing)
+        rule.runOnUiThread { here.r.currentState = androidx.lifecycle.Lifecycle.State.RESUMED; pb.toggle() }; settle(); assertTrue(pb.playing)
+        other(android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT); rule.runOnUiThread { pb.toggle(); pb.toggle() }; settle()
+        assertEquals("started and paused by hand meanwhile", false, pb.playing)
+        other(android.media.AudioManager.AUDIOFOCUS_GAIN); assertEquals(false, pb.playing)
+    }
+
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun moments() {
         prefix = "moment"

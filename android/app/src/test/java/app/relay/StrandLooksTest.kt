@@ -131,6 +131,27 @@ class StrandLooksTest {
         rule.onNodeWithContentDescription("3 people are writing").assertExists()
     }
 
+    /** Two write; whoever gives the last sign stands first. Each thread keeps its colour all the same. */
+    @Test fun everybodyKeepsTheirColourWhoeverGaveTheLastSign() {
+        val a = w("g1", "Guest", pace = 3); val b = w("g2", "Host", pace = 1, heard = 2)
+        scene("colours-1", false, listOf(a, b), 2_600, group = true)
+        /** How many points of each strong colour the threads have, left of the names. */
+        fun colours(name: String): Map<Int, Int> {
+            shot(name)
+            val p = android.graphics.BitmapFactory.decodeFile("build/shots/typing/$name.png")
+            val n = HashMap<Int, Int>(); val hsv = FloatArray(3)
+            for (x in 0 until p.width / 4) for (y in p.height / 2 until p.height) { android.graphics.Color.colorToHSV(p.getPixel(x, y), hsv); if (hsv[1] > 0.45f && hsv[2] > 0.25f) n.merge((hsv[0] / 20).toInt(), 1, Int::plus) }
+            return n.filterValues { it > 40 }
+        }
+        val before = colours("colours-1")
+        assertTrue("two colours: $before", before.size >= 2)
+        writers = listOf(b.copy(heard = 3), a); pass(32)
+        val after = colours("colours-2")
+        assertTrue("the same colours in the same places: $before, then $after", before.keys == after.keys && before.all { (k, v) -> kotlin.math.abs(after[k]!! - v) < v / 4 + 30 })
+        writers = listOf(b.copy(heard = 3)); pass(900) // the first one stops: the other's thread stays as it was
+        assertTrue("one of the two is left", colours("colours-3").keys.let { it.isNotEmpty() && it.size < before.size && before.keys.containsAll(it) })
+    }
+
     @Test fun stillLargeTextAndRightToLeft() {
         for (night in listOf(false, true)) scene("still", night, listOf(w("a", "Contact")), 300, still = true)
         scene("rtl-large-day", false, listOf(w("a", "Contact", pace = 3)), 2_400, rtl = true, scale = 1.3f)

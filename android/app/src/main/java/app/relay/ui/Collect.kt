@@ -129,6 +129,9 @@ fun ListsPage() {
     new?.let { NewSharedSheet(it) { new = null } }
 }
 
+/** So long a line of a list may be. */
+private const val LINE = 500
+
 @Composable
 fun ListPage(id: String) {
     val a = LocalActs.current
@@ -148,9 +151,10 @@ fun ListPage(id: String) {
     var there by remember { mutableStateOf(false) } // it was here: its chat may be erased while the page is open
     LaunchedEffect(list == null, list?.gone) { if (list != null) there = true; if (list?.gone == true || list == null && there) { a.say("The list was deleted."); nav.back() } }
     fun add() {
-        val t = text.trim().take(500)
+        val whole = text.trim(); val t = whole.take(LINE).trim()
         if (t.isEmpty() || list == null) return
-        text = ""
+        text = whole.drop(LINE)
+        if (text.isNotEmpty()) a.say("One line holds $LINE letters. The rest is still in the field.")
         a.run { try { chats.putItem(list, ListItem(newId(), id, t, false, (all.orEmpty().maxOfOrNull { it.position } ?: 0.0) + 1, engine.now(), me)) } catch (x: Exception) { if (text.isEmpty()) text = t; throw x } } // what was typed comes back
     }
     Column(Modifier.fillMaxSize().imePadding()) {

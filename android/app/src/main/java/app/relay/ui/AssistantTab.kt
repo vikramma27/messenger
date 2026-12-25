@@ -84,8 +84,7 @@ internal object Talk { // survives a change of tab, is gone with the app
     val turns = mutableStateListOf<Turn>()
     /** What was said about chats that are hidden or gone by now goes with them. */
     fun forget(gone: (String) -> Boolean) {
-        turns.filter { it.chat?.let(gone) == true }.forEach { it.job?.cancel(); turns -= it }
-        turns.forEach { t -> if (t.found.any { gone(it.message.chat) }) t.found = t.found.filterNot { gone(it.message.chat) } }
+        turns.filter { t -> t.chat?.let(gone) == true || t.found.any { gone(it.message.chat) } }.forEach { it.job?.cancel(); turns -= it }
     }
 }
 

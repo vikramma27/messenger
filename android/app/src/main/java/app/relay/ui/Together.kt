@@ -257,7 +257,7 @@ fun NotePage(l: ListRow) {
                     Button("Leave them out", Modifier.weight(1f), kind = Btn.OUTLINE, small = true) { val t = text; grew = t; typed = false; a.run { engine.together.write(l.id, t, settle = true) } }
                 }
             }
-            Field(text, { text = it.take(app.relay.core.Together.NOTE); typed = true }, "", Modifier.heightIn(min = 240.dp), hint = "Write here", single = false, lines = 40, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            Field(text, { if (it.length > app.relay.core.Together.NOTE) a.say("A note holds 10,000 letters. The end was left out."); text = it.take(app.relay.core.Together.NOTE); typed = true }, "", Modifier.heightIn(min = 240.dp), hint = "Write here", single = false, lines = 40, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             if (l.bodyAt > 0) Say("Last changed by $who, ${moment(c, l.bodyAt)}", Type.caption, color = Ui.c.text3)
         }
     }
@@ -328,7 +328,7 @@ fun NudgePage(chat: String, id: String?) {
                 Say("Set by $by", Type.bodySmall, color = Ui.c.text2)
                 if (n.forMe(self)) Toggle("Rings on my phone", if (n.off) "Off. $by sees that." else "At the times below, by your clock", !n.off) { on -> a.run { engine.together.turnOff(n.id, !on); app.relay.work.Timers.plan(c, engine) } }
             }
-            Field(text, { text = it.take(app.relay.core.Together.NUDGE_TEXT) }, "Remind of", hint = "Take the tablets", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
+            Field(text, { if (it.length > app.relay.core.Together.NUDGE_TEXT) a.say("A reminder holds ${app.relay.core.Together.NUDGE_TEXT} letters."); text = it.take(app.relay.core.Together.NUDGE_TEXT) }, "Remind of", hint = "Take the tablets", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
             if (!mine) {
                 Say("For whom", Type.label, color = Ui.c.text2)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
