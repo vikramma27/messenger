@@ -284,7 +284,7 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
                 if (rtl) scale(-1f, 1f) { stage.draw(this, slots, own, tint, ground, c.dark, t, still) } else stage.draw(this, slots, own, tint, ground, c.dark, t, still)
             }
         }
-        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (tall() / ROW.value).coerceIn(0f, 1f) }, dyes[0].solid, 1)
+        if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (tall() / ROW.value).coerceIn(0f, 1f) }, (writers.firstOrNull()?.let { dyes[it.id] } ?: own).solid, 1)
     }
 }
 

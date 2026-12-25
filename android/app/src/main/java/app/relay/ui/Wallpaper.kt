@@ -321,7 +321,7 @@ fun WallpaperSheet(chat: String?, onClose: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
-            Wallcloth.entries.forEach { w -> Swatch(w, w == pick) { if (w == Wallcloth.PHOTO) lock.trip().also { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else pick = w } }
+            Wallcloth.entries.forEach { w -> Swatch(w, w == pick) { if (w == Wallcloth.PHOTO) { lock.trip(); gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } else pick = w } }
         }
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(4.dp)) {
             Button(if (chat != null) "Set for this chat" else "Set for all chats", Modifier.fillMaxWidth(), enabled = pick != Wallcloth.PHOTO || photo != null) {

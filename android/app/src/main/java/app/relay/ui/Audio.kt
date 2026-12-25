@@ -505,6 +505,8 @@ class Recorder(private val c: Context) : Mic {
     override fun cancel() { runCatching { r?.stop() }; r?.release(); r = null; since = 0; file.delete() }
 
     companion object {
+        /** A recording that was cut off with the app: nobody can send it any more, and it must not lie there readable. One that runs now is younger. */
+        fun sweep(c: Context, now: Long = System.currentTimeMillis()) { c.cacheDir.listFiles { f -> f.name.startsWith("voice") && f.name.endsWith(".ogg") && f.lastModified() < now - 5_000 }?.forEach { it.delete() } }
         /** What is shorter was a slip of the finger. */
         const val SHORTEST = 700L
         /** Two and a half measures for each second, within these bounds: a short word is not a flat line, a long talk still fits into its message. */

@@ -187,7 +187,10 @@ class TableEdgesTest {
         val t = game()
         rule.work { mine(0, t.id); theirs(1, t.id) }
         until("my turn") { tables()[t.id]!!.myTurn() }
-        assertTrue(titles().isEmpty())
+        go(Page.Game(t.id))
+        until("the board is there") { e.open.value == "game/${t.id}" }
+        rule.work { mine(2, t.id) }
+        until("moved") { !tables()[t.id]!!.myTurn() }
     }
 
     // ---- leaving
@@ -196,7 +199,8 @@ class TableEdgesTest {
     @Test fun aTableLeftOnTheOtherPhoneGoesQuietly() {
         val t = game()
         until("the table") { t.id in tables() }
-        rule.work { e.net().leaveRoom(t.id) } // as the other phone does it
+        val now = rule.work { e.net().room(t.id).also { e.net().leaveRoom(t.id) } } // as the other phone does it; the service tells this one (edges.test.ts)
+        app.graph.tables.keep(now.copy(left = true), null)
         until("gone here") { t.id !in tables() }
         assertTrue("not called closed: ${app.graph.tables.closed.value}", app.graph.tables.closed.value.isEmpty())
         assertFalse("no turn is waited for any more: ${titles()}", "Your turn" in titles())
@@ -244,7 +248,7 @@ class TableEdgesTest {
         rule.tap("Open a table")
         rule.see("The others do not see your hints")
         rule.tap("Open chat")
-        until("the chat is in front") { e.beside.value == other.id }
+        until("the chat is in front, and what was said of it before is gone") { e.beside.value == other.id && titles().none { it == "Contact" } }
         rule.work { other.e.chats.send(e.me.value!!.id, "I am on my way") }
         rule.see("I am on my way")
         until("read") { runBlocking { e.tx { unread(other.id) } }.isEmpty() }
@@ -329,7 +333,8 @@ class TableEdgesTest {
         relay.down()
         rule.work { Tally.refresh(e) }
         go(Page.HeadToHead(other.id))
-        rule.see("1 round played")
+        rule.see("level at 0 each with 1 draw")
+        rule.see("Play again")
     }
 
     /** Two days before a table goes for being forgotten it says when; before that, and for a table that stays, nothing. */

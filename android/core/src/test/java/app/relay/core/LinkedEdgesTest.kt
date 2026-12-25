@@ -1,0 +1,125 @@
+package app.relay.core
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** What two phones of one person set at the same time, each without knowing of the other; and what follows a person to a new account. */
+@RunWith(RobolectricTestRunner::class)
+class LinkedEdgesTest {
+    private lateinit var relay: Relay
+    private val phones = ArrayList<Phone>()
+
+    @Before fun up() { relay = Relay() }
+    @After fun down() { phones.forEach { it.close() }; relay.close() }
+
+    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
+
+    /** The Host with a phone and a tablet, and the Guest. */
+    private suspend fun three(): Triple<Phone, Phone, Phone> = kotlinx.coroutines.coroutineScope {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = b.e.chats.send(a.id, "hello")
+        until("arrives") { a.e.dao.message(g) != null }
+        val n = Phone("Tablet").also { phones += it }
+        val code = a.e.account.openLink()
+        val joining = async { n.e.account.link(code) {} }
+        val who = a.e.account.awaitNewcomer(code)!!
+        a.e.account.admit(code, who, history = true)
+        joining.await(); n.online()
+        until("copied") { n.e.dao.message(g) != null }
+        // One change each way: from here on both know of each other.
+        a.e.chats.change(b.id) { it.copy(dye = 3) }
+        until("the phone reaches the tablet") { n.e.dao.chat(b.id)?.dye == 3 }
+        n.e.chats.change(b.id) { it.copy(dye = 4) }
+        until("the tablet reaches the phone") { a.e.dao.chat(b.id)?.dye == 4 }
+        Triple(a, b, n)
+    }
+
+    @Test fun aChatHiddenOnOnePhoneIsNotBroughtBackByMutingItOnTheOther() = runBlocking {
+        val (a, b, n) = three()
+        n.down()
+        a.e.chats.change(b.id) { it.copy(locked = true, pinned = 5) } // hidden here, while the tablet is off
+        Thread.sleep(20)
+        n.e.chats.change(b.id) { it.copy(mutedUntil = Long.MAX_VALUE) } // and muted there, later
+        n.up()
+        fun Chat?.all() = this?.let { "hidden=$locked pinned=$pinned muted=${mutedUntil > 0}" }
+        until("both phones have all three", why = { "phone ${a.e.dao.chat(b.id).all()}, tablet ${n.e.dao.chat(b.id).all()}" }) {
+            listOf(a, n).all { p -> p.e.dao.chat(b.id)!!.let { it.locked && it.pinned == 5L && it.mutedUntil == Long.MAX_VALUE } }
+        }
+    }
+
+    @Test fun theLaterOfTwoChangesOfTheSameThingWins() = runBlocking {
+        val (a, b, n) = three()
+        n.down()
+        a.e.chats.change(b.id) { it.copy(archived = true) }
+        Thread.sleep(20)
+        n.e.chats.change(b.id) { it.copy(archived = true) }; Thread.sleep(20); n.e.chats.change(b.id) { it.copy(archived = false, pinned = 9) }
+        n.up()
+        until("not archived, pinned, on both") { listOf(a, n).all { p -> p.e.dao.chat(b.id)!!.let { !it.archived && it.pinned == 9L } } }
+    }
+
+    @Test fun everyFolderOfAChatIsOnBothPhones() = runBlocking {
+        val (a, b, n) = three()
+        val work = a.e.chats.folder("Work", listOf(b.id)); val near = a.e.chats.folder("Near", emptyList())
+        a.e.chats.folders(b.id, setOf(work, near))
+        suspend fun Phone.names() = e.tx { foldersOf(b.id).let { ids -> folders().filter { it.id in ids }.map { it.name }.sorted() } }
+        until("both folders hold it on the tablet", why = { "there: ${n.names()}" }) { n.names() == listOf("Near", "Work") }
+        // Taken out of one on the tablet: the other stays, on both.
+        n.e.chats.folders(b.id, setOf(n.e.tx { folders() }.first { it.name == "Near" }.id))
+        until("only the one on the phone", why = { "there: ${a.names()}" }) { a.names() == listOf("Near") }
+        assertEquals(listOf("Near"), n.names())
+    }
+
+    @Test fun anOlderAppThatKnowsOneFolderTakesNoneAway() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val work = a.e.chats.folder("Work", listOf(b.id)); val near = a.e.chats.folder("Near", emptyList())
+        a.e.chats.folders(b.id, setOf(work, near))
+        val later = a.e.now() + 1_000
+        a.take(ChatLook(b.id, later, pinned = 3, folder = "Work"))
+        val c = a.e.dao.chat(b.id)!!
+        assertEquals("what it changed is taken over", 3L, c.pinned)
+        assertEquals("both folders stay", setOf(work, near), a.e.tx { foldersOf(b.id) }.toSet())
+        a.take(ChatLook(b.id, later + 1, pinned = 3, folder = ""))
+        assertTrue("taken out there: taken out here", a.e.tx { foldersOf(b.id) }.isEmpty())
+        // A look from before all this changes nothing.
+        a.take(ChatLook(b.id, 1, pinned = 8, folder = "Work"))
+        assertEquals(3L, a.e.dao.chat(b.id)!!.pinned)
+    }
+    private suspend fun Phone.take(l: ChatLook) = e.tx { with(e.mirror) { take(SyncLooks(chats = listOf(l))) } }
+
+    @Test fun aStarTakenAwayLaterStaysAwayWhateverComesFirst() = runBlocking {
+        val (a, b, n) = three()
+        val g = b.e.chats.send(a.id, "keep this")
+        until("on both") { a.e.dao.message(g) != null && n.e.dao.message(g) != null }
+        n.down()
+        a.e.chats.star(listOf(a.e.dao.message(g)!!), true) // waits for the tablet
+        Thread.sleep(20)
+        n.e.chats.star(listOf(n.e.dao.message(g)!!), true); Thread.sleep(5)
+        n.e.chats.star(listOf(n.e.dao.message(g)!!), false) // later, and without the internet
+        n.up()
+        val end = b.e.chats.send(a.id, "after it")
+        until("everything has arrived") { a.e.dao.message(end) != null && n.e.dao.message(end) != null }
+        until("no star on either", why = { "phone ${a.e.dao.message(g)!!.starred}, tablet ${n.e.dao.message(g)!!.starred}" }) { listOf(a, n).none { it.e.dao.message(g)!!.starred } }
+        Thread.sleep(1_500)
+        assertFalse(a.e.dao.message(g)!!.starred || n.e.dao.message(g)!!.starred)
+    }
+
+    @Test fun foldersAndRemindersFollowSomebodyToTheirNewAccount() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val f = a.e.chats.folder("Work", listOf(b.id))
+        val r = a.e.together.remind(b.id, "Call", listOf(a.id, b.id), listOf(600), Repeat.DAILY, 0, java.time.LocalDate.now().toEpochDay(), 0)
+        val new = "zzzzzzzznewaccount"
+        a.e.tx { with(Moves) { rename(b.id, new, a.e) } }
+        assertEquals("the folder holds the chat under its new address", listOf(new), a.e.tx { inFolder(f) })
+        assertEquals("the reminder is for the same people", setOf(a.id, new), a.e.dao.nudge(r)!!.folk.toSet())
+        assertEquals(new, a.e.dao.nudge(r)!!.chat)
+        assertTrue(a.e.dao.chat(new) != null && a.e.dao.chat(b.id) == null)
+    }
+}

@@ -156,6 +156,7 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { lost(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
+        graph.scope.launch { e.beside.collect { it?.let(::clear) } }
         graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
@@ -218,7 +219,7 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.open.value == chat
+    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) // also over a game table
 
     /** A chat as its notification shows it: who wrote last and the unread messages, at most eight. */
     private class Talk(val chat: Chat, val who: Contact, val list: List<Triple<Message, Contact?, app.relay.core.FileRow?>>)

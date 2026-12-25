@@ -231,3 +231,6 @@ fun OnBlack(on: Boolean = true, content: @Composable () -> Unit) {
 }
 
 internal val Wide = 0.08.em // section labels, Latin only
+
+/** Android's own switch for less movement, in the settings for accessibility. */
+private fun movementOff(c: android.content.Context) = Global.getFloat(c.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

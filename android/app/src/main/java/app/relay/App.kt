@@ -21,7 +21,10 @@ import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
 import app.relay.core.Vault
+import app.relay.ui.Recorder
 import app.relay.ui.Taken
+import app.relay.ui.Talk
+import app.relay.ui.Walls
 import app.relay.work.Backups
 import app.relay.work.Delivery
 import app.relay.work.Pusher
@@ -149,20 +152,18 @@ open class Graph(val app: Application) {
         })
         scope.launch(Dispatchers.IO) {
             Taken.tidy(app)
-            // A recording that was cut off with the app: nobody can send it any more, and it must not lie there readable.
-            val began = System.currentTimeMillis()
-            app.cacheDir.listFiles { f -> f.name.startsWith("voice") && f.name.endsWith(".ogg") && f.lastModified() < began - 5_000 }?.forEach { it.delete() }
+            Recorder.sweep(app)
         }
         notifier.start(e)
         calls.start(e)
         tables.start(e)
         scope.launch { e.events.collect { if (it is Event.Emptied) { // a voice draft goes with the chat, and its wallpaper when it is gone altogether
             voice.drafts.drop(it.chat)
-            if (e.tx { chat(it.chat) } == null) app.relay.ui.Walls.of(app).clear(it.chat)
+            if (e.tx { chat(it.chat) } == null) Walls.of(app).clear(it.chat)
         } } }
         scope.launch { e.dao.seenFlow().collect { all ->
             val open = all.filter { !it.hidden }.mapTo(HashSet()) { it.id }
-            app.relay.ui.Talk.forget { it !in open }
+            Talk.forget { it !in open }
             if (assistant.scope.value?.first?.let { it !in open } == true) assistant.scope.value = null
         } }
         delivery.start(e)

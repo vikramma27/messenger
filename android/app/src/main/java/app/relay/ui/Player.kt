@@ -689,12 +689,12 @@ private class Hooks(private val c: Context, private val pb: Playback, title: Str
         setMetadata(android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title).build())
         isActive = true
     } }.getOrNull()
-    private val noisy = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) pb.pause() } }
+    private val noisy = object : BroadcastReceiver() { override fun onReceive(x: Context, i: Intent) { if (i.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) { pb.hushed = false; pb.pause() } } }
     init { runCatching { androidx.core.content.ContextCompat.registerReceiver(c, noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) } }
 
     fun state() {
         if (pb.playing && !holding) { holding = sound?.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED }
-        if (!pb.playing && holding && !back) { sound?.abandonAudioFocusRequest(focus); holding = false }
+        if (!pb.playing && holding && !pb.hushed) { sound?.abandonAudioFocusRequest(focus); holding = false }
         session?.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_FAST_FORWARD or PlaybackState.ACTION_REWIND or PlaybackState.ACTION_STOP)
             .setState(if (pb.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, pb.at, if (pb.playing) pb.speed else 0f).build())

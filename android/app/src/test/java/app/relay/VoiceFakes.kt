@@ -17,11 +17,13 @@ class FakeSound : Sound {
     val speeds = ArrayList<Float>()
     lateinit var source: MediaDataSource
     private var done: () -> Unit = {}
+    private var failed: () -> Unit = {}
+    override val long get() = length
     /** What was playing when it was opened, as the test reads it. */
     var what: Any? = null
 
     override fun open(source: MediaDataSource, ear: Boolean, ready: () -> Unit, done: () -> Unit, failed: () -> Unit) {
-        this.source = source; this.ear = ear; this.done = done
+        this.source = source; this.ear = ear; this.done = done; this.failed = failed
         what = seen()
         all += this
         ready() // a phone is ready a moment later; the order of the calls is the same
@@ -33,10 +35,14 @@ class FakeSound : Sound {
     override fun release() { released = true; playing = false }
     /** The end of the sound. */
     fun end() { playing = false; done() }
+    /** The player finds nothing it can play in it. */
+    fun fail() { playing = false; failed() }
 
     companion object {
         val all = CopyOnWriteArrayList<FakeSound>()
         var seen: () -> Any? = { null }
+        /** How long the player says a sound is; 0: it does not know. */
+        var length = 0L
     }
 }
 
@@ -71,7 +77,7 @@ class FakeMic(private val c: Context) : Mic {
 /** Puts the quiet parts in before anything plays or records. */
 fun quietRig(): FakeEar {
     val ear = FakeEar()
-    FakeSound.all.clear(); FakeMic.all.clear()
+    FakeSound.all.clear(); FakeSound.length = 0; FakeMic.all.clear()
     Rig.sound = { FakeSound() }
     Rig.mic = { FakeMic(it) }
     Rig.ear = { ear }

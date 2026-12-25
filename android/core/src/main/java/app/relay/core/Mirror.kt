@@ -106,7 +106,10 @@ internal class Mirror(private val e: Engine) {
             val new = PARTS.filter { time(it) > 0 && time(it) >= at(l.id + "/" + it) && (l.times.isNotEmpty() || l.at >= at(l.id)) }.toSet()
             if (new.isEmpty()) continue
             var folder = c.folder
-            if ("f" in new) {
+            val now = foldersOf(c.id).let { ids -> folders().filter { it.id in ids }.map { it.name } }
+            // An older app knows only one folder of a chat: as long as that one is right, the others here are left alone.
+            val same = l.folders == null && if (l.folder.isEmpty()) now.isEmpty() else l.folder in now
+            if ("f" in new && !same) {
                 val into = (l.folders ?: listOf(l.folder).filter { it.isNotEmpty() }).map { n -> folders().firstOrNull { it.name == n }?.id ?: put(Folder(0L, n, folders().size)) }
                 dropFoldersOf(c.id); into.forEach { put(InFolder(c.id, it)) }
                 folder = into.minOrNull() ?: 0L
