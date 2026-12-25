@@ -91,6 +91,40 @@ class PlaceEdgesTest {
         assertFalse(over())
     }
 
+    /** Who travels far over a map at one closeness: what lies behind is let go, what is in sight never. */
+    @Test fun aMapKeepsOnlyWhatLiesAround() {
+        val all = (0 until 400).map { Triple(16, 30_000 + it, 20_000) }
+        fun at(i: Int) = (30_000 + i + 0.5) / (1 shl 16)
+        val gone = app.relay.ui.passed(all, 16, at(395), 20_000.5 / (1 shl 16)).toSet()
+        assertEquals("a quarter of a megabyte each", 80, all.size - gone.size)
+        assertTrue("what is in sight stays", (all.takeLast(12)).none { it in gone })
+        assertTrue("what lies far behind goes", all.take(300).all { it in gone })
+        // The coarse square below the view stays, so that nothing turns white; finer ones are never drawn again.
+        val below = Triple(14, (30_000 + 395) / 4, 5_000); val finer = Triple(18, (30_000 + 395) * 4, 80_000)
+        app.relay.ui.passed(all + below + finer, 16, at(395), 20_000.5 / (1 shl 16)).let { assertTrue(below !in it); assertTrue(finer in it) }
+        assertTrue("few are never touched", app.relay.ui.passed(all.take(100), 16, 0.0, 0.0).isEmpty())
+        // The earth is round: just over the edge is near.
+        assertTrue(Triple(16, 65_535, 20_000) !in app.relay.ui.passed(all + Triple(16, 65_535, 20_000), 16, 0.0, 20_000.5 / (1 shl 16)))
+    }
+
+    /** Without a connection the map says so instead of staying grey, and comes by itself. */
+    @Test fun aMapThatCannotBeReachedSaysSoAndComesLater() {
+        val before = app.relay.ui.Atlas.home
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        var there = false
+        val web = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x -> if (there) { x.sendResponseHeaders(200, png.size.toLong()); x.responseBody.use { it.write(png) } } else { x.sendResponseHeaders(503, -1); x.close() } }
+            start()
+        }
+        app.relay.ui.Atlas.home = "http://127.0.0.1:${web.address.port}"
+        try {
+            rule.runOnUiThread { rule.activity.nav!!.go(Page.PickPlace(other.id)) }
+            rule.see("The map cannot be reached at the moment"); rule.shot("map-away")
+            there = true; rule.mainClock.advanceTimeBy(11_000)
+            waitFor("the map came by itself") { "The map cannot be reached" !in rule.words() }
+        } finally { app.relay.ui.Atlas.home = before; web.stop(0) }
+    }
+
     @Test fun stopWorksAlsoWhenTheMessageIsGone() {
         val g = share()
         rule.work { e.chats.delete(listOf(e.dao.message(g)!!), true) }

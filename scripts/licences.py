@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
 PLACES = ("https://dl.google.com/dl/android/maven2/", "https://repo1.maven.org/maven2/", "https://build-artifacts.signal.org/libraries/maven/")
 NAMES = [
+    (r"general public licen[cs]e.*classpath", "GPL-2.0 with Classpath Exception"),
     (r"apache", "Apache-2.0"), (r"agpl|affero", "AGPL-3.0"), (r"\bmit\b", "MIT"), (r"bsd.*3|3.*clause|new bsd|revised bsd", "BSD-3-Clause"),
     (r"bsd", "BSD"), (r"ml kit", "ML Kit Terms of Service"), (r"android software development kit", "Android SDK licence"), (r"cc0|public domain", "Public domain"),
     (r"mozilla|mpl", "MPL-2.0"), (r"eclipse|epl", "EPL"),
@@ -126,7 +127,20 @@ def app():
         m = re.match(r"([\w.\-]+):([\w.\-]+):([\w.\-]+)=(.*)$", line)
         if m and "releaseRuntimeClasspath" in m[4].split(","):
             parts.add((m[1], m[2], m[3]))
-    return sorted(parts)
+    return sorted(parts | java_parts())
+
+
+def java_parts():
+    """The newer Java classes that the build puts into the app for older phones. The lock file does not name them."""
+    names = (ROOT / "android/gradle/libs.versions.toml").read_text(encoding="utf-8")
+    found = set()
+    for key in re.findall(r"coreLibraryDesugaring\(libs\.([\w.]+)\)", (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")):
+        m = re.search(r'^' + re.escape(key.replace(".", "-")) + r'\s*=\s*\{\s*module\s*=\s*"([^":]+):([^"]+)",\s*version\.ref\s*=\s*"([^"]+)"', names, re.M)
+        v = m and re.search(r'^' + re.escape(m[3]) + r'\s*=\s*"([^"]+)"', names, re.M)
+        if not v:
+            sys.exit(f"libs.{key} goes into the app, and its version is not found in libs.versions.toml")
+        found.add((m[1], m[2], v[1]))
+    return found
 
 
 def main():

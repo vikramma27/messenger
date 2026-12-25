@@ -119,7 +119,7 @@ internal class Inbox(private val e: Engine) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat, seen = true)); e.upkeep() } }
             is Past -> if (b.to == m.device && b.packet.body !is Past) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
-            is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
+            is SyncErase -> with(e.chats) { b.chat?.let { id -> eraseChat(id, b.whole && chat(id)?.let { it.kind != ChatKind.GROUP || it.left } == true) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
             is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } }; b.link?.let { e.account.came(d.fromDevice, it) } }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
@@ -175,7 +175,7 @@ internal class Inbox(private val e: Engine) {
         }
         fun mineOrTheirs(target: String) = message(target)?.takeIf { it.chat == chat && it.sender == from && !it.deleted }
 
-        when (val b = p.body) {
+        when (val b = p.body.tidy()) {
             is Newer -> if (!mine && message(p.id) == null) insert(MessageKind.NEWER, "")
             is Text -> {
                 // Named, named with everybody (where the sender may), or answered: all three count as being named.
@@ -254,7 +254,7 @@ internal class Inbox(private val e: Engine) {
             is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b.tidy().capped(ts)))
             is PersonCard -> insert(MessageKind.CARD, b.name.take(120), json.encodeToString(Content.serializer(), b.copy(name = b.name.take(120), phones = b.phones.take(10).map { it.take(40) }, mails = b.mails.take(10).map { it.take(120) })))
             is Meet -> if (insert(MessageKind.MEET, b.title.take(200), json.encodeToString(Content.serializer(), b.tidy()))) put(Ballot(p.id, from, "0"))
-            is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy()) } }
+            is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy(), p.id, ts) } }
             is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE && !it.deleted && ts >= it.edited }?.let { // an older position that arrives late is not shown over a newer one
                 val old = runCatching { json.decodeFromString(Content.serializer(), it.extra) as Place }.getOrNull() ?: return@let
                 // [edited] says when the position came: the others see how old it is.
@@ -445,7 +445,7 @@ internal class Inbox(private val e: Engine) {
             after { e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }
-            if (!active) { notice(id, Notice("added", listOf(from, m.id))); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
+            if (!active) { notice(id, Notice("added", listOf(from, m.id)), at = minOf(at, ts), news = from != m.id); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
                 if (old!!.title != b.title) notice(id, Notice("title", listOf(from), b.title))
@@ -468,7 +468,12 @@ internal class Inbox(private val e: Engine) {
 @kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null)
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */
-@kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "")
+@kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "") {
+    companion object {
+        /** An event was called off, or is at another time or place. Both hold the event's message and, behind a space, its name. */
+        const val OFF = "meetOff"; const val MOVED = "meetMoved"
+    }
+}
 
 internal fun FileRef.row(message: String) = FileRow(message = message, kind = kind, mime = mime.take(100), size = size, name = name.take(200), width = width, height = height, millis = millis,
     wave = wave.take(400), thumb = thumb.ifEmpty { null }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)
@@ -479,6 +484,13 @@ internal fun FileRow.ref() = FileRef(kind, mime, size, blob, key, hash, name, wi
 /** A live location from another app ends at the latest as long after it began as this app allows its own. */
 internal fun Place.capped(at: Long) = if (until > 0) copy(until = minOf(until, at + LONGEST_LIVE)) else this
 internal const val LONGEST_LIVE = 9 * 3_600_000L
+/** Words no longer than this app lets anybody write them: a changed app could otherwise send so many that the chat takes minutes to draw. */
+private fun Content.tidy(): Content = when (this) {
+    is Text -> copy(text = text.take(Chats.MAX_TEXT), mentions = mentions.take(MAX_MENTIONS), reply = reply?.let { it.copy(text = it.text.take(140)) })
+    is EditText -> copy(text = text.take(Chats.MAX_TEXT), mentions = mentions.take(MAX_MENTIONS))
+    else -> this
+}
+private const val MAX_MENTIONS = 500
 private fun Place.tidy() = copy(label = label.take(200), map = map.takeIf { it.length <= 60_000 }.orEmpty())
 private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200), note = note.take(2000), place = place?.tidy())
 

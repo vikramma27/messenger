@@ -373,9 +373,32 @@ class TalkTest {
         until("answer") { a.e.dao.latest(b.id, 1).single().ballots.associate { it.who to it.picks } == mapOf(a.id to "0", b.id to "1") }
         b.e.chats.changeMeet(b.e.dao.message(m)!!, Meet("Not yours to move", at))
         a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000))
-        until("moved, and old answers are void") { b.e.dao.latest(a.id, 1).single().let { it.message.body == "Dinner" && it.ballots.size == 1 } }
+        until("moved, and old answers are void") { b.e.dao.latest(a.id, 3).first { it.message.guid == m }.let { it.message.body == "Dinner" && it.ballots.size == 1 } }
         a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000, off = true))
         until("called off") { (json.decodeFromString(Content.serializer(), b.e.dao.message(m)!!.extra) as Meet).off }
+    }
+
+    /** The card of an event changes where it stands, somewhere above: whoever means to come has to be told that it is off. */
+    @Test fun anEventThatMovesOrIsCalledOffIsNews() = runBlocking {
+        val (a, b) = pair()
+        val at = a.e.now() + 86_400_000
+        val m = a.e.chats.sendMeet(b.id, Meet("Dinner", at))
+        until("the event") { b.e.dao.message(m) != null }
+        b.e.chats.read(a.id)
+        fun Phone.news(chat: String) = e.dao.latest(chat, 10).filter { it.message.kind == MessageKind.NOTICE }.map { json.decodeFromString(Notice.serializer(), it.message.extra) }.filter { it.what.startsWith("meet") }
+        a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at, note = "Bring bread"))
+        a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000, note = "Bring bread"))
+        until("told that it moved") { b.news(a.id).isNotEmpty() }
+        assertEquals("a note alone is no news", listOf("meetMoved"), b.news(a.id).map { it.what })
+        assertEquals("it counts like a message", 1, b.e.dao.chat(a.id)!!.unread)
+        b.e.chats.read(a.id)
+        assertEquals(0, b.e.dao.chat(a.id)!!.unread)
+        a.e.chats.changeMeet(a.e.dao.message(m)!!, Meet("Dinner", at + 3_600_000, off = true))
+        until("told that it is off") { b.e.dao.chat(a.id)!!.unread == 1 }
+        assertEquals(Notice("meetOff", listOf(a.id), "$m Dinner"), b.news(a.id).first())
+        assertEquals("who changed it sees the line, too", 2, a.news(b.id).size)
+        assertEquals(0, a.e.dao.chat(b.id)!!.unread)
+        assertEquals("a sleeping phone is woken for it", Wake.YES, Wake.of(MeetMove(m, Meet("Dinner", at))))
     }
 
     @Test fun searchFindsTamilAndEnglish() = runBlocking {
@@ -560,10 +583,14 @@ class TalkTest {
         b.e.wanted.value = false
         until("away") { b.e.online.value == Online.OFF }
         val g = a.e.chats.send(b.id, "are you there?")
-        until("sent") { a.state(g) == SendState.SENT }
+        a.e.chats.sendPoll(b.id, Poll("Lunch?", listOf("Dosa", "Idli"))); a.e.chats.sendPlace(b.id, Place(12.9, 77.6, label = "The gate"))
+        val more = a.e.dao.latest(b.id, 10).map { it.message }.filter { it.kind == MessageKind.POLL || it.kind == MessageKind.PLACE }.map { it.guid }
+        assertEquals(2, more.size)
+        until("sent") { (more + g).all { a.state(it) == SendState.SENT } }
         a.moved = Engine.UNDELIVERED + Engine.DAY // a month goes by
         a.e.upkeep()
         until("not delivered") { a.state(g) == SendState.FAILED }
+        until("the poll and the place neither") { more.all { a.state(it) == SendState.FAILED } }
         assertEquals(Engine.WHY_UNDELIVERED, a.e.chats.why(g).first())
         a.moved = 0
         a.e.chats.retry(g)

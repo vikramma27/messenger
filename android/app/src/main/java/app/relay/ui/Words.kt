@@ -126,14 +126,14 @@ fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, St
     app.relay.work.Backups.Health.ASK -> "Google Drive has to be allowed again" to "The copy in your Drive has stopped. Open Backup and connect it again."
     app.relay.work.Backups.Health.FULL -> "Your Google Drive is full" to "The copy of your chats cannot grow any more. Free some space there, or leave photos and files out."
     app.relay.work.Backups.Health.CODE -> "Your backup needs a new code" to "Too many wrong codes were tried, so the old one no longer opens the copy. Open Backup and choose a new one."
-    app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
+    app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else if (last > System.currentTimeMillis()) "No backup for some days" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
 }
 
 /** The line under "Backup and recovery" in the settings. */
-fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context): String = when {
+fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context, now: Long = System.currentTimeMillis()): String = when {
     h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
     h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last).first
-    last == 0L -> "Not running"
+    last == 0L || last > now -> "Not running" // a day still to come: the clock was wrong when the last one was written
     else -> "Not running since ${worded(last, "dMMMM")}"
 }
 
@@ -148,6 +148,10 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.CARD -> "Contact: ${m.body}"
     m.kind == MessageKind.MEET -> "Event: ${m.body}"
     m.kind == MessageKind.NEWER -> "Update the app to see this message"
+    m.kind == MessageKind.NOTICE -> json.decodeFromString(Notice.serializer(), m.extra).let { when (it.what) { // only what is told outside the app; who did it stands beside it
+        Notice.OFF -> "Called off: ${it.value.substringAfter(' ')}"; Notice.MOVED -> "New time or place: ${it.value.substringAfter(' ')}"
+        "added" -> "Added you to the group"; "joinAsk" -> "Asks to join the group"; else -> ""
+    } }
     m.kind == MessageKind.LOST -> "Waiting for this message"
     m.body.isNotBlank() -> m.body.replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
@@ -188,6 +192,8 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }
         "pinned" -> "$a pinned a message"
         "nudge" -> "$a set a reminder"
+        Notice.OFF -> "$a called off \u201c${n.value.substringAfter(' ')}\u201d"
+        Notice.MOVED -> "$a changed when or where \u201c${n.value.substringAfter(' ')}\u201d is"
         "quiet" -> "$a let only admins write. Everybody can still read, react and vote."
         "loud" -> "$a let everybody write again"
         else -> if (you) "You changed the chat" else "$a changed the chat"

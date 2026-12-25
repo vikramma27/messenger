@@ -23,6 +23,7 @@ Further models that the app finds on the site's list show their licence as the s
 | Android SDK licence | 12 |
 | Apache-2.0 | 233 |
 | BSD-3-Clause | 3 |
+| GPL-2.0 with Classpath Exception | 1 |
 | ML Kit Terms of Service | 3 |
 
 ## App: every part in the release build
@@ -208,6 +209,7 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.window:window-core-android | 1.5.0 | Apache-2.0 |
 | androidx.work:work-runtime | 2.12.0 | Apache-2.0 |
 | androidx.work:work-runtime-ktx | 2.12.0 | Apache-2.0 |
+| com.android.tools:desugar_jdk_libs | 2.1.5 | GPL-2.0 with Classpath Exception |
 | com.google.ai.edge.litert:litert-api | 2.5.0 | Apache-2.0 |
 | com.google.ai.edge.litert:litert-gpu | 2.5.0 | Apache-2.0 |
 | com.google.ai.edge.litert:litert-ynnpack | 2.5.0 | Apache-2.0 |

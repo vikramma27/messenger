@@ -95,6 +95,27 @@ class LockTest {
         try { rule.waitUntil(20_000) { rule.waitForIdle(); !e.settings.value.lock && !app.graph.code.on.value } } catch (x: Throwable) { throw AssertionError("still locked: ${e.settings.value.lock}, code kept: ${app.graph.code.on.value}. There is: ${rule.words()}", x) }
     }
 
+    /** Not even the count of the tries can be written: it is said and the app goes on. It is no free guess either: nothing opens. */
+    @Test fun aFullPhoneIsSaidAtTheLock() {
+        val aside = java.io.File(app.noBackupFilesDir, "app.code.new").toPath() // what is written before it takes the place of the old one
+        fun full(on: Boolean) { java.nio.file.Files.deleteIfExists(aside); if (on) java.nio.file.Files.createSymbolicLink(aside, java.nio.file.Path.of("/dev/full")) }
+        full(true)
+        rule.tap("Lock the app"); rule.tap("A code of your own")
+        code("258025"); rule.see("The same code again"); code("258025")
+        rule.see("This phone is full. Free some space, then try again.")
+        assertFalse("no lock that nobody could open", app.graph.code.on.value || e.settings.value.lock)
+        full(false)
+        code("258025"); rule.see("Lock after")
+        app.graph.lock.shown.value = true
+        rule.see("Forgot the code?")
+        full(true)
+        code("258025"); rule.see("This phone is full. Free some space, then try again.")
+        rule.shot("lock-6-full")
+        assertTrue("still locked", app.graph.lock.shown.value)
+        full(false)
+        code("258025"); rule.see("Lock after")
+    }
+
     @Test fun guessingMakesOneWait() {
         choose("258025")
         app.graph.lock.shown.value = true
