@@ -128,7 +128,7 @@ class ScenesTest {
 
     @Test fun whoWantsNoMovementSeesTheGamesAtOnce() {
         look(false, still = true)
-        rule.work { until("the line to the service stands") { e.online.value == Online.ON } } // the note about it would go meanwhile
+        rule.work { until("the service has said which games there are") { e.online.value == Online.ON && app.graph.tables.fresh.value } } // the words about it would change meanwhile
         rule.mainClock.autoAdvance = false
         at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(400)
         rule.shot("scene-play-still")

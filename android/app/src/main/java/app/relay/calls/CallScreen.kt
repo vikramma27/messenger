@@ -385,11 +385,14 @@ private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, la
 @Composable
 private fun Under(name: String, color: Color) = BoxWithConstraints(contentAlignment = Alignment.TopCenter) {
     val style = Type.caption
-    val measure = androidx.compose.ui.text.rememberTextMeasurer(4)
+    val measure = androidx.compose.ui.text.rememberTextMeasurer(12)
     val room = constraints.maxWidth
     val fit = remember(name, style, room, androidx.compose.ui.platform.LocalDensity.current) {
-        val wide = name.split(' ').maxOf { measure.measure(it, style, softWrap = false, maxLines = 1).size.width }
-        if (constraints.hasBoundedWidth && wide > room) (room - 1f).coerceAtLeast(1f) / wide else 1f
+        fun wide(x: Float) = name.split(' ').maxOf { measure.measure(it, style.copy(fontSize = style.fontSize * x), softWrap = false, maxLines = 1).size.width }
+        // Measured again until it fits: the gaps between the letters stay as they are, and Android enlarges small letters more than big ones.
+        var x = 1f; var w = wide(x); var go = 0
+        while (constraints.hasBoundedWidth && w >= room && x > 0.3f && go++ < 8) { x *= minOf(0.98f, (room - 1f).coerceAtLeast(1f) / w); w = wide(x) }
+        x
     }
     Say(name, if (fit < 1f) style.copy(fontSize = style.fontSize * fit) else style, color = color, lines = 2, align = TextAlign.Center)
 }
