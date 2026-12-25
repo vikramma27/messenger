@@ -53,7 +53,7 @@ describe("wake-ups through Google", () => {
     mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
     try {
       let sent = 0;
-      const w = new Waker({ project: "p", email: "e", pem: "k", tokenUri: "https://localhost" }, { wakeAddress: () => "address", dropWake: () => undefined } as unknown as Store, () => undefined);
+      const w = new Waker({ project: "p", email: "e", pem: "k", tokenUri: "https://localhost" }, { wakeAddress: () => "address", dropWake: () => undefined, setting: () => undefined, setSetting: () => undefined } as unknown as Store, () => undefined);
       w.send = async () => { sent++; return "sent"; };
       for (let i = 0; i < 200; i++) { w.want("person", 1, 1, "stranger"); w.came("person", 1); }
       assert.equal(sent, SENDER_WAKES);
