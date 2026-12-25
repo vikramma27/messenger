@@ -221,6 +221,8 @@ data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val sta
 @Serializable @SerialName("have") data class Have(val target: String, val hash: String, val device: Int, val has: Boolean, val blob: String = "") : Content
 
 /** Between the devices of one person. */
+/** What a phone got or sent while the new one, [to], was being let in, as it was then: from [from], under the name [wire], with the service's time [at]. */
+@Serializable @SerialName("past") data class Past(val from: String, val device: Int, val at: Long, val wire: String, val packet: Packet, val to: Int = 0) : Content
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
 @Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
 @Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, /** Null: as before. */ val mark: String? = null) : Content

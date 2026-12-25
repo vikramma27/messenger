@@ -429,6 +429,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun Tx.sync(body: Content) {
         val me = e.need().id
         if (devices(me).isNotEmpty()) with(e) { post(body, listOf(me)) }
+        else with(e.account) { missed(me, e.need().device, e.now(), newId(), Packet(newId(), e.now(), body)) }
     }
 
     // ---- hints

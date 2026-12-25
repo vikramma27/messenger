@@ -350,7 +350,7 @@ class Accounts internal constructor(private val e: Engine) {
         return enter(replace = true)
     }
 
-    private suspend fun enter(replace: Boolean): Me {
+    private suspend fun enter(replace: Boolean, chats: Pending? = null): Me {
         val old = e.tx { kv(Engine.ME) }?.let { json.decodeFromString(Me.serializer(), it.decodeToString()) } ?: throw IllegalArgumentException("wrong_file")
         val had = e.tx { chats().isNotEmpty() && !replace }
         try {
@@ -364,7 +364,9 @@ class Accounts internal constructor(private val e: Engine) {
             // The choices of the person come along; what belongs to the old phone does not: its permissions and its folder for backups.
             val kept = e.tx { kv(Engine.SETTINGS) }?.let { json.decodeFromString(Settings.serializer(), it.decodeToString()) } ?: Settings()
             e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
-            e.tx { settle(m) }
+            // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
+            // they come with the next connection (see [handOver]), while the service still keeps the copy.
+            e.tx { if (chats != null) put(Kv(HANDING, json.encodeToString(Pending.serializer(), chats).encodeToByteArray())); settle(m) }
             return m
         } catch (x: Exception) {
             // Never half an account behind. A restore keeps what it read (see [restore]); a phone linked again keeps its own chats.
@@ -412,6 +414,9 @@ class Accounts internal constructor(private val e: Engine) {
     suspend fun admit(c: LinkCode, n: Newcomer, history: Boolean) {
         val key = randomBytes(32)
         val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
+        val t0 = e.now()
+        val gap = Gap()
+        val had = e.tx { gaps.add(gap); devices(e.need().id).map { it.device }.toSet() }
         try {
             withContext(Dispatchers.IO) { file.outputStream().use { Archive(e).write(it, key, media = false, messages = history) } }
             val a = e.net()
@@ -424,24 +429,49 @@ class Accounts internal constructor(private val e: Engine) {
             val mine = X25519.generatePrivateKey()
             val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, n.publicKey), c.key.unb64(), HANDOVER, 32)
             a.putPair(c.box, "old", X25519.publicFromPrivate(mine) + AesGcmJce(shared).encrypt(json.encodeToString(Handover.serializer(), h).encodeToByteArray(), HANDOVER))
+        } catch (x: Throwable) {
+            gaps.remove(gap)
+            throw x
         } finally {
             file.delete()
         }
-        meetNewPhone(e.now())
+        meetNewPhone(t0, had, gap)
+    }
+
+    /**
+     * What came, was written or done here since the chats were copied for a new phone. It is not in the copy, and nobody sends it to
+     * the new phone either before it has signed in. One list for each phone that is being let in; filled and emptied inside transactions.
+     */
+    private class Gap { val all = ArrayList<Past>() }
+    private val gaps = java.util.concurrent.CopyOnWriteArrayList<Gap>()
+
+    internal fun Tx.missed(from: String, device: Int, at: Long, wire: String, p: Packet) {
+        if (gaps.isEmpty()) return
+        when (p.body) { is Past, is CallSignal, is Typing, is Presence, is Resend, is Want, is Have -> return; else -> Unit } // for this moment only, or not for another phone
+        gaps.forEach { if (it.all.size < 5_000) it.all.add(Past(from, device, at, wire, p)) }
+    }
+
+    private fun Tx.pass(gap: Gap, to: List<Int>) {
+        for (d in to) with(e) { gap.all.forEach { if (it.from != need().id || it.device != d) post(it.copy(to = d), listOf(need().id)) } }
+        gap.all.clear()
     }
 
     /** The new phone signs in a moment later. Until this phone knows it, what is changed here would not reach it. */
-    private fun meetNewPhone(t0: Long) = e.scope.launch {
+    private fun meetNewPhone(t0: Long, had: Set<Int>, gap: Gap) = e.scope.launch {
         val m = e.me.value ?: return@launch
-        val had = e.tx { devices(m.id).map { it.device }.toSet() }
         repeat(30) {
             kotlinx.coroutines.delay(2_000)
             val now = try { e.net().devices().devices.map { it.id } } catch (x: java.io.IOException) { return@repeat }
-            if (now.any { it != m.device && it !in had }) {
-                e.attempt { syncDevices(); e.tx { with(e.mirror) { since(t0) } } } // what changed here meanwhile
+            val new = now.filter { it != m.device && it !in had }
+            if (new.isNotEmpty()) {
+                try { syncDevices() } catch (x: java.io.IOException) { return@repeat }
+                e.tx { with(e.mirror) { since(t0) }; pass(gap, new) } // what changed here meanwhile
+                kotlinx.coroutines.delay(5_000) // and what was just on its way
+                e.tx { pass(gap, new); gaps.remove(gap) }
                 return@launch
             }
         }
+        gaps.remove(gap)
     }
 
     /** Old phone: the person stopped. The new phone hears it at once, instead of waiting out its five minutes. */
@@ -467,10 +497,7 @@ class Accounts internal constructor(private val e: Engine) {
             put(Kv(Crypto.RECOVERY, h.recovery.unb64()))
             put(Kv(Crypto.RECOVERY_PUBLIC, h.recoveryPublic.unb64()))
         }
-        val m = enter(replace = false)
-        // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
-        // they come with the next connection (see [handOver]), while the service still keeps the copy.
-        e.tx { put(Kv(HANDING, json.encodeToString(Pending.serializer(), Pending(h.blob, h.key, h.hash)).encodeToByteArray())) }
+        val m = enter(replace = false, Pending(h.blob, h.key, h.hash))
         try { handOver(wait = true) } catch (x: java.io.IOException) { e.fault("chats of a linked phone wait", x) }
         return m
     }

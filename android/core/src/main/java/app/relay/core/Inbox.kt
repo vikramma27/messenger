@@ -34,7 +34,12 @@ internal class Inbox(private val e: Engine) {
         val m = e.need()
         e.atLeast(d.ts)
         try {
-            e.tx { packetOf(e.crypto.open(m.id, m.device, d))?.let { handle(m, d, it) } }
+            e.tx {
+                packetOf(e.crypto.open(m.id, m.device, d))?.let { p ->
+                    handle(m, d, p)
+                    if (d.id > 0) with(e.account) { missed(d.from, d.fromDevice, d.ts, d.guid, p) }
+                }
+            }
         } catch (_: Crypto.Seen) {
         } catch (x: Crypto.Broken) {
             e.onFault(x)
@@ -108,6 +113,7 @@ internal class Inbox(private val e: Engine) {
     private fun Tx.own(m: Me, d: Delivery, p: Packet) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
+            is Past -> if (b.to == m.device && b.packet.body !is Past) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
             is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } } }
             is SyncContact -> {
@@ -141,8 +147,8 @@ internal class Inbox(private val e: Engine) {
                 expiresAt = if (mine && !aside && timer > 0) ts + timer * 1000L else 0)
             if (!mine && kind != MessageKind.NOTICE) owed.getOrPut(from to p.group) { ArrayList() } += p.id
             if (add(x) < 0) {
-                // The other phone sent it again, and now it went.
-                if (mine && !aside) message(p.id)?.takeIf { it.mine && !it.deleted && it.state == SendState.FAILED }?.let { update(it.copy(state = SendState.SENT, at = ts, expiresAt = x.expiresAt)); dropKv(Engine.WHY + p.id); refresh(chat) }
+                // The other phone sent it again, and now it went; or it still waited there when the chats were copied to this one.
+                if (mine && !aside) message(p.id)?.takeIf { it.mine && !it.deleted && (it.state == SendState.FAILED || it.state == SendState.WAITING) }?.let { update(it.copy(state = SendState.SENT, at = ts, expiresAt = x.expiresAt)); dropKv(Engine.WHY + p.id); refresh(chat) }
                 return false
             }
             if (aside) with(e) { because(p.id, Engine.WHY_ADMINS) }
@@ -174,7 +180,7 @@ internal class Inbox(private val e: Engine) {
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 }?.let { x -> // the time of sending counts, not of arriving
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))

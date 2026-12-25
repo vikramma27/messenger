@@ -17,6 +17,7 @@ object Wake {
     fun of(body: Content): Int = when (body) {
         is Receipts, is Typing, is Presence, is StorySeen, is PlaceMove, is MeetMove, is ProfileCard, is SyncContact, is Have, is Resend -> NEVER
         is CallSignal -> if (body.what in IN_CALL) NEVER else URGENT
+        is Past -> of(body.packet.body)
         else -> YES
     }
 }

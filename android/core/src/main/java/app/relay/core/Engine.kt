@@ -295,6 +295,16 @@ class Engine(
         while (true) {
             combine(me, wanted, signedOut) { m, w, out -> m != null && w && out == 0L }.first { it }
             online.value = Online.CONNECTING
+            // A linked phone listens only once its chats and people are here: it would not know whom a message is from. Until then the service keeps everything.
+            try { account.handOver(wait = true) } catch (x: CancellationException) { throw x } catch (x: Exception) {
+                if (x is IOException) {
+                    online.value = Online.OFF
+                    withTimeoutOrNull(wait) { connectWake.receive() }
+                    wait = (wait * 2).coerceAtMost(60_000)
+                    continue
+                }
+                fault("chats of a linked phone", x)
+            }
             var socket: Api.Socket? = null
             try {
                 val server = net().server
@@ -351,7 +361,6 @@ class Engine(
         attempt { account.renewPictures() }
         scope.launch { attempt { moves.settle() } } // contacts who opened a new account
         scope.launch { attempt { account.copyFiles() } } // a new phone goes on getting its files, after a break too
-        scope.launch { try { account.handOver() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (x !is IOException) fault("chats of a linked phone", x) } }
     }
 
     internal suspend fun topUpKeys() {
@@ -474,6 +483,7 @@ class Engine(
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
+            if (row.chat != null || need().id in to) with(account) { missed(need().id, need().device, ts, row.wire, if (row.chat != null) packet.copy(chat = row.chat) else packet) }
             (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b, ts) } } }
             val lost = pushed.gone.filter { it != need().id }
             lost.forEach { accountGone(it) }

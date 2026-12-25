@@ -210,6 +210,69 @@ class MoveTest {
         assertEquals(2, a.e.account.devices().devices.size)
     }
 
+    /** Between the copy of the chats and the new phone's first connection both go on writing: it gets all of that, as it was and when it was, once. */
+    @Test fun whatHappensWhileAPhoneIsLetInIsThereToo() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val old = b.e.chats.send(a.id, "old words"); val mine = a.e.chats.send(b.id, "from the host")
+        until("both are there") { a.e.dao.message(old) != null && b.e.dao.message(mine) != null }
+        val n = phone("Tablet"); val go = java.util.concurrent.CountDownLatch(1)
+        val code = a.e.account.openLink()
+        val joining = async(kotlinx.coroutines.Dispatchers.IO) { n.e.account.link(code) { go.await() } } // a slow phone: it signs in only afterwards
+        a.e.account.admit(code, a.e.account.awaitNewcomer(code)!!, history = true)
+        val late = b.e.chats.send(a.id, "came meanwhile")
+        b.e.chats.edit(b.e.dao.message(old)!!, "new words")
+        val own = a.e.chats.send(b.id, "written meanwhile")
+        until("all of it is on the first phone") { a.e.dao.message(late) != null && a.e.dao.message(old)!!.body == "new words" && a.e.dao.message(own)!!.state >= SendState.DELIVERED }
+        go.countDown(); joining.await(); n.online()
+        until("the new phone has it", why = { "there: ${n.text(b.id).map { it.body }}" }) { listOf(late, own).all { n.e.dao.message(it) != null } && n.e.dao.message(old)?.body == "new words" }
+        delay(8_000) // what was on its way in the last moment is passed on as well: nothing comes twice
+        assertEquals(a.text(b.id).map { it.body }, n.text(b.id).map { it.body })
+        for (g in listOf(old, mine, late, own)) assertEquals("the time of ${a.e.dao.message(g)!!.body}", a.e.dao.message(g)!!.at, n.e.dao.message(g)!!.at)
+        assertEquals("the message says that it arrived", a.e.dao.message(own)!!.state, n.e.dao.message(own)!!.state)
+        val changes = "SELECT COUNT(*) FROM OldText"
+        assertEquals("changed once", 1, n.e.db.openHelper.readableDatabase.query(changes).use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    /** Copying a long history takes a while, and somebody writes meanwhile: the new phone does not know anybody yet, so the service keeps it until the chats are there. */
+    @Test fun aNewPhoneListensOnlyOnceItsChatsAreThere() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.chats.send(a.id, "before")
+        until("arrives") { a.text(b.id).any { it.body == "before" } }
+        val n = phone("Tablet"); val copied = kotlinx.coroutines.CompletableDeferred<Unit>()
+        n.e.account.beforeHandOver = { copied.await() }
+        val code = a.e.account.openLink()
+        val joining = async { n.e.account.link(code) {} }
+        a.e.account.admit(code, a.e.account.awaitNewcomer(code)!!, history = true)
+        until("it belongs to the account") { a.e.account.devices().devices.size == 2 }
+        val g = b.e.chats.send(a.id, "while it is copied")
+        until("the first phone has it") { a.e.dao.message(g) != null }
+        delay(1_500)
+        assertTrue("the new one does not listen yet", n.e.online.value != Online.ON && n.e.dao.message(g) == null)
+        copied.complete(Unit); joining.await(); n.online()
+        until("then it gets it", why = { "there: ${n.text(b.id).map { it.body }}" }) { n.text(b.id).map { it.body } == listOf("before", "while it is copied") }
+    }
+
+    /** A phone that was removed keeps its chats. Linked again, it has them together with the copy: nothing is lost and no file is there twice. */
+    @Test fun aPhoneLinkedAgainKeepsWhatOnlyItHadAndDoublesNothing() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val n = phone("Tablet"); link(a, n); n.online()
+        val f = b.e.media.prepare(FileKind.FILE, "text/plain", "plan.txt") { it.write("the plan".encodeToByteArray()) }
+        val sent = listOf(b.e.chats.send(a.id, "one"), b.e.chats.send(a.id, "two", listOf(f)))
+        until("on both") { listOf(a, n).all { p -> sent.all { p.e.dao.message(it) != null } && p.e.dao.files(sent[1]).singleOrNull()?.state == FileState.READY } }
+        a.e.account.removeDevice(n.e.need().device)
+        until("signed out") { n.e.signedOut.value > 0 }
+        a.e.chats.delete(listOf(a.e.dao.message(sent[0])!!), everywhere = false) // only the other phone still has it
+        until("gone for good") { a.e.dao.message(sent[0]) == null }
+        repeat(4) { b.e.chats.send(a.id, "later $it") }
+        until("they are on the first phone") { a.text(b.id).count { it.body.startsWith("later") } == 4 }
+        n.e.account.forgetHere()
+        until("asks to be linked") { n.e.me.value == null && n.e.signedOut.value == 0L }
+        link(a, n); n.online()
+        until("all of it, together") { n.text(b.id).count { it.body.startsWith("later") } == 4 }
+        assertEquals(listOf("one", "two", "later 0", "later 1", "later 2", "later 3"), n.text(b.id).map { it.body })
+        assertEquals("the file, once, and still there", FileState.READY, n.e.dao.files(sent[1]).single().state)
+    }
+
     @Test fun fivePhonesAreLinkedAndTheSixthIsToldWhy() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val more = (2..5).map { i -> phone("Phone $i").also { link(a, it); it.online() } }

@@ -105,11 +105,15 @@ internal class Archive(private val e: Engine) {
             require(version <= db.version) { "newer_app" }
             e.db.runInTransaction {
                 if (!keepAccount) wipe()
+                // A phone that is linked again keeps its chats: what it has of the same messages stays, and the numbers of its rows are its own.
+                if (keepAccount) db.query("SELECT message,hash FROM FileRow").use { c -> while (c.moveToNext()) had += c.getString(0) + "/" + c.getString(1) }
+                if (keepAccount) db.query("SELECT message,at FROM OldText").use { c -> while (c.moveToNext()) had += c.getString(0) + "/" + c.getLong(1) }
+                val merge = keepAccount && db.query("SELECT 1 FROM Message LIMIT 1").use { it.moveToNext() }
                 while (true) {
                     val t = d.readUTF()
                     if (t.isEmpty()) break
                     require(t in TABLES) { "wrong_file" }
-                    rows(d, t, keepAccount && t == "Kv")
+                    rows(d, t, keepAccount && t == "Kv", merge && t in setOf("Message", "FileRow", "OldText"))
                 }
                 while (true) {
                     val f = d.readUTF()
@@ -136,7 +140,10 @@ internal class Archive(private val e: Engine) {
         }
     }
 
-    private fun rows(d: DataInputStream, table: String, addOnly: Boolean) {
+    /** Files and old wordings this phone had before the copy came, by message. */
+    private val had = HashSet<String>()
+
+    private fun rows(d: DataInputStream, table: String, addOnly: Boolean, merge: Boolean) {
         val columns = List(d.readInt()) { d.readUTF() }
         val here = HashMap<String, Pair<String, Boolean>>() // name -> type, must not be null
         db.query("PRAGMA table_info(`$table`)").use { c -> while (c.moveToNext()) here[c.getString(1)] = c.getString(2) to (c.getInt(3) == 1) }
@@ -158,6 +165,11 @@ internal class Archive(private val e: Engine) {
                 "TEXT" -> v.put("`$name`", "")
                 "BLOB" -> v.put("`$name`", ByteArray(0))
                 else -> v.put("`$name`", 0)
+            }
+            if (merge) {
+                v.remove("`id`")
+                val second = when (table) { "FileRow" -> v.getAsString("`hash`"); "OldText" -> v.getAsString("`at`"); else -> null }
+                if (second != null && v.getAsString("`message`") + "/" + second in had) continue
             }
             db.insert("`$table`", if (addOnly) SQLiteDatabase.CONFLICT_IGNORE else SQLiteDatabase.CONFLICT_REPLACE, v)
         }
