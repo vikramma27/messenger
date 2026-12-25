@@ -17,7 +17,8 @@ Updated with every step of the work. Three columns, because they are different t
 | One to one, groups, real-time delivery | yes | yes | yes | |
 | End-to-end encryption | yes | yes | yes | |
 | Text, emoji, reactions, replies | yes | yes | yes | |
-| Edit, delete, forward, search | yes | yes | yes | search jumps to the message |
+| Edit, delete, forward, search | yes | yes | yes | search goes to the message, marks the words in it and stays there; arrows walk from place to place |
+| Go to a day, a month or a year of a chat | yes | yes | no | from the menu of the chat and from the search; only days with messages can be chosen |
 | Read and delivery marks, typing, online and last seen | yes | yes | yes | each can be switched off |
 | Pins, mute, archive, folders | yes | yes | part | `ProofsAppTest`: a muted chat stays quiet, archiving puts a chat away; `MoveTest`, `LinkedEdgesTest`: the same on a second phone |
 | Scheduled messages (sent by the phone) | yes | yes | yes | arrives on time even when the process was ended by force; more than 12 hours late a message waits for the person to decide |
@@ -82,7 +83,7 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|---|---|---|
 | Hushword, Beadfall, Homeward, Shades, Rosewood: rules | yes | yes | yes | in the service |
 | Hushword for two: four words one after the other, shared rows, points, letters seen while they are typed | yes | yes | no | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md` |
-| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn. Without a timer the app plays for nobody by itself |
+| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn; it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
 | Chat and calls during a game | yes | yes | part | `GamesTest.theChatOpensInsideAGame`, `CallTest.theCallGoesToTheTableAndBack`; the call screen offers "Play a game together" |
 
 ## More
@@ -101,7 +102,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->347<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->349<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -204,10 +205,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->347<!--/n--> | `cloud/test`, `npm test` |
-| Engine | <!--n:engine-->294<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1035<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1676<!--/n--> | |
+| Service | <!--n:service-->349<!--/n--> | `cloud/test`, `npm test` |
+| Engine | <!--n:engine-->295<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->1061<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1705<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

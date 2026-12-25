@@ -24,7 +24,7 @@ View header, identical in all games:
 
 Errors (codes, no text): `unknown_word` (words: not in the list, costs nothing), `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
 
-Timeouts and bots call `Auto(seat)`. The host picks a turn timer: none, or 10, 15, 30 or 60 seconds. Without one nobody is hurried; after a day of waiting the others may nudge and the host may let the app play that turn. With one, at a table with two or more people, the app moves for a person whose time is up, and after three in a row plays for them at once until they move again; somebody who is offline is waited for two minutes. A person alone against the app is never hurried. In `words` each person has the time for each guess on their own. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.
+Timeouts and bots call `Auto(seat)`. The host picks a turn timer: none, or 10, 15, 30 or 60 seconds. Without one nobody is hurried; after a day of waiting the others may nudge and the host may let the app play that turn. With one, the app moves for a person whose time is up, and after three in a row plays for them at once until they move again; somebody who is offline is waited for two minutes. It runs for a person alone against computers too; there nobody else waits, so while that person's phone is away the time stands still and nothing is played for them. Computer players have no timer. In `words` each person has the time for each guess on their own. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.
 
 ---
 

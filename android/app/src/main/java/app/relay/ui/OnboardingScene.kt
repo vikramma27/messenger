@@ -458,7 +458,9 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
                 spool(l.gx.value, l.gy.value, l.gr.value, sp, s.chosen, if (s.busy) l.spin else 0f, cloth, thin, dash2)
                 if (s.chosen) for (k in 0 until 6) { val i = N / 2 + 8 + k * 8; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = sp), cloth, (if (k < s.groups) 6.5f else 5f) * dp, open = k >= s.groups, ring = ring) }
             }
-            if (reach && s.station == 4) for (k in 0 until 5) { val i = N / 2 + 14 + k * 9; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = v[4].value), cloth, 5 * dp, open = true, ring = ring) }
+            // five knots for what is asked later; on a small phone there is no room between your mark and the paper, and they would lie on each other
+            val room4 = ((l.ty.value - l.gy.value - l.gr.value - 40 * dp) / (40 * dp)).coerceIn(0f, 1f)
+            if (reach && s.station == 4 && room4 > 0f) for (k in 0 until 5) { val i = N / 2 + 14 + k * 9; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = v[4].value * room4), cloth, 5 * dp, open = true, ring = ring) }
             // where the thread meets the tag, and the end inside the phone
             val g = l.tagA.value
             if (g > 0.3f && s.chapter == Chapter.MARK) { val k = Offset(pts[N - 2], pts[N - 1]); val wo2 = l.wagOffset(16 * dp); drawLine(CREAM, k, Offset(l.gx.value + wo2.x, l.gy.value - l.gr.value + 14 * dp * l.gr.value / (TAG * dp) + wo2.y), 2.5f * dp, StrokeCap.Round); tie(k, CREAM, cloth, 7 * dp, ring = ring) }

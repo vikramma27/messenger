@@ -355,8 +355,8 @@ interface Dao {
     @Query("SELECT MIN(pinUntil) FROM Message WHERE pinned>0 AND pinUntil>0") fun nextPinEnd(): Long?
     /** Live locations this phone shares; their end is in the message. */
     @Query("SELECT * FROM Message WHERE mine=1 AND kind=${MessageKind.PLACE} AND deleted=0 AND at>:after") fun ownPlaces(after: Long): List<Message>
-    /** The day of every message of a chat, as days since 1970 in [offset] milliseconds from UTC. */
-    @Query("SELECT DISTINCT (at+:offset)/86400000 FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE}") fun days(chat: String, offset: Long): List<Long>
+    /** In which quarters of an hour (since 1970) something was written: every time zone is whole quarters away from UTC. */
+    @Query("SELECT DISTINCT at/900000 FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE}") fun quarters(chat: String): List<Long>
     /** The first message on or after a time, to jump to it. */
     @Query("SELECT guid FROM Message WHERE chat=:chat AND $HERE AND kind!=${MessageKind.NOTICE} AND at>=:at ORDER BY at, id LIMIT 1") fun firstFrom(chat: String, at: Long): String?
     @Transaction @Query("SELECT * FROM Message WHERE starred=1 AND deleted=0 AND $HERE AND chat $SHOWN ORDER BY at DESC") fun starredFlow(): Flow<List<MessageItem>>

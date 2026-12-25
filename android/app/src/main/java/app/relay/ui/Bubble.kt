@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,12 +29,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,46 +51,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.graphics.graphicsLayer
 import app.relay.R
 import app.relay.core.CallEnd
 import app.relay.core.CallNote
@@ -114,11 +115,11 @@ import app.relay.core.json
 import app.relay.graph
 import app.relay.work.PlaceService
 import app.relay.work.ShareProvider
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** What a bubble needs to know about the chat around it, and what it reports back. */
 @Stable
@@ -169,6 +170,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val shift = remember { mutableFloatStateOf(0f) } // set at once with the finger: a step that waits in line would come after the finger is gone and stop the way back
     val wash = remember { Animatable(0f) }
     LaunchedEffect(lit) { if (lit) { wash.snapTo(1f); wash.animateTo(0f, tween(1_600)) } }
+    val stands = LocalSought.current?.at == m.guid // the search is here: it stays lit
     val density = androidx.compose.ui.platform.LocalDensity.current
     val far = with(density) { 64.dp.toPx() }
     val canReply = !m.deleted && m.kind != MessageKind.LOST && m.kind != MessageKind.CALL
@@ -197,7 +199,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val grow = remember(m.guid) { Animatable(if (fresh && !tied) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
-        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
+        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = maxOf(0.18f * wash.value, if (stands) 0.12f else 0f))).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
             .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = {
                 val to = shift.floatValue
                 if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m)
@@ -394,13 +396,17 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     val kept = t.kept
     val strong = if (mine && kept == null) Ui.c.onBubbleOut else Ui.dye.solid
     val struck by androidx.compose.animation.core.animateFloatAsState(if (kept != null && x.done(t.me)) 1f else 0f, tween(if (Ui.still) 0 else 420), label = "struck")
-    val shown = remember(text, mentions, strong) {
+    val sought = LocalSought.current
+    val here = sought?.at == x.message.guid
+    val marks = remember(text, sought?.words) { if (sought == null || italic) emptyList() else found(text, sought.words) }
+    val shown = remember(text, mentions, strong, marks, here) {
         buildAnnotatedString {
             var at = 0
             val web = links(text).toList(); val taken = web.map { it.range }
             for (l in web) {
                 append(text.substring(at, l.range.first))
-                withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(strong, textDecoration = TextDecoration.Underline)))) { append(l.value) }
+                withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(if (marks.isEmpty()) strong else Color.Unspecified, textDecoration = TextDecoration.Underline)))) { append(l.value) } // a mark brings its own letters
+                if (marks.isNotEmpty()) addStyle(SpanStyle(strong), l.range.first, l.range.last + 1)
                 at = l.range.last + 1
             }
             append(text.substring(at))
@@ -409,16 +415,24 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
             if (kept != null) {
                 val head = text.indexOf('\n') // the first line of a longer note is its name
                 if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)
-                Notes.TAG.findAll(text).forEach { g -> if (taken.none { it.first <= g.range.first && g.range.last <= it.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(strong, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
+                Notes.TAG.findAll(text).forEach { g -> if (taken.none { it.first <= g.range.first && g.range.last <= it.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(if (marks.isEmpty()) strong else Color.Unspecified, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
             }
             if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
+            for (r in marks) addStyle(SpanStyle(MARK_INK, background = if (here) MARK_HERE else MARK), r.first, r.last + 1)
         }
     }
     val onlyEmoji = !italic && remember(text) { text.length <= 24 && text.isNotBlank() && text.none { it.isLetterOrDigit() || it in '!'..'/' || it in ':'..'@' } && android.icu.text.BreakIterator.getCharacterInstance().run { setText(text.trim()); var n = 0; while (next() != android.icu.text.BreakIterator.DONE) n++; n <= 3 } }
     var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
     var whole by remember { mutableStateOf(false) }
+    // The search stands here: the found word itself comes into view, also in a message longer than the screen, or folded.
+    val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(here, marks, whole, lines?.size) {
+        val r = lines; val at = marks.firstOrNull()?.first
+        if (!here || at == null || r == null || r.layoutInput.text.text != text) return@LaunchedEffect
+        if (!whole && r.hasVisualOverflow && at >= r.getLineEnd(r.lineCount - 1, true)) whole = true else view.bringIntoView(r.getBoundingBox(at).inflate(48f))
+    }
     Layout({
-        Text(shown, Modifier.clearAndSetSemantics { }.drawWithContent { // a thread through what is done
+        Text(shown, Modifier.bringIntoViewRequester(view).clearAndSetSemantics { }.drawWithContent { // a thread through what is done
             drawContent()
             val r = lines
             if (struck > 0f && r != null) for (i in 0 until r.lineCount) { val k = (struck * r.lineCount - i).coerceIn(0f, 1f); val a = r.getLineLeft(i); val z = r.getLineRight(i); val y = r.getLineTop(i) + (r.getLineBottom(i) - r.getLineTop(i)) * 0.54f; if (k > 0f && z > a) drawLine(c.text2, Offset(a, y), Offset(a + (z - a) * k, y), 1.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }

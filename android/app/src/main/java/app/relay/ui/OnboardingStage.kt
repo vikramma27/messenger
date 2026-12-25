@@ -190,11 +190,23 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
     }
 }
 
-private fun pinned(s: Story) = s.chapter == Chapter.MARK || (s.chapter == Chapter.RESTORE && s.chosen)
+private fun pinned(s: Story) = s.chapter == Chapter.MARK || s.chapter == Chapter.REACH || (s.chapter == Chapter.RESTORE && s.chosen)
 
 @Composable
 private fun Foot(s: Story, t: Turns) = when (s.chapter) {
     Chapter.MARK -> Dyed(Ui.c.dyes[s.dye]) { Button(if (s.busy) "Making your account" else "Continue", enabled = s.name.isNotBlank() && HANDLE.matches(s.handle), busy = s.busy, onClick = t.join) }
+    Chapter.REACH -> Dyed(Ui.c.dyes[s.dye]) {
+        val i = s.station; val d = LocalDensity.current
+        val beside = with(d) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp && d.fontScale < 1.25f // lying down the words need the height
+        val allow: @Composable (Modifier) -> Unit = { m -> Button(if (i == 0 && s.refused) "Open settings" else "Allow", m) { t.allow(i) } }
+        val later: @Composable (Modifier) -> Unit = { m -> Button("Not now", m, kind = Btn.OUTLINE, onClick = t.next) }
+        when {
+            i > 3 -> Button("Start", onClick = t.start)
+            s.allowed[i] -> Button("Next", onClick = t.next)
+            beside -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { later(Modifier.weight(1f)); allow(Modifier.weight(1f)) }
+            else -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { allow(Modifier); later(Modifier) }
+        }
+    }
     else -> Button("Restore", enabled = s.keyWhole, busy = s.busy, onClick = t.restore)
 }
 
@@ -366,14 +378,9 @@ private fun Reach(s: Story, t: Turns) {
     if (i < 4) {
         val (title, why) = REASONS[i]
         Title(title)
-        Say(why, Type.body, Modifier.padding(bottom = 18.dp), c.text2)
+        Say(why, Type.body, Modifier.padding(bottom = 12.dp), c.text2)
         if (s.allowed[i]) {
             Row(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check, size = 20.dp, tint = c.success); Say("Allowed", Type.label, color = c.success) }
-            Button("Next", onClick = t.next)
-        } else {
-            Button(if (i == 0 && s.refused) "Open settings" else "Allow") { t.allow(i) }
-            Spacer(Modifier.height(10.dp))
-            Button("Not now", kind = Btn.OUTLINE, onClick = t.next)
         }
     } else {
         Title("The rest, when you first need them")
@@ -386,8 +393,7 @@ private fun Reach(s: Story, t: Turns) {
         val no = REASONS.indices.filter { !s.allowed[it] }.map { REASONS[it].first }
         if (no.isNotEmpty()) Say("Not allowed yet: ${no.joinToString(", ")}. Messages still arrive while the app is open.", Type.bodySmall, Modifier.padding(top = 8.dp), c.text2)
         else if (yes.isNotEmpty()) Say("Allowed: ${yes.joinToString(", ")}.", Type.bodySmall, Modifier.padding(top = 8.dp), c.text2)
-        Spacer(Modifier.height(16.dp))
-        Button("Start", onClick = t.start)
+        Spacer(Modifier.height(8.dp))
     }
 }
 

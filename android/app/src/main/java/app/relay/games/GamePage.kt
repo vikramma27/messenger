@@ -237,7 +237,7 @@ fun GamePage(room: String, secret: String) {
             awaitPointerEventScope { while (true) { if (awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.any { it.pressed }) acts.run { tables.back(room) } } }
         } else Modifier)) { CompositionLocalProvider(
             // the clock counts from when the news was heard (clockOf does that with got)
-            LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L),
+            LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L), LocalTurnSeconds provides (t?.takeIf { it.status == "playing" }?.clock ?: 0),
             // Live: who has the table open, and what their hands are doing; my own hand is told to them.
             LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) atTable(t) else null),
             LocalSigns provides liveHere,
@@ -467,7 +467,7 @@ private fun clockNote(kind: String, seconds: Int) = when {
     kind == FOUR -> "Each guess has $seconds seconds, for both of you on your own. When the time is up, the app guesses any word for that person. After three in a row it leaves the shared rows to the one who plays."
     kind == "words" -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses for that person."
     else -> "When the time is up, the app makes a simple move for that person and the table says so. After three in a row, the app plays for them at once until they move again. Somebody without a connection gets their time when they are back."
-} + " Against the app alone, nobody is hurried."
+} + if (seconds > 0) " Computer players have no timer." else ""
 
 /** What the app did for whom; the first of these is the line under the timer. */
 private fun news(t: Table, names: List<String>): List<String> {

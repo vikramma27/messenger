@@ -83,7 +83,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
-                items(some.take(most), { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
+                items(some.take(most), { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } }
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
@@ -117,7 +117,7 @@ fun HitRow(h: Hit, words: String, chat: ChatItem?, onClick: () -> Unit) = Row(
 
 /** The part of a long text that holds the first word found. */
 internal fun around(text: String, words: String): String {
-    val at = words.trim().split(Regex("\\s+")).map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: 0
+    val at = found(text, words).firstOrNull()?.first ?: words.trim().split(Regex("\\s+")).map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull() ?: 0
     val space = if (at < 60) -1 else text.lastIndexOf(' ', at - 30)
     // Without a space near (a long address, Chinese or Japanese), it starts a little before the word found, never in the middle of a character.
     val from = if (at < 60) 0 else if (space >= at - 90) space else (at - 30).let { if (Character.isLowSurrogate(text[it])) it - 1 else it }
@@ -126,10 +126,10 @@ internal fun around(text: String, words: String): String {
 
 @Composable
 private fun marked(text: String, words: String): AnnotatedString {
-    val style = SpanStyle(Ui.c.ink, fontWeight = FontWeight.Bold)
+    val style = SpanStyle(MARK_INK, fontWeight = FontWeight.Bold, background = MARK)
     return buildAnnotatedString {
         append(text)
-        words.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { w -> var i = text.indexOf(w, ignoreCase = true); while (i >= 0) { addStyle(style, i, i + w.length); i = text.indexOf(w, i + w.length, true) } }
+        found(text, words).forEach { addStyle(style, it.first, it.last + 1) }
     }
 }
 

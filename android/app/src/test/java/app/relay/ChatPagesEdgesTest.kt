@@ -28,6 +28,7 @@ import app.relay.ui.Page
 import app.relay.ui.Wallcloth
 import app.relay.ui.Walls
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,6 +130,16 @@ class ChatPagesEdgesTest {
         assertTrue("tomorrow at half past nine", kotlin.math.abs(at - tomorrow.timeInMillis) < 1_000)
         rule.gone("Missed")
         rule.waitUntil(10_000) { shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at } }
+    }
+
+    /** Many changes at once: the alarm that stays is the one for what is planned now, never an older look at the list. */
+    @Test fun theAlarmIsAlwaysThatOfTheNextReminder() {
+        val from = System.currentTimeMillis() + 40 * 60_000L
+        rule.work { kotlinx.coroutines.coroutineScope { repeat(24) { k -> launch(kotlinx.coroutines.Dispatchers.IO) {
+            e.tx { put(Reminder(text = "Number $k", at = from - k * 60_000L)) }; app.relay.work.Timers.plan(bench, e)
+        } } } }
+        assertEquals(from - 23 * 60_000L, rule.work { e.tx { nextReminder() } })
+        assertEquals("the first of them wakes the phone", listOf(from - 23 * 60_000L), shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.map { it.triggerAtMs }.filter { it in from - 60 * 60_000L..from })
     }
 
     @Test fun whatWasTypedForAListComesBackWhenItCannotGo() {
