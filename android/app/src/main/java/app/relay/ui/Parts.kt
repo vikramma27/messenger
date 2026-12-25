@@ -557,10 +557,15 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     DropdownMenu(open, { open = false }, containerColor = Ui.c.surface, shape = Shape.m) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text
-            DropdownMenuItem({ Say(x.text, Type.body, color = color) }, { open = false; x.onClick() }, leadingIcon = { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) })
+            MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }) { open = false; x.onClick() }
         }
     }
 }
+
+/** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
+@Composable
+internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, leadingIcon = icon)
 
 /** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). */
 @Composable

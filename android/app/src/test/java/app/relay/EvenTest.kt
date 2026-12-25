@@ -18,7 +18,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.CallEnd
 import app.relay.core.CallNote
+import app.relay.core.CallRow
 import app.relay.core.Content
 import app.relay.core.GameInvite
 import app.relay.core.SendState
@@ -195,6 +197,8 @@ class EvenTest {
         fun all(name: String): List<Pair<String, Float>> {
             val out = ArrayList<Pair<String, Float>>()
             rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }; rule.tap("More"); out += letters("Scheduled messages"); rule.shot("even-letters-menu-$name")
+            fun row(t: String) = rule.onAllNodes(hasText(t), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("two entries of the menu stand together like one", row("Scheduled messages").top - row("Lists, notes and reminders").bottom >= 10 * dense)
             rule.tap("Chat details"); rule.tap("Block Contact"); out += letters("Block Contact?"); out += letters("Messages and calls from them no longer reach you. You stay in shared groups."); out += letters("Cancel"); rule.shot("even-letters-question-$name"); rule.tap("Cancel")
             rule.runOnUiThread { rule.activity.nav!!.home() }; go(Page.Settings("privacy")); rule.tap("Lock the app"); out += letters("What opens the app?"); out += letters("A code of your own"); rule.shot("even-letters-sheet-$name")
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
@@ -218,7 +222,21 @@ class EvenTest {
         rule.tap("Turn backups on"); rule.see("Your recovery key"); rule.shot("even-tablet-key")
         val copy = rule.onAllNodes((hasText("Copy") or hasText("I have written it down")) and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }; val told = rule.see("Write this down").fetchSemanticsNode().boundsInRoot.inDp()
         assertTrue("one column: $told over $copy", copy.isNotEmpty() && copy.all { abs(it.left - told.left) <= 1f })
+        go(Page.Vault); val place = rule.see("Photos, documents and notes in the vault").fetchSemanticsNode().boundsInRoot.inDp(); rule.shot("even-tablet-vault")
+        val pin = rule.onAllNodes(hasText("Choose a PIN") and hasClickAction()).fetchSemanticsNodes().single().boundsInRoot.inDp()
+        assertTrue("one column: $place over $pin", abs(place.left - pin.left) <= 1f && place.right <= pin.right + 1f)
     }
+
+    /** The length of a call stands at the end of its line: on a phone of 360 dp "Outgoing video call · 06:30" ended in dots. */
+    private fun aCallIsReadToItsEnd(name: String) {
+        rule.work { val t = e.now() - 7_200_000; e.chats.saveCall(CallRow("a", other.id, me, true, true, t, t + 1_000, t + 391_000, CallEnd.DONE, true)); e.chats.saveCall(CallRow("b", other.id, me, true, true, t - 9_000_000, t - 8_999_000, t - 5_009_000, CallEnd.DONE, true)) }
+        rule.runOnUiThread { rule.activity.nav!!.tab = Spot.CALLS }; rule.see("06:30"); rule.see("1:06:30"); rule.shot("even-calls-$name")
+        for (t in listOf("06:30", "1:06:30")) assertTrue("$t is read to its end", rule.uncut(t))
+        assertEquals("nothing is broken by it", emptyList<String>(), rule.stumbles())
+    }
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun theLengthOfACallIsWholeOnANarrowPhone() = aCallIsReadToItsEnd("narrow")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theLengthOfACallIsWholeOnTheNarrowestPhone() = aCallIsReadToItsEnd("small")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi", fontScale = 2f) @Test fun theLengthOfACallIsWholeWithDoubleText() = aCallIsReadToItsEnd("double")
 
     /** Found chats, messages and files are one list: a face or a picture in the first column, names and titles in the second. */
     @Test fun whatIsFoundStandsInTheSameColumns() {

@@ -494,6 +494,7 @@ open class GamesTest {
         until("Contact's turn") { !table().myTurn() }
         rule.see("The table has waited a whole day.")
         rule.shot("game-waited")
+        assertTrue("the line above the board is read to its end", rule.uncut("The table has waited a whole day."))
         rule.tap("Let the app play this turn")
         until("played for") { table().myTurn() }
         rule.see("The app played for Contact.")
@@ -708,6 +709,7 @@ open class GamesTest {
         until("the table waits", 60) { table().resting }
         rule.see("The app plays for you. Touch the table to go on yourself.")
         rule.shot("game-resting")
+        assertTrue("the line above the board is read to its end", rule.uncut("The app plays for you. Touch the table to go on yourself."))
         rule.onAllNodes(hasTestTag("table-board")).onFirst().performTouchInput { click() }
         until("back by a touch") { !table().seats!![0].auto && !table().resting }
         // away again; then this person leaves the table and opens it again: that is being back too

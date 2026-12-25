@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -168,7 +169,8 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         if (s.chapter == Chapter.LAND) Landing(l, wide)
         val sheet = if (wide) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth / 2).background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight - 96.dp).onSizeChanged { panel = it.height }.clip(Shape.sheet).background(c.bg).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-        val room = (maxHeight * 0.44f).coerceIn(200.dp, 420.dp)
+        val least = 250.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f) // for the field of the camera with its words and its button; the panel can be moved
+        val room = (maxHeight * 0.44f).coerceIn(least, maxOf(least, 420.dp))
         Box(
             Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) { p.placeWithLayer(0, 0) { val rise = l.rise.value; val land = l.land.value; translationY = (1 - rise) * 120.dp.toPx(); alpha = (rise * (1 - land * 2.2f)).coerceIn(0f, 1f) } } },
         ) {
@@ -254,7 +256,7 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
                 Spacer(Modifier.size(48.dp)) // the picture: the tag shrinks into it
             }
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), userScrollEnabled = false) {
-                item { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
+                item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
                 item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", cord = false, onCord = { l.loopTop = it }) }
             }
         }

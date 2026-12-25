@@ -106,6 +106,7 @@ import app.relay.ui.Tap
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.Page
 import app.relay.ui.explain
 import app.relay.ui.gameName
@@ -555,7 +556,8 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
     val high by androidx.compose.animation.core.animateDpAsState(if (open || (stays && call == null)) 40.dp else 0.dp, if (Ui.still) snap() else tween(220), label = "strip")
     Column(Modifier.fillMaxWidth().height(high).clipToBounds().testTag("turn-strip").padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
+            // Beside a button there is not room for every sentence in one line: it takes a second one before a word is lost.
+            Whole(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, 0.45f, 2)
             if (seats.getOrNull(t.you)?.auto == true) Button("Go on myself", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onBack)
             else if (line == absent && line != null) Button(if (inCall) "Ask to the table" else "Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
             else if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)

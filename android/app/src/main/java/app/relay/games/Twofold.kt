@@ -451,6 +451,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val beside = maxWidth > maxHeight * 1.3f // the finale hangs its banner on the left and lets the result rise on the right
         val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val stageWide = maxWidth
+        val low = lowStage(maxWidth, maxHeight) // there the banner of the end is lower
         val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
@@ -518,7 +519,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             )
             // The band hangs in front of the dimmed tray, between the banner and the result; in a call, where those two fill the stage, there is none.
             if (over && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
-                val top = with(density) { (22.dp + 126.dp * fs + 12.dp).toPx() }
+                val top = with(density) { (bannerHigh(fs, low) + 12.dp).toPx() }
                 val foot = with(density) { (stageHigh - if (beside) 14.dp else 20.dp).toPx() } - if (beside) 0 else resultHigh
                 val high = foot - top
                 if (high >= with(density) { 56.dp.toPx() }) Band(
