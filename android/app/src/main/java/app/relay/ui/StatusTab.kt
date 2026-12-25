@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -469,10 +468,10 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
                 if (card.video) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 22.dp); Length(f!!.millis, Modifier.align(Alignment.BottomStart)) }
             }
         }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ androidx.compose.material3.Text(if (card.muted) "Show their status again" else "Mute their status") }, { menu = false; on.mute(card.id, !card.muted) })
-            DropdownMenuItem({ androidx.compose.material3.Text("Open the chat") }, { menu = false; on.chat(card.id) })
-            DropdownMenuItem({ androidx.compose.material3.Text("Their page") }, { menu = false; on.page(card.id) })
+        DropdownMenu(menu, { menu = false }, containerColor = Ui.c.surface, shape = Shape.m) {
+            MenuRow(if (card.muted) "Show their status again" else "Mute their status") { menu = false; on.mute(card.id, !card.muted) }
+            MenuRow("Open the chat") { menu = false; on.chat(card.id) }
+            MenuRow("Their page") { menu = false; on.page(card.id) }
         }
     }
 }

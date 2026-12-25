@@ -195,6 +195,8 @@ class EvenTest {
         fun all(name: String): List<Pair<String, Float>> {
             val out = ArrayList<Pair<String, Float>>()
             rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }; rule.tap("More"); out += letters("Scheduled messages"); rule.shot("even-letters-menu-$name")
+            fun row(t: String) = rule.onAllNodes(hasText(t), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+            assertTrue("two entries of the menu stand together like one", row("Scheduled messages").top - row("Lists, notes and reminders").bottom >= 10 * dense)
             rule.tap("Chat details"); rule.tap("Block Contact"); out += letters("Block Contact?"); out += letters("Messages and calls from them no longer reach you. You stay in shared groups."); out += letters("Cancel"); rule.shot("even-letters-question-$name"); rule.tap("Cancel")
             rule.runOnUiThread { rule.activity.nav!!.home() }; go(Page.Settings("privacy")); rule.tap("Lock the app"); out += letters("What opens the app?"); out += letters("A code of your own"); rule.shot("even-letters-sheet-$name")
             rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()

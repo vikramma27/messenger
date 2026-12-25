@@ -161,7 +161,11 @@ class ScenesTest {
 
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened())
         assertEquals("words about a game that are cut", emptyList<String>(), cut { about(it) }) }
-    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet"); firstCloth() }
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet"); firstCloth()
+        // The cords of the Play page ended as stubs in the bar at the left, across its line.
+        val b = android.graphics.BitmapFactory.decodeFile("build/shots/scene-play-tablet.png"); val x = 2 * 77; assertEquals("the whole screen is in the picture", 1800, b.width)
+        val own = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals("rows where something stands in the bar", emptyList<Int>(), (0 until b.height).filter { y -> own.none { y >= it.top && y <= it.bottom } && android.graphics.Color.red(b.getPixel(x, y)) < 128 }) }
     /** The sentence and the number of people on the broad cloth: on a phone of 360 dp, and beside the list on a tablet, the last line was cut by the hem. */
     private fun firstCloth() { for (t in listOf(about("carrom"), "2 to 4 people")) {
         val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()

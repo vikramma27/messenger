@@ -49,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -220,7 +221,7 @@ private fun Pages(host: MainActivity, door: Door?) {
             Box(Modifier.weight(1f).fillMaxWidth().then(if (line) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)) {
                 if (wide && !alone) Row(Modifier.fillMaxSize()) {
                     Rail(nav)
-                    Box(Modifier.width(360.dp).fillMaxHeight()) { lists.SaveableStateProvider("tab") { tab() } }
+                    Box(Modifier.width(360.dp).fillMaxHeight().clipToBounds()) { lists.SaveableStateProvider("tab") { tab() } }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
                     Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
                 } else if (alone) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pages() } // clear of the camera and of buttons at the side

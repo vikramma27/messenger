@@ -530,7 +530,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val wins = game.obj("result")?.let { r -> if ("winners" in r) r.ints("winners").firstOrNull() ?: -1 else r.int("winner") } ?: -1
 
     val winning = when {
-        seats == 2 && wins >= 0 && table.net.count { it == wins } >= 9 && table.covered -> "All nine hang in the net, and the queen is covered."
+        seats == 2 && wins >= 0 && table.net.count { it == wins } >= 9 && table.covered -> "All nine are in, and the queen is covered."
         players.count { !it.flag("out") } <= 1 -> "Nobody else is left at the board."
         else -> "The most points on the board."
     }
@@ -542,6 +542,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
         ending = if (over && t.status == "done") finishOf("carrom", newest.obj("result"), names, me, winning) else null,
         ready = !reel.playing,
+        givesWay = true,
         header = header,
         controlsHeight = 108.dp,
         slimHeight = slimControls("carrom"),
