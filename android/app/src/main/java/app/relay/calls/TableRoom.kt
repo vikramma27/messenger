@@ -287,10 +287,12 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Say(if (s == null) "You" else name, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 1)
+                    if (controls && !timed) Since(c, ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
-                if (controls && !timed) Since(c, note, ink.copy(alpha = 0.85f))
+                val told = answerWords(c).takeIf { controls && !timed }
+                if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
@@ -300,7 +302,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
 
 /** The call's time beside my name, a part of its own: only this is drawn anew every second. */
 @Composable
-private fun Since(c: Call, note: String, color: Color) = Say((answerWords(c) ?: elapsed(c)) + if (note.isNotEmpty()) " \u00b7 $note" else "", Type.meta, color = color, lines = 1)
+private fun Since(c: Call, color: Color) = Say("\u00b7 " + elapsed(c), Type.meta, color = color, lines = 1)
 
 /** The call's buttons on my own picture: the time if there is room for it (it opens the call page), microphone, camera, sound and hang up. */
 @Composable

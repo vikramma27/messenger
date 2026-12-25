@@ -1,11 +1,11 @@
 package app.relay.ai
 
 import android.content.Context
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -14,6 +14,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 
 /**
@@ -29,20 +30,31 @@ class Catalogue(private val c: Context, private val site: String = "https://hugg
 
     /** Asks the site when the list is older than a day. Throws when it cannot be reached and nothing is known yet. */
     suspend fun look(again: Boolean = false): List<Model> = withContext(Dispatchers.IO) {
-        if (!again && kept.exists() && now() - kept.lastModified() < 86_400_000) return@withContext known()
+        if (!again && kept.exists() && now() - kept.lastModified() < DAY) return@withContext known()
         try {
             val all = text("$site/api/models?author=$HOUSE&sort=downloads&direction=-1&limit=100&expand[]=siblings&expand[]=gated&expand[]=downloads&expand[]=pipeline_tag&expand[]=tags")
-            val found = coroutineScope { choose(all).map { p -> async { runCatching { measure(p) }.onFailure { if (it is CancellationException) throw it }.getOrNull() } }.awaitAll().filterNotNull() }
+            val before = known().associateBy { it.id }
+            val whole = AtomicBoolean(true)
+            // A model whose question failed stays as it was known, and the site is asked again soon: one lost answer must not take it away for a day.
+            val found = coroutineScope { choose(all).map { p -> async { try { sure(p) } catch (_: IOException) { whole.set(false); before[p.repo] } } }.awaitAll().filterNotNull() }
             if (found.isEmpty()) throw IOException("nothing")
             kept.parentFile!!.mkdirs(); kept.writeText(json.encodeToString(found))
+            kept.setLastModified(if (whole.get()) now() else now() - DAY + SOON)
             join(found)
         } catch (x: IOException) { if (kept.exists()) known() else throw x }
     }
 
     private fun text(url: String) = http.newCall(Request.Builder().url(url).build()).execute().use { r -> if (!r.isSuccessful) throw IOException("http ${r.code}"); r.body.string() }
 
-    /** The site tells the size and the checksum of a file without sending it. */
+    /** Asks up to three times. */
+    private suspend fun sure(p: Pick): Model? {
+        repeat(2) { n -> try { return measure(p) } catch (_: IOException) { delay(400L * (n + 1)) } }
+        return measure(p)
+    }
+
+    /** The site tells the size and the checksum of a file without sending it. Throws when it does not answer as it should; null when it has none. */
     private fun measure(p: Pick): Model? = http.newCall(Request.Builder().url(p.url(site)).head().build()).execute().use { r ->
+        if (r.code >= 500 || r.code == 408 || r.code == 429) throw IOException("http ${r.code}")
         val size = r.header("X-Linked-Size")?.toLongOrNull() ?: return null
         val sum = r.header("X-Linked-ETag")?.trim('"')?.takeIf { it.matches(Regex("[0-9a-f]{64}")) } ?: return null
         Model(p.repo, title(p.repo), about(p.repo), p.url(site), size, sum, memory(size), if (size > 1_500_000_000) 10_000 else 5_000, p.licence)
@@ -57,6 +69,8 @@ class Catalogue(private val c: Context, private val site: String = "https://hugg
 
     companion object {
         private const val HOUSE = "litert-community"
+        private const val DAY = 86_400_000L
+        private const val SOON = 600_000L // so long after an answer that was not whole
         private val json = Json { ignoreUnknownKeys = true }
         // Files for one maker's chip, for computers or for the web; and repositories that hear, see, count or think aloud instead of writing.
         private val CHIP = Regex("tensor|qualcomm|mediatek|[._](mt|sm|qcs)\\d|intel|npu|coreai|gpu|web|mac_|f16|f32|composite|fix|vis\\b|ctx|v0\\d\\d", RegexOption.IGNORE_CASE)
