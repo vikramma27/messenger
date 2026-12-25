@@ -75,14 +75,21 @@ object Layers {
     }
 
     /**
-     * A small soft copy, drawn large under blurred lines: faces and numbers under it cannot be read. Halved again and again, so that each
-     * spot is the average of what lay there; in one step only a dot here and there would count, and the blur would be spots of black and white.
+     * A small soft copy, drawn large under blurred lines: faces and numbers under it cannot be read. Each of its 24 spots along the longer
+     * side is the average of all that lay there. (Android's own shrinking counts only a dot here and there: strong lines would stay as spots of black and white.)
      */
     fun blurred(source: Bitmap): Bitmap {
         val k = 24f / maxOf(source.width, source.height)
         var half = source
-        while (maxOf(half.width, half.height) >= 48) half = Bitmap.createScaledBitmap(half, (half.width / 2).coerceAtLeast(1), (half.height / 2).coerceAtLeast(1), true)
-        val tiny = Bitmap.createScaledBitmap(half, (source.width * k).toInt().coerceAtLeast(1), (source.height * k).toInt().coerceAtLeast(1), true)
+        while (maxOf(half.width, half.height) >= 2048) half = Bitmap.createScaledBitmap(half, (half.width / 2).coerceAtLeast(1), (half.height / 2).coerceAtLeast(1), true) // to half it is exact, and quick
+        val w = half.width; val h = half.height
+        val tiny = Bitmap.createBitmap((source.width * k).toInt().coerceAtLeast(1), (source.height * k).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        for (y in 0 until tiny.height) for (x in 0 until tiny.width) {
+            val l = x * w / tiny.width; val t = y * h / tiny.height
+            val a = ((x + 1) * w / tiny.width - l).coerceAtLeast(1); val b = ((y + 1) * h / tiny.height - t).coerceAtLeast(1)
+            val all = IntArray(a * b).also { half.getPixels(it, 0, a, l, t, a, b) }
+            tiny.setPixel(x, y, Color.rgb(all.sumOf { Color.red(it) } / all.size, all.sumOf { Color.green(it) } / all.size, all.sumOf { Color.blue(it) } / all.size))
+        }
         return Bitmap.createScaledBitmap(tiny, (source.width / 8).coerceAtLeast(1), (source.height / 8).coerceAtLeast(1), true)
     }
 
@@ -102,6 +109,7 @@ object Layers {
         for (s in look.strokes + listOfNotNull(live)) {
             if (s.points.isEmpty()) continue
             pen.shader = if (s.blur) soft else null
+            pen.isFilterBitmap = s.blur
             pen.color = if (s.blur) Color.GRAY else s.color
             pen.strokeWidth = long * if (s.blur) BLUR else PEN
             val path = Path(); s.points.forEachIndexed { i, o -> if (i == 0) path.moveTo(o.x * w, o.y * h) else path.lineTo(o.x * w, o.y * h) }
