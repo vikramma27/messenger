@@ -575,7 +575,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         over -> said ?: ""
         said == null && turn == me && me >= 0 -> if (brief) "Tap between two pins" else "Touch between two pins, or draw from pin to pin."
         // The turn clock runs above these words: there they keep to one line, and the bar says whose turn it is.
-        myTurn && live && said != null && !plan.mine && !brief && (!timed || said.length < 34) -> "$said Your turn."
+        myTurn && live && said != null && !plan.mine && !brief && (!timed || said.length < 34) -> "$said Your\u00A0turn." // the two words stay together when the line breaks
         said != null -> said
         turn >= 0 -> if (brief) "Looking for a line" else "${who(turn)} is looking for a line."
         else -> ""

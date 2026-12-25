@@ -267,7 +267,7 @@ class HemlineTest {
     private fun shot(name: String) = captureScreenRoboImage("build/shots/hemline/$name.png")
 
     private fun words(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false)
-        .flatMap { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
+        .flatMap { n -> n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() + n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }.map { it.replace('\u00A0', ' ') }
     private fun says(part: String) = assertTrue("\"$part\" is not among ${words()}", words().any { part in it })
     private fun quiet(part: String) = assertFalse("\"$part\" is said: ${words()}", words().any { part in it })
     private fun offers(): Map<String, CustomAccessibilityAction> = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions), useUnmergedTree = true).fetchSemanticsNodes(false)

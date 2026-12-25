@@ -13,7 +13,7 @@ def look():
     for x in n:
         m = re.match(r'Row (\d+), patch (\d+): (.*)', x[2] or '')
         if m: patches[int(m[1]), int(m[2])] = (x[3], {s for s in SIDES if f'{s} open' in m[3]}, m[3])
-    return patches, ' | '.join(x[0] for x in n if x[0])
+    return patches, ' | '.join(x[0] for x in n if x[0]).replace('\xa0', ' ')
 def beside(at, side): r, c = at; return {'top': (r - 1, c), 'bottom': (r + 1, c), 'left': (r, c - 1), 'right': (r, c + 1)}[side]
 def choose(patches, k):
     """Closes what can be closed, else gives nothing away, else opens whatever is left."""
