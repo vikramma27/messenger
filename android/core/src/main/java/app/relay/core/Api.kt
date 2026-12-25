@@ -499,7 +499,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
         fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())
 
-        private suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
+        internal suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
             c.invokeOnCancellation { cancel() }
             enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
