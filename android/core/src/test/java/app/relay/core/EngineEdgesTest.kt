@@ -338,6 +338,30 @@ class EngineEdgesTest {
         assertEquals("it still says that it did not go", SendState.FAILED, n.e.dao.message(photo)!!.state)
     }
 
+    // ---- the keys a first message is written with
+
+    /** New ones counted as given before the service had them, and the old ones were thrown away at once: a first message written with those could not be opened. */
+    @Test fun newKeysAreOfferedUntilTheServiceHasThemAndOldOnesStayAMonth() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        val full = KeyCounts(Crypto.ONE_TIME_KEYS, Crypto.ONE_TIME_KEYS)
+        suspend fun mine() = a.e.tx { keys(Crypto.Type.SIGNED).map { it.id } }
+        suspend fun given() = b.e.net().bundles(a.id, emptyList()).devices!!.single().signedPreKey.id
+        val old = mine().single()
+        a.moved = 40 * Engine.DAY // back after more than a month without a connection
+        val up = a.e.tx { a.e.crypto.topUp(full) }!! // and it breaks before the new ones are over
+        assertEquals("the service still gives the old one", old, given())
+        assertTrue("so it has to stay", old in mine())
+        assertEquals("the same are offered again", up, a.e.tx { a.e.crypto.topUp(full) })
+        a.e.topUpKeys()
+        assertEquals("now the service has them", up.signedPreKey!!.id, given())
+        assertTrue("something written with the old one may still be on its way", old in mine())
+        assertNull("and nothing more is offered", a.e.tx { a.e.crypto.topUp(full) })
+        a.moved += 31 * Engine.DAY
+        a.e.topUpKeys()
+        assertFalse("a month later it is gone", old in mine())
+        assertTrue("the one after it stays its month", up.signedPreKey.id in mine())
+    }
+
     // ---- what is left behind
 
     @Test fun halfACopyIsTidiedAwayAtTheNextStart() = runBlocking {
