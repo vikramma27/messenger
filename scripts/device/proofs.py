@@ -37,15 +37,22 @@ def _hang():
 def _pinned():
     return [l.strip()[:160] for l in sh('dumpsys activity activities', ok=False).splitlines() if re.search(r'(mode|windowingMode|mWindowingMode)=pinned', l)]
 
+def _uid(p):
+    return next(l.rsplit('uid:', 1)[1].strip() for l in sh('cmd package list packages -U').splitlines() if l.startswith(f'package:{p} '))
+
+def _small(p):
+    """Whether the small window is this app's. Both ends of the call are on this one phone: the end that is not in front is small already."""
+    return any(f'A={_uid(p)}:' in l for l in _pinned())
+
 def pip():
     """139: leaving a video call puts it into a small window over the home screen."""
     _call(True)
     try:
-        assert not _pinned(), f'small window before leaving: {_pinned()}'
+        e2e.callpage(B); time.sleep(2)
+        assert not _small(B), f'small window before leaving: {_pinned()}'
         sh('input keyevent 3'); time.sleep(4); shot('p-pip')
-        small = _pinned()
-        print('pinned:', small[:4])
-        assert small, 'no small window after leaving the call page'
+        print('pinned:', _pinned()[:4])
+        assert _small(B), f'no small window after leaving the call page: {_pinned()}'
         assert _services() == {A, B}, f'the call ended: {_services()}'
     finally:
         _hang()
@@ -116,13 +123,14 @@ def _enroll():
     sh('am start -a android.settings.FINGERPRINT_ENROLL'); time.sleep(3)
     for _ in range(40):
         s = words(); line = ' | '.join(s)
-        if find('Fingerprint added') or find('Done', exact=True): break
+        if find('Fingerprint added') or find('Done', exact=True) or find('DONE', exact=True): break
         if 'Re-enter' in line or 'Confirm your PIN' in line or 'Enter your PIN' in line or 'your device PIN' in line: sh('input text 1111; input keyevent 66'); time.sleep(2); continue
-        n = next((w for w in ('I agree', 'Agree', 'More', 'Continue', 'Start', 'Next', 'NEXT') if find(w, exact=True)), None)
+        n = next((w for k in ('I agree', 'Agree', 'More', 'Continue', 'Start', 'Next') for w in (k, k.upper()) if find(w, exact=True)), None)
         if n: tap(n, exact=True); time.sleep(1.5)
         else: _touch()
     shot('p-finger-enrolled'); print('enrolment ends with:', words()[:10])
-    if find('Done', exact=True): tap('Done', exact=True)
+    for w in ('Done', 'DONE'):
+        if find(w, exact=True): tap(w, exact=True); break
     sh('input keyevent 3'); time.sleep(1)
     assert 'count":1' in sh('dumpsys fingerprint', ok=False).replace(' ', ''), 'no finger was taken: ' + sh('dumpsys fingerprint', ok=False)[:300]
 
