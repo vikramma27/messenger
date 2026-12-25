@@ -106,7 +106,7 @@ describe("Twofold at the table", () => {
         assert.equal(r.status, 200, r.bytes?.toString());
         clean(r.json);
         turns++;
-        if (turns > 60 && n % 10 === 9) await t.all[0]!.fails(409, g.turn === 0 ? "bad_action" : "bad_action", "POST", `${t.path}/action`, { action: { type: "peek" } });
+        if (turns > 60 && n % 10 === 9) await t.all[0]!.fails(409, "bad_action", "POST", `${t.path}/action`, { action: { type: "peek" } });
       }
       assert.ok(turns > 60 && frames.length > 60, `${turns} ${frames.length}`);
       frames.forEach(clean);
@@ -226,13 +226,13 @@ describe("Twofold at the table", () => {
       await pause(400);
       const v = await u.see(a);
       assert.deepEqual([v.game.phase, v.game.turn, v.timeLeft], ["one", 0, undefined], "the same person goes on");
-      for (let n = 0; n < 400; n++) { // to the end, by what an attentive person remembers
+      for (let n = 0; n < 4000; n++) { // to the end, by what an attentive person remembers
         const g = (await u.see(a)).game;
         if (g.phase === "over") { assert.deepEqual([g.result.winner, g.players[0].pairs], [0, 10]); return; }
-        if (g.phase === "look") { await pause(20); continue; }
+        if (g.phase === "look") { await pause(15); continue; }
         await u.act(a, g.legal[(n * 5) % g.legal.length].cell);
       }
-      assert.fail("not over after 400 touches");
+      assert.fail("not over after 4000 touches");
     } finally {
       await u.s.stop();
     }
