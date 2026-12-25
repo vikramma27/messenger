@@ -420,7 +420,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: "Both are folded back.") + near + next
             over -> ""
             yours && turned.size == 1 -> "Now find the other one."
-            yours -> "Touch a cloth to unfold it, or slide to one and let go."
+            yours -> "Touch a cloth to unfold it, or slide and let go."
             turn >= 0 -> "${turnWords(names, turn)}."
             else -> ""
         }
@@ -435,6 +435,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     // ---- the band: the winner's pile unrolls over the empty tray
 
     val ended = over && t.status == "done" && !reel.playing && reel.current
+    val rests = over && !reel.playing // nothing lies above the banner of the finale
     val unroll = remember(t.id) { Animatable(if (ended || still) 1f else 0f) }
     LaunchedEffect(ended) { if (ended && unroll.value < 1f) { delay(500); unroll.animateTo(1f, tween(1500, easing = LinearEasing)) } }
 
@@ -458,7 +459,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 light = if (!over && shownTurn >= 0) dye(shownTurn) else c.text2,
                 opening = if (fresh) t.id else null,
                 cast = seats.map { it to nameAt(names, it) },
-                ending = if (over && t.status == "done") finishOf("pairs", newest.obj("result"), names, me, if (alone) bestWords(tries, best) else pairsWords(bandOf.size) + if (inCall && !beside) "." else " on one long band.") else null,
+                ending = if (over && t.status == "done") finishOf("pairs", newest.obj("result"), names, me, if (alone) bestWords(tries, best) else if (bandOf.isEmpty()) "${players.filter { it.flag("out") }.singleOrNull()?.let { who(it.int("seat")) } ?: "The others"} left the game." else pairsWords(bandOf.size) + if (inCall && !beside) "." else " on one long band.") else null,
                 ready = !reel.playing,
                 header = { Box(Modifier.onSizeChanged { if (over) resultHigh = it.height }) { header() } },
                 controlsHeight = shelf, slimHeight = shelf,
@@ -486,7 +487,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         // The cloths that lie still: drawn again only when the table changes or a hand takes one.
                         if (dealt) Spacer(Modifier.fillMaxSize().graphicsLayer().drawBehind {
                             with(cloths) {
-                                for (i in 0 until n) if (found[i] < 0 && i !in plan.moves && i !in lifted && i != theirs) {
+                                for (i in 0 until n) if (found[i] < 0 && (rests || i !in plan.moves) && i !in lifted && i != theirs) {
                                     if (i in open) cloth(geo.middle(i), 1f, LAID, cards[i], geo.tilt(i)) else if (shut && cards[i] >= 0) continue else cloth(geo.middle(i), 0f, 0f, -1, geo.tilt(i), crease = i in seen)
                                 }
                             }
@@ -538,7 +539,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 with(on.cloths) {
                     fun rest(i: Int, up: Float) { if (found[i] < 0) { if (i in open) cloth(o + geo.middle(i), 1f, maxOf(LAID, up), cards[i], geo.tilt(i)) else cloth(o + geo.middle(i), 0f, up, -1, geo.tilt(i), crease = i in seen) } }
                     if (shut) { val x = 1f - inOut(airing.value); for (i in turned) cloth(o + geo.middle(i), x, LAID * x + sin(PI.toFloat() * x) * 0.4f, cards[i], geo.tilt(i)) }
-                    else if (ms == REST) { for (i in plan.moves) if (i !in lifted) rest(i, 0f) }
+                    else if (ms == REST) { if (!rests) for (i in plan.moves) if (i !in lifted) rest(i, 0f) }
                     else {
                         val wind = plan.windAt >= 0 && ms >= plan.windAt
                         if (wind) draught(geo, o, span(ms, plan.windAt, plan.windAt + WIND), c.dark, way)
@@ -805,7 +806,7 @@ private fun Band(tray: Tray, pile: List<Int>, dye: Color, words: String, modifie
         val room = size.height
         val pad = 14.dp.toPx()
         // The largest cloths with which the whole band finds room.
-        var s = minOf(74.dp.toPx(), room * 0.9f)
+        var s = minOf((if (size.width > 480.dp.toPx()) 104.dp else 74.dp).toPx(), room * 0.9f)
         while (s > 14.dp.toPx() && ceil(pile.size / ((size.width - 2 * pad) / s).toInt().coerceAtLeast(1).toFloat()) * s * 1.16f > room) s -= 1.dp.toPx()
         val per = ((size.width - 2 * pad) / s).toInt().coerceAtLeast(1).coerceAtMost(pile.size)
         val rows = (pile.size + per - 1) / per

@@ -411,7 +411,7 @@ class TwofoldTableTest {
         val t = game(); go(Page.Game(t.id)); until("the tray") { ready() }
         rule.work { mine(2, t.id); other.e.net().leaveRoom(t.id) }
         until("over") { tables()[t.id]!!.status == "done" }
-        rule.see("You won"); rule.shot("twofold/given-up")
+        rule.see("You won"); rule.see("Contact left the game."); rule.shot("twofold/given-up")
         assertFalse("nothing is offered", ready())
         assertTrue("refused by the service too", rule.work { runCatching { mine(0, t.id) }.exceptionOrNull() } is Refused)
         assertTrue("and still nobody is told what lay under the rest", tables()[t.id]!!.game!!.let { g -> g.ints("cards").indices.none { g.ints("found")[it] < 0 && it != 2 && g.ints("cards")[it] >= 0 } })
