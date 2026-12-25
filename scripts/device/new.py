@@ -1,7 +1,7 @@
 """Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
 import sys, time, re
 import emu
-from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes, write
+from emu import sh, adb, see, tap, tapif, back, shot, words, find, nodes, crashes, write
 import e2e
 from e2e import A, B, home, front, maybe
 from games import play, at, hints, invite, word, keys, start_game, thread
@@ -35,7 +35,9 @@ def clock():
     n = [x for x in nodes() if x[0] == 'Turn timer'][-1]; at(n[3]); time.sleep(1.5); e2e.down('10 s'); tap('10 s', exact=True); time.sleep(1); shot('clock-lobby'); start_game(); see('Your turn, 10 seconds', 20)
     end = time.time() + 14; k = 0
     while time.time() < end: shot(f'clock-{k}'); k += 1; time.sleep(.7)
-    see('The app played for you', 15); shot('clock-played')
+    end = time.time() + 20 # one move by the app, or, on a slow machine, three of them already: then it plays on until the person comes back
+    while not find('The app played for you') and not find('The app plays for you'): assert time.time() < end, f'nobody says that the app moved: {words()}'
+    shot('clock-played'); tapif('Go on myself')
     see('Your turn, 10 seconds', 20); thread(4); time.sleep(.3); shot('clock-computer'); time.sleep(2); shot('clock-again')
 def typing():
     """Are letters lost while typing fast? The same words, typed by the same means, into a field of the app and into one of Android itself."""
