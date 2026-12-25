@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**438 cases, 0 of them open.**
+**440 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -12,7 +12,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-GAMES.md | games, alone, with others and in a call | 50 | 0 |
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 76 | 0 |
 | EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 67 | 0 |
-| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 54 | 0 |
+| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 56 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 64 | 0 |
 
 ## What closes a case

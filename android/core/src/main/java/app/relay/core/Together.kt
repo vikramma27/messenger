@@ -215,7 +215,7 @@ class Together internal constructor(private val e: Engine) {
         refresh(chat)
     }
 
-    internal fun Tx.nudge(chat: String, from: String, b: NudgeState) {
+    internal fun Tx.nudge(chat: String, from: String, b: NudgeState, at: Long) {
         val c = chat(chat) ?: return
         val me = e.need().id
         val old = nudge(b.id)
@@ -226,7 +226,7 @@ class Together internal constructor(private val e: Engine) {
             // Who set it must belong to the chat; a phone that answers a newcomer passes on what others set.
             val by = b.by
             if (c.kind == ChatKind.GROUP && member(chat, by) == null || c.kind == ChatKind.DIRECT && by != me && by != chat) return
-            if (!b.gone && (with(e.chats) { quietFor(c, by) } || nudgesOf(chat).count { !it.gone && it.maker == by } >= MOST_NUDGES)) return
+            if (!b.gone && (with(e.chats) { silenced(c, by, at) } || nudgesOf(chat).count { !it.gone && it.maker == by } >= MOST_NUDGES)) return
         } else if (from != me && !mayChange(old, from)) return
         val times = b.times.filter { it in 0 until 1440 }.distinct().sorted().take(MOST_TIMES)
         if (times.isEmpty() || b.repeat !in Repeat.ONCE..Repeat.MONTHLY) return

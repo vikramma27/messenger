@@ -58,6 +58,52 @@ class GroupEdgesTest {
         until("arrives") { c.text(g).any { it.body == "Thank you" } }
     }
 
+    /** The admin switches it on without a connection. What the others write until the service has the news is a message like any other, also on the admin's phone. */
+    @Test fun whatIsWrittenBeforeTheNewsIsOutIsShownEverywhere() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("News", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        a.offline()
+        a.e.chats.setQuiet(g, true)
+        delay(100)
+        b.e.chats.send(g, "written meanwhile")
+        until("it arrives") { c.text(g).any { it.body == "written meanwhile" } }
+        a.back()
+        until("everybody knows") { listOf(b, c).all { p -> p.e.dao.chat(g)?.let { Everyone.quiet(it.everyone) } == true } }
+        until("the admin has it, too", why = { "there: ${a.text(g).map { it.body }}" }) { a.text(g).any { it.body == "written meanwhile" } }
+        assertEquals("and it stays sent", true, b.text(g).single { it.body == "written meanwhile" }.state in SendState.SENT..SendState.READ)
+        // From now on it holds, on the admin's phone as well.
+        b.e.tx { with(b.e) { post(Text("sneaked in"), listOf(a.id, c.id), group = g, chat = g) } }
+        a.e.chats.send(g, "From the admin")
+        until("the admin's message arrives") { c.text(g).any { it.body == "From the admin" } }
+        delay(1_500)
+        assertTrue(listOf(a, c).none { p -> p.text(g).any { it.body == "sneaked in" } })
+    }
+
+    /** A message that crosses the news on its way: nobody shows it, so the writer's phone does not call it sent. */
+    @Test fun aMessageThatCrossesTheNewsIsNotCalledSent() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("News", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        b.offline()
+        val x = b.e.chats.send(g, "too late")
+        a.e.chats.setQuiet(g, true)
+        until("the others know") { c.e.dao.chat(g)?.let { Everyone.quiet(it.everyone) } == true }
+        b.back()
+        until("the writer is told", why = { "state ${b.e.dao.message(x)?.state}" }) { b.e.dao.message(x)!!.state == SendState.FAILED && b.e.chats.why(x).first() == Engine.WHY_ADMINS }
+        delay(1_000)
+        assertTrue("nobody shows it", listOf(a, c).none { p -> p.text(g).any { it.body == "too late" } })
+        assertEquals("trying again says why", "admins_write", runCatching { b.e.chats.retry(x) }.exceptionOrNull()?.message)
+        // Once everybody writes again it goes with one touch.
+        a.e.chats.setQuiet(g, false)
+        until("everybody may write again") { b.e.dao.chat(g)?.let { !Everyone.quiet(it.everyone) } == true }
+        b.e.chats.retry(x)
+        until("it arrives") { listOf(a, c).all { p -> p.text(g).count { it.body == "too late" } == 1 } }
+        until("sent") { b.e.dao.message(x)!!.state in SendState.SENT..SendState.READ }
+    }
+
     /** An admin's older app sends the group's news without the settings it does not know: they stay as they were. */
     @Test fun anOlderAppOfAnAdminChangesNoSettingItDoesNotKnow() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Contact")

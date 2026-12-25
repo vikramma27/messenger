@@ -193,6 +193,11 @@ suspend fun until(what: String, seconds: Int = 20, why: suspend () -> String = {
 
 suspend fun Phone.online() = withTimeout(20_000) { e.online.first { it == Online.ON } }
 
+/** Without the internet, but on: unlike [Phone.down] the person goes on using the app. */
+suspend fun Phone.offline() { e.wanted.value = false; withTimeout(20_000) { e.online.first { it == Online.OFF } } }
+
+suspend fun Phone.back() { e.wanted.value = true; online() }
+
 suspend fun Relay.join(name: String, handle: String): Phone = Phone("$name phone").also { it.e.account.join(door(), handle, name); it.online() }
 
 /** Connects two people with a friend code, as scanning it does. */

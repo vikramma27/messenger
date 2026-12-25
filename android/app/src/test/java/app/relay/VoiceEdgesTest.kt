@@ -129,7 +129,7 @@ class VoiceEdgesTest {
         assertNull(voice.now.value); assertTrue(sound(0).released)
         // Android starts the service only now: it has to come to the front once, or the app is ended, and goes at once.
         val s = service()
-        assertNotNull("in front once", shadowOf(s).lastForegroundNotification)
+        assertEquals("in front once", VoiceService.ID, shadowOf(s).lastForegroundNotificationId) // the notification itself is taken away again at once
         assertTrue("and gone", shadowOf(s).isStoppedBySelf)
         play(b)
         assertTrue("the next one plays", sound(1).playing)
@@ -200,7 +200,7 @@ class VoiceEdgesTest {
     }
 
     @Test fun aFullPhoneLeavesASongWithoutItsMeasureAndNothingElseHappens() {
-        rule.work { e.tx { e.db.openHelper.writableDatabase.execSQL("CREATE TEMP TRIGGER full BEFORE UPDATE OF wave ON FileRow BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END") } }
+        rule.work { e.tx { e.db.openHelper.writableDatabase.execSQL("CREATE TEMP TRIGGER full BEFORE UPDATE OF wave ON FileRow WHEN NEW.wave<>OLD.wave BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END") } }
         val asked = java.util.concurrent.atomic.AtomicInteger()
         Rig.listen = { asked.incrementAndGet(); Recorder.wave(listOf(10, 90)) }
         val f = sounds(60_000, kind = FileKind.AUDIO).single()
@@ -287,10 +287,14 @@ class VoiceEdgesTest {
         open(); record()
         Thread.sleep(900)
         rule.tap("Stop and listen")
-        rule.see("The recording could not be kept")
+        rule.see("This phone is full, so the draft cannot be kept. Send it now, or free up space first.")
         assertTrue(voice.drafts.chats.value.isEmpty())
+        assertTrue("no readable file is left", app.cacheDir.listFiles { f -> f.name.startsWith("voice") && f.name.endsWith(".ogg") }.orEmpty().isEmpty())
+        // It is still in the hand: it can be heard and sent.
+        rule.see("Listen")
+        rule.tap("Send the voice message")
+        rule.work { until("it goes") { e.dao.latest(other.id, 20).any { it.message.mine && it.files.isNotEmpty() } } }
         rule.see("Record a voice message")
-        assertTrue("no readable file is left", app.cacheDir.listFiles { f -> f.name.endsWith(".ogg") }.orEmpty().isEmpty())
     }
 
     /** The app was ended in the middle of a recording: at the next start the piece is taken away, one that runs now is not. */

@@ -58,6 +58,8 @@ class Chats internal constructor(private val e: Engine) {
 
     /** Whether [who] may not write in [c] at the moment. */
     internal fun Tx.quietFor(c: Chat, who: String) = c.kind == ChatKind.GROUP && Everyone.quiet(c.everyone) && member(c.id, who)?.admin != true
+    /** Whether something of [who] that the service took at [at] came after the news that only admins write. What came before it counts. */
+    internal fun Tx.silenced(c: Chat, who: String, at: Long) = quietFor(c, who) && at >= (kv(QUIET_AT + c.id)?.decodeToString()?.toLongOrNull() ?: 0)
 
     private fun Tx.show(c: Chat, guid: String, kind: Int, body: String, extra: String = "", reply: String = "", forwarded: Int = 0) {
         add(Message(guid = guid, chat = c.id, sender = e.need().id, mine = true, at = e.now(), kind = kind, body = body, extra = extra, reply = reply, forwarded = forwarded, timer = c.timer))
@@ -678,7 +680,11 @@ class Chats internal constructor(private val e: Engine) {
         kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }, c.timer, c.until, c.hue, c.creator, Everyone.naming(c.everyone), Everyone.quiet(c.everyone))
 
     /** The service has taken this phone's change of a group: from now on it stands before whatever comes later. */
-    internal fun Tx.reached(id: String, rev: Long, at: Long) = known(id).let { all -> if (all.any { it.rev == rev && it.mine && it.sent == 0L }) keep(id, all.map { if (it.rev == rev && it.mine) it.copy(sent = at) else it }) }
+    internal fun Tx.reached(id: String, b: GroupState, at: Long) {
+        val all = known(id)
+        if (all.any { it.rev == b.rev && it.mine && it.sent == 0L }) keep(id, all.map { if (it.rev == b.rev && it.mine) it.copy(sent = at) else it })
+        if (b.quiet == true && kv(QUIET_AT + id)?.decodeToString() == NOT_YET) put(Kv(QUIET_AT + id, at.toString().encodeToByteArray()))
+    }
 
     suspend fun editGroup(id: String, title: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false, hue: Int? = null) = e.tx {
         require(title.isNotBlank()) { "empty" }
@@ -738,7 +744,8 @@ class Chats internal constructor(private val e: Engine) {
         if (next == c.everyone) return@tx
         notice(id, Notice(if (on) "quiet" else "loud", listOf(e.need().id)))
         publish(c.copy(everyone = next))
-        if (on) put(Kv(QUIET_AT + id, chat(id)!!.rev.toString().encodeToByteArray()))
+        // It counts from the moment the service has it ([reached]): what others write until then is for everybody else a message like any other.
+        if (on) put(Kv(QUIET_AT + id, NOT_YET.encodeToByteArray())) else dropKv(QUIET_AT + id)
     }
 
     suspend fun leave(id: String) = e.tx {
@@ -973,6 +980,7 @@ class Chats internal constructor(private val e: Engine) {
         const val EDIT_TIME = 24 * 3_600_000L
         /** Before a group id: from when on only admins write, in the time of the service. */
         internal const val QUIET_AT = "quietAt/"
+        internal const val NOT_YET = "9223372036854775807"
         /** What this phone knows of the last changes of a group, see [Groups]. */ internal const val KNOWN = "known/"
         internal const val NAMES = "draftNames/"
         /** A planned message whose time came without a connection: it goes once there is one. */

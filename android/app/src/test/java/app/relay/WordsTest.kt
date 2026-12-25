@@ -34,7 +34,7 @@ class WordsTest {
     }
 
     @Test fun everyReasonForANotSentMessageIsASentence() {
-        for (why in listOf(Engine.WHY_LARGE, Engine.WHY_REFUSED, Engine.WHY_LIMIT, Engine.WHY_GONE, Engine.WHY_UNDELIVERED, Engine.WHY_UPLOAD, null)) {
+        for (why in listOf(Engine.WHY_LARGE, Engine.WHY_REFUSED, Engine.WHY_LIMIT, Engine.WHY_GONE, Engine.WHY_UNDELIVERED, Engine.WHY_UPLOAD, Engine.WHY_ADMINS, null)) {
             val s = notSent(why)
             assertTrue(s, s.endsWith(".") && s.length in 10..120)
             assertFalse(s, s.contains("server", ignoreCase = true))

@@ -464,18 +464,23 @@ class Engine(
             is StoryPost -> listOfNotNull(b.file?.blob)
             else -> emptyList()
         }.filter { it.isNotEmpty() }
+        // Written before this phone heard that only admins write now: everybody would leave it aside, so it is said instead.
+        fun Tx.late(at: Long) = row.shows && packet.body.new && packet.group?.let { chat(it) }?.let { with(chats) { silenced(it, need().id, at) } } == true
+        fun Tx.leftAside() { message(row.guid)?.let { update(it.copy(state = SendState.FAILED)); because(row.guid, WHY_ADMINS); refresh(it.chat) } }
+        if (tx { (sent(row.wire) == null && late(now())).also { if (it) { leftAside(); dropOutbox(row.id) } } }) return
         val pushed = push(to, packet, row.wire, row.chat, row.ttl, files)
         val ts = pushed.ts; val held = pushed.held
         atLeast(ts)
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
-            (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b.rev, ts) } } }
+            (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b, ts) } } }
             val lost = pushed.gone.filter { it != need().id }
             lost.forEach { accountGone(it) }
             if (row.shows) {
                 dropKv(WHY + row.guid)
                 if (packet.group == null && lost.isNotEmpty()) { failed(row.guid); because(row.guid, WHY_GONE) }
+                else if (first && late(ts)) leftAside()
                 else if (held.isEmpty() || packet.group != null) sentAt(row.guid, ts, first) else failed(row.guid)
                 message(row.guid)?.let { refresh(it.chat); if (it.timer > 0) after { upkeep() } }
             }
@@ -701,6 +706,7 @@ class Engine(
         const val MAX_GROUP = 50
         /** Before a message id: why it did not go. */
         const val WHY = "why/"
+        const val WHY_ADMINS = "admins"
         const val WHY_LARGE = "too_large"; const val WHY_REFUSED = "refused"; const val WHY_LIMIT = "limit"; const val WHY_GONE = "gone"; const val WHY_UNDELIVERED = "undelivered"; const val WHY_UPLOAD = "upload"
         const val UNDELIVERED = 30 * DAY
     }

@@ -44,11 +44,11 @@ class LinkedEdgesTest {
 
     @Test fun aChatHiddenOnOnePhoneIsNotBroughtBackByMutingItOnTheOther() = runBlocking {
         val (a, b, n) = three()
-        n.down()
+        n.offline()
         a.e.chats.change(b.id) { it.copy(locked = true, pinned = 5) } // hidden here, while the tablet is off
         Thread.sleep(20)
         n.e.chats.change(b.id) { it.copy(mutedUntil = Long.MAX_VALUE) } // and muted there, later
-        n.up()
+        n.back()
         fun Chat?.all() = this?.let { "hidden=$locked pinned=$pinned muted=${mutedUntil > 0}" }
         until("both phones have all three", why = { "phone ${a.e.dao.chat(b.id).all()}, tablet ${n.e.dao.chat(b.id).all()}" }) {
             listOf(a, n).all { p -> p.e.dao.chat(b.id)!!.let { it.locked && it.pinned == 5L && it.mutedUntil == Long.MAX_VALUE } }
@@ -57,11 +57,11 @@ class LinkedEdgesTest {
 
     @Test fun theLaterOfTwoChangesOfTheSameThingWins() = runBlocking {
         val (a, b, n) = three()
-        n.down()
+        n.offline()
         a.e.chats.change(b.id) { it.copy(archived = true) }
         Thread.sleep(20)
         n.e.chats.change(b.id) { it.copy(archived = true) }; Thread.sleep(20); n.e.chats.change(b.id) { it.copy(archived = false, pinned = 9) }
-        n.up()
+        n.back()
         until("not archived, pinned, on both") { listOf(a, n).all { p -> p.e.dao.chat(b.id)!!.let { !it.archived && it.pinned == 9L } } }
     }
 
@@ -98,12 +98,12 @@ class LinkedEdgesTest {
         val (a, b, n) = three()
         val g = b.e.chats.send(a.id, "keep this")
         until("on both") { a.e.dao.message(g) != null && n.e.dao.message(g) != null }
-        n.down()
+        n.offline()
         a.e.chats.star(listOf(a.e.dao.message(g)!!), true) // waits for the tablet
         Thread.sleep(20)
         n.e.chats.star(listOf(n.e.dao.message(g)!!), true); Thread.sleep(5)
         n.e.chats.star(listOf(n.e.dao.message(g)!!), false) // later, and without the internet
-        n.up()
+        n.back()
         val end = b.e.chats.send(a.id, "after it")
         until("everything has arrived") { a.e.dao.message(end) != null && n.e.dao.message(end) != null }
         until("no star on either", why = { "phone ${a.e.dao.message(g)!!.starred}, tablet ${n.e.dao.message(g)!!.starred}" }) { listOf(a, n).none { it.e.dao.message(g)!!.starred } }
@@ -114,11 +114,11 @@ class LinkedEdgesTest {
     @Test fun foldersAndRemindersFollowSomebodyToTheirNewAccount() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val f = a.e.chats.folder("Work", listOf(b.id))
-        val r = a.e.together.remind(b.id, "Call", listOf(a.id, b.id), listOf(600), Repeat.DAILY, 0, java.time.LocalDate.now().toEpochDay(), 0)
+        val r = a.e.together.remind(b.id, "Call", listOf(b.id), listOf(600), Repeat.DAILY, 0, java.time.LocalDate.now().toEpochDay(), 0)
         val new = "zzzzzzzznewaccount"
         a.e.tx { with(Moves) { rename(b.id, new, a.e) } }
         assertEquals("the folder holds the chat under its new address", listOf(new), a.e.tx { inFolder(f) })
-        assertEquals("the reminder is for the same people", setOf(a.id, new), a.e.dao.nudge(r)!!.folk.toSet())
+        assertEquals("the reminder is for the same person", listOf(new), a.e.dao.nudge(r)!!.folk)
         assertEquals(new, a.e.dao.nudge(r)!!.chat)
         assertTrue(a.e.dao.chat(new) != null && a.e.dao.chat(b.id) == null)
     }

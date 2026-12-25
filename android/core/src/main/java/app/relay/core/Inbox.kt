@@ -96,7 +96,7 @@ internal class Inbox(private val e: Engine) {
             }
             // Only admins write: something new from somebody else is left aside, whatever app sent it. Reacting, voting, editing or
             // deleting what was there before stays possible. What was written before the switch still counts.
-            if (b.new && with(e.chats) { quietFor(chat, d.from) } && d.ts >= (kv(Chats.QUIET_AT + p.group)?.decodeToString()?.toLongOrNull() ?: 0)) return
+            if (b.new && with(e.chats) { silenced(chat, d.from, d.ts) }) return
             return content(m, p.group, d.from, d.fromDevice, p, d.ts)
         }
         if (c?.bond != Bond.FRIEND && !(b is CallSignal && e.callOpen(b.call))) return
@@ -255,7 +255,7 @@ internal class Inbox(private val e: Engine) {
                 } else if (old.chat == chat && old.kind == Shared.LIST && kind != Shared.LIST) put(old.copy(kind = kind))
             }
             is NoteState -> with(e.together) { note(chat, from, b) }
-            is NudgeState -> with(e.together) { nudge(chat, from, b) }
+            is NudgeState -> with(e.together) { nudge(chat, from, b, ts) }
             is NudgeMark -> with(e.together) { mark(chat, from, b) }
             is SharedAsk -> with(e.together) { asked(chat, from) }
             is ListEntry -> if (list(b.list)?.chat == chat) {
@@ -269,10 +269,6 @@ internal class Inbox(private val e: Engine) {
             else -> Unit // belongs elsewhere, or a trick
         }
     }
-
-    /** What makes something new in a chat, as opposed to answering what is there. */
-    private val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
-        this is ListState || this is Typing
 
     private fun touchTyping(chat: String, from: String, ts: Long) {
         val key = if (chat == from) from else "$chat/$from"
@@ -347,7 +343,7 @@ internal class Inbox(private val e: Engine) {
                 val unaware = if (out.by == m.id) knows.max() < out.rev && knows.all { k -> k < all.first().rev || all.any { it.rev == k } } else out.rev !in knows && out.rev > knows.min()
                 if (unaware) return
             }
-            return take(m, from, id, b, old, false, b.rev, listOf(told))
+            return take(m, from, id, b, old, false, b.rev, listOf(told), at)
         }
         if (all.any { it.rev == b.rev && it.by == from } || b.people.none { it.id == from }) return
         // What this phone changed and the service did not have yet when it got this news: for everybody else this news came first.
@@ -363,14 +359,14 @@ internal class Inbox(private val e: Engine) {
         val missed = if (knows.isEmpty()) emptyList() else line.filter { it.rev !in knows && it.rev > knows.min() }
         val base = line.lastOrNull { it.rev in knows }
         val later = b.rev > top || b.rev == top && line.lastOrNull { it.rev == top }.let { it == null || Groups.ORDER.compare(told, it) > 0 }
-        if (later && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told)
+        if (later && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told, at)
         if (!later && (base == null || line.any { b.rev in it.state.knows.orEmpty() })) return // older than what was made of it
         // Two who changed the group without knowing of each other: both changes count.
         val start = base!!.view?.takeIf { missed.none { x -> x.rev < base.rev } } ?: base.state
         val now = if (void) before!! else with(e.chats) { asItIs(old) }
         val both = if (later) Groups.merge(start, b, now) else Groups.merge(start, now, b)
         val next = (line + told).sortedWith(Groups.ORDER)
-        take(m, from, id, both, old, true, maxOf(b.rev, top), next.dropLast(1) + next.last().copy(view = with(e.chats) { both.bare() }))
+        take(m, from, id, both, old, true, maxOf(b.rev, top), next.dropLast(1) + next.last().copy(view = with(e.chats) { both.bare() }), at)
         // Somebody who came in with one of the two has not heard of the other: the writer of the later one sends both together.
         val then = with(e.chats) { asItIs(chat(id)!!) }
         if (next.last().mine && then.copy(rev = 0) != now.copy(rev = 0) && then.admin(m.id)) {
@@ -379,8 +375,8 @@ internal class Inbox(private val e: Engine) {
         }
     }
 
-    /** The group is from now on as [b] says; what is different from [old] is [from]'s doing. [active]: this person was in it. */
-    private fun Tx.take(m: Me, from: String, id: String, b: GroupState, old: Chat?, active: Boolean, rev: Long, known: List<Known>) {
+    /** The group is from now on as [b] says; what is different from [old] is [from]'s doing. [active]: this person was in it. [at]: when the service got the news. */
+    private fun Tx.take(m: Me, from: String, id: String, b: GroupState, old: Chat?, active: Boolean, rev: Long, known: List<Known>, at: Long) {
         // Nobody but the creator removes the creator or takes away their right; they can still leave.
         val creator = old?.creator?.ifEmpty { null } ?: b.creator.take(64)
         if (active && creator.isNotEmpty() && from != creator) member(id, creator)?.let { was ->
@@ -412,7 +408,12 @@ internal class Inbox(private val e: Engine) {
             val naming = b.everyone?.let { if (it == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL } ?: old?.let { Everyone.naming(it.everyone) } ?: Everyone.ALL
             put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye?.let { d -> d.takeIf { it in 0..7 } ?: -1 } ?: old?.hue ?: -1, rev = rev, left = false, avatar = if (same || b.avatar != null) base.avatar else null,
                 creator = creator, everyone = naming or (if (quiet) Everyone.QUIET else 0)))
-            if (quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, rev.toString().encodeToByteArray()))
+            if (quiet && (!was || !active)) {
+                put(Kv(Chats.QUIET_AT + id, at.toString().encodeToByteArray()))
+                // What this person wrote meanwhile, not knowing of it yet, nobody shows: it is not called sent.
+                if (active) latest(id, 50).map { it.message }.filter { it.mine && it.kind != MessageKind.NOTICE && it.state in SendState.SENT..SendState.READ && silenced(chat(id)!!, m.id, it.at) }
+                    .forEach { update(it.copy(state = SendState.FAILED)); with(e) { because(it.guid, Engine.WHY_ADMINS) } }
+            }
             if (!quiet) dropKv(Chats.QUIET_AT + id)
             if (active && was != quiet) notice(id, Notice(if (quiet) "quiet" else "loud", listOf(from)))
             if (b.avatar != null && (!same || base.avatar == null)) after { e.media.fetchGroupPicture(id, b.avatar) }
@@ -451,3 +452,7 @@ internal fun Place.capped(at: Long) = if (until > 0) copy(until = minOf(until, a
 internal const val LONGEST_LIVE = 9 * 3_600_000L
 private fun Place.tidy() = copy(label = label.take(200), map = map.takeIf { it.length <= 60_000 }.orEmpty())
 private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200), note = note.take(2000), place = place?.tidy())
+
+/** What makes something new in a chat, as opposed to answering what is there. */
+internal val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
+    this is ListState || this is Typing

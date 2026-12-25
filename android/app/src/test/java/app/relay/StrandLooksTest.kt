@@ -148,7 +148,7 @@ class StrandLooksTest {
         writers = listOf(b.copy(heard = 3), a); pass(32)
         val after = colours("colours-2")
         assertTrue("the same colours in the same places: $before, then $after", before.keys == after.keys && before.all { (k, v) -> kotlin.math.abs(after[k]!! - v) < v / 4 + 30 })
-        writers = listOf(b.copy(heard = 3)); pass(900) // the first one stops: the other's thread stays as it was
+        writers = listOf(b.copy(heard = 3)); pass(3_000) // the first one stops and is undone: the other's thread stays as it was
         assertTrue("one of the two is left", colours("colours-3").keys.let { it.isNotEmpty() && it.size < before.size && before.keys.containsAll(it) })
     }
 

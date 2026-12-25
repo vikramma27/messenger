@@ -105,6 +105,7 @@ fun notSent(why: String?): String = when (why) {
     "gone" -> "This account no longer exists."
     "undelivered" -> "Not delivered: the phone was not reached for 30 days."
     "upload" -> "A file of it could not be sent."
+    "admins" -> "Not sent: only admins write in this group now."
     else -> "It could not be sent."
 }
 

@@ -123,7 +123,7 @@ class SharedEdgesTest {
         val (a, b) = pair()
         val g = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.FILE, "application/pdf", "sent.pdf") { it.write(ByteArray(3_000)) }))
         until("sent") { b.e.dao.message(g) != null && a.e.dao.message(g)!!.state in SendState.SENT..SendState.READ }
-        a.down()
+        a.offline()
         val w = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.FILE, "application/pdf", "waiting.pdf") { it.write(ByteArray(5_000)) }))
         assertEquals("only the one that is with somebody else", 3_000L, a.e.media.free(a.e.dao.files(g) + a.e.dao.files(w)))
         assertTrue("the waiting one stays, or it would be lost", a.e.dao.files(w).single().path != null)

@@ -91,7 +91,7 @@ data class FileRow(
     val blob: String = "", val key: String, val hash: String = "", val path: String? = null, val state: Int = FileState.REMOTE,
     val once: Boolean = false, val opened: Boolean = false,
 ) {
-    override fun equals(other: Any?) = other is FileRow && other.id == id && other.state == state && other.path == path && other.blob == blob && other.opened == opened && other.wave == wave
+    override fun equals(other: Any?) = other is FileRow && other.id == id && other.state == state && other.path == path && other.blob == blob && other.opened == opened && other.wave == wave && other.millis == millis
     override fun hashCode() = id.hashCode()
 }
 

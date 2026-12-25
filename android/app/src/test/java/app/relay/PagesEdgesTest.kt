@@ -197,6 +197,7 @@ class PagesEdgesTest {
         val m = MODELS.first { it.hears }
         val models = app.graph.assistant.models
         models.file(m).apply { parentFile!!.mkdirs(); writeText("model") }
+        org.robolectric.shadows.ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)
         try {
             assistant()
             assertTrue("it writes voice messages down", app.graph.assistant.canHear); assertFalse(app.graph.assistant.ears.can)
@@ -296,7 +297,7 @@ class PagesEdgesTest {
             repeat(505) { i -> put(CallRow("c$i", other.id, other.id, false, false, 3_000_000L + i * 60_000, 3_000_000L + i * 60_000, 3_000_000L + i * 60_000 + 5_000, CallEnd.DONE)) }
         } }
         fun list() = rule.onAllNodes(hasScrollToIndexAction()).onLast()
-        rule.tap("Search"); rule.write("", "report-"); rule.see("Files, the newest 50")
+        rule.tap("Search"); rule.write("", "report-"); rule.see("FILES, THE NEWEST 50")
         list().performScrollToNode(hasText("Show more files")); rule.tap("Show more files")
         list().performScrollToNode(hasText("report-0.pdf"))
         rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; rule.see("Calls")
@@ -341,7 +342,7 @@ class PagesEdgesTest {
         rule.work { e.save { it.copy(lock = true, lockAfter = 0) } }
         app.graph.lock.shown.value = false
         go(Page.Settings("look")); rule.tap("Wallpaper"); rule.see("For all chats, on this phone.")
-        rule.tap("Photo")
+        rule.tap("Your photo")
         val i = asked()
         assertTrue("the lock knows of it", app.graph.lock.tripping)
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
