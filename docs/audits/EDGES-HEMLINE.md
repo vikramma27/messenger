@@ -60,6 +60,8 @@ table and its people, and the phone. App tests are in `HemlineTest` (the board) 
 | Two people share the first place | both are named as winners | `HemlineTest.aSharedPlaceIsNamedSo` |
 | Large text, 320 dp, lying down, tablet, dark | cloth and controls are whole on the screen | `HemlineTest.smallestPhone`, `HemlineTest.lyingDown`, `HemlineTest.tablet`, `HemlineTest.largeText` |
 | The game ends on a phone lying down or on a tablet | the banner comes down beside the keys; the quilt gives way and lies whole below it, not faded | `HemlineTest.lyingDownTheQuiltIsFree`, `HemlineTest.onATabletTheQuiltIsFree` |
+| Two people finish upright: the card with the score between them is high | the quilt gets smaller and lies whole between the banner and the card | `HemlineTest.uprightTheQuiltIsFree`, `HemlineTest.onANarrowPhoneTheQuiltIsFree`, `HemlineTest.theQuiltMovesOnlyWhenItMust` |
+| The others leave in the middle and one person is left | the words say who left and never speak of a finished quilt | `HemlineTest.whoWinsBecauseTheOthersLeftIsToldSo` |
 | A game runs from the first to the last line | nothing on the stage moves its place | `HemlineTest.nothingMovesWhileAGameIsPlayed` |
 | Events or a view this app does not know, damaged numbers | drawn as far as they go, never an end of the app | `HemlineTest.eventsThisAppDoesNotKnowAreLeftOut`, `HemlineTest.aDamagedTableDoesNotCrash` |
 | A long row of the computer | each patch comes sooner after the one before, and no sound falls out of its act | `HemlineTest.anActIsShortAndARowGrowsQuicker`, `HemlineTest.everySoundFallsIntoItsAct` |
