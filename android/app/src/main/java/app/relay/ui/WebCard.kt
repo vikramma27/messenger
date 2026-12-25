@@ -39,6 +39,8 @@ object WebCard {
 
     /** Only for tests on one computer: phones never ask an address inside a home or office network. */
     @Volatile internal var local = false
+    /** Only for tests: answers instead of the web. */
+    @Volatile internal var stand: ((String) -> LinkCard?)? = null
 
     private fun inside(a: InetAddress) = !local && (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress ||
         a.address.let { it.size == 16 && (it[0].toInt() and 0xfe) == 0xfc || it.size == 4 && it[0].toInt() == 100 && (it[1].toInt() and 0xc0) == 64 })

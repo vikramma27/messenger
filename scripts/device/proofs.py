@@ -32,7 +32,7 @@ def _hang():
     """Ends the call on whichever side is easiest to reach; both must be gone afterwards."""
     # The small window of one end can lie over "End" of the other: the one that is small becomes large first.
     for p in (A, B):
-        if _services(): e2e.callpage(p); time.sleep(1); e2e.press('End'); time.sleep(4)
+        if _services(): e2e.callpage(p); time.sleep(1); aside(); e2e.press('End'); time.sleep(4)
     assert not _services(), f'the call did not end: {_services()}'
 
 def _pinned():
@@ -44,6 +44,13 @@ def _uid(p):
 def _small(p):
     """Whether the small window is this app's. Both ends of the call are on this one phone: the end that is not in front is small already."""
     return any(f'A={_uid(p)}:' in l for l in _pinned())
+
+def aside():
+    """The small window can lie over the buttons of the page behind it: pushed away with a finger, as a person does."""
+    r = re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', ' '.join(_pinned()))
+    if not r: return
+    l, t, rr, b = map(int, r.groups()); w = int(re.search(r'(\d+)x\d+', sh('wm size')).group(1))
+    sh(f'input swipe {(l + rr) // 2} {(t + b) // 2} {w // 6} {emu.high() * 2 // 5} 700'); time.sleep(1.5)
 
 def pip():
     """139: leaving a video call puts it into a small window over the home screen."""

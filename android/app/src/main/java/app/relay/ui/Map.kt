@@ -79,6 +79,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -372,9 +373,14 @@ fun SeePlacePage(guid: String) {
     val nav = LocalNav.current
     val c = LocalContext.current
     val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
-    val x = remember(guid) { a.dao.messageFlow(guid) }.collectAsStateWithLifecycle(null).value?.message
+    val got = remember(guid) { a.dao.messageFlow(guid).map { listOf(it?.message) } }.collectAsStateWithLifecycle(null).value
+    val x = got?.single()
     val p = remember(x?.extra) { x?.takeIf { !it.deleted }?.let { runCatching { json.decodeFromString(Content.serializer(), it.extra) }.getOrNull() }?.let { it as? Place ?: (it as? app.relay.core.Meet)?.place } }
-    if (x == null || p == null) return Column(Modifier.fillMaxSize()) { TopBar("Location", { nav.back() }) }
+    if (x == null || p == null) {
+        // Deleted while the page is open, or before: it says so, instead of an empty page.
+        if (got != null) LaunchedEffect(Unit) { a.say("This place is not there any more."); nav.back() }
+        return Column(Modifier.fillMaxSize()) { TopBar("Location", { nav.back() }) }
+    }
     val now = rememberNow(10_000)
     val people by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     val others by remember(x.chat) { a.dao.placesFlow(x.chat) }.collectAsStateWithLifecycle(emptyList())

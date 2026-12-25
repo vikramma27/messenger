@@ -79,6 +79,16 @@ import java.util.Calendar
 
 private const val DAYS = 30
 
+/** Days and minutes as the wall clock counts them: a day of 23 or 25 hours, when the clocks change, is a day like every other. */
+internal object Days {
+    fun start(now: Long = System.currentTimeMillis()): Calendar = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+
+    /** The moment so many minutes on the clock after the day [today] began; more than 1440 is a later day. */
+    fun at(today: Calendar, minutes: Int): Long = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, Math.floorDiv(minutes, 1440)); set(Calendar.HOUR_OF_DAY, Math.floorMod(minutes, 1440) / 60); set(Calendar.MINUTE, Math.floorMod(minutes, 1440) % 60) }.timeInMillis
+
+    fun between(from: Long, to: Long): Int = Math.round((to - from) / 86_400_000.0).toInt()
+}
+
 /**
  * Chooses a time by pulling a thread through a knot: one step is a quarter of an hour, and the next day follows the last hour.
  * The exact minute can be typed. Times are the phone's own clock.
@@ -93,15 +103,15 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
     // Open over midnight: "today" moves on, and the time chosen stays the same time.
     val tick = rememberNow(30_000) / 60_000
     val date = remember(tick) { Calendar.getInstance().run { get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) } }
-    val today = remember(date) { Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) } }
-    fun at(minutes: Int) = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, Math.floorDiv(minutes, 1440)); set(Calendar.HOUR_OF_DAY, Math.floorMod(minutes, 1440) / 60); set(Calendar.MINUTE, Math.floorMod(minutes, 60)) }.timeInMillis
+    val today = remember(date) { Days.start() }
+    fun at(minutes: Int) = Days.at(today, minutes)
     val clockNow = remember(tick) { Calendar.getInstance().run { get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE) } }
     val first = (clockNow + 5 + 14) / 15 * 15
     val last = first + DAYS * 1440
     val reel = remember { Animatable(1440f + 8 * 60) }
     var was by remember { mutableStateOf(today.timeInMillis) }
     LaunchedEffect(first, today) {
-        val days = Math.round((today.timeInMillis - was) / 86_400_000.0).toInt()
+        val days = Days.between(was, today.timeInMillis)
         if (days != 0) { was = today.timeInMillis; reel.updateBounds(null, null); reel.snapTo(reel.value - days * 1440) }
         reel.updateBounds(first.toFloat(), last.toFloat())
     }

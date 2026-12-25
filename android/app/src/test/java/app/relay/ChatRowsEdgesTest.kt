@@ -1,0 +1,277 @@
+package app.relay
+
+import android.content.ClipboardManager
+import android.media.AudioManager
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Engine
+import app.relay.core.LinkCard
+import app.relay.core.Meet
+import app.relay.core.Message
+import app.relay.core.MessageKind
+import app.relay.core.Phone
+import app.relay.core.Place
+import app.relay.core.Poll
+import app.relay.core.Relay
+import app.relay.core.Reminder
+import app.relay.core.SendState
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.WebCard
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** The chats at their edges, one test for each row of docs/audits/EDGES-CHAT.md that had none: each does what the person does. */
+@RunWith(RobolectricTestRunner::class)
+class ChatRowsEdgesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { WebCard.stand = null; rule.runOnUiThread { bench.graph.voice.stop() }; other.close(); bench.phone.close(); relay.close() }
+
+    private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.go(p) }; rule.waitForIdle() }
+    private fun talk(chat: String = other.id) { rule.runOnUiThread { rule.activity.nav!!.talk(chat) }; rule.see("Message") }
+    private fun hears(text: String) = rule.work { other.e.chats.send(me, text).also { g -> until("it arrives") { e.dao.message(g) != null } } }
+    private fun says(text: String) = rule.work { e.chats.send(other.id, text).also { g -> until("it goes") { other.e.dao.message(g) != null } } }
+    private fun press(text: String) = rule.see(text).performTouchInput { longClick() }
+    private fun clip() = rule.activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+
+    @Test fun everyWordErasedFromAMessageOffersToDeleteIt() {
+        val g = says("Never mind")
+        talk()
+        press("Never mind")
+        rule.tap("Edit")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("")
+        rule.tap("Save")
+        rule.see("Delete this message?")
+        rule.shot("chat-edge-erased")
+        rule.tap("Delete")
+        rule.work { until("gone for both") { other.e.dao.message(g)?.deleted == true && e.dao.message(g)?.deleted == true } }
+    }
+
+    @Test fun severalMessagesAreCopiedWithWhoAndWhenOneOnlyWithItsWords() {
+        hears("Bring the lamp"); says("And the rope")
+        talk()
+        press("Bring the lamp"); rule.tap("Select")
+        rule.see("And the rope").performTouchInput { down(center); up() }
+        rule.see("2")
+        rule.tap("Copy")
+        rule.waitUntil(10_000) { rule.waitForIdle(); "rope" in clip() }
+        val lines = clip().lines()
+        assertEquals(clip(), 2, lines.size)
+        assertTrue(clip(), lines[0].startsWith("Contact, ") && lines[0].endsWith(": Bring the lamp") && lines[1].startsWith("You, ") && lines[1].endsWith(": And the rope"))
+        press("Bring the lamp"); rule.tap("Select")
+        rule.tap("Copy")
+        rule.waitUntil(10_000) { rule.waitForIdle(); clip() == "Bring the lamp" }
+    }
+
+    @Test fun anArchivedChatTakenBackIsPinnedAsBefore() {
+        val at = e.now()
+        rule.work { e.chats.change(other.id) { it.copy(pinned = at) } }
+        press("Contact")
+        rule.tap("Archive")
+        rule.work { until("archived") { e.dao.chat(other.id)!!.archived } }
+        rule.tap("Undo")
+        rule.work { until("back, and pinned") { e.dao.chat(other.id)!!.let { !it.archived && it.pinned == at } } }
+        // With a finger that pushes the row away.
+        rule.see("Contact").performTouchInput { swipe(Offset(right * 0.9f, centerY), Offset(-right * 1.5f, centerY), 200) }
+        rule.work { until("archived by the swipe") { e.dao.chat(other.id)!!.archived } }
+        rule.tap("Undo")
+        rule.work { until("back, and pinned again") { e.dao.chat(other.id)!!.let { !it.archived && it.pinned == at } } }
+    }
+
+    @Test fun moreThanTwoHundredHitsAreSaidAndShown() {
+        rule.work { e.tx { repeat(230) { n -> add(Message(guid = "many-$n", chat = other.id, sender = other.id, mine = false, at = e.now() - 1_000L * n, body = "lantern number $n", state = SendState.DELIVERED)) } } }
+        rule.tap("Search")
+        rule.see("The service cannot search them")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("lantern")
+        rule.see("Messages, the newest 200")
+        rule.shot("chat-edge-many-hits")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Show more"))
+        rule.tap("Show more")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("lantern number 229", substring = true))
+        assertFalse("nothing is held back any more", "Show more" in rule.words())
+    }
+
+    @Test fun theCardOfALinkClosedJustBeforeSendingStaysAway() {
+        WebCard.stand = { url -> LinkCard(url, "A quiet page") }
+        rule.work { e.save { it.copy(linkPreviews = true) } }
+        talk()
+        rule.write("Message", "Look: https://example.org/one")
+        rule.see("A quiet page", 30)
+        rule.tap("Send without the preview")
+        rule.tap("Send")
+        rule.work { until("it arrives without the card") { other.text(me).any { it.body.startsWith("Look:") && "A quiet page" !in it.extra } } }
+        rule.write("Message", "And: https://example.org/two")
+        rule.see("A quiet page", 30)
+        rule.tap("Send")
+        rule.work { until("the next one has its card") { other.text(me).any { it.body.startsWith("And:") && "A quiet page" in it.extra } } }
+    }
+
+    @Test fun aPlaceDeletedWhileItsPageIsOpenClosesThePage() {
+        val g = rule.work { other.e.chats.sendPlace(me, Place(48.2, 16.37, label = "The fountain")).also { g -> until("it arrives") { e.dao.message(g) != null } } }
+        go(Page.SeePlace(g))
+        rule.see("The fountain")
+        rule.work { other.e.chats.delete(listOf(other.e.dao.message(g)!!), everywhere = true) }
+        rule.see("This place is not there any more.")
+        rule.see("Chats")
+        go(Page.SeePlace("there-never-was-one"))
+        rule.see("This place is not there any more.")
+        rule.see("Chats")
+    }
+
+    @Test fun anEventDeletedWhileItIsBeingChangedIsNotSentAgain() {
+        val g = rule.work { e.chats.sendMeet(other.id, Meet("Dinner at eight", e.now() + 2 * Engine.DAY)).also { g -> until("it arrives") { other.e.dao.message(g) != null } } }
+        go(Page.Meeting(other.id, g))
+        rule.see("Change the event")
+        rule.work { e.chats.delete(listOf(e.dao.message(g)!!), everywhere = true); until("gone") { other.e.dao.message(g)?.deleted == true } }
+        rule.see("Save the change").performSemanticsAction(SemanticsActions.OnClick)
+        rule.see("This event is not there any more.")
+        go(Page.Meeting(other.id, g))
+        rule.see("This event is not there any more.")
+        rule.see("Chats")
+        assertTrue("still deleted for the other", rule.work { other.e.dao.message(g)!!.deleted })
+    }
+
+    @Test fun closingAPollAsksFirst() {
+        val g = rule.work { e.chats.sendPoll(other.id, Poll("Which day?", listOf("Friday", "Saturday"))); until("there") { e.dao.latest(other.id, 5).any { it.message.kind == MessageKind.POLL } }; e.dao.latest(other.id, 5).first { it.message.kind == MessageKind.POLL }.message.guid }
+        fun closed() = rule.work { "\"closed\":true" in e.dao.message(g)!!.extra }
+        talk()
+        rule.see("Which day?")
+        rule.tap("Close the poll")
+        rule.see("Close the poll?")
+        rule.shot("chat-edge-close-poll")
+        rule.tap("Cancel")
+        assertFalse(closed())
+        rule.tap("Close the poll")
+        rule.tap("Close")
+        rule.waitUntil(10_000) { rule.waitForIdle(); closed() }
+    }
+
+    @Test fun remindersOfHiddenChatsAreOnlyCounted() {
+        rule.work {
+            e.chats.change(other.id) { it.copy(locked = true) }
+            e.tx { put(Reminder(text = "The secret garden", at = System.currentTimeMillis() + Engine.DAY, chat = other.id)); put(Reminder(text = "Water the plants", at = System.currentTimeMillis() + Engine.DAY)) }
+        }
+        go(Page.Reminders)
+        rule.see("Water the plants")
+        rule.see("Reminders in hidden chats")
+        assertFalse(rule.words(), "secret garden" in rule.words())
+        rule.shot("chat-edge-hidden-reminders")
+    }
+
+    @Test fun mutingAndHearingAgain() {
+        talk()
+        rule.tap("More"); rule.tap("Mute"); rule.tap("For an hour")
+        rule.work { until("muted") { e.dao.chat(other.id)!!.mutedUntil in e.now() + 3_500_000..e.now() + 3_700_000 } }
+        rule.tap("More"); rule.tap("Turn sound back on")
+        rule.work { until("heard again") { e.dao.chat(other.id)!!.mutedUntil <= e.now() } }
+        go(Page.Info(other.id))
+        rule.tap("Mute"); rule.tap("Until I turn it back on")
+        rule.work { until("muted for ever") { e.dao.chat(other.id)!!.mutedUntil == Long.MAX_VALUE } }
+        rule.see("Always")
+        rule.tap("Mute"); rule.tap("Not muted")
+        rule.work { until("the sheet has its way back too") { e.dao.chat(other.id)!!.mutedUntil <= e.now() } }
+    }
+
+    @Test fun theEleventhChatOfAForwardIsRefusedInWords() {
+        val g = hears("Pass it on")
+        rule.work { repeat(11) { n -> e.chats.createGroup("Group ${'a' + n}", listOf(other.id)) } }
+        go(Page.Forward(listOf(g)))
+        rule.see("Group a")
+        for (n in 0 until 11) {
+            rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Group ${'a' + n}"))
+            rule.tap("Group ${'a' + n}")
+        }
+        rule.see("Up to 10 chats at once.")
+        rule.see("Forward to 10 chats")
+    }
+
+    /** A call of the phone, an alarm, another app: Android takes the sound away while something is being said. */
+    @Test fun anotherSoundWhileRecordingLeavesADraft() {
+        talk()
+        rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.see("Delete the recording")
+        val asked = shadowOf(bench.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
+        rule.runOnUiThread { asked.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) }
+        rule.see("It waits here as a draft")
+        rule.see("Send the voice message")
+        rule.idleUntil(10_000) { bench.graph.voice.drafts.chats.value == setOf(other.id) }
+    }
+
+    private fun slide(text: String, by: Float) { rule.see(text).performTouchInput { swipe(center, center + Offset(by * density, 0f), 300) }; rule.waitForIdle() }
+
+    @Test fun aMessageIsSlidInTheDirectionOfReading() {
+        hears("Slide me"); talk()
+        slide("Slide me", -160f)
+        assertFalse("against it: nothing", "Replying to" in rule.words())
+        slide("Slide me", 160f)
+        rule.see("Replying to")
+    }
+
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
+    @Test fun inALanguageReadFromTheRightItIsSlidTheOtherWay() {
+        hears("Slide me"); talk()
+        slide("Slide me", 160f)
+        assertFalse("against it: nothing", "Replying to" in rule.words())
+        slide("Slide me", -160f)
+        rule.see("Replying to")
+        rule.shot("chat-edge-right-to-left")
+    }
+
+    @Test fun whatIsPinnedIsNamedByItsKind() {
+        talk()
+        fun pinned(expected: String, send: suspend () -> Unit) {
+            rule.work { send(); e.chats.pin(e.dao.latest(other.id, 1).single().message, true) }
+            rule.waitUntil(10_000) { rule.waitForIdle(); val w = rule.words(); "Pinned \u00b7 You" in w && expected in w }
+            rule.work { e.chats.pin(e.dao.latest(other.id, 1).single().message, false) }
+            rule.waitUntil(10_000) { rule.waitForIdle(); "Pinned \u00b7 You" !in rule.words() }
+        }
+        pinned("Poll: Which day?") { e.chats.sendPoll(other.id, Poll("Which day?", listOf("Friday", "Saturday"))) }
+        pinned("Location") { e.chats.sendPlace(other.id, Place(48.2, 16.37)) }
+        pinned("Event: Dinner") { e.chats.sendMeet(other.id, Meet("Dinner", e.now() + Engine.DAY)) }
+    }
+
+    @Test fun theEmojiGoWhenTheFieldIsTouched() {
+        talk()
+        rule.tap("Emoji")
+        rule.see("Stickers")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTouchInput { down(center); up() }
+        rule.gone("Stickers")
+        rule.see("Emoji") // the button offers them again, not the keyboard
+    }
+}

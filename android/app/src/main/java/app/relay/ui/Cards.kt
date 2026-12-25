@@ -212,9 +212,9 @@ fun MeetingPage(chat: String, guid: String?) {
             if (!good && title.isNotBlank()) Say("Choose a time that is still to come.", Type.bodySmall, color = Ui.c.danger)
             Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good) {
                 val m = Meet(title.trim(), from, if (last > 0) from + last * 3_600_000 else 0, where.trim(), note.trim(), place)
-                a.run({ nav.back() }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.let { chats.changeMeet(it, m) } }
+                a.run({ nav.back() }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
             }
-            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.back() }) { engine.tx { message(guid!!) }?.let { chats.changeMeet(it, o.copy(off = true)) } } }
+            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.back() }) { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
         }
     }
 }

@@ -253,7 +253,7 @@ def tablewindow():
     """A video call at a game table: leaving the app keeps the other person in a small window, coming back brings the table, the call's end closes the window.
     A voice call at the table leaves no window: there is nothing to see."""
     from e2e import press, answer, callpage
-    from proofs import _pinned
+    from proofs import _pinned, aside
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     def call(kind):
@@ -261,7 +261,7 @@ def tablewindow():
         callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
     def end(p=A):
-        front(p)
+        front(p); time.sleep(1); aside()
         if tapif('Back to this call'): time.sleep(3) # both calls are on this one phone: Android lets only one of them run
         if not tapif('End the call'): callpage(p); press('End') # at the table the call's buttons are on my own picture
         time.sleep(4)
