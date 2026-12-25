@@ -80,8 +80,16 @@ def down(text, times=8):
         if find(text): return
         emu.swipe(540, 1700, 540, 700, 300); time.sleep(.8)
     see(text, 2)
+def myself(pkg):
+    """One's own page. Its button says more once a status is up: "You, your status: 1 part, 23 h left"."""
+    home(pkg); end = time.time() + 25
+    while time.time() < end:
+        n = next((x for x in nodes() if 'You' in (x[1], x[2]) or x[2].startswith('You, your status')), None)
+        if n: b = n[3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(1.5); return
+        time.sleep(.5)
+    see('You', 1, True)
 def section(pkg, name):
-    home(pkg); tap('You', exact=True); time.sleep(1); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
+    myself(pkg); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
 def wipe(pkg):
     """Removes the account from the service again, the way a person does it."""
     if emu.wide(): import games; games.alone_again() # a visit may leave both apps side by side, where a swipe hits the bar between them
