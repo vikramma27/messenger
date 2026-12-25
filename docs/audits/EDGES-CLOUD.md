@@ -6,7 +6,7 @@ The engine (`core/Attic.kt`), the way to Google (`work/Drive.kt`, `src/google/â€
 |---|---|---|---|
 | No Google services on this phone, or a build without them | nothing of it is offered; the folder stays | new | `CloudPageTest.aPhoneWithoutGoogleIsOfferedNothingOfIt` |
 | Google's page is closed, refused, or the tick for the folder is taken away | a sentence; nothing changes | new | `CloudPageTest.whatIsNotThereOrNotAllowedIsSaid` |
-| Google's own page on a real phone | opens over the app and comes back with the account | new | PHONE: needs a person signed in to Google; the way to the page is tried on the emulator |
+| Google's own page on a real phone | opens over the app and comes back with the account | new | PHONE: needs a person signed in to Google; the way to the page and back is tried on the emulator (new:drive) |
 | A code everybody tries first; two different codes | refused, with the reason | new | `CloudPageTest.aFewTouchesAndEverythingLiesInTheOwnDrive` |
 | A digit in Tamil or Arabic script | counts as the same digit | new | `AtticTest.codesThatEverybodyTriesFirstAreKnown` |
 | A new phone, the right code | account, chats and settings at once, photos follow; the copy goes on from there | new | `AtticTest.aLostPhoneLosesNothing` |

@@ -548,7 +548,7 @@ class Media internal constructor(private val e: Engine) {
 
     /** Frees storage: the files go, the messages stay and can get them again from another phone of the chat. */
     /** A file of an own message that has not gone yet, is planned or failed stays: nobody else has it, and it is still to be sent. */
-    /** So does one of "My notes" while this person has no other phone, and no copy of it in their own cloud: nothing could bring it back. */
+    /** So does a note to oneself while this person has no other phone, and no copy of it in their own cloud: nothing could bring it back. */
     /** Returns how many bytes that gave. */
     suspend fun free(all: List<FileRow>): Long { val up = e.attic.sure(all.map { it.hash }); return e.tx {
         val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } } || with(e.account) { giving() }

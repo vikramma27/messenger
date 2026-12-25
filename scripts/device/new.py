@@ -134,6 +134,21 @@ def notes():
     tap('All', exact=True); time.sleep(1.5); b = see('The cloth of your notes')[3]; y = (b[1] + b[3]) // 2; w = b[2] - b[0]
     sh(f'input swipe {b[0] + w * 3 // 10} {y} {b[0] + w * 7 // 10} {y} 900'); time.sleep(1.5); shot('no-5-pulled'); print(words()[:30])
     b = see('Paint the kitchen door')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('no-6-held'); assert not find('Pin for everybody'); back()
+def drive():
+    """The page Backup asks Google for the folder of this app. On this phone nobody is signed in to Google: its own page must come, and going back from it leaves everything as it was, with no copy made."""
+    GOOGLE = 'com.google.android.gms'
+    home(A); tap('You', exact=True); time.sleep(1); e2e.down('Backup'); tap('Backup'); time.sleep(1.5); e2e.down('Connect Google Drive'); shot('dr-1-card'); tap('Connect Google Drive', exact=True)
+    end = time.time() + 40; seen = set()
+    while time.time() < end and not any(p.startswith('com.google') for p in seen): time.sleep(1.5); seen = {n[6] for n in nodes() if n[6]}
+    shot('dr-2-google'); print('on the screen:', seen, words()[:30])
+    if any(p.startswith('com.google') for p in seen):
+        assert GOOGLE in seen or any(p.startswith(GOOGLE) for p in seen), seen
+        for _ in range(4): # one or two pages deep, by how Google asks
+            if find('Connect Google Drive'): break
+            back(); time.sleep(2)
+    else: assert find('Google could not be reached') or find('Google did not open'), f'neither the page nor a word: {words()[:30]}'
+    time.sleep(1); shot('dr-3-back'); see('Connect Google Drive', 10); assert not find('Choose a code of six digits') and not find('Copy now'), words()[:30]
+    n = next(x for x in nodes() if 'Connect Google Drive' in (x[0] or '')); assert n[5], 'the button stays asleep after the way back'
 def invited():
     """A copies the invitation, as its page does for somebody who has no app yet. B is started for the first time and finds it by itself."""
     e2e.wipe(B) # the account goes at the service too: a phone that is only cleared would leave its name taken for ever
