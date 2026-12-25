@@ -121,7 +121,7 @@ class GroupsAtOnceTest {
         b.e.chats.editGroup(g, "Friday club", "")
         on(b)
         val all = listOf(a, b, c, d)
-        until("both changes everywhere: ${all.map { it.e.dao.chat(g)?.title to it.e.dao.chat(g)?.about }}") {
+        until("both changes everywhere", why = { told(g) }) {
             all.all { p -> p.e.dao.chat(g)!!.let { it.title == "Friday club" && it.about == "Every Friday" && !it.left } && people(p, g) == all.map { it.id }.toSet() }
         }
         delay(1_000)
