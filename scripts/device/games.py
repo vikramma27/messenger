@@ -128,7 +128,7 @@ def personal():
 def invite(kind, bots=0, one=False):
     """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two. [bots]: so many computers sit down too."""
     play(A); down(kind, exact=True); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
-    if one: down('Four words in a row'); tap('Four words in a row', exact=True); time.sleep(1.5)
+    if one: down('Four words in a row'); emu.switch('Four words in a row', False)
     home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); tap('Join', exact=True); time.sleep(2); shot(f'g-{kind}-joined')
     front(A)
     for _ in range(bots): down('Add a computer player'); tap('Add a computer player', exact=True); time.sleep(1.5)

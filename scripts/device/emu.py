@@ -34,7 +34,7 @@ def nodes():
             for n in E.fromstring(x[i:j + 12]).iter('node'):
                 w = n.get('text') or n.get('content-desc')
                 b = list(map(int, re.findall(r'\d+', n.get('bounds'))))
-                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package'), n.get('focused') == 'true'))
+                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package'), n.get('focused') == 'true', n.get('checked') == 'true' if n.get('checkable') == 'true' else None))
             # Android's own apps stand still now and then on a busy machine, and their message covers ours: wait, as a person would. Our own app never gets this help.
             m = next((w[1] for w in out if "isn't responding" in w[1]), ''); wait = next((w[3] for w in out if w[1] == 'Wait'), None)
             if m and wait and 'agtongue' not in m:
@@ -97,6 +97,23 @@ def back(): sh('input keyevent 4'); time.sleep(0.5)
 def shot(name):
     os.makedirs(OUT, exist_ok=True); p = f'{OUT}{name}.png'
     open(p, 'wb').write(adb('exec-out', 'screencap -p', raw=True)); return p
+def touches():
+    """What Android itself says about the last touches: when one had no effect, this tells whether it ever reached the app."""
+    said = [l[:230] for l in adb('logcat', '-d', '-t', '3000', ok=False).splitlines() if any(k in l for k in ('InputDispatcher', 'InputManager', 'Input channel', 'Choreographer', 'Davey', 'freez', 'Freez', 'WindowManager: ', 'AccessibilityInputFilter'))]
+    print('\n'.join('. ' + l for l in said[-45:]), flush=True)
+def switch(name, on):
+    """Turns a switch and looks whether it stands so. A touch without effect is a fault: the log then says what the switch was like and what Android did."""
+    def look():
+        n = nodes(); t = [x for x in n if name in (x[1], x[2])]; assert t, f'{name}: not there'; b = t[-1][3]; at = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+        s = [x for x in n if x[8] is not None and x[3][0] <= at[0] <= x[3][2] and x[3][1] <= at[1] <= x[3][3]]; assert s, f'{name}: no switch around it'
+        return s[-1][8], s[-1][5], at
+    end = time.time() + 20
+    while not (was := look())[1] and time.time() < end: time.sleep(1)
+    if was[0] == on: return
+    sh(f'input tap {was[2][0]} {was[2][1]}'); time.sleep(1.5); now = look()
+    if now[0] != on:
+        shot('FAIL-switch'); touches(); time.sleep(3); late = look(); sh(f'input tap {late[2][0]} {late[2][1]}'); time.sleep(1.5)
+        raise AssertionError(f'{name}: touched, and it did not change. Before {was}, after {now}, three seconds later {late}, after a second touch {look()}')
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
 def calm(most=240):
     """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""

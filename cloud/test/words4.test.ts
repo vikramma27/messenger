@@ -312,7 +312,7 @@ test("alone: four words one after the other, six rows for each and two of extra 
   apply(g, 0, '{"type":"lamp","cloth":0}');
   reject(g, 0, '{"type":"lamp","cloth":0}', ErrIllegal); // once for this word
   // The seventh row is extra time: the letters and places count, the word does not bring its 5.
-  assert.deepEqual(evTypes(guess(g, 0, 0, "crane")), ["guess", "word"]);
+  assert.equal(evTypes(guess(g, 0, 0, "crane")), "guess,word");
   v = view(g, 0);
   assert.deepEqual([v.phase, v.cloths[0].state, v.cloths[0].by, v.cloths[0].rows[6].points, v.players[0].words], ["between", "found", 0, 8, 1]);
   reject(g, 0, '{"type":"guess","cloth":1,"word":"paper"}', ErrIllegal); // the word is looked at first, also by one alone

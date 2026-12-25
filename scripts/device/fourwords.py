@@ -38,6 +38,7 @@ def rows(loom):
 def fits(loom):
     rs = rows(loom); return [w for w in EVERYDAY if all(w[r[1]] == r[2] if r[0] is None else marks(r[0], w) == r[1] for r in rs)]
 def state(c): return 'found' if 'found by' in c else 'closed' if 'closed, it was' in c else 'coming' if 'still to come' in c else 'open'
+ORDER = {'coming': 0, 'open': 1, 'closed': 2, 'found': 2}
 def over(w): return 'Play again' in w or 'another round' in w
 def take(n): loom, c, w = look(); touch(c[n][1]); time.sleep(.6)
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
@@ -46,10 +47,14 @@ def typing(loom): t = re.search(r'You are typing: (.*?)\.', loom); return '' if 
 def write(w, before=None):
     """Letters in one go on the phone, as quick as a person types; they must all be there. False: the word was done meanwhile."""
     if not find('Send the guess'): return False
-    k = keys(); sh('; '.join(f'input tap {(k[c][0] + k[c][2]) // 2} {(k[c][1] + k[c][3]) // 2}' for c in w.upper())); time.sleep(.4)
+    k = keys(); began = time.time(); sh('; '.join(f'input tap {(k[c][0] + k[c][2]) // 2} {(k[c][1] + k[c][3]) // 2}' for c in w.upper())); took = time.time() - began; time.sleep(.4)
     was, loom = hand(before or ''), look()[0]
     if ' is typing' not in loom and ('Found by' in loom or 'Closed.' in loom) or was and hand(loom) != was: return False # somebody else was quicker: the letters went with the word
-    have = typing(loom); assert have.endswith(w), f'typed {w}, there is {have!r}'; return True
+    have = typing(loom)
+    if not have.endswith(w): # a letter is missing: did the touch reach the app, and does the key work now?
+        shot('FAIL-letters'); emu.touches(); n = next((i for i in range(len(w), 0, -1) if have.endswith(w[:i])), 0); k = keys(); [at(k[c]) for c in w[n:].upper()]; time.sleep(.6)
+        raise AssertionError(f'typed {w} in {took:.1f} s, there is {have!r}; the missing letters touched once more: {typing(look()[0])!r}')
+    return True
 def send(): at(keys()['Send the guess'])
 def choose(p, k=0):
     """The word that is looked for, and what this person guesses. None: a word is done and the next has not begun."""
@@ -94,7 +99,7 @@ def bot():
             for i in range(9): shot(f'f-reveal-{k}-{i}')
         time.sleep(2.6); loom, c, w = look()
         if k == 3: # left, ended by Android and opened again: the same rows, and the letters of the others come again
-            tap('Back', exact=True); time.sleep(1); sh(f'am force-stop {A}'); time.sleep(1.5); again(A); after = look()[1]; assert all(state(c[x][0]) == 'open' or state(after[x][0]) != 'open' for x in c), f'{c} {after}'; shot('f-anew')
+            tap('Back', exact=True); time.sleep(1); sh(f'am force-stop {A}'); time.sleep(1.5); again(A); after = look()[1]; assert all(ORDER[state(after[x][0])] >= ORDER[state(c[x][0])] for x in c), f'nothing goes back while the app is closed: {c} {after}'; shot('f-anew')
         if k == 5:
             sh('settings put system user_rotation 1'); time.sleep(3); shot('f-side'); assert len(look()[1]) == 4; sh('settings put system user_rotation 0'); time.sleep(3)
         if k in (6, 9): shot(f'f-middle-{k}')
@@ -201,7 +206,7 @@ def cut_off():
 
 def one():
     """The host turns four words off: the same table plays today's game, each on their own rows."""
-    page(A); down('Hushword'); tap('Hushword', exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); down('Four words in a row'); tap('Four words in a row', exact=True); time.sleep(1.5); shot('f-one-lobby')
+    page(A); down('Hushword'); tap('Hushword', exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); down('Four words in a row'); emu.switch('Four words in a row', False); shot('f-one-lobby')
     home(B); tap('Local User', exact=True); time.sleep(2); tap('Join', exact=True); time.sleep(2); down('One word'); shot('f-one-guest'); front(A); start_game(); time.sleep(4); see('Send the guess'); w = look()[2]; assert 'Word 1: ' not in w, w; shot('f-one')
     k = keys(); [at(k[c]) for c in 'CRANE']; at(k['Send the guess'])
     for i in range(10): shot(f'f-one-reveal-{i}')
