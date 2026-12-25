@@ -92,21 +92,21 @@ class ChatRowsEdgesTest {
     }
 
     @Test fun whatCannotBeAnsweredOrSentOnDoesNotMove() {
-        val g = hears("Take this back please"); hears("Still here")
+        val g = hears("Take this back please"); hears("Read this one"); hears("Still here")
         talk()
+        rule.work { other.e.chats.delete(listOf(other.e.dao.message(g)!!), everywhere = true) }
+        rule.see("Message deleted"); pull("Message deleted", 130); rule.gone("Replying to")
+        pull("Message deleted", -130); assertTrue("nothing left to send on", top !is Page.Forward)
         rule.work { e.save { it.copy(swipeReply = false) } }
         pull("Still here", 130); rule.gone("Replying to"); pull("Still here", -130); assertTrue("switched off", top !is Page.Forward)
         rule.work { e.save { it.copy(swipeReply = true) } }
         // while messages are being picked a finger picks
-        press("Still here"); rule.tap("Select"); pull("Take this back please", 130); rule.gone("Replying to")
+        press("Still here"); rule.tap("Select"); pull("Read this one", 130); rule.gone("Replying to")
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
         // blocked: nothing can be written, but what is there can be sent on
         rule.work { e.chats.block(other.id, true) }; rule.see("You blocked Contact.")
         pull("Still here", 130); rule.gone("Replying to")
         pull("Still here", -130); assertTrue("it can still be sent on", top is Page.Forward)
-        rule.runOnUiThread { rule.activity.nav!!.back() }; rule.waitForIdle()
-        rule.work { e.chats.block(other.id, false); e.tx { put(message(g)!!.copy(deleted = true, body = "")) } }
-        rule.see("Message deleted"); pull("Message deleted", -130); assertTrue("nothing left to send on", top !is Page.Forward)
     }
 
     /** Everything the long press offers, on an own text and on somebody else's. */

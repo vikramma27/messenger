@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'self'">
+<title>Privacy · {{name}}</title>
+<meta name="description" content="What {{name}} and its service know about you, what they cannot know, how long it is kept and how to remove it.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#BF3D24" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#96250E" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="cloth plain-head">
+  <nav class="bar wrap" aria-label="Page">
+    <a class="brand" href="./">{{name}}</a>
+    <ul><li><a href="./">Home page</a></li></ul>
+  </nav>
+  <div class="wrap"><h1>Privacy</h1><p>What {{name}} knows about you, what it cannot know, and how to remove it.</p></div>
+</header>
+<main id="main" class="wrap plain">
+  <p class="note">As of 25 December 2026. {{name}} is a test version, free of charge, and has had no outside security audit.</p>
+
+  <h2>In short</h2>
+  <ul>
+    <li>Messages, files and calls are end-to-end encrypted. Only the phones in the chat can open them.</li>
+    <li>No phone number, no e-mail address and no real name are asked for.</li>
+    <li>No adverts, no tracking, no analytics. Nothing is sold or handed on for advertising.</li>
+    <li>You can delete your account in the app at any time.</li>
+  </ul>
+
+  <h2>What the service keeps</h2>
+  <p>The service carries sealed messages from phone to phone. It runs at Cloudflare. For that it stores:</p>
+  <ul>
+    <li><b>Your account:</b> the handle you chose, a random number, public keys, and the day it was made.</li>
+    <li><b>Your devices:</b> a name for each, its public keys, and the day it was last there.</li>
+    <li><b>Messages that wait:</b> sealed, with who sent them to whom and when. They go as soon as the phone has them, after 30 days at the latest.</li>
+    <li><b>Files that wait:</b> sealed, with their size and who sent them. They go when every phone has them, after 30 days at the latest.</li>
+    <li><b>Invitations:</b> for 7 days.</li>
+    <li><b>Games:</b> the moves, and the scores between two people.</li>
+    <li><b>Internet addresses:</b> only to stop floods and mass sign-ups. The number of sign-ups from an address goes after two days at most. Cloudflare, which carries the traffic, sees the addresses too and keeps its own records.</li>
+  </ul>
+  <p>The service cannot read what you write, your files or your calls. It does not get names of groups, profile pictures or your address book.</p>
+
+  <h2>What stays on your phone</h2>
+  <p>Your chats, contacts and the vault lie encrypted on your phone. The assistant works on the phone and sends nothing away. A backup is encrypted with a key that only you have.</p>
+
+  <h2>Others that are asked for something</h2>
+  <ul>
+    <li><b>Google, to wake the phone:</b> while the app is closed, Google wakes it with an empty signal. Google learns that the phone was woken and when, not by whom or why. The setting "Without Google" ends this.</li>
+    <li><b>OpenStreetMap, for maps:</b> only while you use a map. It sees the area you look at, what you type into the place search, and your internet address. The setting "Maps" ends this.</li>
+    <li><b>Web pages, for link previews:</b> your phone opens the page of a link that you write, so its owner sees your internet address. The setting "Link previews" ends this.</li>
+    <li><b>The other person in a call:</b> calls go straight from phone to phone where possible, so the other phone sees your internet address.</li>
+    <li><b>GitHub,</b> which holds this website, the app to download and the assistant's models, sees who fetches them.</li>
+  </ul>
+
+  <h2 id="drive">Your own copy in Google Drive</h2>
+  <p><b>This is being built and is not in the app yet.</b> It will be optional, and it is off until you switch it on. This is how it will work:</p>
+  <ul>
+    <li>You choose a Google account, and Google asks you to allow one thing: a folder in your Drive that belongs to {{name}} alone. {{name}} cannot see any of your other files.</li>
+    <li>Your chats and files are encrypted on the phone before they go there. Google stores them and cannot read them.</li>
+    <li>What is read from Drive is used only to bring your own chats back to your own phone. It is never shown to anybody else, never used for adverts and never used to train an AI model.</li>
+    <li>Your phone talks to Google directly. The copy does not go through our service.</li>
+    <li>You can end it in the app, or in your Google account under "Third-party apps and services". Google Drive's settings under "Manage apps" remove the copy.</li>
+  </ul>
+  <p>The use of information received from Google follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+  <h2>Deleting</h2>
+  <p>In the app: You, Settings, Privacy, "Delete my account". This removes the account, its devices, waiting messages and scores from the service, and everything from this phone. Messages that others already have stay with them.</p>
+
+  <h2>This website</h2>
+  <p>It sets no cookies, counts nobody and asks nobody else for anything.</p>
+
+  <h2>Questions</h2>
+  <p>Ask on <a href="https://github.com/{{repo}}/issues">GitHub</a>. What you write there can be read by everybody, so leave out anything private.</p>
+</main>
+<footer class="foot"><div class="wrap foot-in"><ul><li><a href="./">Back to the {{name}} home page</a></li></ul></div></footer>
+</body>
+</html>
