@@ -346,6 +346,7 @@ class EngineEdgesTest {
         val full = KeyCounts(Crypto.ONE_TIME_KEYS, Crypto.ONE_TIME_KEYS)
         suspend fun mine() = a.e.tx { keys(Crypto.Type.SIGNED).map { it.id } }
         suspend fun given() = b.e.net().bundles(a.id, emptyList()).devices!!.single().signedPreKey.id
+        a.e.wanted.value = false; until("away") { a.e.online.value == Online.OFF } // and with it what a phone does by itself after connecting
         val old = mine().single()
         a.moved = 40 * Engine.DAY // back after more than a month without a connection
         val up = a.e.tx { a.e.crypto.topUp(full) }!! // and it breaks before the new ones are over
