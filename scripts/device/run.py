@@ -1,7 +1,7 @@
 """A whole visit to the app on an emulator: start it, sign two people up, play the steps, remove both accounts again.
 STEPS="e2e:connect,talk games:alone new:lock" python run.py. A step that fails is written down and the next one still runs."""
 import os, sys, time, traceback
-import emu, e2e, games, new, proofs
+import emu, e2e, games, new, proofs, album
 from emu import adb, sh, shot, words, crashes
 
 emu.start()
@@ -18,7 +18,7 @@ def step(name, f):
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
     m, _, l = part.partition(':')
-    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs}[m], n))
+    for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
 c = [l for l in crashes() if 'relay' in l or 'wagtongue' in l]
 slow = emu.stuck()
