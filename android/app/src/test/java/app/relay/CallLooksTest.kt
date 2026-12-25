@@ -11,12 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
@@ -167,6 +169,22 @@ class CallLooksTest {
         assertTrue("the games are still open: ${rule.words()}", shown("Play over the call"))
         rule.shot("call-games-over-video")
     }
+
+    /** Seven games over the call: in the order of the Play page, each whole, also with large text on a small phone; what is below is reached with the finger. */
+    private fun games(look: String) {
+        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 2f))) {
+            show(theme, scale) { CallScreen(call(), false, false, {}, {}) }
+            rule.tap("More"); rule.tap("Play a game together"); rule.see("Play over the call"); rule.waitForIdle(); rule.shot("call-games-$look-$name")
+            val all = app.relay.games.gameKinds.map { app.relay.ui.gameName(it) }
+            for (g in all) rule.onAllNodes(hasText(g) and hasClickAction()).onFirst().performScrollTo() // the last one, too, can be brought up
+            val now = all.map { g -> rule.onAllNodes(hasText(g) and hasClickAction()).onFirst().fetchSemanticsNode().positionInRoot.y } // where they stand to each other at one moment
+            assertEquals("$look-$name: the order of the Play page", now.sorted(), now)
+            for (g in all) assertTrue("$look-$name: $g is whole", rule.uncut(g))
+            rule.shot("call-games-$look-$name-end")
+        }
+    }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun gamesOverACall() = games("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun gamesOverACallOnASmallPhone() = games("small")
 
     /** One's own small picture is pulled to a corner. On a phone that lies down there was no lower place for it, and pulling it ended the call page. */
     private fun ownPicture(look: String) {

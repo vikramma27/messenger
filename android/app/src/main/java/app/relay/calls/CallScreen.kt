@@ -681,7 +681,8 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     if (games) Sheet({ games = false }, own = true) {
         Say("Play over the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), end = { app.relay.games.Emblem(k, 36.dp, app.relay.games.gameDye(k).solid) }) { games = false; a.run { onTable(graph.setTable(k)) } } }
+            app.relay.games.gameKinds.filter { it in CALL_GAMES }.forEach { k -> Item( // in the order of the Play page
+                app.relay.ui.gameName(k), app.relay.games.about(k), end = { app.relay.games.Emblem(k, 36.dp, app.relay.games.gameDye(k).solid) }) { games = false; a.run { onTable(graph.setTable(k)) } } }
         }
     }
     adding?.let { list -> Add(list, Calls.PEOPLE - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
