@@ -280,7 +280,7 @@ internal fun DrawScope.yarnRing(p: Strands, loud: Loud, r: Float, place: Float, 
     val sec = (t % 600_000) / 1000f
     val now = if (sounds) loud.at(place) * (0.8f + 0.2f * sin(2 * PI.toFloat() * 4.7f * sec) * sin(2 * PI.toFloat() * 2.9f * sec + 1f)) else 0f
     fun on(u: Float, off: Float): Offset { val a = 2 * PI.toFloat() * u - PI.toFloat() / 2; return Offset(c.x + (r + off) * cos(a), c.y + (r + off) * sin(a)) }
-    val n = 360
+    val n = 720
     val loops = (2 * PI.toFloat() * r / (2 * LOOP.toPx())).toInt().coerceAtLeast(8)
     p.one.rewind(); p.two.rewind()
     val i0 = (place * n).toInt()

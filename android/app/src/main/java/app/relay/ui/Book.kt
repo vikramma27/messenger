@@ -134,12 +134,12 @@ private fun Leaf(d: Pdf, i: Int, side: Int) {
 
 /** A sound in its own dark room: its cover if it has one, its thread of time, and the same controls as a film. */
 @Composable
-fun SoundRoom(key: Any, title: String, open: () -> SeekableByteChannel, onClose: () -> Unit, tools: @Composable RowScope.() -> Unit = {}, head: @Composable ColumnScope.() -> Unit = { Say(title, Type.titleSmall, color = LocalContentColor.current, lines = 1) }) {
+fun SoundRoom(key: Any, title: String, open: () -> SeekableByteChannel, onClose: () -> Unit, wave: String = "", tools: @Composable RowScope.() -> Unit = {}, head: @Composable ColumnScope.() -> Unit = { Say(title, Type.titleSmall, color = LocalContentColor.current, lines = 1) }) {
     val art by produceState<ImageBitmap?>(null, key) {
         value = withContext(Dispatchers.IO) { runCatching { android.media.MediaMetadataRetriever().use { m -> m.setDataSource(ChannelSource(open)); m.embeddedPicture?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } } }.getOrNull() }?.also { b -> Glow.of(b)?.let { Glow.keep(key, it) } }?.asImageBitmap()
     }
     Lightbox(1, 0, key = { key }, onClose = onClose, film = { true }, head = { head() }, tools = { tools() }) { _, front ->
-        FilmPlayer(key, open, 0, 0, front, this, keep = "s$key", window = false, title = title, sound = true, art = art)
+        FilmPlayer(key, open, 0, 0, front, this, keep = "s$key", window = false, title = title, sound = true, art = art, wave = wave)
     }
 }
 
@@ -152,11 +152,12 @@ fun FileLook(file: Long) {
     val row by remember(file) { a.dao.fileFlow(file) }.collectAsStateWithLifecycle(null)
     val f = row ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg))
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.REMOTE) a.run { engine.media.fetch(f.id) } }
+    LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
     if (f.state != FileState.READY) return Box(Modifier.fillMaxSize().background(Ui.c.bg), Alignment.Center) { Spinner(40.dp) }
     val name = f.name.ifEmpty { if (f.kind == FileKind.AUDIO) "Sound" else "Document" }
     val outside = { try { openOutside(c, f) } catch (_: android.content.ActivityNotFoundException) { a.say("No app on this phone opens this kind of file.") } }
     val tools: @Composable RowScope.() -> Unit = { Menu(tint = LocalContentColor.current, items = listOf(MenuItem("Open with another app", R.drawable.ic_open_in_new) { outside() }, MenuItem("Show in chat", R.drawable.ic_chat_bubble) { lookChat(a, nav, f) })) }
-    if (f.kind == FileKind.AUDIO) SoundRoom(f.id, name, { a.engine.media.seek(f) }, { nav.back() }, tools)
+    if (f.kind == FileKind.AUDIO) SoundRoom(f.id, name, { a.engine.media.seek(f) }, { nav.back() }, f.wave, tools)
     else PdfBook(f.id, name, { a.engine.media.open(f) }, { nav.back() }, outside, tools)
 }
 

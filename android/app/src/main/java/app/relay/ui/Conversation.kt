@@ -594,7 +594,8 @@ fun VoiceStrip() {
     val nav = LocalNav.current
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 64.dp), Alignment.TopCenter) {
         Row(Modifier.padding(horizontal = 12.dp).clip(Shape.full).background(Ui.c.surface2).clickable(onClickLabel = "Open the chat") { nav.talk(n.chat, n.file.message.ifEmpty { null }) }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.toggle() }
+            val left = if (n.file.millis > 0) 1f - n.at.toFloat() / n.file.millis else 1f
+            Bobbin(left, n.playing, n.speed, androidx.compose.ui.graphics.Color.Transparent, Ui.c.text) { IconBtn(if (n.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (n.playing) "Pause" else "Play", tint = Ui.c.text) { a.graph.voice.toggle() } }
             Say(n.name, Type.label, Modifier.weight(1f, false), Ui.c.text, 1)
             Text("  ${length(n.at)}", color = Ui.c.text, style = Type.meta)
             if (n.more) IconBtn(R.drawable.ic_skip_next, "Next", tint = Ui.c.text, size = 20.dp) { a.graph.voice.skip() }

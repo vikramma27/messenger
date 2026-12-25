@@ -91,7 +91,7 @@ data class FileRow(
     val blob: String = "", val key: String, val hash: String = "", val path: String? = null, val state: Int = FileState.REMOTE,
     val once: Boolean = false, val opened: Boolean = false,
 ) {
-    override fun equals(other: Any?) = other is FileRow && other.id == id && other.state == state && other.path == path && other.blob == blob && other.opened == opened
+    override fun equals(other: Any?) = other is FileRow && other.id == id && other.state == state && other.path == path && other.blob == blob && other.opened == opened && other.wave == wave
     override fun hashCode() = id.hashCode()
 }
 
@@ -367,6 +367,7 @@ interface Dao {
     @Query("SELECT * FROM FileRow WHERE message=:m ORDER BY id") fun filesFlow(m: String): Flow<List<FileRow>>
     @Query("SELECT f.* FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.path IS NOT NULL AND f.kind IN (1,3,4) AND m.at<:before") fun bigFiles(before: Long): List<FileRow>
     @Query("UPDATE FileRow SET state=:state WHERE id=:id") fun fileState(id: Long, state: Int)
+    @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()
     @Query("SELECT path FROM FileRow WHERE path IS NOT NULL") fun filePaths(): List<String>
     /** What should have loaded by itself but did not, for example because the network went away. */

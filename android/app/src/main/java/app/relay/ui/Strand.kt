@@ -412,14 +412,16 @@ private class Stage {
                 val x0 = start.x + 4.dp.toPx(); val x1 = (LEFT + W).toPx() - 8.dp.toPx()
                 val ph = age / 1000f
                 val env = (0.5f + 0.3f * sin(ph * 2.3f + sl.seed * 9f) + 0.2f * sin(ph * 5.9f + sl.seed * 4f)).coerceIn(0.18f, 1f)
-                line.reset()
-                for (j in 0..28) {
-                    val u = j / 28f
-                    val y = cy + 8.dp.toPx() * env * sin(PI * u).toFloat() * sin(2 * PI * (2.4f * u - ph * 1.3f)).toFloat()
-                    val x = x0 + (x1 - x0) * u
-                    if (j == 0) line.moveTo(x, y) else line.lineTo(x, y)
+                for (way in intArrayOf(-1, 1)) { // two strands, as in the yarn that comes of it (ui/Yarn.kt)
+                    line.reset()
+                    for (j in 0..28) {
+                        val u = j / 28f
+                        val y = cy + way * 8.dp.toPx() * env * sin(PI * u).toFloat() * sin(2 * PI * (2.4f * u - ph * 1.3f)).toFloat()
+                        val x = x0 + (x1 - x0) * u
+                        if (j == 0) line.moveTo(x, y) else line.lineTo(x, y)
+                    }
+                    drawPath(line, if (way < 0) dye.copy(alpha = alpha * 0.5f) else col, style = stitch)
                 }
-                drawPath(line, col, style = stitch)
             }
             Writes.PHOTO -> {
                 val round = age / 2_200; val ph = (age % 2_200) / 2_200f
@@ -521,12 +523,14 @@ private fun DrawScope.mark(n: Needle, kind: Writes, color: Color, t: Long, still
         }
         Writes.VOICE -> {
             val ph = if (still) 0.3f else t / 1000f
-            var px = 0f; var py = y
-            for (j in 0..16) {
-                val u = j / 16f; val x = w * u
-                val yy = y + 3.5.dp.toPx() * sin(PI * u).toFloat() * sin(2 * PI * (2f * u - ph * 1.3f)).toFloat()
-                if (j > 0) drawLine(color, Offset(px, py), Offset(x, yy), sw, StrokeCap.Round)
-                px = x; py = yy
+            for (way in intArrayOf(-1, 1)) {
+                var px = 0f; var py = y
+                for (j in 0..16) {
+                    val u = j / 16f; val x = w * u
+                    val yy = y + way * 3.5.dp.toPx() * sin(PI * u).toFloat() * sin(2 * PI * (2f * u - ph * 1.3f)).toFloat()
+                    if (j > 0) drawLine(if (way < 0) color.copy(alpha = color.alpha * 0.5f) else color, Offset(px, py), Offset(x, yy), sw, StrokeCap.Round)
+                    px = x; py = yy
+                }
             }
         }
         Writes.PHOTO -> {

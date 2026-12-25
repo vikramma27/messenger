@@ -261,7 +261,7 @@ fun rememberReader(): Boolean {
 @Composable
 fun VideoStage(
     pb: Playback, front: Boolean, frame: Frame? = null, chrome: Boolean = true, keep: String? = null, window: Boolean = true,
-    title: String = "Video", onStart: () -> Unit = {}, autoplay: Boolean = true, sound: Boolean = false, art: ImageBitmap? = null,
+    title: String = "Video", onStart: () -> Unit = {}, autoplay: Boolean = true, sound: Boolean = false, art: ImageBitmap? = null, wave: String = "",
 ) {
     val c = LocalContext.current
     val still = Ui.still
@@ -394,7 +394,7 @@ fun VideoStage(
         Alignment.Center,
     ) {
         val wide = maxWidth > maxHeight
-        if (sound) Record(art, title, pb.playing, minOf(220.dp, maxHeight * (if (wide) 0.3f else 0.36f)), wide, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 64.dp else 112.dp).clearAndSetSemantics { }) else AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+        if (sound) Record(art, title, pb, wave, minOf(248.dp, maxHeight * (if (wide) 0.36f else 0.38f)), wide, Modifier.align(Alignment.TopCenter).padding(top = if (wide) 64.dp else 112.dp).clearAndSetSemantics { }) else AndroidView({ x -> TextureView(x).apply { surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(s: android.graphics.SurfaceTexture, x: Int, y: Int) { pb.surface(Surface(s)) }
             override fun onSurfaceTextureSizeChanged(s: android.graphics.SurfaceTexture, x: Int, y: Int) = Unit
             override fun onSurfaceTextureDestroyed(s: android.graphics.SurfaceTexture): Boolean { pb.surface(null); return true }
@@ -447,27 +447,39 @@ fun VideoStage(
 
 const val CANNOT_PLAY = "This cannot be played on this phone."
 
-/** A sound has no picture of its own: its cover, or a spool of thread that turns while it plays. */
+/**
+ * A sound has no picture of its own: a spool of thread that turns while it plays, with its cover in the middle if it has one, and round it the
+ * whole sound as a ring of yarn. The eye of the needle goes round it once, from the top.
+ */
 @Composable
-private fun Record(art: ImageBitmap?, title: String, playing: Boolean, side: androidx.compose.ui.unit.Dp, wide: Boolean, modifier: Modifier) {
+private fun Record(art: ImageBitmap?, title: String, pb: Playback, wave: String, side: androidx.compose.ui.unit.Dp, wide: Boolean, modifier: Modifier) {
     val still = Ui.still
-    var turn by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playing, still) { if (!playing || still) return@LaunchedEffect; var last = withFrameMillis { it }; while (true) { val t = withFrameMillis { it }; turn = (turn + (t - last).coerceAtLeast(0) * 0.012f) % 360f; last = t } }
+    val moves = pb.playing && !still
+    var frame by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(moves) { if (moves) while (true) withFrameMillis { frame = it } }
+    val turn = remember { object { var at = 0f; var last = 0L } }
+    val loud = remember(wave) { Loud(Recorder.bars(wave).toFloatArray()) }
+    val run = remember { Run() }
+    val paths = remember { Strands() }
     val dye = Ui.dye.solid
     Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp)) {
         Box(Modifier.size(side), Alignment.Center) {
-            if (art != null) Image(art, null, Modifier.fillMaxSize().clip(Shape.m), contentScale = ContentScale.Crop)
-            else Canvas(Modifier.fillMaxSize()) {
-                val c = center; val r = size.minDimension / 2
-                // The spool: rings of thread wound round, turning slowly, the loose end hanging from it.
-                for (k in 0 until 14) {
-                    val rr = r * (0.36f + 0.045f * k)
-                    drawArc(androidx.compose.ui.graphics.lerp(dye, Color.White, 0.08f + 0.04f * (k % 3)), turn + k * 23f, 300f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = Stroke(minOf(3.dp.toPx(), r * 0.026f), cap = StrokeCap.Round)) // thinner on a small spool, so the rings stay apart
+            if (art != null) Image(art, null, Modifier.size(side - 72.dp).clip(Shape.full), contentScale = ContentScale.Crop)
+            Canvas(Modifier.fillMaxSize()) {
+                val t = if (moves) frame else 0L
+                if (moves) { turn.at = (turn.at + (t - turn.last).coerceIn(0, 100) * 0.012f * pb.speed) % 360f; turn.last = t }
+                val c = center; val ring = size.minDimension / 2 - 13.dp.toPx(); val r = ring - 17.dp.toPx()
+                if (art == null) {
+                    // The spool: rings of thread wound round, turning slowly.
+                    for (k in 0 until 12) {
+                        val rr = r * (0.38f + 0.054f * k)
+                        drawArc(androidx.compose.ui.graphics.lerp(dye, Color.White, 0.08f + 0.04f * (k % 3)), turn.at + k * 23f, 300f, false, Offset(c.x - rr, c.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = Stroke(minOf(3.dp.toPx(), r * 0.042f), cap = StrokeCap.Round))
+                    }
+                    drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.28f, c)
+                    knot(c, Color.White, dye, 7.dp.toPx(), ring = 2.dp.toPx())
                 }
-                drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.28f, c)
-                knot(c, Color.White, dye, 7.dp.toPx(), ring = 2.dp.toPx())
-                val end = Path().apply { moveTo(c.x + r * 0.95f, c.y); cubicTo(c.x + r * 1.0f, c.y + r * 0.5f, c.x + r * 0.7f, c.y + r * 0.8f, c.x + r * 0.9f, c.y + r * 1.0f) }
-                cord(end, dye, 3.dp.toPx(), shadow = false)
+                val at = if (moves) run.go(t, pb.at, pb.speed) else { run.rest(pb.at); pb.at.toFloat() }
+                yarnRing(paths, loud, ring, if (pb.length > 0) (at / pb.length).coerceIn(0f, 1f) else 0f, moves, t, androidx.compose.ui.graphics.lerp(dye, Color.White, 0.45f), Color(0xFF101010))
             }
         }
         Say(title, if (wide) Type.titleSmall else Type.title, color = Color.White, lines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center)

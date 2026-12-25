@@ -19,31 +19,6 @@ import android.media.PlaybackParams
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.relay.core.Engine
 import app.relay.core.FileKind
@@ -63,13 +38,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Reads an encrypted file where the player asks, so nothing readable is written to the storage. */
 class ChannelSource(private val open: () -> SeekableByteChannel) : MediaDataSource() {
@@ -186,6 +160,7 @@ object Rig {
     var mic: (Context) -> Mic = ::Recorder
     var sound: (Context) -> Sound = ::Speaker
     var ear: (Context) -> Ear = ::PhoneEar
+    var listen: (MediaDataSource) -> String? = Loudness::of
 }
 
 /** Plays voice messages, audio files and voice drafts. Goes on while the person moves through the app, with the screen off and outside it. */
@@ -229,6 +204,17 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     /** Plays a voice draft before it is sent. */
     fun play(d: VoiceDraft) = go(Track(d.file, d.chat, "Voice draft", { BytesSource(d.bytes) }) { null })
+
+    private val measured = HashSet<Long>()
+    private val one = kotlinx.coroutines.sync.Mutex()
+    /** Hears through a sound file that came without a measure, once and one at a time, so that its yarn is as thick as it is loud. What cannot be read stays an even yarn. */
+    fun measure(e: Engine, f: FileRow) {
+        if (f.kind != FileKind.AUDIO || f.wave.isNotEmpty() || f.path == null || !measured.add(f.id)) return
+        scope.launch(Dispatchers.Default) {
+            val wave = one.withLock { runCatching { ChannelSource { e.media.seek(f) }.use { Rig.listen(it) } }.getOrNull() } ?: return@launch
+            e.tx { fileWave(f.id, wave) }
+        }
+    }
 
     fun toggle() { if (now.value?.playing == true) pause() else resume() }
 
