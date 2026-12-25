@@ -96,11 +96,11 @@ private fun Face(id: String, name: String, ref: String?, under: String, group: B
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
 
-private class Way(val icon: Int, val name: String, val go: () -> Unit)
+private class Reach(val icon: Int, val name: String, val go: () -> Unit)
 
 /** The ways to a person or a group, all in one row: with large letters the names get smaller together, so that none is cut and none falls into a row of its own. */
 @Composable
-private fun Ways(all: List<Way>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
+private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
     val here = LocalDensity.current; val measure = rememberTextMeasurer(); val plain = Type.caption; val names = all.map { it.name }; val most = maxWidth / all.size
     val long = remember(names, here, plain) { names.maxOf { measure.measure(it, plain, maxLines = 1, softWrap = false).size.width } }
     val size = with(here) { (plain.fontSize.toPx() * minOf(1f, (most - 8.dp).toPx() / long)).toSp() }
@@ -132,8 +132,8 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     Face(p.id, p.shown, p.avatar, listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (friend && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" · "))
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (friend) Ways(listOfNotNull(
-        Way(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }, Way(R.drawable.ic_call, "Call") { call(p.id, false) },
-        Way(R.drawable.ic_videocam, "Video") { call(p.id, true) }, if (x != null) Way(R.drawable.ic_casino, "Play") { play = true } else null,
+        Reach(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }, Reach(R.drawable.ic_call, "Call") { call(p.id, false) },
+        Reach(R.drawable.ic_videocam, "Video") { call(p.id, true) }, if (x != null) Reach(R.drawable.ic_casino, "Play") { play = true } else null,
     )) else FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
         when (p.bond) {
             Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
@@ -210,8 +210,8 @@ private fun GroupInfo(x: ChatItem) {
     Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
     if (!x.chat.left) Ways(listOfNotNull(
-        Way(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }, Way(R.drawable.ic_call, "Call") { call(id, false) }, Way(R.drawable.ic_videocam, "Video") { call(id, true) },
-        if (admin) Way(R.drawable.ic_person_add, "Add") { add = true } else null, if (admin) Way(R.drawable.ic_link, "Link") { joinLink = true } else null,
+        Reach(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }, Reach(R.drawable.ic_call, "Call") { call(id, false) }, Reach(R.drawable.ic_videocam, "Video") { call(id, true) },
+        if (admin) Reach(R.drawable.ic_person_add, "Add") { add = true } else null, if (admin) Reach(R.drawable.ic_link, "Link") { joinLink = true } else null,
     ))
     if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
