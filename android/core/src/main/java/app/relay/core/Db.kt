@@ -405,6 +405,7 @@ interface Dao {
     @Query("SELECT * FROM Outbox WHERE ready=1 AND nextAt<=:now AND id>:after ORDER BY id LIMIT 1") fun nextOutbox(now: Long, after: Long): Outbox?
     @Query("SELECT MIN(nextAt) FROM Outbox WHERE ready=1 AND nextAt<9223372036854775807") fun nextOutboxAt(): Long?
     @Query("SELECT * FROM Outbox WHERE ready=0 AND again=:again AND nextAt<=:now ORDER BY id LIMIT 1") fun nextUpload(again: Boolean, now: Long): Outbox?
+    @Query("SELECT MIN(nextAt) FROM Outbox WHERE ready=0 AND again=0 AND nextAt<9223372036854775807") fun nextUploadAt(): Long?
     @Query("SELECT * FROM Outbox WHERE again=1") fun againRows(): List<Outbox>
     @Query("SELECT * FROM Outbox WHERE id=:id") fun outboxRow(id: Long): Outbox?
     /** The person accepted a changed key: what was held back may go. */

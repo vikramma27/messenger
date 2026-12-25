@@ -489,7 +489,7 @@ class Engine(
     /** Why a message of this person did not go, or waits; see [WHY]. Gone once it went. */
     internal fun Tx.because(guid: String, why: String) = put(Kv(WHY + guid, why.encodeToByteArray()))
 
-    private fun limited(e: Refused) = e.status == 429 || e.status == 507 || e.code == "quota_exceeded" || e.code == "rate_limited"
+    internal fun limited(e: Refused) = e.status == 429 || e.status == 507 || e.code == "quota_exceeded" || e.code == "rate_limited"
 
     /** The service answered that this account no longer exists: the chat says so, and nothing more is written there. */
     private fun Tx.accountGone(who: String) {

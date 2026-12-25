@@ -490,6 +490,32 @@ class TalkTest {
         assertNull(a.e.chats.why(d).first())
     }
 
+    /** A photo at a limit of the free service waits, says so and goes by itself, as a text does; one that is refused for its size does not. */
+    @Test fun aPhotoOverTheLimitWaitsAndGoesByItself() = runBlocking {
+        val (a, b) = pair()
+        quiet(a)
+        a.e.media.pause = 1_000
+        suspend fun photo() = a.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(ByteArray(5_000) { 7 }) }
+        for (x in listOf(Refused(429, "rate_limited"), Refused(507, "quota_exceeded"))) {
+            var refuse = 1
+            a.e.media.beforeUpload = { if (refuse > 0) { refuse--; throw x } }
+            val g = a.e.chats.send(b.id, "", listOf(photo()))
+            until("waits with the reason") { a.e.chats.why(g).first() == Engine.WHY_LIMIT }
+            assertEquals(SendState.WAITING, a.state(g))
+            val t = a.e.chats.send(b.id, "a text goes meanwhile")
+            until("the text is not held up") { a.state(t) == SendState.DELIVERED }
+            until("goes by itself", 40) { a.state(g) == SendState.DELIVERED }
+            assertNull(a.e.chats.why(g).first())
+        }
+        a.e.media.beforeUpload = { throw Refused(413, "too_large") }
+        val big = a.e.chats.send(b.id, "", listOf(photo()))
+        until("not sent") { a.state(big) == SendState.FAILED }
+        assertEquals(Engine.WHY_LARGE, a.e.chats.why(big).first())
+        a.e.media.beforeUpload = {}
+        a.e.chats.retry(big)
+        until("try again sends it") { a.state(big) == SendState.DELIVERED }
+    }
+
     @Test fun aMessageToAnAccountThatNoLongerExistsFails() = runBlocking {
         val (a, b) = pair()
         b.e.net().deleteAccount() // without a word to anybody, as when the service loses it

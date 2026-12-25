@@ -72,9 +72,12 @@ class Media internal constructor(private val e: Engine) {
 
     private suspend fun uploadAll(again: Boolean) {
         while (true) {
-            val row = e.tx { nextUpload(again, e.now()) } ?: return
+            val row = e.tx { nextUpload(again, e.now()) } ?: run {
+                if (!again) e.tx { nextUploadAt() }?.let { soon((it - e.now()).coerceAtLeast(1_000)) } // one that waits for its time
+                return
+            }
             try {
-                if (again) uploadAgain(row) else upload(row)
+                if (again) uploadAgain(row) else { beforeUpload(); upload(row) }
             } catch (x: CancellationException) {
                 throw x
             } catch (x: Refused) {
@@ -88,7 +91,12 @@ class Media internal constructor(private val e: Engine) {
                     refused.update { it + (what to Refusal(row.id, x)) }
                     continue
                 }
-                e.tx { failed(row.guid); with(e) { because(row.guid, if (x.status == 413 || x.code == "too_large") Engine.WHY_LARGE else if (x.status == 507 || x.code == "quota_exceeded") Engine.WHY_LIMIT else Engine.WHY_UPLOAD) }; update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
+                e.tx {
+                    // Over a limit of the service: it waits, says so, and goes by itself, as a text does.
+                    if (e.limited(x)) { with(e) { because(row.guid, Engine.WHY_LIMIT) }; update(row.copy(nextAt = e.now() + if (x.status == 429) pause else 10 * pause)) }
+                    else { failed(row.guid); with(e) { because(row.guid, if (x.status == 413 || x.code == "too_large") Engine.WHY_LARGE else Engine.WHY_UPLOAD) }; update(row.copy(nextAt = Outbox.NEVER)) }
+                    message(row.guid)?.let { refresh(it.chat) }
+                }
             } catch (x: IOException) {
                 // No network: the next connection continues. If only this one broke and the line to the service is there, nobody would say so.
                 if (e.online.value == Online.ON) soon(10_000)
@@ -97,8 +105,20 @@ class Media internal constructor(private val e: Engine) {
         }
     }
 
+    /** Called right before the files of a message go up. */
+    internal var beforeUpload: suspend () -> Unit = {}
+    /** How long files wait after "too many requests"; ten times as long when the day or the store is used up. */
+    @Volatile internal var pause = 60_000L
+
     private var waking: Job? = null
-    private fun soon(ms: Long = 60_000) { if (waking?.isActive != true) waking = e.scope.launch { delay(ms); uploads.trySend(Unit) } }
+    private var wakes = 0L
+    /** Looks at what waits in [ms] again, or earlier when that was planned already. */
+    @Synchronized private fun soon(ms: Long = 60_000) {
+        val at = System.nanoTime() / 1_000_000 + ms
+        if (waking?.isActive == true && wakes <= at) return
+        waking?.cancel(); wakes = at
+        waking = e.scope.launch { delay(ms); uploads.trySend(Unit) }
+    }
 
     // ---- refused pictures of people, groups and status
 

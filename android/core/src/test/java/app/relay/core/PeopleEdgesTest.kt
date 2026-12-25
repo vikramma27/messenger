@@ -1,8 +1,10 @@
 package app.relay.core
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -32,6 +34,40 @@ class PeopleEdgesTest {
         c.e.chats.block(a.id, true)
         a.e.chats.removePerson(g, b.id)
         until("who was removed is out, also for who blocked the admin") { b.id !in c.e.tx { members(g) } }
+    }
+
+    /** The service opens the account and its answer never comes. Trying again, also after the app was ended or with another name, goes on with that account. */
+    @Test fun aSignUpWhoseAnswerIsLostGoesOnWithTheSameAccount() = runBlocking {
+        Wire(relay).use { wire ->
+            var n = relay.count("accounts")
+            for ((name, second) in listOf("guest_one" to "guest_one", "guest_two" to "guest_three")) {
+                val p = Phone("$name phone").also { phones += it }
+                p.e.account.beforeOpen = { wire.mute = true }
+                val first = async(Dispatchers.IO) { runCatching { p.e.account.join(wire.door(), name, "Guest") } }
+                until("the account is there") { relay.count("accounts") == n + 1 }
+                wire.shut = true
+                assertTrue("said: no connection", withTimeout(60_000) { first.await() }.exceptionOrNull() is java.io.IOException)
+                assertNull(p.e.me.value)
+                wire.mute = false; wire.shut = false
+                p.down(); p.up() // the app was ended meanwhile
+                p.e.account.join(wire.door(), second, "Guest"); p.online()
+                n++
+                assertEquals("still one account", n, relay.count("accounts"))
+                assertEquals(second, p.e.me.value!!.handle)
+                assertEquals("the service knows the new name", second, p.e.net().me().handle)
+            }
+            // The name that was given up is free for somebody else.
+            assertEquals("guest_two", person("guest_two").e.me.value!!.handle)
+        }
+    }
+
+    /** A sign-up the service refused is over: the next one has nothing of it. */
+    @Test fun aNameThatIsTakenIsRefusedAndTheNextOneIsTaken() = runBlocking {
+        person("Host")
+        val p = Phone("Guest phone").also { phones += it }
+        repeat(2) { assertEquals("handle_taken", (runCatching { p.e.account.join(relay.door(), "host", "Guest") }.exceptionOrNull() as Refused).code) }
+        p.e.account.join(relay.door(), "guest", "Guest")
+        assertEquals("guest", p.e.me.value!!.handle); assertEquals(2, relay.count("accounts"))
     }
 
     @Test fun aRemovedContactsChatStaysReadable() = runBlocking {

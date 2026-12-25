@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -34,19 +35,7 @@ class Accounts internal constructor(private val e: Engine) {
     suspend fun join(server: ServerRef, handle: String, name: String, mark: String = "", invite: Invite? = null): Me {
         check(e.me.value == null) { "already_joined" }
         val a = api(server)
-        val info = a.info()
-        val (pow, device) = coroutineScope { // the riddle is solved while the keys are made
-            val riddle = async { if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) } }
-            e.secrets.newAuthKey()
-            val d = e.tx {
-                forgetAccount()
-                e.crypto.createIdentity()
-                e.crypto.newDevice(e.deviceName, e.secrets.authKey())
-            }
-            riddle.await() to d
-        }
-        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
-        val s = a.register(handle, key, recovery, invite?.code.orEmpty(), device, pow)
+        val s = open(a, a.info(), handle, invite?.code.orEmpty()) { forgetAccount(); e.crypto.createIdentity() }
         e.setServerTime(s.serverTime)
         val m = Me(s.accountId, s.deviceId, server.copy(name = info.name), s.handle, name.trim().take(60), mark = Mark.checked(mark))
         e.tx { settle(m) }
@@ -55,6 +44,51 @@ class Accounts internal constructor(private val e: Engine) {
         if (invite?.group != null) e.attempt { e.joins.ask(invite) }
         else if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
         return m
+    }
+
+    /** What was sent to open an account, kept until the answer is here. */
+    @Serializable private data class Begun(val host: String, val handle: String, val device: NewDevice)
+    private fun Tx.begun(host: String) = kv(SIGNUP)?.let { json.decodeFromString(Begun.serializer(), it.decodeToString()) }?.takeIf { it.host == host && it.device.authKey == e.secrets.authKey().std() }
+
+    /** Called right before the request that opens an account. */
+    internal var beforeOpen: suspend () -> Unit = {}
+
+    /**
+     * Opens an account. When the answer to that is lost, the account may be there all the same, and its name would be taken by itself: the same
+     * request again, with the same keys, finds it. With another name chosen meanwhile it is renamed. [clear] makes room for the new keys.
+     */
+    private suspend fun open(a: Api, info: ServerInfo, handle: String, code: String, clear: Tx.() -> Unit): Session {
+        // Refused: that one was never opened, and this one is an ordinary sign-up.
+        val found = e.tx { begun(a.server.host) }?.let { try { request(a, it, code, null) } catch (x: Refused) { if (x.status >= 500 || x.status == 429) throw x else null } }
+        if (found != null) return if (found.handle == handle) found else found.copy(handle = Api(a.server) { found.token }.update(handle, false).handle)
+        val (pow, next) = coroutineScope { // the riddle is solved while the keys are made
+            val riddle = async { if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) } }
+            val old = e.tx { begun(a.server.host) }
+            if (old == null) e.secrets.newAuthKey()
+            val b = e.tx {
+                val device = old?.device ?: run { clear(); e.crypto.newDevice(e.deviceName, e.secrets.authKey()) }
+                Begun(a.server.host, handle, device).also { put(Kv(SIGNUP, json.encodeToString(Begun.serializer(), it).encodeToByteArray())) }
+            }
+            riddle.await() to b
+        }
+        return request(a, next, code, pow) ?: throw Refused(403, "pow_required")
+    }
+
+    /** One request to open an account, or the way into the one it opened before. Null: there is none, and the riddle has to be solved first. */
+    private suspend fun request(a: Api, b: Begun, code: String, pow: Pair<String, String>?): Session? {
+        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
+        beforeOpen()
+        return try { a.register(b.handle, key, recovery, code, b.device, pow) } catch (x: Refused) {
+            if (x.code == "already_yours") {
+                val id = x.detail!!.jsonPrimitive.content
+                val nonce = a.nonce()
+                return a.token(id, 1, nonce, e.secrets.sign("relay-auth-v1|token|$nonce|$id|1".encodeToByteArray()))
+            }
+            if (pow == null && x.code == "pow_required") return null
+            // Refused for good: nothing was opened, and the next try begins from new. A busy or broken service says nothing about that.
+            if (x.status < 500 && x.status != 429) e.tx { dropKv(SIGNUP) }
+            throw x
+        }
     }
 
     private suspend fun solve(r: Riddle, handle: String): String {
@@ -70,12 +104,12 @@ class Accounts internal constructor(private val e: Engine) {
     private fun Tx.settle(m: Me) {
         put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME, mark = m.mark))
         with(e) { saveMe(m) }
-        dropKv(Engine.OUT)
+        dropKv(Engine.OUT); dropKv(SIGNUP)
         after { e.signedOut.value = 0 }
     }
 
     private fun Tx.forgetAccount() {
-        listOf(Engine.ME, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC).forEach { dropKv(it) }
+        listOf(Engine.ME, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, SIGNUP).forEach { dropKv(it) }
         dropAllSessions(); dropAllKeys(); dropAllPeers()
     }
 
@@ -290,14 +324,9 @@ class Accounts internal constructor(private val e: Engine) {
         val a = api(old.server)
         check(!a.known(old.id)) { "still_there" }
         val info = a.info()
-        e.secrets.newAuthKey()
-        val device = e.tx { dropAllSessions(); dropAllKeys(); dropAllPeers(); e.crypto.newDevice(e.deviceName, e.secrets.authKey()) }
-        val (key, recovery) = e.tx { e.crypto.identityKey to e.crypto.recoveryPublic }
-        suspend fun open(handle: String): Session {
-            val pow = if (info.powDifficulty == 0) null else a.riddle().let { it.nonce to solve(it, handle) }
-            return a.register(handle, key, recovery, "", device, pow)
-        }
-        val s = try { open(old.handle) } catch (x: Refused) { if (x.code != "handle_taken") throw x; open(old.handle.take(20) + (10..99).random()) }
+        suspend fun open(handle: String) = open(a, info, handle, "") { dropAllSessions(); dropAllKeys(); dropAllPeers() }
+        // An answer that was lost: the account that was opened then, under the name it got.
+        val s = try { open(e.tx { begun(old.server.host) }?.handle ?: old.handle) } catch (x: Refused) { if (x.code != "handle_taken") throw x; open(old.handle.take(20) + (10..99).random()) }
         e.setServerTime(s.serverTime)
         val m = old.copy(id = s.accountId, device = s.deviceId, handle = s.handle)
         val sig = e.tx { e.crypto.signMove(old.id, m.id) }.b64()
@@ -533,6 +562,7 @@ class Accounts internal constructor(private val e: Engine) {
     internal companion object {
         const val PICTURES = "pictures"
         const val CODES = "codes"
+        const val SIGNUP = "signup"
         const val BACKUP_KEY = "backupKey"
         const val COPY = "copyFiles"
         const val MAX_USED = 200
