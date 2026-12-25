@@ -14,6 +14,7 @@ import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.SendState
 import app.relay.core.befriend
+import app.relay.core.join
 import app.relay.ui.Page
 import org.junit.After
 import org.junit.Assert.assertEquals

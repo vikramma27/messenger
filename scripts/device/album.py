@@ -126,8 +126,8 @@ def press(text, exact=True):
 
 def tab(name, pkg=A):
     home(pkg)
-    low = emu.high() * 0.85
-    there = [n for n in nodes() if n[3][1] > low and (n[1].startswith(name) or n[2].startswith(name))]
+    h = emu.high() # a place of the bar reaches down to the edge; where it begins depends on the screen
+    there = [n for n in nodes() if n[3][3] > h * 0.88 and n[3][1] > h * 0.75 and (n[1].startswith(name) or n[2].startswith(name))]
     assert there, f'no place {name} in the bar'
     at(there[-1]); time.sleep(1)
 
