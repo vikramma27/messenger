@@ -63,4 +63,4 @@ The encryption is Signal's own library. The app as a whole has **not** had an ou
 
 ## Licence
 
-AGPL-3.0, because the encryption library is. Whoever is given the app may ask for its source.
+[AGPL-3.0](LICENSE), because the encryption library is. Whoever is given the app may ask for its source.

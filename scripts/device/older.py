@@ -1,0 +1,39 @@
+"""The newest app over an older one, the way it happens on a real phone: STEPS="older:RUN e2e:connect,talk older:update".
+older:RUN (a whole build, by its number at GitHub) has to stand first: both people sign up with the apps of that build. older:update
+then puts the newest app over the older one, first for A alone, so that an older and a new app talk to each other, then for B too."""
+import os, subprocess, time
+import e2e
+from emu import adb, sh, shot, words, tap, see, find, write, back
+from e2e import A, B, front, home, pid
+
+NEW = (e2e.REL, e2e.DBG)
+FOLDER = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'older'))
+
+def fetch(run):
+    """Called before anything is installed: the apps of the older build take the place of the newest ones."""
+    for part in ('app', 'app-second'): subprocess.run(['gh', 'run', 'download', run, '-n', part, '-D', os.path.join(FOLDER, part)], check=True, timeout=300)
+    e2e.REL, e2e.DBG = os.path.join(FOLDER, 'app', 'app-x86_64.apk'), os.path.join(FOLDER, 'app-second', 'app-x86_64-debug.apk')
+    print('the older apps are of the build', run)
+
+def over(pkg, file):
+    """Over the older one, nothing taken away: Android refuses it when the key is another one."""
+    said = adb('install', '-r', '-t', file, t=300).splitlines()[-1]; print(pkg, 'newest over older:', said); assert 'Success' in said, said
+
+def update():
+    home(A); shot('up-0-before'); print('before:', words()[:20]); sh('input keyevent 3'); time.sleep(1); over(A, NEW[0])
+    # Nobody opens the app after an update: Android tells it, and a message still comes.
+    time.sleep(8); e2e.heartbeat(); e2e.say(B, 'Local User', 'Sent while nobody had opened the new app'); sh('input keyevent 3')
+    end = time.time() + 90
+    while 'Sent while nobody' not in sh('dumpsys notification --noredact', ok=False) and time.time() < end: time.sleep(2)
+    print('after the update, not opened: the app is', pid(A) or 'not running'); shot('up-1-not-opened')
+    assert 'Sent while nobody' in sh('dumpsys notification --noredact', ok=False), 'no news of a message after the update, until the app is opened'
+    home(A); see('Contact', 60); shot('up-2-chats'); tap('Contact'); see('Sent while nobody had opened the new app', 40); see('Hello from the first phone'); see('Got it. This is the second one'); shot('up-3-chat')
+    e2e.say(A, 'Contact', 'From the new app to the old one'); home(B); see('From the new app to the old one', 60); shot('up-4-old')
+    over(B, NEW[1]); front(B); time.sleep(3); home(B); see('Local User', 60); e2e.say(B, 'Local User', 'Now both are new')
+    home(A); tap('Contact'); see('Now both are new', 60); shot('up-5-both'); back()
+    # What the older app did not have yet has its place in the older data too.
+    home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(1.5); write('Message', 'First note after the update'); tap('Send', exact=True); time.sleep(1.5); e2e.hide(); see('First note after the update'); shot('up-6-note')
+
+def __getattr__(name):
+    if name.isdigit(): return lambda: None # fetched already, before the two signed up
+    raise AttributeError(name)

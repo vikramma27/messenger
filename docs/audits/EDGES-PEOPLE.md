@@ -25,7 +25,10 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Permissions refused, refused for good | button turns to "Settings" (ui/Onboarding.kt:332), read again on return (`rememberAccess`) | right | StartEdgesTest.refusedNotificationsLeadToTheSettingsAndNothingStandsInTheWay |
 | First start in aeroplane mode | sign-up says "No connection"; restore works offline and leaves the phone signed out with readable chats (core/Accounts.kt:240-252) | right | needs a real phone for the look; StartEdgesTest.withoutAConnectionNothingIsLostAndTheSecondTryWorks, MoveTest.aBackupOpensWithoutTheService |
 | Wrong phone clock | all times follow the service's clock (core/Engine.kt:127-143); invitation codes count days by it too | right | TalkTest.aMovedClockDoesNotMoveMessages |
-| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | not checked again here; MigrationTest.everyOlderDatabaseBecomesTheOneOfToday |
+| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | `MigrationTest.everyOlderDatabaseBecomesTheOneOfToday`; on the phone the newest app over the one given away before: `older:update` |
+| Nobody opens the app after an update | Android tells it (`MY_PACKAGE_REPLACED`): the line and the reminders come back | right | a message comes before anybody opens it: `older:update` |
+| One of the two has the newest app, the other still the one before | both understand each other in both directions | right | `older:update` |
+| Which installer is on this phone? | was: every one said "Version 1.0.0" | repaired | `DeliveryTest.aboutSaysWhichInstallerThisIs` |
 | A backup that is damaged or cut off, a wrong key, the page made anew in between | a damaged file was called "No connection to the service" (every fault of reading looked like the network) | wrong | each has its own sentence and the page keeps file and key; StartEdgesTest.restoringOutlivesANewPageADamagedFileAndAWrongKey, MoveTest.aBackupThatCannotBeOpenedLeavesNothingAndSaysWhy |
 
 ## Contacts, requests, blocking, invitations

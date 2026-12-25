@@ -32,3 +32,6 @@ hs_err_pid*.log
 replay_pid*.log
 # pictures and logs of try-outs
 /out/
+/older/
+/second/
+/service/

@@ -101,6 +101,13 @@ class DeliveryTest {
         assertFalse("no choice that does not exist here", rule.words().contains("Without Google"))
     }
 
+    /** Several installers were given away under one version: the page About tells them apart. */
+    @Test fun aboutSaysWhichInstallerThisIs() {
+        join(google = false)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("about")) }
+        rule.see("Version ${BuildConfig.VERSION_NAME}, build ${BuildConfig.VERSION_CODE}")
+    }
+
     @Test fun anUpdateFromTheOwnLineEndsThePermanentNotificationByItselfAndLosesNothing() {
         join(google = false) // the app as it was: only its own line
         until("the own line runs") { LinkService.on }
