@@ -305,7 +305,7 @@ class TableRoomTest {
 
     /**
      * The faces are liked, but the game must stay easy to see: in a call the board is as wide as the phone where the phone is high enough, and
-     * on a small one it still gets most of it. A face made large takes no more than a sixth of it. [two]: Homeward for two, [four]: with two more beside the call.
+     * on a small one it still gets most of it. A face made large takes no more than a sixth of it, or the 28 dp in which the call's buttons still fit. [two]: Homeward for two, [four]: with two more beside the call.
      */
     private fun boardFirst(two: Float, four: Float) {
         acts = RoomActs(route = {})
@@ -324,7 +324,7 @@ class TableRoomTest {
             told += "$scene: board $plain dp, faces $face dp; beside a large face $large dp"
             val least = when (scene) { "homeward" -> two; "homeward-four" -> four; "beadfall" -> two; else -> 0f }
             if (plain < least) told += "TOO SMALL: $scene wants $least dp"
-            if (large < plain * 0.82f) told += "TOO SMALL beside a large face: $scene"
+            if (large < minOf(plain * 0.82f, plain - 29f)) told += "TOO SMALL beside a large face: $scene"
             whole("$name $scene", 96f)
         }
         println("BOARD $name\n" + told.joinToString("\n"))

@@ -681,7 +681,10 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
         Box(Modifier.weight(1f).fillMaxHeight()) { content() }
         if (room != null) {
             val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
-            room.room(cards, true, Modifier.width(mix(base, maxOf(base, mw * 0.42f))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
+            // Beside the board stands a column for the turn and the keys. A large face takes no more than a sixth of the board here either.
+            val column = sideColumn(mw - base) + 28.dp
+            val board = minOf(mw - base - column, mh - 16.dp).coerceAtLeast(0.dp)
+            room.room(cards, true, Modifier.width(mix(base, minOf(mw * 0.42f, mw - column - board * 5f / 6f).coerceAtLeast(base))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
         }
     } else Column(Modifier.fillMaxSize()) {
         if (room != null) {
@@ -690,7 +693,8 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
             val wish = stageWish(kind, mw, fs, cards.any { it.account !in room.accounts }) + foot
             val base = if (lobby) (mh * 0.23f).coerceIn(112.dp, 230.dp) else (mh - gap - wish).coerceIn(112.dp, maxOf(112.dp, minOf(mh * 0.36f, mw * 0.8f)))
             // What the stage has over, and up to a sixth of the board, is what a large face may take.
-            val spare = if (lobby) base * 0.7f else (mh - gap - base - wish + boardWish(kind, mw) / 6).coerceAtLeast(0.dp)
+            // On a small phone it takes at least the height in which the call's buttons still stand in two rows on my narrow picture.
+            val spare = if (lobby) base * 0.7f else maxOf(mh - gap - base - wish + boardWish(kind, mw) / 6, 140.dp - base, 0.dp)
             room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, minOf(base + spare, maxOf(base, minOf(mh * 0.46f, mw * 0.95f))))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }

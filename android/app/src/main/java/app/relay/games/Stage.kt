@@ -112,6 +112,9 @@ private val PLACES = 50.dp
 /** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
 internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
 
+/** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
+internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
+
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
 internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
@@ -370,7 +373,7 @@ fun GameStage(
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val inCall = LocalCallRoom.current != null
-        val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
+        val sideWidth = sideColumn(maxWidth)
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
         val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs < min(maxWidth - 16.dp, 640.dp) * 0.94f
