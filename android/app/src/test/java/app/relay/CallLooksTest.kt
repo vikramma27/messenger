@@ -168,6 +168,36 @@ class CallLooksTest {
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun aNoticeNeverCoversWhoIsCalledLyingDown() = noticesAndName("flat")
 
+    /** "Stop video" is the widest name: its last letter fell to the button's round corner, and on the narrowest phones "End" was squeezed. */
+    @Config(qualifiers = "w392dp-h780dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWhole() = buttons("usual", 1f)
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWholeOnASmallPhone() = buttons("small", 1f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWholeOnTheNarrowestPhone() = buttons("narrowest", 1f)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWholeWithLargeText() = buttons("large", 1.4f)
+
+    private fun buttons(name: String, scale: Float) {
+        val d = app.resources.displayMetrics.density
+        val c = call().also { it.camera = true }
+        show(Theme.LIGHT, scale) { CallScreen(c, false, false, {}, {}, {}) }
+        rule.shot("call-buttons-$name")
+        val names = listOf("Mute", "Speaker", "Stop video", "More", "End")
+        val keys = names.map { n -> rule.onAllNodes(hasText(n) and androidx.compose.ui.test.hasClickAction()).onFirst().fetchSemanticsNode().boundsInRoot }
+        for ((n, k) in names.zip(keys)) {
+            assertTrue("$name: $n is ${k.width / d} dp wide", k.width >= 60 * d - 1)
+            assertTrue("$name: $n ends at ${k.right}", k.left >= 0 && k.right <= app.resources.displayMetrics.widthPixels)
+            val word = rule.onAllNodes(hasText(n), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+            val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            word.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+            assertFalse("$name: the name $n is shortened", laid.single().isLineEllipsized(laid.single().lineCount - 1))
+            val t = word.boundsInRoot
+            assertTrue("$name: the name $n reaches into the corner: $t in $k", t.left - k.left >= 5 * d || k.bottom - t.bottom >= 4 * d - 1)
+        }
+        for ((l, r) in keys.zipWithNext()) assertTrue("$name: two buttons overlap: $l $r", l.right <= r.left + 1)
+    }
+
     /** The sheet behind the long press is a part of the buttons as well: a running video must not take it away. */
     @Test fun whatTheOthersSeeStaysOpenWhileTheVideoRuns() {
         val c = call().also { it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
