@@ -201,10 +201,10 @@ fun ChatList() {
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = 460.dp)) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = 460.dp), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
                                 Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = 460.dp))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = 520.dp), "New group") { nav.go(Page.NewGroup()) }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = 520.dp), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
                                 is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = 520.dp), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
@@ -272,7 +272,7 @@ fun ConnectionBanner() {
 }
 
 @Composable
-private fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) = Row(
+internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) = Row(
     Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l).combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
@@ -496,8 +496,8 @@ fun ArchivePage(locked: Boolean) {
         TopBar(if (locked) "Hidden chats" else "Archived", { nav.back() })
         val shown = all.filter { if (locked) it.chat.locked else it.chat.archived && !it.chat.locked }
         when {
-            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open") { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
-            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.")
+            !open -> Empty("Hidden", "Confirm that it is you.", action = "Open", scene = Bare.EYE) { if (host?.canLock() == false) code = true else host?.confirm("Open hidden chats") { open = true } }
+            shown.isEmpty() -> Empty(if (locked) "No hidden chats" else "Nothing archived", if (locked) "Select a chat in the list to hide it behind the lock." else "Swipe a chat to the left to put it away.", scene = if (locked) Bare.EYE else Bare.SPOOL)
             else -> LazyColumn(Modifier.safeBottom()) {
                 items(shown, { it.chat.id }) { x ->
                     SwipeRow(Modifier.animateItem(), R.drawable.ic_unarchive, if (locked) "Show again" else "Take back", true, { if (locked) a.run { chats.change(x.chat.id) { it.copy(locked = false) } } else archive(a, x, false) }) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } }

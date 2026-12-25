@@ -90,7 +90,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val ink = Ui.dye.onCloth
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle} \u00b7 ${Ui.dye.name} thread", Type.bodySmall, color = ink) }
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 1); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 1) }
             Glyph(R.drawable.ic_edit, tint = ink)
         }
     } }
@@ -339,7 +339,8 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var look by remember { mutableStateOf<StoreLook?>(null) }
     val room = remember(used) { phoneFree(c) }
     Card {
-        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_storage) { nav.go(Page.Gallery(null)) }; Line()
+        if (room != null) Room(used, room)
+        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
         Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
         Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
@@ -381,6 +382,19 @@ private const val OFTEN = 5
 
 /** Room left for the app's files, as Android counts it; null when it cannot tell. */
 private const val ONLY_HERE = "Nobody else has these files yet, so they stay on this phone."
+/** The room on this phone as one thread: whole as far as the files of the chats reach, dashed for what is free. The rows below say it in words. */
+@Composable
+private fun Room(used: Long, free: Long) {
+    val dye = Ui.dye.solid; val c = Ui.c
+    val share = (used / (used + free).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 24.dp)) {
+        val y = size.height * 0.62f; val r = 7.dp.toPx(); val at = r + (size.width - 2 * r) * share
+        thread(androidx.compose.ui.geometry.Offset(at, y), androidx.compose.ui.geometry.Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
+        if (used > 0) thread(androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(at, y), dye, 4.dp.toPx())
+        knot(androidx.compose.ui.geometry.Offset(at, y), dye, c.surface, r, open = used == 0L)
+    }
+}
+
 internal fun phoneFree(c: android.content.Context): Long? = runCatching { android.os.StatFs(c.filesDir.path).availableBytes }.getOrNull()
 
 /** Chats by the room they take, or files to choose and take off this phone. */
@@ -460,8 +474,14 @@ private fun AboutPart() {
 
 /** Something that keeps the app from working as it should, with the way to fix it. */
 @Composable
-fun NoticeCard(text: String, action: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Glyph(R.drawable.ic_error, tint = Ui.c.warn)
-    Say(text, Type.bodySmall, Modifier.weight(1f))
-    Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+fun NoticeCard(text: String, action: String, onClick: () -> Unit) {
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // beside a large button the words would have no room and break in the middle
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_error, tint = Ui.c.warn)
+            Say(text, Type.bodySmall, Modifier.weight(1f))
+            if (!big) Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+        }
+        if (big) Button(action, Modifier.align(Alignment.End), kind = Btn.TEXT, small = true, onClick = onClick)
+    }
 }

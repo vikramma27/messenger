@@ -139,7 +139,10 @@ fun NewStatusPage(camera: Boolean) {
                     BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
                     if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
                 }
-                Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(4.dp)) { // large words need the whole width
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Reach() }
+                    Button("Share", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
+                } else Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Reach()
                     Box(Modifier.weight(1f))
                     Button("Share", enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
@@ -402,7 +405,7 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
 @Composable
 private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
     val a = LocalActs.current
-    if (f == null) Say(s.text, Type.headline.written().copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
+    if (f == null) Say(s.text, Type.headline.written().copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading /* no single word left over on the last line */, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {

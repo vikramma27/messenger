@@ -359,7 +359,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String =
                 Credit(Modifier.align(Alignment.BottomStart).padding(8.dp))
                 found?.takeIf { it.isNotEmpty() }?.let { all -> Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.m).background(Ui.c.surface)) { all.take(5).forEach { f -> Item(f.name, f.more, R.drawable.ic_location_on) { sight.look(f.lat, f.lon, 16f); sight.moved = true; label = f.name; found = null } } } }
             }
-        } else Box(Modifier.weight(1f)) { Empty("Maps are off", "Turn them on in Settings, under Privacy, to choose a point on a map. You can still send where you are.", action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
+        } else Box(Modifier.weight(1f)) { Empty("Maps are off", "Turn them on in Settings, under Privacy, to choose a point on a map. You can still send where you are.", action = "Turn maps on", scene = Bare.PIN) { a.run { engine.save { it.copy(maps = true) } } } }
         Column(Modifier.fillMaxWidth().background(Ui.c.bg).padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
             if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
             Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
@@ -426,7 +426,7 @@ fun SeePlacePage(guid: String) {
     Column(Modifier.fillMaxSize()) {
         TopBar(p.label.ifEmpty { if (x.kind == MessageKind.MEET) x.body else if (p.until > 0) "Live location" else "Location" }, { nav.back() }, note = if (main) listOfNotNull(name(x.sender), placeAge(now, maxOf(x.edited, x.at)), "until ${clock(c, p.until)}").joinToString(", ") else name(x.sender))
         if (on) Box(Modifier.weight(1f).fillMaxWidth()) { MapView(sight, pins, Modifier.fillMaxSize()); Steps(sight, Modifier.align(Alignment.BottomEnd).padding(12.dp), null); Credit(Modifier.align(Alignment.BottomStart).padding(8.dp)) }
-        else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on") { a.run { engine.save { it.copy(maps = true) } } } }
+        else Box(Modifier.weight(1f)) { Empty("Maps are off", "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon), action = "Turn maps on", scene = Bare.PIN) { a.run { engine.save { it.copy(maps = true) } } } }
         Column(Modifier.fillMaxWidth().safeBottom().padding(vertical = 8.dp)) {
             if (main && x.mine && p.until > now) remember { PlaceService.weak(c) }?.let { Say(it, Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Ui.c.text2) }
             pins.filter { it.live }.forEach { q -> Item(q.name, "Live now", end = { Box(Modifier.size(14.dp).clip(Shape.full).background(q.color)) }) { sight.look(q.lat, q.lon) } }

@@ -118,20 +118,24 @@ def writecall():
     """In a running video call one of the two cannot speak and writes: a ready answer, own words, and what the other side writes stands over the picture."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6); shot('wc-1-talking')
+    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
+    e2e.maybe('Back to this call', 4); time.sleep(2); shot('wc-1-talking') # two accounts on one phone: Android puts one of the two calls on hold
     if not find('Write to Local User'): emu.swipe(540, 1100, 541, 1100, 60); time.sleep(1)
     tap('Write to Local User'); time.sleep(2); shot('wc-2-line'); e2e.hide(); time.sleep(1); tap('Yes', exact=True); time.sleep(2)
     write('Message', 'The train is loud'); shot('wc-3-typed'); tap('Send', exact=True); time.sleep(3); shot('wc-4-sent'); print(words()[:20])
     tap('Back to the buttons'); time.sleep(1); see('End', 10, True); shot('wc-5-buttons')
-    e2e.callpage(A); see('The train is loud', 20); shot('wc-6-other-side'); print(words()[:20])
+    e2e.callpage(A); e2e.maybe('Back to this call', 4); see('The train is loud', 20); shot('wc-6-other-side'); print(words()[:20])
     e2e.press('End'); time.sleep(3); home(A); tap('Contact', exact=True); see('The train is loud', 20); see('Yes', 10); shot('wc-7-chat')
 def notes():
     """The place for oneself: write three notes, tie one off, choose a tag, pull the cloth."""
     home(A); tap('You', exact=True); time.sleep(1); tap('Note to self'); time.sleep(2); shot('no-1-empty')
     for t in ('Buy lamp oil #home', 'https://example.org/looms', 'Paint the kitchen door #home', 'Call the workshop before noon'): write('Message', t); tap('Send', exact=True); time.sleep(1.2)
     e2e.hide(); time.sleep(1.5); shot('no-2-cloth'); see('4 notes'); tap('Done: Buy lamp oil'); time.sleep(1.5); shot('no-3-tied')
+    for _ in range(3): # the tags stand at the end of the row
+        if find('#home', exact=True): break
+        b = see('Not done', exact=True)[3] if find('Not done', exact=True) else see('Words', exact=True)[3]; y = (b[1] + b[3]) // 2; sh(f'input swipe {b[2] + 200} {y} {max(b[0] - 300, 40)} {y} 400'); time.sleep(1)
     tap('#home', exact=True); time.sleep(1.5); shot('no-4-tag'); assert not find('Done: Call the workshop'), words()[:30]
-    tap('All', exact=True); time.sleep(1.5); b = see('The cloth of your notes')[3]; y = (b[1] + b[3]) // 2; w = b[2] - b[0]
+    tap('#home', exact=True); time.sleep(1.5); b = see('The cloth of your notes')[3]; y = (b[1] + b[3]) // 2; w = b[2] - b[0]
     sh(f'input swipe {b[0] + w * 3 // 10} {y} {b[0] + w * 7 // 10} {y} 900'); time.sleep(1.5); shot('no-5-pulled'); print(words()[:30])
     b = see('Paint the kitchen door')[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot('no-6-held'); assert not find('Pin for everybody'); back()
 def drive():
