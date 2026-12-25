@@ -231,7 +231,7 @@ fun GamePage(room: String, secret: String) {
             // the clock counts from when the news was heard (clockOf does that with got)
             LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L),
             // Live: who has the table open, and what their hands are doing; my own hand is told to them.
-            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) t.here else null),
+            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) atTable(t) else null),
             LocalSigns provides liveHere,
             LocalTell provides { what, value -> tables.tell(room, what, value) },
             LocalRoomCards provides roomCards,

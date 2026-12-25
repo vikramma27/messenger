@@ -8,7 +8,10 @@ from games import play as page, start_game, invite, hints
 import e2e
 
 MINE = ('Your turn', 'Go on.', 'Now find the other one', 'Turn another one', 'Touch a cloth to unfold it')
-def tile(): page(A); shot('t-page'); down('Twofold'); time.sleep(.6); shot('t-page-down'); tap('Twofold', exact=True); time.sleep(1.5)
+def tile(): page(A); shot('t-page'); down('Twofold', exact=True); time.sleep(.6); shot('t-page-down'); tap('Twofold', exact=True); time.sleep(1.5)
+def leave():
+    """Leaves the table in front, so that the next step finds the page of the games without it."""
+    tap('More', exact=True); time.sleep(.8); tapif('Leave table') or tapif('Resign'); time.sleep(1.2); tapif('Leave', exact=True) or tapif('Resign', exact=True); time.sleep(2)
 def look():
     """One look at the screen: what stands at each place, where it is, and every word on it."""
     n = nodes(); tray = {}
@@ -69,7 +72,7 @@ def go(head, k, name=None):
     if b not in free: b = head.new(free, k + 1)
     second = unfold(head, b); t, w = look(); head.see(t, w)
     if name: shot(name + '-two')
-    same = what is not None and what == second
+    same = what is not None and what == second or t.get(b, ('',))[0].startswith('empty') # found: it lies on a pile already
     if not same and len(free) > 2:
         c = next(p for p in free if p != b)
         if sum(v[0].endswith(', turned') for v in t.values()) == 2:
@@ -98,7 +101,7 @@ def play():
             sh('settings put system user_rotation 1'); time.sleep(3); shot('t-side'); go(Head(), k); time.sleep(.5); shot('t-side-go'); sh('settings put system user_rotation 0'); time.sleep(3); head = Head()
     for i in range(8): shot(f't-end-{i}') # the last pair, the band
     time.sleep(3); s = ' | '.join(words()); shot('t-end'); print(f'{tries} tries, {pairs} pairs of mine;', s[:700]); assert 'Play again' in s and (' won' in s or 'draw' in s) and 'pairs' in s, s
-    tap('Play again'); see('Start the game', 20); time.sleep(1); shot('t-next')
+    tap('Play again'); see('Start the game', 20); time.sleep(1); shot('t-next'); leave()
 
 def alone():
     """The whole tray alone; the tries are kept as the own best and stand there in the next game."""
@@ -108,7 +111,7 @@ def alone():
         tries += 1
         if k == 8: shot('t-alone')
     time.sleep(4); s = ' | '.join(words()); shot('t-alone-end'); print(tries, 'tries;', s[:500]); assert 'All pairs found' in s and 'Your best so far' in s, s
-    n = int(re.search(r'(\d+) tries', s)[1]); tap('Play again'); time.sleep(1.5); start_game(); time.sleep(5); s = ' | '.join(words()); shot('t-alone-best'); assert f'Your best: {n} tries' in s, s
+    n = int(re.search(r'(\d+) tries', s)[1]); tap('Play again'); time.sleep(1.5); start_game(); time.sleep(5); s = ' | '.join(words()); shot('t-alone-best'); assert f'Your best: {n} tries' in s, s; leave()
 
 def lies(c, s=12):
     """What lies open at this place on the phone in front, once the app is back on its line and knows."""

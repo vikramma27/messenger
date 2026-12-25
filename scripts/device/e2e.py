@@ -77,12 +77,12 @@ def mark(kind):
     else: pts = [(cx + r*(0.12+0.88*k/n)*cos(k/n*4.4*pi), cy + r*(0.12+0.88*k/n)*sin(k/n*4.4*pi)) for k in range(n+1)]
     cmd = [f'input motionevent {"DOWN" if k == 0 else "UP" if k == n else "MOVE"} {x:.0f} {y:.0f}' for k, (x, y) in enumerate(pts)]
     for k in range(0, len(cmd), 12): sh('; '.join(cmd[k:k+12]))
-def down(text, times=8):
+def down(text, times=8, exact=False):
     """Scrolls until this is on the screen."""
     for _ in range(times):
-        if find(text): return
+        if find(text, exact): return
         emu.swipe(540, 1700, 540, 700, 300); time.sleep(.8)
-    see(text, 2)
+    see(text, 2, exact)
 def section(pkg, name):
     home(pkg); tap('You', exact=True); time.sleep(1); down('Settings'); tap('Settings', exact=True); time.sleep(1); down(name); tap(name, exact=True); time.sleep(1.2)
 def wipe(pkg):

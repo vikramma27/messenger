@@ -504,6 +504,11 @@ class TwofoldTest {
         assertEquals(1, mine())
     }
 
+    /** The places of those who have left the table's page are dimmed; a computer player stands beside nobody's page and is there all the time. */
+    @Test fun aComputerPlayerIsNeverAway() {
+        assertEquals(listOf(0, 2, 3), app.relay.games.atTable(Trays.table(1, n = 24, seats = 4).copy(here = listOf(0))).sorted())
+    }
+
     /** The deal at the start: a touch ends it, and is no turn. */
     @Test fun aTouchEndsTheDeal() {
         rule.mainClock.autoAdvance = false
