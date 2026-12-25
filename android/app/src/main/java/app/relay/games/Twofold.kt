@@ -452,7 +452,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val stageWide = maxWidth
         val low = lowStage(maxWidth, maxHeight) // there the banner of the end is lower
-        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale)
+        val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale, seatHigh, statusHigh)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
             GameStage(
@@ -636,18 +636,20 @@ internal fun tallSeats(w: Dp, h: Dp, scale: Float) = (w >= 720.dp || w > h) && s
 
 /**
  * How high the shelf with the piles may be on a stage of [w] by [h]: as high as looks well, less where the cloths need the room, and gone
- * where they would get smaller than a finger wants them. [chips]: how many seats stand in the row above the tray.
+ * where they would get smaller than a finger wants them. [chips]: how many seats stand in the row above the tray. [seat], [line]: what one of
+ * them and the line of news need for their letters: the largest letters need more than their share.
  */
-internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float): Dp {
+internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Float, seat: Dp = 0.dp, line: Dp = 0.dp): Dp {
     val large = scale.coerceIn(1f, 1.6f)
     val wide = w >= 720.dp || w > h
     val across = if (wide) sideColumn(w) else w - 16.dp
     val two = chips >= 3 && (across - 6.dp * (chips - 1)) / chips < 118.dp * large
     val cols = if (chips > 4 && !tallSeats(w, h, scale)) 3 else 2
     val lines = if (chips == 0) 0 else if (two) (chips + cols - 1) / cols else 1
-    val seats = (if (two) 40.dp else 48.dp) * large * lines + 6.dp * lines
-    if (wide) { val left = h - 32.dp - seats - 46.dp * large; return listOf(76.dp, 60.dp, 48.dp).firstOrNull { it * fs <= left } ?: 0.dp }
-    fun cell(shelf: Dp) = TrayGeo.cell(w - 16.dp, h - 8.dp - seats - 46.dp * large - 12.dp - shelf * fs, n)
+    val seats = maxOf((if (two) 40.dp else 48.dp) * large, seat) * lines + 6.dp * lines
+    val news = maxOf(46.dp * large, line)
+    if (wide) { val left = h - 32.dp - seats - news; return listOf(76.dp, 60.dp, 48.dp).firstOrNull { it * fs <= left } ?: 0.dp }
+    fun cell(shelf: Dp) = TrayGeo.cell(w - 16.dp, h - 8.dp - seats - news - 12.dp - shelf * fs, n)
     val most = cell(0.dp)
     return listOf(76.dp, 64.dp, 54.dp).firstOrNull { cell(it).let { x -> x >= 62.dp || x >= most - 0.5.dp } } ?: listOf(54.dp, 46.dp).firstOrNull { cell(it) >= 48.dp } ?: 0.dp
 }

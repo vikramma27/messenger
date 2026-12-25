@@ -1,6 +1,7 @@
 package app.relay
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Message
 import app.relay.core.Phone
@@ -160,13 +162,22 @@ class SeekTest {
         talk(); menu("Go to a date"); rule.see("Nothing was written here yet."); rule.gone("Earlier month")
     }
 
+    /** How the texts were set that [which] picks. */
+    private fun laid(which: (String) -> Boolean): List<TextLayoutResult> =
+        rule.onAllNodes(SemanticsMatcher("a text") { SemanticsActions.GetTextLayoutResult in it.config }, useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n ->
+            ArrayList<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
+        }.filter { which(it.layoutInput.text.text) }
+
     private fun looks(name: String) {
         much("2026-01-01", 40)
         wrote("2025-06-09" to "Meet me at the harbour, by the harbour lights")
         talk(); seek("harbour"); rule.see("1 of 1"); rule.see("by the harbour lights"); rule.shot("seek-$name")
         assertTrue(dots("seek-$name", here) > 100)
+        val hint = laid { it == "Message" }; assertTrue("the word in the field is whole", hint.isNotEmpty() && hint.none { it.isLineEllipsized(0) })
         assertEquals(emptyList<String>(), rule.crooked())
         rule.tap("Go to a date"); rule.see("Earlier month"); rule.shot("date-$name-day"); assertEquals(emptyList<String>(), rule.crooked())
+        val days = laid { it in setOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat") }
+        assertEquals("seven names", 7, days.size); assertEquals("in one size", 1, days.map { it.layoutInput.style.fontSize }.distinct().size); assertTrue("read to their end", days.none { it.isLineEllipsized(0) || it.lineCount > 1 })
         rule.tap("Month"); rule.shot("date-$name-month"); assertEquals(emptyList<String>(), rule.crooked())
         rule.tap("Year"); rule.shot("date-$name-year"); assertEquals(emptyList<String>(), rule.crooked())
     }

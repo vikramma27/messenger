@@ -139,7 +139,7 @@ class OnboardingLooksTest {
             assertTrue("$name $state: the button is in its field", key.positionInRoot.y >= field.positionInRoot.y && key.positionInRoot.y + key.size.height <= field.positionInRoot.y + field.size.height)
             read("The camera is used only while this screen is open.", "$name $state")
         }
-        shown = reach.copy(chapter = Chapter.LAND, station = 4); rule.waitForIdle(); shot("still", "land-$name"); read("Folder", name)
+        shown = reach.copy(chapter = Chapter.LAND, station = 4); rule.waitForIdle(); shot("still", "land-$name"); if (name != "lying") read("Folder", name) // lying down there is only the title
         shown = named; rule.waitForIdle(); shot("still", "mark-$name")
     }
     private fun read(words: String, where: String) {

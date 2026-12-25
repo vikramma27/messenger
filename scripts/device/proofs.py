@@ -57,19 +57,21 @@ def aside():
     print('the small window does not go aside:', (l, t, rr, b))
 
 def pip():
-    """139: leaving a video call puts it into a small window over the home screen."""
-    # Both ends are on this one phone, and Android holds the call of one while the other talks: the one that talks is looked at.
-    _call(True)
+    """139: leaving a video call puts it into a small window over the home screen, if there is somebody to be seen in it; without a picture no window lies in the way."""
+    # Both ends are on this one phone, and Android holds the call of one while the other talks. The one that talks films; the one on hold sees that picture.
+    _call(True); seen = None
     try:
-        e2e.callpage(A); time.sleep(3)
-        assert not _small(A), f'small window before leaving: {_pinned()}'
-        sh('input keyevent 3'); time.sleep(4); shot('p-pip')
-        print('pinned:', _pinned()[:4])
-        assert _small(A), f'no small window after leaving the call page: {_pinned()}'
-        assert _services() == {A, B}, f'the call ended: {_services()}'
+        for talks, looks in ((A, B), (B, A)):
+            e2e.callpage(talks); time.sleep(1); emu.tapif('Back to this call'); time.sleep(5)
+            e2e.callpage(looks); time.sleep(3); sees = bool(find('Video of')); assert not _small(looks), f'small window before leaving: {_pinned()}'
+            sh('input keyevent 3'); time.sleep(4); shot('p-pip-' + ('picture' if sees else 'nothing')); print(looks, 'sees the other:', sees, 'pinned:', _pinned()[:4], flush=True)
+            assert _small(looks) == sees, f'the other is seen: {sees}, small window: {_pinned()}'
+            assert _services() == {A, B}, f'the call ended: {_services()}'
+            if sees: seen = looks; break
     finally:
         _hang()
     assert not _pinned(), f'the small window stays after the call: {_pinned()}'
+    assert seen, 'neither end saw the other, so the small window with a picture was not proven'
 
 def _clock(pkg):
     """Seconds on the call page's timer."""

@@ -352,6 +352,8 @@ class BoardLooksTest {
     private fun boardIsFree(name: String) {
         bars = 24 to 48
         rule.setContent { Stage(true) }
+        fun seats() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("seats"))).fetchSemanticsNodes(false)
+        shown = bead().first { it.second.status == "playing" }.second to false; rule.waitForIdle(); assertFalse("$name: a running game shows its seats", seats().isEmpty())
         for ((state, t) in (bead() + homeward()).filter { it.first == "bead-won" || it.first == "ludo-won" }) for (dark in listOf(false, true)) {
             shown = null; rule.waitForIdle(); shown = t to dark; rule.waitForIdle()
             val what = "$name-$state-bars${if (dark) "-dark" else ""}"; captureScreenRoboImage("build/shots/boards/$what.png")
@@ -360,7 +362,7 @@ class BoardLooksTest {
             val banner = rule.onAllNodes(androidx.compose.ui.test.hasText("You won", substring = true)).fetchSemanticsNodes().single().boundsInRoot
             assertFalse("$what: the board $lying lies under the banner $banner", lying.overlaps(banner))
             assertFalse("$what: the board $lying lies under the result $result", lying.overlaps(result))
-            assertTrue("$what: no half of a seat looks out above the banner", rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("seats")), useUnmergedTree = true).fetchSemanticsNodes(false).isEmpty())
+            assertTrue("$what: no half of a seat looks out above the banner", seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
             assertTrue("$what: the board $lying is inside $stage", lying.left >= stage.left && lying.right <= stage.right)
             assertTrue("$what: it is still a board to look at: $lying of ${at("board")}", lying.height >= at("board").height * 0.4f)
         }

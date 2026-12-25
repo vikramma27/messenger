@@ -263,6 +263,8 @@ class CallWordsTest {
             val f = face(); val b = f.boundsInRoot; val panel = rule.onAllNodes(hasContentDescription(below) or androidx.compose.ui.test.hasText(below)).onFirst().fetchSemanticsNode().boundsInRoot.top
             assertTrue("$name: the face at $b stands above the panel at $panel", b.bottom < panel && b.height >= f.size.height - 1)
             assertTrue("$name: below the name", b.top >= box("Contact").bottom)
+            val own = rule.onAllNodes(hasContentDescription("Your own video")).onFirst().fetchSemanticsNode().boundsInRoot
+            assertFalse("$name: the face at $b touches one's own picture at $own", b.overlaps(own))
         }
         whole("Mute"); rule.shot("face-$name")
         rule.tap("Write to Contact"); rule.see("Back to the buttons"); rule.keyboard(high); whole("Back to the buttons"); rule.shot("face-$name-write")
