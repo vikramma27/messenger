@@ -174,6 +174,9 @@ object Ui {
     val dye: Dye @Composable @ReadOnlyComposable get() = LocalDye.current ?: LocalPalette.current.dyes[0]
 }
 
+/** How large letters are, by the phone and the app together. A window of its own (a menu, a question, a sheet) begins again with the size of the phone alone: what is written there goes by this. Null outside the app's theme. */
+internal val LocalLetters = androidx.compose.runtime.staticCompositionLocalOf<Float?> { null }
+
 @Composable
 fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boolean = false, content: @Composable () -> Unit) {
     val c = when (theme) {
@@ -205,7 +208,7 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     ) {
         CompositionLocalProvider(
             LocalPalette provides c, LocalStill provides still, LocalContentColor provides c.text, LocalTextStyle provides Type.body,
-            LocalDensity provides Density(d.density, d.fontScale * textScale), content = content,
+            LocalLetters provides d.fontScale * textScale, LocalDensity provides Density(d.density, d.fontScale * textScale), content = content,
         )
     }
 }

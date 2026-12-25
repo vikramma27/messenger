@@ -2,6 +2,7 @@ package app.relay
 
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallNote
 import app.relay.core.Content
@@ -178,6 +180,26 @@ class EvenTest {
         rule.runOnUiThread { rule.activity.nav!!.back() }
         go(Page.Settings("privacy")); rule.tap("Lock the app"); rule.see("What opens the app?"); rule.shot("even-lock")
         even("the question and its answers", box("What opens the app?").left, box("A code of your own").left)
+    }
+
+    /** Somebody who sets larger letters in the app has them in every window: the pages grew, but the menus, the questions and the sheets kept the size of the phone. */
+    @Config(qualifiers = "w412dp-h2000dp-xhdpi") @Test fun theChosenLettersAreAlsoInMenusQuestionsAndSheets() {
+        fun letters(t: String): Pair<String, Float> {
+            rule.see(t); val laid = ArrayList<TextLayoutResult>()
+            rule.onAllNodes(hasText(t), useUnmergedTree = true).onFirst().fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(laid)
+            return t to laid.first().layoutInput.let { i -> with(i.density) { i.style.fontSize.toPx() } } / dense
+        }
+        fun all(name: String): List<Pair<String, Float>> {
+            val out = ArrayList<Pair<String, Float>>()
+            rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.talk(other.id) }; rule.tap("More"); out += letters("Scheduled messages"); rule.shot("even-letters-menu-$name")
+            rule.tap("Chat details"); rule.tap("Block Contact"); out += letters("Block Contact?"); out += letters("Messages and calls from them no longer reach you. You stay in shared groups."); out += letters("Cancel"); rule.shot("even-letters-question-$name"); rule.tap("Cancel")
+            rule.runOnUiThread { rule.activity.nav!!.home() }; go(Page.Settings("privacy")); rule.tap("Lock the app"); out += letters("What opens the app?"); out += letters("A code of your own"); rule.shot("even-letters-sheet-$name")
+            rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+            return out
+        }
+        rule.work { e.save { it.copy(textScale = 1.5f) } }; val large = all("large"); assertEquals("nothing is broken by it", emptyList<String>(), rule.stumbles())
+        rule.work { e.save { it.copy(textScale = 1f) } }; val usual = all("usual")
+        for ((a, b) in usual zip large) assertEquals("${a.first}: ${a.second} and ${b.second}", 1.5f, b.second / a.second, 0.02f)
     }
 
     /** A big button over the whole pane of a tablet is a bar, not a button: it keeps the width of a hand, and the words over it begin where it begins. */

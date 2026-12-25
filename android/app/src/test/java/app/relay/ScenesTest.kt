@@ -161,7 +161,15 @@ class ScenesTest {
 
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened())
         assertEquals("words about a game that are cut", emptyList<String>(), cut { about(it) }) }
-    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet") }
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet"); firstCloth() }
+    /** The sentence and the number of people on the broad cloth: on a phone of 360 dp, and beside the list on a tablet, the last line was cut by the hem. */
+    private fun firstCloth() { for (t in listOf(about("carrom"), "2 to 4 people")) {
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onAllNodes(hasText(t), useUnmergedTree = true).fetchSemanticsNodes().forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid) }
+        assertTrue("$t is there", laid.isNotEmpty()); assertTrue("\"$t\" is cut", laid.none { it.didOverflowHeight || it.isLineEllipsized(it.lineCount - 1) })
+    } }
+    @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun theFirstClothOnAUsualSmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-360"); firstCloth() }
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 1.2f) @Test fun theFirstClothWithSomewhatLargerLetters() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-120"); firstCloth() }
     @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
 
     @Test fun theThreadsOfTheChatsRunThroughTheEye() {
