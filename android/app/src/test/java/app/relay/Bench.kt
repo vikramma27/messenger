@@ -75,7 +75,7 @@ class BenchApp : App() {
 
 /**
  * Every test is an app started anew, but the count of the open pages, by which the app knows that it was left, lives as long as the
- * whole test process. A page that a test before did not close would keep all apps after it "on screen" for ever.
+ * process of its test class. A page that a test before did not close would keep the apps after it "on screen" for ever.
  */
 private fun nothingIsOpen() {
     val left = pagesOpen()

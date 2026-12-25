@@ -54,9 +54,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: core, task: ":core:testDebugUnitTest" }
-          - { part: app, task: ":app:testDebugUnitTest -Proborazzi.test.record=true" }
-    name: Tests of the ${{ matrix.part == 'core' && 'engine' || 'app' }}
+          - { part: core, n: 1, of: 2 }
+          - { part: core, n: 2, of: 2 }
+          - { part: app, n: 1, of: 4 }
+          - { part: app, n: 2, of: 4 }
+          - { part: app, n: 3, of: 4 }
+          - { part: app, n: 4, of: 4 }
+    name: Tests of the ${{ matrix.part == 'core' && 'engine' || 'app' }} ${{ matrix.n }} of ${{ matrix.of }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -73,10 +77,10 @@ jobs:
         run: npm ci
       - name: Tests
         working-directory: android
-        run: ./gradlew ${{ matrix.task }}
+        run: ./gradlew :${{ matrix.part }}:testDebugUnitTest -Ppart=${{ matrix.n }}/${{ matrix.of }} ${{ matrix.part == 'app' && '-Proborazzi.test.record=true' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
-        with: { name: "evidence-${{ matrix.part }}", path: "android/${{ matrix.part }}/build/reports/tests\nandroid/${{ matrix.part }}/build/shots\nandroid/${{ matrix.part }}/build/measurements\nandroid/core/schemas", retention-days: 14 }
+        with: { name: "evidence-${{ matrix.part }}-${{ matrix.n }}", path: "android/${{ matrix.part }}/build/reports/tests\nandroid/${{ matrix.part }}/build/shots\nandroid/${{ matrix.part }}/build/measurements\nandroid/core/schemas", retention-days: 14 }
 
   check:
     if: ${{ inputs.check && !inputs.repro }}
@@ -161,6 +165,19 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7 ; a second app beside the first one, to try two people on one emulator
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.server }}
         with: { name: app-second, path: "second/*.apk", if-no-files-found: error, retention-days: 14 }
+
+  lint:
+    if: ${{ !inputs.check && !inputs.play && !inputs.repro }}
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       - name: Lint
         working-directory: android
         run: ./gradlew :app:lintRelease
@@ -224,7 +241,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [service, tests, android, weaknesses]
+    needs: [service, tests, android, lint, weaknesses]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:

@@ -23,7 +23,7 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 
 ## The assistant's models, measured
 
-47 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
+52 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
 
 | Model | Download | Memory at most | First word | English | Tamil | Tanglish |
 |---|---|---|---|---|---|---|
@@ -31,7 +31,7 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 | Gemma 4 E4B | 3.5 GB | 3.5 GB | about 1 to 2 s | not measured apart, larger than E2B | good | usable, with mistakes |
 | Qwen3 0.6B | 0.3 GB | 1.8 GB | 0.3 to 0.5 s | weak, often wrong | no | no |
 
-A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers.
+A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers. Rewriting a Tanglish text changed its meaning in three of six.
 
 ## Left out on purpose
 
