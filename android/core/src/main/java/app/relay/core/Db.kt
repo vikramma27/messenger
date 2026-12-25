@@ -379,6 +379,7 @@ interface Dao {
     /** What belongs into the copy in the person's own cloud: not what is seen once, nor what goes by itself after a while. */
     @Query("""SELECT id, hash, path, size, state FROM FileRow WHERE hash!='' AND once=0
         AND (message='$SHELF' OR message IN (SELECT guid FROM Message WHERE deleted=0 AND timer=0))""") fun atticFiles(): List<AtticFile>
+    @Query("SELECT COALESCE(MAX(id), 0) FROM Message") fun newest(): Long
     /** What should have loaded by itself but did not, for example because the network went away. */
     @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
     @Upsert fun put(x: Ask)

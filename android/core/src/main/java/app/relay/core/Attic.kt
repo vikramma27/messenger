@@ -64,7 +64,7 @@ class Attic(private val e: Engine) {
     /** Beside the copy. Everybody who can open the cloud can read this, and it opens nothing. */
     @Serializable internal data class Card(val v: Int = 1, val who: String, val device: Int, val half: String, val salt: String, val seal: String)
     /** On the phone, and in the copy itself. [lock]: from the code and the half; [names]: the key of the files' names. */
-    @Serializable internal data class State(val names: String, val lock: String, val card: Card, val sealed: String, val files: Int = 0, val bytes: Long = 0, val tries: Int = TRIES)
+    @Serializable internal data class State(val names: String, val lock: String, val card: Card, val sealed: String, val files: Int = 0, val bytes: Long = 0, val tries: Int = TRIES, val last: Long = 0, val whole: Boolean = false)
 
     private val one = Mutex()
     @Volatile private var there: Map<String, Shelf.Item>? = null
@@ -77,6 +77,13 @@ class Attic(private val e: Engine) {
 
     /** How many photos and files lie there, and how many bytes. */
     suspend fun held(): Pair<Int, Long> = state()?.let { it.files to it.bytes } ?: (0 to 0L)
+    /** Whether there is something to do: new messages, photos that are still missing there, or a day has passed. */
+    suspend fun due(): Boolean {
+        val st = state() ?: return false
+        val s = e.settings.value
+        return !st.whole || s.atticError.isNotEmpty() || e.tx { newest() } != st.last || System.currentTimeMillis() - s.atticLast > Engine.DAY
+    }
+
     /** Wrong codes somebody typed since the right one, or [TRIES]: the code no longer opens the copy. */
     suspend fun wrong(): Int = TRIES - (state()?.tries ?: TRIES)
 
@@ -115,7 +122,8 @@ class Attic(private val e: Engine) {
         if (!set.attic || e.signedOut.value > 0) return true
         try {
             val done = bring(s, set.atticMedia, more)
-            e.save { it.copy(atticError = if (state()?.tries == 0) CODE else "") }
+            val dead = state()?.tries == 0
+            e.save { it.copy(atticError = if (dead) CODE else "") }
             done
         } catch (x: CancellationException) { throw x } catch (x: Exception) {
             val why = when {
@@ -147,12 +155,14 @@ class Attic(private val e: Engine) {
         keep(st)
 
         now.value = Now(0, 0, false)
+        val last = e.tx { newest() }
         val aside = File.createTempFile(Archive.ASIDE, ".tmp", e.files.dir.parentFile)
         try {
             withContext(Dispatchers.IO) { aside.outputStream().use { Archive(e).write(it, key.encodeToByteArray(), media = false) } }
             s.put(CHATS + "%013d".format(e.now()), aside) { now.value = Now(it, aside.length(), false) }
         } finally { aside.delete() }
         val at = System.currentTimeMillis()
+        st = st.copy(last = last, whole = false).also { keep(it) }
         e.save { it.copy(atticLast = at) }
         all.filter { it.name.startsWith(CHATS) }.sortedByDescending { it.name }.drop(KEPT - 1).forEach { s.drop(it.id) }
 
@@ -175,7 +185,7 @@ class Attic(private val e: Engine) {
         // What was deleted here leaves the cloud, too.
         for ((n, i) in map.entries.toList()) if (n !in named) { s.drop(i.id); map.remove(n) }
         there = map; looked = e.now()
-        keep(st.copy(files = map.size, bytes = map.values.sumOf { it.size }))
+        keep(st.copy(files = map.size, bytes = map.values.sumOf { it.size }, whole = !stopped))
         return !stopped
     }
 
@@ -188,6 +198,7 @@ class Attic(private val e: Engine) {
             all.sortedBy { if (it.name.startsWith(CHATS)) 0 else if (it.name.startsWith(FILE)) 1 else 2 }.forEach { to.drop(it.id) }
             e.attempt { e.net().dropHalves() }
             e.tx { dropKv(KEY) }
+            e.save { it.copy(atticMail = "") }
         }
         there = null
         e.save { it.copy(attic = false, atticError = "", atticLast = if (erase) 0 else it.atticLast) }

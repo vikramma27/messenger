@@ -65,6 +65,7 @@ data class Settings(
     val atticMedia: Boolean = true,
     val atticMobile: Boolean = false, // also over mobile data
     val atticLast: Long = 0,
+    val atticMail: String = "", // whose cloud it is, as the person sees it at Google
     val atticError: String = "",
     val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
     /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
