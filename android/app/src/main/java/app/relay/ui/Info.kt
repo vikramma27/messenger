@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +76,7 @@ fun ChatInfo(chat: String) {
             val x = item
             when {
                 x?.chat?.kind == ChatKind.GROUP -> GroupInfo(x)
-                x?.chat?.kind == ChatKind.SELF -> { Face(chat, "Notes to self", null, "Only on your devices"); Shared(chat); Danger { ClearItem(x) } }
+                x?.chat?.kind == ChatKind.SELF -> { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Dyed(chat) { ClothTile(96.dp) }; Say(NOTES, Type.headline, Modifier.padding(top = 14.dp)); Say("Only on your devices", Type.bodySmall, color = Ui.c.text2) }; Shared(chat); Danger { ClearItem(x) } }
                 person != null -> PersonInfo(person!!, x)
             }
         }
@@ -319,10 +320,11 @@ fun GalleryPage(chat: String?) {
     val kinds = when (tab) { 0 -> listOf(FileKind.IMAGE, FileKind.VIDEO); 1 -> listOf(FileKind.FILE); 2 -> listOf(FileKind.VOICE, FileKind.AUDIO); else -> emptyList() }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (chat == null) "Photos and files" else "Shared here", { nav.back() })
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { listOf("Photos", "Documents", "Voice", "Links").forEachIndexed { i, n -> Chip(n, tab == i) { tab = i } } }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) { listOf("Photos", "Documents", "Voice", "Links").forEachIndexed { i, n -> Chip(n, tab == i) { tab = i } } }
         if (tab == 3) Links(chat) else {
+            val whose = if (chat == null) "your chats" else "this chat"
             val items = pages(tab, PagingConfig(60)) { a.dao.gallery(chat, kinds) }
-            if (items.itemCount == 0 && !items.loadState.refresh.let { it is androidx.paging.LoadState.Loading }) Empty("Nothing yet", when (tab) { 0 -> "Photos and videos from this chat appear here."; 1 -> "Documents from this chat appear here."; else -> "Voice messages from this chat appear here." })
+            if (items.itemCount == 0 && !items.loadState.refresh.let { it is androidx.paging.LoadState.Loading }) Empty("Nothing yet", when (tab) { 0 -> "Photos and videos from $whose appear here."; 1 -> "Documents from $whose appear here."; else -> "Voice messages from $whose appear here." }, scene = when (tab) { 0 -> Bare.FRAMES; 1 -> Bare.SHEETS; else -> Bare.WAVE })
             else if (tab == 0) LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(items.itemCount) { i -> items[i]?.let { f ->
                     Box(Modifier.aspectRatio(1f).clickable(onClickLabel = "Open") { nav.go(Page.Viewer(f.file.id, f.chat)) }.semantics { contentDescription = (if (f.file.kind == FileKind.VIDEO) "Video" else "Photo") + ", " + day(f.at) }) {
@@ -364,7 +366,7 @@ private fun Links(chat: String?) {
     var most by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(300) }
     val all by remember(most) { a.dao.linksFlow(chat, most + 1) }.collectAsStateWithLifecycle(emptyList())
     val rows = remember(all) { all.take(most).flatMap { m -> links(m.body).map { it.value to m } } }
-    if (rows.isEmpty()) Empty("Nothing yet", "Links from this chat appear here.")
+    if (rows.isEmpty()) Empty("Nothing yet", "Links from ${if (chat == null) "your chats" else "this chat"} appear here.", scene = Bare.CHAIN)
     else LazyColumn(Modifier.fillMaxSize()) { items(rows + if (all.size > most) listOf(null) else emptyList()) { row ->
         val (url, m) = row ?: return@items Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 300 }
         Item(url.substringAfter("://").trimEnd('/'), dayAndTime(c, m.at), R.drawable.ic_link, onLong = { nav.talk(m.chat, m.guid) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(m.chat, m.guid) } }) {

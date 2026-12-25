@@ -110,7 +110,7 @@ fun PlayWith(chat: String, name: String, onClose: () -> Unit) {
     val nav = LocalNav.current
     var busy by remember { mutableStateOf<String?>(null) }
     val there = rememberThere()
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             Say("Play with $name", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             Say("An invitation is posted in your chat. At the table you can switch on a turn timer.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), Ui.c.text2)

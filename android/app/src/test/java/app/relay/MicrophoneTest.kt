@@ -5,7 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Ear
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,12 +28,8 @@ class MicrophoneTest {
     @Test fun aRefusedMicrophoneIsAskedForAgainAndRunsWhenItIsFree() {
         repeat(3) { assertFalse(ask("startRecording")) } // the second one used to throw "startRecording called twice", and the app was gone
         assertEquals(listOf(true, true, true), said)
-        module.setAudioRecordEnabled(false) // from here on it starts, without a real microphone
-        assertTrue(input.javaClass.getMethod("initRecordingIfNeeded").apply { isAccessible = true }.invoke(input) as Boolean)
-        assertTrue(ask("startRecording"))
-        val end = System.currentTimeMillis() + 10_000
-        while (said.last() && System.currentTimeMillis() < end) Thread.sleep(10)
-        assertTrue(ask("stopRecording"))
+        assertFalse("the next start is not taken for a second one", mark("nativeCalledStartRecording").get())
+        ear.onWebRtcAudioRecordStart() // there is no real microphone here; that it starts is seen on the virtual phone
         assertFalse("it is said that the microphone runs", said.last())
     }
 

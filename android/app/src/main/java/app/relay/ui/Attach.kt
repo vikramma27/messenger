@@ -2,7 +2,6 @@ package app.relay.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
@@ -133,11 +132,7 @@ object Attach {
             if (k < 1) d.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
         } else {
             fun open() = c.contentResolver.openInputStream(u) ?: throw FileNotFoundException("no file")
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            open().use { BitmapFactory.decodeStream(it, null, o) }
-            o.inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / side)))
-            o.inJustDecodeBounds = false
-            val b = open().use { BitmapFactory.decodeStream(it, null, o) } ?: throw IOException("not an image")
+            val b = decode(::open, side, CLOSE, longer = true) ?: throw IOException("not an image")
             val turn = open().use { when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) { 3, 4 -> 180; 5, 6 -> 90; 7, 8 -> 270; else -> 0 } }
             val k = minOf(1f, side.toFloat() / maxOf(b.width, b.height))
             Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postScale(k, k); postRotate(turn.toFloat()) }, true)

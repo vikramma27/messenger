@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import androidx.lifecycle.lifecycleScope
 import app.relay.core.Theme
 import app.relay.ui.AppTheme
 import app.relay.ui.Root
+import app.relay.ui.Signs
+import app.relay.ui.foreign
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -39,6 +42,8 @@ class MainActivity : FragmentActivity() {
     val door = MutableStateFlow<Door?>(null)
     /** Where the person is; tests go straight to a page with it. */
     internal var nav: app.relay.ui.Nav? = null
+    /** Which pages want white signs on the system bars, and which dark ones. */
+    internal val signs = Signs()
     /** Pages with something very private on them; no screenshots while any is open. */
     private var private = 0
 
@@ -53,9 +58,10 @@ class MainActivity : FragmentActivity() {
             val open = state as? Graph.State.Open
             val s = open?.engine?.settings?.collectAsStateWithLifecycle()?.value
             val dark = when (s?.theme) { Theme.LIGHT -> false; Theme.DARK, Theme.BLACK -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
-            LaunchedEffect(dark) {
+            DisposableEffect(dark) { // before the pages: one that stands on cloth or on black sets its own signs after this
                 val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
                 enableEdgeToEdge(style, style)
+                onDispose { }
             }
             LaunchedEffect(s?.hideScreen, s?.lock) { secure(); if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(s?.lock != true) }
             AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { Root(this, state) }
@@ -102,7 +108,7 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Another app must not make this one send its own private files. */
-    private fun foreign(u: Uri) = u.scheme == "content" && u.authority?.startsWith(packageName) != true
+    private fun foreign(u: Uri) = foreign(u, packageName)
 
     fun guard(on: Boolean) { private += if (on) 1 else -1; secure() }
 

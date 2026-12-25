@@ -60,6 +60,13 @@ data class Settings(
     val backupLast: Long = 0,
     val backupError: String = "",
     val backupNoted: Boolean = false,
+    // the copy in the person's own cloud, see Attic
+    val attic: Boolean = false,
+    val atticMedia: Boolean = true,
+    val atticMobile: Boolean = false, // also over mobile data
+    val atticLast: Long = 0,
+    val atticMail: String = "", // whose cloud it is, as the person sees it at Google
+    val atticError: String = "",
     val tongues: Map<String, String> = emptyMap(), // the language somebody speaks in voice messages, by contact; "me" is this person
     /** When the person was last told that backups do not run; see `Backups.warn` in the app. */
     val backupWarned: Long = 0,

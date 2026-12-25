@@ -34,10 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -255,17 +259,25 @@ fun Emblem(kind: String, side: Dp, color: Color, ground: Color = Color.Transpare
         "words" -> hushwordEmblem(color, p)
         "beads" -> beadfallEmblem(color, p)
         "carrom" -> rosewoodEmblem(color, ground, p)
-        "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
-            // The hand closes, opens again, and the middle card is held up.
-            val open = if (p >= 1f) 1f else if (p < 0.24f) 1f - inOut(part(p, 0f, 0.24f)) else settle(part(p, 0.3f, 0.56f))
-            val held = if (i == 1) sin(PI.toFloat() * part(p, 0.62f, 0.98f)) * w * 0.13f else 0f
-            rotate(turn * open, Offset(w / 2, w)) {
-                val at = Offset(w * 0.32f, w * 0.18f - held)
-                val card = Size(w * 0.36f, w * 0.54f)
-                drawRoundRect(color.copy(alpha = 0.18f), at, card, CornerRadius(w * 0.06f))
-                drawRoundRect(color, at, card, CornerRadius(w * 0.06f), line)
-                seatShape(i + 1, Offset(w * 0.5f, w * 0.42f - held), w * 0.08f, color)
+        // Three cards of a hand, the middle one in front. What lies behind a card is not seen through it, and each shows its sign where it is free.
+        "vannam" -> drawIntoCanvas { on ->
+            on.saveLayer(Rect(-w * 0.2f, -w * 0.2f, w * 1.2f, w * 1.2f), Paint())
+            for (i in listOf(0, 2, 1)) {
+                // The hand closes, opens again, and the middle card is held up.
+                val open = if (p >= 1f) 1f else if (p < 0.24f) 1f - inOut(part(p, 0f, 0.24f)) else settle(part(p, 0.3f, 0.56f))
+                val held = if (i == 1) sin(PI.toFloat() * part(p, 0.62f, 0.98f)) * w * 0.13f else 0f
+                rotate((i - 1) * 22f * open, Offset(w / 2, w)) {
+                    val at = Offset(w * 0.32f, w * 0.18f - held)
+                    val card = Size(w * 0.36f, w * 0.54f)
+                    val air = w * 0.05f // half the line, and a little room beside it
+                    drawRoundRect(Color.Black, at - Offset(air, air), Size(card.width + 2 * air, card.height + 2 * air), CornerRadius(w * 0.06f + air), blendMode = BlendMode.Clear)
+                    drawRoundRect(color.copy(alpha = 0.18f), at, card, CornerRadius(w * 0.06f))
+                    drawRoundRect(color, at, card, CornerRadius(w * 0.06f), line)
+                    if (i == 1) seatShape(2, Offset(w * 0.5f, w * 0.42f - held), w * 0.08f, color)
+                    else seatShape(if (i == 0) 1 else 0, Offset(w * (0.5f + (i - 1) * 0.065f), w * 0.33f), w * 0.052f, color) // a square and a round: turned, a diamond would look like the square
+                }
             }
+            on.restore()
         }
         else -> drawCircle(color, w * 0.3f, style = line)
     }

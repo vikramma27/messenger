@@ -68,6 +68,13 @@ Line numbers are those of the code before the repair.
 | A shared photo or file read after the app was started again | no longer allowed to read it | wrong | read at once, or the right to read is kept; `ProofsAppTest.whatWasSharedBeforeTheAppWasClosedIsAskedForAgain` |
 | Words in Arabic, Hebrew and the like, on any phone, and a phone set to such a language | they began at the left; on such a phone the page was turned round, but sliding was not | wrong | the words begin at the right, the page lies the same way round everywhere; `ChatRowsEdgesTest.whatIsWrittenFromTheRightBeginsAtTheRight` |
 | A change that reaches the other phone more than a day after the message | left aside there (core/Inbox.kt) | right | `TalkTest.aMessageCanBeChangedForADayOnly` |
+| The service is busy for one message, and the next one, or a change of the first, is already waiting | the second went first and stayed first; a change of a message the other side did not have yet was thrown away there (core Engine.kt drain) | wrong | what goes to the same people waits its turn; `EngineEdgesTest.aBusyServiceDoesNotMixUpTheOrder` |
+| The box of one person at the service is full | their messages wait | right | only theirs; `EngineEdgesTest.oneFullBoxHoldsUpNobodyElse` |
+| The words of a photo are changed while it is still going up | the change left first and was thrown away: the others kept the old words (core Chats.kt edit) | wrong | as long as nobody can have the message, the message itself is changed; `EngineEdgesTest.wordsChangedWhileThePhotoGoesUpReachTheOthers` |
+| "Try again" after a restore, for a poll, a place, a card, a date, a list or a game that had not gone | only the reason vanished, nothing was sent (core Chats.kt retry) | wrong | it is made again from what is kept; `EngineEdgesTest.afterARestoreWhatHadNotGoneCanBeSentAgainWhole` |
+| "Try again" for a photo that did not come along with the backup | an empty message went out | wrong | it is said that the photo is no longer on this phone, and nothing is sent; `EngineEdgesTest.afterARestoreWhatHadNotGoneCanBeSentAgainWhole` |
+| A message arrives while the phone is full | it was confirmed and lost: one tick for ever at the sender (core Inbox.kt take) | wrong | nothing is confirmed that is not kept; it waits at the service and comes once there is room; `EngineEdgesTest.aMessageThatComesToAFullPhoneIsNotLost`, `DecodeTest.aFullPhoneSaysThatMessagesWait` |
+| Another app sends a message under a name of the app's own, or under that of somebody else's message, and deletes it | it could empty the sticker shelf and take the photos of a message that was not theirs (core Inbox.kt) | wrong | such names are not taken in; `EngineEdgesTest.anotherAppCannotReachWhatIsNotItsOwn` |
 
 ## Right as it is
 

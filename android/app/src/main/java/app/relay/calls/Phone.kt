@@ -198,7 +198,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             val chat = e.tx { chat(row.chat) }
             if (chat != null && chat.mutedUntil > e.now()) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || chat?.locked == true
-            graph.notifier.show("m-${row.chat}", graph.notifier.base(Notifier.MISSED, if (row.video) "Missed video call" else "Missed call", if (hide) "" else title, open = "calls").setCategory(NotificationCompat.CATEGORY_MISSED_CALL))
+            graph.notifier.show("m-${row.chat}", graph.notifier.missed(if (row.video) "Missed video call" else "Missed call", if (hide) "" else title))
         }
     }
 
@@ -226,7 +226,14 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         tone = runCatching { MediaPlayer.create(app, uri, null, AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())?.apply { isLooping = loop; if (!loop) setOnCompletionListener { it.release(); if (tone === it) tone = null }; start() } }.getOrNull()
     }
 
-    private fun quiet() { tone?.release(); tone = null; buzz?.cancel(); buzz = null; if (graph.calls.waiting.value == null) { beep?.release(); beep = null } }
+    private var small: MediaPlayer? = null
+    override fun wrote() {
+        small?.release()
+        small = runCatching { MediaPlayer.create(app, Uri.parse("android.resource://${app.packageName}/${R.raw.pluck}"), null, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(), audio.generateAudioSessionId())
+            ?.apply { setVolume(0.5f, 0.5f); start() } }.getOrNull()
+    }
+
+    private fun quiet() { small?.release(); small = null; tone?.release(); tone = null; buzz?.cancel(); buzz = null; if (graph.calls.waiting.value == null) { beep?.release(); beep = null } }
 
     // ---- Android's own call handling: other calls, headset buttons, cars, sound devices
 

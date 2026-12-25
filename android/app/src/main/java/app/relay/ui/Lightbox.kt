@@ -138,7 +138,7 @@ data class Glow(val top: Color, val low: Color) {
         }.getOrNull()
 
         /** For a little stored picture (the bytes a message carries). */
-        fun of(bytes: ByteArray?): Glow? = bytes?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.let(::of) }.getOrNull() }
+        fun of(bytes: ByteArray?): Glow? = decode(bytes)?.let(::of)
     }
 }
 
@@ -582,12 +582,26 @@ fun Trouble(text: String, action: String? = null, above: @Composable () -> Unit 
 
 /** White or dark signs on the system bars, as the room needs. */
 @Composable
-internal fun LightBars(dark: Boolean = true) {
-    val host = LocalHost.current ?: return
+internal fun LightBars(dark: Boolean = true, bottom: Boolean = true) {
+    val signs = LocalHost.current?.signs ?: return
+    androidx.compose.runtime.DisposableEffect(signs, dark, bottom) { val mine = Signs.Wish(dark, bottom); signs.pages += mine; onDispose { signs.pages -= mine } }
+}
+
+/** What stands behind the clock decides its colour: the line of a call over every page first, then the page that came last, then the theme. */
+internal class Signs {
+    class Wish(val dark: Boolean, val bottom: Boolean)
+    val pages = androidx.compose.runtime.mutableStateListOf<Wish>()
+    var line by mutableStateOf<Boolean?>(null)
+}
+
+@Composable
+internal fun Signed(host: app.relay.MainActivity) {
     val night = Ui.c.dark
-    androidx.compose.runtime.DisposableEffect(dark, night) {
+    val top = host.signs.line ?: host.signs.pages.lastOrNull()?.dark ?: night
+    val low = host.signs.pages.lastOrNull { it.bottom }?.dark ?: night
+    androidx.compose.runtime.DisposableEffect(top, low, night) {
         val c = androidx.core.view.WindowCompat.getInsetsController(host.window, host.window.decorView)
-        c.isAppearanceLightStatusBars = !dark; c.isAppearanceLightNavigationBars = !dark
-        onDispose { c.isAppearanceLightStatusBars = !night; c.isAppearanceLightNavigationBars = !night }
+        c.isAppearanceLightStatusBars = !top; c.isAppearanceLightNavigationBars = !low
+        onDispose { }
     }
 }

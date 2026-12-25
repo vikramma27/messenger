@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,7 +78,7 @@ fun NewChatPage() {
                 item { Item("Scan a code", null, R.drawable.ic_qr_code_scanner) { nav.go(Page.Scan(Scan.INVITE)) } }
                 item { Item("New group", null, R.drawable.ic_group_add) { nav.go(Page.NewGroup()) } }
                 item { Item("Temporary group", "Ends and erases itself at a time you choose", R.drawable.ic_hourglass_empty) { nav.go(Page.NewGroup(temporary = true)) } }
-                item { Item("Notes to self", "Only on your devices", R.drawable.ic_edit_note) { a.engine.me.value?.id?.let { id -> a.run { chats.change(id) { it }; nav.talk(id) } } } }
+                item { Item(NOTES, "Only on your devices", R.drawable.ic_edit_note) { a.engine.me.value?.id?.let { id -> a.run { chats.change(id) { it }; nav.talk(id) } } } }
             }
             val (first, rest) = list.partition { it.favourite }
             if (first.isNotEmpty()) { item { Section("Favourites") }; items(first, { it.id }) { PersonRow(it) { a.run { chats.change(it.id) { x -> x }; nav.talk(it.id) } } } }
@@ -87,7 +89,7 @@ fun NewChatPage() {
                     if (none) Say("Nobody with this handle can be found. They may not have allowed it; ask for their invitation instead.", Type.bodySmall, color = Ui.c.text2)
                 }
             }
-            if (all?.isEmpty() == true && text.isBlank()) item { Say("Nobody here yet. Everybody you invite appears in this list.", Type.body, Modifier.fillMaxWidth().padding(32.dp), Ui.c.text2, align = TextAlign.Center) }
+            if (all?.isEmpty() == true && text.isBlank()) item { Empty("Nobody here yet", "Everybody you invite appears in this list.", Modifier.heightIn(max = 400.dp), scene = Bare.ENDS) }
         }
     }
     val noted = rememberSaveable { mutableStateOf("") } // written once, it is there again for the next look
@@ -110,11 +112,11 @@ fun PersonRow(p: Contact, end: @Composable () -> Unit = {}, onClick: () -> Unit)
 }
 
 @Composable
-private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.background(Ui.c.surface3)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
+private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(Shape.full).then(if (on) Modifier.background(Ui.c.ink) else Modifier.border(2.dp, Ui.c.lineStrong, Shape.full)), Alignment.Center) { if (on) Glyph(R.drawable.ic_check, size = 16.dp, tint = Ui.c.onInk) }
 
 /** Contacts to tick, in a sheet. */
 @Composable
-fun PickPeople(title: String, without: Set<String>, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose) {
+fun PickPeople(title: String, without: Set<String>, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.title, Modifier.weight(1f)); Button(if (picked.isEmpty()) "Done" else "Add ${picked.size}", small = true, enabled = picked.isNotEmpty()) { onDone(picked.toList()) } }
     PeopleTicks(picked, without, most, Modifier.weight(1f, false)) { picked = it }
@@ -289,8 +291,9 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
             Button("Ask to join", busy = busy) { busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
         }
         else {
-            Avatar(who, invite.who, null, 72.dp)
-            Say(invite.who.ifEmpty { "Somebody" }, Type.headline)
+            // Two people, two threads: the ends reach for each other, and are tied when you say yes.
+            TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy)
+            Say(invite.who.ifEmpty { "Somebody" }, Type.headline, align = TextAlign.Center)
             Say("wants to connect with you", color = Ui.c.text2)
             Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
@@ -307,7 +310,7 @@ fun AskedPage() {
     val asked by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList())
     Column(Modifier.fillMaxSize()) {
         TopBar("Requests", { nav.back() })
-        if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.")
+        if (asking?.isEmpty() == true && asked.isEmpty()) Empty("No requests", "When somebody finds your handle and asks to connect, it appears here.", scene = Bare.ENDS)
         else LazyColumn(Modifier.weight(1f)) {
             items(asking.orEmpty(), { it.id }) { p -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 PersonRow(p) { nav.go(Page.Info(p.id)) }

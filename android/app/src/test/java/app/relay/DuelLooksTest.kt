@@ -30,6 +30,7 @@ import app.relay.core.Duel
 import app.relay.core.Theme
 import app.relay.games.FirstMeeting
 import app.relay.games.HeadToHeadBody
+import app.relay.games.gameKinds
 import app.relay.games.PersonScores
 import app.relay.games.Score
 import app.relay.games.ScoreCard
@@ -164,6 +165,16 @@ class DuelLooksTest {
             dark = d; shown = body; rule.waitForIdle()
             captureScreenRoboImage("build/shots/duels/$prefix-$state${if (d) "-dark" else ""}.png")
         }
+    }
+
+    /** The scores name the number of games there are, however many come and go. */
+    @Test fun theScoresKnowHowManyGamesThereAre() {
+        rule.setContent { Stage(true) }
+        shown = { Person() }; rule.waitForIdle()
+        val said = rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+        val played = gameKinds.count { (contact[it]?.games ?: 0) > 0 }
+        assertTrue("$said", said.any { it.startsWith("All games with Contact") && it.endsWith("over $played of ${gameKinds.size} games.") })
+        assertTrue("no game is counted that is not there", contact.keys.all { it in gameKinds })
     }
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

@@ -57,6 +57,8 @@ class Palette(
     val danger: Color, val onDanger: Color, val success: Color, val warn: Color, val scrim: Color, val vault: Color, val dyes: List<Dye>,
 ) {
     val onSuccess get() = if (dark) bg else Color.White
+    /** The same, with one's own words dark on light as everybody's: for notes, where nobody else writes. */
+    fun paper() = Palette(dark, bg, surface, surface2, surface3, line, lineStrong, text, text2, text3, ink, onInk, surface, text, text2, danger, onDanger, success, warn, scrim, vault, dyes)
     /** The four seats of a game, and the four suits: always shown with a shape as well. */
     val players = listOf(dyes[5].solid, dyes[1].solid, dyes[2].solid, dyes[7].solid)
 }
@@ -159,6 +161,7 @@ object Motion {
 }
 
 private val LocalPalette = staticCompositionLocalOf { Day }
+internal fun paperOf(p: Palette) = LocalPalette provides p
 private val LocalStill = staticCompositionLocalOf { false }
 val LocalDye = compositionLocalOf<Dye?> { null }
 
@@ -185,8 +188,8 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { off = movementOff(context) }
     val still = reduceMotion || saver || off
     val d = LocalDensity.current
-    val large = d.fontScale * textScale >= 1.3f
-    if (Type.tight != large) SideEffect { Type.tight = large }
+    val tight = d.fontScale * textScale >= 1.3f || android.os.Build.VERSION.SDK_INT < 28 // Android 8 sets the wide letters with gaps between some of them
+    if (Type.tight != tight) SideEffect { Type.tight = tight }
     val scheme = if (c.dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = scheme.copy(

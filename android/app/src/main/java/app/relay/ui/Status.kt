@@ -50,7 +50,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -140,7 +139,10 @@ fun NewStatusPage(camera: Boolean) {
                     BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
                     if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
                 }
-                Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(4.dp)) { // large words need the whole width
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Reach() }
+                    Button("Share", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
+                } else Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Reach()
                     Box(Modifier.weight(1f))
                     Button("Share", enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
@@ -148,7 +150,7 @@ fun NewStatusPage(camera: Boolean) {
             }
         }
     }
-    if (who) Sheet({ who = false }) {
+    if (who) Sheet({ who = false }, own = true) {
         Say("Who can see it", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.weight(1f, false)) { items(friends, { it.id }) { p -> Toggle(p.shown, null, p.id !in hidden) { on -> if (on) hidden -= p.id else hidden += p.id } } }
         if (friends.isEmpty()) Say("Your status reaches people you are connected with. There is nobody yet.", Type.body, Modifier.padding(24.dp), Ui.c.text2)
@@ -276,7 +278,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
             IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
             if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
-            if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }) {
+            if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }, own = true) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p ->
                     val (t, e) = felt[p.contact.id] ?: (0L to null)
@@ -403,7 +405,7 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
 @Composable
 private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
     val a = LocalActs.current
-    if (f == null) Say(s.text, Type.headline.written().copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
+    if (f == null) Say(s.text, Type.headline.written().copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading /* no single word left over on the last line */, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -476,6 +478,6 @@ fun Refused(what: String, color: Color = Ui.c.text) {
 @Composable
 fun QuoteThumb(q: app.relay.core.Quote) {
     if (q.thumb.isEmpty()) return
-    val b = remember(q.thumb) { runCatching { q.thumb.unb64().let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() } ?: return
+    val b = remember(q.thumb) { runCatching { tiny(q.thumb.unb64()) }.getOrNull() } ?: return
     androidx.compose.foundation.Image(b, null, Modifier.padding(4.dp).size(44.dp).clip(Shape.xs), contentScale = ContentScale.Crop)
 }

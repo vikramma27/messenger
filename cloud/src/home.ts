@@ -375,6 +375,11 @@ export class Home extends DurableObject<Env> implements RoomHost {
       open("POST", "/v1/auth/recover", 10, (r) => this.recover(r)),
 
       auth("POST", "/v1/pair", 10, () => this.createPair()),
+      auth("POST", "/v1/pair/{id}/keep", 30, (r) => this.keepPair(r)),
+      auth("POST", "/v1/halves", 10, (r) => this.putHalf(r)),
+      auth("GET", "/v1/halves/{id}", 30, (r) => { const left = this.store.halfLeft(r.params.id!, r.account); if (left === null) throw errNotFound(); return json(200, { left }); }),
+      auth("DELETE", "/v1/halves", 10, (r) => { this.store.dropHalves(r.account, "", new URL(r.req.url).searchParams.get("but") ?? ""); return json(200, {}); }),
+      open("POST", "/v1/halves/{id}/open", 10, (r) => this.openHalf(r)),
       open("PUT", "/v1/pair/{id}/{slot}", 20, (r) => this.putPair(r)),
       open("GET", "/v1/pair/{id}/{slot}", 60, (r) => this.getPair(r)),
 
@@ -719,7 +724,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const marks = envs.filter((e) => !e.ephemeral).map((e) => this.store.mark(account, device, e));
     for (let busy; (busy = marks.map((m) => this.underway.get(m)).filter((x) => x !== undefined)).length > 0; ) await Promise.all(busy);
     const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
-      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, blobs: this.ids(q, "blobs"),
+      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, share: this.cfg.mailboxShare, blobs: this.ids(q, "blobs"),
       live: (to, d) => this.ready(to, d),
     });
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
@@ -734,7 +739,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         else this.pump(ws);
       }
       // Nobody listens there: Google wakes the phone (if it gave an address), which then fetches.
-      if (!e.ephemeral && there.every((ws) => this.quiet(ws))) this.waker.want(e.to, e.device, e.wake ?? 1);
+      if (!e.ephemeral && there.every((ws) => this.quiet(ws))) this.waker.want(e.to, e.device, e.wake ?? 1, account);
     }
     if (passed.length > 0) {
       let done = (): void => undefined;
@@ -761,7 +766,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
           ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
           this.pump(ws); // it may have connected anew
         }
-        this.waker.want(env.to, env.device, env.wake ?? 1); // the line was open but did not answer
+        this.waker.want(env.to, env.device, env.wake ?? 1, account); // the line was open but did not answer
       }
     }
     this.store.remember(account, device, passed.map((p) => p.env), ts);
@@ -1033,6 +1038,30 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const id = randomId(24);
     this.store.pairCreate(id);
     return json(200, { id, seconds: Math.floor(this.cfg.pairLifeMs / 1000) });
+  }
+
+  /** The old phone still makes the copy for the new one, which can take long: the box stays open for its whole time again. */
+  private keepPair(r: Req): Response {
+    if (!this.store.pairKeep(r.params.id!, this.cfg.pairLifeMs)) throw errNotFound();
+    return json(200, {});
+  }
+
+  private async putHalf(r: Req): Promise<Response> {
+    const q = await readJson(r.req, 8 << 10);
+    const proof = q.bytes("proof"), half = q.bytes("half");
+    if (proof.length !== 32) throw bad("proof");
+    if (half.length !== 32) throw bad("half");
+    const id = randomId(24);
+    this.store.putHalf(id, r.account, proof, half);
+    return json(200, { id });
+  }
+
+  /** From a phone that has no account yet. The id is long and random and stands only beside the copy, in the person's own cloud. */
+  private async openHalf(r: Req): Promise<Response> {
+    const o = this.store.openHalf(r.params.id!, (await readJson(r.req, 8 << 10)).bytes("proof"));
+    if (!o) throw errNotFound();
+    if ("left" in o) throw new Fail(403, "wrong_code", { left: o.left });
+    return json(200, { half: b64(o.half) });
   }
 
   private pairSlot(r: Req): "new" | "old" {

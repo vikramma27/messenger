@@ -61,4 +61,7 @@ export const migrations: string[] = [
   `DELETE FROM duels WHERE kind = 'santhai'; DELETE FROM rooms WHERE data LIKE '%"kind":"santhai"%';`,
   // where Google can wake a phone whose own line is closed (an FCM registration); one per phone, gone with the phone
   `CREATE TABLE wake (account TEXT NOT NULL, device INTEGER NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, device)) WITHOUT ROWID;`,
+  // one half of what opens the copy a person keeps in their own cloud; given out for the right code only, and gone after ten wrong ones
+  `CREATE TABLE halves (id TEXT PRIMARY KEY, account TEXT NOT NULL, proof BLOB NOT NULL, half BLOB NOT NULL, wrong INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE INDEX halves_account ON halves(account, at);`,
 ];

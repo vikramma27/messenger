@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -68,12 +70,27 @@ fun DevicesPage() {
             copying?.let { k -> Card(out = 0.dp) { Item("Getting photos and files: ${k.done} of ${k.all}", "They come from your other device in the background. Keep it online until all are here.", R.drawable.ic_image, end = { Spinner() }) } }
             if (all == null) { if (bad == null) Skeleton(2) else NoticeCard(bad!!, "Try again") { again++ } }
             else {
+                val ink = Ui.dye.solid; val c = Ui.c; val some = all.devices.sortedByDescending { it.id == all.current }
+                // The devices hang on one thread, this phone first; a dashed end is left for the next one.
                 Card(out = 0.dp) {
-                    all.devices.sortedByDescending { it.id == all.current }.forEachIndexed { i, d ->
-                        if (i > 0) Line()
+                    some.forEachIndexed { i, d ->
+                        if (i > 0) Line(Modifier.padding(start = 56.dp))
                         val here = d.id == all.current
-                        Item(d.name.ifEmpty { "Phone" }, if (here) "This phone" else others[d.id]?.let { "Getting photos and files: ${it.done} of ${it.all}. Keep this phone online until all are there." } ?: "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}", R.drawable.ic_devices, end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } })
+                        Item(
+                            d.name.ifEmpty { "Phone" }, if (here) "This phone" else others[d.id]?.let { "Getting photos and files: ${it.done} of ${it.all}. Keep this phone online until all are there." } ?: "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}",
+                            modifier = Modifier.drawBehind {
+                                val at = Offset(28.dp.toPx(), size.height / 2); val last = i == some.lastIndex
+                                if (i > 0) thread(Offset(at.x, 0f), at, ink, 3.dp.toPx())
+                                if (!last) thread(at, Offset(at.x, size.height), ink, 3.dp.toPx()) else if (some.size < 5) thread(at, Offset(at.x, size.height), c.lineStrong, 2.dp.toPx(), effect = future())
+                                knot(at, ink, c.surface, 9.dp.toPx(), open = !here, ring = 3.dp.toPx())
+                            }.padding(start = 40.dp),
+                            end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } },
+                        )
                     }
+                    if (some.size < 5) Say(if (some.size == 4) "Room for one more" else "Room for ${5 - some.size} more", Type.bodySmall, Modifier.fillMaxWidth().drawBehind {
+                        val at = Offset(28.dp.toPx(), size.height / 2)
+                        thread(Offset(at.x, 0f), at, c.lineStrong, 2.dp.toPx(), effect = future()); knot(at, c.lineStrong, c.surface, 7.dp.toPx(), open = true, ring = 2.dp.toPx())
+                    }.padding(start = 56.dp, end = 16.dp, top = 12.dp, bottom = 18.dp), c.text2)
                 }
                 Button("Link a device", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }
                 Say(if (all.devices.size < 5) "Install the app on the other device and choose “Link to my other phone” there. Up to five devices can be linked." else "Five devices are linked, which is the most. Remove one to link another.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
@@ -158,12 +175,22 @@ fun BackupPage() {
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
     }
+    var code by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (code) return CloudCode({ code = false }) { code = false; again++ }
+    val cloud = s.attic || a.graph.attics.grant.possible
     if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }
     val on = key != null && s.backupFolder.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         TopBar("Backup", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+            if (cloud) CloudCard(s, !busy) { code = true }
+            if (key == null && cloud) {
+                Section("Or a file of your own", Modifier.padding(top = 8.dp))
+                Say("The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Button("Use a folder", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_folder) { make = true }
+                return@Column
+            }
             if (key == null) {
                 Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
@@ -172,8 +199,9 @@ fun BackupPage() {
             if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
+            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", Modifier.padding(top = 8.dp))
             Card(out = 0.dp) {
-                val late = Backups.health(s, true, System.currentTimeMillis()) != null
+                val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
@@ -182,7 +210,7 @@ fun BackupPage() {
             Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
             Card(out = 0.dp) {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
-                Item("Make a new key", "Older backup files keep needing the old one.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
+                Item("Make a new key", "Older backup files keep needing the old one. The copy in Google Drive takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }
             Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
         }

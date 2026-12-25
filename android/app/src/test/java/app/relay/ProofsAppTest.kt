@@ -41,6 +41,7 @@ import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
+import app.relay.ui.foreign
 import app.relay.ui.Attach
 import app.relay.ui.Page
 import app.relay.ui.Shrink
@@ -292,6 +293,13 @@ class ProofsAppTest {
         rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///data/data/x")))
         moment()
         assertTrue("a bare path neither: ${rule.words()}", e.dao.latest(b.id, 10).all { it.files.isEmpty() })
+        // Android leaves the user in front of the "@" aside: it is this app's own address all the same.
+        assertFalse(foreign(Uri.parse("content://0@${app.packageName}.share/n-1/photo.jpg"), app.packageName))
+        assertFalse(foreign(Uri.parse("content://0%40${app.packageName}.share/n-1/photo.jpg"), app.packageName))
+        assertTrue(foreign(Uri.parse("content://0@" + "gallery.of.another/photo.jpg"), app.packageName))
+        rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse("content://0@${app.packageName}.share/n-1/photo.jpg")))
+        moment()
+        assertTrue("nor with a user in front: ${rule.words()}", "photo.jpg" !in rule.words() && e.dao.latest(b.id, 10).all { it.files.isEmpty() })
     }
 
     @Test fun whatWasSharedBeforeTheAppWasClosedIsAskedForAgain() {

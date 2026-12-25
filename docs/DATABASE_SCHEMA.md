@@ -19,6 +19,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **rooms** — running games. Columns: `id`, `data`, `updated`
 - **duels** — head-to-head scores, one row for each side and game. Columns: `me`, `other`, `kind`, `won`, `lost`, `drawn`, `past`, `at`. Removed on both sides with either account
 - **wake** — where Google can wake a phone, one row for each device. Columns: `account`, `device`, `address`, `at`. Removed with the device or the account, when Google no longer knows the address, and by `DELETE /v1/wake`.
+- **halves** — for the copy in a person's own cloud: one random half of the lock, given out only for the right code, after ten wrong ones never again. Neither the code nor the recovery key can be worked out from it. At most 3 for each account, the oldest goes. Columns: `id`, `account`, `proof`, `half`, `wrong`, `at`. Removed with the account and by `DELETE /v1/halves`
 - **pairs** — boxes for linking a phone. Columns: `id`, `made`, `new_note`, `old_note`
 - **used_nonces** — login and sign-up numbers already used. Columns: `n`, `exp`
 - **signups** — accounts made today from one internet address (IPv6 as /64), removed after a day or two. Columns: `addr`, `day`, `n`
@@ -30,7 +31,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 ## App (version 3; Room makes the steps from version 1 and 2 by itself)
 
-- **Kv** — own account, settings, small notes of the app (among them `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part): `k`, `v`. Key: k
+- **Kv** — own account, settings, small notes of the app (among them `attic`: the lock and the names of the copy in the person's own cloud, also part of that copy, never given to a linked phone; `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part; `card`: when this phone last told its own name and picture; `left`: the account this phone was signed out of, whose chats are still here; `gapOf/<pairing>` and `gap/<pairing>/<number>`: what happened while another phone was being linked and has not reached it yet, deleted once it has): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
 - **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour), `tone` and `toneRound` (a sound of its own, and how often it was changed), `creator` (who made the group), `everyone` (who may name everybody at once, and whether only admins write). Key: id
 - **InFolder** — which chat is in which folder; a chat may be in several: `chat`, `folder`. Key: chat, folder

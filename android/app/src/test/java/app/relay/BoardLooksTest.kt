@@ -273,7 +273,17 @@ class BoardLooksTest {
             rule.waitForIdle()
             steps[state].orEmpty().forEach { press(it) }
             captureScreenRoboImage("build/shots/boards/$name-$state${if (dark) "-dark" else ""}.png")
+            wholeKeys("$name-$state")
         }
+    }
+
+    /** What can be pressed on a board is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
+    private fun wholeKeys(where: String) {
+        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose"))
+            for (n in rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(w), useUnmergedTree = true).fetchSemanticsNodes(false)) {
+                val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+                for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
+            }
     }
 
     /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */

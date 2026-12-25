@@ -97,7 +97,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->242<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->248<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -153,6 +153,7 @@ What does not belong to the project and can change without it. Costs, limits and
 |---|---|---|
 | Cloudflare Workers and Durable Objects | accounts, messages, files, games | nothing new arrives; what is on the phones stays |
 | Firebase Cloud Messaging | waking a phone | the app's own line with a permanent notification, or a check every 15 minutes |
+| Google Drive, by choice | a person's own copy of everything | the encrypted file in a folder, and the recovery key |
 | Cloudflare STUN and, by choice, TURN | calls | no calls between networks; with STUN alone some strict mobile networks cannot meet |
 | GitHub | source, builds, website, installers | the scripts build on a computer; the website is plain files |
 | OpenStreetMap | map and place search | places go as numbers |
@@ -197,10 +198,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->242<!--/n--> | `cloud/test`, `npm test` |
-| Engine | <!--n:engine-->231<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->703<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1176<!--/n--> | |
+| Service | <!--n:service-->248<!--/n--> | `cloud/test`, `npm test` |
+| Engine | <!--n:engine-->281<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->799<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1328<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

@@ -1,0 +1,56 @@
+package app.relay.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.Drawable
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.InputStream
+import java.nio.ByteBuffer
+
+// The one place where a picture becomes dots in memory. Most pictures come from other phones, and a file of a few kilobytes can
+// claim to be 65 000 dots wide: decoded as it says, it takes the whole memory, or Android ends the app when it is drawn (it
+// refuses to draw above 100 MB), and does so again at every start, because the chat list shows it. So nothing is decoded before its size was read, and
+// nothing becomes larger than its place needs. scripts/checks/one_decoder.py keeps every other file from decoding on its own.
+
+/** Dots a picture in a page may have at most: 16 MB in memory. */
+internal const val DOTS = 4_000_000
+/** The same for the one picture that is looked at closely: 64 MB, which a long screenshot or a plan needs to stay readable. */
+internal const val CLOSE = 16_000_000
+/** The same for the tiny copies a message carries. */
+private const val TINY = 1_000_000
+
+/** By how much a picture of [w] x [h] is thinned out, in powers of two, so that at most [dots] are left. */
+internal fun thinning(w: Int, h: Int, dots: Int): Int {
+    var n = 1
+    while (maxOf(1, w / n).toLong() * maxOf(1, h / n) > dots) n *= 2
+    return n
+}
+
+/**
+ * A picture as large as a place needs: its shorter side stays at [side] or above ([longer]: its longer side), and it never has more
+ * than [dots] dots, whatever the file says. Null when it is no picture.
+ */
+internal fun decode(open: () -> InputStream, side: Int, dots: Int = DOTS, longer: Boolean = false): Bitmap? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open().use { BitmapFactory.decodeStream(it, null, o) }
+    val w = o.outWidth; val h = o.outHeight
+    if (w <= 0 || h <= 0) return null
+    o.inSampleSize = maxOf(Integer.highestOneBit(maxOf(1, (if (longer) maxOf(w, h) else minOf(w, h)) / side)), thinning(w, h, dots))
+    o.inJustDecodeBounds = false
+    return open().use { BitmapFactory.decodeStream(it, null, o) }
+}
+
+/** The same for a picture that is in memory already, as large as it is, up to [dots]. Null when it is none, or no memory is left for it. */
+internal fun decode(b: ByteArray?, dots: Int = TINY): Bitmap? = b?.let { runCatching { decode({ it.inputStream() }, Int.MAX_VALUE, dots) }.getOrNull() }
+
+/** The tiny copy that a message, a file or a status carries, ready to be shown. */
+internal fun tiny(b: ByteArray?): ImageBitmap? = decode(b)?.asImageBitmap()
+
+/** A picture that may move (GIF, WebP). Each of its frames keeps to [DOTS] as well. */
+@RequiresApi(28)
+internal fun movingPicture(b: ByteArray): Drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(b))) { d, info, _ ->
+    d.setTargetSampleSize(thinning(info.size.width, info.size.height, DOTS))
+}
