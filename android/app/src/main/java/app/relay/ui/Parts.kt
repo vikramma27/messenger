@@ -139,9 +139,13 @@ import java.io.InputStream
 /** Text that gives Tamil its taller line. Used for everything a person wrote or could write. */
 @Composable
 fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
-    val here = LocalDensity.current.fontScale; val more = (LocalLetters.current ?: here) / here
-    Text(text, modifier, color = color, style = style.forText(text).let { if (kotlin.math.abs(more - 1f) < 0.01f) it else it.larger(more) }, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale
+    Text(text, modifier, color = color, style = style.forText(text).let { if (kotlin.math.abs(letters / here.fontScale - 1f) < 0.01f) it else it.larger(it.fontSize.grown(here, letters)) }, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 }
+
+/** How much larger these letters must be in a window that forgot the chosen size, to be as large as on the pages: Android lets large letters grow less than small ones. */
+private fun TextUnit.grown(here: Density, letters: Float): Float =
+    if (!isSp || value <= 0f) letters / here.fontScale else with(here) { with(Density(here.density, letters)) { this@grown.toPx() }.toSp() }.value / value
 
 private fun TextUnit.by(k: Float): TextUnit = if (isSp) this * k else this
 private fun TextStyle.larger(k: Float): TextStyle = copy(fontSize = fontSize.by(k), lineHeight = lineHeight.by(k), letterSpacing = letterSpacing.by(k))

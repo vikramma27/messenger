@@ -71,6 +71,7 @@ import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -273,6 +274,9 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         val apart = controls && fit == count - 1 && tileH >= 96.dp
         val timed = controls && tileW >= (count * 44 + 8 + 60).dp
         val tight = apart && tileW < 170.dp // beside the button to hang up there is room for the name or for the time, not for both
+        val narrow = tight && tileW < 140.dp // not even for the name: it stands above that button, or, on a low picture, only the sign of the seat is left
+        val raised = narrow && tileH >= 150.dp
+        val bare = narrow && !raised && seat >= 0
         if (controls) {
             // On a strip: as many side by side as make them largest, above the name.
             fun size(across: Int) = minOf(40.dp, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
@@ -284,15 +288,15 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         if (s != null && filmed) VoiceThread(s.voice, filmDye(who), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(26.dp), who = name, thick = 2.dp)
         // Name and score on the picture, in their seat's colour while it is their turn.
         Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = tileW - if (apart) 56.dp else 12.dp).clip(Shape.s)
+            Modifier.align(Alignment.BottomStart).padding(6.dp).padding(bottom = if (raised) 42.dp else 0.dp).widthIn(max = tileW - if (apart && !raised) 56.dp else 12.dp).clip(Shape.s)
                 .background(if (active) color else p.surface.copy(alpha = 0.92f))
                 .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
-                .padding(start = if (seat >= 0) 4.dp else 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                .padding(start = if (seat >= 0) 4.dp else 8.dp, end = if (bare) 4.dp else 8.dp, top = 3.dp, bottom = 3.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             if (seat >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, 13.dp) }
             val ink = if (active) Color.White else p.text
-            Column(Modifier.weight(1f, fill = false)) {
+            if (!bare) Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Say(if (s == null) "You" else name, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 1)
                     if (controls && !timed && !slim && !tight) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
@@ -302,7 +306,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
-                else if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
         }

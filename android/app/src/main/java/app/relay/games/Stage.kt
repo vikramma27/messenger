@@ -260,7 +260,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        val high = maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp) // the note stays above the light of the turn, with the largest letters too
+        val high = maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
         val h = if (call) maxOf(face + 10.dp, high) else high
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
@@ -353,6 +353,9 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 /** How high one line of [s] is. Large sizes grow less than small ones, but a line stays as high as its letters ask for. */
 @Composable
 internal fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
+
+/** What a seat needs for its name and the line under it, with the letters of this phone. */
+internal val seatHigh: Dp @Composable get() = lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp
 
 /** The room of [StatusLine]. */
 internal val statusHigh: Dp @Composable get() = lineHigh(Type.bodySmall) * 2 + 4.dp
