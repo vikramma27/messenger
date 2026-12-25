@@ -32,3 +32,15 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | The vault is hidden | the settings still led to it | `KeptThingsTest.aHiddenVaultIsNotListed` |
 | A reminder that belongs to no chat is touched | nothing happened; now its words can be changed | `KeptThingsTest.theWordsOfAReminderCanBeChanged` |
 | "Take out what is done" by mistake in a shared list | gone for everybody at once; now it can be undone | `KeptThingsTest.whatWasTakenOutOfAListComesBackWithUndo` |
+
+## The scenes on the quiet pages (games, assistant, a short list of chats)
+
+| Case | What happens | Closed by |
+|---|---|---|
+| A game is touched while its cloth still unrolls | it opens at once, nobody waits for the show | `ScenesTest.aGameOpensWhileItsClothStillUnrolls` |
+| The person wants no movement | everything hangs in its place at once and nothing changes afterwards | `ScenesTest.whoWantsNoMovementSeesTheGamesAtOnce` |
+| The page of games is opened again | the cord is not drawn a second time, the cloths stir once | `ScenesTest.theGamesUnrollFromTheirCord` |
+| Small phone, tablet, letters twice as large | all four games can be read and touched | `ScenesTest.theGamesOnASmallPhone`, `ScenesTest.theGamesOnATablet`, `ScenesTest.theGamesInLargeText` |
+| The assistant has few or no chats to take colours from | it borrows some, so that there is always more than one thread | `ScenesTest.theAssistantOnASmallPhone` |
+| An answer is there, or somebody types | the drawing makes room for the words | `ScenesTest.theThreadsOfTheChatsRunThroughTheEye` |
+| One, two, three chats, then more | the threads below them run on to the pencil; with a longer list there is no room and nothing is drawn | `ScenesTest.theThreadsOfAFewChatsRunOnToThePencil` |

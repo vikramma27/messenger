@@ -13,7 +13,7 @@ LIMITS = {
     'size of the app (x86_64)': (50.0, 'MB'),
     'cold start': (4000, 'ms'),
     'warm start': (1500, 'ms'),
-    'frames missed while scrolling a chat': (25.0, '%'),
+    'frames missed more in a chat than in a list of Android itself': (10.0, 'points'),
     'frames missed more with 5,000 messages than with 60': (10.0, 'points'),
     'voice call connected after answering': (8.0, 's'),
     'processor in a voice call': (60.0, '% of one core'),
@@ -54,16 +54,24 @@ def start():
     keep('warm start', statistics.median(launched(False) for _ in range(5)), 'median of 5, from the home screen')
 
 def scroll():
-    """Frames missed while flinging up and down through the chat with Contact (made by e2e:talk)."""
-    e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide()
-    sh(f'dumpsys gfxinfo {A} reset')
-    for _ in range(6):
-        swipe(540, 700, 540, 1900, 120); time.sleep(0.4)
-        swipe(540, 1900, 540, 700, 120); time.sleep(0.4)
-    g = sh(f'dumpsys gfxinfo {A}')
-    total = int(re.search(r'Total frames rendered: (\d+)', g).group(1))
-    janky = int(re.search(r'Janky frames: (\d+)', g).group(1))
-    keep('frames missed while scrolling a chat', 100.0 * janky / max(total, 1), f'{janky} of {total} frames; the chat has the messages of the earlier steps, not 5,000')
+    """Frames missed while flinging up and down through a chat of long messages. This phone has no graphics chip and misses most frames of any app, so the same
+    flings go through Android's own settings first: judged is what the chat misses more than they do. A count of few frames means nothing moved and proves nothing."""
+    def missed(pkg):
+        sh(f'dumpsys gfxinfo {pkg} reset')
+        for _ in range(8):
+            swipe(540, 700, 540, 1900, 120); time.sleep(0.5)
+            swipe(540, 1900, 540, 700, 120); time.sleep(0.5)
+        g = sh(f'dumpsys gfxinfo {pkg}')
+        total = int(re.search(r'Total frames rendered: (\d+)', g).group(1)); janky = int(re.search(r'Janky frames: (\d+)', g).group(1))
+        assert total >= 100, f'only {total} frames in {pkg}: nothing was scrolled'
+        return 100.0 * janky / total, total
+    sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); missed('com.android.settings') # once for nothing: the first time everything is prepared
+    own, n = missed('com.android.settings'); back()
+    e2e.home(A); emu.tap('Contact'); time.sleep(2)
+    for k in range(9): emu.write('Message', f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6); tap('Send'); time.sleep(0.5)
+    e2e.hide(); missed(A); shot('m-scroll')
+    here, m = missed(A)
+    keep('frames missed more in a chat than in a list of Android itself', max(0.0, here - own), f'{here:.1f} % of {m} frames in the chat, {own:.1f} % of {n} in the settings of Android')
     back()
 
 def history():
