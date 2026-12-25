@@ -244,7 +244,7 @@ export class BoxesGame implements Game {
     let exit = -1;
     for (let b: number | undefined = from; b !== undefined; ) {
       boxes.push(b);
-      const e = this.c.sides[b]!.find((x) => edges[x] === -1);
+      const e: number | undefined = this.c.sides[b]!.find((x) => edges[x] === -1);
       if (e === undefined) break;
       exit = e;
       edges[e] = 0;

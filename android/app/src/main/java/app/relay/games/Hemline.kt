@@ -74,6 +74,7 @@ import app.relay.ui.Ui
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.haptics
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.PI
@@ -474,7 +475,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     var sent by remember(t.id, t.rev) { mutableIntStateOf(-1) } // on its way to the service: a loose thread until the answer pulls it tight
     var from by remember(t.id) { mutableIntStateOf(-1) }       // drawing from this pin
     var finger by remember(t.id) { mutableStateOf(Offset.Unspecified) } // read in the drawing only
-    LaunchedEffect(busy) { if (!busy) sent = -1 }
+    LaunchedEffect(sent, busy) { if (sent >= 0 && !busy) { delay(300); sent = -1 } } // the service said no, or nobody took it: the thread is gone again
 
     fun sew(e: Int): Boolean {
         if (busy || sent >= 0 || !free(e)) return false
@@ -606,8 +607,9 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 }) {
                     Spacer(Modifier.fillMaxSize().padding(CLOTH_ROOM).drawWithCache { onDrawBehind { drawRoundRect(Color.Black.copy(alpha = if (c.dark) 0.45f else 0.18f), Offset(1.dp.toPx(), 4.dp.toPx()), size, CornerRadius(5.dp.toPx())) } })
                     Spacer(Modifier.fillMaxSize().padding(CLOTH_ROOM).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).cloth(look.linen))
-                    val moving = if (reel.playing) plan.closed.toSet() else emptySet()
-                    val noLine = if (reel.playing) plan.line else -1
+                    // With movement off the act only waits: what it brought lies there from its first moment.
+                    val moving = if (reel.playing && !still) plan.closed.toSet() else emptySet()
+                    val noLine = if (reel.playing && !still) plan.line else -1
                     // Everything that lies still: drawn again only when a new act begins or ends.
                     Spacer(Modifier.fillMaxSize().drawWithCache {
                         val g = HemGeo(size.width, n)
