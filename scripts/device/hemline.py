@@ -27,7 +27,9 @@ def sew(patches, at, side, drawn=False):
     l, t, r, b = patches[at][0]
     x1, y1, x2, y2 = {'top': (l, t, r, t), 'bottom': (l, b, r, b), 'left': (l, t, l, b), 'right': (r, t, r, b)}[side]
     sh(f'input swipe {x1} {y1} {x2} {y2} 350' if drawn else f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
-def mine(s): return 'Your turn' in s or 'Sew another line' in s
+def mine(s):
+    """The words below the cloth, or the seat: in a call the keys are small and only the seat says it."""
+    return 'Your turn' in s or 'Sew another line' in s or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
 def turn(s=40):
     """Waits until this phone may sew or the game is over; gives the cloth then, or None."""
     end = time.time() + s
@@ -52,9 +54,16 @@ def line(k, drawn=False):
         p, w = look()
     raise AssertionError(f'the line {side} of {at} was touched twice and is not there')
 
+def name(times=6):
+    """Scrolls until the name of the game stands free on the screen. A waiting table says more: "Hemline · Against the app"."""
+    for _ in range(times):
+        if any(x[0] == 'Hemline' and x[3][3] < emu.high() * .84 for x in nodes()): return
+        emu.swipe(540, 1600, 540, 900, 300); time.sleep(.8)
+    see('Hemline', 2, True)
 def pick():
     """The Play page of the first phone, down to Hemline."""
-    page(A); down('Hemline'); time.sleep(2.5); shot('h-page'); tap('Hemline', exact=True)
+    page(A); name(); time.sleep(2.5); shot('h-page'); name() # its cloth unrolls once its row is seen
+    tap('Hemline', exact=True)
 
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""
@@ -82,7 +91,7 @@ def play():
 def pair():
     """Two people: each line of one is there on the other's phone; one leaves in the middle and the other has won."""
     pick(); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot('h-pair-lobby')
-    home(B); tap('Local User', exact=True); time.sleep(2); shot('h-pair-invite'); tap('Join', exact=True); time.sleep(2); shot('h-pair-joined')
+    home(B); tap('Local User', exact=True); time.sleep(2); shot('h-pair-invite'); tap('Join', exact=True); see('Waiting for the host', 30); shot('h-pair-joined')
     front(A); start_game(); time.sleep(3); shot('h-pair-start')
     for k in range(9):
         for p, n in ((A, 'a'), (B, 'b')):
@@ -96,8 +105,8 @@ def call():
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
-    callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); down('Hemline'); shot('h-call-choice'); tap('Hemline', exact=True); time.sleep(4)
-    front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); time.sleep(6); shot('h-call-start')
+    callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); see('Hemline', 5, True); shot('h-call-choice'); tap('Hemline', exact=True); time.sleep(4)
+    front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); see('Hemline: a cloth', 45); time.sleep(3); shot('h-call-start')
     try:
         for k in range(3):
             for p, n in ((A, 'a'), (B, 'b')): front(p); time.sleep(1); assert line(k), 'no line in the call'; time.sleep(.6); shot(f'h-call-{k}{n}')
