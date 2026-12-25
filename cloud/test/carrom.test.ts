@@ -556,4 +556,27 @@ describe("at a table of the service", () => {
       await s.stop();
     }
   });
+
+  it("when the time is up the app shoots for them, once, and the table says so", async () => {
+    const s = await Server.start({ vars: { CLOCK_SECOND_MS: "50", CLOCK_GRACE_MS: "100", BOT_DELAY_MS: "1" } });
+    try {
+      const [a, b]: Phone[] = [await joined(s, "carrom_3"), await joined(s, "carrom_4")];
+      for (const p of [a!, b!]) { await p.connect(); await p.next("idle"); }
+      const rm = (await a!.do("POST", "/v1/rooms", { kind: "carrom", clock: 10 })).json;
+      const path = `/v1/rooms/${rm.id}`;
+      await b!.want(200, b!.do("POST", `${path}/join`, { secret: rm.secret }));
+      const begun = (await a!.want(200, a!.do("POST", `${path}/start`, {}))).json;
+      const from = Date.now();
+      let v = begun;
+      while (v.rev === begun.rev) {
+        assert.ok(Date.now() - from < 10_000, "nobody shot");
+        await new Promise((ok) => setTimeout(ok, 20));
+        v = (await b!.do("GET", path)).json;
+      }
+      assert.deepEqual([v.events[0].type, v.events[0].seat, v.seats[0].played], ["shot", 0, 1]);
+      assert.ok(v.timeLeft > v.events[0].data.ms, "the next time begins when the shot has been seen");
+    } finally {
+      await s.stop();
+    }
+  });
 });

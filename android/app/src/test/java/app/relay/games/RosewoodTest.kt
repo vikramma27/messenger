@@ -14,6 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -25,6 +32,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Duel
 import app.relay.core.Theme
@@ -459,6 +468,30 @@ class RosewoodTest {
             open(s.after)
             assertTrue(s.name, has(androidx.compose.ui.test.hasTestTag("rosewood")))
             if (s.done) assertTrue("${s.name}: ${everything()}", sees("won") || sees("A draw"))
+        }
+    }
+
+    /** In grey, and each made as light as the next: pale, dark and queen still differ by rim, holes and knot, and the four strikers by the shape on them. */
+    @Test fun nothingIsToldByColourAlone() {
+        val n = 80
+        for (night in listOf(false, true)) {
+            val ink = RoseInk(night, List(4) { Color(0xFF888888) }, Color(0xFF888888))
+            fun drawn(units: Float, what: DrawScope.() -> Unit): FloatArray {
+                val i = ImageBitmap(n, n)
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(i), Size(n.toFloat(), n.toFloat())) {
+                    drawRect(Color(0xFF7A4A36))
+                    withTransform({ translate(n / 2f, n / 2f); scale(n / units, n / units, Offset.Zero) }) { what() }
+                }
+                val b = i.asAndroidBitmap()
+                return FloatArray(n * n) { val c = b.getPixel(it % n, it / n); 0.3f * (c shr 16 and 255) + 0.59f * (c shr 8 and 255) + 0.11f * (c and 255) }
+            }
+            /** Light and dark points around its own middle grey, so that being lighter as a whole does not count. */
+            fun marks(g: FloatArray): BooleanArray { val mid = (g.max() + g.min()) / 2; return BooleanArray(g.size) { g[it] > mid } }
+            fun apart(what: String, list: List<FloatArray>, least: Int) { for (a in list.indices) for (b in 0 until a) { val x = marks(list[a]); val y = marks(list[b]); val d = x.indices.count { x[it] != y[it] }; println("$what $a and $b differ in $d of ${n * n} points"); assertTrue("$what $a and $b, night $night: $d", d > least) } }
+            val coins = listOf(1, 10, 0).map { i -> drawn(4200f) { coin(ink, i, 0f, 0f) } }
+            apart("coin", coins, 160)
+            assertTrue("pale is lighter than dark", coins[0].average() > coins[1].average() + 40)
+            apart("striker", (0..3).map { s -> drawn(5200f) { striker(ink, s, 0f, 0f) } }, 60)
         }
     }
 
