@@ -91,6 +91,8 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | A whole game against the app, to the next round | the other one begins then | `GamesTest.rosewoodAgainstTheApp` |
 | Android ends the app in the middle; the phone is turned; no connection | the same board, and the next shot can be made | rosewood:play |
 | Two phones, shot by shot | both show the same board; who resigns has lost | rosewood:pair |
-| Inside a video call | the board stays whole under the faces, and is shot at | rosewood:call |
+| A wide screen is folded in the middle of a game | the table is still open on both | rosewood:pair |
+| An answer of the service comes in the moment the page that asked is left | the app could end; now the answer is let go of away from the page | `PartsTest.anAnswerNobodyWaitsForIsNotLetGoByTheThreadThatAsked` |
+| Inside a video call; another call puts it on hold and it comes back | the board stays whole under the faces, and is shot at, on hold too; the faces are there again after it | rosewood:call |
 | An older app is invited | it says "Unknown game" and asks for an update | `GamesTest.aTableOfAnUnknownKind` |
 | How a hit feels in the hand and sounds from the phone | | PHONE: a virtual phone has neither a motor nor ears; the moments and strengths themselves are tested |
