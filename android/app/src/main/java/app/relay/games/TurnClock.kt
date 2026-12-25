@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,12 +48,12 @@ import app.relay.core.Room as Table
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
-import app.relay.ui.haptics
 import app.relay.ui.Whole
-import kotlinx.coroutines.delay
+import app.relay.ui.haptics
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // The turn clock: the shuttle. Each turn a shuttle crosses the loom along the seam over the words of the table, laying a weft
 // thread in the dye of whose turn it is, over and under the warp; every warp thread is a second. Calm while it glides; in the
