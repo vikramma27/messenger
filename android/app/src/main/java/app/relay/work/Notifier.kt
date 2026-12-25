@@ -184,7 +184,8 @@ class Notifier(private val graph: Graph) {
 
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
     private suspend fun forget(e: Engine, all: List<Seen>) = runCatching {
-        val keep = all.filter { !it.hidden }.map { it.id }.toSet()
+        val me = e.me.value?.id
+        val keep = all.filter { !it.hidden }.map { it.id }.toSet() + if (all.any { it.hidden && it.id == me }) emptySet() else setOf(NOTE)
         offering.withLock { // one that is being offered right now is there afterwards, and goes too
             val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }.filter { it !in keep }
             if (gone.isNotEmpty()) { ShortcutManagerCompat.removeDynamicShortcuts(app, gone); ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
@@ -207,6 +208,24 @@ class Notifier(private val graph: Graph) {
     private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
         for (x in chats) offer(e, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
             .setIntent(intent("chat/${x.id}")).setIcon(face(e, x.avatar, x.id, x.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
+        // A long press on the app's sign: straight to a new note. Not while the notes are hidden.
+        offering.withLock {
+            val me = e.me.value?.id
+            if (me != null && e.tx { chat(me)?.locked } != true) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
+        }
+    }
+
+    /** The woven square of the notes, as a picture. */
+    private fun patch(): Bitmap {
+        val side = 192; val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        p.color = 0xFFF3ECE2.toInt(); c.drawCircle(side / 2f, side / 2f, side / 2f, p)
+        val n = 5; val cell = 24f; val off = side / 2f - cell * 2
+        p.strokeWidth = 5f; p.color = 0xFFB8AFA2.toInt()
+        for (r in 0 until n) c.drawLine(off - cell * 0.6f, off + r * cell, off + cell * 4.6f, off + r * cell, p)
+        p.strokeWidth = 15f
+        for (i in 0 until n) { p.color = listOf(0xFFBF3D24, 0xFFB73E69, 0xFFBF3D24, 0xFF066FB0, 0xFFBF3D24)[i].toInt(); for (r in 0 until n) if ((r + i) and 1 == 0) c.drawLine(off + i * cell, off + r * cell - cell * 0.36f, off + i * cell, off + r * cell + cell * 0.36f, p) }
+        return out
     }
 
     private suspend fun handle(e: Engine, x: Event) {
@@ -490,6 +509,8 @@ class Notifier(private val graph: Graph) {
         const val GROUP = "messages"; const val SUMMARY = "summary"; private const val LINE = "relay.line"; private const val COUNT = "relay.count"
         /** The length of a voice message, as 0:12. */
         fun length(ms: Long): String { val t = (ms + 500) / 1000; return "${t / 60}:${(t % 60).toString().padStart(2, '0')}" }
+        /** The way to a new note from the app's sign. */
+        const val NOTE = "note"
         /** Category of the chats in Android's share sheet, as in res/xml/shortcuts.xml. */
         const val SHARE = "app.relay.SHARE"
         private const val CHAT = "chat."

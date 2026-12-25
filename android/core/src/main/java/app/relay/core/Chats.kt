@@ -13,7 +13,7 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- building blocks, used inside transactions
 
-    internal fun Tx.ensure(id: String): Chat = chat(id) ?: Chat(id, if (id == e.need().id) ChatKind.SELF else ChatKind.DIRECT, lastAt = e.now(), timer = e.settings.value.timer).also {
+    internal fun Tx.ensure(id: String): Chat = chat(id) ?: Chat(id, if (id == e.need().id) ChatKind.SELF else ChatKind.DIRECT, lastAt = e.now(), timer = if (id == e.need().id) 0 else e.settings.value.timer).also { // what one keeps for oneself does not vanish because new chats do
         put(it)
         if (id == e.need().id && contact(id) == null) put(Contact(id, e.need().name, e.need().handle, bond = Bond.ME))
     }
@@ -259,13 +259,19 @@ class Chats internal constructor(private val e: Engine) {
     /** Why a message did not go, or still waits: one of the WHY_ words of [Engine], or null. */
     fun why(guid: String) = e.dao.kvFlow(Engine.WHY + guid).map { it?.decodeToString() }
 
+    /** The chat with oneself, made when it is first opened. */
+    fun Tx.notes(): Chat = ensure(e.need().id)
+
+    /** Words that others have read are changed for a day; a note to oneself always. */
+    fun mayEdit(m: Message) = m.chat == e.me.value?.id || e.now() - m.at <= EDIT_TIME
+
     suspend fun edit(m: Message, text: String, mentions: List<Mention> = emptyList()) = e.tx {
         // Said, never silent: the composer gives the words back when this fails.
         val now = message(m.guid)?.takeIf { !it.deleted } ?: error("gone")
         if (!now.mine || now.kind != MessageKind.TEXT || now.body == text) return@tx
         require(text.isNotBlank()) { "empty" }
         require(text.length <= MAX_TEXT) { "too_long" }
-        check(e.now() - now.at <= EDIT_TIME) { "too_late" }
+        check(mayEdit(now)) { "too_late" }
         add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         val old = if (now.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), now.extra)
         val c = writable(now.chat)

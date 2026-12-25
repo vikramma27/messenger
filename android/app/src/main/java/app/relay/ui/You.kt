@@ -58,7 +58,8 @@ fun copy(c: Context, text: String, private: Boolean = false) {
 @Composable
 fun YouPage() {
     val nav = LocalNav.current
-    val e = LocalActs.current.engine
+    val a = LocalActs.current
+    val e = a.engine
     val me by e.me.collectAsStateWithLifecycle()
     val hidden = e.settings.collectAsStateWithLifecycle().value.vaultHidden
     val ring = rememberMyRing()
@@ -83,6 +84,7 @@ fun YouPage() {
                 if (ring != null && ring.up) Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { nav.go(Page.Status(m.id)) }
             }
             Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { nav.go(Page.Invite()) }
+            me?.let { m -> Item(NOTES, "Thoughts, links, photos and voice, only for you", R.drawable.ic_edit_note) { a.run { chats.change(m.id) { it }; nav.talk(m.id) } } }
             if (!hidden) Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }
             Item("Lists", "Shopping, plans and tasks, shared with a chat", R.drawable.ic_checklist) { nav.go(Page.Lists) }
             Item("Starred messages", null, R.drawable.ic_star) { nav.go(Page.Starred) }

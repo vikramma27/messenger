@@ -67,6 +67,8 @@ import androidx.paging.PagingConfig
 import androidx.paging.compose.itemKey
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,10 +87,14 @@ import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.MessageItem
 import app.relay.core.MessageKind
+import app.relay.core.Notes
 import app.relay.work.Notifier
 import app.relay.work.ShareProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -96,7 +102,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "")
 
 @Composable
-fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(chat) {
+fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false) = key(chat) {
     val a = LocalActs.current
     val start by produceState<Start?>(null) {
         value = a.engine.tx {
@@ -109,11 +115,12 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(c
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
     val s = start
     val x = item
-    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded) }
+    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write) }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
+private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, write: Boolean = false) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = Ui.c
@@ -132,7 +139,19 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val opened = remember { e.now() }
     val woven = remember { HashSet<String>() }
     fun name(id: String) = if (id == me) "You" else names[id]?.shown ?: "Somebody"
-    val items = pages(chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300)) { a.dao.page(chat) }
+    // Notes to oneself: all of them for the cloth, and the kind that is chosen under it.
+    val self = x.chat.kind == ChatKind.SELF && !embedded
+    val notes by remember { if (self) a.dao.notesFlow(chat) else flowOf(null) }.collectAsStateWithLifecycle(null)
+    var sieve by rememberSaveable { mutableStateOf("") }
+    val tag = if (sieve.startsWith("#")) sieve.drop(1) else ""
+    val what = remember(sieve, notes) { if (sieve.isEmpty()) Notes.ALL else if (tag.isNotEmpty()) Notes.TAGGED else sieves(notes.orEmpty()).find { it.key == sieve }?.what ?: Notes.ALL }
+    val rows = remember(notes, what, tag) { notes.orEmpty().filter { it.fits(what, tag) }.let { if (what == Notes.TAGGED) it.take(Notes.MOST) else it } }
+    val named = remember(rows, what) { if (what == Notes.TAGGED) rows.map { it.guid } else emptyList() }
+    val namedNow by rememberUpdatedState(named)
+    val items = pages(if (self) Triple(chat, what, tag) else chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300), named) {
+        when (what) { Notes.ALL -> a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
+    }
+    val paged by rememberUpdatedState(items)
     val list = rememberLazyListState()
     var placed by remember { mutableStateOf(start.index == 0) } // false until the list shows the message it shall open at
     var lit by remember { mutableStateOf(jump) }
@@ -191,8 +210,25 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     LaunchedEffect(away) { if (!away) below = 0 }
     fun jumpTo(guid: String) = scope.launch {
         val i = e.tx { message(guid)?.let { newerThan(chat, it.at, it.id) } }
-        if (i == null) a.say("That message is no longer here.") else { show(i, 0.4f); lit = null; delay(30); lit = guid }
+        if (i == null) return@launch a.say("That message is no longer here.")
+        if (sieve.isNotEmpty()) { val old = paged; sieve = ""; withTimeoutOrNull(4_000) { snapshotFlow { paged !== old && paged.itemCount > i }.first { it } } } // it may not be among the chosen ones
+        show(i, 0.4f); lit = null; delay(30); lit = guid
     }
+    val index = remember(rows) { HashMap<String, Int>(rows.size * 2).also { m -> rows.forEachIndexed { i, r -> m[r.guid] = i } } }
+    val indexNow by rememberUpdatedState(index)
+    val rowsNow by rememberUpdatedState(rows)
+    /** Which rows of the cloth are in the list on the screen. */
+    fun seen(): IntRange { var lo = Int.MAX_VALUE; var hi = -1; list.layoutInfo.visibleItemsInfo.forEach { v -> indexNow[v.key as? String]?.let { lo = minOf(lo, it); hi = maxOf(hi, it) } }; return if (hi < 0) IntRange.EMPTY else lo..hi }
+    /** The place of the list on the cloth: 0 at the newest, the last one at its very beginning. */
+    fun place(): Float { val r = seen(); if (r.isEmpty()) return 0f; val span = r.last - r.first; val rest = rowsNow.size - span - 1; return r.first + if (rest <= 0) 0f else span * r.first.toFloat() / rest }
+    var seek by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(Unit) { snapshotFlow { seek }.collectLatest { i ->
+        val r = rowsNow.getOrNull(i) ?: return@collectLatest
+        val at = if (sieve.isEmpty()) e.tx { message(r.guid)?.let { newerThan(chat, it.at, it.id) } } ?: return@collectLatest else i
+        if (i == 0) list.scrollToItem(0) else show(at, 0.35f)
+    } }
+    val bells = remember { if (self) a.dao.bellsFlow(chat).map { l -> l.associate { it.message!! to it.at } } else flowOf(emptyMap()) }.collectAsStateWithLifecycle(emptyMap())
+    LaunchedEffect(Unit) { if (write && w.edit == null) runCatching { w.focus.requestFocus() } }
     fun openFile(m: MessageItem, f: FileRow) {
         when {
             f.once && m.message.mine -> Unit
@@ -211,16 +247,17 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
     val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) }) }
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
+        kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     BackHandler(seeking && picked.isEmpty()) { seeking = false }
 
     val dye = Ui.dye
     Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
-            picked.isNotEmpty() -> PickBar(picked.values.toList(), admin || !group, group && admin, ::name) { picked = emptyMap() }
+            picked.isNotEmpty() -> PickBar(picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
             seeking -> SeekBar(chat, members.map { it.contact }, { seeking = false }) { jumpTo(it) }
-            !embedded -> TalkBar(x, members.map { it.contact }, me, call, { seeking = true })
+            !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true })
         }
         ConnectionBanner()
         if (group) app.relay.calls.CallGoingOn(chat)
@@ -231,12 +268,16 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                 Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(p.id)) }
             }
         }
-        PinnedStrip(chat, ::name) { jumpTo(it) }
+        if (self) {
+            val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
+            val typing = WindowInsets.isImeVisible
+            if (!notes.isNullOrEmpty() && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
+        } else PinnedStrip(chat, ::name) { jumpTo(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ChatWallpaper(chat, Modifier.matchParentSize())
             // The thread of this conversation: from its first message to NOW, and dashed from there on.
             Canvas(Modifier.fillMaxSize()) {
-                val l = list.layoutInfo; val h = size.height; val x = 10.dp.toPx()
+                val l = list.layoutInfo; val h = size.height; val x = (if (self) 24.dp else 10.dp).toPx()
                 fun top(i: androidx.compose.foundation.lazy.LazyListItemInfo) = h - l.beforeContentPadding - i.offset - i.size
                 val oldest = l.visibleItemsInfo.lastOrNull()?.takeIf { it.index == l.totalItemsCount - 1 }?.let { top(it) + 20.dp.toPx() } ?: 0f
                 val now = l.visibleItemsInfo.find { it.key == "now" }?.let { top(it) + 17.dp.toPx() }
@@ -264,10 +305,11 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone))
+                        else Bubble(m, if (self) Run(true, true) else Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone))
                     }
                 }
             }
+            if (self && notes != null && rows.isEmpty()) NotesEmpty(sieve.isNotEmpty()) { sieve = "" }
             if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.surface).border(1.dp, c.line, Shape.full).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 writers(chat, ::name).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
                 if (below > 0) Say("$below new", Type.label, color = c.text)
@@ -279,7 +321,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         Column(pad) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
-                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }) { if (s.sounds) Sounds.sent(context) }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Write a note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
     }
@@ -293,7 +335,7 @@ private const val SWING = 6f
 private fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
 @Composable
-private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit) {
+private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = Ui.c
@@ -305,14 +347,14 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     val group = x.chat.kind == ChatKind.GROUP
     val writing = writers(x.chat.id) { id -> if (group) members.find { it.id == id }?.shown ?: "Somebody" else x.shown }
     val status = when {
-        x.chat.kind == ChatKind.SELF -> "Only on your devices"
+        x.chat.kind == ChatKind.SELF -> notes.let { if (it > 0) "${plural(it, "note")} · only on your devices" else "Only on your devices" }
         writing.isNotEmpty() -> writingLine(writing, group)
         group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
     TopBar("", { nav.back() }, line = false, actions = {
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
+            if (x.chat.kind == ChatKind.SELF) ClothTile(40.dp) else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
             else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column {
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
@@ -426,18 +468,19 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val open = writable(chat)
     val mine = x.reactions.find { it.who == t.me }?.emoji
+    val self = chat.chat.kind == ChatKind.SELF
     val ready = x.files.filter { it.state == FileState.READY && !it.once }
     fun act(block: suspend Acts.() -> Unit) { onClose(); a.run(block = block) }
     when (part) {
         "emoji" -> return Sheet(onClose) { EmojiPad(Modifier.fillMaxWidth().heightIn(min = 320.dp, max = 420.dp)) { e -> tap.play(Tap.PICK); act { chats.react(m, e) } } }
         "remind" -> return RemindSheet(m, chat.chat.id, onClose)
         "pin" -> return PinSheet(m, onClose)
-        "delete" -> return DeleteAsk(listOf(x), m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
+        "delete" -> return DeleteAsk(listOf(x), self, m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
         "ai" -> return app.relay.ui.AssistSheet(m, onClose) { t -> onClose(); onInsert(t) }
     }
     val saver = rememberSaver()
     Sheet(onClose) {
-        if (open && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
+        if (open && !self && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
             (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6).forEach { e ->
                 Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }, Alignment.Center) { Text(e, fontSize = 26.sp) }
             }
@@ -452,18 +495,20 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         ), Modifier.padding(top = 8.dp, bottom = 8.dp), 52.dp)
         Column(Modifier.verticalScrollable()) {
             if (alive) {
+                if (self && open && m.kind != MessageKind.CALL) { val done = x.done(t.me); Item(if (done) "Not done yet" else "Done", if (done) null else "It stays, tied off", R.drawable.ic_check_circle) { act { chats.react(m, if (done) null else Notes.DONE) } } }
                 x.files.singleOrNull()?.takeIf { it.kind == FileKind.STICKER && it.state == FileState.READY }?.let { f -> Item("Keep this sticker", icon = R.drawable.ic_star) { onClose(); a.run { chats.keepSticker(f); say("You find it beside the emoji.") } } }
-                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else part = "pin" }
-                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.engine.now() - m.at < Chats.EDIT_TIME) Item("Edit", "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
+                if (open && m.kind != MessageKind.CALL && (chat.chat.kind != ChatKind.GROUP || admin)) Item(if (m.pinned > 0) "Unpin" else if (self) "Pin" else "Pin for everybody", icon = R.drawable.ic_push_pin) { if (m.pinned > 0) act { chats.pin(m, false) } else part = "pin" }
+                if (open && m.mine && m.kind == MessageKind.TEXT && m.body.isNotEmpty() && a.chats.mayEdit(m)) Item("Edit", if (self) "Earlier versions are kept" else "Possible for 24 hours. Earlier versions stay visible.", R.drawable.ic_edit) { onClose(); onEdit(m) }
                 Item(if (m.starred) "Remove the star" else "Star", icon = R.drawable.ic_star) { act { chats.star(listOf(m), !m.starred) } }
                 if (s.ai && m.body.isNotBlank()) Item("Translate, explain or summarise", "On this phone", R.drawable.ic_translate) { part = "ai" }
                 Item("Remind me", icon = R.drawable.ic_alarm) { part = "remind" }
+                if (!self && forwards(m) && x.files.none { it.once }) Item("Note to self", "A copy among your own notes", R.drawable.ic_edit_note) { onClose(); a.run { if (chats.forward(listOf(m), listOf(t.me)).sent > 0) say("Kept in your notes", "Open") { nav.talk(t.me) } else say("It could not be kept.") } }
                 if (ready.isNotEmpty()) {
                     Item(if (ready.size == 1) "Save to this phone" else "Save ${ready.size} files", icon = R.drawable.ic_download) { saver.save(ready); onClose() }
                     Item("Share outside the app", "A readable copy leaves the encryption", R.drawable.ic_share) { onClose(); ShareProvider.send(c, ready.map { f -> Triple(f.name.ifEmpty { "file" }, f.mime, { a.engine.media.open(f) }) }) }
                 }
             }
-            if (m.mine && m.kind != MessageKind.CALL) Item("Details", "Who has received and read it", R.drawable.ic_info) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
+            if (m.mine && !self && m.kind != MessageKind.CALL) Item("Details", "Who has received and read it", R.drawable.ic_info) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
             else if (m.edited > 0 && !m.deleted) Item("Earlier versions", icon = R.drawable.ic_history) { onClose(); nav.go(Page.MessageInfo(m.guid)) }
             Item("Select", icon = R.drawable.ic_check_circle) { onClose(); onPick(x) }
         }
@@ -473,14 +518,15 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
 @Composable internal fun Modifier.verticalScrollable() = heightIn(max = 520.dp).verticalScroll(rememberScrollState())
 
 @Composable
-private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, onDone: () -> Unit) {
+private fun DeleteAsk(all: List<MessageItem>, self: Boolean, may: Boolean, onNo: () -> Unit, onDone: () -> Unit) {
     val a = LocalActs.current
     val list = all.map { it.message }
-    val everybody = may && list.none { it.deleted || it.kind == MessageKind.CALL || it.kind == MessageKind.LOST }
+    val everybody = may && !self && list.none { it.deleted || it.kind == MessageKind.CALL || it.kind == MessageKind.LOST }
     Sheet(onNo) {
-        Say(if (list.size == 1) "Delete this message?" else "Delete ${list.size} messages?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        val thing = if (self) "note" else "message"
+        Say(if (list.size == 1) "Delete this $thing?" else "Delete ${list.size} ${thing}s?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         if (everybody) Item("Delete for everybody", "Their apps remove it too. Somebody may already have read or saved it.", R.drawable.ic_delete, danger = true) { onDone(); a.run { chats.delete(list, true) } }
-        Item("Delete for me", "On all your devices. The others keep it.", R.drawable.ic_visibility_off) { onDone(); a.run { chats.delete(list, false); say("Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
+        Item(if (self) "Delete" else "Delete for me", if (self) "On all your devices" else "On all your devices. The others keep it.", if (self) R.drawable.ic_delete else R.drawable.ic_visibility_off, danger = self) { onDone(); a.run { chats.delete(list, false); say(if (self) "Deleted" else "Deleted for you", "Undo") { a.run { chats.undoDelete(list) } } } }
         Item("Cancel", icon = R.drawable.ic_close, onClick = onNo)
     }
 }
@@ -488,7 +534,7 @@ private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, on
 internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
 
 @Composable
-private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
+private fun PickBar(all: List<MessageItem>, self: Boolean, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -510,7 +556,7 @@ private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, nam
         IconBtn(R.drawable.ic_forward, "Forward", enabled = list.all { forwards(it) && !it.deleted } && all.none { m -> m.files.any { it.once } }) { onDone(); nav.go(Page.Forward(list.map { it.guid })) }
         IconBtn(R.drawable.ic_delete, "Delete") { delete = true }
     }
-    if (delete) DeleteAsk(all, admin || list.all { it.mine }, { delete = false }) { delete = false; onDone() }
+    if (delete) DeleteAsk(all, self, admin || list.all { it.mine }, { delete = false }) { delete = false; onDone() }
 }
 
 @Composable

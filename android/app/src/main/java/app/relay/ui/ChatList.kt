@@ -70,7 +70,9 @@ import app.relay.core.SendState
 import app.relay.core.json
 import kotlinx.coroutines.delay
 
-val ChatItem.shown: String get() = if (chat.kind == ChatKind.SELF) "My notes" else title
+/** The chat with oneself, by the same name everywhere. */
+const val NOTES = "Note to self"
+val ChatItem.shown: String get() = if (chat.kind == ChatKind.SELF) NOTES else title
 
 /** The time, refreshed every [every] milliseconds while the screen is visible. */
 @Composable
@@ -324,7 +326,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     ) {
         Box {
             val edge = if (picked) Modifier.border(2.dp, c.ink, Shape.full) else Modifier
-            if (chat.kind == ChatKind.SELF) Box(Modifier.size(52.dp).clip(Shape.full).background(dye.tint).then(edge), Alignment.Center) { Glyph(R.drawable.ic_edit_note, tint = dye.solid) }
+            if (chat.kind == ChatKind.SELF) ClothTile(52.dp, edge)
             else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full)) } // a ring while they have a status; a tap on it opens it
             else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }

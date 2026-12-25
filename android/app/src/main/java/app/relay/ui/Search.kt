@@ -104,7 +104,7 @@ fun HitRow(h: Hit, words: String, withChat: Boolean, onClick: () -> Unit) = Colu
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
-        Say(if (withChat) h.title.ifEmpty { "My notes" } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
+        Say(if (withChat) h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
         Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
     }
     val body = remember(h.message.body, words) { around(h.message.body, words) }

@@ -474,7 +474,7 @@ def groups():
 
     def short():
         home(A); tap('New chat'); time.sleep(1); tap('Temporary chat', exact=True); time.sleep(1.5); take('groups-temporary', 'Ends after')
-        home(A); tap('New chat'); time.sleep(1); tap('With somebody in your circle'); time.sleep(1.5); tap('Notes to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
+        home(A); tap('New chat'); time.sleep(1); tap('With somebody in your circle'); time.sleep(1.5); tap('Note to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
     do('groups-temporary groups-notes-to-self', short)
 
 
