@@ -52,6 +52,13 @@ def hold(name, low, most=4):
     e2e.hide()
     return bad
 
+def under(what, name):
+    """What stands lowest on the page ([what]) lies right over the real keyboard: not behind it, and no empty strip between the two."""
+    dp = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; top = edge(); b = see(what)[3]
+    assert top, f'{name}: no keyboard'
+    gap = (top - b[3]) / dp; print(f'   {name}: {what} ends at {b[3]}, keyboard from {top}, {gap:.0f} dp between', flush=True)
+    assert -1 <= gap <= NEAR, f'{name}: {gap:.0f} dp between {what} and the keyboard'
+
 def visit(pages):
     bad = []
     sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the buttons

@@ -116,14 +116,15 @@ def gestures():
         back(); time.sleep(1.5); e2e.hide()
 LOUD = 'The train is loud and I cannot speak here, so I write to you instead and you simply go on talking. ' * 3 # long words stand up to 25 seconds: time enough to come to the other account
 def writecall():
+    import keyboard # it brings the album, and that brings this file
     """In a running video call one of the two cannot speak and writes: a ready answer, own words, and what the other side writes stands over the picture."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); time.sleep(6)
     e2e.maybe('Back to this call', 4); time.sleep(2); shot('wc-1-talking') # two accounts on one phone: Android puts one of the two calls on hold
     if not find('Write to Local User'): emu.swipe(540, 1100, 541, 1100, 60); time.sleep(1)
-    tap('Write to Local User'); time.sleep(2); shot('wc-2-line'); e2e.hide(); time.sleep(1); tap('Yes', exact=True); time.sleep(2)
-    write('Message', LOUD); shot('wc-3-typed'); tap('Send', exact=True); time.sleep(3); shot('wc-4-sent'); print(words()[:20])
+    tap('Write to Local User'); time.sleep(2.5); shot('wc-2-line'); keyboard.under('I hear you, but I cannot speak now.', 'writing in a call'); e2e.hide(); time.sleep(1); tap('Yes', exact=True); time.sleep(2)
+    write('Message', LOUD); time.sleep(1); shot('wc-3-typed'); keyboard.under(LOUD[:40], 'words in a call'); tap('Send', exact=True); time.sleep(3); shot('wc-4-sent'); print(words()[:20])
     tap('Back to the buttons'); time.sleep(1); see('End', 10, True); shot('wc-5-buttons')
     e2e.callpage(A)
     if not find('The train is loud'): e2e.maybe('Back to this call', 3)

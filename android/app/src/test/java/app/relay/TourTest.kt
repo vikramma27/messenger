@@ -49,6 +49,7 @@ import androidx.core.view.WindowCompat
 import app.relay.calls.CallActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -298,6 +299,29 @@ class TourTest {
         page("vault-note", false) { rule.tap("Add"); rule.tap("Note"); rule.see("Title") } // from the search: a vault that is left locks itself
         rule.keyboard(0)
         assertEquals("", bad.joinToString("\n"))
+    }
+
+    /** In a long page the field that is written in does not stand with its frame on the keyboard: a little of the page is seen between the two. */
+    @Test fun aFieldInALongPageKeepsSomeAirOverTheKeyboard() {
+        runBlocking { until("engine") { e.ready.value } }
+        rule.work { settle(Theme.LIGHT) }
+        val m = app.resources.displayMetrics; val high = 300; val top = m.heightPixels - high * m.density
+        val fields = hasSetTextAction(); val bad = ArrayList<String>(); var pushed = 0
+        for ((name, p) in listOf("profile" to Page.Profile, "event" to Page.Meeting(other.id))) {
+            rule.keyboard(0); rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }
+            rule.waitUntil(5_000) { rule.onAllNodes(fields).fetchSemanticsNodes(false).isNotEmpty() }
+            for (i in rule.onAllNodes(fields).fetchSemanticsNodes().indices) {
+                rule.onAllNodes(fields)[i].performClick(); rule.waitForIdle()
+                val before = rule.onAllNodes(fields).fetchSemanticsNodes(false)[i].boundsInRoot
+                rule.keyboard(high)
+                val b = rule.onAllNodes(fields).fetchSemanticsNodes(false)[i].boundsInRoot
+                if (before.bottom > top) pushed++
+                if (top - b.bottom < 10 * m.density) bad += "$name: field ${i + 1} ends ${((top - b.bottom) / m.density).toInt()} dp over the keyboard"
+                rule.keyboard(0)
+            }
+        }
+        assertEquals("", bad.joinToString("\n"))
+        assertTrue("at least one field had to move for the keyboard", pushed > 0)
     }
 
     /** Opens every page with real data in it, in the light and the dark theme. A page that fails does not hide the next one. */

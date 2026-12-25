@@ -27,7 +27,7 @@ The encrypted copies are safe in the vault. ${if (originals.size == 1)  | said w
 Opens a different, separate vault. Use it if someone makes you open the app. This hides; it is not stronger encryption. | says what it is not
 You are connected. Messages and calls are encrypted end to end. | the Signal protocol, DTLS-SRTP
 Your name, picture and this line go only to your contacts and groups, encrypted. The service knows your handle. | ProfileCard goes as a message
-Messages, files and calls are end-to-end encrypted with Signal's own library: PQXDH to begin, then the Double Ratchet. Only the phones in the chat can open them. | docs/SECURITY_ARCHITECTURE.md
+Messages, files and calls are end-to-end encrypted with Signal's own library: PQXDH to begin, then the Double Ratchet. | docs/SECURITY_ARCHITECTURE.md
 {{name}} is a free, private messenger for Android. Chats, calls and files are end-to-end encrypted. With games, a vault and an assistant that runs on the phone. No phone number, no e-mail, no password. | the same; games are named apart
 Messages, files and calls are end-to-end encrypted. Only the phones in the chat can open them. | docs/SECURITY_ARCHITECTURE.md
 Your chats, contacts and the vault lie encrypted on your phone. The assistant works on the phone and sends nothing away. A backup is encrypted with a key that only you have. | SQLCipher, core/Vault.kt, work/Backups.kt; the models run on the phone
