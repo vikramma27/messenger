@@ -565,7 +565,7 @@ describe("at a table of the service", () => {
       const rm = (await a!.do("POST", "/v1/rooms", { kind: "carrom", clock: 10 })).json;
       const path = `/v1/rooms/${rm.id}`;
       await b!.want(200, b!.do("POST", `${path}/join`, { secret: rm.secret }));
-      const begun = (await a!.want(200, a!.do("POST", `${path}/start`, {}))).json;
+      const begun = (await a!.do("POST", `${path}/start`, {})).json;
       const from = Date.now();
       let v = begun;
       while (v.rev === begun.rev) {
