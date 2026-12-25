@@ -111,6 +111,14 @@ class QuietPagesTest {
         go(Page.NewGroup(temporary = true)); both("temporary", "Temporary group")
     }
 
+    /** What keeps the app from working stands in the same margin as the cards below it, not from edge to edge. */
+    @Test fun aNoticeHasTheMarginOfTheCards() {
+        begin(friend = false); go(Page.Settings("notifications")); both("notice", "Android is not showing notifications of this app.")
+        val way = rule.onAllNodes(hasText("Open settings")).onFirst().fetchSemanticsNode().boundsInRoot
+        val free = (rule.activity.window.decorView.width - way.right) / rule.density.density
+        assertTrue("the notice ends $free dp before the edge of the screen; 16 of margin and 8 of its own were expected", free >= 23f)
+    }
+
     /** Letters 1.6 times as large on a small phone: every tab of the gallery can be reached, and no word of the assistant's tasks is broken in two. */
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun largeLettersBreakNothing() {
         begin(); rule.work { e.save { it.copy(textScale = 1.6f, ai = true) } }

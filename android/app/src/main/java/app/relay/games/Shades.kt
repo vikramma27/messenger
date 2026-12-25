@@ -732,7 +732,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                     }
                     Row(Modifier.offset((playedAt.x - 90f).dp, (playedAt.y + cardW * 0.78f).dp).width(180.dp), Arrangement.Center, Alignment.CenterVertically) {
                         if (suit >= 0) Box(Modifier.clip(Shape.full).background(c.surface).padding(3.dp)) { SuitMark(suit, 12.dp) }
-                        Say("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on, lines = 1)
+                        Whole("  ${suitName(shown.str("suit"))} · ${if (dir == 1) "clockwise" else "turned"}", Type.meta, color = on)
                     }
 
                     // The others: a face, a name and the real fan of their hand.

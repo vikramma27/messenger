@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -209,7 +210,7 @@ fun ColumnScope.SoundsBody(s: Settings, at: Int, listen: Listen, changed: Boolea
     val (what, name) = KINDS[at]
     val ring = what == Notifier.CALLS
     if (tabs) Segment(KINDS.map { it.second }, at, Modifier.widthIn(max = 520.dp).padding(horizontal = 16.dp, vertical = 8.dp), onTab)
-    if (changed) NoticeCard("$name have another sound or importance in Android's settings. It counts until you use a voice here.", "Look") { onSystem() }
+    if (changed) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("$name have another sound or importance in Android's settings. It counts until you use a voice here.", "Look") { onSystem() } }
     val pager = rememberPagerState(Voice.entries.indexOf(Tone.voice(now)).coerceAtLeast(0)) { Voice.entries.size }
     LaunchedEffect(at, now) { Tone.voice(now)?.let { if (it.ordinal != pager.currentPage) pager.scrollToPage(it.ordinal) } }
     LaunchedEffect(at) { // a voice introduces itself when it comes to the middle, unless the phone is meant to be silent

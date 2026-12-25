@@ -711,8 +711,8 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
                 if (p.flag("found")) drawCircle(h.right, r, at) else drawCircle(c.text2, r * 0.8f, at, style = Stroke(1.5f.dp.toPx()))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, Type.meta, color = c.text, lines = 1) }
-        if (!compact) Say(state, Type.meta, color = c.text3, lines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Whole(name, Type.meta, color = c.text) }
+        if (!compact) Whole(state, Type.meta, color = c.text3)
     }
 }
 
