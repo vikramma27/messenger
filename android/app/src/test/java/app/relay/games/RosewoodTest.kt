@@ -32,6 +32,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,7 +91,7 @@ class RosewoodTest {
                     TopBar("Rosewood", {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         Rosewood(t, namesOf(t), busy, { sent += it }, {
-                            if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f))) {
+                            if (t.status == "done") Column(Modifier.fillMaxWidth().testTag("result"), Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f))) {
                                 if (t.seats?.size == 2) EndScore(t, "Contact", Duel("a1", "carrom", 4, 2, 0, "wldwlw").score())
                                 Button("Play again") {}
                             }
@@ -136,7 +137,17 @@ class RosewoodTest {
     @Test fun phone() = shoot("phone", listOf("start-2", "start-4", "middle", "far-side", "theirs", "foul", "owes", "queen", "covered", "few-shots", "four", "won", "lost", "draw", "four-over", "left"))
 
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
-    @Test fun small() = shoot("small", listOf("middle", "four", "won"))
+    @Test fun onASmallPhoneTheFinishedBoardIsFree() {
+        shoot("small", listOf("middle", "four", "won"))
+        // The two cards of the end lay on the board, and the sentence on the banner ended in dots.
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        for (n in rule.onAllNodes(hasText("All nine are in, and the queen is covered."), useUnmergedTree = true).fetchSemanticsNodes(false)) n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+        assertTrue("the sentence is there", laid.isNotEmpty())
+        assertTrue("the sentence is whole", laid.none { l -> (0 until l.lineCount).any { l.isLineEllipsized(it) } })
+        fun at(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val banner = rule.onAllNodes(hasText("You won", substring = true)).fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("the board ${at("lying")} is free of $banner and ${at("result")}", !at("lying").overlaps(at("result")) && !at("lying").overlaps(banner))
+    }
 
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun lyingDown() = shoot("land", listOf("middle", "four", "lost"))

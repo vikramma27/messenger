@@ -322,6 +322,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
         ending = if (over && t.status == "done") finishOf("beads", newest.obj("result"), names, me, if (line.isNotEmpty()) "Four in a line, held by one thread." else "The game is yours.") else null,
         ready = !reel.playing,
+        givesWay = true,
         header = header,
         controlsHeight = 112.dp,
         seats = {

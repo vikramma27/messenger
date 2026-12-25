@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -105,10 +106,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -122,6 +125,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -557,19 +561,34 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     DropdownMenu(open, { open = false }, containerColor = Ui.c.surface, shape = Shape.m) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text
-            DropdownMenuItem({ Say(x.text, Type.body, color = color) }, { open = false; x.onClick() }, leadingIcon = { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) })
+            MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }) { open = false; x.onClick() }
         }
     }
 }
 
-/** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). */
+/** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
+@Composable
+internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, leadingIcon = icon)
+
+/**
+ * How high an empty page may be that stands in the list of chats, at most [most]: on a low phone its buttons must be seen above the bar of places, not only
+ * after scrolling. The end of the start lays out the same page, so both ask here.
+ */
+@Composable
+internal fun emptyHigh(most: Dp): Dp {
+    val here = LocalDensity.current; val bars = WindowInsets.systemBars; val page = LocalWindowInfo.current.containerSize.height
+    return minOf(most, maxOf(with(here) { (page - bars.getTop(here) - bars.getBottom(here)).toDp() } - 208.dp, 240.dp)) // without the title, the chips and the bar
+}
+
+/** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). On a low page the drawing gives way to the words and the buttons. */
 @Composable
 fun Empty(
     title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {},
-    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie. */
-    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, scene: Bare = Bare.LOOP, onClick: () -> Unit = {},
-) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
-    val place = Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier) // two buttons need the room
+    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie: its top and its height. */
+    cord: Boolean = true, onCord: ((Float, Int) -> Unit)? = null, scene: Bare = Bare.LOOP, onClick: () -> Unit = {},
+) = Layout({
+    val place = if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y, it.size.height) } else Modifier
     if (cord) BareSign(scene, place) else Spacer(place)
     // On a wide screen the words hang below the loop, on a phone they begin at the edge.
     BoxWithConstraints { Column(Modifier.padding(start = if (maxWidth > 520.dp) maxWidth * 0.42f else 24.dp, end = 24.dp), Arrangement.spacedBy(10.dp)) {
@@ -578,6 +597,11 @@ fun Empty(
         if (action != null) Button(action, Modifier.padding(top = 10.dp).widthIn(max = 420.dp), onClick = onClick)
         if (second != null) Button(second, Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onSecond)
     } }
+}, modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { (sign, words), room ->
+    val w = words.measure(Constraints(maxWidth = room.maxWidth)); val most = (if (second != null) 128.dp else 190.dp).roundToPx() // two buttons need the room
+    val s = sign.measure(Constraints.fixed(room.maxWidth, (room.minHeight - w.height).coerceIn(40.dp.roundToPx(), most)))
+    val high = maxOf(room.minHeight, s.height + w.height)
+    layout(room.maxWidth, high) { val top = (high - s.height - w.height) / 2; s.place(0, top); w.place(0, top + s.height) }
 }
 
 /** Grey rows in the shape of what is coming. */

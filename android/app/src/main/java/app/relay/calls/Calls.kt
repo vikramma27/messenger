@@ -242,7 +242,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     var room: Studio? = null
         private set
     /** The call page is on screen and not small: worth looking at the connections often. */
-    @Volatile var watched = false
+    val looked = MutableStateFlow(false)
+    var watched: Boolean get() = looked.value; set(on) { looked.value = on }
     private var turn: Turn? = null
     private var clock: Job? = null
     private var alarm: Job? = null

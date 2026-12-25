@@ -132,8 +132,8 @@ internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 /** How high the banner of the finale hangs into the stage: its cords and its cloth, grown with large text. */
 internal fun bannerHigh(fs: Float, low: Boolean = false): Dp = cordsHigh(low) + (if (low) 92.dp else 126.dp) * fs
 private fun cordsHigh(low: Boolean) = if (low) 10.dp else 22.dp
-/** An upright stage so low that the cards of the end would hide the board between them (a phone of 320 x 568 dp, or of 360 x 640 with Android's bars): there they take their small form. */
-internal fun lowStage(w: Dp, h: Dp) = w <= h * 1.3f && h < 560.dp
+/** An upright stage so low that the cards of the end would hide the board between them (a phone up to about 360 x 740 dp): there they take their small form. */
+internal fun lowStage(w: Dp, h: Dp) = w <= h * 1.3f && h < 660.dp
 internal val LocalLow = compositionLocalOf { false }
 
 /**
@@ -155,6 +155,15 @@ internal fun betweenCards(side: Dp, top: Dp, from: Dp, to: Dp): Clear? {
     if (top >= from && top + side <= to || free < side * 0.4f) return null
     val middle = top + side / 2
     return Clear(free / side, 0.dp, minOf(maxOf(middle, from + free / 2), to - free / 2) - middle)
+}
+
+/** The [board] of a finished game between the cards of an upright stage: where [clear] says so it becomes smaller and moves, and lies whole between them. */
+@Composable
+private fun GivesWay(clear: Clear?, board: @Composable () -> Unit) {
+    val move = tween<Float>(if (Ui.still) 0 else 620)
+    val share by animateFloatAsState(clear?.share ?: 1f, move, label = "the board gives way")
+    val down by animateFloatAsState(clear?.y?.value ?: 0f, move, label = "up or down")
+    Box(Modifier.fillMaxSize().graphicsLayer { scaleX = share; scaleY = share; translationY = down.dp.toPx() }.testTag("lying")) { board() }
 }
 
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
@@ -445,6 +454,7 @@ fun GameStage(
     cast: List<Pair<Int, String>> = emptyList(),
     ending: Finish? = null,
     ready: Boolean = true,
+    givesWay: Boolean = false, // upright, the finished board moves out from under the cards of the end by itself
     header: @Composable () -> Unit = {},
 ) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.
@@ -459,6 +469,8 @@ fun GameStage(
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val inCall = LocalCallRoom.current != null
+        // Upright, the banner of the end hangs over the seats and the offer to talk: half of them looked out above it. The faces of a call stay.
+        val away = if (inCall) Modifier else back
         val sideWidth = sideColumn(maxWidth)
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -481,13 +493,13 @@ fun GameStage(
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-            if (seats != null) Box(Modifier.widthIn(max = 720.dp)) { seats() }
+            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").then(away)) { seats() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
-                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { if (givesWay) GivesWay(clear, board) else board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
@@ -830,7 +842,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean, low: Boolean = fa
                     }
                 })
                 Say(e.title, Type.headline, color = on, lines = 1, align = TextAlign.Center)
-                if (low) Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), color = on) else Say(e.line, Type.bodySmall, color = on, lines = 2, align = TextAlign.Center)
+                Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), color = on) // there is room for one line: a long sentence is a little smaller, never cut
             }
         }
     }

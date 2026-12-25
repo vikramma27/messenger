@@ -80,7 +80,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| Large text, 320 dp, lying down, tablet, dark | the board and the controls are whole on the screen | `RosewoodTest.largeText`, `RosewoodTest.small`, `RosewoodTest.lyingDown`, `RosewoodTest.tablet` |
+| Large text, 320 dp, lying down, tablet, dark | the board and the controls are whole on the screen | `RosewoodTest.largeText`, `RosewoodTest.onASmallPhoneTheFinishedBoardIsFree`, `RosewoodTest.lyingDown`, `RosewoodTest.tablet` |
 | The longest words of every scene, on the smallest phone, with the largest text, in a call, while a coin is chosen | sentences were cut after one line with large text; now none is, and the seats keep to one thing | `RosewoodTest.nothingIsCutOnTheSmallestPhone`, `RosewoodTest.nothingIsCutWithLargerText`, `RosewoodTest.nothingIsCutWithTheLargestText`, `RosewoodTest.nothingIsCutLyingDown` |
 | Pale and dark cannot be told apart by colour | they differ in rim and holes, the queen has a knot, each striker its seat's shape | `RosewoodTest.nothingIsToldByColourAlone` |
 | A foul, a debt, the queen, the last coin, few shots left | each has its own true words | `RosewoodTest.whatIsSaidOfAShot` |

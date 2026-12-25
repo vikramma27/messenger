@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.ListItem
@@ -69,6 +70,17 @@ class QuietPagesTest {
         begin(friend = false)
         rule.holds("dark signs on paper") { darkSigns() }
     }
+
+    /** On a small phone the first thing to do, inviting somebody, lay under the bar of places and had to be found by scrolling. */
+    private fun firstSteps(name: String) {
+        begin(friend = false); rule.see("No threads yet"); rule.shot("quiet-first-$name")
+        val dp = rule.activity.resources.displayMetrics.density; val bar = rule.activity.window.decorView.height - 80 * dp
+        val ask = rule.onNodeWithText("Invite someone").fetchSemanticsNode().boundsInRoot
+        assertTrue("$name: the button ends at ${ask.bottom}, the bar begins at $bar", ask.height > 40 * dp && ask.bottom <= bar)
+    }
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theFirstStepIsSeenOnTheSmallestPhone() = firstSteps("small")
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun theFirstStepIsSeenOnALowPhone() = firstSteps("low")
+    @Test fun theFirstStepIsSeenOnAUsualPhone() = firstSteps("usual")
 
     @Test fun theEmptyPagesShowWhatBelongsThere() {
         begin()

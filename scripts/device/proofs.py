@@ -63,7 +63,7 @@ def pip():
     try:
         for talks, looks in ((A, B), (B, A)):
             e2e.callpage(talks); time.sleep(1); emu.tapif('Back to this call'); time.sleep(5)
-            e2e.callpage(looks); time.sleep(3); sees = bool(find('Video of')); assert not _small(looks), f'small window before leaving: {_pinned()}'
+            e2e.callpage(looks); time.sleep(3); w = ' | '.join(words()); print(looks, w[:300], flush=True); sees = not re.search('camera off|picture is coming', w, re.I); assert not _small(looks), f'small window before leaving: {_pinned()}'
             sh('input keyevent 3'); time.sleep(4); shot('p-pip-' + ('picture' if sees else 'nothing')); print(looks, 'sees the other:', sees, 'pinned:', _pinned()[:4], flush=True)
             assert _small(looks) == sees, f'the other is seen: {sees}, small window: {_pinned()}'
             assert _services() == {A, B}, f'the call ended: {_services()}'

@@ -302,7 +302,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (controls && !timed && !slim && !tight) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
-                val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
+                val note = card?.note.orEmpty().let { if (tight) it.substringBefore(" \u00b7 ") else it }.ifEmpty { if (card == null && s != null) "In the call" else "" }
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)

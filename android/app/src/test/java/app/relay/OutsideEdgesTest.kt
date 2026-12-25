@@ -136,6 +136,33 @@ class OutsideEdgesTest {
         }
     }
 
+    /** The app is open and somebody calls: Android's own sign came down over the page of the call and hid the name on it. */
+    @Test fun theSignOfACallDoesNotLieOverItsPage() {
+        val calls = bench.graph.calls; val out = PhoneOutside(bench.graph); val c = call("seen", Stage.ASKING)
+        fun sign() = shown(null, Notifier.CALL)
+        rule.runOnUiThread { bench.graph.visible.value = true; calls.now.value = c; out.announce(c) }
+        rule.runOnUiThread { calls.watched = true }
+        waitFor("quiet while the page is seen") { sign()?.channelId == Notifier.ONGOING }
+        assertTrue("it can still be answered from the list", "Host" in said(sign()!!))
+        rule.runOnUiThread { calls.watched = false }
+        waitFor("the page is left, it still rings") { sign()?.channelId == Notifier.CALLS && sign()!!.fullScreenIntent != null }
+        rule.runOnUiThread { calls.watched = true }
+        waitFor("quiet again") { sign()?.channelId == Notifier.ONGOING }
+        // the screen is switched off to have peace: nothing may light it again
+        shadowOf(bench.getSystemService(android.os.PowerManager::class.java)).turnScreenOn(false)
+        rule.runOnUiThread { calls.watched = false }; rule.work { delay(500) }
+        assertEquals("still quiet", Notifier.ONGOING, sign()?.channelId)
+        shadowOf(bench.getSystemService(android.os.PowerManager::class.java)).turnScreenOn(true); rule.runOnUiThread { calls.watched = true }
+        // answered: this sign is not posted again
+        shade.cancelAll(); rule.runOnUiThread { c.stage = Stage.ON; calls.watched = false }; rule.work { delay(500) }
+        assertNull("no more ringing", sign())
+        // another app is in front, or the page does not come: the sign is loud at once, or after a moment
+        val other = call("unseen", Stage.ASKING)
+        rule.runOnUiThread { bench.graph.visible.value = false; calls.now.value = other; out.announce(other) }
+        waitFor("loud over another app") { sign()?.channelId == Notifier.CALLS }
+        rule.runOnUiThread { calls.now.value = null }
+    }
+
     @Test fun aMissedCallNamesNobodyWhereNothingMayBeSaid() {
         val out = PhoneOutside(bench.graph)
         rule.work { bench.graph.code.set("2580") }
