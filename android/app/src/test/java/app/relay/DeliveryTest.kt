@@ -1,7 +1,7 @@
 package app.relay
 
 import android.app.NotificationManager
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.CallService
 import app.relay.core.Online

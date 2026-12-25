@@ -1,7 +1,7 @@
 package app.relay
 
 import android.app.ActivityManager
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Models

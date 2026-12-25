@@ -2,7 +2,7 @@ package app.relay
 
 import android.app.KeyguardManager
 import androidx.test.core.app.ApplicationProvider
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.Vault
