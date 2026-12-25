@@ -52,6 +52,7 @@ Release build on GitHub's virtual phone (Android 16, x86_64, no graphics chip, s
 | Processor in a voice call | 8.3 % of one core | 60 % |
 | Data in a minute of a voice call, both directions | 774 kB | 1,500 kB |
 | Frames missed more in a chat of 5,000 messages than in one of 60 | none | 10 points |
+| Frames missed more in a chat than in Android's own settings list | 4.5 points | 10 points |
 | Memory grown by opening and closing twelve pages | 2.4 MB | 40 MB |
 
-Scrolling against Android's own settings list is measured by the same script. Nothing here was measured on a real phone.
+Nothing here was measured on a real phone.
