@@ -91,7 +91,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val acts = remember { Acts(host.graph, host.graph.scope) }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
+                CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     var started by remember { mutableStateOf(false) }
                     val cover = host.cover
