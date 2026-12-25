@@ -92,6 +92,7 @@ class NotesPageTest {
     @Test fun anEmptyPlaceSaysWhatItIsFor() {
         rule.runOnUiThread { nav.go(Page.You) }; rule.tap("Note to self")
         rule.see("A cloth only you can see"); rule.shot("notes-empty")
+        assertTrue("the words speak of the cloth above, so its bare threads are there", rule.onAllNodes(hasTestTag("notes-cloth")).fetchSemanticsNodes(false).isNotEmpty())
         rule.write("Message", "Buy lamp oil #home"); rule.tap("Send")
         rule.holds("the note is there") { notes().size == 1 }
         rule.gone("A cloth only you can see"); rule.see("Buy lamp oil"); rule.see("1 note · only on your devices")
@@ -199,9 +200,10 @@ class NotesPageTest {
         assertNotNull(rule.see("Open a hidden chat"))
     }
 
-    private fun looks(name: String, scale: Float = 1f) { fill(40); rule.work { e.save { it.copy(textScale = scale) } }; open(); rule.see("Rings tomorrow"); rule.shot("notes-$name"); assertEquals(name, emptyList<String>(), rule.stumbles()) }
+    private fun looks(name: String, scale: Float = 1f) { fill(40); rule.work { e.save { it.copy(textScale = scale) } }; open(); rule.see("Rings tomorrow"); rule.shot("notes-$name"); assertTrue("$name: the line under the title is whole", rule.uncut("notes · only on your devices")); assertEquals(name, emptyList<String>(), rule.stumbles()) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = looks("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = looks("large", 1.6f)
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun withDoubleText() = looks("double", 2f)
     @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun onATablet() = looks("tablet")
 }

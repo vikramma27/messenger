@@ -347,9 +347,9 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
 }
 
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier) = Text(
+fun Section(text: String, modifier: Modifier = Modifier, side: Dp = 20.dp) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
-    modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
+    modifier.padding(start = side, end = side, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
 
 /** Two things side by side, equally high; with large letters one below the other, so that no word is broken. */

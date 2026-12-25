@@ -309,16 +309,19 @@ private fun Inside(x: MessageItem, t: Thread) {
                 QuoteBlock(q, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
+            val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
+            // A document and a picture for one look have room for the time beside their second line: no empty line for it below.
+            val last = x.files.lastOrNull { it !in looks }?.takeIf { m.body.isEmpty() && (it.once || it.kind == FileKind.FILE) && extra.link == null }
+            val time: @Composable () -> Unit = { Meta(x, t) }
             x.files.filter { it !in looks }.forEach { f -> when {
-                f.once -> OncePiece(x, f, t)
+                f.once -> OncePiece(x, f, t, if (f === last) time else null)
                 f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t)
                 f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
-                else -> FilePiece(x, f, t)
+                else -> FilePiece(x, f, t, if (f === last) time else null)
             } }
-            val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
             extra.link?.let { LinkPiece(it, m.mine) }
             if (m.body.isNotEmpty()) Words(m.body, x, t, extra.mentions)
-            else if (looks.isEmpty() || looks.size != x.files.size) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp), page = x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()) // a sticker has no bubble
+            else if (last == null && (looks.isEmpty() || looks.size != x.files.size)) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp), page = x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()) // a sticker has no bubble
         }
     }
 }
@@ -536,19 +539,19 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
 
 /** A photo or video that can be opened once. */
 @Composable
-private fun OncePiece(x: MessageItem, f: FileRow, t: Thread) {
+private fun OncePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     val open = !x.message.mine && !f.opened && f.state != FileState.GONE
     Row(Modifier.then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp), Alignment.Center) { if (open && f.state != FileState.READY && f.state != FileState.REMOTE) Loading(f, false, LocalTint()) else Glyph(if (open || x.message.mine) R.drawable.ic_looks_one else R.drawable.ic_visibility_off) }
-        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
+        Column(Modifier.weight(1f, time != null)) { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Timed(time) { Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, it, quiet) } }
     }
 }
 
 @Composable private fun LocalTint() = androidx.compose.material3.LocalContentColor.current
 
 @Composable
-private fun FilePiece(x: MessageItem, f: FileRow, t: Thread) {
+private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val c = LocalContext.current
     val mine = x.message.mine
     Row(Modifier.clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -556,11 +559,17 @@ private fun FilePiece(x: MessageItem, f: FileRow, t: Thread) {
             val busy = mine && x.message.state == SendState.WAITING
             if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
         }
-        Column(Modifier.weight(1f, false)) {
+        Column(Modifier.weight(1f, time != null)) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
-            Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
+            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, it, if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
         }
     }
+}
+
+/** The second line of a piece, with the [time] of the message at its end. */
+@Composable
+private fun Timed(time: (@Composable () -> Unit)?, line: @Composable (Modifier) -> Unit) {
+    if (time == null) line(Modifier) else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Bottom) { line(Modifier.weight(1f)); time() }
 }
 
 @Composable

@@ -276,7 +276,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         if (self) {
             val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
             val typing = WindowInsets.isImeVisible
-            if (!notes.isNullOrEmpty() && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
+            if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
         } else PinnedStrip(chat, ::name) { jumpTo(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -365,7 +365,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1)
+                    Whole(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f) // "45 notes · only on y…" with large text
                 }
             }
         }

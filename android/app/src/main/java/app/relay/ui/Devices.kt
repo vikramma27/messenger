@@ -186,7 +186,7 @@ fun BackupPage() {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             if (cloud) CloudCard(s, !busy) { code = true }
             if (key == null && cloud) {
-                Section("Or a file of your own", Modifier.padding(top = 8.dp))
+                Section("Or a file of your own", side = 4.dp)
                 Say("The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Use a folder", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_folder) { make = true }
                 return@Column
@@ -199,7 +199,7 @@ fun BackupPage() {
             if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
-            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", Modifier.padding(top = 8.dp))
+            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", side = 4.dp)
             Card(out = 0.dp) {
                 val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()

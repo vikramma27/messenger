@@ -420,10 +420,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         // What one would switch on, before it is on: the page is not a single row on empty paper.
         BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
         Say("Your chats run together into one answer.", Type.title, Modifier.padding(horizontal = 24.dp))
-        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { w ->
-            val dye = Ui.dye.solid; val bg = Ui.c.bg
-            Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Canvas(Modifier.size(14.dp)) { knot(center, dye, bg, 6.dp.toPx(), open = true, ring = 2.dp.toPx()) }; Say(w, Type.body, color = Ui.c.text2) }
-        }
+        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
         return
     }
     ModelList(s)
