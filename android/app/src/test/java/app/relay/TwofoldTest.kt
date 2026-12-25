@@ -216,7 +216,7 @@ class TwofoldTest {
             hints = state == "mine-one"
             show(t.copy(got = if (t.settlesIn > 0) mono() else 0), night)
             captureScreenRoboImage("build/shots/twofold/$name-$state${if (night) "-dark" else ""}.png", roborazziOptions = smaller)
-            whole("$name $state")
+            whole("$name $state"); said("$name $state")
         }
     }
 
@@ -236,6 +236,25 @@ class TwofoldTest {
         assertEquals("$what: names are single", all.size, all.map { it.first.substringBeforeLast(", ").substringBefore(", empty") }.map { it.split(", ").take(2) }.toSet().size)
         println("CLOTHS $what: $least dp")
     }
+
+    /** The line under the tray is read to its end: with large letters it broke off after its first line, "You turned a lotus flower. No...". */
+    private fun said(what: String) {
+        val line = rule.onAllNodes(SemanticsMatcher("words in the status line") { n -> SemanticsActions.GetTextLayoutResult in n.config && generateSequence(n.parent) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "status" } && n.config.getOrNull(SemanticsProperties.LiveRegion) != null }, useUnmergedTree = true).fetchSemanticsNodes(false)
+        assertEquals("$what: one line that is said", 1, line.size)
+        val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); line[0].config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+        val l = out.single(); val text = l.layoutInput.text.text
+        println("SAID $what: $text (${l.lineCount})")
+        assertTrue("$what: \"$text\" is cut", (0 until l.lineCount).none { l.isLineEllipsized(it) } && (text.isEmpty() || l.getLineEnd(l.lineCount - 1) == text.length))
+    }
+
+    /** Every state of the table, on the smallest phone, with letters of twice the size and with ordinary ones. */
+    private fun allSaid(name: String) {
+        rule.setContent { Page(true) }
+        for ((state, t) in scenes()) { show(t.copy(got = if (t.settlesIn > 0) mono() else 0)); said("$name $state") }
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun largeWordsAreWhole() = allSaid("large-narrow")
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 1.3f) @Test fun largerWordsAreWhole() = allSaid("larger")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun wordsOnANarrowPhoneAreWhole() = allSaid("narrow")
 
     // ---- pictures
 

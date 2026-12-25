@@ -115,6 +115,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectableGroup
 import app.relay.R
@@ -316,7 +317,8 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 /** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
 fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
-    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines,
+    // Lines come closer with the letters. Android sets small letters larger than their share when somebody wants large ones: at a fixed height of a line, smaller letters needed more room, never fitted, and the second line was gone.
+    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = TextOverflow.Ellipsis, maxLines = lines,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */

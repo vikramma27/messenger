@@ -412,19 +412,19 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 when {
                     !told -> what
                     plan.landAt >= 0 -> "${who(by)} found the ${manyOf(p)}." + if (over) "" else if (by == me) " Go on." else if (alone) "" else " Another turn for ${within(who(by))}."
-                    plan.missAt >= 0 -> "$what Not the same."
-                    by == me -> "$what Now find the other one."
+                    plan.missAt >= 0 -> if (places) "$what Not the same." else "Not the same."
+                    by == me -> if (places) "$what Now find the other one." else "Now find the other one."
                     else -> what
                 }
             }
-            plan.foldAt >= 0 && plan.windAt >= 0 -> "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places.$next"
-            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: "Both are folded back.") + near + next
+            plan.foldAt >= 0 && plan.windAt >= 0 -> (if (places) "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places." else "A draught: two cloths change places.") + next
+            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: if (places || near.isEmpty()) "Both are folded back." else "") + near + next
             over -> ""
             yours && turned.size == 1 -> "Now find the other one."
             yours -> "Touch a cloth to unfold it, or slide and let go."
             turn >= 0 -> "${turnWords(names, turn)}."
             else -> ""
-        }
+        }.trim()
     }
     val shownTurn = if (reel.playing) events.firstOrNull { it.seat >= 0 }?.seat ?: turn else turn
     val seats = players.map { it.int("seat") }
