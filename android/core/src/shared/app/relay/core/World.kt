@@ -104,12 +104,15 @@ class Wire(private val relay: Relay) : AutoCloseable {
     private val door = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
     private val ends = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
     private val died = java.util.concurrent.atomic.AtomicInteger()
+    /** Who connects now is let in and never hears a word, as behind a network that swallows everything. */
+    @Volatile var deaf = false
 
     init {
         kotlin.concurrent.thread(isDaemon = true, name = "wire") {
             runCatching {
                 while (true) {
                     val phone = door.accept()
+                    if (deaf) { ends += phone; continue }
                     val service = java.net.Socket("127.0.0.1", relay.host.substringAfter(':').toInt())
                     ends += phone; ends += service
                     val born = died.get()
@@ -136,6 +139,9 @@ class Wire(private val relay: Relay) : AutoCloseable {
 
     /** Everything that is connected now goes dead. */
     fun die() { died.incrementAndGet() }
+
+    /** Everything that is connected now ends, and both sides hear it. */
+    fun drop() { ends.forEach { runCatching { it.close() } }; ends.clear() }
 
     override fun close() { door.close(); ends.forEach { runCatching { it.close() } } }
 }
