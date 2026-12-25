@@ -3,7 +3,7 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**716 cases, 0 of them open.**
+**717 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
@@ -17,7 +17,7 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 64 | 0 |
 | EDGES-REVIEW.md | what a second reading of the whole app found | 77 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 69 | 0 |
-| EDGES-TWOFOLD.md | the game Twofold: its secret, its lock, the hand, the table | 60 | 0 |
+| EDGES-TWOFOLD.md | the game Twofold: its secret, its lock, the hand, the table | 61 | 0 |
 
 ## What closes a case
 

@@ -19,6 +19,7 @@ def look():
         m = re.match(r'Row (\d+), card (\d+), (.*)', x[2] or '')
         if m: tray[int(m[1]), int(m[2])] = (m[3], x[3])
     return tray, ' | '.join(x[0] for x in n if x[0])
+def said(w): return re.findall(r'(?:Both are folded back|Not the same|A draught: )[^|]*', w)
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def hidden(tray): return sorted(p for p, (w, _) in tray.items() if w == 'hidden')
 def over(w): return 'Play again' in w or 'another round' in w
@@ -51,12 +52,12 @@ def turn(head, s=60):
 def unfold(head, p, name=None):
     """Touches one cloth and waits until it lies open; gives what is on it."""
     for again in range(2):
-        t, w = look(); touch(t[p][1]); end = time.time() + 8
+        t, w = look(); before = said(w); touch(t[p][1]); end = time.time() + 8
         if name: shot(name)
         while time.time() < end:
             t, w = look(); head.see(t, w)
             if t[p][0] != 'hidden': return head.known.get(p) or t[p][0]
-            if 'folded back' in w or 'Not the same' in w: return None # opened and folded back between two looks
+            if said(w) != before and said(w): return None # opened and folded back between two looks; after the third miss a draught is told instead
             time.sleep(.2)
         print('a touch was not taken:', p, w[:300], flush=True); shot('t-lost')
     raise AssertionError(f'{p} was touched twice and stays folded')
@@ -93,12 +94,12 @@ def play():
         if k in (3, 6, 10, 14): time.sleep(.2); shot(f't-middle-{k}')
         if k == 2: sh('input keyevent 3'); time.sleep(3); front(A); assert turn(head); shot('t-back') # left and opened again
         if k == 4: # ended by Android and started anew: the same tray
-            turn(head); before = {p: v[0] for p, v in look()[0].items() if v[0].startswith('empty')}; sh(f'am force-stop {A}'); time.sleep(1.5); home(A); page(A); time.sleep(1); shot('t-waits')
-            touch(next(n[3] for n in nodes() if 'Twofold' in (n[1] or '') + (n[2] or ''))); time.sleep(3) # the waiting table stands above the games
+            turn(head); before = {p: v[0] for p, v in look()[0].items() if v[0].startswith('empty')}; sh(f'am force-stop {A}'); time.sleep(1.5); home(A); page(A); see('Against the app', 30); time.sleep(.6); shot('t-waits') # the list comes from the service: until then only the games stand there
+            tap('Against the app'); time.sleep(3)
             assert turn(head); after = {p: v[0] for p, v in look()[0].items() if v[0].startswith('empty')}; assert set(before) <= set(after), f'another tray after the start: {before} {after}'; shot('t-anew')
         if k == 3: # turned to its side and back: every cloth keeps its place on the glass
             if turn(head) is None: break
-            sh('settings put system user_rotation 1'); time.sleep(3); shot('t-side'); go(Head(), k); time.sleep(.5); shot('t-side-go'); sh('settings put system user_rotation 0'); time.sleep(3); head = Head()
+            sh('settings put system user_rotation 1'); time.sleep(3); shot('t-side'); small = min(min(b[2] - b[0], b[3] - b[1]) for _, b in look()[0].values()) / (int(re.findall(r'\d+', sh('wm density'))[-1]) / 160); assert small >= 43, f'lying down a cloth is only {small:.0f} dp'; go(Head(), k); time.sleep(.5); shot('t-side-go'); sh('settings put system user_rotation 0'); time.sleep(3); head = Head()
     for i in range(8): shot(f't-end-{i}') # the last pair, the band
     time.sleep(3); s = ' | '.join(words()); shot('t-end'); print(f'{tries} tries, {pairs} pairs of mine;', s[:700]); assert 'Play again' in s and (' won' in s or 'draw' in s) and 'pairs' in s, s
     tap('Play again'); see('Start the game', 20); time.sleep(1); shot('t-next'); leave()
@@ -138,22 +139,26 @@ def pair():
 
 def call():
     """Twofold out of a video call: the tray stands under the two faces, and cloths are turned on both phones."""
+    from proofs import aside # the small window of the other phone lies over the tray: pushed aside with a finger
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call')
     if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
     tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('t-call-choice'); tap('Twofold'); time.sleep(4)
-    front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); time.sleep(6); shot('t-call-start')
+    front(B); time.sleep(2); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 20); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         done = 0
         for k in range(12):
-            p = (A, B)[k % 2]; front(p); time.sleep(1); t, w = look()
+            p = (A, B)[k % 2]; front(p); time.sleep(1); aside(); t, w = look()
             if any(m in w for m in MINE): go(Head(), k, f't-call-{k}'); done += 1; time.sleep(3)
             if done >= 4: break
         assert done >= 2, 'no cloth was turned in the call'
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
     finally:
-        front(A); time.sleep(1)
-        if not tapif('End the call'): callpage(A); press('End')
-        time.sleep(3)
+        for n in range(3): # both calls are on this one phone: Android lets only one of them run
+            front(A); time.sleep(1); aside()
+            if e2e.maybe('Back to this call', 2): time.sleep(3); aside()
+            if not tapif('End the call'): callpage(A); aside(); press('End')
+            time.sleep(4)
+            if not e2e.find('Mute') and not e2e.find('End the call'): break

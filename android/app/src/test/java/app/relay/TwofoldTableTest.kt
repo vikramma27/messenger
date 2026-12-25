@@ -379,6 +379,21 @@ class TwofoldTableTest {
         val rev = table().rev; finger(9); until("and the next can be turned") { table().rev > rev }
     }
 
+    /** A phone that lies down is as broad as a tablet: beside the list the cloths were 25 dp small. A table has the whole window there, and the list is back after it. */
+    @Config(qualifiers = "w914dp-h411dp-land")
+    @Test fun aTableHasTheWholeWindowOnAPhoneThatLiesDown() {
+        rule.see("Nothing open") // two pages side by side
+        val t = game(); go(Page.Game(t.id)); until("the tray") { ready() }
+        val density = app.resources.displayMetrics.density
+        val least = cloths().minOf { minOf(it.size.width, it.size.height) } / density
+        assertTrue("a cloth is only $least dp", least >= 43.9f)
+        val said = rule.words(); assertFalse("no list beside the table: $said", "Chats" in said || "Assistant" in said)
+        rule.shot("twofold-lying-app")
+        finger(6); until("open") { name(6).endsWith(", turned") }
+        rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+        rule.see("Nothing open"); rule.see("Chats"); rule.see("Assistant")
+    }
+
     // ---- time, leaving, the end
 
     /** The time is up: the app turns a cloth for me, and never one that it could only choose by looking under it. */
