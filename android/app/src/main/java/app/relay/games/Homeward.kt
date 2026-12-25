@@ -360,7 +360,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         ending = if (over && t.status == "done") finishOf("ludo", game.obj("result"), names, me, "All four home.") else null,
         ready = !reel.playing,
         header = header,
-        controlsHeight = if (twist) 216.dp else 160.dp, seats = {
+        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = slimControls("ludo"), seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -543,10 +543,13 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     },
             )
         }
-    }, controls = {
+    }, controls = { slim ->
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth().weight(1f)) { TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, toss, send) }
-            if (twist) Box(Modifier.fillMaxWidth().height(50.dp)) { Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }) { n -> reel.skip(); send(action("choose") { put("dice", n) }) } }
+            val patience: @Composable (Boolean) -> Unit = { alone -> Stitches(players[me].int("stitches", 0), choices, busy, reel, plan, act.events.orEmpty().any { it.seat == me }, alone) { n -> reel.skip(); send(action("choose") { put("dice", n) }) } }
+            val tail: (@Composable () -> Unit)? = if (slim && twist) { { patience(true) } } else null
+            // Slim: the die, its words and the stitches share one card, and the card gives way while a number can be chosen.
+            Box(Modifier.fillMaxWidth().weight(1f)) { if (slim && twist && choices.isNotEmpty()) patience(false) else TurnCard(t, act, plan, reel, names, moves, choices, hints, pick, busy, toss, send, slim, tail) }
+            if (twist && !slim) Box(Modifier.fillMaxWidth().height(50.dp)) { patience(false) }
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
                 if (moves.isNotEmpty()) {
@@ -559,7 +562,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     val who = if (turn >= 0) turn else me.coerceAtLeast(0)
                     val shaking = turn >= 0 && turn != me && !reel.playing && signOf(turn, "shake")?.value == 1
                     ThrowPad(!busy && rollOk, (act.game ?: game).int("dice", 0), seatDye(who).solid, seatDye(who).onSolid,
-                        if (turn < 0) "Game over" else turnWords(names, turn),
+                        if (turn < 0) "Game over" else if (turn == me) "Roll" else "Wait for your turn",
                         if (!busy && rollOk) "Hold, then let go" else if (shaking) "${nameAt(names, turn)} shakes the die" else "", toss, Modifier.weight(1f), shaking) { reel.skip(); send(action("roll")) }
                 }
             }
@@ -569,7 +572,7 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
 /** The die and what it means: the roll of whoever rolled, in their colour. */
 @Composable
-private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, toss: Throw, send: (JsonObject) -> Unit) {
+private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<String>, moves: List<JsonObject>, choices: List<Int>, hints: Boolean, pick: Int, busy: Boolean, toss: Throw, send: (JsonObject) -> Unit, slim: Boolean = false, end: (@Composable () -> Unit)? = null) {
     val c = Ui.c
     val game = t.game ?: return
     val me = t.you
@@ -581,9 +584,9 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
     val body = seatDye(roller).solid
     val pip = seatDye(roller).onSolid
     val cube = remember { Cube() }
-    Row(Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = if (slim) 10.dp else 16.dp, vertical = if (slim) 2.dp else 8.dp), Arrangement.spacedBy(if (slim) 10.dp else 16.dp), Alignment.CenterVertically) {
         Canvas(
-            Modifier.size(68.dp)
+            Modifier.size(if (slim) 50.dp else 68.dp)
                 .clearAndSetSemantics { contentDescription = if (dice in 1..6) "Die shows $dice" else "Die not rolled yet" }
                 .then(if (rolling && !busy) Modifier.clickable(role = Role.Button, onClickLabel = "Roll") { reel.skip(); send(action("roll")) } else Modifier),
         ) {
@@ -616,14 +619,16 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
                     turn >= 0 -> turnWords(names, turn)
                     else -> "Game over"
                 },
-                Type.title, lines = 1,
+                if (slim) Type.titleSmall else Type.title, lines = 1,
             )
+            val most = if (slim) 1 else 2
             val shape = shapeNames[me.coerceIn(0, 5)]
             // Never more than two short lines under the title, so that the card holds them at any text size.
-            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.", Type.bodySmall, color = c.text2, lines = 2)
-            else if (rolling) Say(if (choices.isEmpty()) "Throw the die below, or tap it." else "Throw, or choose your number.", Type.bodySmall, color = c.text2, lines = 2)
-            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2, lines = 2)
+            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.", Type.bodySmall, color = c.text2, lines = most)
+            else if (rolling) Say(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.", Type.bodySmall, color = c.text2, lines = most)
+            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2, lines = most)
         }
+        end?.invoke()
     }
 }
 
@@ -746,13 +751,13 @@ private fun outlook(m: JsonObject, names: List<String>): String {
 
 /** Patience: three stitches that fill up, and then the number of one's own choice. A new stitch is sewn before the eyes. */
 @Composable
-private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, reel: Reel, plan: Plan, ownAct: Boolean, choose: (Int) -> Unit) {
+private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, reel: Reel, plan: Plan, ownAct: Boolean, alone: Boolean = false, choose: (Int) -> Unit) {
     val c = Ui.c
     val solid = Ui.dye.solid
     // One row of fixed height: the three stitches, then the six numbers when they can be bought.
-    Row(Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, if (choices.isEmpty()) c.line else c.ink, Shape.l).padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(if (alone) Modifier else Modifier.fillMaxSize().clip(Shape.l).background(c.surface).border(1.dp, if (choices.isEmpty()) c.line else c.ink, Shape.l).padding(horizontal = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.clearAndSetSemantics { contentDescription = "Patience: $count of 3 stitches" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Canvas(Modifier.size(72.dp, 28.dp)) {
+            Canvas(if (alone) Modifier.size(60.dp, 28.dp) else Modifier.size(72.dp, 28.dp)) {
                 val ms = reel.ms
                 val w = size.width / 3; val y = size.height / 2
                 // Sewing: the newest stitch is drawn in, one arm after the other. Choosing: all three are pulled out.
@@ -780,7 +785,8 @@ private fun Stitches(count: Int, choices: List<Int>, busy: Boolean, reel: Reel, 
                 }
             }
         }
-        if (choices.isEmpty()) Say(if (count < 3) "A roll that moves nothing earns a stitch. Three buy a number." else "Three stitches: next turn you choose your number.", Type.caption, Modifier.weight(1f), c.text2, lines = 2)
+        if (alone) Unit
+        else if (choices.isEmpty()) Say(if (count < 3) "A roll that moves nothing earns a stitch. Three buy a number." else "Three stitches: next turn you choose your number.", Type.caption, Modifier.weight(1f), c.text2, lines = 2)
         else Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             (1..6).forEach { n ->
                 val can = n in choices && !busy

@@ -389,7 +389,11 @@ private fun Strip(items: List<Draft>, at: Int, onShow: (Int) -> Unit, onMove: (I
     var held by remember { mutableIntStateOf(-1) }
     var shift by remember { mutableFloatStateOf(0f) }
     items.forEachIndexed { i, d ->
-        LaunchedEffect(d) { if (d.small == null) d.small = if (d.video) Attach.frame(c, d.p.uri, 192) else runCatching { Attach.bitmap(c, d.p.uri, 192) }.getOrNull().also { if (it == null && d.p.kind == FileKind.IMAGE) d.unreadable = true } }
+        LaunchedEffect(d) {
+            if (d.small == null) d.small = if (d.video) Attach.frame(c, d.p.uri, 192) else try { Attach.bitmap(c, d.p.uri, 192) }
+            catch (x: kotlinx.coroutines.CancellationException) { throw x } // another took this place in the row: it says nothing about the picture
+            catch (_: Throwable) { if (d.p.kind == FileKind.IMAGE) d.unreadable = true; null }
+        }
         val lift by animateFloatAsState(if (held == i) 1.12f else 1f, Motion.snappy(Ui.still), label = "lift")
         Box(Modifier.offset { IntOffset(if (held == i) shift.roundToInt() else 0, 0) }.size(52.dp).scale(lift).clip(Shape.s).background(Color(0xFF2A2930)).border(2.dp, if (i == at) Ui.c.ink else Color.Transparent, Shape.s)
             .pointerInput(i, items.size) {

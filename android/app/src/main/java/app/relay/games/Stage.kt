@@ -104,6 +104,20 @@ val LocalSeatVideo = staticCompositionLocalOf<((String, Modifier) -> (@Composabl
 val LocalCallStrip = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 private val STRIP = 44.dp
+/** What stands around the board on a phone held upright, besides the controls: the line of what happens, and the gaps. */
+private val AROUND = 72.dp
+/** The row of places above it. */
+private val PLACES = 50.dp
+
+/** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
+internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
+
+/** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
+internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
+
+/** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
+internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads") 1f else 0.95f)
+internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
 /** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
 @androidx.compose.runtime.Immutable
@@ -326,7 +340,8 @@ fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names
 
 /**
  * The stage. [controls] get [controlsHeight] (grown with large text) at the bottom, in the thumb's reach;
- * the board takes all the rest. Wide screens put the board on the left and seats, status and controls beside it.
+ * the board takes all the rest. Where that would not leave it the width of the phone, and always in a call, the controls are the slim ones
+ * ([slimHeight], and they are told so): the board comes first. Wide screens put the board on the left and seats, status and controls beside it.
  * [over] lies on top of the board: it never pushes anything.
  * [kind] chooses the world behind the table; [opening] (the table's id while it is fresh) plays the opening once;
  * [ending] hangs the finale over the whole stage once [ready] (the board's own last act has played), with [header]
@@ -337,8 +352,9 @@ fun GameStage(
     seats: @Composable () -> Unit,
     board: @Composable () -> Unit,
     status: @Composable () -> Unit,
-    controls: @Composable () -> Unit,
+    controls: @Composable (slim: Boolean) -> Unit,
     controlsHeight: Dp,
+    slimHeight: Dp = controlsHeight,
     over: @Composable () -> Unit = {},
     square: Boolean = true,
     light: Color = Color.Unspecified,
@@ -356,9 +372,12 @@ fun GameStage(
     BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-        val wide = maxWidth >= 720.dp || maxWidth > maxHeight
-        val ctl = controlsHeight * fs + if (wide && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
-        val sideWidth = if (maxWidth >= 900.dp) 400.dp else 320.dp
+        val inCall = LocalCallRoom.current != null
+        val sideWidth = sideColumn(maxWidth)
+        // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
+        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs
+        val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs < min(maxWidth - 16.dp, 640.dp) * 0.94f
+        val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
         if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
@@ -369,7 +388,7 @@ fun GameStage(
                 seats()
                 Box(back) { status() }
                 Spacer(Modifier.weight(1f))
-                Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls() } }
+                Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -379,7 +398,7 @@ fun GameStage(
                 Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
-            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls() } }
+            Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }

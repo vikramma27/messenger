@@ -3,12 +3,18 @@ package app.relay
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.ClipData
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -36,6 +42,8 @@ import app.relay.ui.Attach
 import app.relay.ui.Page
 import app.relay.ui.Shrink
 import app.relay.work.Notifier
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +52,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowMediaMetadataRetriever
@@ -176,6 +185,26 @@ class ProofsAppTest {
         assertEquals("in the new order, each with its own words", listOf("The first" to 400, "The second" to 500), sent().map { it.message.body to it.files.single().width })
     }
 
+    /** One is taken out while the others are still being opened: they stay pictures. They were taken for unreadable then and went as files, as large as they are. */
+    @Test fun aPictureTakenOutWhileTheOthersAreStillBeingOpened() {
+        val dir = File(app.cacheDir, "slow").apply { mkdirs() }
+        listOf("one.jpg" to 600, "two.jpg" to 500, "three.jpg" to 400).forEach { (n, w) -> File(picture(n, w).path!!).copyTo(File(dir, n), overwrite = true) }
+        val gate = CountDownLatch(1)
+        Robolectric.buildContentProvider(SlowPictures::class.java).create("slow.pictures").get().apply { this.dir = dir; this.gate = gate }
+        talk()
+        pick(*listOf("one.jpg", "two.jpg", "three.jpg").map { Uri.parse("content://slow.pictures/$it") }.toTypedArray())
+        rule.see("1 of 3")
+        rule.tap("Take this one out")
+        rule.see("1 of 2")
+        gate.countDown()
+        waitFor("the small pictures, opened") { rule.onAllNodes(hasContentDescription("Please wait")).fetchSemanticsNodes(false).isEmpty() }
+        moment()
+        rule.tap("Send")
+        fun sent() = e.dao.latest(b.id, 10).filter { it.message.mine && it.files.isNotEmpty() }.flatMap { it.files }
+        waitFor("two pictures, made") { sent().size == 2 && sent().all { it.path != null } }
+        assertEquals("they go as pictures", listOf(FileKind.IMAGE to 500, FileKind.IMAGE to 400), sent().map { it.kind to it.width })
+    }
+
     /** M6: "Sound off" and the chosen part are kept with the picture, and the encoder is told exactly that. */
     @Test fun aVideoIsCutAndMutedBeforeItGoes() {
         val f = File(app.cacheDir, "clip.mp4").apply { writeBytes(ByteArray(4000) { it.toByte() }) }
@@ -241,4 +270,19 @@ class ProofsAppTest {
         waitFor("gone from this phone") { e.dao.latest(b.id, 10).single { it.message.guid == one }.files.single().state != FileState.READY }
         assertEquals("the other one stays", FileState.READY, e.dao.latest(b.id, 10).single { it.message.guid == two }.files.single().state)
     }
+}
+
+/** A place that hands out its pictures only when the test lets it, as one in the cloud does. */
+class SlowPictures : ContentProvider() {
+    lateinit var dir: File
+    lateinit var gate: CountDownLatch
+    private fun file(uri: Uri) = File(dir, uri.lastPathSegment!!)
+    override fun onCreate() = true
+    override fun getType(uri: Uri) = "image/jpeg"
+    override fun query(uri: Uri, columns: Array<String>?, where: String?, args: Array<String>?, order: String?): Cursor =
+        MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(file(uri).name, file(uri).length())) }
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor { gate.await(20, TimeUnit.SECONDS); return ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY) }
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+    override fun delete(uri: Uri, where: String?, args: Array<String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = 0
 }

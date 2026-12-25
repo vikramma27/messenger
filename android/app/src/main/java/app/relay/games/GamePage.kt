@@ -1,5 +1,7 @@
 package app.relay.games
 
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import app.relay.core.mono
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -227,7 +229,7 @@ fun GamePage(room: String, secret: String) {
             LocalSigns provides liveHere,
             LocalTell provides { what, value -> tables.tell(room, what, value) },
             LocalRoomCards provides roomCards,
-        ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty()) {
+        ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby") {
             val why = failed
             when {
                 t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
@@ -471,7 +473,9 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
         absent != null -> absent
         else -> closing(LocalContext.current, t) ?: ""
     }
-    Column(Modifier.fillMaxWidth().testTag("turn-strip").padding(horizontal = 16.dp)) {
+    // In a call it takes no room while there is nothing to say: the faces have it then, and the board stays where it is.
+    val high by androidx.compose.animation.core.animateDpAsState(if (call != null && line.isEmpty() && seats.getOrNull(t.you)?.auto != true && !t.canPlayFor && !t.canNudge) 0.dp else 40.dp, if (Ui.still) snap() else tween(220), label = "strip")
+    Column(Modifier.fillMaxWidth().height(high).clipToBounds().testTag("turn-strip").padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
             if (seats.getOrNull(t.you)?.auto == true) Button("Go on myself", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onBack)
@@ -660,11 +664,11 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
 
 /**
  * The table with the room of a call: above it on a phone held upright, beside it when the screen is wider than high.
- * The room is as large as the screen allows while the board and the controls stay whole; a touched face grows it, and
- * the board under it gets smaller but stays where it is. Without a call the table has the whole place.
+ * The board comes first: it gets the width of the phone, and the faces share what is left, though never less than one can see a face in.
+ * A touched face grows wide beside the others, and higher only by what a sixth of the board gives. Without a call the table has the whole place.
  */
 @Composable
-internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: String, lobby: Boolean, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
     val mw = maxWidth
     val mh = maxHeight
@@ -677,12 +681,21 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, content: @C
         Box(Modifier.weight(1f).fillMaxHeight()) { content() }
         if (room != null) {
             val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
-            room.room(cards, true, Modifier.width(mix(base, maxOf(base, mw * 0.42f))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
+            // Beside the board stands a column for the turn and the keys. A large face takes no more than a sixth of the board here either.
+            val column = sideColumn(mw - base) + 28.dp
+            val board = minOf(mw - base - column, mh - 16.dp).coerceAtLeast(0.dp)
+            room.room(cards, true, Modifier.width(mix(base, minOf(mw * 0.42f, mw - column - board * 5f / 6f).coerceAtLeast(base))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
         }
     } else Column(Modifier.fillMaxSize()) {
         if (room != null) {
-            val base = (mh * 0.23f).coerceIn(112.dp, 230.dp)
-            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, maxOf(base, minOf(mh * 0.46f, mw * 0.95f, base * 1.7f)))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
+            val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val foot = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() // the stage keeps clear of it
+            val wish = stageWish(kind, mw, fs, cards.any { it.account !in room.accounts }) + foot
+            val base = if (lobby) (mh * 0.23f).coerceIn(112.dp, 230.dp) else (mh - gap - wish).coerceIn(112.dp, maxOf(112.dp, minOf(mh * 0.36f, mw * 0.8f)))
+            // What the stage has over, and up to a sixth of the board, is what a large face may take.
+            // On a small phone it takes at least the height in which the call's buttons still stand in two rows on my narrow picture.
+            val spare = if (lobby) base * 0.7f else maxOf(mh - gap - base - wish + boardWish(kind, mw) / 6, 140.dp - base, 0.dp)
+            room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, minOf(base + spare, maxOf(base, minOf(mh * 0.46f, mw * 0.95f))))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
