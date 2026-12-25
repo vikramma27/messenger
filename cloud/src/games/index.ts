@@ -2,6 +2,7 @@
 // state changes: clients send intentions and receive a view.
 import { newBeads, restoreBeads } from "./beads.ts";
 import { newCarrom, restoreCarrom } from "./carrom.ts";
+import { newBoxes, restoreBoxes } from "./boxes.ts";
 import { newLudo, restoreLudo } from "./ludo.ts";
 import { newPairs, restorePairs } from "./pairs.ts";
 import { newVannam, restoreVannam } from "./vannam.ts";
@@ -17,6 +18,7 @@ export const Kinds: Kind[] = [
   { id: "vannam", minSeats: 2, maxSeats: 6, twist: true },
   { id: "carrom", minSeats: 2, maxSeats: 4, twist: true },
   { id: "pairs", minSeats: 1, maxSeats: 6, twist: true },
+  { id: "boxes", minSeats: 2, maxSeats: 4, twist: true },
 ];
 
 /** Start a match. Throws a plain Error for a wrong seat count or an unknown kind. */
@@ -39,6 +41,8 @@ export function newGame(kind: string, seats: number, rng: RNG | null, twist = tr
       return newCarrom(seats, rng, twist);
     case "pairs":
       return newPairs(seats, rng, twist);
+    case "boxes":
+      return newBoxes(seats, rng, twist);
   }
   throw new Error(`unknown game "${kind}"`);
 }
@@ -58,6 +62,8 @@ export function restoreGame(kind: string, snapshot: string, rng: RNG | null): Ga
       return restoreCarrom(snapshot, rng);
     case "pairs":
       return restorePairs(snapshot, rng);
+    case "boxes":
+      return restoreBoxes(snapshot, rng);
   }
   throw new Error(`unknown game "${kind}"`);
 }

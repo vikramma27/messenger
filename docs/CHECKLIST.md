@@ -97,7 +97,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->272<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->303<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -198,10 +198,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->272<!--/n--> | `cloud/test`, `npm test` |
+| Service | <!--n:service-->303<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->283<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->860<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1415<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->917<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1503<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

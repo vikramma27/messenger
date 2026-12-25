@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -124,8 +125,25 @@ internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "b
 /** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 
+/** How high the banner of the finale hangs into the stage: its cords and its cloth, grown with large text. */
+internal fun bannerHigh(fs: Float): Dp = 22.dp + 126.dp * fs
+
+/**
+ * Where the board lies beside the keys, the banner of the finale hangs over its top. A board that wants to be seen whole in the end
+ * becomes [share] of its size, stands on its own foot and moves its middle by [shift].
+ */
+internal class UnderBanner(val share: Float, val shift: Dp)
+internal val LocalUnderBanner = compositionLocalOf<UnderBanner?> { null }
+/** On a stage of [w] by [h]: a board of the size [side] whose top is at [top] and whose middle is at [middle]. */
+internal fun underBanner(w: Dp, h: Dp, side: Dp, top: Dp, middle: Dp, fs: Float): UnderBanner? {
+    val free = maxOf(top + side - bannerHigh(fs) - 8.dp, side * 0.4f)
+    if (free >= side) return null
+    val banner = if (w > h * 1.3f) 12.dp + min(520.dp, (w - 40.dp) / 2) / 2 else middle
+    return UnderBanner(free / side, maxOf(banner, free / 2 + 8.dp) - middle)
+}
+
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
-internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "carrom") 1f else 0.95f)
+internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "carrom" || kind == "boxes") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
 /** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
@@ -396,11 +414,13 @@ fun GameStage(
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
         val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
+        val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
         if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                val under = if (square) underBanner(across, high, side, 8.dp + (maxHeight - side) / 2, 8.dp + maxWidth / 2, fs) else null
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalUnderBanner provides under) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -430,7 +450,7 @@ fun GameStage(
 /**
  * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
  * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
- * behind the frame. Rosewood: evening round one lamp. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * behind the frame. Rosewood: evening round one lamp. Hemline: a sewing table under a checked cloth. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
  * Twofold: a quiet room in the evening, one warm lamp above the tray.
  * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
  */
@@ -471,6 +491,24 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
                 Brush.verticalGradient(listOf(Color(if (dark) 0xFF1A1830 else 0xFFDCD7EC).copy(alpha = 0.9f), Color(if (dark) 0xFF2A1E26 else 0xFFF1E3D6).copy(alpha = 0.85f), Color(if (dark) 0xFF3B2A1C else 0xFFF7D9B6).copy(alpha = 0.9f))) to null,
                 Brush.radialGradient(listOf(Color(0xFFF7AF44).copy(alpha = if (dark) 0.22f else 0.30f), Color.Transparent), Offset(w * 0.5f, h * 0.95f), w * 0.9f) to null,
             )
+            "boxes" -> buildList {
+                // The sewing table: a checked cloth in the game's green, and daylight falling on it from the top left.
+                val green = dye?.solid ?: c.text2
+                add(Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.75f else 0.9f), c.bg)) to null)
+                val check = 46.dp.toPx(); val band = SolidColor(green.copy(alpha = if (dark) 0.10f else 0.085f)); val line = SolidColor(green.copy(alpha = if (dark) 0.16f else 0.15f))
+                for (upright in listOf(true, false)) {
+                    val long = if (upright) w else h
+                    val bands = Path(); val lines = Path()
+                    var at = -check * 0.25f
+                    while (at < long) {
+                        for ((path, from, wide) in listOf(Triple(bands, at, check * 0.5f), Triple(lines, at + check * 0.72f, check * 0.045f)))
+                            path.addRect(if (upright) androidx.compose.ui.geometry.Rect(from, 0f, from + wide, h) else androidx.compose.ui.geometry.Rect(0f, from, w, from + wide))
+                        at += check
+                    }
+                    add(band to bands); add(line to lines)
+                }
+                add(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.45f), Color.Transparent), Offset(w * 0.15f, h * 0.05f), maxOf(w, h) * 0.8f) to null)
+            }
             "vannam" -> listOf(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) 0.45f else 0.10f), Color.Transparent, Color.Black.copy(alpha = if (dark) 0.35f else 0.06f))) to null)
             "words" -> buildList {
                 // Morning at the weaver's window: cool light and the shadow of four panes slanting across the wall.
@@ -636,7 +674,9 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
             .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) }; scope.launch { rain.snapTo(1f) } } }
             .drawBehind {
                 val k = out3(span(ms(), 0, 600))
-                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = 0.92f * k)), 0f, size.height))
+                // The quilt lies whole beside the result there: it is not faded.
+                val foot = if (kind == "boxes" && size.width > size.height * 1.3f) 0.2f else 0.92f
+                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = foot * k)), 0f, size.height))
             },
     ) {
         if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
@@ -711,7 +751,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
             drawLine(cordColor, Offset(a, -size.height * 6), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
             drawLine(cordColor, Offset(b, -size.height * 6), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
         }
-        Box(Modifier.fillMaxWidth().height(126.dp * fs).clip(Shape.l)) {
+        Box(Modifier.fillMaxWidth().height(bannerHigh(fs) - 22.dp).clip(Shape.l)) {
             when {
                 draw -> Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight().cloth(e.dye.cloth))

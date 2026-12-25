@@ -34,7 +34,7 @@ export interface Seat {
 }
 
 /** Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes. */
-const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], flick: [-1, 32767] };
+const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], flick: [-1, 32767], needle: [-1, 83] };
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
@@ -224,7 +224,7 @@ export class Rooms {
   }
 
   /**
-   * A fleeting signal from a seat (aim, shake, hold, typing, cheer, flick): checked, passed to the others who have the table open,
+   * A fleeting signal from a seat (aim, shake, hold, typing, cheer, flick, needle): checked, passed to the others who have the table open,
    * never stored. It carries one small number, never a card or a letter.
    */
   tell(account: string, id: string, what: string, value: unknown): void {

@@ -261,6 +261,7 @@ fun Emblem(kind: String, side: Dp, color: Color, ground: Color = Color.Transpare
         "beads" -> beadfallEmblem(color, p)
         "carrom" -> rosewoodEmblem(color, ground, p)
         "pairs" -> twofoldEmblem(color, ground, p)
+        "boxes" -> hemlineEmblem(color, p)
         // Three cards of a hand, the middle one in front. What lies behind a card is not seen through it, and each shows its sign where it is free.
         "vannam" -> drawIntoCanvas { on ->
             on.saveLayer(Rect(-w * 0.2f, -w * 0.2f, w * 1.2f, w * 1.2f), Paint())

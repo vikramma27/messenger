@@ -42,6 +42,7 @@ fun scriptOf(t: Table): Script = when (t.kind) {
     "beads" -> beadfallScript(t)
     "carrom" -> rosewoodScript(t)
     "pairs" -> twofoldScript(t)
+    "boxes" -> hemlineScript(t)
     else -> NONE
 }
 
