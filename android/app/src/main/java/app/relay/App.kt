@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,6 +72,8 @@ private val STAYS = setOf("vault.finger", "models")
 open class Graph(val app: Application) {
     /** The one service this app speaks to. It is built in: nobody types an address or runs anything. */
     open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
+    /** What is written into a chat goes out in that order, also while the first message still waits for the picture of its link. */
+    val turns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */
@@ -190,6 +193,8 @@ open class Graph(val app: Application) {
         }
         scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
+        // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
+        scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) app.relay.work.Timers.plan(app, e) } }
         scope.launch {
             var was = false
             visible.collect { v ->

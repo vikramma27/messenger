@@ -70,7 +70,7 @@ class CallActivity : ComponentActivity() {
                 LaunchedEffect(night) { // white marks on the dyed top; below, the controls follow the app's own theme
                     enableEdgeToEdge(SystemBarStyle.dark(0), if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000))
                 }
-                CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
+                CompositionLocalProvider(LocalActs provides acts, app.relay.ui.LocalNotice provides { acts.note }, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {

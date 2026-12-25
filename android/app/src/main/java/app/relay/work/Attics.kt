@@ -67,7 +67,7 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
     /** The copy the person asks for on the page. It goes on when they leave the page; true: everything lies there. */
     suspend fun now(e: Engine): Boolean {
         val all = e.attic.save(shelf) { free(e) }
-        if (!all) more(app, e.settings.value.atticMobile)
+        if (!all) more(app, e.settings.value.atticMobile, ExistingWorkPolicy.REPLACE) // the person has just said anew over which network it may go
         return all
     }
 
@@ -82,9 +82,9 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
             else { m.cancelUniqueWork(ALWAYS); m.cancelUniqueWork(MORE) }
         }
 
-        /** The photos and files that are still missing there, as soon as the network for them is there. */
-        fun more(c: Context, mobile: Boolean, how: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE) {
-            WorkManager.getInstance(c).enqueueUniqueWork(MORE, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<Copy>().setConstraints(rules(if (mobile) NetworkType.CONNECTED else NetworkType.UNMETERED)).build())
+        /** The photos and files that are still missing there, as soon as the network for them is there. One job waits, never a row of them: only the job itself puts its next turn behind it. */
+        fun more(c: Context, mobile: Boolean, how: ExistingWorkPolicy) {
+            WorkManager.getInstance(c).enqueueUniqueWork(MORE, how, OneTimeWorkRequestBuilder<Copy>().addTag(MORE).setConstraints(rules(if (mobile) NetworkType.CONNECTED else NetworkType.UNMETERED)).build())
         }
 
         /** Whether every byte of the present network may cost the person something. */
@@ -104,10 +104,10 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
             val e = g.ready()
             if (e.me.value == null || !e.settings.value.attic || !e.attic.due()) return Result.success()
             val s = e.settings.value
-            if (costs(applicationContext) && !s.atticMobile && System.currentTimeMillis() - s.atticLast < SPARE) return Result.success()
+            if (costs(applicationContext) && !s.atticMobile && !Backups.older(s.atticLast, System.currentTimeMillis(), SPARE)) return Result.success()
             val end = System.nanoTime() + TURN * 1_000_000
             return try {
-                if (!e.attic.save(g.attics.shelf) { System.nanoTime() < end && g.attics.free(e) }) more(applicationContext, e.settings.value.atticMobile)
+                if (!e.attic.save(g.attics.shelf) { System.nanoTime() < end && g.attics.free(e) }) more(applicationContext, e.settings.value.atticMobile, if (MORE in tags) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP)
                 Result.success()
             } catch (x: IOException) {
                 Diary.note(Diary.Kind.BACKUP_FAILED, x)

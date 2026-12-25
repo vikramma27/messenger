@@ -77,6 +77,8 @@ class CloudPageTest {
         type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("cloud-wrong")
         type("482915"); rule.holds("the account is here") { e.me.value?.id == id }
         rule.see("Notifications"); assertTrue("the chats are here", rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("this phone goes on with the copy") { e.settings.value.attic }
+        assertTrue("with the same code and the same account at Google", rule.work { e.attic.known() })
+        note("Two wicks"); rule.work { bench.graph.attics.now(e) }; assertEquals("what is new goes there, too", 2, cloud.names("chats-").size)
     }
 
     @Test fun whoForgotTheCodeTypesTheKey() {

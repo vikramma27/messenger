@@ -126,14 +126,14 @@ fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, St
     app.relay.work.Backups.Health.ASK -> "Google Drive has to be allowed again" to "The copy in your Drive has stopped. Open Backup and connect it again."
     app.relay.work.Backups.Health.FULL -> "Your Google Drive is full" to "The copy of your chats cannot grow any more. Free some space there, or leave photos and files out."
     app.relay.work.Backups.Health.CODE -> "Your backup needs a new code" to "Too many wrong codes were tried, so the old one no longer opens the copy. Open Backup and choose a new one."
-    app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
+    app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else if (last > System.currentTimeMillis()) "No backup for some days" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
 }
 
 /** The line under "Backup and recovery" in the settings. */
 fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context, now: Long = System.currentTimeMillis()): String = when {
     h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
     h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last).first
-    last == 0L -> "Not running"
+    last == 0L || last > now -> "Not running" // a day still to come: the clock was wrong when the last one was written
     else -> "Not running since ${worded(last, "dMMMM")}"
 }
 

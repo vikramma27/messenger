@@ -85,6 +85,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.foundation.layout.heightIn
 import app.relay.R
+import app.relay.core.Trouble
 import app.relay.core.Vault
 import app.relay.core.VaultFolder
 import app.relay.core.VaultItem
@@ -325,16 +326,24 @@ private fun Inside(v: Vault, trips: Trips) {
         if (uris.isEmpty()) return
         busy = "Encrypting…"
         a.run {
+            // Each for itself: one that cannot be read holds up none of the others, and what is in never goes in a second time.
+            val into = ArrayList<Uri>(); var why: Exception? = null
             try {
-                uris.forEachIndexed { i, u -> if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"; bringIn(c, v, u, folder?.id ?: 0) }
-                if (own) uris.forEach(::drop) else originals = withContext(Dispatchers.IO) { uris.filter { mayDelete(c, it) } }
+                for ((i, u) in uris.withIndex()) {
+                    if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"
+                    try { bringIn(c, v, u, folder?.id ?: 0); into += u; if (own) drop(u) }
+                    catch (x: CancellationException) { throw x }
+                    catch (x: Exception) { why = x; if (v.space == null || Trouble.of(x) == Trouble.FULL) break }
+                }
             } finally { busy = ""; if (own) uris.forEach(Taken::release) }
+            if (!own) originals = withContext(Dispatchers.IO) { into.filter { mayDelete(c, it) } }
+            why?.let { if (v.space == null) say(LOCKED_HALFWAY) else fault(it, if (uris.size > 1) "${uris.size - into.size} of ${uris.size} could not go in. " else "") }
         }
     }
     fun write(u: Uri) {
         val x = out; out = null
         if (x == null || v.space == null) { unmake(c, u); a.say(LOCKED_MEANWHILE) } // locked and opened again, or the page was made anew meanwhile
-        else { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
+        else { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { local { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
         val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = ::write
@@ -422,8 +431,11 @@ private suspend fun bringIn(c: Context, v: Vault, u: Uri, folder: Long) = withCo
     val kind = when { p.mime.startsWith("image/") -> VaultKind.PHOTO; p.mime.startsWith("video/") -> VaultKind.VIDEO; else -> VaultKind.DOCUMENT }
     if (kind == VaultKind.PHOTO) runCatching { Attach.bitmap(c, u, 320) }.getOrNull()?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) }
     if (kind == VaultKind.VIDEO) runCatching { MediaMetadataRetriever().use { m -> m.setDataSource(c, u); millis = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0; m.getFrameAtTime(0)?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) } } }
-    v.addFile(kind, p.name, p.mime, folder, w, h, millis, small) { o -> (c.contentResolver.openInputStream(u) ?: throw IOException("no file")).use { it.copyTo(o, 1 shl 16) } }
+    local { v.addFile(kind, p.name, p.mime, folder, w, h, millis, small) { o -> (c.contentResolver.openInputStream(u) ?: throw java.io.FileNotFoundException("no file")).use { it.copyTo(o, 1 shl 16) } } }
 }
+
+/** The vault never speaks to the service: a file that breaks off here is not a bad network, and must not be called one. */
+private inline fun <T> local(block: () -> T): T = try { block() } catch (x: IOException) { throw if (Trouble.of(x) == Trouble.NETWORK) IllegalStateException(x) else x }
 
 @Composable
 private fun VaultViewer(v: Vault, x: VaultItem, onTouch: () -> Unit, onMore: () -> Unit, onClose: () -> Unit) {
@@ -455,9 +467,13 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
         val now = System.currentTimeMillis()
         if (id == 0L) id = d.add(x.copy(title = title, body = body, changedAt = now)) else d.item(id)?.let { d.update(it.copy(title = title, body = body, changedAt = now)) }
     } finally { lock.unlock() } }
-    LaunchedEffect(title, body) { onTouch(); delay(600); save() }
-    fun leave() { a.graph.scope.launch { try { save() } catch (x: CancellationException) { throw x } finally { onClose() } } }
+    // On a full phone nothing is written: it is said, and the page stays with the words in it until the person gives them up.
+    var stuck by remember { mutableStateOf(false) }
+    suspend fun kept(): Boolean = try { save(); true } catch (x: CancellationException) { throw x } catch (x: Exception) { a.fault(x, "The note is not saved. "); false }
+    LaunchedEffect(title, body) { onTouch(); delay(600); kept() }
+    fun leave() { a.graph.scope.launch { if (kept()) onClose() else stuck = true } }
     BackHandler(onBack = ::leave)
+    if (stuck) Ask("Leave without saving?", "The note could not be saved. What you wrote since it was last saved would be lost.", "Leave", no = "Stay", onNo = { stuck = false }) { stuck = false; onClose() }
     PrivateKeys(true) {
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar("Note", ::leave)
@@ -508,4 +524,5 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
 /** Nothing readable that is only half there stays outside: the empty or cut file goes again. */
 private fun unmake(c: Context, u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
 
+private const val LOCKED_HALFWAY = "The vault locked itself meanwhile, so not everything went in. Open it and look what is there."
 private const val LOCKED_MEANWHILE = "The vault locked itself meanwhile, so nothing was done. Open it and try again."

@@ -70,3 +70,29 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A chat is hidden while its missed call stands outside | the sign stays and says "Missed call", without the name | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A chat in which nothing is new is opened while a missed call or a reaction of it stands outside | the sign stayed; now it goes, as after reading | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A sheet or a question holds more than the screen shows: a small phone, the largest text, many people who ask to join | the last button lay below the edge and could not be reached; now what does not fit scrolls | `PagesEdgesTest.theLastButtonOfALongSheetIsReached` |
+
+## Found by reading, in the second review of the features
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Several files are put into the vault and one of them cannot be read | the rest stayed outside, nothing said which, and a second try doubled the first ones; now each goes for itself and the number that failed is said | `ProofsVaultTest.oneFileThatCannotBeReadDoesNotStopTheOthers` |
+| A picture of the vault's own camera cannot be put in | it held up every later one and doubled the earlier ones at each opening | `ProofsVaultTest.whatWaitsForTheVaultGoesInOnce` |
+| A note in the vault cannot be saved, the phone is full | the app ended, or the page closed without the note; now it is said, and going back asks first | `ProofsVaultTest.aNoteThatCannotBeSavedIsSaidAndStays` |
+| A file breaks off inside the vault | it was called a missing connection, and the vault has none | `ProofsVaultTest.aReadableCopyThatFailsHalfWayIsRemoved` |
+| The app's own code is typed on a full phone | the app ended at every try and nobody could open it; now it says that the phone is full | `LockTest.aFullPhoneIsSaidAtTheLock` |
+| A chat is deleted on one phone of a person with two | the other phone only emptied it; its row, lists and reminders stayed | `LinkedEdgesTest.aChatDeletedOnOnePhoneIsDeletedOnTheOther` |
+| A group is emptied on one phone while the person is still in it | the group stays on both | `LinkedEdgesTest.aGroupIsNeverTakenOffTheOtherPhoneWhileOneIsInIt` |
+| A place, a poll, a card, a date or an invitation to a game that nobody fetched in thirty days | it stayed "sent" for ever; now it says "Not sent" as words do | `TalkTest.notDeliveredInThirtyDays` |
+| Somebody moves far over the map without changing the zoom | every square was kept until memory ended; now only those around | `PlaceEdgesTest.aMapKeepsOnlyWhatLiesAround` |
+| The map cannot be reached | it stayed grey without a word and never came by itself | `PlaceEdgesTest.aMapThatCannotBeReachedSaysSoAndComesLater` |
+| The copy to Google Drive waits for Wi-Fi, then mobile data is allowed | the new job stood behind the one that still waited for Wi-Fi | `CloudPageTest.oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed` |
+| The phone's clock was years ahead at the last backup and is right again | no warning for years, the last backup lay in the future | `BackupsTest.whatCountsAsStopped` |
+| The app was stopped by force, or reminders came with a backup | their alarms were not set until something was changed; now they are set as soon as the app runs | `StartEdgesTest.aReminderHasItsAlarmAgainWhenTheAppStarts` |
+| Somebody was called back to a table, and the game ends before they come | "The others are waiting for you" stayed up to an hour | `TableEdgesTest.aCallBackGoesWhenTheGameIsOver` |
+| An answer from a notification cannot be kept, the phone is full | it said "You can no longer write in this chat"; now it says that the phone is full | `SafetyAppTest.aMessageIsAnsweredFromTheNotification` |
+| A video call waits during another call, and Android was never asked for the camera | "End and answer" connected without a picture and without a word; now the page says so and leads to the settings | `CallTest.aWaitingVideoCallWithoutTheCameraSaysSo` |
+| A new phone brings the copy back from Google Drive | the chats came, but as soon as the account was there the page with the code closed and took the rest of the work with it: this phone never went on with the copy, and photos could not come from there; now the work belongs to the app, not to the page | `CloudPageTest.aNewPhoneGoesOnWhereTheOldOneStopped` |
+| Something goes wrong while a sheet is open: deleting the account or the copy without a connection, an invitation that cannot be accepted | the reason stood under the sheet, where nobody saw it; now it is said in the sheet | `PagesEdgesTest.whatGoesWrongUnderASheetIsSaidInIt`, `CloudPageTest.switchedOffItStaysOrGoes` |
+| Somebody looks into the service's storage while a message waits there | neither words nor file names nor the names of people are in it | `SafetyTest.theServiceHoldsNothingReadable` |
+| The page of a link is slow to give its picture, and the next message is written meanwhile | the words were seen by nobody for up to eight seconds and longer, and the second message went out before the first; now they wait four seconds at most, go without the picture, and in their order | `ChatRowsEdgesTest.aSlowPageNeitherKeepsWordsBackNorMixesThemUp` |
+| An answer to a status cannot go, because they are no longer connected or the phone is full | the words were gone; now they stand in the field again | `StatusEdgesTest.anAnswerThatCannotGoKeepsItsWords` |

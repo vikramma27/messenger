@@ -479,7 +479,7 @@ class Notifier(private val graph: Graph) {
         said = next
         if (next != all) runCatching { e.tx { put(Kv(SAID, json.encodeToString(SAID_OF, next).encodeToByteArray())) } } // a full phone still hears of its turn
         val looking = e.open.value == "game/${r.id}" && graph.visible.value
-        if (looking || !mine && r.calledAt == 0L) return manager.cancel(key, MESSAGE)
+        if (looking || !mine && (r.calledAt == 0L || r.status == "done")) return manager.cancel(key, MESSAGE)
         val (title, text) = when {
             now.call > was.call -> "The others are waiting for you at the table" to gameName(r.kind)
             now.nudge > was.nudge -> "The others are waiting for your move" to "${gameName(r.kind)}: you were nudged."
@@ -570,7 +570,7 @@ class ActionReceiver : BroadcastReceiver() {
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else if (app.relay.core.Trouble.storage(x) || x.message == "admins_write") app.relay.ui.explain(x) else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
             } finally { done.finish() }
         }
     }

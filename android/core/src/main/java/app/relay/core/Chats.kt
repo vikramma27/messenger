@@ -566,7 +566,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun clear(id: String, whole: Boolean) = e.tx {
         eraseChat(id, whole)
-        sync(SyncErase(chat = id))
+        sync(SyncErase(chat = id, whole = whole))
     }
 
     /** A folder with these chats. A chat may be in several folders. */
