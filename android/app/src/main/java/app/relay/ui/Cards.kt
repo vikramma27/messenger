@@ -144,8 +144,8 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         (k.phones.map { it to true } + k.mails.map { it to false }).forEach { v ->
             Row(Modifier.fillMaxWidth().clip(Shape.s).clickable { use = v }.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(if (v.second) R.drawable.ic_call else R.drawable.ic_link, size = 18.dp, tint = quiet); Say(v.first, Type.body, lines = 1) }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 10.dp, horizontal = 4.dp), color = strong, style = Type.label)
+        Timed(meta) { FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.s).clickable(onClick = go).padding(vertical = 10.dp), color = strong, style = Type.label)
             if (person != null && person.id != t.me) when (known.find { it.id == person.id }?.bond) {
                 Bond.FRIEND -> act("Message") { nav.talk(person.id) }
                 Bond.ASKED -> Say("Asked to connect", Type.label, color = quiet)
@@ -157,8 +157,7 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
                 k.phones.firstOrNull()?.let { i.putExtra(ContactsContract.Intents.Insert.PHONE, it) }; k.mails.firstOrNull()?.let { i.putExtra(ContactsContract.Intents.Insert.EMAIL, it) }
                 if (!open(c, i)) a.say("This phone has no address book app.")
             }
-            Spacer(Modifier.weight(1f)); meta()
-        }
+        } }
     }
     use?.let { (v, phone) -> Sheet({ use = null }) {
         Say(v, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -257,13 +256,12 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 8.dp, horizontal = 2.dp), color = strong, style = Type.label)
+        Timed(meta) { FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.s).clickable(onClick = go).padding(vertical = 8.dp), color = strong, style = Type.label)
             if (!m.off && !over) { act("Remind me") { who = false; val at = maxOf(m.from - 3_600_000, System.currentTimeMillis() + 60_000)
                 a.run { engine.tx { val had = remindersOf(x.message.guid).firstOrNull(); put(had?.copy(at = at, text = m.title, missed = 0) ?: Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, at)}.") } } }
             if (said.isNotEmpty()) act("Answers") { who = true }
-            Spacer(Modifier.weight(1f)); meta()
-        }
+        } }
     }
     if (who) Sheet({ who = false }) {
         Say(m.title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

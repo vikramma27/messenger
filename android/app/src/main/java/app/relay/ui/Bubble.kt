@@ -306,7 +306,7 @@ private fun Inside(x: MessageItem, t: Thread) {
         MessageKind.LIST -> ListPiece(x, t)
         MessageKind.CARD -> CardPiece(x, t) { Meta(x, t) }
         MessageKind.MEET -> MeetPiece(x, t) { Meta(x, t) }
-        MessageKind.GAME -> Column(Modifier.padding(6.dp)) { app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }); Meta(x, t, Modifier.align(Alignment.End).padding(end = 6.dp)) }
+        MessageKind.GAME -> app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }) { Meta(x, t) }
         else -> {
             if (m.forwarded > 0) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_forward, size = 14.dp, tint = quiet); Say(if (m.forwarded > 4) "Forwarded many times" else "Forwarded", Type.caption, color = quiet) }
             if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
@@ -364,9 +364,9 @@ private fun Pieces(modifier: Modifier = Modifier, content: @Composable () -> Uni
     }
 }
 
-/** The last line of a piece with the [time] of the message at its end; where both have no room side by side, the time stands below it. */
+/** The last line of a piece with the [time] of the message at its end; where both have no room side by side, the time stands below it. A row with a Spacer between them had no room left for the time with large text: it was cut, or not there at all. */
 @Composable
-private fun Timed(time: (@Composable () -> Unit)?, line: @Composable () -> Unit) {
+internal fun Timed(time: (@Composable () -> Unit)?, line: @Composable () -> Unit) {
     if (time == null) return line()
     Layout({ Box { line() }; Box { time() } }, Modifier.fillMaxWidth()) { m, k ->
         val loose = k.copy(minWidth = 0, minHeight = 0)
@@ -636,7 +636,7 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable
     fun hear(language: String? = null) { if (!busy && (text == null || language != null)) { busy = true; a.run { try { tongue = language ?: graph.assistant.tongue(f); text = graph.assistant.transcribe(f, language).orEmpty() } finally { busy = false } } } }
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
     LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
-    Column(Modifier.asCard().padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = if (time != null) 2.dp else 0.dp)) {
+    Column(Modifier.asCard().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (time != null) 2.dp else 0.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
             val left = if (long > 0) 1f - (at ?: 0L).toFloat() / long else 1f
@@ -707,10 +707,9 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
                 Timed(if (mine && live) null else ({ Meta(x, t) })) { Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; p.map.isNotEmpty() -> "Chosen on the map"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet) }
             }
         }
-        if (mine && live) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (mine && live) Box(Modifier.padding(horizontal = 6.dp)) { Timed({ Meta(x, t) }) {
             Text("Stop sharing", Modifier.clip(Shape.full).clickable { a.run { PlaceService.stop(c, x.message.guid) } }.padding(vertical = 10.dp), color = strong, style = Type.label)
-            Spacer(Modifier.weight(1f)); Meta(x, t)
-        }
+        } }
     }
 }
 
@@ -741,11 +740,10 @@ private fun PollPiece(x: MessageItem, t: Thread) {
                 Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid)) }
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Timed({ Meta(x, t) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
             if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
-            Spacer(Modifier.weight(1f)); Meta(x, t)
-        }
+        } }
     }
     if (who) Sheet({ who = false }) {
         Say(p.question, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -764,7 +762,7 @@ private fun ListPiece(x: MessageItem, t: Thread) {
     Column(Modifier.asCard().clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(kindIcon(list?.kind ?: 0), size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
         items.filter { !it.done }.take(4).forEach { Say("•  ${it.text}", Type.bodySmall, lines = 1) }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, Modifier.weight(1f), quiet); Meta(x, t) }
+        Timed({ Meta(x, t) }) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, color = quiet) }
     }
 }
 

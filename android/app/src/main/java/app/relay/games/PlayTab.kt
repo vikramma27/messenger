@@ -47,6 +47,10 @@ import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Dyed
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import app.relay.ui.Timed
+import app.relay.ui.asCard
 import app.relay.ui.cloth
 import app.relay.ui.gameName
 import app.relay.ui.shared
@@ -216,9 +220,15 @@ private fun TableRow(t: Table, place: String, note: String, onRemove: (() -> Uni
     if (onRemove != null) Button("Remove", kind = Btn.TEXT, small = true, onClick = onRemove)
 }
 
-/** The inside of an invitation bubble. */
+/** A small button has air above and below for the finger, 48 dp in all. In a card it is no part of the margin: it reaches out of its place, unseen. */
+private fun Modifier.noAir() = layout { m, k ->
+    val p = m.measure(k); val air = if (p.height <= 48.dp.roundToPx()) 4.dp.roundToPx() else 0
+    layout(p.width, p.height - 2 * air) { p.place(0, -air) }
+}
+
+/** The inside of an invitation bubble: as wide as every card in a chat and with the same margin, the drawing and the button on one edge, the [time] at the other. */
 @Composable
-fun InviteCard(message: Message, invite: GameInvite) {
+internal fun InviteCard(message: Message, invite: GameInvite, time: @Composable () -> Unit) {
     val nav = LocalNav.current
     val all by LocalActs.current.graph.tables.rooms.collectAsStateWithLifecycle()
     val t = all[invite.room]
@@ -229,16 +239,16 @@ fun InviteCard(message: Message, invite: GameInvite) {
         t.myTurn() -> "Your turn"
         else -> "Playing"
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Emblem(invite.game, 40.dp, androidx.compose.material3.LocalContentColor.current)
-            Column {
+            Box(Modifier.testTag("game-sign")) { Emblem(invite.game, 44.dp, androidx.compose.material3.LocalContentColor.current) }
+            Column(Modifier.weight(1f)) {
                 Say(gameName(invite.game), Type.titleSmall)
                 Say(state, Type.bodySmall)
                 // the timer as it is now when this phone knows the table, else as it was when the invitation was made
                 (t?.clock ?: invite.clock.takeIf { it >= 0 })?.let { Say(clockWords(it), Type.bodySmall) }
             }
         }
-        Button(if (t == null) "Join" else "Open", kind = Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) }
+        Timed(time) { Button(if (t == null) "Join" else "Open", Modifier.noAir(), Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) } }
     }
 }

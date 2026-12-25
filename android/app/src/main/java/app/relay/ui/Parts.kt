@@ -518,7 +518,7 @@ private fun Said() {
 @Composable
 internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Unit) -> Unit) -> Unit) {
     val page = LocalSaveableStateRegistry.current
-    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, content = inside) }
+    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, content = inside) } // nor does it stand in the card it was opened from
 }
 
 /** Only for things that cannot be undone, and for short questions. */

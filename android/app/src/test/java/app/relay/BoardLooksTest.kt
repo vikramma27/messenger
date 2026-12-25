@@ -279,7 +279,7 @@ class BoardLooksTest {
 
     /** What can be pressed on a board, and who plays, is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
     private fun wholeKeys(where: String) {
-        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3"))
+        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3", "Drop it", "Pull it", "Pull a bead", "Cancel"))
             for (n in rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(w), useUnmergedTree = true).fetchSemanticsNodes(false)) {
                 val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                 for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })

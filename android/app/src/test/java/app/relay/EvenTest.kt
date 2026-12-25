@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyChild
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -14,6 +15,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallNote
+import app.relay.core.Content
+import app.relay.core.GameInvite
+import app.relay.core.SendState
+import app.relay.games.action
 import app.relay.core.FileKind
 import app.relay.core.LinkCard
 import app.relay.core.Meet
@@ -76,23 +81,24 @@ class EvenTest {
     /** One of everything that can stand in a chat, the plain words between them. */
     private fun everything() = rule.work {
         val asked = other.e.chats.send(me, "Nine at the gate"); until("it arrives") { e.dao.message(asked) != null }
-        val to = other.id; val chats = e.chats; val media = e.media
+        val sent = ArrayList<String>(); val to = other.id; val chats = e.chats; val media = e.media
         suspend fun photo(kind: Int = FileKind.IMAGE) = media.prepare(kind, "image/jpeg", "lake.jpg") { it.write(picture()) }
         suspend fun sound(kind: Int, name: String) = media.prepare(kind, "audio/ogg", name, millis = 14_000, wave = "adgkmpsvyvspmkgdadgkorux") { it.write(ByteArray(3_000) { b -> b.toByte() }) }
-        chats.send(to, "Yes", reply = e.dao.message(asked))
-        chats.send(to, "The lake", listOf(photo()))
-        chats.send(to, "", listOf(photo()))
-        chats.send(to, "", listOf(photo().copy(once = true)))
-        chats.send(to, "", listOf(media.prepare(FileKind.FILE, "application/pdf", "Plan of the flat.pdf") { it.write(ByteArray(48_000)) }))
-        chats.send(to, "Read it", listOf(media.prepare(FileKind.FILE, "text/plain", "Notes.txt") { it.write(ByteArray(900)) })) // a file with words under it
-        chats.send(to, "", listOf(sound(FileKind.VOICE, "")))
-        chats.send(to, "", listOf(sound(FileKind.AUDIO, "Morning tune.ogg")))
-        chats.send(to, "", listOf(photo(FileKind.STICKER)))
+        sent += chats.send(to, "Yes", reply = e.dao.message(asked))
+        sent += chats.send(to, "The lake", listOf(photo()))
+        sent += chats.send(to, "", listOf(photo()))
+        sent += chats.send(to, "", listOf(photo().copy(once = true)))
+        sent += chats.send(to, "", listOf(media.prepare(FileKind.FILE, "application/pdf", "Plan of the flat.pdf") { it.write(ByteArray(48_000)) }))
+        sent += chats.send(to, "Read it", listOf(media.prepare(FileKind.FILE, "text/plain", "Notes.txt") { it.write(ByteArray(900)) })) // a file with words under it
+        sent += chats.send(to, "", listOf(sound(FileKind.VOICE, "")))
+        sent += chats.send(to, "", listOf(sound(FileKind.AUDIO, "Morning tune.ogg")))
+        sent += chats.send(to, "", listOf(photo(FileKind.STICKER)))
         chats.sendPlace(to, Place(48.2, 16.37, label = "The fountain"))
         chats.sendPoll(to, Poll("Where on Sunday?", listOf("The hills", "The lake")))
         chats.sendMeet(to, Meet("Picnic by the lake", e.now() + 24 * 3_600_000L))
         chats.sendCard(to, PersonCard("Guest", listOf("+1 555 0100")))
-        chats.send(to, "Look: https://example.org/", link = LinkCard("https://example.org/", "An example", "A page that stands for others"))
+        sent += chats.send(to, "Look: https://example.org/", link = LinkCard("https://example.org/", "An example", "A page that stands for others"))
+        until("everything has gone: until then a file waits, and moves down when it goes") { sent.all { g -> e.dao.message(g)!!.state != SendState.WAITING } }
         e.tx { add(Message(guid = "a-call", chat = to, sender = to, mine = false, at = e.now(), kind = MessageKind.CALL, extra = json.encodeToString(CallNote.serializer(), CallNote(false, 0, 45_000)))) }
     }
 
@@ -126,6 +132,39 @@ class EvenTest {
     @Config(qualifiers = "w412dp-h4200dp-xhdpi") @Test fun alsoInTheDark() = looks("dark", Theme.DARK)
     @Config(qualifiers = "w412dp-h6000dp-hdpi") @Test fun alsoWithDoubleText() = looks("double", scale = 2f)
     @Config(qualifiers = "w320dp-h4200dp-xhdpi") @Test fun alsoOnTheNarrowestPhone() = looks("narrow", wide = (320f - 32f - 14f) * 0.86f)
+
+    /** In a real picture the drawing and the button of a game stood 5 dp from the edge of their card, the words 5 dp from the other one, and the time 12. */
+    private fun games(name: String, theme: Int = Theme.LIGHT, scale: Float = 1f, wide: Float = 288f) {
+        rule.work {
+            val t = bench.graph.tables; val net = other.e.net()
+            val open = t.create("words", 0); val full = t.create("beads", 0); net.joinRoom(full.id, full.secret); t.load(full.id)
+            val done = t.create("words", 0); net.joinRoom(done.id, done.secret); t.op(done.id, "start"); net.play(done.id, action("stop")); e.net().play(done.id, action("stop")); t.load(done.id)
+            fun of(n: Int, room: String, kind: String, secret: String, mine: Boolean = true) = Message(guid = "a-game-$n", chat = other.id, sender = if (mine) me else other.id, mine = mine, at = e.now() + n, kind = MessageKind.GAME, state = SendState.SENT, extra = json.encodeToString(Content.serializer(), GameInvite(room, kind, secret, 0)))
+            e.tx { add(of(1, open.id, "words", open.secret)); add(of(2, full.id, "beads", full.secret)); add(of(3, done.id, "words", done.secret)); add(of(4, "a room not known here", "carrom", "secret", false)) }
+            e.save { it.copy(theme = theme, textScale = scale) }
+        }
+        rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Finished"); rule.see("2 of 2 players"); rule.see("1 of 6 players"); rule.see("Rosewood"); rule.shot("even-games-$name")
+        fun all(m: SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
+        val cards = messages(); assertEquals("${cards.map { it.first }}", 4, cards.size)
+        val signs = all(hasTestTag("game-sign")); val times = all(hasTestTag("time")); val keys = all(hasClickAction() and hasAnyChild(hasText("Open") or hasText("Join")))
+        val words = all(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text))
+        for ((said, at) in cards) {
+            fun List<Rect>.here() = filter { it.center.y in at.top..at.bottom && it.center.x in at.left..at.right }
+            val sign = signs.here().single(); val time = times.here().single(); val key = keys.here().single(); val text = words.here()
+            val where = "$name: \"$said\" at $at, sign $sign, key $key, time $time"
+            assertEquals("$where: as wide as every card", wide, at.width, 1.5f)
+            assertEquals("$where: the drawing", 12f, sign.left - at.left, 1f); assertEquals("$where: the button", 12f, key.left - at.left, 1f)
+            assertEquals("$where: the time", 12f, at.right - time.right, 1.5f)
+            assertTrue("$where: the words $text", text.all { at.right - it.right >= 11f && it.left - at.left >= 11f })
+            assertEquals("$where: above", 12f, minOf(sign.top, text.minOf { it.top }) - at.top, 1.5f)
+            assertTrue("$where: below", at.bottom - maxOf(key.bottom, time.bottom) in 10.5f..14f)
+        }
+        assertEquals(name, emptyList<String>(), rule.stumbles())
+    }
+
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi") @Test fun theCardOfAGameHasTheMarginOfEveryCard() = games("light")
+    @Config(qualifiers = "w412dp-h1200dp-xhdpi") @Test fun theCardOfAGameInTheDark() = games("dark", Theme.DARK)
+    @Config(qualifiers = "w320dp-h1900dp-xhdpi") @Test fun theCardOfAGameWithDoubleTextOnTheNarrowestPhone() = games("double-narrow", scale = 2f, wide = (320f - 32f - 14f) * 0.86f)
 
     @Test fun whatBringsSomebodyInStandsInLineWithTheNames() {
         rule.see("Bring somebody in"); rule.shot("even-list")

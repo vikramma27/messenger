@@ -148,7 +148,7 @@ def bot():
     for i in range(24):
         w = ' | '.join(words())
         if 'Play again' in w: break
-        if 'Drop it anyway' in w: shot('g-second-look'); tap('Drop it anyway'); time.sleep(2.5); continue
+        if 'Drop it' in w: shot('g-second-look'); tap('Drop it'); time.sleep(2.5); continue
         thread(random.choice((3, 4, 5, 2, 6))); time.sleep(1.5)
     shot('g-bot-end'); print(words()[:14])
 def ludo():
