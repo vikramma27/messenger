@@ -29,7 +29,7 @@ class EngineEdgesTest {
     @Before fun up() { relay = Relay() }
     @After fun down() { phones.forEach { it.close() }; relay.close() }
 
-    private suspend fun person(name: String, wired: Boolean = false) = relay.join(name, name.lowercase(), wired).also { phones += it }
+    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
     private fun phone(name: String) = Phone(name).also { phones += it }
     private suspend fun pair(): Pair<Phone, Phone> { val a = person("Host"); val b = person("Guest"); befriend(a, b); quiet(a, b); return a to b }
     private suspend fun quiet(vararg all: Phone) = all.forEach { p -> until("nothing waits on ${p.name}") { p.e.dao.outboxFlow().first() == 0 } }
@@ -88,7 +88,7 @@ class EngineEdgesTest {
     @Test fun aFileInMyNotesIsNotFreedWhileItIsNowhereElse() = runBlocking {
         val a = person("Host")
         val g = a.e.chats.send(a.id, "for me", listOf(a.photo()))
-        until("kept") { a.e.dao.files(g).singleOrNull()?.state == FileState.READY }
+        until("kept") { a.e.dao.message(g)!!.state != SendState.WAITING && a.e.dao.files(g).singleOrNull()?.state == FileState.READY }
         assertEquals(0L, a.e.media.free(a.e.dao.files(g)))
         a.e.dao.files(g).single().let { assertEquals(FileState.READY, it.state); assertTrue(a.e.files.file(it.path!!).exists()) }
         val n = phone("Tablet"); link(a, n)
@@ -260,9 +260,9 @@ class EngineEdgesTest {
 
     /** Waiting when the backup was made: on the new phone each of them can be sent again as it was, or it is said that it cannot. */
     @Test fun afterARestoreWhatHadNotGoneCanBeSentAgainWhole() = runBlocking {
-        val a = person("Host", wired = true); val b = person("Guest"); befriend(a, b); quiet(a, b)
+        val a = person("Host"); val b = person("Guest"); befriend(a, b); quiet(a, b)
         val key = a.e.account.newRecoveryKey(); a.e.account.setRecoveryKey(key)
-        a.offline()
+        a.e.beforeSend = { throw java.io.IOException("no connection") }; a.e.media.beforeUpload = { throw java.io.IOException("no connection") }
         a.e.chats.sendPoll(b.id, Poll("Tea or coffee?", listOf("Tea", "Coffee")))
         a.e.chats.sendPlace(b.id, Place(12.9, 77.6, label = "The gate"))
         val photo = a.e.chats.send(b.id, "", listOf(a.photo()))
