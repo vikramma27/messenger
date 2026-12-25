@@ -146,9 +146,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     val tag = if (sieve.startsWith("#")) sieve.drop(1) else ""
     val what = remember(sieve, notes) { if (sieve.isEmpty()) Notes.ALL else if (tag.isNotEmpty()) Notes.TAGGED else sieves(notes.orEmpty()).find { it.key == sieve }?.what ?: Notes.ALL }
     val rows = remember(notes, what, tag) { notes.orEmpty().filter { it.fits(what, tag) }.let { if (what == Notes.TAGGED) it.take(Notes.MOST) else it } }
-    val named = remember(rows, what) { if (what == Notes.TAGGED) rows.map { it.guid } else emptyList() }
-    val namedNow by rememberUpdatedState(named)
-    val items = pages(if (self) Triple(chat, what, tag) else chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300), named) {
+    val tagged = remember(rows, what) { if (what == Notes.TAGGED) rows.map { it.guid } else emptyList() }
+    val namedNow by rememberUpdatedState(tagged)
+    val items = pages(if (self) Triple(chat, what, tag) else chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300), tagged) {
         when (what) { Notes.ALL -> a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
     }
     val paged by rememberUpdatedState(items)

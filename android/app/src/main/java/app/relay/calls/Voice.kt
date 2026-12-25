@@ -193,7 +193,7 @@ internal inline fun DrawScope.voiceThread(p: Threads, loud: (Float) -> Float, t:
     val from = if (out == Out.MIDDLE) size.width / 2 else 0f
     val far = if (out == Out.MIDDLE) size.width / 2 else size.width
     if (far <= 0f) return
-    val step = 3.dp.toPx(); val pace = 6.dp.toPx() // how far the thread runs in one value
+    val step = 1.5.dp.toPx(); val pace = 6.dp.toPx() // how far the thread runs in one value
     val pitch = 30.dp.toPx() // one full twist
     val high = (mid - wide).coerceAtLeast(0f)
     for (side in if (out == Out.MIDDLE) SIDES else ONE) {

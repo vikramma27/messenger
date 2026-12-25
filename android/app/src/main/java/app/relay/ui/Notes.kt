@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -221,7 +222,8 @@ internal fun NotesCloth(rows: List<NoteRow>, small: Boolean, at: () -> Float, se
     val n = rows.size
     val eyeShare = 0.72f
     fun words(i: Int) = rows.getOrNull(i)?.let { r -> "${day(r.at)}, ${clock(context, r.at)}" + r.start.replace('\n', ' ').trim().let { if (it.isEmpty()) "" else ": $it" } }.orEmpty()
-    val drag = rememberDraggableState { d -> place = (place + d / with(context.resources.displayMetrics) { PASS.value * density }).coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat()) }
+    val pass = with(LocalDensity.current) { PASS.toPx() }
+    val drag = rememberDraggableState { d -> place = (place + d / pass).coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat()) }
     Box(Modifier.fillMaxWidth()) {
         Canvas(
             Modifier.fillMaxWidth().height(high + if (small) 0.dp else 20.dp).clipToBounds().testTag("notes-cloth")
@@ -232,8 +234,8 @@ internal fun NotesCloth(rows: List<NoteRow>, small: Boolean, at: () -> Float, se
                     } }
                     .draggable(drag, Orientation.Horizontal, startDragImmediately = false, onDragStarted = { held = true }, onDragStopped = { v ->
                         // it runs on a little, as cloth on a roll does
-                        val to = (place + v / PASS.value / density / 5f).coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat())
-                        try { if (still) place = to else animate(place, to, v / PASS.value / density, Motion.soft(true)) { x, _ -> place = x.coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat()) } } finally { held = false }
+                        val to = (place + v / pass / 5f).coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat())
+                        try { if (still) place = to else animate(place, to, v / pass, Motion.soft(true)) { x, _ -> place = x.coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat()) } } finally { held = false }
                     })
                     .semantics {
                         contentDescription = "The cloth of your notes"

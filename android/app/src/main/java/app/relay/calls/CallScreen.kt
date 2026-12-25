@@ -398,11 +398,12 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     val d = androidx.compose.ui.platform.LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (c.writing) c.writing = false else if (calm) bars = !bars } }) {
         val wide = maxWidth > maxHeight
+        val voiceRoom = if (wide || writing) 48.dp else 84.dp // the thread of whoever speaks, between the buttons and what is written
         if (filmed) {
             Films(c, live, wide)
             // One other person: their voice runs under their whole picture, just above the buttons, or at its foot when those have stepped aside.
             val foot by androidx.compose.animation.core.animateDpAsState(if (bars) low + 6.dp else 30.dp, Motion.snappy(true), label = "voice")
-            live.singleOrNull()?.let { VoiceThread(it.voice, filmDye(c.key), Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = foot).fillMaxWidth().height(if (wide) 56.dp else 84.dp).testTag("call-voice"), who = c.name, thick = 3.5.dp) }
+            live.singleOrNull()?.let { VoiceThread(it.voice, filmDye(c.key), Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = foot).fillMaxWidth().height(voiceRoom).testTag("call-voice"), who = c.name, thick = 3.5.dp) }
         }
         else Stage2(c, status(c), quality(c), rest, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f, high = high, sound = (live.firstOrNull { it.voice.speaks } ?: live.firstOrNull())?.voice) { if (c.many && !c.veiled) People(c) }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
@@ -424,8 +425,8 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         }
         // What is written stands over the picture: above the buttons, or above the voice when they have stepped aside.
         val under = if (bars) low else 0.dp
-        val voiceHigh = if (filmed && live.size == 1 && !writing) (if (wide) 56.dp else 84.dp) else 8.dp
-        WordsOver(c, words, (maxHeight - under - high - 72.dp).coerceAtLeast(72.dp), { context.startActivity(a.graph.notifier.intent("chat/${c.chat}")) }, Modifier.align(Alignment.BottomCenter).then(if (bars) Modifier else Modifier.safeBottom()).padding(start = 12.dp, end = 12.dp, bottom = under + voiceHigh + if (bars) 0.dp else 34.dp))
+        val voiceHigh = if (filmed && live.size == 1) voiceRoom else 8.dp
+        WordsOver(c, words, (maxHeight - under - high - 72.dp).coerceAtLeast(72.dp), { context.startActivity(a.graph.notifier.intent("chat/${c.chat}")) }, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).then(if (bars) Modifier else Modifier.safeBottom()).padding(start = 12.dp, end = 12.dp, bottom = under + voiceHigh + if (bars) 0.dp else 34.dp))
         AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) { low = with(d) { it.height.toDp() }; if (!c.writing) rest = low } }) { Controls(c, words, onCamera, onShare, onTable) { busy = it; if (it) bars = true } } }
     }
 }

@@ -48,6 +48,8 @@ class NotesTest {
         }
         a.e.chats.react(a.e.dao.message(said[0])!!, Notes.DONE); a.e.chats.react(a.e.dao.message(said[1])!!, "\u2764\uFE0F")
         a.e.chats.pin(a.e.dao.message(said[2])!!, true)
+        // The service's clock takes the place of the phone's when a note is accepted; until then the order may still change.
+        until("every note is accepted") { said.all { a.e.dao.message(it)!!.state == SendState.SENT } }
         val all = a.notes()
         assertEquals("no notices, nothing deleted", said.size + kinds.size + 1, all.size)
         for (what in listOf(Notes.ALL, Notes.OPEN, Notes.DONE_ONLY, Notes.PINNED, Notes.WORDS, Notes.LINKS, Notes.LOOKS, Notes.SOUNDS, Notes.FILES, Notes.CARDS))

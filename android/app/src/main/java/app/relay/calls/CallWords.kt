@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -242,7 +243,7 @@ private fun Said(c: Call, m: MessageItem, who: String, whole: Boolean, modifier:
     val words = preview(m.message, m.files.firstOrNull()?.kind ?: -1).let { if (whole && m.message.body.isNotBlank()) m.message.body else it }
     Box(modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp).clip(Shape.l).background(if (mine) p.bubbleOut else p.surface)
+            Modifier.widthIn(max = 420.dp).padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp).clip(if (mine) RoundedCornerShape(20.dp, 5.dp, 20.dp, 20.dp) else RoundedCornerShape(5.dp, 20.dp, 20.dp, 5.dp)).background(if (mine) p.bubbleOut else p.surface)
                 .then(if (mine) Modifier else Modifier.drawBehind { drawRect(dye, Offset.Zero, Size(4.dp.toPx(), size.height)) })
                 .clickable(onClickLabel = if (lost) "Try again" else if (whole) null else "Read and answer", role = Role.Button) { if (lost) a.run { chats.retry(m.message.guid) } else if (!whole) onTap() else if (m.files.isNotEmpty()) onTap() }
                 .padding(start = if (mine) 14.dp else 18.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
