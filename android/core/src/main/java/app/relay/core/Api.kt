@@ -3,6 +3,7 @@ package app.relay.core
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -500,7 +501,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             c.invokeOnCancellation { cancel() }
             enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
-                override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> r.close() }
+                // Nobody waits for it any more: it is let go on a thread of its own, for that may write to the line, and here it can be the one that draws.
+                override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> Dispatchers.IO.asExecutor().execute { r.close() } }
             })
         }
 

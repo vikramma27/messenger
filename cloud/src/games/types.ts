@@ -53,6 +53,8 @@ export interface Game {
   turn(): number;
   /** Only in games where everybody plays at the same time: all seats that can act now. */
   waiting?(): number[];
+  /** Only in games in which a move takes its time to watch: how many ms the last one needs. The next turn's time starts after it. */
+  shown?(): number;
   /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. */
   auto(seat: number): string | null;
   /** Remove a seat that left for good. */

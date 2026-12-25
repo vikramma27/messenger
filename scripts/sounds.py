@@ -75,6 +75,11 @@ SOUNDS = {
     "dialing": pluck(D4, 1.4, 0.22) + quiet(2.0),
     "bead": knock(620),  # played higher or lower for the place where the bead lands
     "dice": mix((0, knock(700, level=0.3)), (0.09, knock(880, level=0.38)), (0.17, knock(640, level=0.34)), (0.29, knock(800, level=0.42)), (0.43, knock(560, level=0.5))),
+    # Rosewood: the thread lets go, button on button, button on the edge of the board, and the fall into the net
+    "flick": mix((0, pluck(D5, 0.22, 0.34, 0.975)), (0.012, knock(330, 0.09, 0.5))),
+    "click": knock(1750, 0.06, 0.62),
+    "cushion": knock(235, 0.13, 0.6),
+    "pocket": mix((0, knock(410, 0.12, 0.42)), (0.05, swish(0.26, 0.5)), (0.17, knock(300, 0.12, 0.2))),
     "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
 }
