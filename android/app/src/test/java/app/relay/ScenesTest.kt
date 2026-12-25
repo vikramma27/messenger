@@ -1,6 +1,8 @@
 package app.relay
 
 import android.provider.Settings.Global
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -49,7 +51,7 @@ class ScenesTest {
     private fun shortened() = games.filter { name ->
         rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
             val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+            n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
             laid.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) }
         }
     }
