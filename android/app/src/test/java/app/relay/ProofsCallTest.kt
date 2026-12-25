@@ -59,7 +59,7 @@ class ProofsCallTest {
         rule.see("Weak connection")
         rule.gone("Good connection · Encrypted")
         rule.runOnUiThread { c.seats[0].weak = false; c.held = true }
-        rule.see("Another call is active")
-        rule.see("On hold")
+        rule.see("On hold while another call is active") // the reason stands once, beside the way back
+        rule.gone("Good connection"); rule.gone("Another call is active")
     }
 }

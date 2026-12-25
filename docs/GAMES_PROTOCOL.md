@@ -8,7 +8,7 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades); `"words4"` while two play Hushword with four words (section 3b), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
 | `turn` | seat that must act now, `-1` when over (words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
@@ -117,6 +117,41 @@ Colours: all greens first; then, from left to right, yellow only while the word 
 Actions: `{"type":"guess","word":"crane"}`; `{"type":"lamp"}` shows one letter not yet known, costs a row, once a game, never the last row; `{"type":"stop"}` gives up and shows the word. A word twice is `illegal_action`.
 
 Events: `guess {row,marks}`; `lamp {row}`; `found {used}`; `missed`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
+
+## 3b. Four words at once (`"words4"`, exactly 2 seats)
+
+How two people (or one and the computer) play Hushword, unless the host turns it off. It is no game of its own: a table is opened with `kind` `"words"`, and everything that is counted between people is counted as `words`. In the view of a table of Hushword `four` says what the host has chosen (`op` `set` with `{"four":false}`), and `seats[i].four` whether that person's app knows it: an app says so with `"four":true` when it opens a table or joins one. At the start four words are played if `four` holds, exactly two sit there, and each is a computer or has such an app; else the game with one word. **For older apps:** while four words are played the `kind` of the room view and of the game is `"words4"`; an app that does not know it says "Unknown game" and draws nothing. Before and after, it is `"words"`.
+
+Four hidden words lie on the table, all open from the start. Both play at once on any of them; there are no turns. The rows are shared: seven for each word, both see every guess and whose it is. A word is `found`, `closed` (seven rows and not found; then it is shown), or `left` (still open when the game ended).
+
+**Points, in one sentence: the first to show that a letter is in the word gets 1 point, the first to put it in its place 2, and whoever finds the whole word 5 more; a letter the word has twice counts twice.** Exactly: green letters are looked at first, each place counts once, for whoever was first there. Then the others from left to right: a copy of a letter counts as found when the guess shows more copies of it than all rows before have shown. So a letter found (1) can still be placed by either of them (2), but a letter placed at once does not earn the 1 as well. A letter shown by the lamp earns nobody anything, then or later.
+
+More points win; if equal, more whole words; if those are equal too, both win. Who left has lost. If nobody found anything, nobody wins. It ends when all four are found or closed, or both have stopped.
+
+```json
+{"kind":"words4","turn":0,"phase":"play","seat":0,"twist":true,"tries":7,"worth":{"near":1,"place":2,"word":5},
+ "cloths":[{"state":"open","by":-1,"fit":14,"lamp":true,
+            "rows":[{"by":0,"word":"react","marks":"yy-y-","finds":"nn-n-","points":3},{"by":1,"pos":2,"letter":"a"}],
+            "places":[{"letter":"","by":-1},{"letter":"","by":-1},{"letter":"a","by":-2},{"letter":"","by":-1},{"letter":"","by":-1}],
+            "near":[{"letter":"r","by":0},{"letter":"e","by":0},{"letter":"c","by":0}]}, ...],
+ "players":[{"seat":0,"out":false,"done":false,"words":0,"placed":0,"letters":3,"points":3}, ...],
+ "legal":[{"type":"guess","cloth":0}, ..., {"type":"lamp","cloth":0}, ..., {"type":"stop"}],"result":null}
+```
+
+* `finds`: for each letter of the row, whether it was new: `p` first in its place, `n` first shown to be in the word, `-` nothing new. `points` is what the row brought.
+* `places[i].by`: who first had that place; `-1` nobody, `-2` the lamp. `near`: letters known to be in the word that have no place yet, with their finder.
+* `answer` only when the word is found or closed, or the game is over. Who has stopped is not told the open words: the other one still plays.
+* Twist: `fit` (how many everyday words agree with all rows of that word) and `lamp` (may this person still use it, and here).
+
+Actions: `{"type":"guess","cloth":0-3,"word":"crane"}`; `{"type":"lamp","cloth":0-3}` shows both one letter in its place, takes a shared row, once for each person, never the last row; `{"type":"stop"}`. Besides the errors above: `already_tried` (that word was tried on this one, by whomever), `word_closed`. Both cost nothing.
+
+Events: `guess {cloth,row,marks,finds,points}`; `lamp {cloth,row,pos}`; `word {cloth,used}`; `closed {cloth}`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
+
+**Letters while they are typed.** The fleeting signal `draft` (WebSocket `tell`, like `aim`) carries one number: the cloth and five letters, `((((cloth*27+a)*27+b)*27+c)*27+d)*27+e` with `a` = 1 for A to 26 for Z and 0 for nothing. It is taken only while four words are played, is passed on to the others who have the table open, and is stored nowhere. `-1` asks the others to say theirs again (whoever comes, or comes back, sends it); the service answers for a computer. The app says at most three a second, always the newest, and the last one once more after half a second.
+
+**The computer** decides on a word, types it (signal `draft`) and sends it a little later; after 16 to 28 times the usual delay it goes on. Before it sends it looks again whether the word still makes sense. It guesses like the computer of the one-word game and is beaten by a person who uses all that is known.
+
+**The timer.** Each has the time for each guess on their own. When it is up the app guesses any everyday word where most rows are free, using nothing of what is known; after three in a row it leaves the shared rows alone as long as the other one plays.
 
 The hidden word is one of 1,920 everyday words, without plurals, names or rude words; 8,839 words are accepted as guesses (`cloud/src/games/wordlist.ts`). Computer players guess words that fit, but one time in three remember only the green letters; they need about 4.5 guesses.
 

@@ -398,7 +398,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
             Say("The assistant reads only this message, on this phone.", Type.caption, color = Ui.c.success)
             Say(m.body, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.s).background(Ui.c.surface2).padding(12.dp), Ui.c.text2, 6)
             if (mind is Mind.Simple || mind is Mind.Loading) MindCard(mind) { onClose(); nav.go(Page.Settings("assistant")) }
-            Section("Translate to")
+            Section("Translate to", side = 0.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { TONGUES.filter { it.first != Simple.language(m.body) }.forEach { (id, n) -> Chip(n, false) { go(Task.TRANSLATE, id) } } }
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Explain", false) { go(Task.EXPLAIN) }
@@ -420,10 +420,7 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         // What one would switch on, before it is on: the page is not a single row on empty paper.
         BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
         Say("Your chats run together into one answer.", Type.title, Modifier.padding(horizontal = 24.dp))
-        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { w ->
-            val dye = Ui.dye.solid; val bg = Ui.c.bg
-            Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Canvas(Modifier.size(14.dp)) { knot(center, dye, bg, 6.dp.toPx(), open = true, ring = 2.dp.toPx()) }; Say(w, Type.body, color = Ui.c.text2) }
-        }
+        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { Knotted(it, Modifier.padding(horizontal = 24.dp)) }
         return
     }
     ModelList(s)

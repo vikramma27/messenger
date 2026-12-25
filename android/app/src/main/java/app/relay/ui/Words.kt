@@ -46,6 +46,8 @@ fun explain(x: Throwable): String = when (x) {
         "not_your_turn" -> "It is not your turn."
         "illegal_action", "bad_action" -> "That move is not possible any more. The table has just changed."
         "unknown_word" -> "This word is not in the list. It costs no guess."
+        "already_tried" -> "This word was tried here already."
+        "word_closed" -> "This word is closed already. Take another one in hand."
         "game_over", "not_playing" -> "This game is over."
         "already_used" -> "This code was already used. Show a new one."
         "too_soon" -> "Somebody did this a moment ago. Wait a little, then try again."
@@ -213,7 +215,8 @@ fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $m
 
 /** A date with exactly these parts, in the order and words of the phone's language. */
 fun worded(at: Long, parts: String): String = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), parts), at).toString()
-fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at))
+/** The time as this phone writes it; "3:11" is never torn from its "PM" at the end of a line. */
+fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at)).replace(Regex(" (?=[AaPp]\\.?[Mm]\\.?$)"), "\u00A0")
 fun day(at: Long, now: Long = System.currentTimeMillis()): String {
     val ago = daysAgo(at, now)
     return when {

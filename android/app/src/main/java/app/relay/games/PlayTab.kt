@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,10 @@ import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.Dyed
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import app.relay.ui.Timed
+import app.relay.ui.asCard
 import app.relay.ui.cloth
 import app.relay.ui.gameName
 import app.relay.ui.shared
@@ -73,7 +78,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 /** What a game is about, in one breath. */
 fun about(kind: String) = when (kind) {
     "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
-    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time."
+    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time; two play for four words at once."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "pairs" -> "Turn two folds of cloth. Find the ones that belong together."
     "boxes" -> "Dots and boxes on cloth. Stitch a line, close a patch, and keep it."
@@ -126,7 +131,7 @@ fun PlayTab() {
                 mine.forEach { t -> Dyed(homes[t.id] ?: t.id) { TurnCard(t, place(t)) { nav.go(Page.Game(t.id)) } } }
                 listOf("Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() }, "Waiting to start" to tables.filter { it.status == "lobby" }).forEach { (title, list) ->
                     if (list.isNotEmpty()) Section(title)
-                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
+                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords) "The other one plays on" else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
                 }
                 if (closed.isNotEmpty()) Section("Closed")
                 closed.forEach { (id, x) ->
@@ -146,7 +151,7 @@ fun PlayTab() {
                 if (done.isNotEmpty()) Section("Finished")
                 done.forEach { t ->
                     val names = seatNames(t)
-                    val result = t.game?.obj("result")?.let { outcome(t.kind, it, names) } ?: "Finished"
+                    val result = t.game?.obj("result")?.let { outcome(t.plays, it, names) } ?: "Finished"
                     TableRow(t, place(t), result, { acts.run { graph.tables.leave(t.id) } }) { nav.go(Page.Game(t.id)) }
                 }
             }
@@ -216,9 +221,15 @@ private fun TableRow(t: Table, place: String, note: String, onRemove: (() -> Uni
     if (onRemove != null) Button("Remove", kind = Btn.TEXT, small = true, onClick = onRemove)
 }
 
-/** The inside of an invitation bubble. */
+/** A small button has air above and below for the finger, 48 dp in all. In a card it is no part of the margin: it reaches out of its place, unseen. */
+private fun Modifier.noAir() = layout { m, k ->
+    val p = m.measure(k); val air = if (p.height <= 48.dp.roundToPx()) 4.dp.roundToPx() else 0
+    layout(p.width, p.height - 2 * air) { p.place(0, -air) }
+}
+
+/** The inside of an invitation bubble: as wide as every card in a chat and with the same margin, the drawing and the button on one edge, the [time] at the other. */
 @Composable
-fun InviteCard(message: Message, invite: GameInvite) {
+internal fun InviteCard(message: Message, invite: GameInvite, time: @Composable () -> Unit) {
     val nav = LocalNav.current
     val all by LocalActs.current.graph.tables.rooms.collectAsStateWithLifecycle()
     val t = all[invite.room]
@@ -229,16 +240,16 @@ fun InviteCard(message: Message, invite: GameInvite) {
         t.myTurn() -> "Your turn"
         else -> "Playing"
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Emblem(invite.game, 40.dp, androidx.compose.material3.LocalContentColor.current)
-            Column {
+            Box(Modifier.testTag("game-sign")) { Emblem(invite.game, 44.dp, androidx.compose.material3.LocalContentColor.current) }
+            Column(Modifier.weight(1f)) {
                 Say(gameName(invite.game), Type.titleSmall)
                 Say(state, Type.bodySmall)
                 // the timer as it is now when this phone knows the table, else as it was when the invitation was made
                 (t?.clock ?: invite.clock.takeIf { it >= 0 })?.let { Say(clockWords(it), Type.bodySmall) }
             }
         }
-        Button(if (t == null) "Join" else "Open", kind = Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) }
+        Timed(time) { Button(if (t == null) "Join" else "Open", Modifier.noAir(), Btn.TONAL, small = true) { nav.go(Page.Game(invite.room, invite.secret)) } }
     }
 }

@@ -122,6 +122,7 @@ fun NewStatusPage(camera: Boolean) {
             androidx.activity.compose.BackHandler { leave() }
             LightBars()
             fun post() {
+                if (busy) return
                 busy = true
                 a.run { try { chats.postStory(words.trim(), style, null, hours, hidden.toSet(), known.toSet()); leave() } finally { busy = false } }
             }

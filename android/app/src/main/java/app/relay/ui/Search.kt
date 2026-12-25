@@ -65,6 +65,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     val hits = found.second; val files = filed.second
     val searched = found.first == text && filed.first == text
     val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
+    val faces = remember(chats) { chats.associateBy { it.chat.id } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {
         TopBar("", onClose, actions = {
@@ -82,7 +83,7 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
-                items(some.take(most), { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, true) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
+                items(some.take(most), { "m" + it.message.id }) { h -> Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid)) } } }
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
@@ -97,17 +98,21 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     }
 }
 
+/** A message that was found, with the face of the [chat] it stands in: people look for who said it before they read. */
 @Composable
-fun HitRow(h: Hit, words: String, withChat: Boolean, onClick: () -> Unit) = Column(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp),
+fun HitRow(h: Hit, words: String, chat: ChatItem?, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(start = 32.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically, // the columns of a chat row
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
-        Say(if (withChat) h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
-        Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
+    if (chat?.chat?.kind == ChatKind.SELF) ClothTile(52.dp) else Avatar(h.message.chat, chat?.shown ?: h.title, chat?.avatar, 52.dp, group = chat?.chat?.kind == ChatKind.GROUP)
+    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
+            Say(h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "", Type.titleSmall, Modifier.weight(1f), lines = 1)
+            Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
+        }
+        val body = remember(h.message.body, words) { around(h.message.body, words) }
+        Text(marked(body, words), color = Ui.c.text2, style = Type.bodySmall.forText(body), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    val body = remember(h.message.body, words) { around(h.message.body, words) }
-    Text(marked(body, words), color = Ui.c.text2, style = Type.bodySmall.forText(body), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 /** The part of a long text that holds the first word found. */
@@ -131,9 +136,9 @@ private fun marked(text: String, words: String): AnnotatedString {
 @Composable
 fun FileLine(f: FileItem, onClick: () -> Unit) {
     val c = LocalContext.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 72.dp).padding(start = 32.dp, end = 20.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         val small = remember(f.file.id) { tiny(f.file.thumb) }
-        Box(Modifier.size(44.dp).clip(Shape.s).background(Ui.c.surface2), Alignment.Center) {
+        Box(Modifier.size(52.dp).clip(Shape.s).background(Ui.c.surface2), Alignment.Center) {
             if (small != null) Image(small, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Glyph(when (f.file.kind) { FileKind.VOICE -> R.drawable.ic_mic; FileKind.AUDIO -> R.drawable.ic_music_note; FileKind.IMAGE -> R.drawable.ic_image; FileKind.VIDEO -> R.drawable.ic_videocam; else -> R.drawable.ic_description }, tint = Ui.c.text2)
         }

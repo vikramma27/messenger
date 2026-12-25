@@ -29,6 +29,7 @@ import app.relay.calls.Place
 import app.relay.calls.QUICK
 import app.relay.calls.Seat
 import app.relay.calls.Stage
+import app.relay.calls.floats
 import app.relay.calls.stays
 import app.relay.core.Phone
 import app.relay.core.Relay
@@ -234,6 +235,48 @@ class CallWordsTest {
         }
     }
 
+    /** Without a picture of somebody the small window would lie over the field of a chat, only to say what the line at the top says. */
+    @Test fun onlyAPictureOfSomebodyFloatsOverOtherPages() {
+        val c = call(); assertTrue(floats(c))
+        c.seats[0].picture = null; assertFalse("the camera is on, but nothing is there yet", floats(c))
+        c.seats[0].picture = "picture of Contact"; c.seats[0].camera = false; assertFalse("their camera is off", floats(c))
+        c.seats[0].camera = true; c.stage = Stage.OVER; assertFalse("the call is over", floats(c))
+        assertFalse("a voice call", floats(call(video = false)))
+    }
+
+    /** They have no camera on: the page is theirs, and one's own picture is the small one, not a whole page with their sign on one's face. */
+    @Test fun whoHasNoCameraOnIsStillWhoIsCalled() {
+        for ((name, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val c = call().also { it.seats[0].camera = false }; show(c, theme); rule.see("Camera off"); rule.shot("call-own-only-$name")
+            val own = rule.onAllNodes(hasContentDescription("Your own video")).onFirst().fetchSemanticsNode().size
+            assertTrue("one's own picture is small: $own", own.width < rule.activity.window.decorView.width / 2)
+            rule.runOnUiThread { c.seats[0].camera = true }; rule.see("Video of Contact"); rule.gone("Camera off")
+        }
+    }
+
+    private fun box(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(t), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+
+    /** Four people: who is in the lower two pictures was written under the buttons. */
+    @Test fun theLowestNamesStandAboveTheButtons() {
+        val c = call(more = 2); show(c); rule.see("Host"); rule.shot("call-four")
+        val buttons = box("Write to Contact").top
+        for (n in listOf("Host", "You")) assertTrue("$n at ${box(n)} is above the buttons at $buttons", box(n).bottom < buttons)
+        assertTrue("and stays in its own picture", box("Host").top > box("Guest").bottom)
+    }
+
+    @Test fun ownPictureHangsBelowTheNameWithLargeText() {
+        val c = call(); show(c, scale = 2f); rule.shot("call-own-large")
+        val own = rule.onAllNodes(hasContentDescription("Your own video")).onFirst().fetchSemanticsNode().boundsInRoot
+        assertTrue("the picture at $own, the time at ${box("00:00")}", own.top > box("00:00").bottom)
+    }
+
+    @Test fun theEndOfACallIsSeen() {
+        for ((name, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val c = call(video = false).also { it.from = 0; it.stage = Stage.OVER; it.note = "No answer" }; show(c, theme); rule.see("No answer"); rule.see("Call again"); rule.see("Close"); rule.shot("call-over-$name")
+            assertTrue("the cord has let go", shown("call-ends"))
+        }
+    }
+
     @Test fun theSmallWindowShowsWhoSpeaks() {
         val c = call(more = 2); show(c, small = true)
         speak(c.seats[2].voice); rule.waitForIdle(); rule.shot("voice-small")
@@ -250,5 +293,6 @@ class CallWordsTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = fits("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = fits("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = fits("large", 1.6f)
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun withDoubleText() = fits("double", 2f)
     @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun onATablet() = fits("tablet")
 }

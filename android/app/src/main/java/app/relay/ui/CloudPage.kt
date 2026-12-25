@@ -111,9 +111,11 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
     TwinCloth(part, moving = at != null, on = s.attic, Modifier.padding(vertical = 4.dp))
     if (!s.attic) {
         if (s.atticError == Attic.MOVED) NoticeCard("Another phone of yours keeps the copy in Google Drive now.", "Keep it here") { start(false) }
-        Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
             Say("Your own copy in Google Drive", Type.title)
-            Say("Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves. They are encrypted on this phone first: Google cannot read them, and we never get them. On a new phone you choose your Google account, type a code of six digits, and go on where you left off.", Type.body, color = Ui.c.text2)
+            Knotted("Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves.")
+            Knotted("They are encrypted on this phone first: Google cannot read them, and we never get them.")
+            Knotted("On a new phone you choose your Google account, type a code of six digits, and go on where you left off.")
         }
         Button("Connect Google Drive", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(true) }
     } else {
@@ -243,10 +245,10 @@ internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modi
     val words = when { moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
     val line = Path(); val measure = PathMeasure()
     Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(132.dp).clearAndSetSemantics { contentDescription = words }) {
-        val side = 84.dp.toPx(); val y = (size.height - side) / 2 + 6.dp.toPx()
-        val w = minOf(size.width, 380.dp.toPx()); val x0 = (size.width - w) / 2
+        val side = 72.dp.toPx(); val y = (size.height - side * (CLOUD_UP + CLOUD_DOWN)) / 2 + side * CLOUD_UP
+        val w = minOf(size.width, 380.dp.toPx()); val x0 = (size.width - w) / 2; val rim = 4.dp.toPx()
         val swing = sin((sway?.value ?: 0f) * 2 * PI).toFloat()
-        val left = Offset(x0 + 14.dp.toPx(), y); val right = Offset(x0 + w - side - 14.dp.toPx(), y - 8.dp.toPx())
+        val left = Offset(x0 + rim, y); val right = Offset(x0 + w - rim - side * (1 + CLOUD_OUT), y)
         // the thread between them hangs, and moves a little in the air
         val from = Offset(left.x + side, y + side * 0.62f); val to = Offset(right.x, right.y + side * 0.5f)
         line.reset(); line.moveTo(from.x, from.y)
@@ -286,14 +288,23 @@ private fun DrawScope.cloth(at: Offset, side: Float, part: Float, a: Color, b: C
     }
 }
 
-/** The outline of a cloud, laid with one thread, above the second cloth. */
+/** How far the cloud reaches beyond the cloth in it: above, from its upper edge down, and to each side, in sides of the cloth. */
+private const val CLOUD_UP = 0.36f
+private const val CLOUD_DOWN = 1.14f
+private const val CLOUD_OUT = 0.39f
+
+/** The outline of a cloud, laid with one thread round the second cloth: the cloth lies in its middle, and no corner sticks out. */
 private fun DrawScope.cloud(at: Offset, side: Float, color: Color) {
-    val p = Path(); val w = side * 1.36f; val x = at.x - side * 0.18f; val y = at.y + side * 1.14f
-    p.moveTo(x + w * 0.16f, y)
-    p.cubicTo(x - w * 0.06f, y, x - w * 0.06f, y - side * 0.6f, x + w * 0.15f, y - side * 0.62f)
-    p.cubicTo(x + w * 0.12f, y - side * 1.22f, x + w * 0.5f, y - side * 1.44f, x + w * 0.62f, y - side * 1.06f)
-    p.cubicTo(x + w * 0.86f, y - side * 1.2f, x + w * 0.98f, y - side * 0.86f, x + w * 0.88f, y - side * 0.66f)
-    p.cubicTo(x + w * 1.08f, y - side * 0.56f, x + w * 1.06f, y, x + w * 0.84f, y)
+    val p = Path()
+    fun x(v: Float) = at.x + side * v
+    fun y(v: Float) = at.y + side * v
+    fun bend(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = p.cubicTo(x(a), y(b), x(c), y(d), x(e), y(f))
+    p.moveTo(x(0.02f), y(CLOUD_DOWN))
+    bend(-0.46f, 1.14f, -0.5f, 0.44f, -0.2f, 0.34f)
+    bend(-0.34f, -0.06f, 0.04f, -0.34f, 0.3f, -0.16f)
+    bend(0.42f, -0.42f, 0.74f, -0.42f, 0.86f, -0.14f)
+    bend(1.14f, -0.3f, 1.38f, 0.02f, 1.2f, 0.34f)
+    bend(1.5f, 0.44f, 1.46f, 1.14f, 0.98f, 1.14f)
     p.close()
     drawPath(p, color, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = future()))
 }

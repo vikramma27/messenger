@@ -212,6 +212,9 @@ open class GamesTest {
         assertEquals("nobody else hears of it", rev to false, table().rev to other.e.settings.value.gameHints)
         rule.tap("Hints")
         until("no hints") { !e.settings.value.gameHints }
+        assertEquals("four words are the rule for two", true, table().four)
+        rule.tap("Four words at once") // the host chooses the game with one word
+        until("one word") { table().four == false }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
         fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }
@@ -344,9 +347,11 @@ open class GamesTest {
         go(Page.NewGame("ludo", other.id))
         rule.tap("Open a table")
         rule.see("Waiting for someone to join")
+        rule.see("3 open seats"); rule.shot("lobby-seats") // one row for all of them, not the same row three times
+        assertEquals(1, rule.onAllNodes(hasText("Waiting for someone to join")).fetchSemanticsNodes().size)
         val t = table()
         runBlocking { until("invitation") { other.text(e.me.value!!.id).isNotEmpty() || other.e.dao.latest(e.me.value!!.id, 10).isNotEmpty() }; other.e.net().joinRoom(t.id, t.secret) }
-        rule.see("Contact")
+        rule.see("Contact"); rule.see("2 open seats")
         rule.tap("Start the game")
         rule.waitUntil(20_000) { rule.waitForIdle(); table().status == "playing" }
         relay.down()

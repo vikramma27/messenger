@@ -248,7 +248,7 @@ internal fun NotesCloth(rows: List<NoteRow>, small: Boolean, at: () -> Float, se
             val lines = ((high.toPx() - y0 * 2) / h).toInt().coerceAtLeast(3)
             val eye = size.width * eyeShare
             val b = beat.value; val p = place
-            val edge = eye + (p + 0.5f) * w // where the cloth ends and the bare threads begin
+            val edge = if (n == 0) 0f else eye + (p + 0.5f) * w // where the cloth ends and the bare threads begin: all of them are bare without a note
             val cols = (size.width / w).toInt() + 2
             val first = ((p - (size.width - eye) / w).toInt() - 1).coerceAtLeast(0)
             val last = (first + cols).coerceAtMost(n - 1)

@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +32,7 @@ import app.relay.core.Duel
 import app.relay.core.Theme
 import app.relay.games.FirstMeeting
 import app.relay.games.HeadToHeadBody
+import app.relay.games.stripWide
 import app.relay.games.gameKinds
 import app.relay.games.PersonScores
 import app.relay.games.Score
@@ -177,6 +180,21 @@ class DuelLooksTest {
         assertTrue("no game is counted that is not there", contact.keys.all { it in gameKinds })
     }
 
+    /** A row of seven scores had a hole at its end on a phone 360 dp wide; and each game that was never played took a card as tall as a played one. */
+    @Test fun sevenGamesStandEvenly() {
+        assertEquals("a usual phone", 7, stripWide(7, 351.dp)); assertEquals("a narrow one", 7, stripWide(7, 300.dp)); assertEquals("the narrowest: two lines", 4, stripWide(7, 260.dp))
+        rule.setContent { Stage(true) }
+        shown = { Person() }; rule.waitForIdle()
+        val new = gameKinds.filter { it !in contact.keys }
+        assertEquals("one heading for all of them", 1, rule.onAllNodes(hasText("NOT PLAYED YET")).fetchSemanticsNodes().size)
+        val rows = new.map { k -> rule.onAllNodes(hasText(app.relay.ui.gameName(k)) and hasClickAction()).fetchSemanticsNodes().single().boundsInRoot }
+        assertEquals("the same edges", 1, rows.map { it.left to it.right }.distinct().size)
+        for (r in rows) assertTrue("a row, not a card: $r", r.height / rule.density.density <= 100f)
+        shown = { HeadToHeadBody("guest-2", "Guest", emptyMap()) {} }; rule.waitForIdle()
+        assertEquals("nothing played: they are all invitations", gameKinds.size, gameKinds.count { k -> rule.onAllNodes(hasText(app.relay.ui.gameName(k)) and hasClickAction()).fetchSemanticsNodes().size == 1 })
+        rule.onAllNodes(hasText("PLAY TOGETHER")).fetchSemanticsNodes().single()
+    }
+
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phone() {
         shoot("phone", states())
@@ -189,7 +207,7 @@ class DuelLooksTest {
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun small() = shoot("small", states().filter { it.first in setOf("end-long", "play", "person", "lobby") }, listOf(false))
+    @Test fun small() = shoot("small", states().filter { it.first in setOf("end-long", "play", "person", "lobby") }, listOf(false, true))
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun tablet() = shoot("tablet", states().filter { it.first in setOf("end-lead", "play", "person") }, listOf(false, true))

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -400,7 +401,7 @@ fun MessageInfoPage(guid: String) {
             if (m.mine) {
                 val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
                 val by = receipts.associateBy { it.who }
-                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Item(names[id]?.shown ?: "Somebody", at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
+                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
                 part("Not delivered yet", people.filter { by[it] == null }) { 0 }
@@ -409,6 +410,16 @@ fun MessageInfoPage(guid: String) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** Somebody who has a message, or not yet: the face, the name, and when. */
+@Composable
+private fun Reader(id: String, p: Contact?, time: String?) = Row(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    val name = p?.shown ?: "Somebody"
+    Avatar(id, name, p?.avatar, 40.dp)
+    Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 1); if (time != null) Say(time, Type.bodySmall, color = Ui.c.text2) }
 }
 
 // ---- nobody in between

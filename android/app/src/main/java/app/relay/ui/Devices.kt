@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.BuildConfig
 import app.relay.R
@@ -183,10 +185,10 @@ fun BackupPage() {
     val on = key != null && s.backupFolder.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         TopBar("Backup", { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             if (cloud) CloudCard(s, !busy) { code = true }
             if (key == null && cloud) {
-                Section("Or a file of your own", Modifier.padding(top = 8.dp))
+                Section("Or a file of your own", side = 4.dp)
                 Say("The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Use a folder", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_folder) { make = true }
                 return@Column
@@ -199,7 +201,7 @@ fun BackupPage() {
             if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
-            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", Modifier.padding(top = 8.dp))
+            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", side = 4.dp)
             Card(out = 0.dp) {
                 val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
@@ -224,7 +226,11 @@ private fun folderName(tree: String): String = if (tree.isEmpty()) "" else runCa
 
 @Composable
 private fun KeyBlock(key: String) = Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(vertical = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-    key.chunked(5).chunked(3).forEach { row -> Say(row.joinToString("  "), Type.title.copy(letterSpacing = 2.sp)) }
+    key.chunked(5).chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(row.joinToString("  ")) }) {
+            row.forEach { Box(Modifier.weight(1f).padding(horizontal = 4.dp), Alignment.Center) { Whole(it, Type.title.copy(letterSpacing = 1.5.sp), color = Ui.c.text, least = 0.4f) } }
+        }
+    }
 }
 
 /** Shows a new key and lets nobody go on before a part of it was typed from paper. */
@@ -242,8 +248,9 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     BackHandler { if (check) check = false else onClose() }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             if (!check) {
+                BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(120.dp)) // the same spool that stands for a backup while one is brought back
                 Say("Write this down and keep it away from this phone. It is the only thing that opens a backup. Nobody can give it to you again.", Type.body, color = Ui.c.text2)
                 KeyBlock(key)
                 Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key), true) }
