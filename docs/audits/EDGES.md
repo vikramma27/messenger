@@ -3,11 +3,11 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**992 cases, 0 of them open.**
+**997 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
-| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 84 | 0 |
+| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 85 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 77 | 0 |
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 31 | 0 |
 | EDGES-FOURWORDS.md | Hushword for two: four words at once | 64 | 0 |
@@ -15,9 +15,9 @@ goes wrong is repaired. It holds until the app is finished.
 | EDGES-HEMLINE.md | Hemline: dots and boxes on cloth | 64 | 0 |
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 88 | 0 |
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |
-| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 93 | 0 |
+| EDGES-PAGES.md | voice messages and music, notes, lists, reminders, sharing, assistant, viewer, sounds, wallpapers, linked phones | 96 | 0 |
 | EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 67 | 0 |
-| EDGES-REVIEW.md | what a second reading of the whole app found | 144 | 0 |
+| EDGES-REVIEW.md | what a second reading of the whole app found | 145 | 0 |
 | EDGES-ROSEWOOD.md | Rosewood: carrom on a polished board | 73 | 0 |
 | EDGES-SERVICE.md | the service, the invitation page, the website | 69 | 0 |
 | EDGES-TWOFOLD.md | the game Twofold: its secret, its lock, the hand, the table | 61 | 0 |

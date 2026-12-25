@@ -30,6 +30,8 @@ class Media internal constructor(private val e: Engine) {
 
     /** Set by the app: true on mobile data or a metered network. */
     @Volatile var metered: () -> Boolean = { false }
+    /** Set by the app: true abroad, on another company's network. */
+    @Volatile var roaming: () -> Boolean = { false }
 
     private val uploads = Channel<Unit>(Channel.CONFLATED)
     private val repeats = Channel<Unit>(Channel.CONFLATED)
@@ -343,7 +345,7 @@ class Media internal constructor(private val e: Engine) {
         fun packet(b: Have) = json.encodeToString(Packet.serializer(), p.copy(body = b))
         if (!e.tx { with(e.finder) { may(row.targets, p.group) } }) { e.tx { dropOutbox(row.id) }; return } // blocked or removed since
         val f = e.tx { with(e.finder) { held(answer.target, answer.hash) } }
-        if (f != null && metered() && f.kind !in e.settings.value.autoMobile) {
+        if (f != null && (roaming() || metered() && f.kind !in e.settings.value.autoMobile)) {
             e.tx { update(row.copy(nextAt = e.now() + 15 * 60_000)) } // big files for others do not cost this person's mobile data
             return
         }
@@ -372,7 +374,9 @@ class Media internal constructor(private val e: Engine) {
         e.scope.launch {
             val f = e.tx { file(id) } ?: return@launch
             val s = e.settings.value
-            if (f.kind in (if (metered()) s.autoMobile else s.autoWifi) && !f.once) fetch(id)
+            val wanted = if (metered() || roaming()) s.autoMobile else s.autoWifi
+            // Abroad only what is small loads by itself; the rest waits for a touch, or for the next time at home.
+            if (f.kind in wanted && !f.once && (!roaming() || f.kind == FileKind.VOICE)) fetch(id)
         }
     }
 

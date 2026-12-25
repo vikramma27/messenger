@@ -4,6 +4,8 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.async
 import android.app.Application
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.provider.Settings.Global
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +40,8 @@ import app.relay.work.Attics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
  * A test that stands still says where. Three minutes after its app has started, if no other has started since, the place of every thread is
@@ -72,9 +76,18 @@ class BenchApp : App() {
         Robolectric.buildContentProvider(InitializationProvider::class.java).create()
         aNewProcess(this)
         wakeTheScreen()
+        atHome(this)
         phone = Phone("Local User phone", start = false, context = this)
         return BenchGraph(this, phone)
     }
+}
+
+/** The stand-in for a phone knows nothing of its networks; the app would take it for a phone abroad, without internet. */
+private fun atHome(app: Application) {
+    val all = app.getSystemService(ConnectivityManager::class.java)
+    for (n in all.allNetworks) shadowOf(all).setNetworkCapabilities(n, ShadowNetworkCapabilities.newInstance().also { c ->
+        for (what in listOf(NetworkCapabilities.NET_CAPABILITY_INTERNET, NetworkCapabilities.NET_CAPABILITY_VALIDATED, NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)) shadowOf(c).addCapability(what)
+    })
 }
 
 /**

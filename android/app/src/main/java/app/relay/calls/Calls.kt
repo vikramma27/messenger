@@ -131,6 +131,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var saved: Job? = null
     val seats = mutableStateListOf<Seat>()
     val others get() = seats.filter { it.here }
+    /** How many are in the call or still rung: a table waits for them. */
+    val expected get() = seats.count { it.place != Place.GONE }
     val weak get() = others.any { it.weak }
     /** More than two people: a group, or somebody was added. */
     val many get() = group || seats.size > 1

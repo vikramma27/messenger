@@ -37,6 +37,7 @@ import app.relay.core.Writes
 import app.relay.ui.AppTheme
 import app.relay.ui.Handover
 import app.relay.ui.LocalHaptics
+import app.relay.ui.LocalLetters
 import app.relay.ui.Needle
 import app.relay.ui.Say
 import app.relay.ui.Shape
@@ -77,7 +78,7 @@ class StrandLooksTest {
     @Composable
     private fun Lab(night: Boolean, still: Boolean = false, group: Boolean = false, rtl: Boolean = false, scale: Float = 1f) = AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, still) {
         val d = LocalDensity.current
-        CompositionLocalProvider(LocalHaptics provides false, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, LocalDensity provides Density(d.density, scale)) {
+        CompositionLocalProvider(LocalHaptics provides false, LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr, LocalDensity provides Density(d.density, scale), LocalLetters provides scale) {
             Column(Modifier.testTag("lab").width(412.dp).background(Ui.dye.ground).padding(top = 8.dp, bottom = 8.dp)) {
                 Earlier("See you at six?")
                 if (sent) Earlier("On my way, ten minutes", tied = true)
