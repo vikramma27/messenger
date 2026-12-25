@@ -2,8 +2,8 @@
 
     python scripts/licences.py
 
-Reads the exact list of parts (android/app/gradle.lockfile) and the .pom files Gradle has downloaded for them, so it runs after a
-build. The job Lint runs it as well and fails when what is written here is not what it finds. Writes
+Reads the exact list of parts (android/app/gradle.lockfile) and the .pom file of each: from what Gradle has downloaded, or else from
+the places the parts come from. The job Lint runs it as well and fails when what is written here is not what it finds. Writes
 android/app/src/main/assets/licences.txt (shown in the app) and docs/DEPENDENCY_LICENSES.md.
 Stops with an error when a part has no known licence, so nothing slips through unseen.
 
@@ -15,11 +15,17 @@ Stops with an error when a model on the list is missing from scripts/licence-not
 import os
 import re
 import sys
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1"
+PLACES = ("https://dl.google.com/dl/android/maven2/", "https://repo1.maven.org/maven2/", "https://build-artifacts.signal.org/libraries/maven/")
 NAMES = [
     (r"apache", "Apache-2.0"), (r"agpl|affero", "AGPL-3.0"), (r"\bmit\b", "MIT"), (r"bsd.*3|3.*clause|new bsd|revised bsd", "BSD-3-Clause"),
     (r"bsd", "BSD"), (r"ml kit", "ML Kit Terms of Service"), (r"android software development kit", "Android SDK licence"), (r"cc0|public domain", "Public domain"),
@@ -34,13 +40,33 @@ def text(node, tag):
     return found.text.strip() if found is not None and found.text else ""
 
 
+@cache
+def pom(group, name, version):
+    """The description a part comes with, or None. Gradle clears away what it has read once, so it is often asked for again."""
+    here = next((CACHE / group / name / version).glob("*/*.pom"), None)
+    if here is not None:
+        return here.read_bytes()
+    for place in PLACES if group.startswith(("androidx", "com.google", "com.android")) else PLACES[1:] + PLACES[:1]:
+        for go in range(3):
+            try:
+                with urllib.request.urlopen(f"{place}{group.replace('.', '/')}/{name}/{version}/{name}-{version}.pom", timeout=20) as r:
+                    return r.read()
+            except urllib.error.HTTPError as x:
+                if x.code in (403, 404):
+                    break
+            except OSError:
+                pass
+            time.sleep(1 + go)
+    return None
+
+
 def licence(group, name, version, depth=0):
     if f"{group}:{name}" in KNOWN:
         return KNOWN[f"{group}:{name}"]
-    pom = next((CACHE / group / name / version).glob("*/*.pom"), None)
-    if pom is None or depth > 5:
+    said = pom(group, name, version) if depth <= 5 else None
+    if said is None:
         return None
-    root = ElementTree.parse(pom).getroot()
+    root = ElementTree.fromstring(said)
     for one in root.findall("{*}licenses/{*}license"):
         said = text(one, "name") + " " + text(one, "url")
         for pattern, short in NAMES:
@@ -110,9 +136,10 @@ def main():
         doc.write_text(with_models(head) + "<!-- generated -->" + rest, encoding="utf-8", newline="\n")
         print(f"{len(models())} models")
         return
-    parts, missing = [], []
-    for group, name, version in app():
-        found = licence(group, name, version)
+    parts, missing, all_ = [], [], app()
+    with ThreadPoolExecutor(12) as many:
+        answers = list(many.map(lambda x: licence(*x), all_))
+    for (group, name, version), found in zip(all_, answers):
         if found is None:
             missing.append(f"{group}:{name}:{version}")
         else:
@@ -123,7 +150,7 @@ def main():
     groups = {}
     for group, name, _, short, _ in parts:
         groups.setdefault(short, {}).setdefault(group, []).append(name)
-    notes = (ROOT / "scripts/licence-notes.txt").read_text(encoding="utf-8").strip()
+    notes = (ROOT / "scripts/licence-notes.txt").read_text(encoding="utf-8").split("== For the website only")[0].strip()
     lines = ["This app is free software under the GNU Affero General Public License, version 3. Whoever has the app may ask for its source code.", ""]
     for short in sorted(groups):
         lines += [short.upper(), ""] + [f"{g}: {', '.join(sorted(n))}" for g, n in sorted(groups[short].items())] + [""]

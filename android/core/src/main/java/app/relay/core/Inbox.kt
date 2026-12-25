@@ -117,7 +117,7 @@ internal class Inbox(private val e: Engine) {
     /** A copy from another phone of the same person. */
     private fun Tx.own(m: Me, d: Delivery, p: Packet) {
         when (val b = p.body) {
-            is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
+            is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat, seen = true)); e.upkeep() } }
             is Past -> if (b.to == m.device && b.packet.body !is Past) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
             is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } }; b.link?.let { e.account.came(d.fromDevice, it) } }
