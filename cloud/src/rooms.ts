@@ -391,10 +391,11 @@ export class Rooms {
   }
 
   /**
-   * Arms the clocks of the seats that have to act. Computers move after a short while. A person has a timer only when the host
-   * switched it on and somebody else waits: its time starts after a moment in which the last move is shown, and a move that comes
-   * within a little grace after the end still counts. A person whose phone is away when the turn starts gets the time when it is
-   * back, or is played for after a while. Going away during the turn changes nothing: the service keeps the time, not the phone.
+   * Arms the clocks of the seats that have to act. Computers move after a short while. A person has a timer when the host
+   * switched it on, also alone with computers: its time starts after a moment in which the last move is shown, and a move that
+   * comes within a little grace after the end still counts. A person whose phone is away when the turn starts gets the time when
+   * it is back, or is played for after a while. Going away during the turn changes nothing: the service keeps the time, not the
+   * phone. Only alone with computers nobody waits: there the time stops while the phone is away, and nothing is played for them.
    * [acted]: the seat that just moved gets fresh time (in a turn game every step does); -2: nothing moved, every time stays.
    */
   private schedule(r: Room, acted = -1): void {
@@ -453,22 +454,23 @@ export class Rooms {
         r.at[i] = keep && old > 0 ? (slow > 0 ? old : Math.min(old, next)) : next;
         continue;
       }
-      if (r.clock === 0 || people < 2) continue; // no timer, or nobody waits: nobody is hurried
+      if (r.clock === 0) continue; // no timer: nobody is hurried
       if ((s.missed ?? 0) >= MISSES) {
         // On common rows every guess of the app takes one from the others: while one of them plays, it leaves this person's alone.
         if (r.game.shared && on.some((j) => j !== i && (r.seats[j]!.missed ?? 0) < MISSES)) continue;
         r.at[i] = keep && old > 0 ? old : now + cfg.botDelayMs + watch;
         continue;
       }
-      if (keep && (was.ends[i] ?? 0) > 0) {
+      const here = this.h.online(s.account ?? "");
+      if (keep && (was.ends[i] ?? 0) > 0 && (here || people >= 2)) {
         r.ends[i] = was.ends[i]!;
         r.at[i] = old;
         continue;
       }
-      if (!this.h.online(s.account ?? "")) {
+      if (!here) {
         const gone = keep && (was.away[i] ?? 0) > 0 ? was.away[i]! : now;
         r.away[i] = gone;
-        r.at[i] = gone + cfg.absentMs;
+        if (people >= 2) r.at[i] = gone + cfg.absentMs;
         continue;
       }
       r.ends[i] = Math.max(now, r.begins) + Math.max(cfg.clockAllowanceMs, watch) + r.clock * cfg.clockSecondMs;

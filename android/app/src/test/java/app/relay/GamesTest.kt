@@ -426,6 +426,27 @@ open class GamesTest {
         rule.see("No timer")
     }
 
+    /** Alone against the computer the timer counts down as well; the time is up: the app makes one move and says so. */
+    @Test fun theTimerRunsAgainstTheComputer() {
+        go(Page.NewGame("beads"))
+        rule.tap("Play against the app")
+        rule.tap("Turn timer")
+        until("on") { table().clock == 30 }
+        rule.tap("10 s")
+        until("10") { table().clock == 10 }
+        rule.see("Computer players have no timer.")
+        rule.tap("Start the game")
+        until("my turn") { table().status == "playing" && table().myTurn() }
+        rule.see("Your turn, 10 seconds.")
+        rule.shot("game-timer-alone")
+        rule.see("5 seconds left.")
+        rule.shot("game-timer-alone-close")
+        until("the app played") { table().seats!![0].played == 1 }
+        rule.see("The app played for you.")
+        until("my turn again") { table().myTurn() && table().timeLeft > 0 }
+        rule.see("Your turn, 10 seconds.")
+    }
+
     /** With a timer, a person without a connection is not trapped: the table says so, and after a while the app plays for them. */
     @Test fun theAppPlaysForSomebodyWhoIsAway() {
         timers("CLOCK_SECOND_MS" to "200", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "ABSENT_MS" to "1500")

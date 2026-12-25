@@ -379,7 +379,9 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
         Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, 0.6f, 2)
+        val each = LocalTurnSeconds.current
         if (now != null && now.total > 0) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
+        else if (each > 0) RestingClock(each, Modifier.align(Alignment.CenterEnd).height(h))
         CheerKey(Modifier.align(Alignment.CenterStart).size(CLOCK_SIDE * fs, h))
     }
 }
@@ -595,7 +597,7 @@ private fun Opening(kind: String, key: Any, cast: List<Pair<Int, String>>) {
     var gone by remember(key) { mutableStateOf(false) }
     // The shared count-in: the cloth stays down, with the seconds on it, until the first turn begins on both phones at once.
     val clock = LocalTurnClock.current
-    val countEnd = clock?.let { if (it.left > it.total) it.at + it.left - it.total else 0L } ?: 0L
+    val countEnd = clock?.let { if (it.opens > 0) it.at + it.opens else 0L } ?: 0L
     var count by remember(key) { mutableIntStateOf(0) }
     LaunchedEffect(countEnd) {
         var turns = 0

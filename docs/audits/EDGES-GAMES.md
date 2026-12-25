@@ -21,6 +21,11 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Messages read in the chat over the table | they rang and stayed unread | `TableEdgesTest.whatComesIntoTheChatOverTheTableIsRead` |
 | The invitation to a new table cannot be sent | an empty table stayed and counted | `TableEdgesTest.noEmptyTableStaysWhenTheInvitationFails` |
 | A stored table without seats | nobody could have connected | edges.test.ts: a stored table that cannot be read harms nobody |
+| A timer is switched on and somebody plays against the computer | the service took no notice of it: no time ran, nothing counted down | api.test.ts: against computers alone the timer runs too: the full time for each turn, played for when it is up, at rest after three; the computer has none; `GamesTest.theTimerRunsAgainstTheComputer` |
+| Alone against the computer with a timer, and the phone goes away | the time stands still; full time after | api.test.ts: alone against computers, and the phone goes away: nobody waits, so the time stops, nothing is played, and it is the full time after |
+| The countdown is not noticed (a thin thread and small letters) | a ring with large seconds that empties; it stays, full and quiet, while a computer moves | `RingTest.theRingCountsDownAndStaysWhileAComputerMoves` |
+| The first turn after the count-in | the count-in was added twice: the clock showed three seconds more than the service gave | `RingTest.theCountInIsCountedOnce` |
+| Each turn begins with a moment to watch the last move | the clock counted "3, 2, 1" there; now it stands full | `RingTest.theMomentToWatchIsNoCountIn` |
 | Sentences that were not true (ten minutes, a week, "took you out", "up to a day") | corrected; when a table goes is now worked out from the table itself | `TableEdgesTest.aForgottenTableSaysWhenItGoes` |
 | Hushword: others are done while I still guess | not said anywhere; now it is | `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
 | Half a word is typed when the app lock closes over the table | the letters were gone | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |

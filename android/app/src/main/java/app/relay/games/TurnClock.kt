@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,6 +18,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -31,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,11 +44,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.relay.R
 import app.relay.core.Room as Table
-import app.relay.ui.Say
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.haptics
+import app.relay.ui.Whole
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.exp
@@ -58,14 +61,18 @@ import kotlin.math.sin
 // width, and the word "Time". The light then walks to the next seat as at any handover.
 
 /**
- * What the service said about the running turn clock; a new object for each word from the service. When [left] is more than
- * [total] the excess is a count-in before the first turn, shared by everybody: the seconds count down to the start.
+ * What the service said about the running turn clock; a new object for each word from the service. [left] is all the time until
+ * the turn ends; what it has more than [total] is a moment in which the last move is watched: the clock stands full then.
+ * [opens]: the part of [left] that is the count-in before the first turn, shared by everybody: the seconds count down to the start.
+ * [at]: when [left] was true, on the app's own clock (mono). A [total] of 0: only the count-in, no turn is timed.
  */
-/** [at]: when [left] was true, on the app's own clock (mono). A [total] of 0: only the count-in, no turn is timed. */
-class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String, val at: Long = app.relay.core.mono())
+class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String, val at: Long = app.relay.core.mono(), val opens: Long = 0)
 
 /** Given by the page while a turn clock runs; the stage's status room shows it. Nobody gives it when the table plays without one. */
 val LocalTurnClock = compositionLocalOf<ClockNow?> { null }
+
+/** The seconds a turn has at this table while its game is on, 0 without a timer: the ring is there also while a computer moves. */
+val LocalTurnSeconds = compositionLocalOf { 0 }
 
 /** The dye of whose turn it is, given by the stage. */
 internal val LocalStageLight = compositionLocalOf { Color.Unspecified }
@@ -85,7 +92,8 @@ fun clockOf(t: Table?, on: Boolean, total: Long = 0L): ClockNow? {
         val gone = if (t.got > 0) (app.relay.core.mono() - t.got).coerceAtLeast(0) else 0L
         // Four words begin together also without a timer: then there is a count-in and nothing after it ([ClockNow.total] is 0).
         val whole = if (total > 0 || t.clock <= 0 && !t.quick) total else listOf(10_000L, 15_000L, 30_000L, 60_000L).firstOrNull { it >= t.timeLeft } ?: t.timeLeft
-        ClockNow(whole, t.startsIn.coerceAtLeast(0) + t.timeLeft - gone, mine, who)
+        // The time left has the count-in in it already (without a timer there is only the count-in).
+        ClockNow(whole, maxOf(t.timeLeft, t.startsIn) - gone, mine, who, opens = (t.startsIn - gone).coerceAtLeast(0))
     }
 }
 
@@ -93,7 +101,7 @@ fun clockOf(t: Table?, on: Boolean, total: Long = 0L): ClockNow? {
 internal val LocalStageKind = compositionLocalOf { "" }
 
 /** Room kept at each side of the status words for the seconds, so the words never move when a clock comes or goes. */
-internal val CLOCK_SIDE = 40.dp
+internal val CLOCK_SIDE = 46.dp
 
 private const val PLUCK = 5      // the rush: the last five seconds
 private const val UP_MS = 1400L  // how long "time is up" stays
@@ -104,7 +112,7 @@ private enum class Phase { COUNT, CALM, CLOSE, RUSH, UP }
 /**
  * The turn clock. The times of [now] in ms; its left is what the service said when it arrived: it counts down from there on the
  * frame clock, and a new value is mended in without a jump. Draws into the box it is given: the weft along its top edge,
- * the seconds at its end. Nothing runs when it is not on screen.
+ * the seconds at its end, in a ring of thread that is used up with them. Nothing runs when it is not on screen.
  */
 @Composable
 fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
@@ -119,11 +127,12 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
     val tap = haptics()
     val light = LocalStageLight.current.takeIf { it.isSpecified } ?: c.ink
     val whole = total.coerceAtLeast(1000L)
+    val start by rememberUpdatedState(if (now.opens > 0) now.left - now.opens else Long.MAX_VALUE) // what is left when the count-in is over
     val clock = remember { Shuttle() }
     LaunchedEffect(now) { // each word from the service starts it again, also when the next turn has exactly the same time
         clock.arrive(now.left)
         if (now.left > total) {
-            // The count-in: only the seconds change, once a second; nothing is woven yet, so no frame runs for it.
+            // The count-in, and the moment to watch the last move: nothing is woven yet, so no frame runs for it.
             var f = clock.frame
             clock.tick(f)
             while (clock.rest(f) > total) { val wait = ((clock.rest(f) - total - 1) % 1000) + 1; delay(wait); f += wait; clock.tick(f) }
@@ -138,11 +147,11 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
             while (true) { withFrameMillis { clock.tick(it) }; if (clock.rest(clock.frame) <= -UP_MS) break }
         }
     }
-    val secs by remember { derivedStateOf { ((clock.rest(clock.frame) + 999) / 1000).coerceAtLeast(0).toInt() } }
+    val secs by remember(whole) { derivedStateOf { shownSeconds(clock.rest(clock.frame), whole, start) } }
     val phase by remember(whole) {
         derivedStateOf {
             val r = clock.rest(clock.frame)
-            when { r > whole -> Phase.COUNT; r <= 0 -> Phase.UP; r <= PLUCK * 1000L -> Phase.RUSH; r <= whole / 3 -> Phase.CLOSE; else -> Phase.CALM }
+            when { r > start -> Phase.COUNT; r <= 0 -> Phase.UP; r <= PLUCK * 1000L -> Phase.RUSH; r <= whole / 3 -> Phase.CLOSE; else -> Phase.CALM }
         }
     }
     // Said aloud only at the start, at ten, at five and when time is up.
@@ -175,22 +184,49 @@ fun TurnClock(now: ClockNow, kind: String, modifier: Modifier) {
             val rest = clock.rest(clock.frame)
             weave(kind, whole, rest, light, c.lineStrong, c.text2, mine, still, CLOCK_SIDE.toPx() * fs)
         }
-        // The seconds, at the end of the weft: words for those who need them, not colour alone.
-        Box(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd), Alignment.Center) {
+        // The seconds, at the end of the weft, in their ring: words for those who need them, not colour alone.
+        Box(Modifier.width(CLOCK_SIDE * fs).fillMaxHeight().align(Alignment.CenterEnd).testTag("seconds"), Alignment.Center) {
             val rush = phase == Phase.RUSH
-            Say(
-                if (phase == Phase.UP) "Time" else if (phase == Phase.COUNT) "${(secs - (whole / 1000).toInt()).coerceAtLeast(1)}" else "${secs}s",
-                (if (rush || phase == Phase.UP || phase == Phase.COUNT) Type.label else Type.labelSmall).copy(fontWeight = if (rush || phase == Phase.COUNT) FontWeight.Bold else FontWeight.Medium),
-                Modifier.graphicsLayer {
+            Canvas(Modifier.fillMaxSize()) { val rest = clock.rest(clock.frame); ring(if (phase == Phase.COUNT) 1f else rest.toFloat() / whole, light, c.lineStrong, if (rush) 0.22f else if (phase == Phase.UP) 0.12f else 0f, mine) }
+            Whole(
+                if (phase == Phase.UP) "Time" else "$secs",
+                (if (phase == Phase.UP) Type.meta else Type.label).copy(fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                Modifier.padding(horizontal = 6.dp).graphicsLayer {
                     if (still || !rush) return@graphicsLayer
                     val f = 1f - ((clock.rest(clock.frame) % 1000 + 1000) % 1000) / 1000f // 0 at a second's start
                     val s = 1f + 0.18f * exp(-6f * f); scaleX = s; scaleY = s
                 },
-                color = if (phase == Phase.CALM) c.text2 else if (mine) light else c.text,
+                color = c.text,
                 lines = 1,
             )
         }
     }
+}
+
+/** The seconds in the ring with [rest] ms left of a turn of [whole] ms; until [start] is left, those of the count-in. */
+internal fun shownSeconds(rest: Long, whole: Long, start: Long) = (((if (rest > start) rest - start else rest.coerceAtMost(whole)) + 999) / 1000).coerceAtLeast(0).toInt()
+
+/** The ring while nobody's time runs (a computer moves, the last move is shown): full, quiet, with the seconds a turn has here. */
+@Composable
+internal fun RestingClock(seconds: Int, modifier: Modifier) {
+    val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+    val c = Ui.c
+    Box(modifier.width(CLOCK_SIDE * fs).clearAndSetSemantics { }.testTag("seconds"), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) { ring(1f, c.lineStrong, c.line, 0f, false) }
+        Whole("$seconds", Type.label.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.Center), Modifier.padding(horizontal = 6.dp), c.text3, lines = 1)
+    }
+}
+
+/** A ring of thread round the seconds: [part] of it is still there, the rest shows the ring it lay on. [glow]: how strong its ground shines. */
+private fun DrawScope.ring(part: Float, dye: Color, line: Color, glow: Float, mine: Boolean) {
+    val r = minOf(size.width, size.height) / 2 - 3.dp.toPx()
+    if (r <= 0f) return
+    val p = part.coerceIn(0f, 1f)
+    if (glow > 0f) drawCircle(dye.copy(alpha = glow), r, center)
+    drawCircle(line, r, center, style = Stroke(1.5f.dp.toPx()))
+    if (p <= 0f) return
+    val at = Offset(center.x - r, center.y - r)
+    drawArc(dye.copy(alpha = if (mine) 1f else 0.8f), -90f, -360f * p, false, at, androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(3.5f.dp.toPx(), cap = if (p >= 1f) StrokeCap.Butt else StrokeCap.Round))
 }
 
 /** The clock's time on the frame clock; holds no state of its own but the frame, which only the draw phase reads. */

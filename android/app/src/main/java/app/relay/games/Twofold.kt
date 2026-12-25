@@ -318,7 +318,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     val deal = remember(t.id) { Animatable(if (fresh && !still) 0f else 1f) }
     var dealt by remember(t.id) { mutableStateOf(deal.value >= 1f) }
     val clock = LocalTurnClock.current
-    val begins by rememberUpdatedState(clock?.let { if (it.left > it.total) it.at + it.left - it.total else 0L } ?: 0L)
+    val begins by rememberUpdatedState(clock?.let { if (it.opens > 0) it.at + it.opens else 0L } ?: 0L)
     LaunchedEffect(t.id) {
         if (dealt) return@LaunchedEffect
         // The opening cloth hangs before the table for a second, and longer while everybody counts in together.
