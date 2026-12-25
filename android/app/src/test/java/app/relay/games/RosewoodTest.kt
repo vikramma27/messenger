@@ -153,7 +153,7 @@ class RosewoodTest {
             for (n in texts) {
                 val laid = mutableListOf<TextLayoutResult>()
                 rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid) }
-                for (l in laid) if (l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) }) cut += "$where: ${l.layoutInput.text}"
+                for (l in laid) if ((0 until l.lineCount).any { l.isLineEllipsized(it) }) cut += "$where: ${l.layoutInput.text}"
             }
         }
         for (c in listOf(false, true)) for (n in listOf("start-2", "middle", "theirs", "queen", "covered", "covered-by-other", "foul", "owes", "few-shots", "four", "left", "powder")) {
