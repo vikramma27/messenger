@@ -229,7 +229,7 @@ fun GamePage(room: String, secret: String) {
                     if (t.canNudge) MenuItem("Nudge", R.drawable.ic_notifications) { run { tables.nudge(room) } } else null,
                     if (t.canPlayFor) MenuItem("Let the app play this turn", R.drawable.ic_casino) { run { tables.playFor(room) } } else null,
                     if (t.kind in gameKinds) MenuItem("Rules", R.drawable.ic_help) { rules = true } else null,
-                    if (hintOf(t.kind) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
+                    if (hintOf(t.kind, t.solo()) == null) null else MenuItem(if (hints) "Turn hints off" else "Turn hints on", R.drawable.ic_lightbulb) { hint(!hints) },
                     when (t.status) {
                         "playing" -> MenuItem("Resign", R.drawable.ic_logout, true) { leaving = true }
                         "lobby" -> MenuItem("Leave table", R.drawable.ic_logout, true) { leaving = true }
