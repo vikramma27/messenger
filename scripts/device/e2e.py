@@ -88,7 +88,11 @@ def wipe(pkg):
     section(pkg, 'Privacy'); down('Delete my account'); tap('Delete my account'); see('Delete your account?'); write('Type DELETE', 'DELETE'); hide(); tap('Delete everything', exact=True); time.sleep(1.5)
     if find('Your code for this app'):
         import new; new.digits(new.CODE)
-    time.sleep(8); front(pkg); see('Begin', 60); print('account deleted:', pkg) # Android clears the app and ends it
+    time.sleep(8); front(pkg); end = time.time() + 60 # Android clears the app and ends it
+    while not find('Begin') and not find('Make your mark'): # an invitation copied earlier is found at the first start: then the app is a page further
+        assert time.time() < end, f'the app does not start anew. There is: {words()}'
+        time.sleep(1)
+    print('account deleted:', pkg)
 def wipeA(): wipe(A)
 def wipeB(): wipe(B)
 TAG = os.environ.get('TAG', '') # handles are unique at the service: every run on another computer takes its own
