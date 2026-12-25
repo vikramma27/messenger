@@ -318,7 +318,7 @@ private fun ties(seat: Int, to: Path, a: Offset, b: Offset, p: Float, grown: Flo
 }
 
 /** Colours of one drawing, worked out once. */
-private class Cloths(val dyes: List<Dye>, val dark: Boolean, val linen: Color, val gold: Color, val pin: Color, val chalk: Color, val warn: Color, val steel: Color) {
+private class HemLook(val dyes: List<Dye>, val dark: Boolean, val linen: Color, val gold: Color, val pin: Color, val chalk: Color, val warn: Color, val steel: Color) {
     fun thread(seat: Int) = dyes[seat and 3].solid
     fun patch(seat: Int) = dyes[seat and 3].cloth
     fun print(seat: Int) = lerp(dyes[seat and 3].cloth, dyes[seat and 3].onCloth, if (dark) 0.34f else 0.42f)
@@ -476,7 +476,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     fun pointsOf(pl: JsonObject) = (pl.int("points", 0) - if (!counted && pl.int("seat") == plan.seat) plan.gain else 0).coerceAtLeast(0)
     val ink = remember { HemInk() }
     val look = remember(c.dark, c.bg) {
-        Cloths(dyes, c.dark, if (c.dark) LINEN_NIGHT else LINEN_DAY, if (c.dark) GOLD_NIGHT else GOLD_DAY, if (c.dark) Color(0xFFE9E4D8) else Color(0xFF4A4640),
+        HemLook(dyes, c.dark, if (c.dark) LINEN_NIGHT else LINEN_DAY, if (c.dark) GOLD_NIGHT else GOLD_DAY, if (c.dark) Color(0xFFE9E4D8) else Color(0xFF4A4640),
             c.text.copy(alpha = if (c.dark) 0.34f else 0.30f), c.warn, if (c.dark) Color(0xFFDDE2EA) else Color(0xFF4C525D))
     }
 
@@ -800,7 +800,7 @@ private const val SAG = 0.15f
 private val CLOTH_ROOM = 5.dp
 
 /** The stitch of this act: the needle comes up, runs to the other pin, and the thread is pulled tight and hums. */
-private fun DrawScope.stitch(ink: HemInk, look: Cloths, pens: Pens, plan: HemPlan, ms: Long, g: HemGeo) {
+private fun DrawScope.stitch(ink: HemInk, look: HemLook, pens: Pens, plan: HemPlan, ms: Long, g: HemGeo) {
     val p = g.p
     val a = g.pin(g.first(plan.line)); val b = g.pin(g.second(plan.line))
     val d = (b - a) / p
@@ -829,7 +829,7 @@ private fun DrawScope.stitch(ink: HemInk, look: Cloths, pens: Pens, plan: HemPla
 }
 
 /** A patch of cloth falls open in its frame: first the half that hangs at the new line's pin, then the other half over the fold. */
-private fun DrawScope.unfold(ink: HemInk, look: Cloths, pens: Pens, plan: HemPlan, k: Int, ms: Long, u: Unfold, gold: Float) {
+private fun DrawScope.unfold(ink: HemInk, look: HemLook, pens: Pens, plan: HemPlan, k: Int, ms: Long, u: Unfold, gold: Float) {
     val at = plan.closeAt[k]
     if (at < 0 || ms < at) return
     val s = plan.seat
@@ -877,7 +877,7 @@ private fun DrawScope.hoop(g: HemGeo, wood: Color, dark: Boolean) {
 }
 
 /** A little piece of a seat's cloth, for the line that says whose turn it is. */
-private fun DrawScope.swatch(seat: Int, look: Cloths) {
+private fun DrawScope.swatch(seat: Int, look: HemLook) {
     val s = size.minDimension
     drawRect(look.patch(seat))
     val print = Path().also { weave(seat, it, Offset.Zero, s) }
@@ -899,7 +899,7 @@ private fun Patches(n: Int, place: (Int) -> Modifier) = BoxWithConstraints(Modif
  * is what it takes: whoever is past it has won.
  */
 @Composable
-private fun Tally(players: List<JsonObject>, points: (JsonObject) -> Int, all: Int, look: Cloths, open: String?, modifier: Modifier) {
+private fun Tally(players: List<JsonObject>, points: (JsonObject) -> Int, all: Int, look: HemLook, open: String?, modifier: Modifier) {
     val c = Ui.c
     val still = Ui.still
     val full = if (players.size == 2) all.toFloat() else all * 0.62f
