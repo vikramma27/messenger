@@ -22,6 +22,7 @@ import app.relay.core.Relay
 import app.relay.core.Reminder
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.online
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.Wallcloth
