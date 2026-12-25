@@ -424,6 +424,18 @@ class CardsAndWordsTest {
         assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
     }
 
+    /** Seen on a virtual phone: the word that was sent vanished from its row until the service had answered, on a slow line for seconds. */
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun theSentWordStaysInItsRowUntilTheAnswerComes() {
+        rule.setContent { Stage(true) }
+        show(hush().toMap().getValue("start"))
+        fun key(name: String) { val n = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).fetchSemanticsNodes().first(); rule.runOnUiThread { n.config[SemanticsActions.OnClick].action?.invoke() }; rule.waitForIdle() }
+        "STONE".forEach { key("$it") }; key("Send the guess"); waits = true; rule.waitForIdle()
+        captureScreenRoboImage("build/shots/cards/phone-hush-sent.png")
+        assertTrue("it went out: $sent", sent.any { "stone" in it })
+        assertTrue("the word stands in its row: ${said()}", said().any { "Row 1, S T O N E: on its way." in it })
+        key("L"); assertTrue("the next one can be typed meanwhile: ${said()}", said().any { "Row 1, typing: L." in it } && said().none { "on its way" in it })
+    }
+
     /** Seen on a virtual phone after both had given up: pieces of the empty rows and half of "Gave up" looked out between the cards of the result. */
     @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun nobodyFoundTheWordAndTheLoomStepsBack() = loomStepsBack("phone")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyFoundTheWordOnTheSmallestPhone() = loomStepsBack("small")

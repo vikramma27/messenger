@@ -291,13 +291,16 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         m
     }
 
+    // The word that was sent stands in its row until the answer turns it over, or until the next one is typed.
+    val onWay = travelling?.takeIf { rows.size == sentAt && typed.isEmpty() }
     val spoken = buildString {
         append("Your cloth: $tries rows, the first $par within par. ")
         rows.forEachIndexed { i, r ->
             if (r.lamp) append("Row ${i + 1}, lamp: ${r.letter.uppercase().ifEmpty { "a letter" }} at place ${r.pos + 1}. ")
             else append("Row ${i + 1}, ${r.word.uppercase().toList().joinToString(" ")}: " + (0 until FIVE).joinToString(", ") { "${r.word.getOrNull(it)?.uppercase() ?: ""} ${markWords(r.mark(it))}" } + ". ")
         }
-        if (canGuess) append("Row ${rows.size + 1}, typing: " + (if (typed.isEmpty()) "nothing yet" else typed.uppercase().toList().joinToString(" ")) + ". ")
+        if (onWay != null) append("Row ${rows.size + 1}, ${onWay.uppercase().toList().joinToString(" ")}: on its way. ")
+        else if (canGuess) append("Row ${rows.size + 1}, typing: " + (if (typed.isEmpty()) "nothing yet" else typed.uppercase().toList().joinToString(" ")) + ". ")
         if (canGuess) append("${tries - rows.size} rows left.")
     }
     val actions = buildList {
@@ -381,7 +384,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     val right = others.filterIndexed { i, _ -> i % 2 == 1 }
                     val rowShare = ((revealRow.takeIf { it >= 0 } ?: rows.lastIndex).coerceAtLeast(0) + 0.5f) / (tries + 1f)
                     WordCloth(
-                        rows, tries, par, if (canGuess) rows.size else -1, typed, found, revealRow, { reveal.value }, { tie.value }, { glory.value }, { shake.value }, pluck, { plucked },
+                        rows, tries, par, if (canGuess || onWay != null) rows.size else -1, onWay ?: typed, found, revealRow, { reveal.value }, { tie.value }, { glory.value }, { shake.value }, pluck, { plucked },
                         { warp.value },
                         Modifier.fillMaxSize().padding(horizontal = side).graphicsLayer {
                             // The board leans in to the row that is shown, and further to a found word.
