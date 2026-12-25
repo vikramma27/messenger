@@ -119,6 +119,8 @@ export interface SendOptions {
   mailQuota?: number;
   /** How many messages may wait for one phone. */
   mailbox?: number;
+  /** How many of them may be from one sender. */
+  share?: number;
   /** Files of this message: they may go once every phone it was sent to has them. */
   blobs?: string[];
   /** Whether this phone is connected and up to date, so the envelope can go straight to it. */
