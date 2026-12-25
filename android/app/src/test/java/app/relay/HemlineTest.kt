@@ -259,9 +259,9 @@ class HemlineTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Stage() }
     }
-    private fun wait(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun pass(ms: Long) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     /** Puts a table on the screen as one that has been there: the act has played and everything rests. */
-    private fun sit(t: Table) { shown = null; wait(50); shown = t; repeat(8) { wait(500) }; sent.clear(); told.clear() }
+    private fun sit(t: Table) { shown = null; pass(50); shown = t; repeat(8) { pass(500) }; sent.clear(); told.clear() }
     private fun shot(name: String) = captureScreenRoboImage("build/shots/hemline/$name.png")
 
     private fun words(): List<String> = rule.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes(false)
@@ -275,7 +275,7 @@ class HemlineTest {
     private fun geo(n: Int) = HemGeo(board().width, n)
     private fun hand(act: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput(act); rule.waitForIdle() }
     private fun middle(g: HemGeo, line: Int): Offset = g.ends(line).let { (a, b) -> (g.pin(a) + g.pin(b)) / 2f }
-    private fun touch(at: Offset) { hand { down(at) }; wait(32); hand { up() }; wait(32) }
+    private fun touch(at: Offset) { hand { down(at) }; pass(32); hand { up() }; pass(32) }
     private fun line(e: Int) = """{"type":"line","edge":$e}"""
 
     // ---- the cloth as numbers
@@ -369,7 +369,7 @@ class HemlineTest {
         assertEquals("a line that is not on the cloth", 0L, with(ev("line", 1, """{"edge":900}""")).length)
         assertEquals("a line without a number", 0L, with(ev("line", 1, "{}")).length)
         begin(); shown = t.copy(events = listOf(ev("line", 1, """{"edge":900}"""), ev("close", 1, """{"box":900,"run":3}"""), ev("close", 1, "{}"), ev("close", 1, """{"box":2}"""))); still = false
-        repeat(10) { wait(200) }
+        repeat(10) { pass(200) }
         says("row 1, patch 1")
     }
 
@@ -425,12 +425,12 @@ class HemlineTest {
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun moments() {
         begin(moving = true)
-        shown = HemScenes.early().table(); repeat(3) { wait(500) } // the first frames only load fonts
+        shown = HemScenes.early().table(); repeat(3) { pass(500) } // the first frames only load fonts
         fun at(name: String, t: Table, vararg ms: Long, night: Boolean = false) {
-            shown = null; wait(100); dark = night; shown = t
+            shown = null; pass(100); dark = night; shown = t
             rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
             var now = 0L
-            ms.forEachIndexed { i, m -> wait(m - now); now = m; shot("moment-$name-${i + 1}") }
+            ms.forEachIndexed { i, m -> pass(m - now); now = m; shot("moment-$name-${i + 1}") }
         }
         val gold = listOf(6, 13, 22)
         at("open", Quilt(2, gold).table(), 300, 800, 1250, 1500, 1800)
@@ -456,7 +456,7 @@ class HemlineTest {
             val before = bounds()
             clock = ClockNow(30_000, 30_000, mine, "Contact"); rule.mainClock.advanceTimeByFrame()
             var now = 0L
-            for ((moment, at) in listOf("third" to 22_000L, "rush" to 27_700L, "up" to 30_250L)) { wait(at - now); now = at; shot("clock-${if (mine) "mine" else "theirs"}-$moment") }
+            for ((moment, at) in listOf("third" to 22_000L, "rush" to 27_700L, "up" to 30_250L)) { pass(at - now); now = at; shot("clock-${if (mine) "mine" else "theirs"}-$moment") }
             assertEquals("the clock moves nothing", before, bounds())
         }
         clock = null
@@ -464,11 +464,11 @@ class HemlineTest {
         sit(q.table()); here = listOf(0, 1)
         val before = bounds()
         val open = q.edges.indices.filter { q.edges[it] < 0 }
-        signs = mapOf(1 to Sign("needle", open[3], signNow())); wait(80); shot("hand-1"); wait(300); shot("hand-2")
-        signs = mapOf(1 to Sign("needle", open[9], signNow())); wait(250); shot("hand-3")
-        for (odd in listOf(-1, 83, 999, q.edges.indices.first { q.edges[it] >= 0 })) { signs = mapOf(1 to Sign("needle", odd, signNow())); wait(100) } // nothing there to hold a needle over
+        signs = mapOf(1 to Sign("needle", open[3], signNow())); pass(80); shot("hand-1"); pass(300); shot("hand-2")
+        signs = mapOf(1 to Sign("needle", open[9], signNow())); pass(250); shot("hand-3")
+        for (odd in listOf(-1, 83, 999, q.edges.indices.first { q.edges[it] >= 0 })) { signs = mapOf(1 to Sign("needle", odd, signNow())); pass(100) } // nothing there to hold a needle over
         shot("hand-gone")
-        signs = emptyMap(); here = listOf(0); wait(200); shot("hand-away")
+        signs = emptyMap(); here = listOf(0); pass(200); shot("hand-away")
         assertEquals("a hand moves nothing", before, bounds())
         here = null
     }
@@ -481,7 +481,7 @@ class HemlineTest {
         for (seats in listOf(2, 4)) {
             val q = Quilt(seats)
             sit(q.table()); val g = geo(q.n)
-            for (e in q.edges.indices) { sent.clear(); touch(middle(g, e)); assertEquals("a touch in the middle of line $e", listOf(line(e)), sent.toList()); wait(400) }
+            for (e in q.edges.indices) { sent.clear(); touch(middle(g, e)); assertEquals("a touch in the middle of line $e", listOf(line(e)), sent.toList()); pass(400) }
         }
     }
 
@@ -490,7 +490,7 @@ class HemlineTest {
         begin()
         val q = Quilt(4); sit(q.table()); val g = geo(6)
         assertTrue("two pins stand ${g.p / rule.density.density} dp apart", g.p / rule.density.density > 32f)
-        for (e in q.edges.indices) { sent.clear(); touch(middle(g, e) + if (e < 42) Offset(0f, 0.25f * g.p) else Offset(0.25f * g.p, 0f)); assertEquals("a touch beside line $e", listOf(line(e)), sent.toList()); wait(400) }
+        for (e in q.edges.indices) { sent.clear(); touch(middle(g, e) + if (e < 42) Offset(0f, 0.25f * g.p) else Offset(0.25f * g.p, 0f)); assertEquals("a touch beside line $e", listOf(line(e)), sent.toList()); pass(400) }
     }
 
     @Test fun aLineIsDrawnFromPinToPin() {
@@ -500,13 +500,13 @@ class HemlineTest {
         val (a, b) = g.ends(e)
         fun draw(from: Int, to: Offset, shoot: String? = null) {
             sent.clear()
-            hand { down(g.pin(from)) }; wait(16)
-            for (k in 1..5) { hand { moveTo(g.pin(from) + (to - g.pin(from)) * (k / 5f)) }; wait(16); if (k == 2 && shoot != null) shot("draw-$shoot-1") }
+            hand { down(g.pin(from)) }; pass(16)
+            for (k in 1..5) { hand { moveTo(g.pin(from) + (to - g.pin(from)) * (k / 5f)) }; pass(16); if (k == 2 && shoot != null) shot("draw-$shoot-1") }
             if (shoot != null) shot("draw-$shoot-2")
-            hand { up() }; wait(32)
+            hand { up() }; pass(32)
         }
-        draw(a, g.pin(b), "down"); assertEquals(listOf(line(e)), sent.toList()); shot("draw-sent"); wait(400)
-        draw(b, g.pin(a)); assertEquals("the other way round too", listOf(line(e)), sent.toList()); wait(400)
+        draw(a, g.pin(b), "down"); assertEquals(listOf(line(e)), sent.toList()); shot("draw-sent"); pass(400)
+        draw(b, g.pin(a)); assertEquals("the other way round too", listOf(line(e)), sent.toList()); pass(400)
         draw(a, g.pin(a) + (g.pin(b) - g.pin(a)) * 0.4f); assertEquals("let go before the next pin", emptyList<String>(), sent.toList())
         draw(a, g.pin(a) + Offset(g.p, g.p)); assertEquals("across a patch there is no line", emptyList<String>(), sent.toList())
         val sewn = q.edges.indices.first { q.edges[it] >= 0 }
@@ -517,17 +517,17 @@ class HemlineTest {
     @Test fun aFingerThatSlidesOnMeansWhereItLetsGo() {
         begin()
         sit(Quilt(2).table()); val g = geo(5)
-        hand { down(middle(g, 0)) }; wait(16)
-        hand { moveTo(middle(g, 1)) }; wait(16)
+        hand { down(middle(g, 0)) }; pass(16)
+        hand { moveTo(middle(g, 1)) }; pass(16)
         assertEquals("nothing is sewn while the finger is down", emptyList<String>(), sent.toList())
-        hand { moveTo(middle(g, 7)) }; wait(16); hand { up() }; wait(32)
+        hand { moveTo(middle(g, 7)) }; pass(16); hand { up() }; pass(32)
         assertEquals(listOf(line(7)), sent.toList())
-        wait(400); sent.clear()
-        hand { down(middle(g, 3)) }; wait(16); hand { moveTo(Offset(g.side / 2, -300f)) }; wait(16); hand { up() }; wait(32)
+        pass(400); sent.clear()
+        hand { down(middle(g, 3)) }; pass(16); hand { moveTo(Offset(g.side / 2, -300f)) }; pass(16); hand { up() }; pass(32)
         assertEquals("slid off the cloth: taken back", emptyList<String>(), sent.toList())
-        hand { down(middle(g, 3)) }; wait(16); hand { cancel() }; wait(32)
+        hand { down(middle(g, 3)) }; pass(16); hand { cancel() }; pass(32)
         assertEquals("the phone takes the finger away", emptyList<String>(), sent.toList())
-        hand { down(1, middle(g, 2)); down(2, middle(g, 20)) }; wait(16); hand { up(2) }; wait(16); hand { up(1) }; wait(32)
+        hand { down(1, middle(g, 2)); down(2, middle(g, 20)) }; pass(16); hand { up(2) }; pass(16); hand { up(1) }; pass(32)
         assertEquals("a second finger is not a second line", listOf(line(2)), sent.toList())
     }
 
@@ -554,10 +554,10 @@ class HemlineTest {
         touch(middle(g, 4)); touch(middle(g, 4)); touch(middle(g, 9))
         assertEquals("the second and third touch find the first still on its way", listOf(line(4)), sent.toList())
         shot("sent")
-        busy = true; wait(2000); touch(middle(g, 9))
+        busy = true; pass(2000); touch(middle(g, 9))
         assertEquals("nothing while the service has not answered", 1, sent.size)
         assertTrue("nor is anything offered", offers().isEmpty())
-        busy = false; wait(400); touch(middle(g, 9))
+        busy = false; pass(400); touch(middle(g, 9))
         assertEquals("refused or lost: one can sew again", listOf(line(4), line(9)), sent.toList())
     }
 
@@ -565,16 +565,16 @@ class HemlineTest {
         begin(moving = true)
         val q = HemScenes.early(theirs = true)
         sit(q.table()); val g = geo(5)
-        q.sew(q.safe().first()); shown = q.table(); wait(200) // the other one's line is being sewn before my eyes
+        q.sew(q.safe().first()); shown = q.table(); pass(200) // the other one's line is being sewn before my eyes
         val free = q.safe().first()
         touch(middle(g, free)); assertTrue("the first touch only shows the table as it is", sent.isEmpty())
-        wait(40); touch(middle(g, free)); assertEquals("the second is my line", listOf(line(free)), sent.toList())
+        pass(40); touch(middle(g, free)); assertEquals("the second is my line", listOf(line(free)), sent.toList())
     }
 
     @Test fun inMyOwnRowEveryTouchIsTheNextStitch() {
         begin(moving = true)
         val q = HemScenes.row(1).also { require(it.ready().isNotEmpty()) { "the row goes on" } }
-        shown = q.table(); wait(120)
+        shown = q.table(); pass(120)
         val g = geo(5); val next = q.ready().first()
         touch(middle(g, next))
         assertEquals("the patch is still unfolding, and the next one is sewn already", listOf(line(next)), sent.toList())
@@ -583,7 +583,7 @@ class HemlineTest {
     @Test fun whereTheNeedleIsGoesToTheOthers() {
         begin()
         val q = Quilt(2); sit(q.table()); val g = geo(5)
-        hand { down(middle(g, 0)) }; wait(32); hand { moveTo(middle(g, 1)) }; wait(32); hand { up() }; wait(32)
+        hand { down(middle(g, 0)) }; pass(32); hand { moveTo(middle(g, 1)) }; pass(32); hand { up() }; pass(32)
         assertEquals(listOf("needle" to 0, "needle" to 1, "needle" to -1), told.toList())
         sit(HemScenes.early(theirs = true).table())
         touch(middle(g, 0)); assertTrue("not when it is not my turn: $told", told.isEmpty())
@@ -597,10 +597,10 @@ class HemlineTest {
         val risky = q.edges.indices.first { e -> q.edges[e] < 0 && e !in q.safe() && e !in q.ready() }
         for (on in listOf(false, true)) {
             hints = on; sit(q.table()); val g = geo(5)
-            hand { down(middle(g, risky)) }; wait(32)
+            hand { down(middle(g, risky)) }; pass(32)
             if (on) says("only one side open") else quiet("only one side open")
             shot("risk-${if (on) "hints" else "plain"}")
-            hand { cancel() }; wait(32)
+            hand { cancel() }; pass(32)
             assertEquals("hints $on", on, words().any { "gives it away" in it })
             assertEquals("hints $on", on, offers().keys.any { "leaves a patch" in it })
         }
@@ -621,7 +621,7 @@ class HemlineTest {
         assertEquals("every open line is offered at each patch beside it", meant.size, all.size)
         val (name, e) = meant.last()
         val act = all.entries.first { it.key.startsWith(name) }.value
-        rule.runOnUiThread { assertTrue(act.action()) }; wait(32)
+        rule.runOnUiThread { assertTrue(act.action()) }; pass(32)
         assertEquals(listOf(line(e)), sent.toList())
         rule.runOnUiThread { assertFalse("the same once more is refused", act.action()) }
         // a patch that would be closed is announced as such
@@ -670,8 +670,8 @@ class HemlineTest {
         begin()
         val q = HemScenes.row(1); val before = HemScenes.row(1).table(quiet = true)
         val old = before.copy(rev = q.rev - 1)
-        sit(old); shown = q.table(); wait(32); shot("still-first")
-        wait(3000); shot("still-last")
+        sit(old); shown = q.table(); pass(32); shot("still-first")
+        pass(3000); shot("still-last")
         assertEquals("the cloth is the same at the start of a still act and after it", boardOf("still-first"), boardOf("still-last"))
     }
     /** The colours of a board's picture, where its cloth lies. */
@@ -699,7 +699,7 @@ class HemlineTest {
         begin(moving = true)
         val q = HemScenes.early(); sit(q.table())
         q.sew(q.safe().first()); q.play { edges.count { it >= 0 } >= 26 && turn == 0 }
-        shown = q.table(); wait(64)
+        shown = q.table(); pass(64)
         assertEquals("offered is what the newest table has", q.edges.count { it < 0 }, offers().keys.size - doubles(q))
         val free = q.safe().ifEmpty { q.ready() }.first(); touch(middle(geo(5), free)); assertEquals(listOf(line(free)), sent.toList())
     }
@@ -709,9 +709,9 @@ class HemlineTest {
     @Test fun anotherTableBeginsAfresh() {
         begin()
         val q = Quilt(2); sit(q.table()); val g = geo(5)
-        hand { down(middle(g, 0)) }; wait(32)
-        shown = Quilt(4).table("second"); wait(400)
-        hand { up() }; wait(400); sent.clear()
+        hand { down(middle(g, 0)) }; pass(32)
+        shown = Quilt(4).table("second"); pass(400)
+        hand { up() }; pass(400); sent.clear()
         touch(middle(geo(6), 40)); assertEquals(listOf(line(40)), sent.toList())
     }
 
@@ -719,9 +719,9 @@ class HemlineTest {
     @Test fun theTurnEndsUnderTheFinger() {
         begin()
         val q = Quilt(2); sit(q.table()); val g = geo(5)
-        hand { down(middle(g, 12)) }; wait(32)
-        q.sew(3); shown = q.table(); wait(3000) // the time was up, the service has sewn for me
-        hand { up() }; wait(100)
+        hand { down(middle(g, 12)) }; pass(32)
+        q.sew(3); shown = q.table(); pass(3000) // the time was up, the service has sewn for me
+        hand { up() }; pass(100)
         assertTrue("no line in another's turn: $sent", sent.isEmpty())
     }
 
@@ -735,8 +735,8 @@ class HemlineTest {
             with("run" to "[900,-1]"), with("players" to "[]"), with("turn" to "9"), with("turn" to "-1"), with("last" to "4000"), with("legal" to """[{"type":"line","edge":900},{"type":"line"},{"type":"fold","edge":2}]"""),
             with("edges" to "[${List(84) { 7 }.joinToString(",")}]"), with("boxes" to "[${List(36) { 9 }.joinToString(",")}]"), with("phase" to "\"over\""), with("phase" to "\"over\"", "result" to "{}"),
             t.copy(seats = null), t.copy(events = null), t.copy(you = -1),
-        )) { shown = null; wait(50); shown = odd; repeat(3) { wait(700) }; touch(Offset(200f, 200f)) }
-        shown = t.copy(game = null); wait(700) // nothing to draw yet
+        )) { shown = null; pass(50); shown = odd; repeat(3) { pass(700) }; touch(Offset(200f, 200f)) }
+        shown = t.copy(game = null); pass(700) // nothing to draw yet
         sit(t); says("Hemline: a cloth of 6 by 6 patches.")
     }
 
@@ -750,7 +750,7 @@ class HemlineTest {
             q.play(5) { edges.count { it >= 0 } >= k }
             shown = q.table()
             for (ms in listOf(16L, 300L, 1500L)) {
-                wait(ms)
+                pass(ms)
                 val now = listOf("board", "controls", "status", "tally").map { rule.onNodeWithTag(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
                 if (first == null) first = now else assertEquals("after $k lines, $ms ms", first, now)
             }
