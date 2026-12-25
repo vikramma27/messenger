@@ -431,6 +431,9 @@ private class Unfold(g: HemGeo, box: Int, line: Int, seat: Int, val w: Float) {
     fun corner(k: Int) = ((first + k) % 4).let { Offset(round[2 * it], round[2 * it + 1]) }
 }
 
+/** What the service offers at this moment, for a hand that is already on the cloth. */
+private class Now(val id: String, val legal: Map<Int, JsonObject>, val busy: Boolean)
+
 /** How far a patch stays inside its four lines, and its seam inside of it, in pins' distances. */
 private const val PATCH = 0.085f
 private fun hemOf(to: Path, o: Offset, w: Float) { val i = w * 0.085f; to.addRect(Rect(o + Offset(i, i), Size(w - 2 * i, w - 2 * i))) }
@@ -468,17 +471,20 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     // What may be sewn is what the service offers, read from the newest table at the moment of the touch.
     val legal = remember(t.id, t.rev) { newest.objs("legal").filter { it.str("type") == "line" }.associateBy { it.int("edge") } }
     val myTurn = !over && me >= 0 && newest.int("turn") == me && legal.isNotEmpty()
-    fun free(e: Int) = reel.current && !reel.playing && e in legal
+    // The table can change while a finger is on the cloth: what the hand asks is asked of the newest one, not of the one it began on.
+    val now = rememberUpdatedState(Now(t.id, legal, busy))
+    fun free(e: Int) = reel.current && !reel.playing && now.value.id == t.id && e in now.value.legal
 
     var aim by remember(t.id) { mutableIntStateOf(-1) }        // the line under my finger
-    var note by remember(t.id, t.rev) { mutableStateOf<String?>(null) }
-    var sent by remember(t.id, t.rev) { mutableIntStateOf(-1) } // on its way to the service: a loose thread until the answer pulls it tight
+    var note by remember(t.id) { mutableStateOf<String?>(null) }
+    var sent by remember(t.id) { mutableIntStateOf(-1) }       // on its way to the service: a loose thread until the answer pulls it tight
     var from by remember(t.id) { mutableIntStateOf(-1) }       // drawing from this pin
     var finger by remember(t.id) { mutableStateOf(Offset.Unspecified) } // read in the drawing only
+    LaunchedEffect(t.id, t.rev) { sent = -1; note = null }
     LaunchedEffect(sent, busy) { if (sent >= 0 && !busy) { delay(300); sent = -1 } } // the service said no, or nobody took it: the thread is gone again
 
     fun sew(e: Int): Boolean {
-        if (busy || sent >= 0 || !free(e)) return false
+        if (now.value.busy || sent >= 0 || !free(e)) return false
         sent = e; note = null; tap.play(Tap.SEND)
         send(action("line") { put("edge", e) })
         return true
@@ -497,8 +503,8 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             if (start >= 0 && from < 0 && (at - down.position).getDistance() > 0.2f * g.p) from = start
             finger = at
             val e = if (from >= 0) g.next(from, at).let { if (it >= 0) g.between(from, it) else -1 } else g.nearest(at, ::free)
-            val now = if (e >= 0 && free(e)) e else -1
-            if (now != aim) { aim = now; if (now >= 0) tap.play(Tap.PICK) }
+            val line = if (e >= 0 && free(e)) e else -1
+            if (line != aim) { aim = line; if (line >= 0) tap.play(Tap.PICK) }
         }
         try {
             follow(down.position)
@@ -506,14 +512,14 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             while (true) {
                 val e = awaitPointerEvent()
                 val ch = e.changes.firstOrNull { it.id == down.id } ?: return@gesture
-                if (ch.isConsumed) return@gesture
+                if (ch.isConsumed || now.value.id != t.id) return@gesture
                 at = ch.position
                 follow(at)
                 if (!ch.pressed) break
             }
             when {
                 aim >= 0 -> sew(aim)
-                from >= 0 || !myTurn -> Unit // let go between the pins: nothing has happened
+                from >= 0 || now.value.legal.isEmpty() -> Unit // let go between the pins: nothing has happened
                 g.pinAt(at, 0.14f) >= 0 -> note = "Touch between two pins, or draw from one pin to the next."
                 g.nearest(at) { edges[it] >= 0 } >= 0 -> { note = "That line is sewn already."; tap.play(Tap.ERROR) }
             }
