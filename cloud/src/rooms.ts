@@ -1,6 +1,6 @@
 // Game rooms. Every state change happens here, is saved before it is announced, and reaches
 // each player as their own view. Computer moves and timeouts run from one alarm, never a timer.
-import { FOUR, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
+import { FOUR, FOUR_ALONE, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
 import { GameError } from "./games/types.ts";
 import { DRAFTS } from "./games/words4.ts";
 import { bad, conflict, errNotFound, Fail } from "./errors.ts";
@@ -513,7 +513,7 @@ export class Rooms {
     const k = kindOf(r.kind);
     const you = r.seatOf(account);
     const v: Record<string, unknown> = {
-      id: r.id, kind: r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
+      id: r.id, kind: r.play === FOUR && r.seats.length === 1 ? FOUR_ALONE : r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
       // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
       seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),

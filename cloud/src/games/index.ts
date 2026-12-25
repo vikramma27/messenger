@@ -28,6 +28,8 @@ export const Kinds: Kind[] = [
  * "unknown game" instead of drawing it wrongly.
  */
 export const FOUR = "words4";
+/** What the view of a table calls it when one person plays it alone: the first apps with four words know them only for several, and would tell its end wrongly. */
+export const FOUR_ALONE = "words4alone";
 
 /** Start a match. Throws a plain Error for a wrong seat count or an unknown kind. */
 export function newGame(kind: string, seats: number, rng: RNG | null, twist = true): Game {

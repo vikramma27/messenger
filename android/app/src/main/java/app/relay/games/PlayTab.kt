@@ -151,7 +151,7 @@ fun PlayTab() {
                 if (done.isNotEmpty()) Section("Finished")
                 done.forEach { t ->
                     val names = seatNames(t)
-                    val result = t.game?.obj("result")?.let { outcome(t.plays, it, names) } ?: "Finished"
+                    val result = t.game?.obj("result")?.let { outcome(if (t.fourWords) FOUR else t.kind, it, names) } ?: "Finished"
                     TableRow(t, place(t), result, { acts.run { graph.tables.leave(t.id) } }) { nav.go(Page.Game(t.id)) }
                 }
             }

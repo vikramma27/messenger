@@ -443,7 +443,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         return
     }
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        Say(outcome(t.plays, result, names), Type.title)
+        Say(outcome(if (t.fourWords) FOUR else t.kind, result, names), Type.title)
         val places = result.ints("places")
         val rows = t.game?.objs("players").orEmpty()
         if (t.kind != "beads" && !t.fourWords && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->

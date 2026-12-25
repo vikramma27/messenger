@@ -67,7 +67,7 @@ describe("Hushword for two: who plays four words", () => {
   it("one to six seats whose apps know it; with an older app, or when the host wants it, it is the one word", async () => {
     await run(SLOW, async (s) => {
       const kinds: [string, boolean[], { bots?: number; set?: object; alone?: boolean }, string][] = [
-        ["two people", [true, true], {}, "words4"], ["one person and the computer", [true], { bots: 1 }, "words4"], ["alone", [true], { alone: true }, "words4"],
+        ["two people", [true, true], {}, "words4"], ["one person and the computer", [true], { bots: 1 }, "words4"], ["alone", [true], { alone: true }, "words4alone"],
         ["alone, with an app that knows them only for two", [true], {}, "words"], ["alone, with an older app", [false], {}, "words"], ["alone, and one word was chosen", [true], { alone: true, set: { four: false } }, "words"],
         ["three people", [true, true, true], {}, "words4"], ["one and five computers", [true], { bots: 5 }, "words4"], ["three, one with an older app", [true, true, false], {}, "words"],
         ["the guest has an older app", [true, false], {}, "words"], ["the host has an older app", [false, true], {}, "words"], ["an older app and the computer", [false], { bots: 1 }, "words"],
@@ -79,8 +79,8 @@ describe("Hushword for two: who plays four words", () => {
         await t.all[0]!.want(200, t.op(0, "start"));
         for (let i = 0; i < knows.length; i++) {
           const v = await t.see(i);
-          assert.deepEqual([v.kind, v.game.kind], [want, want], what);
-          assert.equal("cloths" in v.game, want === "words4", what);
+          assert.deepEqual([v.kind, v.game.kind], [want, want === "words" ? "words" : "words4"], what); // for one alone the table has a name that the first apps with four words do not know
+          assert.equal("cloths" in v.game, want !== "words", what);
         }
       }
     });
@@ -98,7 +98,7 @@ describe("Hushword for two: who plays four words", () => {
       assert.deepEqual([back.seats[0].four, back.seats[0].alone], [true, true]);
       await old.all[0]!.want(200, old.op(0, "start"));
       let v = await old.see(0);
-      assert.deepEqual([v.kind, v.game.tries, v.game.par, v.game.at], ["words4", 8, 6, 0]);
+      assert.deepEqual([v.kind, v.game.tries, v.game.par, v.game.at], ["words4alone", 8, 6, 0]);
       // all rows are used: the word is shown, and the next one begins without a touch
       for (const w of plain.slice(0, 8)) assert.equal((await old.guess(0, 0, w)).status, 200, w);
       v = await old.see(0);
@@ -108,6 +108,7 @@ describe("Hushword for two: who plays four words", () => {
       assert.equal((await old.guess(0, 1, ONE)).status, 200);
       const end = (await old.act(0, { type: "stop" })).json;
       assert.deepEqual([end.status, end.game.cloths.filter((c: any) => c.answer).length], ["done", 4], "one end for all four");
+      assert.equal((await old.op(0, "rematch")).json.kind, "words", "and before the next round it is Hushword again");
     });
   });
 

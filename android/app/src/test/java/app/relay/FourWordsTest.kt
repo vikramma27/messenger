@@ -124,7 +124,7 @@ internal object Woven {
 
     fun table(rev: Long, game: String, events: List<GameEvent> = emptyList(), bot: Boolean = false, id: String = "four$rev", you: Int = 0, people: Int = 2): Table {
         val over = "\"phase\":\"over\"" in game; val between = "\"phase\":\"between\"" in game
-        return Table(id, "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true, alone = people == 1) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
+        return Table(id, if (people == 1) "words4alone" else "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true, alone = people == 1) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
             duels = if (over && people == 2) listOf(Duel("a1", "words", 4, 2, 1, "wldwlww")) else null, here = List(people) { it }, four = true, settlesIn = if (between) 3000 else 0, got = if (between) app.relay.core.mono() else 0)
     }
     /** The next word begins. */

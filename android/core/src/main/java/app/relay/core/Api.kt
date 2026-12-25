@@ -141,18 +141,19 @@ data class Room(
     val settlesIn: Long = 0,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft], [startsIn] and [settlesIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
-    /** Hushword: whether two or more play four words, one after the other (the host chooses before the start); null from a service that does not know it. */
+    /** Hushword: whether four words are played, one after the other (the host chooses before the start); null from a service that does not know it. */
     val four: Boolean? = null,
 ) {
     /**
-     * Four words are Hushword for two and more. While they are played the service says so in place of the kind, so that an older app says
-     * "unknown game" instead of drawing them wrongly.
+     * While Hushword is played with four words the service says so in place of the kind, so that an older app says "unknown game" instead
+     * of drawing them wrongly. For one person alone they have a name of their own: the first apps with four words know them only for several.
      */
-    val fourWords: Boolean get() = plays == FOUR_WORDS
+    val fourWords: Boolean get() = plays == FOUR_WORDS || plays == FOUR_ALONE
     val kind: String get() = if (fourWords) "words" else plays
 }
 
 private const val FOUR_WORDS = "words4"
+private const val FOUR_ALONE = "words4alone"
 
 private val JSON = "application/json".toMediaType()
 private val BYTES = "application/octet-stream".toMediaType()
