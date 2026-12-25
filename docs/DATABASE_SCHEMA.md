@@ -8,10 +8,10 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 **`Home` (one object)**
 
-- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages today, in tenths)
+- **settings** — keys of the service and counters. Columns: `k`, `v`. Rows: `mac_key`, `housekeep`, `blob_bytes` (all files together), `turn_grants` (`YYYY-MM:count`), `sent:<account>` (`day|count` of messages and other writing today, in tenths), `wake_refused` (Google does not take the key)
 - **accounts** — random id, handle, public keys. Columns: `id`, `handle`, `identity_key`, `recovery_key`, `discoverable`, `admin`, `next_device`, `created`
 - **devices** — the phones of an account; the day last seen, not the time. Columns: `account`, `id`, `name`, `auth_key`, `registration_id`, `signed_prekey`, `kyber_prekey`, `token_hash`, `token_expires`, `created`, `seen_day`
-- **prekeys** — one list row for each device and kind. Columns: `account`, `device`, `kind`, `data`
+- **prekeys** — one list row for each device and kind. Not in the locked backup: a key used once must never come back, the phones bring new ones. Columns: `account`, `device`, `kind`, `data`
 - **messages** — sealed envelopes that wait for a phone; deleted when it confirms or after 30 days. Columns: `account`, `device`, `id`, `sender`, `sender_device`, `guid`, `kind`, `body`, `ts`, `expires`
 - **blobs** — which files exist and who owns them (the bytes are in `Files`). Columns: `id`, `owner`, `size`, `complete`, `created`, `due` (the phones that were told about it and do not have it yet, as short marks; empty: nobody was told, it stays until it expires)
 - **blob_day** — bytes uploaded today per account. Columns: `owner`, `day`, `bytes`
@@ -30,7 +30,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 ## App (version 1, not released yet, so no migration exists)
 
-- **Kv** — own account and settings: `k`, `v`. Key: k
+- **Kv** — own account, settings, small notes of the app (among them `signup`: a sign-up whose answer has not come yet, `at/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
 - **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour). Key: id
 - **Member** — who is in a group: `chat`, `who`, `admin`. Key: chat, who

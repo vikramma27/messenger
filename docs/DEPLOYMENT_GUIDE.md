@@ -60,7 +60,8 @@ Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The fu
 | `POW_DIFFICULTY` | 16 | bits of proof of work at sign-up; 0 turns it off |
 | `SIGNUP_PER_ADDRESS_PER_DAY` | 20 | accounts per internet address and UTC day |
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 100, 30 | largest file, days a file or message waits |
-| `SENDER_PER_DAY` | 6000 | stored messages per account and UTC day |
+| `SENDER_PER_DAY` | 6000 | stored messages per account and UTC day; each 8 KB count as one, other writing counts too |
+| `MAILBOX_LIMIT` | 10,000 | messages that wait for one phone at most; beyond that only this phone gets no more |
 | `MAIL_QUOTA_BYTES` | 400,000,000 | no new stored messages beyond this database size |
 | `BLOB_QUOTA_BYTES` | 4,500,000,000 | no new uploads beyond this total; one account may hold a quarter |
 

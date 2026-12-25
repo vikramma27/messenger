@@ -27,11 +27,11 @@ Limits are per UTC day and end at 00:00 UTC. When one is reached the service sto
 |---|---|---|
 | Durable Object requests a day | 100,000 (WebSocket messages count 1 in 20, pings not at all) | Cloudflare free plan, as cited in cloud/README.md |
 | Rows written a day / read a day | 100,000 / 5,000,000 | Cloudflare free plan, as cited there |
-| Messages per account and day | 6,000 stored; one handed straight to a connected phone counts a tenth | `SENDER_PER_DAY` |
+| Messages per account and day | 6,000 stored, each 8 KB of a message as one; one handed straight to a connected phone counts a tenth; what else is written counts too | `SENDER_PER_DAY` |
 | Message database size | 400,000,000 bytes | `MAIL_QUOTA_BYTES` |
 | All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
 | Largest file; per account and day | 100 MB; 2 GB | `MAX_BLOB_MB`; 20 times that |
-| Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; fixed |
+| Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; `MAILBOX_LIMIT` |
 | Accounts | 2,000; 20 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
 | TURN credentials a month | 300 | `TURN_MONTHLY_GRANTS` |
 
