@@ -69,6 +69,19 @@ class LinkedEdgesTest {
         assertNotNull("still in the list of the tablet", n.e.dao.chat(g))
     }
 
+    /** It counts like a message, so it has to be read like one: once, for both phones, also when one of them was off. */
+    @Test fun beingAddedToAGroupIsReadOnBothPhonesAtOnce() = runBlocking {
+        val (a, b, n) = three()
+        n.offline()
+        val g = b.e.chats.createGroup("Trip", listOf(a.id))
+        until("counted on the phone") { a.e.dao.chat(g)?.unread == 1 }
+        Thread.sleep(50)
+        a.e.chats.read(g)
+        n.back()
+        val m = a.e.chats.send(b.id, "after it"); until("the tablet has taken all in") { n.e.dao.message(m) != null }
+        assertEquals("read on the tablet as well", 0, n.e.dao.chat(g)!!.unread)
+    }
+
     @Test fun aChatHiddenOnOnePhoneIsNotBroughtBackByMutingItOnTheOther() = runBlocking {
         val (a, b, n) = three()
         n.offline()

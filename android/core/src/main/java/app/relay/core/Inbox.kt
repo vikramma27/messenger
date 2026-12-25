@@ -445,7 +445,7 @@ internal class Inbox(private val e: Engine) {
             after { e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }
-            if (!active) { notice(id, Notice("added", listOf(from, m.id)), news = from != m.id); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
+            if (!active) { notice(id, Notice("added", listOf(from, m.id)), at = minOf(at, ts), news = from != m.id); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
                 if (old!!.title != b.title) notice(id, Notice("title", listOf(from), b.title))

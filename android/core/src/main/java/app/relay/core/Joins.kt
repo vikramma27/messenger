@@ -135,7 +135,7 @@ class Joins internal constructor(private val e: Engine) {
         val fresh = kv(key) == null
         if (fresh && kvStarting(ASK + group + "/").size >= MAX_WAITING) return false
         put(Kv(key, json.encodeToString(Asking.serializer(), a).encodeToByteArray()))
-        if (fresh) with(e.chats) { notice(group, Notice("joinAsk", listOf(a.who)), news = true) }
+        if (fresh) with(e.chats) { notice(group, Notice("joinAsk", listOf(a.who)), at = minOf(a.at, e.now()), news = true) }
         return fresh
     }
 
