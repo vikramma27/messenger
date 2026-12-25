@@ -322,6 +322,8 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val keyHeight = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
         val playing = mine != null && !over && !done
         val ended = t.status == "done" || over
+        // The found word has its scene first; the card with its name comes when that is nearly over, so that it never covers the row that is shown.
+        val carded by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= CARD } }
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
         GameStage(
             kind = "words",
@@ -348,10 +350,10 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             },
             over = {
                 // My own end while the others still play; the end of the whole game is the stage's finale.
-                if (ask != 0 && playing || done && shown && t.status != "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+                if (ask != 0 && playing || done && carded && t.status != "done") Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp), Arrangement.spacedBy(10.dp)) {
                         if (ask != 0 && playing) Controls(ask, busy, { asked = it }, { hand.lamp() }, { hand.stop() })
-                        if (done && shown) Ending(found, rows.size, par, gaveUp, answer, over, { glory.value })
+                        if (done && carded) Ending(found, rows.size, par, gaveUp, answer, over, { ((glory.value - CARD) / (1f - CARD)).coerceIn(0f, 1f) })
                     }
                 }
             },
@@ -753,6 +755,9 @@ internal class Hand {
     var stop: () -> Unit = {}
     var skip: () -> Unit = {}
 }
+
+/** The share of a found word's scene after which its card comes. */
+private const val CARD = 0.62f
 
 /** Where a reveal stands, in ms: its row, then the scene of a found word. */
 private fun revealMs(row: Float, glory: Float, found: Boolean) = if (row < TURNED || !found) row else TURNED + glory * Shed.WORD

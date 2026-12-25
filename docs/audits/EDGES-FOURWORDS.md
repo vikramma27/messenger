@@ -87,7 +87,9 @@ then two hands at once, the letters that are seen while they are typed, the tabl
 | 320 dp wide; the largest text; lying down; tablet; half a screen | four words, the loom and the keys inside the page, no word broken or cut | `FourWordsTest.onTheSmallestPhone`; `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.withTheLargestText`; `FourWordsTest.lyingDown`; `FourWordsTest.onATablet`; `FourWordsTest.inHalfAScreen` |
 | Not enough height for all seven rows (half a screen, large faces of a call) | the loom rolls: the row somebody types in is always in sight, a finger rolls back to the rows before; in half a screen the points stand beside the words | `FourWordsTest.nothingOverlapsAtAnySize`; `FourWordsTest.inHalfAScreen` |
 | Any size in between | no part of the board stands on another | `FourWordsTest.nothingOverlapsAtAnySize` |
-| In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; fourwords:call |
+| In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; `TableRoomTest.theBoardComesFirstOnTheSmallestPhone`; fourwords:call |
+| A narrow picture of one's own in a call at the table | the name is whole; the time gives way to it | `TableRoomTest.theBoardComesFirstOnTheSmallestPhone` |
+| A key of the keyboard while a row still turns over | it does not tell what the row has not shown yet | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
 | Dark | the same in dark | `FourWordsTest.allStatesByDayAndNight` |
 | A touch during a reveal | the scene ends at once, its sound too; typing goes on meanwhile | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
 | Movement off | every step of the reveal is told by what stands at its end | `FourWordsTest.allStatesByDayAndNight` |

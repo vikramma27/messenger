@@ -281,12 +281,12 @@ class FourWordsTest {
 
     /** Letters that came in one sign appear one after the other, a computer's slowly; without movement at once. */
     @Test fun lettersAppearOneAfterTheOther() {
-        val seen = ArrayList<String>()
+        val seen = ArrayList<String>(); var last = "" // what changed, one after the other
         var target by mutableStateOf<Draft?>(Draft(0, "")); var slow by mutableStateOf(false); var still by mutableStateOf(false)
         Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.mainClock.autoAdvance = false
         fun wait(ms: Long) { rule.waitForIdle(); repeat((ms / 16).toInt()) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } }
-        rule.setContent { AppTheme(Theme.LIGHT, 1f, still) { val d = lettersOf(target, slow)?.word; androidx.compose.runtime.SideEffect { if (d != null && seen.lastOrNull() != d) seen += d } } }
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, still) { val d = lettersOf(target, slow)?.word; androidx.compose.runtime.SideEffect { if (d != null && last != d) { seen += d; last = d } } } }
         wait(100); seen.clear()
         target = Draft(0, "cra"); wait(600)
         assertEquals(listOf("c", "cr", "cra"), seen)

@@ -332,6 +332,9 @@ class TableRoomTest {
             grown.value = null; show(t)
             val plain = side(); val face = bounds("call-room").height / dens()
             shoot("board-$name-$scene")
+            // The time of the call stood beside my name and left it nothing but three dots.
+            val mine = rule.onAllNodes(SemanticsMatcher("my name") { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "You" } == true && n.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, true).fetchSemanticsNodes(false)
+            if (mine.any { n -> ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull()?.let { it.isLineEllipsized(0) } == true }) told += "TOO NARROW for a name: $scene"
             grown.value = "a1"; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
             val large = side()
             shoot("board-$name-$scene-large")

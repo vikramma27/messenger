@@ -845,7 +845,8 @@ private fun Weaving(
                     val dq = finder(q.by)
                     val share = if (shown) out3((ms / Shed.lands(4)).coerceIn(0f, 1f)) else 1f
                     drawLine(dq.solid.copy(alpha = 0.7f * seen), Offset(g.x(0) - 0.2f * r, y), Offset(g.x(0) - 0.2f * r + (g.right - g.x(0) + 0.4f * r) * share, y), 1.6.dp.toPx(), StrokeCap.Round)
-                    seatShape(q.by, g.sideOf(i), r * 0.17f, dq.solid.copy(alpha = seen))
+                    val tied = shown && whole && ms > Shed.ROW - 260 // the cord's ends take the places at both sides
+                    if (!tied) seatShape(q.by, g.sideOf(i), r * 0.17f, dq.solid.copy(alpha = seen))
                     val before = if (shown) ms else 1e6f
                     if (shown && whole) wholeWord(Rect(g.x(0), g.y(i), g.right, g.y(i) + r), ms, listOf(dq.solid) + warm, c.text, c.bg, true)
                     for (j in 0 until FIVE) {
@@ -859,7 +860,7 @@ private fun Weaving(
                         if (k < 1f) shuttle(Offset(g.x(0) - 0.4f * r + (g.right - g.x(0) + 0.8f * r) * k, y), r * 0.5f, dq.solid, c.bg)
                         if (whole) wholeWord(Rect(g.x(0), g.y(i), g.right, g.y(i) + r), ms, listOf(dq.solid) + warm, c.text, c.bg, false)
                     }
-                    if (q.points > 0 && (!shown || ms >= Shed.ROW - 260)) write("+${q.points}", g.pointsOf(i), r * 0.36f, if (c.dark) dq.onCloth else c.text)
+                    if (q.points > 0 && !tied && (!shown || ms >= Shed.ROW - 260)) write("+${q.points}", g.pointsOf(i), r * 0.36f, if (c.dark) dq.onCloth else c.text)
                 }
                 fun near(i: Int) = !g.rolls || i > g.roll - 1f && i < g.roll + g.rows
                 fun rest() {
@@ -963,9 +964,7 @@ internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: L
                     Say(pointsOf(p.int("points", 0)), Type.title, color = c.text, lines = 1)
                 }
                 // Each find is one piece: a line ends between two of them, never inside one.
-                FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-                    listOf(count(p.int("words", 0), "word"), count(p.int("letters", 0), "letter") + " found", "${p.int("placed", 0)} placed").let { it.dropLast(1).map { x -> "$x \u00b7" } + it.last() }.forEach { Say(it, Type.bodySmall, color = c.text2, lines = 1) }
-                }
+                Say(listOf(count(p.int("words", 0), "word"), count(p.int("letters", 0), "letter") + " found", "${p.int("placed", 0)} placed").joinToString("\u00a0\u00b7 ") { it.replace(' ', '\u00a0') }, Type.bodySmall, color = c.text2)
             }
         }
         words.chunked(2).forEach { two ->
@@ -993,6 +992,6 @@ private fun WordOf(w: Cloth4, names: List<String>, finder: (Int) -> Dye, modifie
                 }
             }
         }
-        Say(if (w.by >= 0) "${if (w.by == -1) "" else nameAt(names, w.by)}, row ${w.rows.size}" else if (w.state == "closed") "Not found" else "Left open", Type.meta, color = c.text2, lines = 1)
+        Whole(if (w.by >= 0) "${nameAt(names, w.by)}, row\u00a0${w.rows.size}" else if (w.state == "closed") "Not found" else "Left open", Type.meta, color = c.text2, lines = 2)
     }
 }

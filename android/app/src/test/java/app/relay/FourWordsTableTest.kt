@@ -141,7 +141,7 @@ class FourWordsTableTest {
         assertEquals("the points are those of the rows", cloths(a).flatMap { it.rows }.groupBy { it.by }.mapValues { x -> x.value.sumOf { it.points } }.filterValues { it > 0 }, a.objs("players").associate { it.int("seat") to it.int("points") }.filterValues { it > 0 })
         rule.see("Play again")
         val said = rule.words()
-        assertTrue("the closing page: $said", Regex("\\d+ words? \u00b7 \\d+ letters? found \u00b7 \\d+ placed").containsMatchIn(said))
+        assertTrue("the closing page: $said", Regex("\\d+ words? \u00b7 \\d+ letters? found \u00b7 \\d+ placed").containsMatchIn(said.replace('\u00a0', ' ')))
         assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
         rule.shot("four-end")
         assertEquals("counted between the two as Hushword", listOf("words"), now(t.id).duels!!.map { it.kind })
