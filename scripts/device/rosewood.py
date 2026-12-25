@@ -30,7 +30,9 @@ def pull(k, across, back, held=None, slide=0, let=True):
     if slide: c += [touch('MOVE', x + slide * w * n / 4, y) for n in range(1, 5)]; x += slide * w
     c += [touch('MOVE', x + across * w * n / 5, y + back * w * n / 5) for n in range(1, 6)]
     sh('; '.join(c), t=90)
-    if held: time.sleep(.6); shot(held)
+    if held:
+        time.sleep(.6); shot(held); w = words()
+        if not any('Let go to shoot' in x for x in w): sh(touch('UP', x, y)); shot('r-FAIL-hand'); raise AssertionError(f'the striker is not in the hand: {w[:30]}')
     if let: sh(touch('UP', x + across * w, y + back * w))
 def gone(before, s=12):
     """The proof that a shot was taken: the striker leaves the line, or the board is another one."""

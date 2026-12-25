@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -278,7 +280,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val ink = remember(c) { RoseInk(c.dark, dyes, rose) }
 
     /** With large text the one line of the table is too short for a sentence: it stands in the wide row of the controls then, and the line says whose turn it is. */
-    val large = LocalDensity.current.fontScale > 1.3f
+    val large = LocalDensity.current.fontScale > 1.25f
     val roomy = remember { mutableStateOf(false) }
 
     // Where the striker stood last on my line is kept over turns and over a phone that was turned.
@@ -397,7 +399,9 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val window = LocalWindowInfo.current.containerSize
     val rev by rememberUpdatedState(t.rev)
     val under = remember { floatArrayOf(0f) } // how much room there is under the board, down to the edge of the window
-    val gesture = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(gesture@{
+    // Always the newest hand, made anew each time: one of an older table would hold on to a shot that is long gone, and take no touch any more.
+    val gesture = remember { mutableStateOf<suspend AwaitPointerEventScope.() -> Unit>({}, neverEqualPolicy()) }
+    gesture.value = @DontMemoize gesture@{
         val down = awaitFirstDown()
         if (!live) { reel.skip(); return@gesture }
         if (!ready || hold == Hold.GONE) return@gesture
@@ -438,6 +442,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 else continue
                 hold = mode
             }
+            ch.consume() // the striker is in the hand: nothing around the board may take this finger away
             if (mode == Hold.SLIDE) {
                 hand.place = nearestFree(free, (ch.position.x - mid + grab) / k)
                 if (dy > dead * 2.2f) { from = Offset(ch.position.x, from.y + dead); mode = Hold.PULL; hold = mode; tap.play(Tap.PICK) }
@@ -466,7 +471,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             kept = hand.place.roundToInt()
             off()
         }
-    })
+    }
 
     // Live: where my striker stands, where it aims and how hard, at most four times a second; theirs as a soft light.
     val tell = LocalTell.current
@@ -522,9 +527,11 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     // Two people count their coins, and points only when these are about to decide; more people count points.
                     val points = "${p.int("points", 0)} points"
                     val owes = if (p.int("owes", 0) > 0) "owes ${p.int("owes")}" else null
-                    (if (seats > 2) listOfNotNull(points, owes ?: (if (n == 1) "1 coin" else "$n coins").takeIf { !large && seats == 4 })
+                    val score = "${if (seat == 0) "Pale" else "Dark"} $n of 9"
+                    (if (large) listOf(owes?.replaceFirstChar { it.uppercase() } ?: if (seats > 2 || told.int("left", 99) in 0..12 || told.str("phase") == "over") points else score) // room for one thing only; the rest hangs in the nets
+                    else if (seats > 2) listOfNotNull(points, owes ?: (if (n == 1) "1 coin" else "$n coins").takeIf { seats == 4 })
                     else if (told.int("left", 99) in 0..12 || told.str("phase") == "over") listOfNotNull("$n of 9", points, owes)
-                    else listOfNotNull("${if (seat == 0) "Pale" else "Dark"} $n of 9", if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
+                    else listOfNotNull(score, if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
                 }
                 SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over)
             }, t.seats.orEmpty().map { it.account }, reel)

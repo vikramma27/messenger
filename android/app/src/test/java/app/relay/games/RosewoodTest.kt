@@ -286,6 +286,21 @@ class RosewoodTest {
         assertFalse(sees("Let go to shoot"))
     }
 
+    /** One shot after the other at one table, as the answers of the service come in: the hand is there for each of them. */
+    @Test fun theHandIsThereForEveryShot() = ready {
+        for (n in 1..4) {
+            touch { down(line(placeOf())); moveBy(Offset(dp(4f), dp(30f))); moveBy(Offset(0f, dp(60f))) }
+            assertTrue("$n: ${everything()}", sees("Let go to shoot"))
+            touch { up() }
+            assertEquals("$n", n, sent.size)
+            busy = true; pass(120)
+            assertTrue("$n: ${everything()}", sees("The striker is on its way."))
+            shown = shown!!.copy(rev = shown!!.rev + 1, events = if (n == 2) rose("again").events else emptyList()); if (n % 2 == 0) pass(16); busy = false
+            repeat(16) { pass(500) }
+            assertTrue("$n: ${everything()}", sees("Your turn"))
+        }
+    }
+
     @Test fun slidingIsNoShotAndTheStrikerStaysThere() = ready {
         touch { down(line(placeOf())); moveBy(Offset(dp(10f), 0f)); moveBy(Offset(dp(30f), 0f)) }
         assertTrue(sees("Slide the striker along the line."))

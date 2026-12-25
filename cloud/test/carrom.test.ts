@@ -540,7 +540,7 @@ describe("at a table of the service", () => {
 
       const alone = (await a!.do("POST", "/v1/rooms", { kind: "carrom" })).json;
       const own = `/v1/rooms/${alone.id}`;
-      await a!.want(200, a!.do("POST", `${own}/bot`, {}));
+      await a!.want(200, a!.do("POST", `${own}/addBot`, {}));
       await a!.want(200, a!.do("POST", `${own}/start`, {}));
       const from = Date.now();
       const mine = (await a!.do("POST", `${own}/action`, { action: { type: "shoot", place: 21900, dx: 0, dy: 1, power: 60, powder: true } })).json;

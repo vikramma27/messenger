@@ -1,5 +1,6 @@
 package app.relay
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -283,8 +284,12 @@ open class GamesTest {
             until("my turn", 40) { table().status == "done" || table().myTurn() && offers().any { it.label.startsWith("Further to") } }
             if (table().status == "done") break
             val rev = table().rev
-            // Where no coin can be reached from here, the striker goes on along its line, and back from the end of it.
-            if (offer("Shoot at a pale coin", "Shoot at the queen", "Shoot at") == null) { offer(if (steps++ / 20 % 2 == 0) "Further to the right" else "Further to the left"); continue }
+            // Every third shot is one of the finger. Where no coin can be reached from here, the striker goes on along its line, and back from the end of it.
+            if (n % 3 == 1) {
+                val s = rule.onNode(hasTestTag("striker")).fetchSemanticsNode().boundsInRoot.center.x - rule.onNode(hasTestTag("rosewood")).fetchSemanticsNode().boundsInRoot.left
+                rule.onNode(hasTestTag("rosewood")).performTouchInput { down(Offset(s, height * 0.807f)); for (m in 1..4) moveBy(Offset(4f * density, 20f * density)); up() }
+            }
+            else if (offer("Shoot at a pale coin", "Shoot at the queen", "Shoot at") == null) { offer(if (steps++ / 20 % 2 == 0) "Further to the right" else "Further to the left"); continue }
             until("the shot") { table().rev > rev }
             if (++n == 5) rule.shot("rosewood-middle$look")
         }
