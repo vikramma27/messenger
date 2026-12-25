@@ -11,6 +11,7 @@ internal class Inbox(private val e: Engine) {
             "msgs" -> {
                 val was = e.caughtUp.value
                 e.caughtUp.value = false
+                e.settled()
                 for (d in f.msgs) open(d)
                 if (owed.isNotEmpty()) {
                     val all = owed.toMap()

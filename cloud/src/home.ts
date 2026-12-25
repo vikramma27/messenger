@@ -742,7 +742,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         this.waker.want(env.to, env.device, env.wake ?? 1); // the line was open but did not answer
       }
     }
-    this.store.remember(account, device, passed.map((p) => p.env));
+    this.store.remember(account, device, passed.map((p) => p.env), ts);
   }
 
   private ids(q: Obj, k: string): string[] {

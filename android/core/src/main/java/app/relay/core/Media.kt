@@ -90,13 +90,15 @@ class Media internal constructor(private val e: Engine) {
                 }
                 e.tx { failed(row.guid); with(e) { because(row.guid, if (x.status == 413 || x.code == "too_large") Engine.WHY_LARGE else if (x.status == 507 || x.code == "quota_exceeded") Engine.WHY_LIMIT else Engine.WHY_UPLOAD) }; update(row.copy(nextAt = Outbox.NEVER)); message(row.guid)?.let { refresh(it.chat) } }
             } catch (x: IOException) {
-                return // no network: the next connection continues
+                // No network: the next connection continues. If only this one broke and the line to the service is there, nobody would say so.
+                if (e.online.value == Online.ON) soon(10_000)
+                return
             }
         }
     }
 
     private var waking: Job? = null
-    private fun soon() { if (waking?.isActive != true) waking = e.scope.launch { delay(60_000); uploads.trySend(Unit) } }
+    private fun soon(ms: Long = 60_000) { if (waking?.isActive != true) waking = e.scope.launch { delay(ms); uploads.trySend(Unit) } }
 
     // ---- refused pictures of people, groups and status
 
@@ -423,8 +425,20 @@ class Media internal constructor(private val e: Engine) {
     /** False when the bytes are not those the sender described, twice. */
     private suspend fun download(r: FileRef, path: String, progress: (Long) -> Unit = {}): Boolean {
         for (attempt in 0..1) {
-            e.net().download(r.blob, e.files.part(path), progress)
-            downloaded(e.files.part(path))
+            val part = e.files.part(path)
+            var had = part.length()
+            while (true) {
+                try {
+                    e.net().download(r.blob, part, progress)
+                    break
+                } catch (x: IOException) {
+                    // Broken off in the middle: it goes on there by itself, as long as something comes each time.
+                    if (x is Refused || part.length() <= had) throw x
+                    had = part.length()
+                    delay(1_000)
+                }
+            }
+            downloaded(part)
             if (withContext(Dispatchers.IO) { e.files.accept(path, r.hash) }) return true
         }
         return false

@@ -2,6 +2,7 @@ package app.relay.core
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -163,6 +164,30 @@ class GroupsAtOnceTest {
         until("who was removed first is out on every phone") { b.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) } }
         delay(1_500)
         assertTrue(b.e.dao.chat(g)!!.left && !c.e.dao.chat(g)!!.left && people(a, g) == setOf(a.id, c.id))
+    }
+
+    /** The service had it, its answer was lost with the connection: this phone's own change still stands before what came to the service later. */
+    @Test fun aLostAnswerDoesNotTurnTheOrderRound() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        Wire(relay).use { wire ->
+            val c = Phone("Contact").also { phones += it; it.e.account.join(wire.door(), "contact", "Contact"); it.online() }
+            val g = club(a, b, c)
+            a.e.chats.setAdmin(g, c.id, true)
+            until("three admins") { admin(b, g, c.id) == true && admin(c, g, c.id) == true }
+            until("all is quiet") { listOf(a, b, c).all { it.e.dao.outboxFlow().first() == 0 } }
+            off(b)
+            b.e.chats.removePerson(g, c.id)
+            wire.mute = true
+            c.e.chats.removePerson(g, b.id)
+            until("the host knows") { b.id !in people(a, g) }
+            on(b)
+            until("the news of the one who was removed is out") { b.e.dao.outboxFlow().first() == 0 }
+            assertTrue("the answer has not come", c.e.dao.outboxFlow().first() > 0)
+            wire.drop(); wire.mute = false
+            until("the same on every phone", 30) { b.e.dao.chat(g)!!.left && c.e.dao.outboxFlow().first() == 0 && c.e.caughtUp.value }
+            delay(1_500)
+            assertTrue("removed second, so not at all", !c.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) })
+        }
     }
 
     @Test fun aChangeOfOlderAppsReplacesEverythingAsBefore() = runBlocking {

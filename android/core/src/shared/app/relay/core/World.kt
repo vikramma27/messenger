@@ -106,6 +106,15 @@ class Wire(private val relay: Relay) : AutoCloseable {
     private val died = java.util.concurrent.atomic.AtomicInteger()
     /** Who connects now is let in and never hears a word, as behind a network that swallows everything. */
     @Volatile var deaf = false
+    /** What the service says does not arrive any more, on the connections there are: it hears the phone, the phone does not hear it. */
+    @Volatile var mute = false
+    /** How many bytes went through, both ways together. */
+    val carried = java.util.concurrent.atomic.AtomicLong()
+    private val left = java.util.concurrent.atomic.AtomicLong(-1)
+    @Volatile private var silent = false
+
+    /** After so many more bytes everything that is connected ends, or goes dead without a word when [silently]: in the middle of a file. Once. */
+    fun breakAfter(bytes: Long, silently: Boolean = false) { silent = silently; left.set(bytes) }
 
     init {
         kotlin.concurrent.thread(isDaemon = true, name = "wire") {
@@ -116,19 +125,20 @@ class Wire(private val relay: Relay) : AutoCloseable {
                     val service = java.net.Socket("127.0.0.1", relay.host.substringAfter(':').toInt())
                     ends += phone; ends += service
                     val born = died.get()
-                    carry(phone, service, born); carry(service, phone, born)
+                    carry(phone, service, born); carry(service, phone, born, back = true)
                 }
             }
         }
     }
 
-    private fun carry(from: java.net.Socket, to: java.net.Socket, born: Int) = kotlin.concurrent.thread(isDaemon = true, name = "wire") {
+    private fun carry(from: java.net.Socket, to: java.net.Socket, born: Int, back: Boolean = false) = kotlin.concurrent.thread(isDaemon = true, name = "wire") {
         runCatching {
             val part = ByteArray(8192)
             while (true) {
                 val n = from.getInputStream().read(part)
                 if (n < 0) break
-                if (died.get() == born) to.getOutputStream().write(part, 0, n)
+                if (died.get() == born && !(back && mute)) { to.getOutputStream().write(part, 0, n); carried.addAndGet(n.toLong()) }
+                if (left.get() >= 0 && left.addAndGet(-n.toLong()) < 0) if (silent) die() else drop()
             }
         }
         if (died.get() == born) { runCatching { from.close() }; runCatching { to.close() } }

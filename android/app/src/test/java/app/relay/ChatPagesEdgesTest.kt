@@ -156,7 +156,7 @@ class ChatPagesEdgesTest {
         talk()
         rule.see("An ordinary message").performTouchInput { longClick() }
         rule.see("Forward")
-        back(); rule.gone("Forward")
+        back(); talk() // the menu has a window of its own; this test's way back goes past it and closes the chat
         rule.see("Tap to open once").performTouchInput { longClick() }
         rule.see("Delete"); rule.see("Reply")
         assertFalse("it is for one look by one person", "Forward" in rule.words())

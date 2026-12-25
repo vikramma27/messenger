@@ -1,6 +1,7 @@
 // The cases of the interface, run against the Worker over HTTP and WebSocket.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { request as httpRequest, type ClientRequest } from "node:http";
 import { Phone, Server, authText, b64, fastClock, joined, newKey, randomData, sign } from "./harness.ts";
 
 const PAGE = 50;
@@ -299,6 +300,44 @@ describe("attachments", () => {
       await b.want(404, b.do("GET", path));
       await a.fails(413, "too_large", "POST", "/v1/blobs", { size: 2 << 20 });
       await a.fails(400, "size", "POST", "/v1/blobs", { size: 0 });
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a file whose connection died without a word goes on at once over a new one", async () => {
+    const s = await Server.start();
+    try {
+      const a = await joined(s, "guest_one");
+      const data = randomData(900_000);
+      const id = (await a.do("POST", "/v1/blobs", { size: data.length })).json.id as string;
+      const path = `/v1/blobs/${id}`;
+      // The phone has sent a part when its network goes: the service sees no end of it.
+      const lost = (from: number, bytes: number, wait: number) => new Promise<ClientRequest>((ok, no) => {
+        const r = httpRequest(s.url + path, { method: "PATCH", headers: { Authorization: `Bearer ${a.tok}`, "Upload-Offset": String(from), "Content-Length": String(data.length - from) } });
+        r.on("error", () => undefined);
+        r.setTimeout(20_000, () => no(new Error("the service took nothing")));
+        r.write(data.subarray(from, from + bytes), () => setTimeout(() => ok(r), wait));
+      });
+      const gone: ClientRequest[] = [];
+      let at = 0;
+      for (let i = 1; at === 0; i++) {
+        assert.ok(i < 6, "what had come counts");
+        gone.push(await lost(0, 300_000, i * 400)); // a busy computer hands it on later
+        await a.want(200, a.raw("HEAD", path));
+        at = Number(a.header.get("Upload-Offset"));
+      }
+      assert.ok(at <= 300_000, String(at));
+      gone.push(await lost(at, 200_000, 1500));
+      // Without asking first: refused with the right place, not with "busy".
+      await a.want(409, a.raw("PATCH", path, data.subarray(at, at + 10), { "Upload-Offset": String(at) }));
+      const now = Number(a.header.get("Upload-Offset"));
+      assert.ok(now > at && now <= at + 200_000, `the second part counts as well: ${now}`);
+      const end = await a.raw("PATCH", path, data.subarray(now), { "Upload-Offset": String(now) });
+      assert.equal(end.status, 200);
+      assert.equal(end.json.complete, true);
+      assert.ok((await a.raw("GET", path)).bytes.equals(data), "nothing lost, nothing twice");
+      for (const r of gone) r.destroy();
     } finally {
       await s.stop();
     }

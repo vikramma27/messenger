@@ -20,7 +20,8 @@ const fail = (status: number, code: string, extra?: Record<string, string>): Res
 
 export class Files extends DurableObject<Env> {
   private readonly cfg: Config;
-  private readonly busy = new Set<string>();
+  /** The files coming in right now: [stop] ends one where it stands, [over] is there once what had come is kept. */
+  private readonly busy = new Map<string, { stop: () => void; over: Promise<void> }>();
   private rowsRead = 0;
   private rowsWritten = 0;
 
@@ -55,6 +56,7 @@ export class Files extends DurableObject<Env> {
     if (!id || !Number.isFinite(size)) return fail(404, "not_found");
     switch (req.method) {
       case "HEAD":
+        await this.settle(id);
         return new Response(null, { headers: { ...SECURITY, ...this.offsets(this.received(id), size) } });
       case "PATCH":
         return this.append(req, id, size, created);
@@ -83,18 +85,29 @@ export class Files extends DurableObject<Env> {
     this.q("DELETE FROM blobs WHERE id=?", id);
   }
 
+  /**
+   * Who asks about a file again, or sends more of it, has lost the connection it was coming over. This side may not hear of that
+   * for minutes: what has come so far is kept and counted, and the file goes on from there.
+   */
+  private async settle(id: string): Promise<void> {
+    for (let b = this.busy.get(id); b; b = this.busy.get(id)) {
+      b.stop();
+      await b.over;
+    }
+  }
+
   private async append(req: Request, id: string, size: number, created: number): Promise<Response> {
+    await this.settle(id);
     const received = this.received(id);
     const off = Number(req.headers.get("Upload-Offset"));
     if (!Number.isSafeInteger(off) || off !== received) {
       await drain(req.body);
       return fail(409, "wrong_offset", this.offsets(received, size));
     }
-    if (this.busy.has(id)) {
-      await drain(req.body);
-      return fail(409, "upload_busy");
-    }
-    this.busy.add(id);
+    let stop = (): void => undefined;
+    let over = (): void => undefined;
+    const stopped = new Promise<{ done: true; value: undefined }>((r) => (stop = () => r({ done: true, value: undefined })));
+    this.busy.set(id, { stop, over: new Promise<void>((r) => (over = r)) });
     try {
       let idx = Math.floor(off / CHUNK);
       const buf = new Uint8Array(CHUNK);
@@ -119,8 +132,11 @@ export class Files extends DurableObject<Env> {
         const reader = req.body.getReader();
         try {
           while (taken < limit) {
-            const { done, value } = await reader.read();
-            if (done) break;
+            const { done, value } = await Promise.race([reader.read(), stopped]);
+            if (done || !value) {
+              void reader.cancel().catch(() => undefined);
+              break;
+            }
             let part = value.subarray(0, Math.min(value.length, limit - taken));
             taken += part.length;
             while (part.length > 0) {
@@ -158,6 +174,7 @@ export class Files extends DurableObject<Env> {
       return new Response(JSON.stringify({ received: now, complete }), { headers: { ...h, "Content-Type": "application/json", ...(complete ? { "X-Blob-Complete": "1" } : {}) } });
     } finally {
       this.busy.delete(id);
+      over();
     }
   }
 

@@ -173,6 +173,7 @@ class Engine(
         }
         s?.let { settings.value = it }
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
+        unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
         ready.value = true
         scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
@@ -424,8 +425,35 @@ class Engine(
 
     private fun Tx.later(row: Outbox) = update(row.copy(tries = row.tries + 1, nextAt = now() + (5_000L shl row.tries.coerceAtMost(7))))
 
+    /** This phone's changes of groups that were sent, or may have been, without an answer from the service yet. */
+    private val unsure = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * What others changed in a group can only be put in order with this phone's own changes once it is known when the service got those
+     * (see [Groups]). Its answer may come after their news, or be lost with the connection: then it is asked for once more, before the news is read.
+     */
+    internal suspend fun settled() {
+        val open = unsure.value.ifEmpty { return }
+        tx { open.forEach { hurry(it) } }
+        wakeSender()
+        withTimeoutOrNull(8_000) { unsure.first { it.isEmpty() } }
+        unsure.value = emptySet()
+    }
+
     private suspend fun deliver(row: Outbox) {
         val packet = json.decodeFromString(Packet.serializer(), row.packet)
+        if (packet.body !is GroupState) return deliver(row, packet)
+        unsure.update { it + row.guid }
+        try {
+            deliver(row, packet)
+        } catch (x: IOException) {
+            if (x is Refused) unsure.update { it - row.guid } // the service does not have it
+            throw x
+        }
+        unsure.update { it - row.guid }
+    }
+
+    private suspend fun deliver(row: Outbox, packet: Packet) {
         val to = row.targets.split(',').filter { it.isNotEmpty() }
         val files = if (row.wire != row.guid || tx { sent(row.wire) != null }) emptyList() else when (val b = packet.body) { // sent again, or to somebody who was held back
             is Text -> b.files.map { it.blob }

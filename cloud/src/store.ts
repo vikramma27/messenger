@@ -556,6 +556,7 @@ export class Store {
     const added = new Map<string, number>();
     const passed: Passed[] = [];
     const taken: Envelope[] = [];
+    const known: number[] = []; // when this very message came the first time
     const mis: Mismatch[] = [];
     for (const [k, at] of this.recent) {
       if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
@@ -582,7 +583,12 @@ export class Store {
         const today = envs.some((e) => !e.ephemeral) ? this.sentToday(sender).n : 0;
         let stored = 0;
         for (const e of envs) {
-          if (e.ephemeral || this.recent.has(this.mark(sender, senderDevice, e))) continue;
+          if (e.ephemeral) continue;
+          const before = this.recent.get(this.mark(sender, senderDevice, e));
+          if (before !== undefined) {
+            known.push(before);
+            continue;
+          }
           const waiting = this.queueLen(e.to, e.device) + (added.get(`${e.to}|${e.device}`) ?? 0);
           if (waiting === 0 && live(e.to, e.device)) {
             if (today + stored * STORED + passed.length + 1 > perDay * STORED) throw errFull();
@@ -593,10 +599,13 @@ export class Store {
           if (waiting >= MAILBOX_LIMIT || today + ++stored * STORED + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
           // A repeated guid is a retry after a lost answer: keep the first copy (looked for in the last hour).
           const dup = this.one(
-            "SELECT 1 AS x FROM messages WHERE account=? AND device=? AND id>? AND sender=? AND sender_device=? AND guid=? LIMIT 1",
+            "SELECT ts FROM messages WHERE account=? AND device=? AND id>? AND sender=? AND sender_device=? AND guid=? LIMIT 1",
             e.to, e.device, (ts - DEDUPE_WINDOW_MS) * 1000, sender, senderDevice, e.guid,
           );
-          if (dup) continue;
+          if (dup) {
+            known.push(Number(dup.ts));
+            continue;
+          }
           this.insertMessage(sender, senderDevice, this.nextMessageId(e.to, e.device), e, ts);
           taken.push(e);
           const k = `${e.to}|${e.device}`;
@@ -613,8 +622,9 @@ export class Store {
     }
     this.countKept(sender, added, passed.length);
     const straight = new Set(passed.map((p) => p.env));
-    this.remember(sender, senderDevice, taken.filter((e) => !straight.has(e))); // the others once they are safe
-    return { mismatch: [], ts, passed };
+    this.remember(sender, senderDevice, taken.filter((e) => !straight.has(e)), ts); // the others once they are safe
+    // After a lost answer the sender hears the time the others were given: two phones that put changes in order by it agree.
+    return { mismatch: [], ts: Math.min(ts, ...known), passed };
   }
 
   private insertMessage(sender: string, senderDevice: number, id: number, e: Envelope, ts: number): void {
@@ -636,8 +646,8 @@ export class Store {
   }
 
   /** Remembers what was stored or has reached a connected phone, so that the same request sent again does nothing. */
-  remember(sender: string, senderDevice: number, list: Envelope[]): void {
-    for (const e of list) this.recent.set(this.mark(sender, senderDevice, e), Date.now());
+  remember(sender: string, senderDevice: number, list: Envelope[], ts: number): void {
+    for (const e of list) this.recent.set(this.mark(sender, senderDevice, e), ts);
   }
 
   /** Stores what a connected phone did not confirm in time. The id stays, so a late confirmation still removes it. */

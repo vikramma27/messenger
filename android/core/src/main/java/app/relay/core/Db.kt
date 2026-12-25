@@ -413,6 +413,9 @@ interface Dao {
     @Query("DELETE FROM Outbox WHERE id=:id") fun dropOutbox(id: Long)
     /** Positions of a live location that have not gone yet. */
     @Query("SELECT id FROM Outbox WHERE packet LIKE '%\"placeMove\"%' AND packet LIKE '%' || :target || '%'") fun outboxMoves(target: String): List<Long>
+    /** Changes of groups that wait to be sent; what a person wrote cannot look like this, its quotes are written differently. */
+    @Query("SELECT guid FROM Outbox WHERE ready=1 AND packet LIKE '%\"knows\":[%'") fun outboxGroups(): List<String>
+    @Query("UPDATE Outbox SET nextAt=0 WHERE guid=:guid AND ready=1 AND nextAt<9223372036854775807") fun hurry(guid: String)
     @Query("SELECT COUNT(*) FROM Outbox") fun outboxFlow(): Flow<Int>
     @Query("UPDATE Outbox SET nextAt=0 WHERE nextAt<9223372036854775807") fun retryAll()
     @Upsert fun put(x: Sent)

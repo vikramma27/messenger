@@ -243,9 +243,12 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     suspend fun upload(id: String, file: File, progress: (Long) -> Unit) {
         val size = file.length()
-        var offset = call(request("/v1/blobs/$id").head()).use { it.header("Upload-Offset")!!.toLong() }
+        suspend fun place() = call(request("/v1/blobs/$id").head()).use { it.header("Upload-Offset")!!.toLong() }
+        var offset = place()
+        var again = 0
         while (offset < size) {
             val start = offset
+            val trip = Trip()
             val body = object : RequestBody() {
                 override fun contentType() = BYTES
                 override fun contentLength() = minOf(size - start, CHUNK)
@@ -259,19 +262,29 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                             if (n < 0) throw IOException("file became shorter")
                             sink.write(buf, 0, n)
                             left -= n
+                            trip.moved = mono()
                             progress(start + contentLength() - left)
                         }
                     }
                 }
             }
-            offset = call(request("/v1/blobs/$id").patch(body).header("Upload-Offset", "$start"), file = true).use { it.header("Upload-Offset")!!.toLong() }
+            offset = try {
+                call(request("/v1/blobs/$id").patch(body).header("Upload-Offset", "$start"), trip = trip).use { it.header("Upload-Offset")!!.toLong() }
+            } catch (x: Refused) {
+                // More of it, or less, had come over a connection that broke than this phone knew: that is no fault of the file.
+                if (x.status != 409 && x.code != "upload_interrupted") throw x
+                if (++again > 5) throw IOException("its place keeps changing")
+                kotlinx.coroutines.delay(again * 500L)
+                place()
+            }
         }
     }
 
     suspend fun download(id: String, to: File, progress: (Long) -> Unit) {
         if (!BLOB.matches(id)) throw Refused(404, "not_found") // it comes from somebody else's phone and becomes part of an address
         val have = if (to.exists()) to.length() else 0
-        call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416, file = true).use { r ->
+        val trip = Trip()
+        call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416, trip = trip).use { r ->
             if (r.code == 416) return // nothing left to fetch; the checksum decides
             r.read { body ->
                 java.io.FileOutputStream(to, r.code == 206).use { out ->
@@ -283,6 +296,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         done += n
+                        trip.moved = mono()
                         progress(done)
                     }
                 }
@@ -325,14 +339,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
         /**
          * A line that is dead: ended at once, without a farewell nobody hears. What else was connected then is just as dead: what was
-         * asked before [since] and has no answer yet is given up, and asked again by whoever needs it. Files on their way are left
-         * alone; they go on where they stop.
+         * asked before [since] and has no answer yet is given up, and asked again by whoever needs it. A file of which something moved
+         * since then is left alone; one that stands still goes on over a new connection, where it stopped.
          */
         internal fun cut(since: Long) {
             if (live === this) live = null
             ws.cancel()
             http.connectionPool.evictAll()
-            asking.forEach { if (!it.file && it.at <= since) it.call.cancel() }
+            asking.forEach { if (it.trip.moved <= since) it.call.cancel() }
         }
 
         /** These files are not needed here any more; a frame "got" confirms it. */
@@ -412,9 +426,11 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     /** What was asked and is not answered to its end yet. */
     private val asking: MutableSet<Asked> = ConcurrentHashMap.newKeySet()
 
-    /** One question to the service, and its answer once that has begun to come. [file]: a file on its way, which may take long. */
-    private inner class Asked(val call: Call, val file: Boolean) : java.io.Closeable {
-        val at = mono()
+    /** When something last [moved]: a question when it was asked, a file with each part of it. */
+    private class Trip { @Volatile var moved = mono() }
+
+    /** One question to the service, and its answer once that has begun to come. */
+    private inner class Asked(val call: Call, val trip: Trip) : java.io.Closeable {
         private var r: Response? = null
         val code get() = r!!.code
         fun header(name: String) = r!!.header(name)
@@ -432,12 +448,12 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         override fun close() { asking -= this; r?.close() }
     }
 
-    private suspend fun call(b: Request.Builder, auth: Boolean = true, accept: Int = 0, file: Boolean = false): Asked {
+    private suspend fun call(b: Request.Builder, auth: Boolean = true, accept: Int = 0, trip: Trip = Trip()): Asked {
         var again = auth
         while (true) {
             val used = if (auth) bearer() else null
             if (used != null) b.header("Authorization", "Bearer $used")
-            val r = Asked(http.newCall(b.build()), file).begin()
+            val r = Asked(http.newCall(b.build()), trip).begin()
             if (r.code in 200..299 || r.code == accept) return r
             val text = r.use { it.read { body -> body.string() } }
             if (r.code == 401 && again) {

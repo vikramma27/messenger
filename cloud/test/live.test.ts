@@ -293,6 +293,23 @@ describe("files leave once everybody has them", () => {
     }
   });
 
+  it("a message sent again after a lost answer is answered with the time it came the first time", async () => {
+    const { s, a, b } = await pair();
+    try {
+      const m = { envelopes: [a.env("guid-again", b, "news")], blobs: [] };
+      const first = await a.do("POST", "/v1/messages", m);
+      assert.equal(first.status, 200);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal((await a.do("POST", "/v1/messages", m)).json.ts, first.json.ts);
+      await s.restart(); // what it had in its head is gone, the message still waits
+      assert.equal((await a.do("POST", "/v1/messages", m)).json.ts, first.json.ts);
+      const other = await a.do("POST", "/v1/messages", { envelopes: [a.env("guid-other", b, "more")], blobs: [] });
+      assert.ok(other.json.ts > first.json.ts, "another message has its own time");
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("a message sent twice, or later to somebody else, keeps the list right", async () => {
     const { s, a, b } = await pair();
     try {
