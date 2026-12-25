@@ -29,6 +29,9 @@ def get():
     home(A); tap('Assistant', exact=True); time.sleep(1)
     maybe('Turn it on', 5)
     see('Simple helpers are on', 90); shot('minds-01-simple')
+    for _ in range(5): # the card may be half behind the line one writes in
+        if find('Choose a model'): break
+        emu.swipe(540, 1400, 540, 800, 300); time.sleep(1)
     tap('Choose a model'); see('Qwen3 0.6B', 60, exact=True); shot('minds-02-list')
     near('Qwen3 0.6B', 'Get it')
     if not maybe('Download', 8): tap('Use mobile data', 8, exact=True)
