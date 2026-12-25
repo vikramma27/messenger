@@ -1,12 +1,13 @@
 // Writes tables of Rosewood as the service really sends them, one for each thing that can happen: the phone's tests draw them,
 // touch them and measure by them how long an answer takes to be seen. Run after a change of the rules: node cloud/test/carromtables.ts
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type CarromGame, newCarrom } from "../src/games/carrom.ts";
 import { Splitmix } from "./gamehelp.ts";
 import type { GameEvent } from "../src/games/types.ts";
 
-const FILE = fileURLToPath(new URL("./carrom-tables.json", import.meta.url));
+const FILE = join(dirname(fileURLToPath(import.meta.url)), "carrom-tables.json");
 interface Sheet { name: string; seed: number; seats: number; you: number; done: boolean; shown: number; before: unknown; view: unknown; events: GameEvent[] }
 type Moment = { ev: GameEvent[]; g: CarromGame; seat: number; seats: number };
 const has = (m: Moment, type: string, why?: string): boolean => m.ev.some((e) => e.type === type && (why === undefined || (e.data as { why?: string } | undefined)?.why === why));

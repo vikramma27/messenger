@@ -2,12 +2,13 @@
 // carrom-shots.json. The app's test (RosewoodSimTest) plays them all and must come to the same numbers, bit for bit.
 // To write the file anew after a change of the simulation:  node cloud/test/carromshots.ts
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASE, LONGEST, REACH, WIDEST, newCarrom, onBoard, rose, type CarromGame } from "../src/games/carrom.ts";
 import { COINS, simulate, type Shot } from "../src/games/carromsim.ts";
 import { Splitmix } from "./gamehelp.ts";
 
-export const SHOTS = fileURLToPath(new URL("./carrom-shots.json", import.meta.url));
+export const SHOTS = join(dirname(fileURLToPath(import.meta.url)), "carrom-shots.json");
 
 /** One line of the file: the shot, and what the service made of it. */
 interface Line {
