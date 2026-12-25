@@ -31,7 +31,8 @@ Limits are per UTC day and end at 00:00 UTC. When one is reached the service sto
 | Message database size | 400,000,000 bytes | `MAIL_QUOTA_BYTES` |
 | All files together | 4,500,000,000 bytes; one account at most a quarter | `BLOB_QUOTA_BYTES` |
 | Largest file; per account and day | 100 MB; 2 GB | `MAX_BLOB_MB`; 20 times that |
-| Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device) | `BLOB_DAYS`; `MAILBOX_LIMIT` |
+| Time a message or file waits for a phone that has not fetched it | 30 days (messages: also at most 10,000 for each device, 5,000 of them from one sender) | `BLOB_DAYS`; `MAILBOX_LIMIT`, `MAILBOX_SHARE` |
+| How often one sender can have one phone woken through Google | 60 times quickly, then once a minute; for a call 10 times quickly, then once in three minutes | `SENDER_WAKES`, `SENDER_URGENT` in `cloud/src/wake.ts` |
 | Accounts | 2,000; 20 new ones per internet address and day | `ACCOUNT_CEILING`; `SIGNUP_PER_ADDRESS_PER_DAY` |
 | TURN credentials a month | 300 | `TURN_MONTHLY_GRANTS` |
 

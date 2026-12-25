@@ -73,6 +73,8 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | "Stop" on the old phone while linking | the new phone waits out its five minutes | better | the old phone leaves a one-byte stop in the pairing box; the new phone says so at once, no service change - GroupEdgesTest.stopOnTheOldPhoneIsHeardAtOnce, PeopleAppTest |
 | Delete the account offline | nothing deleted, "No connection" | right | PeopleEdgesTest.deletingTheAccountWithoutAConnectionDeletesNothing |
 | Restore a backup without the service knowing the account | chats readable, "open again" offered (core/Accounts.kt reopen) | right | MoveTest.aBackupOpensWithoutTheService |
+| Two changes of the profile, the second while the first picture still goes up | the older name won at the contacts (core Accounts.kt setProfile) | wrong | only the newest card goes, with the picture that waits; `EngineEdgesTest.ofTwoQuickProfileChangesTheNewerOneStays` |
+| A picture is taken away before it went | it came all the same, also to people met later (core Media.kt fetchAvatar) | wrong | it stays away; `EngineEdgesTest.aPictureTakenAwayBeforeItWentIsNotSeen` |
 
 ## Settings
 

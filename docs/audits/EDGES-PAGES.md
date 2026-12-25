@@ -43,6 +43,8 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Two change a note while both are offline | both stay | `TogetherAppTest.aNoteChangedByTwoAtOnceKeepsBoth` |
 | Short months, and a linked second phone | the last day; both know | `SharedTest.whenItRings`; `SharedTest.aLinkedSecondPhoneHasThemAndAnswersForTheSamePerson` |
 | Late alarms while the phone sleeps deeply | only there | PHONE: how late Android lets an alarm ring depends on the maker of the phone; what happens then is tested above |
+| A reminder on a day that does not exist, from another app | the calculation failed each time, and no reminder and no planned message rang any more | `EngineEdgesTest.aReminderOnADayThatDoesNotExistKeepsNothingFromRinging` |
+| Somebody asks again and again for what is shared in a chat | each time up to 2,000 messages went out, until this person's share of the day was used up | `EngineEdgesTest.whoAsksAgainAndAgainIsAnsweredOnce` |
 
 ## Sharing and saving outside
 
@@ -115,3 +117,14 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Copying the chats to the new phone takes a while and messages arrive meanwhile | the new phone listened already, knew nobody yet and dropped them; it listens once its chats are there | `MoveTest.aNewPhoneListensOnlyOnceItsChatsAreThere` |
 | A phone that was removed is linked again and still has chats the first one has not | rows with the same number took each other's place: messages could vanish and files stand twice | `MoveTest.aPhoneLinkedAgainKeepsWhatOnlyItHadAndDoublesNothing` |
 | A phone is linked and loses its connection at once; the person stars and deletes there | it did not know the first phone yet and dropped the news without a word: the two phones stayed different for good | `MoveTest.whatIsChangedOnANewPhoneBeforeItKnowsTheOtherIsNotLost` |
+| A planned message is cancelled or changed after a second phone was linked | the second phone had the plan too and sent the old words; with a photo it sent an empty message | `CopyEdgesTest.aPlannedMessageStaysWithThePhoneThatPlannedIt` |
+| Copying the chats takes longer than the code is good for | nobody was found, and every further try ended the same way; the pairing stays open while the copy is made | `LinkingEdgesTest.aCopyMayTakeLongerThanTheCodeIsGoodFor`; edges.test.ts: a pairing box stays open while the old phone works on the copy |
+| The copy is larger than one file may be at the service | refused at once; it goes in parts, and nothing of it stays behind | `LinkingEdgesTest.aCopyLargerThanOneFileMayBeGoesInParts` |
+| The code was not used in time, or the first phone was let in too late | both phones waited, or blamed the network; each says what it was | `LinkingEdgesTest.aCodeWhoseTimeIsOverIsNamedAsThat` |
+| The new phone has no network when the answer comes, and the app on the first one is ended | what happened in between was only in memory and lost; it is kept until the new phone has it | `LinkingEdgesTest.whatHappensBeforeASlowNewPhoneIsInReachesIt` |
+| The new phone is full when its chats come | it began without them, and threw away messages of people it did not know | `EngineEdgesTest.aFullPhoneThatIsBeingLinkedGetsItsChatsLater` |
+| Read receipts, typing, "online" and the like are off on the first phone | the new one began with everything on and told the contacts; it starts with the choices of the first | `CopyEdgesTest.aLinkedPhoneStartsWithThePrivacyChoicesOfTheOther` |
+| Blocked on one phone, unblocked on the other | a contact became a stranger on both | `CopyEdgesTest.whoIsUnblockedOnAnotherPhoneIsAContactAgain` |
+| A photo is deleted for everybody while a phone is unlinked, and that phone is linked again | the message was gone there, the photo stayed in its storage | `CopyEdgesTest.aPhotoDeletedForEverybodyGoesFromAPhoneThatIsLinkedAgain` |
+| A file that had not come before a phone was unlinked | it is fetched after linking again | `CopyEdgesTest.aFileStillMissingIsFetchedAfterLinkingAgain` |
+| Signed out of one account, whose chats are still here, and then another account | two people's chats became one; the app asks first and erases the old ones, or refuses | `EngineEdgesTest.aPhoneWithTheChatsOfOneAccountTakesNoOther`; `StartEdgesTest.theChatsOfAnotherAccountAreErasedBeforeANewOneBegins` |

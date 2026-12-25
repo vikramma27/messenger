@@ -42,6 +42,9 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Save many to Downloads, some fail | Says "Saved N files"; a cut file stays (Conversation.kt:499-505) | WRONG | Conversation.saveAll counts what was written and removes a file that failed; "Saved n of m files" (MediaEdgesTest.savingManyCountsRightAndLeavesNothingCut) |
 | Source tells no size | Size checks skipped; refused only at upload | WRONG | measured after the copy and refused with the size and the limit before anything goes (no test: needs a provider without a size; PHONE); `ProofsAppTest.aFileWithoutASizeIsRefusedAtTheLimit` |
 | The connection dies without a word in the middle of a file (another network, a lift) | the service still held the file for the dead connection, refused the next one, and the message was shown as failed | WRONG | what had arrived is kept and the file goes on there at once; LoadTest.aFileOnItsWayUpGoesOnWhereItsConnectionBroke, api.test.ts: a file whose connection died without a word goes on at once over a new one |
+| A picture of a few kilobytes that is 65,000 x 400 or 5,200 x 5,200 dots large, as a profile picture, a tiny copy, a quote, a map or a link's picture | up to 104 MB in memory, and Android ended the app each time it was drawn: with a profile picture at every start (ui/Parts.kt decode) | WRONG | one decoder for all pictures, with a most of 4 million dots, 16 million close up; `DecodeTest.aTinyFileNeverBecomesAHugePicture`, `DecodeTest.theChatsOpenWithSuchPicturesInThem`; a check allows no other decoder (scripts/checks/one_decoder.py) |
+| "Free up space" and a file in My notes, with one phone only | the only copy was deleted, although the words say that a tap brings it back (core Media.kt free) | WRONG | it stays until another phone of one's own has it; `EngineEdgesTest.aFileInMyNotesIsNotFreedWhileItIsNowhereElse` |
+| A photo to be seen once is still loading here while it is opened on another phone | the loading wrote the old row back, and it could be opened again (core Media.kt load) | WRONG | the row is read again before it is written. CANNOT: the two steps lie a few milliseconds apart and nothing between them can be held from outside; the reading and the writing are one transaction now |
 
 ## Sharing in and out (MainActivity.kt, work/ShareProvider.kt)
 
@@ -52,6 +55,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | A lent file breaks off (vault locked, file gone) while another app reads | IllegalStateException in the lending thread: the app crashed; or the other app kept a cut file as whole | WRONG | The pipe ends with an error (MediaEdgesTest.aLentFileThatBreaksOffEndsWithAnError) |
 | Another app shares this app's own private files | Refused (MainActivity foreign()) | RIGHT | `ProofsAppTest.thisAppsOwnFilesAreNeverTakenFromOutside` |
 | App ended after sharing in, before sending | The share page closes without a word (Collect.kt:292) | WRONG | says "The app was closed meanwhile. Share it again from the other app." (no test; PHONE: needs Android to end the app) |
+| Another app shares `content://0@<this app>.share/...`: Android leaves the user in front of the "@" aside | the check compared the whole word, so a photo out of a notification could be put on the share page (MainActivity.kt, ui/Camera.kt) | WRONG | only what stands after the "@" counts; `ProofsAppTest.thisAppsOwnFilesAreNeverTakenFromOutside` |
 
 ## Status (ui/Status.kt, ui/StatusTab.kt, core Db.kt stories)
 
@@ -73,6 +77,7 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Up to 90 s, longer cut to a window or split in order | Shrink.parts | RIGHT | PicturesTest.statusLengths |
 | Somebody becomes a contact while a status "only for these" is open or still being made | they could see it | WRONG, privacy | only who was there to choose from gets it, and a newcomer follows the choice; StatusEdgesTest.aNewContactDoesNotSeeAStatusMeantForOthers, MakingTest.whoBecomesAContactWhileAStatusIsMadeDoesNotGetIt |
 | A part the service refused is tapped to go again; a part being made is stopped | nothing happened: both had slipped into a comment of the code | WRONG | StatusEdgesTest.aPartThatDidNotGoIsSentAgainAndOneBeingMadeIsStopped |
+| A status that comes through a group, from somebody who is no contact | it was shown (core Inbox.kt) | WRONG | a status comes from a contact and straight; `EngineEdgesTest.aStatusComesFromAContactAndNotThroughAGroup` |
 
 ## Location and live location (work/PlaceService.kt, ui/Map.kt, core Chats.kt)
 
@@ -100,6 +105,9 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | Wrong PIN, waiting time | Counted before the check, growing wait | RIGHT | VaultTest; `PartsTest.guessingGetsSlower` |
 | Import ended half-way by Android | The encrypted part stays unused (Vault.kt:168) | WRONG | swept when the vault opens (PartsTest.openingRemovesWhatAHalfDoneImportLeft) |
 | Thousands of items | All rows with thumbnails at once (Vault.kt:42) | WRONG | read a page at a time as scrolled to (VaultTest.thousandsOfNotesAreReadAPageAtATime) |
+| The chats are damaged, or this phone was signed out, and they are erased | the vault went with them without a word (core Store.kt wipe) | WRONG | it stays behind its PIN, and the question says so; `DecodeTest.erasingDamagedChatsLeavesTheVaultAndSaysSo`, `PartsTest.erasingTheChatsLeavesTheVault` |
+| The list of what is in the vault is lost | all its files were taken for leftovers and deleted at the next opening (core Vault.kt sweep) | WRONG | without a list nothing is tidied away; `PartsTest.aVaultWhoseListIsLostKeepsItsFiles` |
+| The vault's database is damaged | SQLCipher never deletes a damaged file by itself (read in its source, DefaultDatabaseErrorHandler), unlike Android's own SQLite | right | CANNOT: SQLCipher runs only on a phone; what follows from an empty list is tested by `PartsTest.aVaultWhoseListIsLostKeepsItsFiles` |
 
 ## Backup and restore (work/Backups.kt, core Archive.kt)
 
@@ -114,3 +122,6 @@ Verdicts: RIGHT, WRONG (repaired unless said), BETTER (a better way exists), OPE
 | The connection breaks in the middle of a piece on its way up | the library sent the whole piece once more from the old place | WRONG | the service is asked how much it has, and it goes on there; `LoadTest.aFileOnItsWayUpGoesOnWhereItsConnectionBroke` |
 | A status part is opened before the phone has looked whether its picture is here | it counted as seen, also when the picture never came | WRONG | nothing counts as shown or seen until that is known; `StatusEdgesTest.aPictureThatDoesNotComeIsSaidAndNotCountedAsSeen` |
 | A very small backup is damaged | it looks the same as a wrong key | better | the words name both; `StartEdgesTest.restoringOutlivesANewPageADamagedFileAndAWrongKey` |
+| The backup goes into a slow folder, such as a cloud app's or a memory card | while it was written no message went or came: the rows went straight there within one transaction (core Archive.kt) | WRONG | the rows go into a private encrypted file first, which takes a moment; `CopyEdgesTest.aSlowPlaceForTheBackupKeepsNobodyWaiting` |
+| Folders, former contacts among the blocked, refused reminders, quiet hours of a chat, links of a group | missing after a restore and on a linked phone (core Archive.kt) | WRONG | they come along; `CopyEdgesTest.foldersComeAlongToALinkedPhoneAndWithABackup`, `CopyEdgesTest.whatIsKeptBesideTheTablesComesAlong` |
+| The app is ended in the middle of a backup or of linking | half a copy stayed on the phone for good | WRONG | it is deleted at the next start; `EngineEdgesTest.halfACopyIsTidiedAwayAtTheNextStart` |
