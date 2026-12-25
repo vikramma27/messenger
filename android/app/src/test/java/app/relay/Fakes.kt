@@ -81,6 +81,7 @@ class FakeStudio : Studio {
     override var lost: () -> Unit = {}
     override var unheard: (Boolean) -> Unit = {}
     override var silent: () -> Unit = {}
+    override var own: (Float) -> Unit = {}
     override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 

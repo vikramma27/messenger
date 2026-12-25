@@ -283,10 +283,19 @@ class TourTest {
         page("new-chat", false) { to(Page.NewChat) }
         page("new-group", false) { to(Page.NewGroup()) }
         page("edit-group", false) { to(Page.EditGroup(group)) }
-        page("give-card", false) { to(Page.GiveCard(other.id)) }
+        page("give-card", false) { to(Page.GiveCard(other.id)); rule.tap("Type it in") }
         page("meeting", false) { to(Page.Meeting(other.id)) }
         page("new-status", false) { to(Page.NewStatus(false)) }
         page("profile", false) { to(Page.Profile) }
+        page("status-reply", true) { to(Page.Status(other.id)); rule.see("Reply to Contact") }
+        page("search-in-chat", false) { to(Page.Talk(other.id)); rule.tap("More"); rule.tap("Search in this chat") }
+        page("forward", false) { to(Page.Forward(listOf(e.dao.latest(other.id, 100).first { it.message.body.isNotEmpty() }.message.guid))) }
+        page("reminder", false) { to(Page.Nudge(other.id)); rule.see("Remind of") }
+        page("place", false) { to(Page.PickPlace(other.id)); rule.see("Send this point") }
+        page("check-the-key", false) { to(Page.Backup); rule.tap("Turn backups on"); rule.tap("I have written it down"); rule.see("Five letters and digits") }
+        rule.work { app.graph.vault.create("258025") }
+        page("vault-search", false) { to(Page.Vault); rule.see("Nothing here yet"); rule.tap("Search") }
+        page("vault-note", false) { rule.tap("Add"); rule.tap("Note"); rule.see("Title") } // from the search: a vault that is left locks itself
         rule.keyboard(0)
         assertEquals("", bad.joinToString("\n"))
     }

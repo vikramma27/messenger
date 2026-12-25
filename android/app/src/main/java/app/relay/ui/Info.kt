@@ -76,7 +76,7 @@ fun ChatInfo(chat: String) {
             val x = item
             when {
                 x?.chat?.kind == ChatKind.GROUP -> GroupInfo(x)
-                x?.chat?.kind == ChatKind.SELF -> { Face(chat, "Notes to self", null, "Only on your devices"); Shared(chat); Danger { ClearItem(x) } }
+                x?.chat?.kind == ChatKind.SELF -> { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Dyed(chat) { ClothTile(96.dp) }; Say(NOTES, Type.headline, Modifier.padding(top = 14.dp)); Say("Only on your devices", Type.bodySmall, color = Ui.c.text2) }; Shared(chat); Danger { ClearItem(x) } }
                 person != null -> PersonInfo(person!!, x)
             }
         }

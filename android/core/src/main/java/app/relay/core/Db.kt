@@ -95,6 +95,9 @@ data class FileRow(
     override fun hashCode() = id.hashCode()
 }
 
+/** A [FileRow] as far as [Attic] needs it. */
+class AtticFile(val id: Long, val hash: String, val path: String?, val size: Long, val state: Int)
+
 /**
  * A question for file [file]. [asked]: accounts. [yes], [no]: phones ("account.device") that have it or do not.
  * [source]: the phone that was told to send it, at [since].
@@ -230,6 +233,10 @@ private const val NAME = "COALESCE(NULLIF(c.alias,''),NULLIF(c.name,''),c.handle
  */
 private const val SHOWN = "NOT IN (SELECT id FROM Chat WHERE locked=1)"
 private const val HERE = "away=0"
+private const val NOTE = "m.deleted=0 AND m.away=0 AND m.kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL})"
+/** The kind of the first file of a message m; -1: none. */
+private const val FIRST = "COALESCE((SELECT f.kind FROM FileRow f WHERE f.message=m.guid ORDER BY f.id LIMIT 1),-1)"
+private const val TIED = "EXISTS(SELECT 1 FROM Reaction r WHERE r.message=m.guid AND r.emoji='${Notes.DONE}')"
 
 @androidx.room.Dao
 interface Dao {
@@ -304,6 +311,20 @@ interface Dao {
     /** What [who] said in [chat] after [at], oldest first: also far back in a long chat. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND sender=:who AND at>:at AND $HERE ORDER BY at, id LIMIT :n") fun saidAfter(chat: String, who: String, at: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE guid=:guid") fun messageFlow(guid: String): Flow<MessageItem?>
+    /** What was said in [chat] after the message [from], newest first: the words of a running call. Counted by arrival, for the other phone's clock may be wrong. */
+    @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND id>:from AND deleted=0 AND $HERE AND kind NOT IN (${MessageKind.NOTICE},${MessageKind.CALL}) ORDER BY id DESC LIMIT 60") fun sinceFlow(chat: String, from: Long): Flow<List<MessageItem>>
+    @Query("SELECT COALESCE(MAX(id),0) FROM Message WHERE chat=:chat") fun newestId(chat: String): Long
+    // ---- notes to oneself
+    /** All of them, newest first; what is only told to the chat ("You pinned a message") is no note. */
+    @Query("""SELECT m.guid guid, m.at at, m.kind kind, substr(m.body,1,120) start, CASE WHEN instr(m.body,'#')>0 THEN m.body ELSE '' END tagged, m.body LIKE '%http%://%' link,
+        $FIRST file, m.pinned>0 pinned, $TIED done FROM Message m WHERE m.chat=:chat AND $NOTE ORDER BY m.at DESC, m.id DESC LIMIT 5000""") fun notesFlow(chat: String): Flow<List<NoteRow>>
+    @Transaction @Query("""SELECT m.* FROM Message m WHERE m.chat=:chat AND $NOTE AND CASE :what WHEN ${Notes.OPEN} THEN NOT $TIED WHEN ${Notes.DONE_ONLY} THEN $TIED WHEN ${Notes.PINNED} THEN m.pinned>0
+        WHEN ${Notes.WORDS} THEN $FIRST<0 AND m.kind=0 AND m.body NOT LIKE '%http%://%' WHEN ${Notes.LINKS} THEN $FIRST<0 AND m.kind=0 AND m.body LIKE '%http%://%'
+        WHEN ${Notes.LOOKS} THEN $FIRST IN (0,1,5) WHEN ${Notes.SOUNDS} THEN $FIRST IN (2,3) WHEN ${Notes.FILES} THEN $FIRST=4 WHEN ${Notes.CARDS} THEN $FIRST<0 AND m.kind<>0
+        ELSE 1 END ORDER BY m.at DESC, m.id DESC""") fun notesPage(chat: String, what: Int): PagingSource<Int, MessageItem>
+    @Query("SELECT COUNT(*) FROM Message m WHERE m.chat=:chat AND $NOTE AND (m.at>:at OR (m.at=:at AND m.id>:id))") fun newerNotes(chat: String, at: Long, id: Long): Int
+    @Query("SELECT * FROM Reminder WHERE done=0 AND chat=:chat AND message IS NOT NULL ORDER BY at DESC") fun bellsFlow(chat: String): Flow<List<Reminder>>
+    @Transaction @Query("SELECT m.* FROM Message m WHERE m.chat=:chat AND $NOTE AND m.guid IN (:guids) ORDER BY m.at DESC, m.id DESC") fun notesNamed(chat: String, guids: List<String>): PagingSource<Int, MessageItem>
     /** A chat from its start, a part at a time: what comes after [at] and [id]. */
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE AND (at>:at OR at=:at AND id>:id) ORDER BY at, id LIMIT :n") fun onwards(chat: String, at: Long, id: Long, n: Int): List<MessageItem>
     @Transaction @Query("SELECT * FROM Message WHERE chat=:chat AND $HERE ORDER BY at DESC, id DESC") fun page(chat: String): PagingSource<Int, MessageItem>
@@ -373,6 +394,10 @@ interface Dao {
     @Query("UPDATE FileRow SET wave=:wave WHERE id=:id") fun fileWave(id: Long, wave: String)
     @Query("UPDATE FileRow SET state=0 WHERE state=1") fun resetLoading()
     @Query("SELECT path FROM FileRow WHERE path IS NOT NULL") fun filePaths(): List<String>
+    /** What belongs into the copy in the person's own cloud: not what is seen once, nor what goes by itself after a while. */
+    @Query("""SELECT id, hash, path, size, state FROM FileRow WHERE hash!='' AND once=0
+        AND (message='$SHELF' OR message IN (SELECT guid FROM Message WHERE deleted=0 AND timer=0))""") fun atticFiles(): List<AtticFile>
+    @Query("SELECT COALESCE(MAX(id), 0) FROM Message") fun newest(): Long
     /** What should have loaded by itself but did not, for example because the network went away. */
     @Query("SELECT f.id FROM FileRow f JOIN Message m ON m.guid=f.message WHERE f.state IN (0,3) AND f.once=0 AND m.deleted=0 AND m.at>:after ORDER BY m.at DESC LIMIT 40") fun missing(after: Long): List<Long>
     @Upsert fun put(x: Ask)

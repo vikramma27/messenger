@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,8 +18,11 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,8 +30,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,6 +66,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -77,7 +84,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
 import app.relay.core.ChatKind
 import app.relay.ui.Dyed
 import app.relay.ui.cloth
@@ -189,12 +195,18 @@ private fun status(c: Call): String = when (c.stage) {
     Stage.ON -> if (c.held) "On hold" else elapsed(c)
 }
 
+/** Does the line of a call stand over the pages? Not over a table: that one shows its own strip for the call. */
+@Composable
+fun callLine(graph: Graph): Boolean {
+    val c by graph.calls.now.collectAsStateWithLifecycle()
+    return c.let { it != null && it.stage != Stage.OVER } && TableStrips.shown == 0
+}
+
 /** The strip in the app while a call goes on. */
 @Composable
 fun CallStrip(graph: Graph) {
     val c by graph.calls.now.collectAsStateWithLifecycle()
-    val x = c?.takeIf { it.stage != Stage.OVER } ?: return
-    if (TableStrips.shown > 0) return // the table shows its own strip for the call
+    val x = c.takeIf { callLine(graph) } ?: return
     val context = LocalContext.current
     // Asked to a table: the line says so, with both answers, as long as the ask stands
     val t = openAsk(x)
@@ -282,12 +294,12 @@ internal fun barsMayHide(c: Call, reader: Boolean) = !reader && !c.held && c.sta
 
 /** The call while nobody is filmed: cloth in the other person's colour, their name in the largest letters, their face, and two cords. */
 @Composable
-private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, high: Dp = 0.dp, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
+private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolean, together: Boolean, level: Float, modifier: Modifier = Modifier, high: Dp = 0.dp, sound: Voice? = null, extra: @Composable () -> Unit = {}) = BoxWithConstraints(modifier.fillMaxSize()) {
     val dye = Ui.dye
     val still = Ui.still
     val seen = awake()
     val phase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(ringing, seen) { if (ringing && !still && seen) { val t0 = withFrameNanos { it } - (phase.floatValue / 2.4f * 1e9f).toLong(); while (true) phase.floatValue = (withFrameNanos { it } - t0) / 1e9f * 2.4f } }
+    LaunchedEffect(ringing, seen) { if (ringing && !still && seen) { val t0 = withInfiniteAnimationFrameNanos { it } - (phase.floatValue / 2.4f * 1e9f).toLong(); while (true) phase.floatValue = (withInfiniteAnimationFrameNanos { it } - t0) / 1e9f * 2.4f } }
     val space = maxHeight - low // what is left above the panel
     val flat = maxWidth > maxHeight
     // [high]: how tall the notices at the top are (on hold, an ask to a table). Upright, the words and the face make way downwards; lying down, the notices
@@ -303,7 +315,7 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     val at = with(androidx.compose.ui.platform.LocalDensity.current) { Offset(maxWidth.toPx() * (if (flat) 0.75f else 0.5f), centre.toPx()) }
     Box(Modifier.fillMaxWidth().height(space + 32.dp).cloth(dye.cloth, if (ringing && !still) 0.6f else 0f, at) { phase.floatValue }) {
         Box((if (flat) Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f) else Modifier.fillMaxWidth()).fillMaxHeight()) {
-            if (!beside && !faceless) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen)
+            if (!beside && !faceless) Cords(ringing, together, level, centre, face, Modifier.testTag("call-cords"), awake = seen, sound = sound)
             if (!faceless) Avatar(c.key, c.name, c.face, face, Modifier.align(Alignment.TopCenter).offset(y = centre - face / 2).testTag("call-face"), group = c.group)
         }
         Column((if (beside) Modifier.fillMaxWidth(0.5f).align(Alignment.TopEnd) else if (flat) Modifier.fillMaxWidth(0.5f).align(Alignment.CenterStart).statusBarsPadding() else Modifier.fillMaxWidth().onSizeChanged { said = with(d) { it.height.toDp() } }.statusBarsPadding()).padding(start = 24.dp, end = 24.dp, top = top), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -408,16 +420,26 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
     var busy by remember { mutableStateOf(false) } // a sheet opened from the buttons is a part of them: they stay as long as it is open
     val reader = (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     val calm = filmed && barsMayHide(c, reader)
-    LaunchedEffect(bars, calm, busy) { if (calm && bars && !busy) { delay(4_000); bars = false } else if (!calm) bars = true }
+    val words = rememberWords(c)
+    val context = LocalContext.current
+    val writing = c.writing
+    LaunchedEffect(bars, calm, busy, writing) { if (writing) bars = true; if (calm && bars && !busy && !writing) { delay(4_000); bars = false } else if (!calm) bars = true }
     val live = c.others
     val ink = if (filmed) Color.White else Ui.dye.onCloth
     var low by remember { mutableStateOf(150.dp) }
+    var rest by remember { mutableStateOf(150.dp) } // the panel with its buttons: the stage behind does not move when the keyboard comes
     var high by remember { mutableStateOf(0.dp) } // the notices at the top
     val d = androidx.compose.ui.platform.LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (calm) bars = !bars } }) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(calm) { detectTapGestures { if (c.writing) c.writing = false else if (calm) bars = !bars } }) {
         val wide = maxWidth > maxHeight
-        if (filmed) Films(c, live, wide)
-        else Stage2(c, status(c), quality(c), low, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f, high = high) { if (c.many && !c.veiled) People(c) }
+        val voiceRoom = if (wide || writing) 48.dp else 84.dp // the thread of whoever speaks, between the buttons and what is written
+        if (filmed) {
+            Films(c, live, wide, if (writing) maxHeight else low) // while somebody writes, their own picture goes to the top and leaves the room to the words
+            // One other person: their voice runs under their whole picture, just above the buttons, or at its foot when those have stepped aside.
+            val foot by androidx.compose.animation.core.animateDpAsState(if (bars) low + 6.dp else 30.dp, Motion.snappy(true), label = "voice")
+            live.singleOrNull()?.let { VoiceThread(it.voice, filmDye(c.key), Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = foot).fillMaxWidth().height(voiceRoom).testTag("call-voice"), who = c.name, thick = 3.5.dp) }
+        }
+        else Stage2(c, status(c), quality(c), rest, c.stage == Stage.CALLING, c.stage == Stage.ON, live.maxOfOrNull { it.level } ?: 0f, high = high, sound = (live.firstOrNull { it.voice.speaks } ?: live.firstOrNull())?.voice) { if (c.many && !c.veiled) People(c) }
         AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) {
             Row(Modifier.fillMaxWidth().background(if (filmed) Color.Black.copy(alpha = 0.35f) else Color.Transparent).statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(R.drawable.ic_keyboard_arrow_down, "Make the call small", tint = ink, onClick = onShrink)
@@ -435,7 +457,11 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
                 Button("Back to this call", kind = Btn.TEXT, small = true) { a.graph.calls.resume() }
             }
         }
-        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) low = with(d) { it.height.toDp() } }) { Controls(c, onCamera, onShare, onTable) { busy = it; if (it) bars = true } } }
+        // What is written stands over the picture: above the buttons, or above the voice when they have stepped aside.
+        val under = if (bars) low else 0.dp
+        val voiceHigh = if (filmed && live.size == 1) voiceRoom else 8.dp
+        WordsOver(c, words, (maxHeight - under - high - 72.dp).coerceAtLeast(72.dp), { context.startActivity(a.graph.notifier.intent("chat/${c.chat}")) }, Modifier.align(if (wide) Alignment.BottomStart else Alignment.BottomCenter).then(if (bars) Modifier else Modifier.safeBottom()).padding(start = 12.dp, end = 12.dp, bottom = under + voiceHigh + if (bars) 0.dp else 34.dp))
+        AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast())) { Box(Modifier.onSizeChanged { if (it.height > 0) { low = with(d) { it.height.toDp() }; if (!c.writing) rest = low } }) { Controls(c, words, onCamera, onShare, onTable) { busy = it; if (it) bars = true } } }
     }
 }
 
@@ -520,7 +546,7 @@ private fun quality(c: Call) = when { c.stage != Stage.ON -> " "; c.held -> "Ano
 private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(6.dp)) {
     val ink = Ui.dye.onCloth
     c.seats.forEach { s ->
-        Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.clip(Shape.full).background(ink.copy(alpha = 0.14f)).voiceFrame(s.voice, ink, 15.dp).padding(start = 4.dp, end = 10.dp, top = 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { if (s.voice.speaks) stateDescription = "Speaking" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Avatar(s.who, s.name, s.avatar, 22.dp)
             Say(s.name.substringBefore(' ') + when (s.place) { Place.ASKED -> ", calling"; Place.RINGING -> ", ringing"; Place.JOINING -> ", connecting"; Place.ON -> if (s.muted) ", muted" else ""; Place.LOST -> ", reconnecting"; Place.GONE -> ", not in the call" }, Type.caption, color = ink, lines = 1)
         }
@@ -531,43 +557,57 @@ private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifie
 internal fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ VideoView(it) }, modifier, update = { it.show(t as? VideoTrack, mirror) }, onRelease = { it.show(null, false) })
 
 @Composable
-private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
+private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp) {
     val mine = LocalActs.current.graph.calls.room?.self
+    val film = LocalFilm.current
     if (live.size <= 1) {
         val s = live.firstOrNull()
         if (s != null && s.camera && s.picture != null) {
             Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } // until the first picture is there
-            Film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
-            if (c.camera) Corner { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }) }
-        } else { Film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } }
+            film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
+            if (c.camera) Corner(under) {
+                film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" })
+                VoiceThread(c.voice, filmDye("me"), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).testTag("own-voice"), thick = 2.dp)
+            }
+        } else { film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" }); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } }
         return
     }
     val all: List<Seat?> = live + listOf(null) // the last one is this phone
     val rows = if (wide) listOf(all) else all.chunked(if (all.size > 3) 2 else 1)
     Column(Modifier.fillMaxSize(), Arrangement.spacedBy(2.dp)) { rows.forEach { row -> Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { row.forEach { s ->
-        Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)), Alignment.Center) {
+        val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
+        Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
             val on = if (s == null) c.camera else s.camera && s.picture != null
-            if (on) Film(if (s == null) mine else s.picture, s == null && c.front, Modifier.fillMaxSize()) else Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, 72.dp)
-            Row(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
+            if (on) film(if (s == null) mine else s.picture, s == null && c.front, Modifier.fillMaxSize()) else Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, 72.dp)
+            // The voice comes out of the name and runs to the edge of the picture.
+            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(3f, false).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
+                Box(Modifier.weight(2f).heightIn(min = 30.dp)) { VoiceThread(voice, dye, Color.White, Modifier.fillMaxWidth().height(30.dp).testTag("voice-${s?.who ?: "me"}"), Out.START, if (s == null) "" else s.name, 2.5.dp) }
+            }
         }
     } } } }
 }
 
-/** This phone's own picture: drag it to any corner. */
+/** This phone's own picture: drag it to any corner. [under] is how high the buttons at the bottom stand; it keeps above them, and goes along when they grow or the page is turned. */
 @Composable
-private fun Corner(content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+private fun Corner(under: Dp, content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
     val scope = rememberCoroutineScope()
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val most = with(d) { Offset((maxWidth - 96.dp).toPx(), (maxHeight - 128.dp - 172.dp).toPx()) }
+    val foot = with(d) { androidx.compose.foundation.layout.WindowInsets.safeDrawing.getBottom(this).toDp() } // the buttons count from the edge of the screen, this from the edge that can be seen
     val top = with(d) { 52.dp.toPx() }
-    val at = remember(maxWidth) { Animatable(Offset(most.x, top), Offset.VectorConverter) }
+    // On a phone that lies down there may be no lower place at all: then it stays at the top.
+    val most = with(d) { Offset((maxWidth - 96.dp).toPx().coerceAtLeast(0f), (maxHeight - 128.dp - (under - foot).coerceAtLeast(0.dp)).toPx().coerceAtLeast(top)) }
+    val at = remember { Animatable(Offset(most.x, top), Offset.VectorConverter) }
+    var left by remember { mutableStateOf(false) }
+    var low by remember { mutableStateOf(false) }
+    fun home() = Offset(if (left) 0f else most.x, if (low) most.y else top)
+    LaunchedEffect(most) { if (at.value != home()) at.animateTo(home(), Motion.soft()) }
     Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.size(96.dp, 128.dp).clip(Shape.m).background(Color.Black).pointerInput(most) {
-        detectDragGestures(onDragEnd = { scope.launch { at.animateTo(Offset(if (at.value.x > most.x / 2) most.x else 0f, if (at.value.y > (most.y + top) / 2) most.y else top), Motion.soft()) } }) { x, by -> x.consume(); scope.launch { at.snapTo(Offset((at.value.x + by.x).coerceIn(0f, most.x), (at.value.y + by.y).coerceIn(top, most.y))) } }
+        detectDragGestures(onDragEnd = { left = at.value.x <= most.x / 2; low = at.value.y > (most.y + top) / 2; scope.launch { at.animateTo(home(), Motion.soft()) } }) { x, by -> x.consume(); scope.launch { at.snapTo(Offset((at.value.x + by.x).coerceIn(0f, most.x), (at.value.y + by.y).coerceIn(top, most.y))) } }
     }) { content() }
 }
 
 @Composable
-private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onTable: (String) -> Unit, onBusy: (Boolean) -> Unit) {
+private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare: (Boolean) -> Unit, onTable: (String) -> Unit, onBusy: (Boolean) -> Unit) {
     val a = LocalActs.current
     val calls = a.graph.calls
     val context = LocalContext.current
@@ -587,9 +627,11 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     val looks = listOf("Front camera" to { lens(true) }, "Back camera" to { lens(false) }, (if (c.sharing) "Stop sharing your screen" else "Share your screen") to { onShare(!c.sharing) })
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
+        if (c.writing) WriteLine(c, words)
+        else if (c.stage == Stage.ON && !c.held) WriteHandle(c, words, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
         val mute = if (c.muted) "Unmute" else "Mute"
         val sound = when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }
-        Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
+        if (!c.writing) Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
             @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
             flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, c.muted) { calls.mute(!c.muted) }
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way?.kind == Route.Kind.SPEAKER) {
@@ -620,9 +662,11 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
         if (c.sharing) Item("Stop sharing your screen", null, R.drawable.ic_screen_share) { more = false; onShare(false) }
         if (c.many) c.others.forEach { s -> Item(s.name, if (s.weak) "Weak connection" else if (s.muted) "Muted" else "In the call", R.drawable.ic_person) }
     }
-    if (games) Sheet({ games = false }) {
+    if (games) Sheet({ games = false }, own = true) {
         Say("Play over the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
-        CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), R.drawable.ic_casino) { games = false; a.run { onTable(graph.setTable(k)) } } }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), end = { app.relay.games.Emblem(k, 36.dp, app.relay.games.gameDye(k).solid) }) { games = false; a.run { onTable(graph.setTable(k)) } } }
+        }
     }
     adding?.let { list -> Add(list, Calls.PEOPLE - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
 }
@@ -653,6 +697,7 @@ private fun Over(c: Call) {
         Avatar(c.key, c.name, c.face, 112.dp, group = c.group)
         Say(c.name, Type.display, Modifier.padding(top = 20.dp), align = TextAlign.Center, lines = 2)
         Say(c.note.ifEmpty { "Call ended" }, Type.body, Modifier.padding(top = 6.dp).widthIn(max = 420.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
+        if (c.kept) Say("What you wrote waits in the chat.", Type.bodySmall, Modifier.padding(top = 6.dp).widthIn(max = 420.dp), Ui.c.text2, align = TextAlign.Center)
         if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.widthIn(max = 420.dp), icon = R.drawable.ic_call) { c.stays = true; again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
     }
 }
@@ -660,7 +705,12 @@ private fun Over(c: Call) {
 /** What fits in the small window: the other person, or their rings. Nothing moves here. */
 @Composable
 internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
-    val s = c.others.firstOrNull { it.camera && it.picture != null }
+    // Of several people the one who speaks is shown, and stays until another one does.
+    val filmed = c.others.filter { it.camera && it.picture != null }
+    var last by remember { mutableStateOf("") }
+    val loud = filmed.firstOrNull { it.voice.speaks }?.who
+    LaunchedEffect(loud) { if (loud != null && filmed.none { it.who == last && it.voice.speaks }) last = loud }
+    val s = filmed.firstOrNull { it.who == last } ?: filmed.firstOrNull()
     if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }
     c.table?.takeIf { !it.mine && c.atTable != it.room }?.let { Text("Asked to play", Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.caption) }

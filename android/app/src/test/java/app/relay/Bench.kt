@@ -30,9 +30,11 @@ import app.relay.ai.Assistant
 import app.relay.ai.Catalogue
 import app.relay.calls.Calls
 import app.relay.core.Engine
+import app.relay.core.FolderShelf
 import app.relay.core.Phone
 import app.relay.core.Vault
 import app.relay.core.VaultDb
+import app.relay.work.Attics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
@@ -116,6 +118,10 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val calls by lazy { Calls(this, { studio }, outside) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
+    /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
+    val google = FakeGrant()
+    val cloud = FolderShelf(File(phone.root, "cloud"))
+    override val attics by lazy { Attics(app, google) { cloud } }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }
@@ -191,6 +197,15 @@ fun stumblesIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<S
     if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
 }
 
+/** The phone's own bar with the clock, [high] dp high. */
+fun Rule.clock(high: Int) {
+    runOnUiThread {
+        val room = androidx.core.graphics.Insets.of(0, (high * activity.resources.displayMetrics.density).toInt(), 0, 0)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), room).build())
+    }
+    waitForIdle()
+}
+
 /** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
 fun Rule.keyboard(high: Int) {
     runOnUiThread {
@@ -223,8 +238,10 @@ fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<St
             val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
             if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
         }
-        val key = generateSequence(n) { it.parent }.take(4).any { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
-        if (key && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
+        // A name on a button stands there alone; where more words stand in one key, it is a row with a person's name or a message, and those may be long.
+        val key = generateSequence(n) { it.parent }.take(4).firstOrNull { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
+        fun texts(x: androidx.compose.ui.semantics.SemanticsNode): Int = (if (x.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null) 1 else 0) + x.children.sumOf(::texts)
+        if (key != null && texts(key) == 1 && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
     }
     return seen.toList()
 }
@@ -240,4 +257,18 @@ class FakePush : app.relay.work.Pusher {
     /** What Google gives when it is asked for a new one. */
     @Volatile var next: String? = null
     override suspend fun renew() { renewed++; address = next }
+}
+
+/** Stands in for Google's page about the person's Drive. */
+class FakeGrant : app.relay.work.Grant {
+    @Volatile override var possible = false
+    /** What Google says next: yes, no, or nobody is reached. */
+    @Volatile var says: app.relay.work.Grant.Answer? = app.relay.work.Grant.Answer.Pass("pass")
+    /** How often the person chose an account; whose permission was given back. */
+    @Volatile var chosen = 0
+    @Volatile var back: String? = null
+    override suspend fun ask(choose: Boolean): app.relay.work.Grant.Answer { if (choose) chosen++; return says ?: throw java.io.IOException("google") }
+    override fun read(said: Intent?) = says!!
+    override suspend fun forget(pass: String) = Unit
+    override suspend fun giveBack(mail: String) { back = mail }
 }

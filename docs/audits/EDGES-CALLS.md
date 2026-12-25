@@ -80,3 +80,28 @@ Verdict: right / wrong / better possible. "Repaired" names the test that proves 
 | The microphone cannot even be opened | every later try was refused as "called twice" | wrong | opened anew each time; `MicrophoneTest.aMicrophoneThatCannotBeOpenedIsOpenedAnewNextTime` |
 | The phone cannot play the sound of a call | silence, and the next person who joined would have ended the app | wrong | the call ends and says why, with "Call again"; `CallTest.aCallThatCannotBePlayedEndsAndSaysWhy` |
 | The names under the buttons of a call: long ones, large text, a narrow phone | "Stop video" stood in two lines, "Speaker" lost its last letter to a second one, "End" stood lower than the others | wrong | one size, one line and one height for the whole row; `CallLooksTest.everyButtonAndItsNameAreWholeWithTheLargestText` |
+
+## Who speaks, and writing during a call (25 December 2026)
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Who speaks in a video call | a thread as wide as the voice above the buttons, out of the name on each tile of a group, on the own corner; for a screen reader "Contact is speaking" | new | `CallWordsTest.theSpeakerIsSeen` |
+| The small window over other apps | the name of whoever speaks, their tile framed | new | `CallWordsTest.theSmallWindowShowsWhoSpeaks` |
+| A knock, a door, a cough | not taken for speech: it needs a quarter of a second | right | `VoiceTest.oneKnockIsNobodyAndAPauseBetweenTwoWordsIsStillThem` |
+| A pause between two words | the same person still speaks | right | `VoiceTest.oneKnockIsNobodyAndAPauseBetweenTwoWordsIsStillThem` |
+| The other's voice out of the own loudspeaker | not shown as one's own speaking | right | `VoiceTest.anEchoFromTheLoudspeakerIsNotOnesOwnVoice` |
+| The sound stops coming (lost line, mute, hold) | nobody speaks | right | `VoiceTest.whoCannotBeHeardDoesNotSpeak` |
+| Sound of an unknown form, or a buffer that says more than it holds | left alone, no crash | right | `VoiceTest.soundOfAnotherKindIsLeftAlone` |
+| One person cannot speak | writes on the call page; the call goes on, the other answers by voice or in writing, all of it is in the chat | new | `CallWordsTest.oneSpeaksAndTheOtherWrites`; new:writecall |
+| Written while nobody looks at the buttons | stands over the picture as long as it takes to read, then goes; still in the exchange | new | `CallWordsTest.whatComesStandsAsLongAsItTakesToReadAndGoes` |
+| Back while writing | closes the line, not the call page | right | `CallWordsTest.aTouchOnTheWordsLeadsToTheAnswer` |
+| The call ends, or the phone is turned, while words are half written | turned: they stay; ended: they wait in the chat behind what was begun there before, and the page says so | right | `CallWordsTest.wordsBegunWaitInTheChatWhenTheCallEnds` |
+| The phone is locked under the call | only that something was written, with "Unlock"; it is not said to be read; an answer can be written | right | `CallWordsTest.nothingWrittenIsShownOverALockedPhone` |
+| A hidden chat, or the app's own lock | only that something was written | right | `CallWordsTest.aHiddenChatAndTheAppsOwnLockKeepTheWords` |
+| Older messages of this chat are unread | they are not marked as read by the call | right | `CallWordsTest.whatWaitedUnreadBeforeTheCallIsNotSaidToBeRead` |
+| Somebody was added to the call | said above the line: only the person of this chat reads it | right | `CallWordsTest.whoWasAddedDoesNotGetTheWordsAndThatIsSaid` |
+| Blocked, left, or only admins may write | writing is not offered | right | `CallWordsTest.whoCannotWriteIsNotOfferedIt` |
+| Small phone, lying down, large text, tablet, keyboard open | words, voice and buttons do not cover each other | right | `CallWordsTest.onTheNarrowestPhone`, `lyingDown`, `withLargeText`, `onATablet` |
+| The phone is at the ear when something is written | a soft sound at the ear; not marked as read, and it waits until the screen can be seen | new | PHONE: a virtual phone has no sensor for the ear |
+| One's own small picture stands at the buttons and one begins to write | it would stand where the words are; it goes to the top for so long and comes back to its corner | new | `CallWordsTest.onesOwnPictureLeavesTheRoomToTheWords` |
+| One's own small picture is pulled about in a video call, on a small phone that lies down | there was no lower place for it: pulling it ended the call page | wrong | now it stays at the top there. Elsewhere it keeps above the buttons, however high they stand, and finds its corner again when the page is turned | `CallLooksTest.onesOwnPictureGoesToAnyCornerLyingDown`, `CallLooksTest.onesOwnPictureGoesToAnyCorner`, `CallLooksTest.onesOwnPictureGoesToAnyCornerOnTheNarrowestPhone` |

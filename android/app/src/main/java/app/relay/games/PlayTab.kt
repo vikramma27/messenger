@@ -136,7 +136,7 @@ fun PlayTab() {
                     Row(Modifier.clip(Shape.l).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Start ${gameName(kind)}") { nav.go(Page.NewGame(kind)) }.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Emblem(kind, 64.dp, ink); Column { Say(gameName(kind), Type.title, color = ink); Say(crowd(kind), Type.caption, color = ink) } }
                 }
                 if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it) } }
-                else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
+                else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide && gameKinds.size <= 4) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
                 if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)

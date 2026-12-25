@@ -242,6 +242,13 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     /** Null when nothing has arrived within the server's waiting time. */
     suspend fun getPair(id: String, slot: String): ByteArray? = call(request("/v1/pair/$id/$slot").get(), false).use { r -> if (r.code == 204) null else r.read { it.bytes() } }
 
+    // ---- the half that opens the copy in the person's own cloud, see [Attic]
+    suspend fun putHalf(proof: ByteArray, half: ByteArray): String = ask<JsonObject>("POST", "/v1/halves", buildJsonObject { put("proof", proof.std()); put("half", half.std()) }).getValue("id").jsonPrimitive.content
+    /** How many wrong codes are still allowed. Null: too many were typed, the half is gone. */
+    suspend fun halfLeft(id: String): Int? = try { get<JsonObject>("/v1/halves/$id").getValue("left").jsonPrimitive.content.toInt() } catch (x: Refused) { if (x.status == 404) null else throw x }
+    suspend fun dropHalves(but: String = "") { call(request("/v1/halves" + if (but.isEmpty()) "" else "?but=$but").delete()).close() }
+    suspend fun openHalf(id: String, proof: ByteArray): ByteArray = java.util.Base64.getDecoder().decode(ask<JsonObject>("POST", "/v1/halves/$id/open", buildJsonObject { put("proof", proof.std()) }, false).getValue("half").jsonPrimitive.content)
+
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
     suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels

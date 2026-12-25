@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface Page : NavKey {
     @Serializable data object Home : Page
-    @Serializable data class Talk(val chat: String, val jump: String? = null) : Page
+    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false) : Page
     @Serializable data class Info(val chat: String) : Page
     @Serializable data class Gallery(val chat: String?) : Page
     @Serializable data class Safety(val who: String) : Page
@@ -94,7 +94,7 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun replace(p: Page) { if (stack.size > 1) stack[stack.lastIndex] = p else stack.add(p) }
     /** Opens a chat as if from the list, whatever was open before. */
-    fun talk(chat: String, jump: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump)) }
+    fun talk(chat: String, jump: String? = null, write: Boolean = false) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump, write)) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     /** Closes [page] when the work begun there is done, also while the lock lies over it; not another page that is in front by now. */
     fun done(page: NavKey?) { if (page != null && stack.lastOrNull() == page) back() }

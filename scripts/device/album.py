@@ -133,7 +133,7 @@ def tab(name, pkg=A):
 
 
 def you(item, pkg=A):
-    home(pkg); tap('You', exact=True); time.sleep(1); press(item); time.sleep(1.2)
+    e2e.myself(pkg); press(item); time.sleep(1.2)
 
 
 def chat(who='Contact', pkg=A):
@@ -152,7 +152,7 @@ def other(text):
 
 
 def section(name, pkg=A):
-    home(pkg); tap('You', exact=True); time.sleep(1); press('Settings'); time.sleep(1); press(name); time.sleep(1.2)
+    e2e.myself(pkg); press('Settings'); time.sleep(1); press(name); time.sleep(1.2)
 
 
 def attach(way):
@@ -513,7 +513,7 @@ def groups():
 
     def short():
         home(A); tap('New chat'); time.sleep(1); tap('Temporary chat', exact=True); time.sleep(1.5); take('groups-temporary', 'Ends after')
-        home(A); tap('New chat'); time.sleep(1); tap('With somebody in your circle'); time.sleep(1.5); tap('Notes to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
+        home(A); tap('New chat'); time.sleep(1); tap('With somebody in your circle'); time.sleep(1.5); tap('Note to self'); time.sleep(1.5); write('Message', 'Buy lamp oil'); tap('Send', exact=True); time.sleep(1.5); take('groups-notes-to-self', 'Buy lamp oil')
     do('groups-temporary groups-notes-to-self', short)
 
 
@@ -740,7 +740,7 @@ def assistant():
 
 def settings():
     def top():
-        home(A); tap('You', exact=True); take('settings-you', 'Starred messages'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
+        e2e.myself(A); take('settings-you', 'Starred messages'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
     do('settings-you settings-home', top)
 
     def profile():

@@ -223,7 +223,7 @@ private fun vaultFinger(c: Context) = Finger(c, "vault.finger", "Use the PIN")
 
 /** A keypad that does not say how long the right PIN is. "wait n" as the error starts a countdown of n milliseconds. */
 @Composable
-fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, word: String = "PIN", note: String? = "Hidden from recent apps", onPin: (String, (String) -> Unit) -> Unit) {
+fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, min: Int, onFinger: (() -> Unit)? = null, foot: String? = null, word: String = "PIN", note: String? = "Hidden from recent apps", max: Int = 16, help: Pair<String, () -> Unit>? = null, onPin: (String, (String) -> Unit) -> Unit) {
     var pin by remember(title) { mutableStateOf("") }
     var bad by remember { mutableStateOf<String?>(null) }
     var until by remember { mutableLongStateOf(0) }
@@ -262,10 +262,11 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
             when (k) {
                 "finger" -> Box(Modifier.size(76.dp), Alignment.Center) { if (onFinger != null) IconBtn(R.drawable.ic_fingerprint, "Fingerprint", size = 32.dp, tint = Ui.c.ink, onClick = onFinger) }
                 "back" -> Box(Modifier.size(76.dp), Alignment.Center) { if (pin.isNotEmpty()) IconBtn(R.drawable.ic_backspace, "Delete the last digit", size = 26.dp) { pin = pin.dropLast(1) } }
-                else -> Box(Modifier.size(76.dp).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < 16) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
+                else -> Box(Modifier.size(76.dp).clip(Shape.full).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.full).clickable(enabled = !busy && !wait) { if (pin.length < max) { pin += k; if (until == 0L) bad = null; feel.play(Tap.PICK) } }, Alignment.Center) { Say(k, Type.keypad, color = if (wait) Ui.c.text3 else Ui.c.text) }
             }
         } } }
         Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }
+        if (help != null) Button(help.first, kind = Btn.TEXT, small = true, enabled = !busy, onClick = help.second)
         if (foot != null) Say(foot, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp), Ui.c.text2, align = TextAlign.Center)
         if (note != null) Say(note, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 4.dp), Ui.c.text2, align = TextAlign.Center)
         Spacer(Modifier.height(12.dp))

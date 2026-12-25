@@ -20,7 +20,7 @@ Further models that the app finds on the site's list show their licence as the s
 | Licence | Parts |
 | --- | --- |
 | AGPL-3.0 | 2 |
-| Android SDK licence | 8 |
+| Android SDK licence | 12 |
 | Apache-2.0 | 233 |
 | BSD-3-Clause | 3 |
 | ML Kit Terms of Service | 3 |
@@ -215,9 +215,13 @@ Further models that the app finds on the site's list show their licence as the s
 | com.google.android.datatransport:transport-api | 5.0.0 | Apache-2.0 |
 | com.google.android.datatransport:transport-backend-cct | 5.0.0 | Apache-2.0 |
 | com.google.android.datatransport:transport-runtime | 5.0.0 | Apache-2.0 |
+| com.google.android.gms:play-services-auth | 22.0.0 | Android SDK licence |
+| com.google.android.gms:play-services-auth-api-phone | 18.0.2 | Android SDK licence |
+| com.google.android.gms:play-services-auth-base | 18.0.10 | Android SDK licence |
 | com.google.android.gms:play-services-base | 18.9.0 | Android SDK licence |
 | com.google.android.gms:play-services-basement | 18.10.0 | Android SDK licence |
 | com.google.android.gms:play-services-cloud-messaging | 17.4.0 | Android SDK licence |
+| com.google.android.gms:play-services-fido | 20.0.1 | Android SDK licence |
 | com.google.android.gms:play-services-stats | 17.0.2 | Android SDK licence |
 | com.google.android.gms:play-services-tasks | 18.4.1 | Android SDK licence |
 | com.google.auto.value:auto-value-annotations | 1.6.3 | Apache-2.0 |

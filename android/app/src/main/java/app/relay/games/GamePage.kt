@@ -277,7 +277,7 @@ fun GamePage(room: String, secret: String) {
     }
 
     val home = chat
-    if (talking && home != null) Sheet({ talking = false }, own = true) {
+    if (talking && home != null) Sheet({ talking = false }, own = true, flush = true) {
         Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { Conversation(home, null, embedded = true) }
     }
     if (rules && t != null) Sheet({ rules = false }, full = false, own = true) {
