@@ -101,11 +101,22 @@ def joinB(): join(B, 'Contact', 'contact_one' + TAG, 'b-')
 
 def say(pkg, who, text):
     home(pkg); tap(who, exact=True); time.sleep(1); write('Message', text); tap('Send', exact=True); time.sleep(1.2)
+def appears(t, s):
+    end = time.time() + s
+    while time.time() < end:
+        if find(t): return True
+        time.sleep(0.5)
+    return False
+def google():
+    """What Google's own part of the phone says about its line and the wake-ups for the app."""
+    print(sh(f"dumpsys activity service com.google.android.gms/.gcm.GcmService | grep -iE 'connect|heartbeat|{A}' | head -30", ok=False)[:3000])
 def accept():
     """B opens the invitation with the link that A copied."""
     front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1); hide()
-    tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); see('You are connected', 40); time.sleep(1); shot('b-connected'); print(words()[:20])
+    tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); t = time.time()
+    if not appears('You are connected', 12): shot('b-waiting'); see('Waiting for Local User', 5); see('You are connected', 150)
+    print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():
     """A copies the invitation, B opens it as a link: the way it goes through another messenger."""
     front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
@@ -216,17 +227,17 @@ def asleep():
     print(sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)); t = time.time()
     tap('Send', exact=True)
     while 'Sent while you slept' not in sh('dumpsys notification --noredact', ok=False):
-        if time.time() - t > 60: raise AssertionError('no notification of the message on the sleeping phone')
+        if time.time() - t > 90: google(); raise AssertionError('no notification of the message on the sleeping phone')
         time.sleep(0.5)
     print(f'message shown after {time.time() - t:.1f}s (Doze: {sh("dumpsys deviceidle get deep", ok=False).strip()})')
     sh('dumpsys deviceidle force-idle'); t = time.time()
     tap('Voice call'); time.sleep(0.5)
     while 'android.callType' not in sh('dumpsys notification --noredact', ok=False):
-        if time.time() - t > 30: raise AssertionError('the sleeping phone did not ring')
+        if time.time() - t > 45: google(); raise AssertionError('the sleeping phone did not ring')
         time.sleep(0.3)
     print(f'rings after {time.time() - t:.1f}s'); shot('a-asleep-ringing')
     callpage(B); press('End'); time.sleep(4)
-    print('after the call:', sh("dumpsys notification --noredact | grep -c 'android.callType'", ok=False).strip(), 'call notifications')
+    google(); print('after the call:', sh("dumpsys notification --noredact | grep -c 'android.callType'", ok=False).strip(), 'call notifications')
     sh('dumpsys deviceidle unforce; dumpsys battery reset')
     if lasting() != '0': raise AssertionError('a permanent notification came back')
 

@@ -20,7 +20,7 @@ internal class Inbox(private val e: Engine) {
             }
             "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))); socket.fresh() }
             "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))
-            "clock" -> socket.clocked()
+            "clock" -> if (f.n != Api.PROBE) socket.clocked()
             "wake" -> e.wakeKnown.value = f.known
             "idle" -> e.caughtUp.value = true
             "got" -> { e.tx { dropHeld(f.ids) }; if (f.ids.size >= 100) e.media.tell() }

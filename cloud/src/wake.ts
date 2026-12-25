@@ -29,6 +29,10 @@ export function readKey(raw: string | undefined): ServiceKey | null {
 export const REWAKE_MS = 10 * 60_000;
 /** For a call (the sender says "urgent"), sooner. */
 export const URGENT_REWAKE_MS = 30_000;
+/** Google was not reached or was busy: tried again after these pauses, */
+const RETRY_MS = [2_000, 8_000];
+/** and when that was in vain, the next message may try again this long after. */
+const AFTER_FAILURE_MS = 30_000;
 const FCM = "https://fcm.googleapis.com";
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 
@@ -89,12 +93,21 @@ export class Waker {
     if (!address) return;
     if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t > REWAKE_MS) this.woken.delete(x);
     this.woken.set(k, now);
-    this.later(this.wake(account, device, address).catch((e: unknown) => fault("wake", e)));
+    this.later(this.wake(k, account, device, address).catch((e: unknown) => fault("wake", e)));
   }
 
-  private async wake(account: string, device: number, address: string): Promise<void> {
-    const o = await this.send(address);
+  private async wake(k: string, account: string, device: number, address: string): Promise<void> {
+    let o = await this.send(address);
     this.last = o;
+    for (const pause of RETRY_MS) {
+      if (o !== "later") break;
+      await new Promise((r) => setTimeout(r, pause));
+      if (!this.woken.has(k)) return; // the phone came by itself meanwhile
+      o = await this.send(address);
+      this.last = o;
+    }
+    // Nothing left for Google: it must not hold back the next message as if the phone had been woken.
+    if (o === "later" && this.woken.has(k)) this.woken.set(k, Date.now() - REWAKE_MS + AFTER_FAILURE_MS);
     // A wrong or dead address is forgotten (only if it is still the one stored); the message waits for the periodic check.
     if (o === "dead") this.store.dropWake(account, device, address);
   }

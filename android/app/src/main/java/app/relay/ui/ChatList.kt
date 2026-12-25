@@ -126,6 +126,7 @@ fun ChatList() {
     val folders by remember { a.dao.foldersFlow() }.collectAsStateWithLifecycle(emptyList())
     val inFolders by remember { a.dao.inFoldersFlow() }.collectAsStateWithLifecycle(emptyList())
     val asked by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(emptyList())
+    val unanswered by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList()) // their phone may be off for hours: the list says so
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
     val waiting = later.groupingBy { it.later.chat }.eachCount()
@@ -171,6 +172,7 @@ fun ChatList() {
                         }
                     }
                     if (asked.isNotEmpty()) item("asked") { Nudge(R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) } }
+                    if (unanswered.isNotEmpty()) item("unanswered") { Nudge(R.drawable.ic_hourglass_empty, if (unanswered.size == 1) "Waiting for ${unanswered[0].shown}" else "Waiting for ${unanswered.size} people", "The chat opens here by itself once their phone has answered.") { nav.go(Page.Asked) } }
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
                     if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, s.backupLast).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {

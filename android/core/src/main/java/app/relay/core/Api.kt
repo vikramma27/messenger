@@ -4,6 +4,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -284,7 +287,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     // ---- live connection
 
-    inner class Socket internal constructor(val frames: ReceiveChannel<Frame>, private val ws: WebSocket, private val answers: ConcurrentHashMap<Long, CompletableDeferred<Frame>>) {
+    inner class Socket internal constructor(val frames: ReceiveChannel<Frame>, private val ws: WebSocket, private val answers: ConcurrentHashMap<Long, CompletableDeferred<Frame>>, private val heard: MutableStateFlow<Long>) {
         private val count = AtomicLong()
 
         fun ack(ids: List<Long>) = ws.send("""{"t":"ack","ids":[${ids.joinToString(",")}]}""")
@@ -308,6 +311,15 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         /** Measures again when the last time is a while ago. */
         internal fun fresh() { if (mono() - lately > 30_000) clock() }
         fun close() { if (live === this) live = null; ws.close(1000, null) }
+
+        /** Whether the other end still answers within [ms]. Anything that comes counts. */
+        internal suspend fun answers(ms: Long): Boolean {
+            val before = heard.value
+            return ws.send("""{"t":"clock","n":$PROBE}""") && withTimeoutOrNull(ms) { heard.first { it != before } } != null
+        }
+
+        /** A line that is dead: ended at once, without a farewell nobody hears. What else was connected then is just as dead. */
+        internal fun cut() { if (live === this) live = null; ws.cancel(); http.connectionPool.evictAll() }
 
         /** These files are not needed here any more; a frame "got" confirms it. */
         internal fun got(list: List<Held>) {
@@ -338,9 +350,11 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         val frames = Channel<Frame>(Channel.UNLIMITED)
         val opened = Channel<Unit>(1)
         val answers = ConcurrentHashMap<Long, CompletableDeferred<Frame>>()
+        val heard = MutableStateFlow(0L)
         val ws = http.newWebSocket(request("/v1/ws").header("Authorization", "Bearer $t").build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) { opened.trySend(Unit) }
             override fun onMessage(webSocket: WebSocket, text: String) {
+                heard.update { it + 1 }
                 runCatching { json.decodeFromString(Frame.serializer(), text) }.onSuccess { f ->
                     // Answers do not queue up behind messages that are still being opened.
                     if (f.type == "sent" || f.type == "no") answers.remove(f.n)?.complete(f) else frames.trySend(f)
@@ -365,7 +379,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             ws.cancel()
             throw e
         }
-        return Socket(frames, ws, answers).also { live = it; if (at.isNotEmpty()) it.at(at); it.clock() }
+        return Socket(frames, ws, answers, heard).also { live = it; if (at.isNotEmpty()) it.at(at); it.clock() }
     }
 
     // ---- plumbing
@@ -402,6 +416,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     companion object {
         private const val CHUNK = 8L shl 20
         private const val LIVE_MAX = 400_000
+        /** The number of a clock question that only asks "are you there". */
+        internal const val PROBE = 2L
         internal val BLOB = Regex("[A-Za-z0-9_-]{8,64}")
 
         fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())

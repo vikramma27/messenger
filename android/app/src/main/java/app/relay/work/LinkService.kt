@@ -16,6 +16,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.relay.core.Engine
 import app.relay.core.Online
 import app.relay.graph
 import kotlinx.coroutines.delay
@@ -84,6 +85,7 @@ class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         val e = g.ready()
         if (e.me.value == null) return Result.success()
         g.delivery.hold(40_000) // the line opens for this check and closes again by itself, whichever way messages come
+        e.prove(Engine.WOKEN)
         e.kick()
         if (!g.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(applicationContext) // Android may have stopped it
         withTimeoutOrNull(30_000) { e.online.first { it == Online.ON }; e.caughtUp.first { it }; delay(2_000) }

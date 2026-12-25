@@ -238,8 +238,24 @@ class Engine(
         wakeKnown.value = address != null // the service says it by itself only when a line opens
     }
 
-    /** Try again now: the network came back or the person opened the app. */
-    fun kick() { connectWake.trySend(Unit) }
+    /** The line that is open, if one is. */
+    private val line = MutableStateFlow<Api.Socket?>(null)
+    private val proving = Mutex()
+
+    /** Try again now: the network came back or the person opened the app. A line that looks open has to show that it lives. */
+    fun kick() { connectWake.trySend(Unit); scope.launch { prove(LOOK) } }
+
+    /**
+     * Android freezes an app it has put away, or cuts its network while the phone sleeps, without a word: the line then looks open
+     * for a minute or more and nothing comes. Asks for a sign of life; without one within [ms] the line is cut, and a new one opens at once.
+     */
+    suspend fun prove(ms: Long) = proving.withLock {
+        val s = line.value ?: return@withLock
+        if (s.answers(ms) || line.value !== s) return@withLock
+        connectWake.trySend(Unit)
+        s.cut()
+        withTimeoutOrNull(5_000) { line.first { it !== s } } // from here on "connected" and "caught up" speak of the new line
+    }
 
     private suspend fun connectLoop() {
         var wait = 1_000L
@@ -252,6 +268,7 @@ class Engine(
                 socket = net().connect()
                 caughtUp.value = false
                 wakeKnown.value = null
+                line.value = socket
                 online.value = Online.ON
                 connects.update { it + 1 }
                 upkeep() // planned messages held while there was no connection
@@ -278,7 +295,9 @@ class Engine(
                 socket?.close()
                 account.known = false
                 online.value = Online.OFF
+                caughtUp.value = false
                 live.value = emptyMap()
+                line.value = null
             }
             if (!wanted.value) continue
             withTimeoutOrNull(wait + Random.nextLong(wait / 2 + 1)) { connectWake.receive() }
@@ -611,6 +630,10 @@ class Engine(
         internal const val SETTINGS = "settings"
         internal const val OUT = "signedOut"
         const val HOUR = 3_600_000L
+        /** How long a line that looks open has to show that it lives: when the app is opened or the network changes (a slow network may take its time) … */
+        const val LOOK = 6_000L
+        /** … and after a wake-up, when the service has already waited for this phone in vain. */
+        const val WOKEN = 3_000L
         const val DAY = 24 * HOUR
         const val MAX_GROUP = 50
         /** Before a message id: why it did not go. */

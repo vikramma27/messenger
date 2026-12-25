@@ -96,7 +96,9 @@ def links():
         if state and state[1] == 'verified': break
         time.sleep(4)
     print(said); assert state and state[1] == 'verified', 'Android does not take the app for the owner of the links'
-    who = sh(f"cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://{host}/#h=x'"); print(who); assert A + '/' in who, 'the link would open elsewhere'
+    # Opened as another messenger does it: Android itself decides who gets it.
+    sh('input keyevent 3'); time.sleep(1); sh(f"am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://{host}/#h=x'"); time.sleep(5); shot('n-link')
+    who = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'"); print(who); assert A + '/' in who, 'the link opens elsewhere'
 if __name__ == '__main__':
     for f in sys.argv[1:]:
         t = time.time(); print('==', f, flush=True)

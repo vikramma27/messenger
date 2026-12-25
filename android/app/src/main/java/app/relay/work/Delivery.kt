@@ -137,6 +137,7 @@ fun woken(c: Context) = runBlocking {
     val e = withTimeoutOrNull(4_000) { g.ready() } ?: return@runBlocking
     if (e.me.value == null) return@runBlocking
     g.delivery.hold(Delivery.AFTER_WAKE)
+    e.prove(Engine.WOKEN) // Google was asked because nothing answered here: a line that looks open is most likely dead
     e.kick()
     withTimeoutOrNull(8_000) { combine(e.online, e.caughtUp, g.calls.busy) { on, up, call -> call || (on == Online.ON && up) }.first { it } }
     delay(800)
