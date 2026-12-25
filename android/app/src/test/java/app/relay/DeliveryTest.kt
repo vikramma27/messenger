@@ -3,6 +3,7 @@ package app.relay
 import android.app.NotificationManager
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.CallService
 import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
@@ -12,6 +13,7 @@ import app.relay.ui.Page
 import app.relay.work.Delivery
 import app.relay.work.LinkService
 import app.relay.work.Notifier
+import app.relay.work.SendService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
  * How messages reach this phone. With Google's wake-up signal (a stand-in here, and the service's stand-in for Google)
@@ -115,6 +118,21 @@ class DeliveryTest {
         rule.shot("delivery-2-own-line")
         rule.tap("Without Google")
         until("Google again, the own line ends") { delivery.viaGoogle.value && !LinkService.on && relay.count("wakePhones") == 1 }
+    }
+
+    /** Android ends an app whose service is stopped between being asked for and coming to the foreground: a small file, or Google's yes right after the start. */
+    @Test fun aServiceNotWantedAnyMoreComesToTheForegroundFirstAndThenEnds() {
+        fun stopped(): Boolean { var any = false; while (shadowOf(bench).nextStoppedService != null) any = true; return any }
+        rule.waitForIdle(); stopped()
+        rule.runOnUiThread { LinkService.start(bench); LinkService.stop(bench); SendService.start(bench); SendService.stop(bench); CallService.start(bench); CallService.stop(bench) }
+        assertFalse("stopped before it was there", stopped())
+        val line = Robolectric.buildService(LinkService::class.java).create().startCommand(0, 1)
+        val send = Robolectric.buildService(SendService::class.java).create().startCommand(0, 1)
+        val call = Robolectric.buildService(CallService::class.java).create().startCommand(0, 1)
+        assertTrue("the line ends by itself", shadowOf(line.get()).isStoppedBySelf)
+        assertTrue("sending ends by itself", shadowOf(send.get()).isStoppedBySelf)
+        assertTrue("and so does a call that is over already", shadowOf(call.get()).isStoppedBySelf)
+        line.destroy(); send.destroy(); call.destroy()
     }
 
     @Test fun anAddressTheServiceRefusesKeepsTheOwnLineAndAsksGoogleForANewOne() {

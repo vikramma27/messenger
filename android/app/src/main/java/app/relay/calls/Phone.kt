@@ -348,6 +348,7 @@ class CallService : Service() {
         fun front(types: Int) = try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types); true } catch (_: Exception) { false }
         // Answered from outside the app (a headset, a car, the system's own button): the microphone may be named only once the call page is open.
         running = front(types(c)) || Build.VERSION.SDK_INT >= 30 && front(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+        coming = false
         // Android lets the screen be filmed only once this service says so: only then the waiting share may begin.
         val go = shared; shared = null; asked = false
         if (go != null) { if (running && c != null) go() else c?.note = "Your screen cannot be shared at the moment" }
@@ -377,9 +378,11 @@ class CallService : Service() {
         private var shared: (() -> Unit)? = null
         /** Starts sharing once Android knows that this service films the screen. */
         fun share(c: Context, then: () -> Unit) { asked = true; shared = then; start(c) }
-        fun start(c: Context) { try { c.startForegroundService(Intent(c, CallService::class.java)) } catch (_: IllegalStateException) { } }
+        /** Asked for, but not (or not again) in the foreground yet: stopped now, Android would end the whole app. Without a call it ends by itself. */
+        @Volatile private var coming = false
+        fun start(c: Context) { coming = true; try { c.startForegroundService(Intent(c, CallService::class.java)) } catch (_: IllegalStateException) { coming = false } }
         /** The camera was turned on, or the clock starts. */
         fun refresh(c: Context) { if (running) start(c) }
-        fun stop(c: Context) { c.stopService(Intent(c, CallService::class.java)) }
+        fun stop(c: Context) { if (!coming) c.stopService(Intent(c, CallService::class.java)) }
     }
 }

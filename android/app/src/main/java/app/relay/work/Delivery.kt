@@ -148,17 +148,25 @@ class SendService : Service() {
             val n = graph.notifier.base(Notifier.ONGOING, "Sending", "Files are on their way").setOngoing(true).setProgress(0, 0, true)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build()
             ServiceCompat.startForeground(this, ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
-        } catch (_: Exception) { stopSelf() } // Android refused: the files go the next time the line is open
+        } catch (_: Exception) { on = false } // Android refused: the files go the next time the line is open
+        coming = false
+        if (!on) stopSelf()
         return START_NOT_STICKY
     }
+
+    /** Android allows this kind of work for some hours a day. */
+    override fun onTimeout(startId: Int, fgsType: Int) { on = false; stopSelf() }
 
     companion object {
         const val ID = 21
         @Volatile var on = false
             private set
+        /** Asked for, but not in the foreground yet: ended now, Android would end the whole app. It then ends by itself. */
+        @Volatile private var coming = false
         fun start(c: Context) {
-            try { ContextCompat.startForegroundService(c, Intent(c, SendService::class.java)); on = true } catch (_: IllegalStateException) { }
+            on = true; coming = true
+            try { ContextCompat.startForegroundService(c, Intent(c, SendService::class.java)) } catch (_: IllegalStateException) { on = false; coming = false }
         }
-        fun stop(c: Context) { if (on) { on = false; c.stopService(Intent(c, SendService::class.java)) } }
+        fun stop(c: Context) { if (on) { on = false; if (!coming) c.stopService(Intent(c, SendService::class.java)) } }
     }
 }

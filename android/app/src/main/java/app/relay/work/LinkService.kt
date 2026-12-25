@@ -35,9 +35,13 @@ class LinkService : Service() {
         try {
             ServiceCompat.startForeground(this, Notifier.LINK, graph.notifier.link(), if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0)
         } catch (_: Exception) { // Android refuses this in some background situations; the periodic check takes over
+            coming = false
             stopSelf()
             return START_NOT_STICKY
         }
+        coming = false
+        if (intent == null) on = true // Android itself brought it back
+        if (!on) { stopSelf(); return START_NOT_STICKY } // not wanted any more since it was asked for, see [stop]
         return START_STICKY
     }
 
@@ -49,15 +53,20 @@ class LinkService : Service() {
         @Volatile var on = false
             private set
 
+        /** Asked for, but not in the foreground yet. */
+        @Volatile private var coming = false
+
         fun start(c: Context) {
-            try { ContextCompat.startForegroundService(c, Intent(c, LinkService::class.java)); on = true } catch (_: IllegalStateException) { }
+            val was = on
+            on = true; coming = true
+            try { ContextCompat.startForegroundService(c, Intent(c, LinkService::class.java)) } catch (_: IllegalStateException) { on = was; coming = false }
             check(c)
         }
 
         /** Ends the permanent connection. The check about every 15 minutes goes on: messages still come without it, as the settings say. */
         fun stop(c: Context) {
             on = false
-            c.stopService(Intent(c, LinkService::class.java))
+            if (!coming) c.stopService(Intent(c, LinkService::class.java)) // ended before it has come to the foreground, Android would end the whole app
             check(c)
         }
 
