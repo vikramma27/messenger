@@ -259,10 +259,10 @@ def tablewindow():
         home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
         callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
-    def end():
-        front(A)
-        if find('End the call'): tap('End the call') # at the table the call's buttons are on my own picture
-        else: callpage(A); press('End')
+    def end(p=A):
+        front(p)
+        if tapif('Back to this call'): time.sleep(3) # both calls are on this one phone: Android lets only one of them run
+        if not tapif('End the call'): callpage(p); press('End') # at the table the call's buttons are on my own picture
         time.sleep(4)
     call('Video call')
     try:
@@ -270,7 +270,7 @@ def tablewindow():
         sh('input keyevent 3'); time.sleep(4); shot('g-small-window'); assert _pinned(), 'no small window after leaving the table'
         front(A); time.sleep(3); shot('g-small-back'); assert not _pinned(), 'the window stays small'; assert [w for w in words() if 'in the call' in w], f'not back at the table: {words()[:20]}'
         sh('input keyevent 3'); time.sleep(3); assert _pinned(), 'no small window the second time'
-        front(B); callpage(B); press('End'); time.sleep(6); shot('g-small-over'); assert not _pinned(), f'the small window stays after the call: {_pinned()}'
+        end(B); time.sleep(2); shot('g-small-over'); assert not _pinned(), f'the small window stays after the call: {_pinned()}'
     except BaseException:
         shot('g-small-FAIL'); end(); raise
     call('Voice call')
