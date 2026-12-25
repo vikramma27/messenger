@@ -39,7 +39,7 @@ export interface BoxesState {
   boxes: number[]; // per patch: who closed it, or -1
   gold: number[];
   turn: number;
-  run: number; // patches closed so far in this turn
+  run: number[]; // the patches closed so far in this turn, in their order
   last: number; // the newest line, or -1
   out: boolean[];
   over: boolean;
@@ -53,7 +53,7 @@ export function newBoxes(seats: number, rng: RNG | null | undefined, twist = tru
   shuffle(all, r);
   return new BoxesGame({
     twist, edges: new Array<number>(c.lines).fill(-1), boxes: new Array<number>(c.sides.length).fill(-1), gold: twist ? all.slice(0, GOLD).sort((a, b) => a - b) : [],
-    turn: 0, run: 0, last: -1, out: new Array<boolean>(seats).fill(false), over: false,
+    turn: 0, run: [], last: -1, out: new Array<boolean>(seats).fill(false), over: false,
   }, r);
 }
 
@@ -80,7 +80,7 @@ export function restoreBoxes(snapshot: string, rng: RNG | null | undefined): Gam
   const bad = (): never => { throw new Error("boxes snapshot: invalid state"); };
   if (typeof s !== "object" || s === null || typeof s.twist !== "boolean" || typeof s.over !== "boolean" || !isBoolArray(s.out)) return bad();
   const seats = s.out.length;
-  if (seats < 2 || seats > 4 || ![s.edges, s.boxes, s.gold].every(isIntArray) || ![s.turn, s.run, s.last].every(isInt)) return bad();
+  if (seats < 2 || seats > 4 || ![s.edges, s.boxes, s.gold, s.run].every(isIntArray) || ![s.turn, s.last].every(isInt)) return bad();
   const c = CLOTHS[sizeFor(seats)]!;
   const seat = (x: number): boolean => x >= 0 && x < seats;
   if (s.edges.length !== c.lines || s.boxes.length !== c.sides.length || ![...s.edges, ...s.boxes].every((x) => x === -1 || seat(x)) || !seat(s.turn)) return bad();
@@ -89,7 +89,9 @@ export function restoreBoxes(snapshot: string, rng: RNG | null | undefined): Gam
   if (s.gold.length !== (s.twist ? GOLD : 0) || !s.gold.every((b, i) => b >= 0 && b < c.sides.length && (i === 0 || b > s.gold[i - 1]!))) return bad();
   const begun = s.edges.some((x) => x >= 0);
   if (begun ? !(s.last >= 0 && s.last < c.lines && s.edges[s.last]! >= 0) : s.last !== -1) return bad();
-  if (s.run < 0 || s.run > s.boxes.filter((o) => o === s.turn).length || (s.run > 0 && s.edges[s.last] !== s.turn)) return bad();
+  // a run is this seat's own patches, each once, and the newest line has closed the last of them
+  if (new Set(s.run).size !== s.run.length || !s.run.every((b) => s.boxes[b] === s.turn)) return bad();
+  if (s.run.length > 0 && (s.edges[s.last] !== s.turn || !c.beside[s.last]!.includes(s.run.at(-1)!))) return bad();
   const stay = s.out.filter((x) => !x).length;
   if (stay === 0 || s.over !== (stay === 1 || !s.edges.includes(-1)) || (!s.over && s.out[s.turn])) return bad();
   if (s.over ? JSON.stringify(s.result) !== JSON.stringify(resultOf(s)) : s.result !== undefined) return bad();
@@ -153,8 +155,8 @@ export class BoxesGame implements Game {
     const done = this.c.beside[edge]!.filter((b) => this.closed(s.edges, b) === 4);
     for (const box of done) {
       s.boxes[box] = seat;
-      s.run++;
-      ev.push({ type: "close", seat, data: { box, points: worthOf(s.gold, box), run: s.run } });
+      s.run.push(box);
+      ev.push({ type: "close", seat, data: { box, points: worthOf(s.gold, box), run: s.run.length } });
     }
     if (!s.edges.includes(-1)) this.end(ev);
     else if (done.length === 0) this.pass();
@@ -163,7 +165,7 @@ export class BoxesGame implements Game {
 
   private pass(): void {
     const s = this.s;
-    s.run = 0;
+    s.run = [];
     do s.turn = (s.turn + 1) % s.out.length;
     while (s.out[s.turn]);
   }
@@ -304,7 +306,7 @@ export class BoxesGame implements Game {
     const points = pointsOf(s);
     return {
       kind: "boxes", turn: this.turn(), phase: s.over ? "over" : "play", seat, twist: s.twist, size: this.c.size, edges: s.edges.slice(), boxes: s.boxes.slice(),
-      gold: s.gold.slice(), last: s.last, run: s.run, left: this.open(s.edges).length,
+      gold: s.gold.slice(), last: s.last, run: s.run.slice(), left: this.open(s.edges).length,
       players: s.out.map((out, i) => ({ seat: i, out, boxes: s.boxes.filter((o) => o === i).length, points: points[i]! })),
       legal: this.legal(seat), result: this.result(),
     };

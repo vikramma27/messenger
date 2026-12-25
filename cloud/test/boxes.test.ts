@@ -51,7 +51,7 @@ test("the cloth has five by five patches for two and six by six for more, and ev
 test("a line passes the turn on when it closes nothing", () => {
   const g = fresh(3);
   assert.equal(evTypes(line(g, 0)), "line");
-  assert.deepEqual([g.turn(), g.s.last, g.s.edges[0], g.s.run], [1, 0, 0, 0]);
+  assert.deepEqual([g.turn(), g.s.last, g.s.edges[0], g.s.run], [1, 0, 0, []]);
   line(g, 1);
   line(g, 2);
   assert.equal(g.turn(), 0, "after the last one the first one again");
@@ -67,10 +67,10 @@ test("the fourth side closes the patch, whoever stitched the other three, and gi
     { type: "line", seat: 1, data: { edge: side(g, 1, 1, "left") } },
     { type: "close", seat: 1, data: { box: 6, points: 1, run: 1 } },
   ]);
-  assert.deepEqual([g.turn(), g.s.boxes[6], g.s.run], [1, 1, 1]);
+  assert.deepEqual([g.turn(), g.s.boxes[6], g.s.run], [1, 1, [6]]);
   assert.deepEqual((g.view(0).players as { points: number }[]).map((p) => p.points), [0, 1]);
   line(g, 0);
-  assert.deepEqual([g.turn(), g.s.run], [0, 0], "the next line closes nothing, so the turn goes on");
+  assert.deepEqual([g.turn(), g.s.run], [0, []], "the next line closes nothing, so the turn goes on");
 });
 
 test("one line can close two patches, and that is still one more turn", () => {
@@ -81,7 +81,7 @@ test("one line can close two patches, and that is still one more turn", () => {
   assert.deepEqual(ev.slice(1).map((e) => (e.data as { box: number; run: number })), [{ box: 0, points: 1, run: 1 }, { box: 1, points: 1, run: 2 }]);
   assert.equal(g.turn(), 0);
   assert.equal(evTypes(line(g, side(g, 4, 4, "bottom"))), "line,close,gameOver");
-  assert.equal(g.s.run, 3, "a run counts all the patches of one turn");
+  assert.deepEqual(g.s.run, [0, 1, 24], "a run is all the patches of one turn, in their order");
 });
 
 test("a line that is there, a line that is not on the cloth, the wrong seat and nonsense are refused", () => {
@@ -175,7 +175,7 @@ test("who leaves keeps the patches, and the others play on", () => {
   for (const w of ["top", "right", "bottom", "left"] as const) line(g, side(g, 0, 0, w));
   assert.deepEqual([g.s.boxes[0], g.turn()], [3, 3]);
   assert.deepEqual(g.forfeit(3), [{ type: "forfeit", seat: 3 }]);
-  assert.deepEqual([g.turn(), g.s.run, g.s.boxes[0]], [0, 0, 3], "the turn goes to the next one");
+  assert.deepEqual([g.turn(), g.s.run, g.s.boxes[0]], [0, [], 3], "the turn goes to the next one");
   assert.deepEqual((g.view(0).players as { out: boolean; points: number }[])[3], { seat: 3, out: true, boxes: 1, points: 1 });
   assert.deepEqual(g.forfeit(1), [{ type: "forfeit", seat: 1 }]);
   assert.equal(g.turn(), 0, "somebody else leaving does not move the turn");
@@ -239,8 +239,8 @@ test("everybody sees the same cloth, and the view and the answers are copies", (
   const strip = (seat: number): string => { const { seat: _, legal: __, ...v } = g.view(seat); return JSON.stringify(v); };
   for (let s = 0; s < 4; s++) assert.equal(strip(s), strip(-1));
   const before = snap(g);
-  const v = g.view(0) as { edges: number[]; boxes: number[]; gold: number[]; players: { points: number }[] };
-  v.edges[0] = 9; v.boxes[0] = 9; v.gold.push(1); v.players[0]!.points = 99;
+  const v = g.view(0) as { edges: number[]; boxes: number[]; gold: number[]; run: number[]; players: { points: number }[] };
+  v.edges[0] = 9; v.boxes[0] = 9; v.gold.push(1); v.run.push(1); v.players[0]!.points = 99;
   assert.equal(snap(g), before);
 });
 
@@ -408,10 +408,10 @@ test("a saved game goes on exactly where it was: at the start, in a run, after s
   const g = fresh(3, true);
   same(g);
   for (const w of ["top", "right", "bottom", "left"] as const) { line(g, side(g, 2, 2, w)); same(g); }
-  assert.equal(g.s.run, 1);
+  assert.deepEqual(g.s.run, [14]);
   g.forfeit(1);
   same(g);
-  assert.equal(g.s.run, 1, "somebody else leaving does not end the run");
+  assert.deepEqual(g.s.run, [14], "somebody else leaving does not end the run");
   while (g.result() === null) apply(g, g.turn(), g.auto(g.turn())!);
   same(g);
   const two = fresh();
@@ -438,12 +438,15 @@ test("a saved game that contradicts itself is refused", () => {
     ["half a line", change(base, (s) => { s.edges[20] = 0.5; })],
     ["a closed patch of nobody", change(base, (s) => { s.boxes[14] = -1; })],
     ["an open patch of somebody", change(base, (s) => { s.boxes[0] = 1; })],
-    ["a patch of somebody who stitched none of its sides", change(base, (s) => { for (const e of CLOTHS[6]!.sides[14]!) s.edges[e] = 1; s.run = 0; })],
+    ["a patch of somebody who stitched none of its sides", change(base, (s) => { for (const e of CLOTHS[6]!.sides[14]!) s.edges[e] = 1; s.run = []; })],
     ["a turn of nobody", change(base, (s) => { s.turn = 3; })],
     ["a turn that is no number", change(base, (s) => { s.turn = "0"; })],
     ["the turn of somebody who left", change(base, (s) => { s.out[s.turn] = true; })],
-    ["a run longer than the patches", change(base, (s) => { s.run = 2; })],
-    ["a run below nothing", change(base, (s) => { s.run = -1; })],
+    ["a run longer than the patches", change(base, (s) => { s.run = [14, 15]; })],
+    ["a run that is a number", change(base, (s) => { s.run = 1; })],
+    ["the same patch twice in a run", change(base, (s) => { s.run = [14, 14]; })],
+    ["a run beyond the cloth", change(base, (s) => { s.run = [36]; })],
+    ["a run far from the newest line", change(base, (s) => { for (const e of CLOTHS[6]!.sides[0]!) s.edges[e] = 0; s.boxes[0] = 0; s.run = [14, 0]; })],
     ["a run of somebody else's line", change(base, (s) => { s.edges[s.last] = 1; s.boxes[14] = 0; s.turn = 0; })],
     ["a newest line that is not there", change(base, (s) => { s.last = 83; })],
     ["a newest line beyond the cloth", change(base, (s) => { s.last = 84; })],
@@ -541,7 +544,7 @@ describe("Hemline at a table", () => {
       assert.deepEqual(r.json.events.map((e: any) => e.type), ["line", "close"]);
       await s.restart();
       const v = await see(1);
-      assert.deepEqual([v.game.turn, v.game.boxes[0], v.game.run, v.game.players[1].points, v.game.twist, v.game.gold], [1, 1, 1, 1, false, []]);
+      assert.deepEqual([v.game.turn, v.game.boxes[0], v.game.run, v.game.players[1].points, v.game.twist, v.game.gold], [1, 1, [0], 1, false, []]);
       assert.equal((await stitch(0, 30)).json.error, "not_your_turn");
       assert.equal((await stitch(1, top[3]!)).json.error, "illegal_action");
       assert.equal((await b!.do("POST", `${path}/action`, { action: { type: "line" } })).json.error, "bad_action");
