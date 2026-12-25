@@ -503,11 +503,12 @@ test("the list of games has it, for two to four, with the choice of the twist", 
 
 describe("Hemline at a table", () => {
   const none = {};
+  let guests = 0;
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const FAST = { CLOCK_SECOND_MS: "50", CLOCK_ALLOWANCE_MS: "100", CLOCK_GRACE_MS: "200", BOT_DELAY_MS: "1" };
   const open = async (s: Server, people: number, o: { bots?: number; twist?: boolean; clock?: number } = {}) => {
     const all: Phone[] = [];
-    for (let i = 0; i < people; i++) all.push(await joined(s, `guest_${i}`));
+    for (let i = 0; i < people; i++) all.push(await joined(s, `guest_${++guests}`)); // a name is taken once on a service
     const rm = (await all[0]!.do("POST", "/v1/rooms", { kind: "boxes", clock: o.clock ?? 0 })).json;
     const path = `/v1/rooms/${rm.id}`;
     for (const x of all.slice(1)) await x.want(200, x.do("POST", `${path}/join`, { secret: rm.secret }));
@@ -545,10 +546,10 @@ describe("Hemline at a table", () => {
       await s.restart();
       const v = await see(1);
       assert.deepEqual([v.game.turn, v.game.boxes[0], v.game.run, v.game.players[1].points, v.game.twist, v.game.gold], [1, 1, [0], 1, false, []]);
-      assert.equal((await stitch(0, 30)).json.error, "not_your_turn");
+      assert.equal((await stitch(0, 40)).json.error, "not_your_turn");
       assert.equal((await stitch(1, top[3]!)).json.error, "illegal_action");
       assert.equal((await b!.do("POST", `${path}/action`, { action: { type: "line" } })).json.error, "bad_action");
-      await b!.want(200, stitch(1, 30));
+      await b!.want(200, stitch(1, 40));
       assert.equal((await see(0)).game.turn, 0);
       const seen = await see(0);
       assert.deepEqual([seen.game.legal.length, (await see(1)).game.legal.length], [55, 0], "only whoever is on turn is offered lines");
