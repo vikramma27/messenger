@@ -1,0 +1,121 @@
+package app.relay
+
+import android.content.Intent
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Bond
+import app.relay.core.Invite
+import app.relay.core.Phone
+import app.relay.core.Refused
+import app.relay.core.Relay
+import app.relay.core.ServerRef
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.explain
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+/** The first minutes of a new person, and all that can come in between: a name that is taken, no network, a wrong link, the app ended half way. */
+@RunWith(RobolectricTestRunner::class)
+class StartEdgesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() { relay = Relay(); other = runBlocking { relay.join("Contact", "contact_one") }; app.graph.home = relay.door(); rule.see("Begin") }
+    @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
+
+    private fun mark(handle: String) { rule.tap("Begin"); rule.see("Make your mark"); rule.write("Your name", "Local User"); rule.write("Handle", handle) }
+    private fun opens(link: String) = rule.arrives(Intent(Intent.ACTION_VIEW, link.toUri(), app, MainActivity::class.java))
+
+    @Test fun aHandleThatIsTakenIsSaidAndAnotherOneGoes() {
+        mark("contact_one")
+        rule.tap("Continue")
+        rule.see("That handle is taken")
+        rule.shot("start-handle-taken")
+        assertNull("nothing was made", e.me.value)
+        rule.write("Handle", "local_user_two")
+        rule.gone("That handle is taken. Try another.")
+        rule.tap("Continue")
+        rule.see("Let it reach you")
+        assertEquals("local_user_two", e.me.value!!.handle)
+    }
+
+    @Test fun withoutAConnectionNothingIsLostAndTheSecondTryWorks() {
+        mark("local_user")
+        relay.down()
+        rule.tap("Continue")
+        rule.see("No connection to the service")
+        rule.shot("start-no-connection")
+        assertNull(e.me.value)
+        assertTrue("what was typed is still there: ${rule.words()}", "local_user" in rule.words() && "Local User" in rule.words())
+        relay.up()
+        rule.tap("Continue")
+        rule.see("Let it reach you", 60)
+        assertEquals("local_user", e.me.value!!.handle)
+    }
+
+    @Test fun aLinkThatIsNoInvitationIsSaid() {
+        rule.runOnUiThread { rule.activity.door.value = Door.Link("https://${relay.host}/#h=nothing") }
+        rule.see("That is not an invitation")
+        rule.shot("start-no-invitation")
+        assertNull(e.me.value)
+    }
+
+    @Test fun anInvitationOfAnotherServiceIsSaid() {
+        val i = rule.work { other.e.account.friendCode(door = false) }
+        opens(i.copy(server = ServerRef("somewhere-else.example", null)).web())
+        rule.see("This invitation is not for this app")
+        rule.shot("start-other-service")
+        rule.tap("All right")
+        rule.see("Begin")
+    }
+
+    @Test fun anInvitationOpenedBeforeTheStartIsFinishedWaitsForItsEnd() {
+        rule.work { e.account.join(relay.door(), "local_user", "Local User") } // the account is there, the permissions are still to come
+        rule.see("Let it reach you")
+        val i = rule.work { other.e.account.friendCode(door = false) }
+        rule.runOnUiThread { rule.activity.door.value = Door.Link(i.web()) }
+        rule.waitForIdle()
+        rule.work { e.save { it.copy(introDone = true) } }
+        rule.see("wants to connect with you")
+        rule.tap("Connect")
+        rule.work { until("connected") { e.dao.contact(other.id)?.bond == Bond.FRIEND } }
+    }
+
+    @Test fun whatWasTypedIsThereAgainWhenAndroidEndedTheApp() {
+        mark("local_user_typed")
+        rule.activityRule.scenario.recreate()
+        rule.see("Make your mark")
+        assertTrue("name and handle: ${rule.words()}", "Local User" in rule.words() && "local_user_typed" in rule.words())
+        rule.tap("Continue")
+        rule.see("Let it reach you")
+        assertEquals("local_user_typed", e.me.value!!.handle)
+    }
+
+    /** Whatever the service refuses is told in words of its own, never as a code. The codes are read from the service's source. */
+    @Test fun everyRefusalOfTheServiceHasASentence() {
+        val source = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "cloud/src") }.first { it.isDirectory }
+        val codes = source.walk().filter { it.extension == "ts" }.flatMap { Regex("""new Fail\((\d+), "([a-z_]+)"""").findAll(it.readText()) }.map { it.groupValues[1].toInt() to it.groupValues[2] }.toSet()
+        assertTrue("codes found: $codes", codes.size > 15)
+        // What only the operator's tools or the app itself ever get.
+        val inside = setOf("device_mismatch", "backup_key", "restore", "wake_off", "wake_refused")
+        for ((status, code) in codes) {
+            if (code in inside) continue
+            val said = explain(Refused(status, code))
+            assertTrue("$code: \"$said\"", said.length > 15 && said.endsWith(".") && code !in said && '_' !in said && status.toString() !in said)
+        }
+    }
+}

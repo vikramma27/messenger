@@ -1,10 +1,12 @@
 package app.relay.core
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -76,5 +78,153 @@ class PeopleEdgesTest {
         n.down(); n.up() // the app was closed and opened again
         until("the chats come with the next connection") { n.text(b.id).any { it.body == "before" } }
         assertEquals(null, n.e.tx { kv(Accounts.HANDING) })
+    }
+
+    // ---- the start
+
+    @Test fun aSignUpWithoutAConnectionLeavesNothingHalfMade() = runBlocking {
+        val door = relay.door()
+        relay.down()
+        val p = Phone("New phone").also { phones += it }
+        val why = runCatching { p.e.account.join(door, "guest", "Guest") }.exceptionOrNull()
+        assertEquals("told as what it is", Trouble.NETWORK, why?.let(Trouble::of))
+        assertNull("no account on the phone", p.e.me.value)
+        relay.up()
+        p.e.account.join(door, "guest", "Guest"); p.online()
+        assertEquals("guest", p.e.me.value!!.handle)
+    }
+
+    @Test fun aHandleThatIsTakenIsRefusedAndAnotherOneIsFree() = runBlocking {
+        person("Host")
+        val p = Phone("New phone").also { phones += it }
+        assertEquals("handle_taken", (runCatching { p.e.account.join(relay.door(), "host", "Another Host") }.exceptionOrNull() as? Refused)?.code)
+        assertNull(p.e.me.value)
+        p.e.account.join(relay.door(), "host_two", "Another Host"); p.online()
+        assertEquals("host_two", p.e.me.value!!.handle)
+    }
+
+    @Test fun deletingTheAccountWithoutAConnectionDeletesNothing() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        a.e.chats.send(b.id, "hello"); until("arrives") { b.text(a.id).size == 1 }
+        val id = a.id
+        relay.down()
+        assertEquals(Trouble.NETWORK, runCatching { a.e.account.deleteAccount() }.exceptionOrNull()?.let(Trouble::of))
+        assertEquals("still this account", id, a.e.me.value?.id)
+        assertEquals("and its chats", 1, a.text(b.id).size)
+        relay.up()
+        b.e.chats.send(a.id, "still there?")
+        until("and it goes on as before", 90) { a.text(b.id).any { it.body == "still there?" } }
+    }
+
+    // ---- finding and asking
+
+    @Test fun aHandleIsFoundOnlyWhileItsOwnerAllowsIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        suspend fun refused(h: String) = (runCatching { a.e.chats.find(h) }.exceptionOrNull() as? Refused)?.code
+        assertEquals("nobody is found who did not ask for it", "not_found", refused("guest"))
+        b.e.account.setHandle("guest", true)
+        for (typed in listOf("guest", " @Guest ", "GUEST")) assertEquals(typed, b.id, a.e.chats.find(typed).accountId)
+        assertEquals("a handle nobody has", "not_found", refused("nobody_here"))
+        b.e.account.setHandle("guest", false)
+        assertEquals("and no longer when it is switched off", "not_found", refused("guest"))
+    }
+
+    @Test fun bothAskAtTheSameMomentAndAreConnected() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        listOf(async { a.e.chats.ask(b.id, "Guest") }, async { b.e.chats.ask(a.id, "Host") }).forEach { it.await() }
+        until("connected without anybody answering") { a.e.dao.contact(b.id)?.bond == Bond.FRIEND && b.e.dao.contact(a.id)?.bond == Bond.FRIEND }
+        a.e.chats.send(b.id, "hello"); b.e.chats.send(a.id, "hello too")
+        until("and can write") { b.text(a.id).any { it.body == "hello" } && a.text(b.id).any { it.body == "hello too" } }
+    }
+
+    @Test fun askingAgainChangesNothing() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        repeat(3) { a.e.chats.ask(b.id, "Guest") }
+        until("the request arrives") { b.e.dao.contact(a.id)?.bond == Bond.ASKING }
+        b.e.chats.answer(a.id, true)
+        until("connected") { a.e.dao.contact(b.id)?.bond == Bond.FRIEND }
+        a.e.chats.ask(b.id, "Guest") // a friend's invitation opened once more
+        a.e.chats.send(b.id, "hello"); until("arrives") { b.text(a.id).any { it.body == "hello" } }
+        assertEquals("still friends", Bond.FRIEND, a.e.dao.contact(b.id)!!.bond)
+        for (p in listOf(a, b)) assertEquals("said once on ${p.name}", 1, p.e.dao.latest(if (p === a) b.id else a.id, 50).count { it.message.kind == MessageKind.NOTICE })
+    }
+
+    @Test fun nothingOfABlockedPersonComesThrough() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.chats.block(a.id, true)
+        a.e.chats.send(b.id, "can you hear me")
+        a.e.chats.postStory("My day", 0, null, 24, emptySet())
+        a.e.chats.ask(b.id, "Guest")
+        until("everything was handed over") { relay.count("queued") == 0 && a.e.dao.latest(b.id, 20).none { it.message.state == SendState.WAITING } }
+        kotlinx.coroutines.delay(1_000)
+        assertTrue("no message", b.text(a.id).none { it.body == "can you hear me" })
+        assertTrue("no status", b.e.dao.storiesFlow(a.id, b.e.now()).first().isEmpty())
+        assertEquals("still blocked", Bond.BLOCKED, b.e.dao.contact(a.id)!!.bond)
+        b.e.chats.block(a.id, false)
+        a.e.chats.send(b.id, "and now")
+        until("after that it is as before") { b.text(a.id).any { it.body == "and now" } }
+    }
+
+    // ---- groups
+
+    @Test fun whenTheLastAdminLeavesEveryPhoneNamesTheSameNewOne() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("Club", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        a.e.chats.leave(g)
+        suspend fun admins(p: Phone) = p.e.tx { members(g).filter { member(g, it)!!.admin } }
+        until("both know who left") { listOf(b, c).all { p -> a.id !in p.e.tx { members(g) } } }
+        assertEquals("exactly one", 1, admins(b).size)
+        assertEquals("the same on both phones", admins(b), admins(c))
+        val (boss, other) = if (admins(b).single() == b.id) b to c else c to b
+        boss.e.chats.editGroup(g, "Club again", "")
+        until("who may change the group") { other.e.dao.chat(g)?.title == "Club again" }
+    }
+
+    @Test fun whoWasRemovedWhileWritingReachesNobody() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("Club", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        b.e.wanted.value = false; until("the writer has no connection") { b.e.online.value == Online.OFF }
+        a.e.chats.removePerson(g, b.id)
+        until("the others know") { b.id !in c.e.tx { members(g) } }
+        b.e.chats.send(g, "written without knowing")
+        b.e.wanted.value = true
+        until("the writer learns it") { b.e.dao.chat(g)?.left == true }
+        assertEquals("left", runCatching { b.e.chats.send(g, "again") }.exceptionOrNull()?.message)
+        a.e.chats.send(g, "without the guest"); until("the group goes on") { c.text(g).any { it.body == "without the guest" } }
+        kotlinx.coroutines.delay(1_500)
+        assertTrue("nobody in the group sees it", (a.text(g) + c.text(g)).none { it.body == "written without knowing" })
+        assertTrue("and nothing of the group reaches who is out", b.text(g).none { it.body == "without the guest" })
+    }
+
+    @Test fun aGroupHoldsFiftyPeopleAndNotOneMore() = runBlocking {
+        val a = person("Host")
+        val many = List(Engine.MAX_GROUP) { "account-$it".padEnd(26, 'x') }
+        a.e.tx { many.forEach { put(Contact(it, "Guest", it.take(12), bond = Bond.FRIEND)) } }
+        val chats = a.e.dao.chatListFlow().first().size
+        assertEquals("too_many", runCatching { a.e.chats.createGroup("Everybody", many) }.exceptionOrNull()?.message)
+        assertEquals("nothing half made", chats, a.e.dao.chatListFlow().first().size)
+        val g = a.e.chats.createGroup("Nearly everybody", many.dropLast(1))
+        assertEquals(Engine.MAX_GROUP, a.e.tx { members(g) }.size)
+        assertEquals("too_many", runCatching { a.e.chats.addPeople(g, many.takeLast(1)) }.exceptionOrNull()?.message)
+        assertEquals("the group is as it was", Engine.MAX_GROUP, a.e.tx { members(g) }.size)
+    }
+
+    @Test fun twoAdminsChangingTheGroupAtOnceEndWithOneName() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("Club", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        a.e.chats.setAdmin(g, b.id, true)
+        until("two admins") { b.e.tx { member(g, b.id)?.admin == true } && c.e.tx { member(g, b.id)?.admin == true } }
+        repeat(3) { round ->
+            listOf(async { a.e.chats.editGroup(g, "From the host $round", "") }, async { b.e.chats.editGroup(g, "From the guest $round", "") }).forEach { it.await() }
+            until("the same name everywhere") { listOf(a, b, c).map { it.e.dao.chat(g)!!.title }.toSet().let { it.size == 1 && it.single().endsWith("$round") } }
+            kotlinx.coroutines.delay(700)
+            assertEquals("and it stays", 1, listOf(a, b, c).map { it.e.dao.chat(g)!!.title }.toSet().size)
+        }
     }
 }
