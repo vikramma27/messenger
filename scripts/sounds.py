@@ -54,6 +54,19 @@ def knock(freq, seconds=0.16, level=0.5):
     return out
 
 
+def drum(freq, seconds, level, tick=0.25):
+    """Cloth stretched in a hoop, touched once: a soft low tone that sinks a little, and the touch itself."""
+    rnd = random.Random(int(freq))
+    out, turn, a = [], 0.0, 0.0
+    for i in range(int(seconds * RATE)):
+        t = i / RATE
+        turn += 2 * math.pi * freq * (1 + 0.35 * math.exp(-t * 45)) / RATE
+        a += 0.35 * (rnd.uniform(-1, 1) - a)
+        x = math.sin(turn) * math.exp(-t * 26) + 0.4 * math.sin(1.59 * turn) * math.exp(-t * 44)
+        out.append(level * (x + tick * 4 * a * math.exp(-t * 260)) * min(1, i / 10))
+    return out
+
+
 def quiet(seconds):
     return [0.0] * int(seconds * RATE)
 
@@ -75,6 +88,11 @@ SOUNDS = {
     "dialing": pluck(D4, 1.4, 0.22) + quiet(2.0),
     "bead": knock(620),  # played higher or lower for the place where the bead lands
     "dice": mix((0, knock(700, level=0.3)), (0.09, knock(880, level=0.38)), (0.17, knock(640, level=0.34)), (0.29, knock(800, level=0.42)), (0.43, knock(560, level=0.5))),
+    # Hemline: a pin into the cloth, a thread drawn through and pulled tight, a patch falling open, the cloth out of its hoop
+    "pin": mix((0, drum(310, 0.12, 0.34, 0.5)), (0, knock(1900, 0.05, 0.16))),
+    "stitch": mix((0, swish(0.12, 0.5)), (0.085, pluck(G4, 0.34, 0.34, 0.972)), (0.085, drum(196, 0.2, 0.3))),
+    "patch": mix((0, swish(0.09, 0.42)), (0.07, swish(0.11, 0.5)), (0.13, drum(165, 0.24, 0.26)), (0.14, pluck(C5, 0.5, 0.24, 0.988)), (0.16, pluck(G5, 0.45, 0.16, 0.986))),
+    "hoop": mix((0, knock(380, 0.2, 0.42)), (0.09, knock(300, 0.2, 0.3)), (0.16, swish(0.62, 0.55)), (0.62, drum(120, 0.3, 0.3))),
     "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
 }

@@ -254,6 +254,7 @@ fun Emblem(kind: String, side: Dp, color: Color, ground: Color = Color.Transpare
         }
         "words" -> hushwordEmblem(color, p)
         "beads" -> beadfallEmblem(color, p)
+        "boxes" -> hemlineEmblem(color, p)
         "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
             // The hand closes, opens again, and the middle card is held up.
             val open = if (p >= 1f) 1f else if (p < 0.24f) 1f - inOut(part(p, 0f, 0.24f)) else settle(part(p, 0.3f, 0.56f))

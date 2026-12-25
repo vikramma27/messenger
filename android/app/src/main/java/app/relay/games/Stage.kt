@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -120,7 +121,7 @@ internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "b
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
-internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads") 1f else 0.95f)
+internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "boxes") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
 /** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
@@ -417,7 +418,7 @@ fun GameStage(
 /**
  * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
  * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
- * behind the frame. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * behind the frame. Hemline: a sewing table under a checked cloth. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
  * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
  */
 @Composable
@@ -457,6 +458,24 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
                 Brush.verticalGradient(listOf(Color(if (dark) 0xFF1A1830 else 0xFFDCD7EC).copy(alpha = 0.9f), Color(if (dark) 0xFF2A1E26 else 0xFFF1E3D6).copy(alpha = 0.85f), Color(if (dark) 0xFF3B2A1C else 0xFFF7D9B6).copy(alpha = 0.9f))) to null,
                 Brush.radialGradient(listOf(Color(0xFFF7AF44).copy(alpha = if (dark) 0.22f else 0.30f), Color.Transparent), Offset(w * 0.5f, h * 0.95f), w * 0.9f) to null,
             )
+            "boxes" -> buildList {
+                // The sewing table: a checked cloth in the game's green, and daylight falling on it from the top left.
+                val green = dye?.solid ?: c.text2
+                add(Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.75f else 0.9f), c.bg)) to null)
+                val check = 46.dp.toPx(); val band = SolidColor(green.copy(alpha = if (dark) 0.10f else 0.085f)); val line = SolidColor(green.copy(alpha = if (dark) 0.16f else 0.15f))
+                for (upright in listOf(true, false)) {
+                    val long = if (upright) w else h
+                    val bands = Path(); val lines = Path()
+                    var at = -check * 0.25f
+                    while (at < long) {
+                        for ((path, from, wide) in listOf(Triple(bands, at, check * 0.5f), Triple(lines, at + check * 0.72f, check * 0.045f)))
+                            path.addRect(if (upright) androidx.compose.ui.geometry.Rect(from, 0f, from + wide, h) else androidx.compose.ui.geometry.Rect(0f, from, w, from + wide))
+                        at += check
+                    }
+                    add(band to bands); add(line to lines)
+                }
+                add(Brush.radialGradient(listOf(Color.White.copy(alpha = if (dark) 0.07f else 0.45f), Color.Transparent), Offset(w * 0.15f, h * 0.05f), maxOf(w, h) * 0.8f) to null)
+            }
             "vannam" -> listOf(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (dark) 0.45f else 0.10f), Color.Transparent, Color.Black.copy(alpha = if (dark) 0.35f else 0.06f))) to null)
             "words" -> buildList {
                 // Morning at the weaver's window: cool light and the shadow of four panes slanting across the wall.
