@@ -135,6 +135,7 @@ class TableRoomTest {
     private var clock by mutableStateOf<ClockNow?>(null)
     private val grown = mutableStateOf<String?>(null)
     private var films = 0
+    private var acts = RoomActs()
 
     private fun newCall(video: Boolean, contactCamera: Boolean = video, myCamera: Boolean = video) =
         Call("c", "chat", false, true, "a0", "Contact", null, 0, video).apply {
@@ -166,7 +167,7 @@ class TableRoomTest {
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) {
             val c = call
             val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
-            val ui = CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, RoomActs(), m) }) { true }
+            val ui = CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
@@ -285,6 +286,35 @@ class TableRoomTest {
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     @Test fun smallPhone() = every("small", 100f)
+
+    /** A phone has two ways to hear, so there are four buttons. On a narrow one the last, hanging up, was squeezed to half, and the call's time was missing. */
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun everyButtonIsWholeOnANarrowPhone() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f)
+
+    /** The narrowest phones: the same, with the picture as low as it gets. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun everyButtonIsWholeOnTheNarrowestPhone() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 36f)
+
+    private fun whole(labels: List<String>, least: Float) {
+        acts = RoomActs(route = {})
+        rule.setContent { Page() }
+        val screen = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.widthPixels
+        for ((name, t) in scenes()) {
+            show(t)
+            shoot("four-buttons-$screen-$name")
+            val at = (labels + "Open the call page").associateWith { l ->
+                val n = rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false)
+                assertEquals("$name: $l", 1, n.size)
+                n.single().boundsInRoot
+            }
+            for (l in labels) {
+                val b = at.getValue(l)
+                assertTrue("$name: $l is ${b.width / dens()} x ${b.height / dens()} dp", b.width >= least * dens() - 1 && b.height >= least * dens() - 1)
+                assertTrue("$name: $l ends at ${b.right}, inside $screen", b.right <= screen)
+            }
+            for ((a, x) in at) for ((b, y) in at) if (a < b) assertTrue("$name: $a $x lies over $b $y", !x.overlaps(y))
+        }
+    }
 
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
     @Test fun tallPhoneLargeText() = every("tall", 130f)
