@@ -99,6 +99,19 @@ class PeopleEdgesTest {
         until("the second one is a request") { a.e.dao.contact(c.id)?.bond == Bond.ASKING }
     }
 
+    /** Until the other phone answered, the chat list showed another sign in another colour. */
+    @Test fun whoInvitedIsShownWithTheirSignBeforeTheyAnswer() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        a.e.account.setProfile("Host", "", mark = "2|10,10 20,20")
+        val code = Invite.parse(a.e.account.friendCode(door = false).web(), "relayapp")!!
+        a.down() // away
+        b.e.chats.ask(code.user!!, code.who, key = code.key, secret = code.secret, mark = code.mark)
+        val met = b.e.dao.contact(a.id)!!
+        assertEquals(Bond.ASKED, met.bond); assertEquals(2, Mark.dye(met.mark)); assertEquals(2, Mark.lines(met.mark).single().size)
+        a.up()
+        until("their own word counts in the end") { b.e.dao.contact(a.id)?.run { bond == Bond.FRIEND && mark == "2|10,10 20,20" } == true }
+    }
+
     @Test fun aLinkedPhoneGetsItsChatsAfterABreak() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         b.e.chats.send(a.id, "before")
