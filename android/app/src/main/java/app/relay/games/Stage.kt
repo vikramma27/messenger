@@ -216,6 +216,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
     if (list.isEmpty()) return
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    val large = LocalDensity.current.fontScale > 1.6f // the seats grow no more, the letters do
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val n = list.size.coerceAtLeast(1)
         val gap = 6.dp
@@ -268,7 +269,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         ) {
             list.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), cols > 2) }
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large) }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -277,7 +278,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
 }
 
 @Composable
-private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean) {
+private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean, close: Boolean) {
     val c = Ui.c
     val color = seatColor(p.seat)
     // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
@@ -305,7 +306,8 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
-        Column(Modifier.weight(1f)) {
+        // With the largest letters in a low seat the two lines stand closer: the tails of the lower one lay on the edge.
+        Column(Modifier.weight(1f), Arrangement.spacedBy(if (close) (-6).dp else 0.dp)) {
             // Where a name is cut, its end stays: "Computer 4" and "Computer 5" must not look the same.
             Text(p.name, style = Type.labelSmall.forText(p.name), maxLines = 1, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)

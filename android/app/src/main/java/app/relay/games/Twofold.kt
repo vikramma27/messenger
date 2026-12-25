@@ -394,7 +394,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     fun who(seat: Int) = nameAt(names, seat)
     val events = act.events.orEmpty()
     // Where it lies everybody sees, except who listens to the screen; with large letters the line has no room for what is seen anyway.
-    val places = fs < 1.3f || (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
+    val places = fs < 1.2f || (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     val told by remember(plan) { derivedStateOf { reel.ms >= plan.tellAt } }
     val coming by remember(plan) { derivedStateOf { if (reel.ms < plan.landAt) plan.pairSeat else -1 } } // whose pair is still on its way: it counts when it lies on the pile
     val yours = !over && turn == me && me >= 0
@@ -402,8 +402,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val unfolded = events.lastOrNull { it.type == "turn" }
         val left = events.lastOrNull { it.type == "forfeit" }
         val misses = game.int("misses", 0)
-        val near = if (misses == 2) " One more miss brings a draught." else ""
-        val next = if (over || alone && !yours) "" else if (yours) (if (alone) " Turn another one." else " Your turn.") else if (turn >= 0) " ${turnWords(names, turn)}." else ""
+        val near = if (misses != 2) "" else if (places) " One more miss brings a draught." else " A draught is near."
+        val next = if (over || alone && !yours) "" else if (yours) (if (alone) " Turn another one." else " Your turn.") else if (turn >= 0 && places) " ${turnWords(names, turn)}." else "" // whose turn it is stands on the seats as well
         when {
             shut -> "Both are folded back."
             unfolded != null -> {
@@ -411,17 +411,17 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 val what = "${who(by)} turned ${oneOf(p)}" + if (places) ": ${place(unfolded.d.int("cell"))}." else "."
                 when {
                     !told -> what
-                    plan.landAt >= 0 -> "${who(by)} found the ${manyOf(p)}." + if (over) "" else if (by == me) " Go on." else if (alone) "" else " Another turn for ${within(who(by))}."
+                    plan.landAt >= 0 -> "${who(by)} found the ${manyOf(p)}." + if (over) "" else if (by == me) " Go on." else if (alone || !places) "" else " Another turn for ${within(who(by))}."
                     plan.missAt >= 0 -> if (places) "$what Not the same." else "Not the same."
                     by == me -> if (places) "$what Now find the other one." else "Now find the other one."
                     else -> what
                 }
             }
-            plan.foldAt >= 0 && plan.windAt >= 0 -> (if (places) "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places." else "A draught: two cloths change places.") + next
-            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: if (places || near.isEmpty()) "Both are folded back." else "") + near + next
+            plan.foldAt >= 0 && plan.windAt >= 0 -> (if (places) "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places." else "A draught moves two cloths.") + next
+            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: if (places) "Both are folded back." else if (near.isEmpty()) "Folded back." else "") + (if (places || left == null) near else "") + next
             over -> ""
             yours && turned.size == 1 -> "Now find the other one."
-            yours -> "Touch a cloth to unfold it, or slide and let go."
+            yours -> if (places) "Touch a cloth to unfold it, or slide and let go." else "Touch a cloth to unfold it."
             turn >= 0 -> "${turnWords(names, turn)}."
             else -> ""
         }.trim()

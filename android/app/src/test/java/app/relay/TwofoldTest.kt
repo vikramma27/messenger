@@ -216,7 +216,7 @@ class TwofoldTest {
             hints = state == "mine-one"
             show(t.copy(got = if (t.settlesIn > 0) mono() else 0), night)
             captureScreenRoboImage("build/shots/twofold/$name-$state${if (night) "-dark" else ""}.png", roborazziOptions = smaller)
-            whole("$name $state"); said("$name $state")
+            whole("$name $state"); if (!inCall) assertEquals("", cut("$name $state").joinToString("\n"))
         }
     }
 
@@ -237,20 +237,46 @@ class TwofoldTest {
         println("CLOTHS $what: $least dp")
     }
 
-    /** The line under the tray is read to its end: with large letters it broke off after its first line, "You turned a lotus flower. No...". */
-    private fun said(what: String) {
-        val line = rule.onAllNodes(SemanticsMatcher("words in the status line") { n -> SemanticsActions.GetTextLayoutResult in n.config && generateSequence(n.parent) { it.parent }.any { it.config.getOrNull(SemanticsProperties.TestTag) == "status" } && n.config.getOrNull(SemanticsProperties.LiveRegion) != null }, useUnmergedTree = true).fetchSemanticsNodes(false)
-        assertEquals("$what: one line that is said", 1, line.size)
-        val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); line[0].config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
-        val l = out.single(); val text = l.layoutInput.text.text
-        println("SAID $what: $text (${l.lineCount})")
-        assertTrue("$what: \"$text\" is cut", (0 until l.lineCount).none { l.isLineEllipsized(it) } && (text.isEmpty() || l.getLineEnd(l.lineCount - 1) == text.length))
+    private fun lines(n: androidx.compose.ui.semantics.SemanticsNode) = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+    private fun under(n: androidx.compose.ui.semantics.SemanticsNode, what: (androidx.compose.ui.semantics.SemanticsNode) -> Boolean) = generateSequence(n.parent) { it.parent }.firstOrNull(what)
+    private fun texts() = rule.onAllNodes(SemanticsMatcher("words") { SemanticsActions.GetTextLayoutResult in it.config }, useUnmergedTree = true).fetchSemanticsNodes(false)
+
+    /** What is cut: the line under the tray (with large letters it broke off after its first line, "You turned a lotus flower. No..."), and the lower line of a seat, whose tails lay on the edge. */
+    private fun cut(what: String): List<String> {
+        val bad = ArrayList<String>()
+        val line = texts().filter { n -> SemanticsProperties.LiveRegion in n.config && under(n) { it.config.getOrNull(SemanticsProperties.TestTag) == "status" } != null }
+        if (line.size != 1) bad += "$what: ${line.size} lines are said"
+        for (n in line) {
+            val l = lines(n); val text = l.layoutInput.text.text
+            println("SAID $what: $text (${l.lineCount})")
+            if ((0 until l.lineCount).any { l.isLineEllipsized(it) } || text.isNotEmpty() && l.getLineEnd(l.lineCount - 1) != text.length) bad += "$what: \"$text\" is cut"
+        }
+        val shapes = app.relay.games.shapeNames.map { ", $it" }
+        for (n in texts()) {
+            val seat = under(n) { x -> x.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> shapes.any { it in d } } == true } ?: continue
+            val l = lines(n); val tail = n.positionInRoot.y + l.lastBaseline + with(l.layoutInput.density) { l.layoutInput.style.fontSize.toPx() } * 0.22f
+            val room = (seat.positionInRoot.y + seat.size.height - tail) / dens()
+            if (room < 2f) bad += "$what: \"${l.layoutInput.text.text}\" is $room dp above the edge of its seat"
+        }
+        return bad
     }
 
-    /** Every state of the table, on the smallest phone, with letters of twice the size and with ordinary ones. */
+    /** Every state of the table, and what is said between them. */
     private fun allSaid(name: String) {
+        val a = rest(20)[0]; val b = rest(20).first { it != a && it != Trays.twin(a, 20) }; val a6 = rest(24)[0]
+        val more = listOf(
+            "found by another" to Trays.table(30, pairs = some + (a to 1), turn = 1, events = listOf(Trays.turn(1, a, 20), Trays.pair(1, a, 20)), tries = listOf(7, 5)),
+            "folded" to Trays.table(31, pairs = some, events = listOf(Trays.fold(1, a, b)), tries = listOf(5, 5)),
+            "folded, theirs" to Trays.table(32, pairs = some, turn = 1, events = listOf(Trays.fold(0, a, b)), misses = 2, tries = listOf(5, 5)),
+            "nearly a draught" to Trays.table(33, pairs = some, events = listOf(Trays.fold(1, a, b)), misses = 2, tries = listOf(5, 5)),
+            "a draught, theirs" to Trays.table(34, pairs = some, turn = 1, events = listOf(Trays.fold(0, a, b), Trays.draught(rest(20)[3], rest(20)[8])), tries = listOf(7, 6)),
+            "one left" to Trays.table(35, seats = 3, n = 24, pairs = some, events = listOf(Trays.ev("forfeit", 2)), out = setOf(2), misses = 2, tries = listOf(5, 5, 1)),
+            "alone, folded" to Trays.table(36, seats = 1, pairs = some.map { it.first to 0 }, events = listOf(Trays.fold(0, a, b)), tries = listOf(8)),
+            "found among six" to Trays.table(37, n = 24, seats = 6, pairs = some + (a6 to 3), turn = 3, events = listOf(Trays.turn(3, a6, 24), Trays.pair(3, a6, 24)), tries = listOf(4, 3, 3, 3, 3, 2)),
+        )
         rule.setContent { Page(true) }
-        for ((state, t) in scenes()) { show(t.copy(got = if (t.settlesIn > 0) mono() else 0)); said("$name $state") }
+        val bad = (scenes() + more).flatMap { (state, t) -> show(t.copy(id = "$name $state", got = if (t.settlesIn > 0) mono() else 0)); cut("$name $state") }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun largeWordsAreWhole() = allSaid("large-narrow")
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 1.3f) @Test fun largerWordsAreWhole() = allSaid("larger")
