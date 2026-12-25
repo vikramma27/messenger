@@ -71,6 +71,7 @@ import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
