@@ -348,8 +348,12 @@ private fun DrawScope.needle(ink: HemInk, tip: Offset, angle: Float, long: Float
 }
 private fun angleOf(d: Offset) = atan2(d.y, d.x) * 180f / PI.toFloat()
 
-/** The gold thread of the twist: a star of eight rays sewn into the patch. */
-private fun DrawScope.star(at: Offset, r: Float, gold: Color, ground: Color) {
+/** The gold thread of the twist: a star of eight rays. On a patch it is sewn onto a round of linen, so that it shines on every cloth. */
+private fun DrawScope.star(at: Offset, r: Float, gold: Color, ground: Color, worn: Boolean) {
+    if (worn) {
+        drawCircle(Color.Black.copy(alpha = 0.22f), r * 1.34f, at + Offset(r * 0.06f, r * 0.14f))
+        drawCircle(gold, r * 1.34f, at); drawCircle(ground, r * 1.2f, at)
+    }
     fun rays(w: Float, color: Color) {
         for (k in 0 until 4) {
             val a = k * PI.toFloat() / 4; val l = if (k % 2 == 0) r else r * 0.68f
@@ -633,7 +637,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             drawPath(sewn.light, Color.White.copy(alpha = 0.22f), style = Stroke(0.03f * p))
                             drawPath(sewn.shade, Color.Black.copy(alpha = 0.20f), style = Stroke(0.03f * p))
                             hem(sewn.hem, pens, dyes[0].onCloth)
-                            for ((at, s) in sewn.stars) star(at, 0.2f * p, look.gold, if (s >= 0) look.patch(s) else look.linen)
+                            for ((at, s) in sewn.stars) star(at, 0.2f * p, look.gold, look.linen, s >= 0)
                             for (s in 0..3) { cord(sewn.threads[s], look.thread(s), 0.105f * p); drawPath(sewn.knots[s], look.tie(s), style = pens.tie) }
                         }
                     })
@@ -825,7 +829,7 @@ private fun DrawScope.unfold(ink: HemInk, look: Cloths, pens: Pens, plan: HemPla
     }
     val sewn = span(ms, at + plan.unfold * 7 / 10, at + plan.unfold)
     if (sewn > 0f) hem(u.seam, pens, look.dyes[s and 3].onCloth, sewn)
-    if (gold > 0f && sewn > 0f) star(u.o + Offset(u.w / 2, u.w / 2), gold * (1f + 0.5f * sin(PI.toFloat() * sewn)), look.gold, look.patch(s))
+    if (gold > 0f && sewn > 0f) star(u.o + Offset(u.w / 2, u.w / 2), gold * (1f + 0.5f * sin(PI.toFloat() * sewn)), look.gold, look.linen, true)
 }
 
 /** Two rings of bent wood, one in the other, with the screw that holds them. */
