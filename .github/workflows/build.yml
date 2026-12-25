@@ -35,6 +35,19 @@ jobs:
       - name: Can be deployed
         run: npm run dry-run
 
+  signal: # do the two files of the wake-up signal fit together, and does Google take the key? Nobody is woken, nothing of them is shown
+    if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24 }
+      - name: Wake-up signal through Google
+        working-directory: cloud
+        env: { FCM_KEY: "${{ secrets.FCM_KEY }}", GOOGLE_SERVICES: "${{ secrets.GOOGLE_SERVICES }}" }
+        run: node wake-check.mjs
+
   tests:
     if: ${{ !inputs.server && !inputs.quick && !inputs.check && !inputs.play && !inputs.repro }} # a test build brings only the app
     strategy:
