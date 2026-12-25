@@ -141,6 +141,15 @@ class EvenTest {
         even("the question and its answers", box("What opens the app?").left, box("A code of your own").left)
     }
 
+    /** A big button over the whole pane of a tablet is a bar, not a button: it keeps the width of a hand and stands in the middle. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun aBigButtonKeepsItsSizeOnATablet() {
+        go(Page.Backup); rule.see("Backup"); rule.shot("even-tablet-backup")
+        val all = rule.onAllNodes((hasText("Turn backups on") or hasText("Use a folder")) and hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }
+        assertTrue("the button is there: ${rule.words()}", all.isNotEmpty())
+        for (at in all) assertTrue("$at", at.width in 280f..480.5f)
+    }
+
     /** Found chats, messages and files are one list: a face or a picture in the first column, names and titles in the second. */
     @Test fun whatIsFoundStandsInTheSameColumns() {
         val sent = rule.work {

@@ -154,7 +154,7 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
     val press by animateFloatAsState(if (down && !Ui.still) 0.97f else 1f, Motion.soft(), label = "press")
     Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
-            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
+            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.widthIn(max = 480.dp).fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
                 .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
                 .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,

@@ -343,7 +343,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
         Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
-        Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
+        Item("Large files", "5 MB or more", R.drawable.ic_description, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
         Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = StoreLook.Files("Forwarded often", null, 0, OFTEN) }; Line()
         Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
     }

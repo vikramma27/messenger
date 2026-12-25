@@ -126,3 +126,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A search that finds a chat, a message and a file | messages were two lines of words without a face, 24 dp beside the names above; now faces, pictures and names stand in the columns of the chat list | `EvenTest.whatIsFoundStandsInTheSameColumns` |
 | Who has read a message | names on empty paper; now each with the face | `EvenTest.whatIsFoundStandsInTheSameColumns` |
 | A call on hold | the page said it three times; now the short word at the name, and the reason once, beside the way back | `ProofsCallTest.theCallSaysHowGoodTheConnectionIs` |
+| A big button on a tablet | it went over the whole pane like a bar; now it is never wider than 480 dp and stands in the middle | `EvenTest.aBigButtonKeepsItsSizeOnATablet` |
