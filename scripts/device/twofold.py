@@ -96,7 +96,7 @@ def play():
             turn(head); before = {p: v[0] for p, v in look()[0].items() if v[0].startswith('empty')}; sh(f'am force-stop {A}'); time.sleep(1.5); home(A); page(A); time.sleep(1); shot('t-waits')
             touch(next(n[3] for n in nodes() if 'Twofold' in (n[1] or '') + (n[2] or ''))); time.sleep(3) # the waiting table stands above the games
             assert turn(head); after = {p: v[0] for p, v in look()[0].items() if v[0].startswith('empty')}; assert set(before) <= set(after), f'another tray after the start: {before} {after}'; shot('t-anew')
-        if k == 7: # turned to its side and back: every cloth keeps its place on the glass
+        if k == 3: # turned to its side and back: every cloth keeps its place on the glass
             if turn(head) is None: break
             sh('settings put system user_rotation 1'); time.sleep(3); shot('t-side'); go(Head(), k); time.sleep(.5); shot('t-side-go'); sh('settings put system user_rotation 0'); time.sleep(3); head = Head()
     for i in range(8): shot(f't-end-{i}') # the last pair, the band
