@@ -34,6 +34,8 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 
 A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers. Rewriting a Tanglish text changed its meaning in three of six.
 
+**Listening.** Below Android 13, where Android has no recogniser of its own that stays on the phone, Gemma 4 writes voice messages down (`Rules.hear`, the same engine). Measured on the same kind of computer with one spoken English message of two sentences (`android/minds/sounds`): every word right, 1.5 s, 1.7 GB of memory at most. Tamil and Tanglish speech are not measured: there is no free recording of them here yet.
+
 **Quantisation.** The offered files hold their numbers in 4 bits instead of 16 or 32, in blocks of 32 with a scale of their own, and calculate with 32 bits (`wi4b32_afp32` in the names of the Qwen files; the name of Gemma's file does not say how it was made). That makes a model about a quarter as large as with 16 bits and lets it fit a phone; the price is a little accuracy.
 
 **Graphics chip or processor.** The app tries the phone's graphics chip first, as it writes faster and leaves the processor to the rest of the phone, and takes the processor when the chip cannot do it (`ai/Brain.kt`). All figures above were measured on a processor, as GitHub's computers have no graphics chip. How the two compare on a phone is not measured.
