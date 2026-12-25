@@ -90,7 +90,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val ink = Ui.dye.onCloth
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle} \u00b7 ${Ui.dye.name} thread", Type.bodySmall, color = ink) }
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 1); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 1) }
             Glyph(R.drawable.ic_edit, tint = ink)
         }
     } }

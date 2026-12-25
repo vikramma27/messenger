@@ -1,0 +1,135 @@
+package app.relay
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.core.view.WindowCompat
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.ListItem
+import app.relay.core.Missed
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Reminder
+import app.relay.core.Shared
+import app.relay.core.Theme
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.newId
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.Spot
+import kotlinx.coroutines.flow.first
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The pages nobody praises: empty ones, lists, reminders, one's own page, settings. Each by day and by night, with everything on it to be touched and read out. */
+@RunWith(RobolectricTestRunner::class)
+class QuietPagesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val nav get() = rule.activity.nav!!
+    private lateinit var relay: Relay
+    private var other: Phone? = null
+
+    @Before fun setUp() { relay = Relay() }
+    @After fun tearDown() { other?.close(); app.phone.close(); relay.close() }
+
+    private fun begin(friend: Boolean = true) {
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true, theme = Theme.LIGHT) } }
+        if (friend) { other = rule.work { relay.join("Contact", "contact_one") }; rule.work { befriend(app.phone, other!!) } }
+        rule.see("Chats")
+    }
+    private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
+    /** By day and by night; nothing on the page is without a name or too small. */
+    private fun both(name: String, vararg says: String) {
+        for (t in listOf(Theme.LIGHT, Theme.DARK)) {
+            rule.work { e.save { it.copy(theme = t) } }; says.forEach { rule.see(it) }; rule.shot("quiet-$name-${if (t == Theme.LIGHT) "day" else "night"}")
+        }
+        assertEquals("on \"$name\"", emptyList<String>(), rule.stumbles())
+    }
+    /** Whether the clock and the battery are drawn dark, for light ground. */
+    private fun darkSigns(): Boolean { var x = false; rule.runOnUiThread { val w = rule.activity.window; x = WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars }; return x }
+
+    /** The start stands on dyed cloth: the clock is light there, and dark again on the paper of the list. */
+    @Test @Config(qualifiers = "+notnight") fun theClockCanBeReadOnTheClothOfTheStart() {
+        rule.see("Begin"); rule.waitForIdle()
+        assertFalse("light signs on the cloth", darkSigns())
+        rule.shot("quiet-start-day")
+        begin(friend = false)
+        rule.holds("dark signs on paper") { darkSigns() }
+    }
+
+    @Test fun theEmptyPagesShowWhatBelongsThere() {
+        begin()
+        go(Page.Starred); both("starred", "No stars yet")
+        go(Page.Lists); both("lists", "No lists yet")
+        go(Page.Reminders); both("reminders", "Nothing to remember")
+        go(Page.Waiting(null)); both("waiting", "Nothing waiting")
+        go(Page.Asked); both("asked", "No requests")
+        go(Page.Archive()); both("archive", "Nothing archived")
+        go(Page.Gallery(null)); rule.see("from your chats"); go(Page.Gallery(other!!.id)); both("gallery-photos", "Photos and videos from this chat")
+        rule.tap("Documents"); both("gallery-documents", "Documents from this chat")
+        rule.tap("Voice"); both("gallery-voice", "Voice messages from this chat")
+        rule.tap("Links"); both("gallery-links", "Links from this chat")
+        go(Page.Together(other!!.id)); both("together", "Nothing kept here yet")
+    }
+
+    @Test fun theEmptyPlacesOfTheBar() {
+        begin(friend = false)
+        both("chats", "No threads yet")
+        rule.tap("Groups"); both("groups", "No groups yet"); rule.tap("All")
+        for ((s, n, w) in listOf(Triple(Spot.CALLS, "calls", "No calls yet"), Triple(Spot.ASSISTANT, "assistant", "An assistant of your own"), Triple(Spot.STATUS, "status", "Nothing from your contacts yet"))) {
+            rule.runOnUiThread { nav.home(); nav.tab = s }; both(n, w)
+        }
+        go(Page.NewChat); both("new-chat", "Nobody here yet")
+        go(Page.Vault); rule.tap("Choose a PIN")
+        rule.work { app.graph.vault.create("258025") }; both("vault", "Nothing here yet")
+        rule.work { app.graph.vault.close() }; both("vault-locked", "Tie the knot with your PIN")
+    }
+
+    @Test fun oneselfAndTheSettings() {
+        begin()
+        go(Page.You); both("you", "Local User", "@local_user", "thread")
+        go(Page.Settings()); both("settings", "Local User", "@local_user")
+        go(Page.Settings("assistant")); both("settings-assistant", "Your chats run together into one answer.", "Sum up a long chat")
+        go(Page.NewGroup(temporary = true)); both("temporary", "Temporary group")
+    }
+
+    /** A list and its card: what is done is tied, on the page and at the foot of the card. */
+    @Test fun aListIsAThreadWithKnots() {
+        begin()
+        val id = rule.work {
+            val l = e.together.create(other!!.id, Shared.LIST, "Picnic"); val row = e.dao.listFlow(l).first()!!
+            listOf("Bread" to true, "Fruit and a knife" to true, "A blanket" to false, "Cups" to false).forEachIndexed { i, (t, d) -> e.chats.putItem(row, ListItem(newId(), l, t, d, i + 1.0, e.now(), e.me.value!!.id)) }
+            l
+        }
+        go(Page.OneList(id)); rule.see("A blanket"); both("list", "Picnic", "Cups")
+        fun state(w: String) = rule.onAllNodes(hasText(w)).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        assertEquals("To do", state("A blanket")); rule.tap("A blanket"); rule.holds("it is tied") { state("A blanket") == "Done" }
+        go(Page.Lists); both("lists-one", "Picnic", "3 of 4")
+    }
+
+    /** Reminders hang on the thread of what is to come: day by day, with words on what can be done; one that was missed stands first. */
+    @Test fun remindersHangOnTheThreadOfWhatIsToCome() {
+        begin()
+        val now = System.currentTimeMillis(); val day = 86_400_000L
+        rule.work { e.tx { put(Reminder(text = "Call the Host", at = now - 3_600_000, missed = Missed.TOLD)); put(Reminder(text = "Water the plants", at = now + day)); put(Reminder(text = "Bring the blanket back to the lake house before the others arrive", at = now + day + 60_000)); put(Reminder(text = "Pick up the parcel", at = now + 3 * day)) } }
+        go(Page.Reminders); both("reminders-some", "EARLIER", "Missed", "TOMORROW", "Water the plants")
+        assertEquals("each with words, not only signs", 4, rule.onAllNodes(hasText("Another time")).fetchSemanticsNodes().size)
+        val top = rule.see("Call the Host").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("the missed one stands first", top < rule.see("Water the plants").fetchSemanticsNode().boundsInRoot.top)
+        rule.tap("Done")
+        rule.holds("one is done and gone") { rule.onAllNodes(hasText("Another time")).fetchSemanticsNodes().size == 3 }
+    }
+}

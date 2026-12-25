@@ -156,6 +156,9 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         val pose = remember(s.chapter, s.station, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
         val l = rememberLive(s, pose, wide || panel > 0, sound, t)
         val still = Ui.still
+        // The clock and the battery stand on dyed cloth here: light signs, until the cloth gives way to the paper of the list.
+        val cloth by remember(l) { androidx.compose.runtime.derivedStateOf { l.land.value < 0.4f } }
+        if (cloth && !wide) LightBars(bottom = false)
         Scene(s, l, Modifier.fillMaxSize())
         Words(s, l, (if (wide) maxWidth / 2 else maxWidth) - 48.dp)
         Tag(s, l, t.drawn)
@@ -259,6 +262,12 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
 
 // ---- the paper panel
 
+/** Wider than its place by [out] to each side: what has air around it for the finger then begins where the text begins. */
+private fun Modifier.hemmed(out: Dp) = layout { m, c ->
+    val e = out.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
 @Composable
 private fun Head(onBack: (() -> Unit)?, end: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", Modifier.padding(start = 0.dp), onClick = onBack) else Spacer(Modifier.size(1.dp))
@@ -277,7 +286,7 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
             Button("Begin") { t.go(Chapter.MARK) }
             Spacer(Modifier.height(10.dp))
             Button("I have an invitation", kind = Btn.OUTLINE) { t.go(Chapter.INVITE) }
-            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
+            FlowRow(Modifier.hemmed(14.dp).fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) { // the words, not their touch places, stand in line with the text
                 Button("Restore from a backup", kind = Btn.TEXT, small = true) { t.go(Chapter.RESTORE) }
                 Button("Link to my other phone", kind = Btn.TEXT, small = true) { t.go(Chapter.LINK) }
             }

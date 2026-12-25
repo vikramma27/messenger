@@ -68,8 +68,8 @@ fun CallsTab() {
             when {
                 list == null -> Skeleton()
                 all!!.isEmpty() && open.isNotEmpty() -> Unit
-                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call") { new = true }
-                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.")
+                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call", scene = Bare.COIL) { new = true }
+                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.", scene = Bare.COIL)
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list.take(most), { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }; if (all!!.size > most) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } } }
             }
         }

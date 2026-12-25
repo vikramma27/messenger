@@ -68,15 +68,18 @@ fun YouPage() {
         Column(Modifier.weight(1f).verticalScroll(scroll).safeBottom()) {
             me?.let { m ->
                 val up = ring?.up == true
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                // Your own cloth, as on the settings: whoever is you looks the same everywhere.
+                val dye = dyeOf(m.id)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp).clip(Shape.l).cloth(dye.cloth).padding(horizontal = 14.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(88.dp), Alignment.Center) {
-                        Box(Modifier.size(76.dp).myRing(ring, dyeOf(m.id).solid, 5.dp).clip(Shape.full)
+                        Box(Modifier.size(76.dp).myRing(ring, dye.onCloth, 5.dp).clip(Shape.full)
                             .combinedClickable(onClickLabel = if (up) "Show my status" else "Edit my profile", onLongClickLabel = if (up) "Edit my profile" else null, onLongClick = if (up) ({ nav.go(Page.Profile) }) else null) { nav.go(if (up) Page.Status(m.id) else Page.Profile) }
                             .semantics { contentDescription = if (up) myRingWords(ring!!) else "Your picture" }) { Avatar(m.id, m.name, m.picture, 76.dp) }
                     }
                     Column(Modifier.weight(1f)) {
-                        Say(m.name, Type.title, lines = 2)
-                        Say("@${m.handle} \u00b7 ${dyeOf(m.id).name} thread", Type.bodySmall, color = Ui.c.text2)
+                        Say(m.name, Type.title, color = dye.onCloth, lines = 2)
+                        Say("@${m.handle}", Type.bodySmall, color = dye.onCloth, lines = 1)
+                        Say("${dye.name} thread", Type.bodySmall, color = dye.onCloth, lines = 1)
                     }
                 }
                 Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }

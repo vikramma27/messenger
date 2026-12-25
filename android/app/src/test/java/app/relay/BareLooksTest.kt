@@ -1,0 +1,181 @@
+package app.relay
+
+import android.graphics.Bitmap
+import android.provider.Settings.Global
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Theme
+import app.relay.ui.AppTheme
+import app.relay.ui.Avatar
+import app.relay.ui.Bare
+import app.relay.ui.Bead
+import app.relay.ui.Btn
+import app.relay.ui.Button
+import app.relay.ui.Day
+import app.relay.ui.LocalHaptics
+import app.relay.ui.Night
+import app.relay.ui.Palette
+import app.relay.ui.PinPad
+import app.relay.ui.Skeleton
+import app.relay.ui.Spinner
+import app.relay.ui.TopBar
+import app.relay.ui.TwoThreads
+import app.relay.ui.Ui
+import app.relay.ui.bare
+import app.relay.ui.dyeOf
+import app.relay.ui.endless
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** The quiet parts of the app drawn by hand: what stands on an empty page, buttons that wait, titles, a list's knots, the PIN's knot. Pictures in build/shots/bare. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w384dp-h832dp-xhdpi")
+class BareLooksTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val wide = 768; private val high = 380
+    private fun draw(what: Bare, c: Palette, w: Int = wide, left: Int = 0, share: Float = 1f): Bitmap {
+        val b = ImageBitmap(w, high)
+        CanvasDrawScope().draw(Density(2f), LayoutDirection.Ltr, Canvas(b), Size(w.toFloat(), high.toFloat())) { drawRect(c.bg); inset(left.toFloat(), 0f, 0f, 0f) { bare(what, c.dyes[what.ordinal % c.dyes.size].solid, c, share, 0f) } }
+        return b.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+    }
+    private fun dots(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+    private fun keep(b: Bitmap, name: String) { File("build/shots/bare").mkdirs(); File("build/shots/bare/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun page(night: Boolean = false, still: Boolean = true, text: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit) =
+        rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, text, still) { CompositionLocalProvider(LocalHaptics provides false) { Box(Modifier.fillMaxSize().background(Ui.c.bg)) { content() } } } }
+    private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/shots/bare/$name.png") }
+
+    /** Before a word is read, one empty page looks different from the other; and every figure is more than a few dots. */
+    @Test fun everyEmptyPageHasAFigureOfItsOwn() {
+        for ((name, c) in listOf("day" to Day, "night" to Night)) {
+            val all = Bare.entries.map { draw(it, c) }
+            val sheet = Bitmap.createBitmap(wide * 3, high * ((all.size + 2) / 3), Bitmap.Config.ARGB_8888)
+            all.forEachIndexed { i, b -> android.graphics.Canvas(sheet).drawBitmap(b, (i % 3 * wide).toFloat(), (i / 3 * high).toFloat(), null) }
+            keep(sheet, "figures-$name")
+            val seen = all.map(::dots); val ground = seen[0][high / 2 * wide + wide - 1]
+            Bare.entries.forEachIndexed { i, x -> assertTrue("$x is drawn", seen[i].count { it != ground } > 4000) }
+            for (i in seen.indices) for (k in 0 until i) assertTrue("${Bare.entries[i]} and ${Bare.entries[k]} differ", seen[i].indices.count { seen[i][it] != seen[k][it] } > 4000)
+        }
+    }
+
+    /** On a tablet the page with nothing open stands beside the list of chats: its thread begins at its own edge, not over the list. */
+    @Test fun aFigureStaysInsideItsPage() {
+        for (x in Bare.entries) for (share in listOf(0.4f, 1f)) {
+            val b = draw(x, Day, 1600, 500, share); val ground = b.getPixel(0, 0)
+            if (share == 1f && x == Bare.LOOP) keep(b, "beside-the-list")
+            for (px in 0 until 499 step 3) for (py in 0 until high step 3) assertEquals("$x lies over the list at $px, $py", ground, b.getPixel(px, py))
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Float { val x = a.luminance() + 0.05f; val y = b.luminance() + 0.05f; return maxOf(x, y) / minOf(x, y) }
+
+    /** A button that cannot be used yet says what it will do in words that can be read. */
+    @Test fun aButtonThatWaitsCanBeRead() {
+        for (c in listOf(Day, Night)) assertTrue("its words stand out: ${contrast(c.text3, c.surface2)}", contrast(c.text3, c.surface2) >= 4.5f)
+        var night by mutableStateOf(false)
+        rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { Column(Modifier.fillMaxSize().background(Ui.c.bg).padding(20.dp), Arrangement.spacedBy(12.dp)) {
+            for (on in listOf(true, false)) { Button("Continue", enabled = on) { }; Button("Delete", kind = Btn.DANGER, enabled = on) { }; Button("Scan an invitation", kind = Btn.OUTLINE, enabled = on) { }; Button("Send now", kind = Btn.TONAL, small = true, enabled = on) { }; Button("Create", small = true, enabled = on) { }; Button("Later", kind = Btn.TEXT, enabled = on) { } }
+            Button("Making your account", busy = true) { }
+        } } } }
+        shot("buttons-day"); night = true; shot("buttons-night")
+        assertEquals("only what can be used can be touched", 1, rule.onAllNodes(hasText("Continue") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().size)
+    }
+
+    private fun layout(text: String): TextLayoutResult { val out = ArrayList<TextLayoutResult>(); rule.onNode(hasText(text)).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(out); return out.single() }
+
+    /** "Temporary group" beside its button used to end in "gro…". */
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun aTitleIsReadToItsEnd() {
+        var text by mutableStateOf(1f)
+        rule.setContent { AppTheme(Theme.LIGHT, text, true) { Column(Modifier.fillMaxSize().background(Ui.c.bg)) { TopBar("Temporary group", { }) { Button("Create", small = true, enabled = false) { } }; TopBar("Text size and look", { }); TopBar("Chats", { }) } } }
+        for (t in listOf(1f, 1.3f)) {
+            text = t; shot("titles-${(t * 100).toInt()}")
+            for (w in listOf("Temporary group", "Text size and look", "Chats")) layout(w).let { assertFalse("\"$w\" is whole at $t", it.isLineEllipsized(0) || it.hasVisualOverflow); assertEquals(1, it.lineCount) }
+        }
+        assertTrue("a short title keeps its size", layout("Chats").layoutInput.style.fontSize.value > layout("Temporary group").layoutInput.style.fontSize.value)
+    }
+
+    /** Whoever wants no movement has nothing running behind a sign of waiting; for everybody else it runs. */
+    @Test fun signsOfWaitingStandStillWithoutMovement() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        var still by mutableStateOf(true); var read: () -> Float = { -1f }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, still) { Column { read = endless(1f, 1000, "test"); Spinner(); Skeleton(2) } } }
+        rule.mainClock.advanceTimeBy(300); assertEquals(0f, read(), 0f); rule.mainClock.advanceTimeBy(300); assertEquals(0f, read(), 0f)
+        still = false; rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeBy(300); val a = read(); rule.mainClock.advanceTimeBy(200)
+        assertTrue("it runs: $a, ${read()}", read() != a)
+    }
+
+    /** A list is a thread: open rings are still to do, tied ones are done, and a touch anywhere on the line ties it. */
+    @Test fun theLinesOfAListAreKnotsThatAreTied() {
+        val done = androidx.compose.runtime.mutableStateListOf(true, true, false, false); var night by mutableStateOf(false)
+        val words = listOf("Bread", "Fruit", "A blanket that is large enough for everybody who comes along to the lake", "Cups")
+        rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { app.relay.ui.Dyed("list") { Column(Modifier.fillMaxSize().background(Ui.c.bg)) { words.forEachIndexed { i, w -> Bead(w, done[i], done.getOrNull(i - 1), done.getOrNull(i + 1), "Done", onTurn = { done[i] = !done[i] }) { } } } } } } }
+        fun state(w: String) = rule.onNode(hasText(w, substring = true)).fetchSemanticsNode().config
+        shot("list-day")
+        assertEquals("Done", state("Fruit")[SemanticsProperties.StateDescription]); assertEquals("To do", state("Cups")[SemanticsProperties.StateDescription])
+        rule.onNode(hasText("A blanket", substring = true)).performClick(); rule.waitForIdle()
+        assertTrue(done[2]); assertEquals("Done", state("A blanket")[SemanticsProperties.StateDescription])
+        night = true; shot("list-night")
+    }
+
+    /** "Tie the knot with your PIN" stands under a knot, also on a phone of 832 dp, and the line about a forgotten PIN is seen without scrolling. */
+    @Test fun theKnotOfThePinHasItsPlaceOnASmallPhone() {
+        page { PinPad("Vault", "Tie the knot with your PIN", false, { }, 4, null, "Locks again the moment you leave. Forgot the PIN? The vault cannot be opened without it.") { _, _ -> } }
+        rule.waitForIdle()
+        val knot = rule.onNode(hasTestTag("knot")).fetchSemanticsNode().boundsInRoot
+        assertTrue("the knot is large enough to be one: ${knot.height / 2} dp", knot.height >= 84 * 2)
+        assertTrue("it is under no word", knot.bottom <= rule.onNode(hasText("Vault")).fetchSemanticsNode().boundsInRoot.top)
+        val end = rule.onNode(hasText("Hidden from recent apps")).fetchSemanticsNode()
+        assertEquals("the last line is whole", end.size.height.toFloat(), end.boundsInRoot.height, 1f)
+        for (d in listOf("2", "5", "8", "0")) rule.onNode(hasText(d)).performClick()
+        shot("pin-half-tied")
+        assertTrue(rule.onNode(androidx.compose.ui.test.hasContentDescription("4 digits entered")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription) != null)
+    }
+
+    /** The sheet of somebody who wants to connect: two threads with their ends apart, and one knot when the answer is yes. */
+    @Test fun twoThreadsAreTiedWhenYouSayYes() {
+        var tied by mutableStateOf(false); var night by mutableStateOf(false)
+        rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) { Column(Modifier.fillMaxSize().background(Ui.c.surface).padding(24.dp)) { TwoThreads({ Avatar("one", "Contact", null, 72.dp) }, { Avatar("two", "Local User", null, 72.dp) }, dyeOf("one").solid, dyeOf("two").solid, tied) } } }
+        shot("two-apart"); tied = true; shot("two-tied"); night = true; shot("two-tied-night")
+        fun load(n: String) = android.graphics.BitmapFactory.decodeFile("build/shots/bare/$n.png")
+        val a = load("two-apart"); val b = load("two-tied")
+        if (a != null && b != null) assertFalse("something is tied", a.sameAs(b))
+    }
+}

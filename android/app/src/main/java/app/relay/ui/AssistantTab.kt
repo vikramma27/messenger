@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -174,7 +175,7 @@ fun AssistantTab() {
         HomeBar("Assistant") {
             Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
-        if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
+        if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
         // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
         val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
         val looks = LocalLooks.current
@@ -414,12 +415,21 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
 fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
-    Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } }
-    if (!s.ai) return
+    Card { Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } } }
+    if (!s.ai) {
+        // What one would switch on, before it is on: the page is not a single row on empty paper.
+        BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
+        Say("Your chats run together into one answer.", Type.title, Modifier.padding(horizontal = 24.dp))
+        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { w ->
+            val dye = Ui.dye.solid; val bg = Ui.c.bg
+            Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Canvas(Modifier.size(14.dp)) { knot(center, dye, bg, 6.dp.toPx(), open = true, ring = 2.dp.toPx()) }; Say(w, Type.body, color = Ui.c.text2) }
+        }
+        return
+    }
     ModelList(s)
     Section("Answers in")
-    TONGUES.forEach { (id, n) -> Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } }
-    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
+    Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }
+    Card { Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } } }
     Section("Voice messages")
     Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
 }
