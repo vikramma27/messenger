@@ -43,6 +43,21 @@ class BackWaysTest {
         e.chats.change("c1") { it }
     }
 
+    /** The key stood at the end of a row that runs out of a narrow screen: nobody saw it. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun aTimeCanBeTypedWithoutLookingForTheKey() {
+        signedIn()
+        contact()
+        rule.runOnUiThread { rule.activity.nav!!.talk("c1") }
+        rule.write("Message", "Good morning")
+        rule.tap("Send later")
+        val key = rule.see("Type a time")
+        rule.shot("later-narrow")
+        val n = key.fetchSemanticsNode()
+        assertEquals("only a part of the key is on the screen: ${n.boundsInRoot}, its size ${n.size}", n.size.width, Math.round(n.boundsInRoot.width))
+        assertEquals("the key is cut at the bottom: ${n.boundsInRoot}, its size ${n.size}", n.size.height, Math.round(n.boundsInRoot.height))
+    }
+
     @Test fun backFromAPageOfMyPageLandsOnMyPage() {
         signedIn()
         rule.tap("You")
