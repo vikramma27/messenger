@@ -18,13 +18,17 @@ import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.mono
 import app.relay.core.until
+import app.relay.games.Draft
+import app.relay.games.action
 import app.relay.games.gameKinds
 import app.relay.games.loftRows
 import app.relay.games.nextScene
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import app.relay.ui.gameName
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -171,6 +175,24 @@ class ScenesTest {
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-small") }
     @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-large-text") }
+
+    /** Hushword for two: the room opens, the other one's letters come, their guess is woven in, and what it found flies to its word and to its finder. */
+    @Test fun fourWordsOnOneTable() {
+        look(false); meet("Contact"); val o = folk[0]
+        val t = rule.work { app.graph.tables.create("words").also { o.e.net().joinRoom(it.id, it.secret) } }
+        rule.runOnUiThread { nav.home(); nav.go(Page.Game(t.id)) }; o.e.net().at(t.id)
+        rule.see("Four words at once"); rule.shot("scene-four-lobby")
+        fun now() = app.graph.tables.rooms.value.getValue(t.id)
+        rule.mainClock.autoAdvance = false
+        film("scene-four-open", { rule.work { app.graph.tables.op(t.id, "start"); until("it runs") { now().fourWords } } }, 300, 900, 1600, 2600, 4200)
+        rule.waitUntil(20_000) { rule.waitForIdle(); mono() > now().got + now().startsIn }
+        rule.mainClock.autoAdvance = false
+        rule.work { o.e.net().tell(t.id, "draft", Draft(0, "stor").number); until("their letters") { app.graph.tables.drafts.value[t.id]?.isNotEmpty() == true } }
+        rule.mainClock.advanceTimeBy(900); rule.shot("scene-four-typing")
+        film("scene-four-guess", { rule.work { o.e.net().tell(t.id, "draft", Draft(0, "store").number); o.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "store") }); o.e.net().tell(t.id, "draft", Draft(0, "").number); until("their row") { now().game.toString().contains("store") } } }, 400, 800, 1200, 1700, 2100, 2600)
+        rule.see("Send the guess")
+        look(true); rule.waitForIdle(); rule.shot("scene-four-dark")
+    }
 
     @Test fun theThreadsOfAFewChatsRunOnToThePencil() {
         look(false)

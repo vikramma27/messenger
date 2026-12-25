@@ -7,6 +7,7 @@ import { newLudo, restoreLudo } from "./ludo.ts";
 import { newPairs, restorePairs } from "./pairs.ts";
 import { newVannam, restoreVannam } from "./vannam.ts";
 import { newWords, restoreWords } from "./words.ts";
+import { newWords4, restoreWords4 } from "./words4.ts";
 import type { Game, Kind, RNG } from "./types.ts";
 
 export * from "./types.ts";
@@ -21,6 +22,13 @@ export const Kinds: Kind[] = [
   { id: "boxes", minSeats: 2, maxSeats: 4, twist: true },
 ];
 
+/**
+ * What a table can play instead of the game it is for: Hushword with exactly two seats plays four words at once. It is no kind of
+ * its own (nobody opens a table for it), but the table's view then names it as its kind, so that an app from before it says
+ * "unknown game" instead of drawing it wrongly.
+ */
+export const FOUR = "words4";
+
 /** Start a match. Throws a plain Error for a wrong seat count or an unknown kind. */
 export function newGame(kind: string, seats: number, rng: RNG | null, twist = true): Game {
   for (const k of Kinds) {
@@ -28,11 +36,14 @@ export function newGame(kind: string, seats: number, rng: RNG | null, twist = tr
       throw new Error(`${kind} needs ${k.minSeats} to ${k.maxSeats} players`);
     }
   }
+  if (kind === FOUR && seats !== 2) throw new Error("four words need 2 players");
   switch (kind) {
     case "ludo":
       return newLudo(seats, rng, twist);
     case "words":
       return newWords(seats, rng, twist);
+    case FOUR:
+      return newWords4(seats, rng, twist);
     case "beads":
       return newBeads(seats, rng, twist);
     case "vannam":
@@ -54,6 +65,8 @@ export function restoreGame(kind: string, snapshot: string, rng: RNG | null): Ga
       return restoreLudo(snapshot, rng);
     case "words":
       return restoreWords(snapshot, rng);
+    case FOUR:
+      return restoreWords4(snapshot, rng);
     case "beads":
       return restoreBeads(snapshot, rng);
     case "vannam":

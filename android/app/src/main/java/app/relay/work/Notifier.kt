@@ -482,7 +482,7 @@ class Notifier(private val graph: Graph) {
         val (title, text) = when {
             now.call > was.call -> "The others are waiting for you at the table" to gameName(r.kind)
             now.nudge > was.nudge -> "The others are waiting for your move" to "${gameName(r.kind)}: you were nudged."
-            now.done > was.done -> "The others are waiting for your word" to gameName(r.kind)
+            now.done > was.done -> if (r.fourWords) "The other one has stopped" to "${gameName(r.kind)}: you play on." else "The others are waiting for your word" to gameName(r.kind)
             now.turn > was.turn -> "Your turn" to gameName(r.kind)
             else -> return
         }

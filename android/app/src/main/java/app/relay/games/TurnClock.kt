@@ -61,7 +61,7 @@ import kotlin.math.sin
  * What the service said about the running turn clock; a new object for each word from the service. When [left] is more than
  * [total] the excess is a count-in before the first turn, shared by everybody: the seconds count down to the start.
  */
-/** [at]: when [left] was true, on the app's own clock (mono). */
+/** [at]: when [left] was true, on the app's own clock (mono). A [total] of 0: only the count-in, no turn is timed. */
 class ClockNow(val total: Long, val left: Long, val mine: Boolean, val who: String, val at: Long = app.relay.core.mono())
 
 /** Given by the page while a turn clock runs; the stage's status room shows it. Nobody gives it when the table plays without one. */
@@ -76,14 +76,15 @@ internal val LocalStageLight = compositionLocalOf { Color.Unspecified }
  */
 @Composable
 fun clockOf(t: Table?, on: Boolean, total: Long = 0L): ClockNow? {
-    if (t == null || !on || t.clock <= 0 && !t.quick || t.status != "playing" || t.timeLeft <= 0 && t.startsIn <= 0) return null
+    if (t == null || !on || t.clock <= 0 && !t.quick && t.startsIn <= 0 || t.status != "playing" || t.timeLeft <= 0 && t.startsIn <= 0) return null
     val mine = t.myTurn() || (t.kind == "words" && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val turn = t.game?.int("turn") ?: -1
     val who = if (t.kind == "words" || turn < 0) "Everybody" else nameAt(seatNames(t), turn)
     return remember(t.rev, t.timeLeft, t.startsIn, t.got, mine) {
         // Counted from when this phone heard it (less the way), not from when the page got round to it; a count-in comes first.
         val gone = if (t.got > 0) (app.relay.core.mono() - t.got).coerceAtLeast(0) else 0L
-        val whole = if (total > 0) total else listOf(10_000L, 15_000L, 30_000L, 60_000L).firstOrNull { it >= t.timeLeft } ?: t.timeLeft
+        // Four words begin together also without a timer: then there is a count-in and nothing after it ([ClockNow.total] is 0).
+        val whole = if (total > 0 || t.clock <= 0 && !t.quick) total else listOf(10_000L, 15_000L, 30_000L, 60_000L).firstOrNull { it >= t.timeLeft } ?: t.timeLeft
         ClockNow(whole, t.startsIn.coerceAtLeast(0) + t.timeLeft - gone, mine, who)
     }
 }

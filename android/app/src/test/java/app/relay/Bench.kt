@@ -187,7 +187,8 @@ fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSem
  * What somebody stumbles over who does not see the screen, or whose finger is not exact: something to touch, or to write in, that has no
  * name to be read out, or that is smaller than 24 dp to either side (Compose widens the place that takes the finger to 48 dp by itself).
  */
-fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+fun Rule.stumbles(): List<String> = stumblesIn(onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false))
+fun stumblesIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> = nodes.filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
     val c = n.config; val dp = n.layoutInfo.density.density
     val name = c.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") + c.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } +
         c.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() + c.getOrNull(SemanticsActions.OnClick)?.label.orEmpty()
@@ -228,9 +229,10 @@ fun Rule.uncut(text: String): Boolean {
  * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.
  */
-fun Rule.crooked(): List<String> {
+fun Rule.crooked(): List<String> = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
+fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> {
     val seen = LinkedHashSet<String>()
-    onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).forEach { n ->
+    nodes.forEach { n ->
         if (n.config.getOrNull(SemanticsProperties.EditableText) != null || n.size.width == 0 || n.size.height == 0) return@forEach
         val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid)
@@ -275,4 +277,13 @@ class FakeGrant : app.relay.work.Grant {
     override fun read(said: Intent?) = says!!
     override suspend fun forget(pass: String) = Unit
     override suspend fun giveBack(mail: String) { back = mail }
+}
+
+/** The keys of Hushword that are not whole on the glass, or lower than [least] dp; or a word about it when some of the 28 are missing. */
+fun halfKeys(keys: List<androidx.compose.ui.semantics.SemanticsNode>, density: Float, least: Float): List<String> {
+    fun name(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull().orEmpty()
+    val k = keys.filter { name(it).length == 1 && name(it)[0] in 'A'..'Z' || name(it) == "Send the guess" || name(it) == "Delete the last letter" }
+    val bad = k.filter { it.boundsInRoot.height < it.size.height - 1 || it.boundsInRoot.width < it.size.width - 1 || it.size.height < least * density - 1 }
+        .map { "${name(it)}: ${it.boundsInRoot.height / density} of ${it.size.height / density} dp" }
+    return if (k.size == 28) bad else bad + "${k.size} keys of 28"
 }
