@@ -312,7 +312,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = with(LocalDensity.current) { (Type.bodySmall.lineHeight * 2).toDp() } + 4.dp
+    val h = with(LocalDensity.current) { Type.bodySmall.lineHeight.toDp() * 2 } + 4.dp // Android enlarges a large number less than a small one: twice a line, not a line of twice the size
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
