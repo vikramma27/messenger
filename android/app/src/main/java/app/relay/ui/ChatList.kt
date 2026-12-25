@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import android.content.Intent
+import android.provider.Settings.ACTION_WIFI_SETTINGS
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +70,7 @@ import app.relay.core.Notice
 import app.relay.core.Online
 import app.relay.core.SendState
 import app.relay.core.json
+import app.relay.work.Reach
 import kotlinx.coroutines.delay
 
 /** The chat with oneself, by the same name everywhere. */
@@ -263,11 +266,18 @@ fun ConnectionBanner() {
         return
     }
     if (!late) return
-    val net = LocalContext.current.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
+    val reach by a.graph.net.reach.collectAsStateWithLifecycle()
+    val c = LocalContext.current
     Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_wifi_off, size = 16.dp, tint = Ui.c.text)
-        Say(if (net) "The service cannot be reached. Messages will go when it is back." else "Waiting for the network. Messages will go when it is back.", Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
-        if (net) Button("Retry", kind = Btn.TEXT, small = true) { a.engine.kick() }
+        Say(when (reach) {
+            Reach.NONE -> "Waiting for the network. Messages will go when it is back."
+            Reach.SIGN_IN -> "This Wi-Fi wants you to sign in first. Messages will go after that."
+            Reach.SILENT -> "This network has no internet at the moment. Messages will go when it is back."
+            Reach.OPEN -> "The service cannot be reached. Messages will go when it is back."
+        }, Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
+        if (reach == Reach.SIGN_IN) Button("Open Wi-Fi", kind = Btn.TEXT, small = true) { runCatching { c.startActivity(Intent(ACTION_WIFI_SETTINGS)) } } // Android offers the page to sign in there
+        else if (reach != Reach.NONE) Button("Retry", kind = Btn.TEXT, small = true) { a.engine.kick() }
     }
 }
 

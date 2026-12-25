@@ -2,8 +2,6 @@ package app.relay
 
 import android.app.Application
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -33,6 +31,7 @@ import app.relay.work.Pusher
 import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
+import app.relay.work.Net
 import app.relay.work.Notifier
 import app.relay.work.Timers
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -77,6 +76,7 @@ open class Graph(val app: Application) {
     /** What is written into a chat goes out in that order, also while the first message still waits for the picture of its link. */
     val turns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     val going = OnTheWay()
+    val net by lazy { Net(app) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */
@@ -159,11 +159,9 @@ open class Graph(val app: Application) {
     fun openAgain() { if (state.value is State.Broken) { state.value = State.Opening; open() } }
 
     private fun run(e: Engine) {
-        val net = app.getSystemService(ConnectivityManager::class.java)
-        e.media.metered = { net.isActiveNetworkMetered }
-        net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
-        })
+        e.media.metered = { net.metered }
+        e.media.roaming = { net.roaming }
+        net.listen { e.kick() } // do not wait for the next attempt
         scope.launch(Dispatchers.IO) {
             Taken.tidy(app)
             Recorder.sweep(app)

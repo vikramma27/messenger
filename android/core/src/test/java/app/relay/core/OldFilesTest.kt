@@ -150,6 +150,23 @@ class OldFilesTest {
         until("gone from the service") { relay.count("blobs") == 0 }
     }
 
+    /** Abroad on another company's network a voice message comes by itself, a photo waits for a touch or for the time at home. */
+    @Test fun abroadOnlyVoiceMessagesLoadByThemselves() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        b.e.media.metered = { true }; b.e.media.roaming = { true }
+        suspend fun sent(kind: Int, type: String): String = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(kind, type, millis = if (kind == FileKind.VOICE) 3_000L else 0L) { it.write(ByteArray(5_000) { 7 }) }))
+        val photo = sent(FileKind.IMAGE, "image/jpeg"); val touched = sent(FileKind.IMAGE, "image/jpeg"); val voice = sent(FileKind.VOICE, "audio/ogg")
+        b.has(voice)
+        assertEquals("the photo waits", FileState.REMOTE, b.file(photo).state)
+        b.e.media.fetch(b.file(touched).id); b.has(touched)
+        b.offline(); b.back()
+        delay(1_500)
+        assertEquals("a new line changes nothing abroad", FileState.REMOTE, b.file(photo).state)
+        b.e.media.roaming = { false }
+        b.offline(); b.back() // home again
+        b.has(photo)
+    }
+
     @Test fun bigFilesForOthersWaitForWifi() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val g = a.e.chats.send(b.id, "", listOf(a.video()))

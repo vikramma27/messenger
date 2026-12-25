@@ -351,6 +351,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Section("Load by itself")
     fun words(x: Set<Int>) = KINDS.filter { it.second.any(x::contains) }.joinToString(", ") { it.first }.ifEmpty { "Nothing" }
     Card { Item("On Wi-Fi", words(s.autoWifi), R.drawable.ic_download) { which = true }; Line(); Item("On mobile data", words(s.autoMobile), R.drawable.ic_download) { which = false } }
+    Say("Abroad, while the phone is roaming, only voice messages load by themselves.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     Section("Sending")
     Card { Toggle("Best quality", "Photos up to 4096 pixels and sharper videos. They take longer and use more data.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
     which?.let { wifi ->
