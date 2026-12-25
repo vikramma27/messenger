@@ -168,6 +168,31 @@ class CallLooksTest {
         rule.shot("call-games-over-video")
     }
 
+    /** One's own small picture is pulled to a corner. On a phone that lies down there was no lower place for it, and pulling it ended the call page. */
+    private fun ownPicture(look: String) {
+        val c = call().also { it.camera = true; it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        fun own() = rule.onAllNodes(hasContentDescription("Your own video")).onFirst()
+        fun at() = own().fetchSemanticsNode().boundsInRoot
+        fun pull(x: Float, y: Float) { own().performTouchInput { down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(x / 20, y / 20)) }; up() }; rule.waitForIdle() }
+        val buttons = rule.onAllNodes(hasText("End")).onFirst().fetchSemanticsNode().boundsInRoot.top
+        val page = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        val start = at()
+        assertTrue("it begins at the right", start.right > page.width * 0.8f)
+        pull(-3_000f, 3_000f)
+        val low = at(); rule.shot("own-picture-$look")
+        assertTrue("it goes to the left: $low", low.left < page.width * 0.2f)
+        assertTrue("above the buttons, or at the top where there is no lower place: $low, buttons at $buttons", low.bottom <= buttons + 1 || kotlin.math.abs(low.top - start.top) < 2)
+        assertTrue("whole on the page: $low in $page", low.top >= 0 && low.bottom <= page.bottom && low.height > 100)
+        pull(3_000f, -3_000f)
+        assertEquals("and back", start, at())
+    }
+    @Test fun onesOwnPictureGoesToAnyCorner() = ownPicture("tall")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun onesOwnPictureGoesToAnyCornerOnTheNarrowestPhone() = ownPicture("narrowest")
+    @Config(qualifiers = "w780dp-h360dp-xhdpi")
+    @Test fun onesOwnPictureGoesToAnyCornerLyingDown() = ownPicture("flat")
+
     /** On hold, or asked to a table: the notice stands above who is called, never on it. The name used to lie under it. */
     private fun noticesAndName(look: String) {
         fun box(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().boundsInRoot
