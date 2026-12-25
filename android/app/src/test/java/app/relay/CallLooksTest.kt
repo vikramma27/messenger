@@ -12,8 +12,12 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.setContent
@@ -160,6 +164,53 @@ class CallLooksTest {
     @Test fun aNoticeNeverCoversWhoIsCalledOnASmallPhone() = noticesAndName("small")
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun aNoticeNeverCoversWhoIsCalledLyingDown() = noticesAndName("flat")
+
+    /** The sheet behind the long press is a part of the buttons as well: a running video must not take it away. */
+    @Test fun whatTheOthersSeeStaysOpenWhileTheVideoRuns() {
+        val c = call().also { it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}, {}) }
+        rule.onNode(hasText("Video")).performTouchInput { longClick() }
+        rule.see("What the others see")
+        rule.mainClock.advanceTimeBy(10_000); rule.waitForIdle()
+        assertTrue("still open: ${rule.words()}", rule.words().contains("What the others see"))
+    }
+
+    /** Sharing the screen sits out of the way: not in More, but behind a long press on Video, and as actions for screen readers. Stopping is always in sight. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test fun theScreenIsSharedFromALongPressOnVideo() {
+        val c = call()
+        app.graph.calls.now.value = c
+        var shared: Boolean? = null
+        for ((name, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            show(theme) { CallScreen(c, false, false, {}, {}, { shared = it }) }
+            rule.tap("More")
+            rule.see("Open the chat"); rule.see("Add somebody"); rule.see("Play a game together")
+            assertFalse("no screen sharing in More: ${rule.words()}", rule.words().contains("Share your screen"))
+            show(theme) { CallScreen(c, false, false, {}, {}, { shared = it }) }
+            rule.onNode(androidx.compose.ui.test.hasText("Video")).performTouchInput { longClick() }
+            rule.see("What the others see"); rule.see("Front camera"); rule.see("Back camera"); rule.see("Share your screen")
+            rule.shot("call-what-others-see-$name")
+        }
+        rule.tap("Share your screen")
+        assertEquals("Android's question comes next", true, shared)
+        assertFalse("refused or not yet answered: nothing is shared", c.sharing)
+
+        // the same three for a screen reader, without a long press
+        shared = null
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}, { shared = it }) }
+        val video = rule.onNode(androidx.compose.ui.test.hasText("Video"), useUnmergedTree = false)
+        val names = video.fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions).orEmpty().map { it.label }
+        assertEquals(listOf("Front camera", "Back camera", "Share your screen"), names)
+        video.performCustomAccessibilityActionWithLabel("Share your screen")
+        assertEquals(true, shared)
+
+        // while sharing, stopping is in sight on the page
+        c.sharing = true
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}, { shared = it }) }
+        rule.see("Stop")
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("stops sharing") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Stop sharing your screen" }).fetchSemanticsNodes().isNotEmpty())
+        rule.shot("call-sharing-stop")
+    }
 
     /** Android 8 to 12: with the app lock on, the window is secure while the app is away, and ordinary again on return. */
     @Config(sdk = [32])
