@@ -438,6 +438,20 @@ class TwofoldTest {
         assertEquals(listOf(act(3)), sent)
     }
 
+    /** The finger lies on a cloth when the time is up and the turn goes on: lifting it is no move in another's turn. */
+    @Test fun theTurnEndsUnderTheFinger() {
+        rule.setContent { Page(true) }
+        show(Trays.table(1, pairs = some))
+        val cell = rest(20)[2]; val p = at(cell)
+        rule.onNodeWithTag("tray", useUnmergedTree = true).performTouchInput { down(p) }
+        rule.waitForIdle()
+        shown = Trays.table(2, pairs = some, turn = 1); rule.waitForIdle()
+        rule.onNodeWithTag("tray", useUnmergedTree = true).performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), sent)
+        assertTrue(cloths()[cell].first, cloths()[cell].first.endsWith("hidden"))
+    }
+
     /** What is found, what is open, what is not mine: a touch there does nothing. */
     @Test fun onlyWhatMayBeTurned() {
         rule.setContent { Page(true) }

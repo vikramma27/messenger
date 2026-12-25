@@ -354,8 +354,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     }
     var tray by remember { mutableStateOf<Tray?>(null) }
     // A finger may lie on the glass while the table goes on: what it may do is asked again when it is lifted.
-    val canNow by rememberUpdatedState<(Int) -> Boolean> { can(it) }
-    val chooseNow by rememberUpdatedState<(Int) -> Boolean> { choose(it) }
+    val canNow by rememberUpdatedState<(Int) -> Boolean>({ can(it) })
+    val chooseNow by rememberUpdatedState<(Int) -> Boolean>({ choose(it) })
     val finger = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(finger@{
         val down = awaitFirstDown()
         val geo = tray?.geo ?: return@finger
