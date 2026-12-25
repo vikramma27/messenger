@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -183,12 +184,12 @@ internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -
     var by by rememberSaveable { mutableIntStateOf(0) }
     var at by rememberSaveable { mutableStateOf(months.last().toString()) } // the month that is looked at
     val month = remember(at) { YearMonth.parse(at) }
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0] // follows the phone's language while the sheet is open
     Segment(listOf("Day", "Month", "Year"), by, Modifier.padding(horizontal = 20.dp)) { by = it }
     when (by) {
         0 -> {
             Turn(remember(month) { named("LLLLyyyy", month.atDay(1)) }, months.lastOrNull { it < month }, months.firstOrNull { it > month }, "month") { at = it.toString() }
-            val first = remember { WeekFields.of(locale).firstDayOfWeek }
+            val first = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
             WeekNames(remember(first, locale) { List(7) { first.plus(it.toLong()).getDisplayName(TextStyle.SHORT_STANDALONE, locale) } })
             val lead = (month.atDay(1).dayOfWeek.value - first.value + DayOfWeek.entries.size) % 7
             val today = remember { LocalDate.now() }
