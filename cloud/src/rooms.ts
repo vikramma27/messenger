@@ -34,7 +34,7 @@ export interface Seat {
 }
 
 /** Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes. */
-const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7] };
+const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], flick: [-1, 32767] };
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
@@ -206,7 +206,7 @@ export class Rooms {
   }
 
   /**
-   * A fleeting signal from a seat (aim, shake, hold, typing, cheer): checked, passed to the others who have the table open,
+   * A fleeting signal from a seat (aim, shake, hold, typing, cheer, flick): checked, passed to the others who have the table open,
    * never stored. It carries one small number, never a card or a letter.
    */
   tell(account: string, id: string, what: string, value: unknown): void {
@@ -371,18 +371,20 @@ export class Rooms {
     // Everybody the app plays for, nobody else: the table rests (no moves, no alarm) until one of them is back.
     if (this.resting(r)) return;
     const bots = on.length - slow;
+    // What the last move set going may take longer to watch than the usual moment (a shot that runs over the whole board).
+    const watch = acted >= 0 && cfg.clockAllowanceMs > 0 ? r.game.shown?.() ?? 0 : 0;
     for (const i of on) {
       const s = r.seats[i]!;
       const keep = acted === -2 || (all !== undefined && acted >= 0 && acted !== i);
       const old = was.at[i] ?? 0;
       if (!person(i)) {
         // computers think for a while so that nobody feels hurried; once only they are left they finish quickly
-        r.at[i] = keep && old > 0 ? old : Math.max(now, r.begins) + (all && slow > 0 ? (cfg.botDelayMs * 15) / bots : cfg.botDelayMs);
+        r.at[i] = keep && old > 0 ? old : Math.max(now, r.begins) + (all && slow > 0 ? (cfg.botDelayMs * 15) / bots : cfg.botDelayMs + watch);
         continue;
       }
       if (r.clock === 0 || people < 2) continue; // no timer, or nobody waits: nobody is hurried
       if ((s.missed ?? 0) >= MISSES) {
-        r.at[i] = keep && old > 0 ? old : now + cfg.botDelayMs;
+        r.at[i] = keep && old > 0 ? old : now + cfg.botDelayMs + watch;
         continue;
       }
       if (keep && (was.ends[i] ?? 0) > 0) {
@@ -396,7 +398,7 @@ export class Rooms {
         r.at[i] = gone + cfg.absentMs;
         continue;
       }
-      r.ends[i] = Math.max(now, r.begins) + cfg.clockAllowanceMs + r.clock * cfg.clockSecondMs;
+      r.ends[i] = Math.max(now, r.begins) + Math.max(cfg.clockAllowanceMs, watch) + r.clock * cfg.clockSecondMs;
       r.at[i] = r.ends[i]! + cfg.clockGraceMs;
     }
     // Without a timer the table is told when the others may nudge (again): nobody would ask by themselves.

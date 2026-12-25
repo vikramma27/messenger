@@ -114,6 +114,11 @@ export function inLegal(g: Game, seat: number, act: string): void {
   const legal = legalOf(g, seat);
   for (const e of legal) {
     if (e["type"] !== a["type"]) continue;
+    if (a["type"] === "shoot") { // a shot is anywhere within what is offered, not one of a list
+      const [free, place, dx, dy, power] = [e["free"] as number[], a["place"] as number, a["dx"] as number, a["dy"] as number, a["power"] as number];
+      if (free.some((x, i) => i % 2 === 0 && place >= x && place <= free[i + 1]!) && dy > 0 && Math.abs(dx) <= (e["widest"] as number) * dy && power >= 1 && power <= 100 && (a["powder"] !== true || e["powder"] === true)) return;
+      continue;
+    }
     let ok = true;
     for (const [k, v] of Object.entries(a)) {
       switch (k) {
@@ -146,6 +151,7 @@ export function legalAccepted(g: Game, kind: string, seat: number): void {
       const last = (k: string): unknown => (e[k] as unknown[] | undefined)?.at(-1);
       e = { type: "play", card: e["card"], suit: last("suits"), target: last("targets"), give: last("gives") };
     }
+    if (e["type"] === "shoot") e = { type: "shoot", place: (e["free"] as number[])[0], dx: e["widest"], dy: 1, power: 100, powder: e["powder"] };
     const c = restoreGame(kind, b, new Splitmix(1));
     const raw = JSON.stringify(e);
     const r = tryApply(c, seat, raw);
