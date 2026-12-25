@@ -131,6 +131,8 @@ internal class RosePlan(t: Table) {
     private val slot0: IntArray
     private val slot1 = places(after.net, seats)
     private var slide = -1L
+    /** Where the striker could stand before the shot. */
+    private val room by lazy(LazyThreadSafetyMode.NONE) { freeOn(side, from, was) }
 
     init {
         val events = t.events.orEmpty()
@@ -301,7 +303,8 @@ internal class RosePlan(t: Table) {
         val t = track ?: return false
         if (ms == REST || ms >= length) return false
         if (ms < goAt) {
-            val r = if (mine) place else rest + (place - rest) * inOut(span(ms, goAt - HAND, goAt - HAND + 280))
+            val stood = nearestFree(room, rest)
+            val r = if (mine) place else stood + (place - stood) * inOut(span(ms, goAt - HAND, goAt - HAND + 280))
             o.at(boardX(side, r, -BASE.toFloat()), boardY(side, r, -BASE.toFloat()), over = false)
             return true
         }
