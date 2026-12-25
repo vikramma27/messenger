@@ -2,8 +2,22 @@ package app.relay.core
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,8 +28,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.nio.file.Files as JFiles
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 class PartsTest {
@@ -39,6 +56,32 @@ class PartsTest {
         assertEquals(web, Invite.find("See https://example.com/ first. " + i.message("Wagtongue") + ".", "relayapp"))
         assertEquals(i.link("relayapp"), Invite.find("(" + i.link("relayapp") + ")", "relayapp"))
         for (none in listOf("", "milk and bread", "https://example.com/#h=", "x://" + "y".repeat(9000))) assertNull(none.take(40), Invite.find(none, "relayapp"))
+    }
+
+    // ---- the line
+
+    /** An answer that comes when nobody waits any more is let go of, but never by the thread that asked: that can be the one that draws, and Android ends an app that writes to the line there. */
+    @Test fun anAnswerNobodyWaitsForIsNotLetGoByTheThreadThatAsked() = runBlocking {
+        val page = Executors.newSingleThreadExecutor { Thread(it, "page") }
+        val asked = CompletableDeferred<Callback>(); val shut = CompletableDeferred<Thread>()
+        val call = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Call::class.java)) { _, m, a -> if (m.name == "enqueue") asked.complete(a[0] as Callback); null } as Call
+        val body = object : Source {
+            override fun read(sink: Buffer, byteCount: Long) = -1L
+            override fun timeout() = Timeout.NONE
+            override fun close() { shut.complete(Thread.currentThread()) }
+        }.buffer().asResponseBody(null, -1L)
+        val answer = Response.Builder().request(Request.Builder().url("https://localhost/").build()).protocol(Protocol.HTTP_2).code(200).message("ok").body(body).build()
+        try {
+            val waits = launch(page.asCoroutineDispatcher()) { with(Api) { call.await() } }
+            val told = withTimeout(10_000) { asked.await() }
+            val busy = CountDownLatch(1)
+            page.execute { busy.await() } // the page is drawing: it takes the answer a moment later
+            told.onResponse(call, answer)
+            waits.cancel() // and in that moment it is left
+            busy.countDown()
+            val by = withTimeout(10_000) { shut.await() }
+            assertFalse("closed by the page itself", by.name.startsWith("page"))
+        } finally { page.shutdownNow() }
     }
 
     // ---- message padding
@@ -67,7 +110,8 @@ class PartsTest {
     /** Somebody with a sign of their own was shown with another one, in another colour, until both were connected. */
     @Test fun anInvitationShowsTheInvitersOwnSign() {
         val round = (0..44).map { i -> 50 + (40 * Math.sin(i / 7.0)).toInt() to 50 + (40 * Math.cos(i / 7.0)).toInt() }
-        for (lines in listOf(emptyList(), listOf(listOf(0 to 0, 100 to 100)), listOf(round), listOf(round, listOf(7 to 93), round.reversed(), round, round, round))) {
+        val some = round.take(33) // the largest one: six lines with the 190 points that the page for drawing keeps at most
+        for (lines in listOf(emptyList(), listOf(listOf(0 to 0, 100 to 100)), listOf(round), listOf(round, listOf(7 to 93), round.reversed(), some, some, some))) {
             val short = Mark.brief(Mark.of(5, lines)); val back = Mark.lines(Mark.unbrief(short))
             assertTrue("the square code stays easy to scan: ${short.length}", short.length <= 80)
             assertTrue(short, Regex("[A-Za-z0-9._-]+").matches(short))

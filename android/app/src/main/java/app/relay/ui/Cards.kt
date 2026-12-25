@@ -93,7 +93,7 @@ fun GiveCardPage(chat: String) {
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
-        if (k != null) return@Column CardForm(k, { card = it }, busy) { done -> if (!busy) { busy = true; a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { try { chats.sendCard(chat, done) } finally { busy = false } } } }
+        if (k != null) return@Column CardForm(k, { card = it }, busy) { done -> if (!busy) { busy = true; a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { try { chats.sendCard(chat, done) } catch (x: Throwable) { busy = false; throw x } } } } // sent: the key stays shut while the page goes
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -199,7 +199,7 @@ fun MeetingPage(chat: String, guid: String?) {
     }
     fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
     var busy by remember { mutableStateOf(false) }
-    fun once(block: suspend Acts.() -> Unit) { if (!busy) { busy = true; a.run({ nav.done(Page.Meeting(chat, guid)) }) { try { block() } finally { busy = false } } } }
+    fun once(block: suspend Acts.() -> Unit) { if (!busy) { busy = true; a.run({ nav.done(Page.Meeting(chat, guid)) }) { try { block() } catch (x: Throwable) { busy = false; throw x } } } }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
     if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {

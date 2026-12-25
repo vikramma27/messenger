@@ -69,6 +69,27 @@ val LocalSigns = compositionLocalOf<Map<Int, Sign>> { emptyMap() }
 /** The seats whose person has this table open right now; null when the service does not say, and then nobody dims. */
 val LocalHere = compositionLocalOf<List<Int>?> { null }
 
+/** What the others at a table of four words are typing now, by seat (see [Draft]); empty when nobody types or the connection is away. */
+val LocalDrafts = compositionLocalOf<Map<Int, Int>> { emptyMap() }
+
+/**
+ * Letters on their way at a table of four words: which of the words ([cloth]), and what is typed so far. They travel as one number: the
+ * cloth, then five digits of base 27, 0 for a place without a letter.
+ */
+data class Draft(val cloth: Int, val word: String) {
+    val number: Int get() = word.padEnd(LEN, '`').take(LEN).fold(cloth) { n, ch -> n * 27 + (ch - '`') }
+
+    companion object {
+        private const val LEN = 5
+        fun of(number: Int): Draft? {
+            var n = number
+            val word = CharArray(LEN)
+            for (i in LEN - 1 downTo 0) { word[i] = '`' + n.mod(27); n = n.floorDiv(27) }
+            return if (number < 0 || n > 3) null else Draft(n, String(word).takeWhile { it != '`' })
+        }
+    }
+}
+
 /** Who is at the table: the people who have it open, as the service says, and the computer players, which never leave it. */
 internal fun atTable(t: Table): List<Int> = t.here + t.seats.orEmpty().indices.filter { t.seats.orEmpty()[it].bot }
 

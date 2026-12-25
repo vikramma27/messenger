@@ -63,7 +63,7 @@ class ChatRowsEdgesTest {
         rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
         rule.see("Chats")
     }
-    @After fun tearDown() { WebCard.stand = null; WebCard.pictures = null; rule.runOnUiThread { bench.graph.voice.stop() }; other.close(); bench.phone.close(); relay.close() }
+    @After fun tearDown() { WebCard.stand = null; WebCard.pictures = null; WebCard.patience = 4_000; rule.runOnUiThread { bench.graph.voice.stop() }; other.close(); bench.phone.close(); relay.close() }
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.go(p) }; rule.waitForIdle() }
     private fun talk(chat: String = other.id) { rule.runOnUiThread { rule.activity.nav!!.talk(chat) }; rule.see("Message") }
@@ -229,6 +229,45 @@ class ChatRowsEdgesTest {
         val both = rule.work { other.text(me) }.filter { it.body.startsWith("First:") || it.body == "Then this" }.sortedBy { it.at }
         assertEquals(listOf("First: https://example.org/slow", "Then this"), both.map { it.body })
         assertTrue("the card is there, without a picture", "A quiet page" in both[0].extra)
+    }
+
+    /** The app may be ended by force while the picture of a link is awaited: until the words are a message, they are kept as the draft. */
+    @Test fun wordsOnTheirWayAreKeptUntilTheyAreAMessage() {
+        val picture = kotlinx.coroutines.CompletableDeferred<Unit>()
+        WebCard.stand = { url -> LinkCard(url, "A quiet page") }
+        WebCard.pictures = { picture.await(); null }
+        WebCard.patience = 120_000
+        rule.work { e.save { it.copy(linkPreviews = true) } }
+        talk()
+        rule.write("Message", "First: https://example.org/slow")
+        rule.see("A quiet page", 30)
+        rule.tap("Send")
+        fun kept(words: String) = rule.work { until("kept: $words") { e.dao.chat(other.id)!!.draft == words } }
+        kept("First: https://example.org/slow")
+        rule.write("Message", "and then")
+        kept("First: https://example.org/slow\nand then")
+        // The list and the page know what is on its way: neither shows it as something still to be sent.
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        rule.see("Draft:"); rule.see("and then"); assertFalse(rule.words().any { "First:" in it })
+        talk()
+        rule.onNode(hasSetTextAction() and hasText("and then")).assertExists()
+        picture.complete(Unit)
+        rule.work { until("it arrives") { other.text(me).any { it.body.startsWith("First:") } } }
+        kept("and then")
+        assertEquals("once", 1, rule.work { other.text(me) }.count { it.body.startsWith("First:") })
+        rule.tap("Send"); kept("")
+        rule.work { until("the second too") { other.text(me).any { it.body == "and then" } } }
+    }
+
+    @Test fun whatIsOnItsWayStandsBeforeTheDraft() {
+        val g = app.relay.ui.OnTheWay()
+        assertEquals("typed", g.with("a", "typed"))
+        g.put("a", "one"); g.put("a", "two"); g.put("b", "other")
+        assertEquals("one\ntwo\ntyped", g.with("a", "typed")); assertEquals("one\ntwo", g.with("a", ""))
+        assertEquals("typed", g.without("a", g.with("a", "typed"))); assertEquals("", g.without("a", "one\ntwo"))
+        assertEquals("something else", g.without("a", "something else"))
+        g.drop("a", "one"); assertEquals("two\ntyped", g.with("a", "typed"))
+        g.drop("a", "two"); g.drop("a", "two"); assertEquals("typed", g.with("a", "typed")); assertEquals("other", g.with("b", ""))
     }
 
     @Test fun aPlaceDeletedWhileItsPageIsOpenClosesThePage() {

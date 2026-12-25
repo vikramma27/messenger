@@ -110,7 +110,7 @@ def early():
     print('new games:', n, {w: (v[0], v[1]) for w, v in tally.items()}, flush=True)
     end = time.time() + 300
     while time.time() < end:
-        invite('Hushword'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
+        invite('Hushword', one=True); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
         for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
     for w, v in tally.items(): print(f'EARLY {w}: {len(v[1])} of {v[0]} words not whole: {v[1]}', flush=True)
 def hints(on):
@@ -120,18 +120,19 @@ def hints(on):
     time.sleep(1.2)
 def personal():
     """Hints on for one of two people at the same table: the other must see nothing of them."""
-    invite('Hushword'); word('stone'); front(B); see('Send the guess'); word('stone')
+    invite('Hushword', one=True); word('stone'); front(B); see('Send the guess'); word('stone')
     front(A); hints(True); shot('g-hints-a'); a = ' | '.join(words()); front(B); time.sleep(1); shot('g-hints-b'); b = ' | '.join(words())
     print('A sees:', 'still fit' in a, '| B sees:', 'still fit' in b or 'Lamp' in b); assert 'still fit' in a and 'still fit' not in b and 'Lamp' not in b
     front(A); hints(False); assert not find('still fit')
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
-def invite(kind, bots=0):
-    """A opens a table for B, B joins from the chat."""
+def invite(kind, bots=0, one=False):
+    """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two."""
     play(A); down(kind, exact=True); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
+    if one: down('Four words at once'); tap('Four words at once', exact=True); time.sleep(1.5)
     home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); tap('Join', exact=True); time.sleep(2); shot(f'g-{kind}-joined')
     front(A); start_game(); time.sleep(2)
 def together():
-    invite('Hushword')
+    invite('Hushword', one=True)
     word('stone'); shot('g-both-a'); front(B); see('Send the guess'); word('light'); word('crane'); shot('g-both-b')
     maybe('Give up'); tap('Give up', exact=True); time.sleep(2); shot('g-both-b-done')
     front(A); time.sleep(1); shot('g-both-a-clock'); print('clock:', [w for w in words() if 'seconds left' in w])

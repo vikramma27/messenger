@@ -7,6 +7,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 calm.addEventListener('change', () => location.reload());
 if (calm.matches) return;
 root.classList.add('film');
+// On paper the page is as film.css lays it out without the film; afterwards it begins anew.
+addEventListener('beforeprint', () => root.classList.remove('film'));
+addEventListener('afterprint', () => location.reload());
 
 const $ = (q, e = document) => e.querySelector(q), $$ = (q, e = document) => [...e.querySelectorAll(q)];
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;

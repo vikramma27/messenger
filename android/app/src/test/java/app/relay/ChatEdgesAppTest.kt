@@ -243,11 +243,35 @@ class ChatEdgesAppTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.GiveCard(other.id)) }
         rule.tap("Type it in")
         rule.write("Name", "Contact Two"); rule.write("Phone number", "+1 555 0100")
-        val tap = rule.see("Send").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-        rule.runOnUiThread { tap(); tap() }
+        twice("Send")
         rule.gone("Check before sending")
         rule.work { e.chats.send(other.id, "After it"); until("what comes after") { other.text(me).any { it.body == "After it" } } }
         assertEquals("one card", 1, sent(MessageKind.CARD))
+    }
+
+    private fun twice(button: String) {
+        val tap = rule.see(button).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { tap(); tap() }
+    }
+
+    @Test fun twoTouchesOnCreateMakeOneGroup() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.NewGroup()) }
+        rule.write("Name", "Weekend trip"); rule.tap("Contact"); rule.see("MEMBERS: 2 WITH YOU")
+        twice("Create")
+        rule.gone("MEMBERS: 2 WITH YOU")
+        rule.work { until("the other one is in it") { other.e.dao.chats().any { it.kind == 1 } } }
+        assertEquals("one group", 1, rule.work { e.dao.chats().count { it.kind == 1 } })
+    }
+
+    /** The second touch made a second reminder, and closed the page behind this one too. */
+    @Test fun twoTouchesOnSetTheReminderMakeOneAndGoBackOnce() {
+        val before = rule.activity.nav!!.stack.toList()
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Talk(other.id)); rule.activity.nav!!.go(Page.Nudge(other.id, null)) }
+        rule.write("Remind of", "Water the plants"); rule.tap("Every day")
+        twice("Set the reminder")
+        rule.see("Reminder set")
+        assertEquals("one reminder", 1, rule.work { e.dao.liveNudges().size })
+        assertEquals("back in the chat", before + Page.Talk(other.id), rule.activity.nav!!.stack.toList())
     }
 
     @Test fun anEventACardAndADrawingComeBackAfterTheLock() {

@@ -350,16 +350,32 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 @Composable
 private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
+/** The room of [StatusLine]. */
+internal val statusHigh: Dp @Composable get() = lineHigh(Type.bodySmall) * 2 + 4.dp
+
+/**
+ * On a phone that lies down the keys stand beside the board, and under Android's bars, the title and the line of news hardly 200 dp are left:
+ * how high each of three rows of keys can be there, [most] at the best, and whether the offer to call has room above them. [rest]: what else
+ * stands in that column, with its gaps.
+ */
+@Composable
+internal fun sideKeys(high: Dp, rest: Dp, most: Dp): Pair<Dp, Boolean> {
+    val room = high - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp - rest - 8.dp - 12.dp // the edges, the gap above the keys and those between them
+    val offered = if (LocalCallStrip.current != null) (room - STRIP - 8.dp) / 3 else room / 3
+    val keeps = LocalCallStrip.current == null || offered >= min(34.dp, most)
+    return (if (keeps) offered else room / 3).coerceIn(27.dp, most) to keeps
+}
+
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = lineHigh(Type.bodySmall) * 2 + 4.dp
+    val h = statusHigh
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
-        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, 0.7f, 2)
-        if (now != null) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
+        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, 0.6f, 2)
+        if (now != null && now.total > 0) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
         CheerKey(Modifier.align(Alignment.CenterStart).size(CLOCK_SIDE * fs, h))
     }
 }
@@ -378,7 +394,7 @@ fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names
     val title = outcome(kind, result, names)
     val ranks = result.ints("ranks")
     return when {
-        won.isEmpty() -> Finish(Mood.DRAW, seatDye(ranks.getOrElse(0) { 0 }), seatDye(ranks.getOrElse(1) { 1 }), title, if (kind == "words") "The word kept its secret." else "Even, this time.")
+        won.isEmpty() -> Finish(Mood.DRAW, seatDye(ranks.getOrElse(0) { 0 }), seatDye(ranks.getOrElse(1) { 1 }), title, when (kind) { "words" -> "The word kept its secret."; FOUR -> "The words kept their secret."; else -> "Even, this time." })
         me in won -> Finish(Mood.WIN, seatDye(me), seatDye(won.firstOrNull { it != me } ?: me), title, win)
         else -> Finish(Mood.LOSS, seatDye(won.first()), seatDye(won.first()), title, if (me >= 0) "Well played." else win)
     }
@@ -395,14 +411,15 @@ fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names
  */
 @Composable
 fun GameStage(
-    seats: @Composable () -> Unit,
+    seats: (@Composable () -> Unit)?,
     board: @Composable () -> Unit,
-    status: @Composable () -> Unit,
+    status: (@Composable () -> Unit)?,
     controls: @Composable (slim: Boolean) -> Unit,
     controlsHeight: Dp,
     slimHeight: Dp = controlsHeight,
     over: @Composable () -> Unit = {},
     square: Boolean = true,
+    least: Dp = 0.dp, // the controls stand beside the board only where so much of the width stays for it
     light: Color = Color.Unspecified,
     kind: String = "",
     opening: Any? = null,
@@ -427,7 +444,7 @@ fun GameStage(
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
-        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
+        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && maxWidth - sideWidth - 28.dp >= least && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
@@ -439,21 +456,21 @@ fun GameStage(
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                seats()
-                Box(back) { status() }
+                seats?.invoke()
+                if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-            Box(Modifier.widthIn(max = 720.dp)) { seats() }
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp)) { seats() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs) + 8.dp, high - foot - card.toDp()) }
                 Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
-            Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
+            if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }

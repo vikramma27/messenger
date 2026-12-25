@@ -122,8 +122,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -136,8 +138,13 @@ import java.io.InputStream
 
 /** Text that gives Tamil its taller line. Used for everything a person wrote or could write. */
 @Composable
-fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(text, modifier, color = color, style = style.forText(text), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
+    val here = LocalDensity.current.fontScale; val more = (LocalLetters.current ?: here) / here
+    Text(text, modifier, color = color, style = style.forText(text).let { if (kotlin.math.abs(more - 1f) < 0.01f) it else it.larger(more) }, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+}
+
+private fun TextUnit.by(k: Float): TextUnit = if (isSp) this * k else this
+private fun TextStyle.larger(k: Float): TextStyle = copy(fontSize = fontSize.by(k), lineHeight = lineHeight.by(k), letterSpacing = letterSpacing.by(k))
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current, label: String? = null) =
@@ -522,7 +529,10 @@ private fun Said() {
 @Composable
 internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Unit) -> Unit) -> Unit) {
     val page = LocalSaveableStateRegistry.current
-    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, content = inside) } // nor does it stand in the card it was opened from
+    window { inside ->
+        val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale // a new window forgets the size of text chosen in the app
+        CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, LocalDensity provides if (kotlin.math.abs(here.fontScale - letters) < 0.01f) here else Density(here.density, letters), content = inside) // nor does it stand in the card it was opened from
+    }
 }
 
 /** Only for things that cannot be undone, and for short questions. */

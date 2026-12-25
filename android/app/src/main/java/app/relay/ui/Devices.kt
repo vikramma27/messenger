@@ -214,7 +214,7 @@ fun BackupPage() {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
                 Item("Make a new key", "Older backup files keep needing the old one. The copy in Google Drive takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }
-            Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
+            Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
         }
     }
     if (show) Sheet({ show = false }) { Private(); Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) { Say("Recovery key", Type.title); KeyBlock(key.orEmpty()); Button("Copy", kind = Btn.TONAL, icon = R.drawable.ic_content_copy) { copy(c, spaced(key.orEmpty()), true) } } }

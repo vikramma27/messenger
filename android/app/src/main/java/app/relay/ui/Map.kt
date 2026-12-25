@@ -385,7 +385,7 @@ fun PickPlacePage(chat: String) {
                 val until = if (share > 0) engine.now() + share else 0
                 val guid = chats.sendPlace(chat, Atlas.with(c, p.copy(until = until), on))
                 if (share > 0 && !PlaceService.start(c, guid, until)) say("Android did not let the app go on sharing your location.")
-            } finally { sending = false }
+            } catch (x: Throwable) { sending = false; throw x } // sent: the key stays shut while the page goes
         }
     }
     val weak = remember { PlaceService.weak(c) }
