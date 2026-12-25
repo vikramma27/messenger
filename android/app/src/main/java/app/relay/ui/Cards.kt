@@ -112,7 +112,7 @@ private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, onSend: (Per
     val phone = k.phones.firstOrNull().orEmpty()
     val mail = k.mails.firstOrNull().orEmpty()
     val done = PersonCard(name.trim(), listOf(phone.trim()).filter { it.isNotEmpty() }, listOf(mail.trim()).filter { it.isNotEmpty() }, k.person)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp), Arrangement.spacedBy(14.dp)) {
         if (k.person != null) Say("They can connect with @${k.person!!.handle} straight from your message. Ask first if you are not sure that is welcome.", Type.bodySmall, color = Ui.c.text2)
         Field(name, { onChange(k.copy(name = it.take(80))) }, "Name")
         Field(phone, { onChange(k.copy(phones = listOf(it.take(40)))) }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))

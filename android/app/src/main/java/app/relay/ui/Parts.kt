@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -372,6 +373,9 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
     CompositionLocalProvider(LocalInCard provides true) { content() }
 }
+
+/** A page that explains something and asks for one big button: on a tablet it is one column as wide as the button, with one left edge under its name, and no line of text runs over the whole pane. */
+internal fun Modifier.oneColumn() = wrapContentWidth(Alignment.Start).widthIn(max = 512.dp).fillMaxWidth()
 
 /** Inside a card a row keeps to the edge of the card; on the bare page or a sheet a row without a sign begins where the headings begin. */
 private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { false }

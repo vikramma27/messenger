@@ -185,7 +185,7 @@ fun BackupPage() {
     val on = key != null && s.backupFolder.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         TopBar("Backup", { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
             if (cloud) CloudCard(s, !busy) { code = true }
             if (key == null && cloud) {
                 Section("Or a file of your own", side = 4.dp)
@@ -248,7 +248,7 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     BackHandler { if (check) check = false else onClose() }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             if (!check) {
                 BareSign(Bare.SPOOL, Modifier.fillMaxWidth().height(120.dp)) // the same spool that stands for a backup while one is brought back
                 Say("Write this down and keep it away from this phone. It is the only thing that opens a backup. Nobody can give it to you again.", Type.body, color = Ui.c.text2)
