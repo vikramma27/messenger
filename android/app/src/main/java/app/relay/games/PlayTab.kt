@@ -73,7 +73,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 /** What a game is about, in one breath. */
 fun about(kind: String) = when (kind) {
     "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
-    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time."
+    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time; two play for four words at once."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "vannam" -> "Match the colour or the number and be the first with an empty hand."
     else -> "Buy streets, build, trade, and be the last with money."
@@ -143,7 +143,7 @@ fun PlayTab() {
                 if (done.isNotEmpty()) Section("Finished")
                 done.forEach { t ->
                     val names = seatNames(t)
-                    val result = t.game?.obj("result")?.let { outcome(t.kind, it, names) } ?: "Finished"
+                    val result = t.game?.obj("result")?.let { outcome(t.plays, it, names) } ?: "Finished"
                     TableRow(t, place(t), result, { acts.run { graph.tables.leave(t.id) } }) { nav.go(Page.Game(t.id)) }
                 }
             }

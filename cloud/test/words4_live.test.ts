@@ -101,7 +101,7 @@ describe("Hushword for two: who plays four words", () => {
       await t.op(0, "start");
       assert.equal((await t.see(1)).kind, "words4");
       assert.equal((await t.op(0, "set", { four: false })).json.error, "game_started");
-      assert.equal((await t.all[0]!.do("POST", "/v1/rooms", { kind: "words4" })).json.error, "bad_request", "nobody opens a table for it by itself");
+      assert.equal((await t.all[0]!.do("POST", "/v1/rooms", { kind: "words4" })).json.error, "game_unknown", "nobody opens a table for it by itself");
     });
   });
 

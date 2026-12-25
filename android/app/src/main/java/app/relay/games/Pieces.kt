@@ -167,7 +167,7 @@ fun outcome(kind: String, result: JsonObject, names: List<String>): String {
     val won = if ("winners" in result) result.ints("winners") else listOf(result.int("winner")).filter { it >= 0 }
     val who = won.map { nameAt(names, it) }.sortedByDescending { it == "You" }
     return when {
-        who.isEmpty() -> if (kind == "words") "Nobody found it in six" else "A draw"
+        who.isEmpty() -> when (kind) { "words" -> "Nobody found it in six"; FOUR -> "Nobody found anything"; else -> "A draw" }
         who.size == 1 -> "${who[0]} won"
         else -> "${who.dropLast(1).joinToString(", ")} and ${within(who.last())} won"
     }

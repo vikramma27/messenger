@@ -181,7 +181,8 @@ fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSem
  * What somebody stumbles over who does not see the screen, or whose finger is not exact: something to touch, or to write in, that has no
  * name to be read out, or that is smaller than 24 dp to either side (Compose widens the place that takes the finger to 48 dp by itself).
  */
-fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+fun Rule.stumbles(): List<String> = stumblesIn(onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false))
+fun stumblesIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> = nodes.filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
     val c = n.config; val dp = n.layoutInfo.density.density
     val name = c.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") + c.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } +
         c.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() + c.getOrNull(SemanticsActions.OnClick)?.label.orEmpty()
@@ -207,9 +208,10 @@ fun Rule.whole(text: String): Boolean = onAllNodes(hasText(text, substring = tru
  * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.
  */
-fun Rule.crooked(): List<String> {
+fun Rule.crooked(): List<String> = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
+fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> {
     val seen = LinkedHashSet<String>()
-    onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).forEach { n ->
+    nodes.forEach { n ->
         if (n.config.getOrNull(SemanticsProperties.EditableText) != null || n.size.width == 0 || n.size.height == 0) return@forEach
         val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid)

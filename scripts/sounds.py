@@ -77,6 +77,12 @@ SOUNDS = {
     "dice": mix((0, knock(700, level=0.3)), (0.09, knock(880, level=0.38)), (0.17, knock(640, level=0.34)), (0.29, knock(800, level=0.42)), (0.43, knock(560, level=0.5))),
     "won": mix((0, pluck(C5, 1.3, 0.34)), (0.1, pluck(E5, 1.3, 0.34)), (0.2, pluck(G5, 1.3, 0.34)), (0.32, pluck(C5 * 2, 1.6, 0.36))),
     "ended": mix((0, pluck(E4, 0.5, 0.3)), (0.15, pluck(C4, 0.7, 0.3))),
+    # what a letter of Hushword is: tied in its place (thread pulled tight, wood, a clear string), laid in a loop (two soft strings, the second open), or its thread runs out
+    "tie": mix((0, swish(0.09, 0.5)), (0.06, knock(980, 0.1, 0.22)), (0.07, pluck(G5, 0.7, 0.4))),
+    "loop": mix((0, pluck(D5, 0.45, 0.24, 0.992, 4)), (0.07, pluck(A4, 0.55, 0.26, 0.992, 4))),
+    "slack": mix((0, pluck(C4 / 2, 0.22, 0.42, 0.93, 6)), (0.01, swish(0.12, 0.22))),
+    # the whole word: the cord runs through five letters and is tied off
+    "woven": mix((0, swish(0.42, 0.4)), *((0.08 * i, pluck(f, 1.1, 0.26)) for i, f in enumerate((C5, D5, E5, G5, A4 * 2))), (0.46, knock(740, 0.12, 0.25)), (0.48, pluck(C5 * 2, 1.7, 0.38)), (0.48, pluck(E5, 1.7, 0.24))),
 }
 
 if __name__ == "__main__":

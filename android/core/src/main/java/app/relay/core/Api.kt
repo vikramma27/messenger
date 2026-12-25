@@ -101,15 +101,20 @@ fun mono(): Long = System.nanoTime() / 1_000_000L
 /** [played]: turns in a row the app played for this person; [again]: this person asks for another round. */
 @Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false, val played: Int = 0, val again: Boolean = false,
     /** The app plays for this person at once (three turns ran out) until they are back: a touch of the table, or a move. */
-    val auto: Boolean = false)
+    val auto: Boolean = false,
+    /** At a table of Hushword: this person's app knows four words at once. */
+    val four: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
 /** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
 @Serializable data class Duel(val with: String, val kind: String, val won: Int = 0, val lost: Int = 0, val drawn: Int = 0, val past: String = "")
 @Serializable data class Duels(val duels: List<Duel>)
-/** [duels]: the score with each other person at the table, before the start and at the end (then the new result is already in it). */
+/**
+ * [duels]: the score with each other person at the table, before the start and at the end (then the new result is already in it).
+ * [plays]: the kind as the service says it; [kind]: the game it belongs to, by which it is named, drawn and counted.
+ */
 @Serializable
 data class Room(
-    val id: String, val kind: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
+    val id: String, @SerialName("kind") val plays: String, val secret: String, val host: Int, val status: String, val rev: Long, val seats: List<Seat>? = null, val you: Int,
     val minSeats: Int, val maxSeats: Int, val timeLeft: Long = 0, val twist: Boolean? = null, val game: JsonObject? = null, val events: List<GameEvent>? = null,
     val duels: List<Duel>? = null,
     /** [quick]: for older apps, true when there is a timer; [until]: when the service removes the table if nothing happens (0: not told). */
@@ -131,7 +136,18 @@ data class Room(
     val turnAt: Long = 0, val nudgeAt: Long = 0, val calledAt: Long = 0, val left: Boolean = false,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
-)
+    /** Hushword: whether two play for four words at once (the host chooses before the start); null from a service that does not know it. */
+    val four: Boolean? = null,
+) {
+    /**
+     * Four words are Hushword between two. While they are played the service says so in place of the kind, so that an older app says
+     * "unknown game" instead of drawing them wrongly.
+     */
+    val fourWords: Boolean get() = plays == FOUR_WORDS
+    val kind: String get() = if (fourWords) "words" else plays
+}
+
+private const val FOUR_WORDS = "words4"
 
 private val JSON = "application/json".toMediaType()
 private val BYTES = "application/octet-stream".toMediaType()
@@ -230,12 +246,14 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun rooms(): Rooms = get("/v1/rooms")
     suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels
     /** [clock]: seconds for a turn, 0 no timer ("quick" for a service that does not know the timer yet). */
-    suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (clock > 0) { put("clock", clock); put("quick", true) } })
+    suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (kind == "words") put("four", true); if (clock > 0) { put("clock", clock); put("quick", true) } })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
-    suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret) })
+    /** [four]: this app knows Hushword with four words; the service plays them only when everybody's app does. */
+    suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); put("four", true) })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
+    suspend fun setFour(id: String, four: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("four", four) })
     suspend fun setClock(id: String, clock: Int): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("clock", clock); put("quick", clock > 0) })
     suspend fun leaveRoom(id: String) { ask<JsonObject>("POST", "/v1/rooms/$id/leave", buildJsonObject { }) }
     /** [key]: the same move sent again (after a lost answer) counts once. */
