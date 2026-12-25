@@ -18,6 +18,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,12 +78,15 @@ private fun spots(): List<Spot> {
     return if (s.showStatus) Spot.entries else Spot.entries - Spot.STATUS
 }
 
+private val BAR = 80.dp
+
 /** The places of the app. The bar below them never hides and never moves. */
 @Composable
 fun Home(nav: Nav, tab: @Composable () -> Unit = { Tab(nav) }) {
     if (room() == Room.MEDIUM) Row(Modifier.fillMaxSize()) { Rail(nav); Box(Modifier.weight(1f)) { tab() } }
     else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { tab() }
+        // The bar's room is told to the page above it: a field there rises only by what the keyboard covers, not by the bar once more.
+        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).add(WindowInsets(bottom = BAR)))) { tab() }
         BottomBar(nav)
     }
 }
@@ -150,7 +159,7 @@ private fun BottomBar(nav: Nav) {
                 quadraticTo((x + w + size.width) / 2, f(1f) - swing * 2 * pluck.at(0.3f, 1f), size.width, f(1f))
             }, c.ink, style = Stroke(f(1.5f), cap = StrokeCap.Round))
             drawCircle(c.ink, f(3.5f), Offset(x, f(9.5f)))
-        }.navigationBarsPadding().height(80.dp).selectableGroup(),
+        }.navigationBarsPadding().height(BAR).selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) { spots.forEach { s -> Place(s, nav.tab == s, n[s], Modifier.weight(1f).fillMaxHeight()) { nav.tab = s } } }
 }
