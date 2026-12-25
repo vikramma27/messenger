@@ -133,7 +133,7 @@ def tab(name, pkg=A):
 
 
 def you(item, pkg=A):
-    home(pkg); tap('You', exact=True); time.sleep(1); press(item); time.sleep(1.2)
+    e2e.myself(pkg); press(item); time.sleep(1.2)
 
 
 def chat(who='Contact', pkg=A):
@@ -152,7 +152,7 @@ def other(text):
 
 
 def section(name, pkg=A):
-    home(pkg); tap('You', exact=True); time.sleep(1); press('Settings'); time.sleep(1); press(name); time.sleep(1.2)
+    e2e.myself(pkg); press('Settings'); time.sleep(1); press(name); time.sleep(1.2)
 
 
 def attach(way):
@@ -740,7 +740,7 @@ def assistant():
 
 def settings():
     def top():
-        home(A); tap('You', exact=True); take('settings-you', 'Starred messages'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
+        e2e.myself(A); take('settings-you', 'Starred messages'); press('Settings'); take('settings-home', 'Privacy', 'Notifications')
     do('settings-you settings-home', top)
 
     def profile():
