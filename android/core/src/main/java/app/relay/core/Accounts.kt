@@ -347,7 +347,7 @@ class Accounts internal constructor(private val e: Engine) {
     /** A restored backup whose account the service did not take: "Try again" on the page of a signed-out phone. */
     suspend fun enterAgain(): Me {
         check(e.signedOut.value > 0 && e.me.value?.device == 0) { "not_restored" }
-        return enter(replace = true)
+        return enter(replace = true).also { e.wanted.value = true } // it was switched off when the service said no
     }
 
     private suspend fun enter(replace: Boolean, chats: Pending? = null): Me {

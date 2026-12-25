@@ -267,6 +267,7 @@ class MoveTest {
         until("they are on the first phone") { a.text(b.id).count { it.body.startsWith("later") } == 4 }
         n.e.account.forgetHere()
         until("asks to be linked") { n.e.me.value == null && n.e.signedOut.value == 0L }
+        n.e.wanted.value = true // the app switches it on for every new account, see App.kt
         link(a, n); n.online()
         until("all of it, together") { n.text(b.id).count { it.body.startsWith("later") } == 4 }
         assertEquals(listOf("one", "two", "later 0", "later 1", "later 2", "later 3"), n.text(b.id).map { it.body })
@@ -313,6 +314,7 @@ class MoveTest {
 
         relay.up()
         b.e.kick()
+        n.e.wanted.value = false // as after the service's "this phone does not belong here": "Try again" must connect by itself
         n.e.account.enterAgain()
         n.online()
         assertEquals(0L, n.e.signedOut.value)

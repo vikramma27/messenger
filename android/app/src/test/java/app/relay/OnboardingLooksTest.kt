@@ -14,8 +14,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
+import app.relay.ui.Acts
 import app.relay.ui.AppTheme
 import app.relay.ui.Chapter
+import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.OnboardingView
 import app.relay.ui.Story
@@ -66,12 +68,13 @@ class OnboardingLooksTest {
 
     private var shown by mutableStateOf<Story?>(null)
     private var dark = false
+    private val acts by lazy { ApplicationProvider.getApplicationContext<BenchApp>().graph.let { Acts(it, it.scope) } } // the scanner tells the app lock that a picture is being chosen
 
     @Composable
     private fun Stage(still: Boolean) {
         val s = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false) { OnboardingView(s, Turns()) }
+            CompositionLocalProvider(LocalHaptics provides false, LocalActs provides acts) { OnboardingView(s, Turns()) }
         }
     }
 
