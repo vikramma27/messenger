@@ -131,7 +131,7 @@ fun NewStatusPage(camera: Boolean) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), Alignment.Center) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { focus.requestFocus() }
-                    BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
+                    BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
                     if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
                 }
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -375,14 +375,14 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
         } } }, Modifier.aspectRatio(shape).semantics { contentDescription = "Status video" })
         if (bad) Say("This video cannot be played on this phone.", color = Color.White)
         else if (!ready) Spinner(48.dp, Color.White)
-        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
+        if (s.text.isNotBlank()) Say(s.text, Type.title.written(), Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
 }
 
 @Composable
 private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
     val a = LocalActs.current
-    if (f == null) Say(s.text, Type.headline.copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
+    if (f == null) Say(s.text, Type.headline.written().copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -394,7 +394,7 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
             f.kind == FileKind.VIDEO -> VideoPlayer(f.id, { a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false)
             else -> Picture(f, Modifier.fillMaxSize().semantics { contentDescription = listOf("Status photo", which, s.text.take(200)).filter { it.isNotBlank() }.joinToString(", ") }, ContentScale.Fit, 1600, Color.Black)
         }
-        if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
+        if (s.text.isNotBlank()) Say(s.text, Type.title.written(), Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
     }
 }
 

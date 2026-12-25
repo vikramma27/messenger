@@ -453,8 +453,8 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar("Note", ::leave)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
-                Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.ink)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
-                Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.ink)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
+                Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.written().copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.ink)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
+                Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.written().copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.ink)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
             }
         }
     }

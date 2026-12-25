@@ -406,7 +406,7 @@ fun Field(
     var focused by remember { mutableStateOf(false) }
     if (label.isNotEmpty()) Say(label, Type.label, Modifier.padding(bottom = 6.dp), c.text2)
     BasicTextField(
-        value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
+        value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
         cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
             Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),

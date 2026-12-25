@@ -246,7 +246,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
             }
         }
         m.place?.let { p -> MapPicture(p, Modifier.fillMaxWidth().heightIn(min = 110.dp, max = 110.dp).clip(Shape.s)) { nav.go(Page.SeePlace(x.message.guid)) } }
-        if (m.note.isNotEmpty()) Say(m.note, Type.bodySmall)
+        if (m.note.isNotEmpty()) Say(m.note, Type.bodySmall.written())
         if (!m.off && !over) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Coming", "Perhaps", "Cannot").forEachIndexed { i, w ->
                 val n = said.values.count { it == i }

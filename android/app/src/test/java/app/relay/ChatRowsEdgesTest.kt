@@ -246,14 +246,37 @@ class ChatRowsEdgesTest {
         rule.see("Replying to")
     }
 
+    /** The app speaks English and lies the same way round on every phone: it is slid as everywhere, and nothing is mirrored by half. */
     @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
-    @Test fun inALanguageReadFromTheRightItIsSlidTheOtherWay() {
+    @Test fun onAPhoneReadFromTheRightItIsSlidAsEverywhere() {
         hears("Slide me"); talk()
-        slide("Slide me", 160f)
-        assertFalse("against it: nothing", "Replying to" in rule.words())
+        assertEquals("the page itself runs from the left", android.view.View.LAYOUT_DIRECTION_LTR, rule.activity.window.decorView.layoutDirection)
         slide("Slide me", -160f)
+        assertFalse("the other way: nothing", "Replying to" in rule.words())
+        slide("Slide me", 160f)
         rule.see("Replying to")
         rule.shot("chat-edge-right-to-left")
+    }
+
+    /** Hebrew ends at the left, with its full stop there; a sentence that begins in English stays as it is. */
+    @Test fun whatIsWrittenFromTheRightBeginsAtTheRight() {
+        fun way(text: String): androidx.compose.ui.text.style.ResolvedTextDirection {
+            val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            rule.see(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laid) }
+            return laid.first().getParagraphDirection(0)
+        }
+        val hebrew = "\u05E9\u05DC\u05D5\u05DD, 12 \u05D9\u05DE\u05D9\u05DD."
+        talk()
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(hebrew)
+        rule.waitForIdle()
+        assertEquals("while it is typed", androidx.compose.ui.text.style.ResolvedTextDirection.Rtl, way(hebrew))
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("Hello")
+        rule.waitForIdle()
+        assertEquals("English again", androidx.compose.ui.text.style.ResolvedTextDirection.Ltr, way("Hello"))
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("")
+        hears(hebrew); says("On time: $hebrew")
+        rule.see("On time")
+        rule.shot("chat-edge-hebrew")
     }
 
     @Test fun whatIsPinnedIsNamedByItsKind() {

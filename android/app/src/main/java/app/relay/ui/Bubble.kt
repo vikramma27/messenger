@@ -337,7 +337,7 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     var whole by remember { mutableStateOf(false) }
     Layout({
         Text(shown, Modifier.clearAndSetSemantics { }, color = if (italic) (if (mine) c.bubbleOutMeta else c.text2) else Color.Unspecified,
-            style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
+            style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).written().let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
         Meta(x, t)
     }, Modifier.padding(start = 14.dp, end = 13.dp, top = 9.dp, bottom = 9.dp)) { m, k ->
         val body = m[0].measure(k.copy(minWidth = 0, minHeight = 0))

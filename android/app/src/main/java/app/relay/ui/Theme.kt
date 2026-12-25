@@ -123,6 +123,12 @@ fun TextStyle.forText(text: CharSequence): TextStyle = if (text.none { it in '\u
     lineHeight = when (fontSize.value) { 17f -> 28.sp; 15f -> 24.sp; 14f -> 22.sp; else -> (fontSize.value * if (fontSize.value > 20) 1.4f else 1.55f).sp }, letterSpacing = 0.sp,
 )
 
+/**
+ * For what a person wrote themself, alone in its field or bubble: Arabic, Hebrew and their like begin at the right and end at the left, with
+ * their full stop there as well. The app's own sentences and lists run from the left on every phone, also with such a name in them.
+ */
+fun TextStyle.written(): TextStyle = copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content)
+
 object Shape {
     val tie = 6.dp
     val xs = RoundedCornerShape(6.dp)
