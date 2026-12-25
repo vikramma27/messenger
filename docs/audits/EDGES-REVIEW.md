@@ -61,3 +61,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 |---|---|---|
 | The app lock closes while somebody types in a sheet (a name for a contact, a new list, a folder, the name of a note, a reminder) | the sheet came back empty or not at all; now every sheet with words comes back with them | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
 | The app lock is switched on again with a code set long ago | it took the old code without asking, and who had forgotten it was locked out for good; now it asks for the code first | `LockTest.theCodeStaysForHiddenChats` |
+| A status, a request or an unsent message arrives while the app is just looking which notifications have lost their reason | the new notification could go in the moment it was shown; now the app looks a second time before it takes one away | `NotifyLevelsTest.aListFromAMomentAgoTakesNothingAway` |

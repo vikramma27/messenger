@@ -23,6 +23,8 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.work.Notifier
 import app.relay.work.Timers
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,6 +141,18 @@ class NotifyLevelsTest {
 
             rule.work { e.chats.read(b.id) }
         }
+    }
+
+    /** The list of what is new was drawn up a moment before the status came, and is looked at a moment after its notification was shown. */
+    @Test fun aListFromAMomentAgoTakesNothingAway() {
+        rule.work { e.tx { put(contact(b.id)!!.copy(favourite = true)) }; b.e.chats.postStory("Good morning", 0, null, 24, emptySet()) }
+        waitFor("the status") { shown("s-${b.id}") != null }
+        var looks = 0
+        rule.work { app.graph.notifier.only("s-", flow { emit(if (looks++ == 0) emptyList() else listOf(b.id)) }) }
+        assertEquals("it looked twice", 2, looks)
+        assertNotNull("the notification is still there", shown("s-${b.id}"))
+        rule.work { app.graph.notifier.only("s-", flowOf(emptyList())) }
+        assertNull("without a reason it goes", shown("s-${b.id}"))
     }
 
     /** A notification goes when its reason has gone, whatever took it away. */

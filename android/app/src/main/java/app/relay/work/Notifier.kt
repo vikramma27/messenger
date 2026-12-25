@@ -62,6 +62,7 @@ import app.relay.core.Bond
 import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -161,14 +162,24 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
         // A notification goes when its reason has gone, wherever that happened: in the app, on the other phone, or by the clock.
-        graph.scope.launch { e.dao.bondFlow(Bond.ASKING).collect { all -> only("a-", all.map { it.id }) } }
-        graph.scope.launch { e.dao.freshStatusFlow().collect { all -> only("s-", all) } }
-        graph.scope.launch { e.dao.stuckFlow().collect { all -> only("l-", all) } }
+        graph.scope.launch { only("a-", e.dao.bondFlow(Bond.ASKING).map { all -> all.map { it.id } }) }
+        graph.scope.launch { only("s-", e.dao.freshStatusFlow()) }
+        graph.scope.launch { only("l-", e.dao.stuckFlow()) }
     }
 
-    /** Of the notifications of this kind only those of [ids] stay. */
-    private fun only(kind: String, ids: List<String>) = runCatching {
-        system.activeNotifications.filter { it.id == MESSAGE && it.tag?.startsWith(kind) == true && it.tag.removePrefix(kind) !in ids }.forEach { manager.cancel(it.tag, MESSAGE) }
+    /**
+     * Of the notifications of this kind only those stay that [reasons] still holds. A list can be a moment older than a notification
+     * that has just been shown, so nothing goes before a second look, and what was shown again meanwhile stays.
+     */
+    internal suspend fun only(kind: String, reasons: Flow<List<String>>) {
+        fun there() = runCatching { system.activeNotifications.filter { it.id == MESSAGE && it.tag?.startsWith(kind) == true } }.getOrDefault(emptyList())
+        reasons.collect { ids ->
+            val old = there().filter { it.tag.removePrefix(kind) !in ids }
+            if (old.isEmpty()) return@collect
+            val now = reasons.first()
+            val shown = there().associate { it.tag to it.postTime }
+            old.filter { it.tag.removePrefix(kind) !in now && shown[it.tag] == it.postTime }.forEach { manager.cancel(it.tag, MESSAGE) }
+        }
     }
 
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
