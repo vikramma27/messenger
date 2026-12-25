@@ -30,7 +30,7 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 
 ## App (version 1, not released yet, so no migration exists)
 
-- **Kv** — own account, settings, small notes of the app (among them `signup`: a sign-up whose answer has not come yet, `at/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part): `k`, `v`. Key: k
+- **Kv** — own account, settings, small notes of the app (among them `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
 - **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour). Key: id
 - **Member** — who is in a group: `chat`, `who`, `admin`. Key: chat, who

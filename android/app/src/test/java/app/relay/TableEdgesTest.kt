@@ -363,7 +363,7 @@ class TableEdgesTest {
         rule.work { e.tx { e.db.openHelper.writableDatabase.execSQL("DROP TRIGGER full") } }
         rule.work { mine(0, t.id) }
         val rev = tables()[t.id]!!.rev
-        until("written down") { runBlocking { e.tx { kv("games/tables") } }?.v?.decodeToString()?.contains("\"rev\":$rev") == true }
+        until("written down") { runBlocking { e.tx { kv("games/tables") } }?.decodeToString()?.contains("\"rev\":$rev") == true }
     }
 
     // ---- something comes over the table
