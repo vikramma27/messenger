@@ -113,7 +113,7 @@ fun PlayTab() {
                 }
                 if (closed.isNotEmpty()) Section("Closed")
                 closed.forEach { (id, x) ->
-                    ClosedRow(x.kind, if (x.out) "You missed three turns in a row, so the app took you out of this game." else "Closed or left while this phone was away.") { acts.graph.tables.forget(id) }
+                    ClosedRow(x.kind, "Closed or left while this phone was away.") { acts.graph.tables.forget(id) }
                 }
                 Section(if (tables.isEmpty() && fresh) "Start a game with people you know" else "Start a game")
                 val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
@@ -127,7 +127,7 @@ fun PlayTab() {
                 else Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
                     listOf(2, 3).fold(gameKinds) { left, n -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { left.take(n).forEach { tile(it, Modifier.weight(1f)) } }; left.drop(n) }
                 }
-                if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: a turn can take up to a day. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
+                if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)
                 if (done.isNotEmpty()) Section("Finished")

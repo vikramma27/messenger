@@ -147,7 +147,7 @@ fun GamePage(room: String, secret: String) {
             failed = whyNot(x)
         }
     }
-    LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" }
+    LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" } // a page opened from the chat, and back
     // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -158,7 +158,7 @@ fun GamePage(room: String, secret: String) {
     // My turn comes while a face is shown large: the board is given back its room.
     val myTurnNow = t?.myTurn() == true
     LaunchedEffect(myTurnNow) { if (myTurnNow) callRoom?.grown?.value = null }
-    DisposableEffect(room) { onDispose { engine.open.value = null } }
+    DisposableEffect(room) { onDispose { engine.open.compareAndSet("game/$room", null) } } // the next page may be there already, also another table
     // The screen going off or another app in front ends being at the table at once, not only when the whole app stops.
     // Opening the table again (the page, or the app coming back to it) is being back: the app stops playing for this person.
     val owner = LocalLifecycleOwner.current
@@ -191,9 +191,11 @@ fun GamePage(room: String, secret: String) {
         run { tables.act(room, move) }
     }
     fun leave() {
+        if (gone) return
         gone = true
-        acts.run(onDone = { nav.back() }) { graph.tables.leave(room) }
+        acts.run(onDone = { if ((nav.stack.lastOrNull() as? Page.Game)?.room == room) nav.back() }) { try { graph.tables.leave(room) } catch (x: Exception) { gone = false; throw x } }
     }
+    val soon = startsSoon(t)
 
     Column(Modifier.fillMaxSize()) {
         TopBar(t?.let { gameName(it.kind) } ?: "Game", { nav.back() }) {
@@ -232,7 +234,7 @@ fun GamePage(room: String, secret: String) {
         ) { TableWithRoom(callRoom, t?.let { roomCardsOf(it, seatNames(it), roomCards.value, reel?.playing == true) }.orEmpty(), t?.kind.orEmpty(), t == null || t.status == "lobby") {
             val why = failed
             when {
-                t == null && closed != null -> Empty("This table is closed", if (closed.out) "You missed three turns in a row, so the app took you out of this game. The others play on." else "It was closed or left while this phone was away. A table closes when everybody has left it, or after a week without a move.", action = "Back") { tables.forget(room); nav.back() }
+                t == null && closed != null -> Empty("This table is closed", "It was closed or left while this phone was away. $CLOSES", action = "Back") { tables.forget(room); nav.back() }
                 t == null && why != null -> Empty("This table is not open", why)
                 t == null -> Skeleton(4)
                 t.kind == "santhai" -> Empty("This game is no longer part of the app", "Bazaar was taken out. The other games are on the Play page.")
@@ -244,7 +246,7 @@ fun GamePage(room: String, secret: String) {
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
                 }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, seatNames(t), sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
                     val names = seatNames(t)
-                    val busy = sending || !connected || t.status != "playing"
+                    val busy = sending || !connected || t.status != "playing" || soon
                     // The result waits until the board has played the last move: never two big scenes at once.
                     val header: @Composable () -> Unit = { if (t.status == "done" && reel?.playing != true) Finished(t, names, sending || !connected, { run { tables.op(room, "again") } }) { run { tables.op(room, "rematch") } } }
                     when (t.kind) {
@@ -438,6 +440,15 @@ private fun news(t: Table, names: List<String>): List<String> {
     }
 }
 
+/** Whether the common count-in before the first turn still runs: until it is over the service takes no move, also when the opening cloth was touched away. */
+@Composable
+private fun startsSoon(t: Table?): Boolean {
+    val end = if (t == null || t.startsIn <= 0 || t.got <= 0) 0L else t.got + t.startsIn
+    var soon by remember(end) { mutableStateOf(end > mono()) }
+    LaunchedEffect(end) { while (end > mono()) delay(minOf(100L, end - mono()).coerceAtLeast(1)); soon = false }
+    return soon
+}
+
 /** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
 @Composable
 internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onBack: () -> Unit, onPlayFor: () -> Unit) {
@@ -465,7 +476,7 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
     val line = when {
         counting > 0 -> "Get ready: the game begins in ${(counting + 999) / 1000}"
         t.away && !mine -> "$who has no connection. Their time starts when they are back."
-        t.nudged > 0 && mine -> "The others nudged you. They are waiting for your move."
+        t.nudged > 0 && mine && t.nudgeAt > 0 -> "The others nudged you. They are waiting for your move."
         t.nudged > 0 -> "$who was nudged."
         t.canNudge || t.canPlayFor -> "The table has waited a whole day."
         t.resting && seats.getOrNull(t.you)?.auto != true -> "Everybody is away. The table waits."
@@ -502,9 +513,11 @@ internal fun closing(c: Context, t: Table, now: Long = System.currentTimeMillis(
     return "Nothing has happened here for a while. The table will be removed ${app.relay.ui.dayAndTimeIn(c, t.until)}, unless somebody plays."
 }
 
+private const val CLOSES = "A table closes when everybody has left it, or when nobody has played at it for long: a week, or thirty days in the middle of a game."
+
 /** Why a table cannot be opened, in the words of a table rather than of a person. */
 private fun whyNot(x: Exception): String = when ((x as? Refused)?.code) {
-    "not_found" -> "The table was closed. A table closes when everybody has left it, or after a week without a move."
+    "not_found" -> "The table was closed. $CLOSES"
     "game_started" -> "This game began without you. Ask for a seat at the next round."
     "room_full" -> "All seats at this table are taken."
     else -> explain(x)
@@ -607,7 +620,7 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "A letter that you use twice is coloured twice only if the word has it twice. Green ones are given first, then yellow from the left.",
         "You have eight guesses. Found within six, you win. The last two are extra time: the word can still be found, but that is no win.",
         "A word that is not in the list costs no guess. The others see your colours, never your letters. Fewest guesses win; the same number shares the place.",
-        "Nobody is hurried while all are guessing. When somebody has finished, the others have ten minutes.",
+        "Everybody guesses at their own pace, also after somebody has finished. Only a turn timer gives each guess its time.",
     )
     "beads" -> listOfNotNull(
         "You choose one of seven threads. The bead falls to the lowest free place; six fit on a thread.",

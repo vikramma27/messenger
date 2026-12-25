@@ -48,7 +48,13 @@ fun explain(x: Throwable): String = when (x) {
         "unknown_word" -> "This word is not in the list. It costs no guess."
         "game_over", "not_playing" -> "This game is over."
         "already_used" -> "This code was already used. Show a new one."
-        else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; else -> "The service said no (${x.code})." }
+        "too_soon" -> "Somebody did this a moment ago. Wait a little, then try again."
+        "is_here" -> "They have the table open already."
+        "not_yet" -> "The game has not begun yet."
+        "not_done" -> "This round is not over yet."
+        "seat" -> "This seat has just changed. Look at the table again."
+        "already_yours" -> "This account was opened from this phone already. Try again to go on with it."
+        else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; 400 -> "The service did not understand this. Update the app, then try again."; else -> "The service did not take this. Try again later." }
     }
     is SSLException -> "This network does not let the app reach the real service safely. Try another network."
     else -> when (Trouble.of(x)) {

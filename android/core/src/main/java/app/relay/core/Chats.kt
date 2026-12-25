@@ -399,7 +399,7 @@ class Chats internal constructor(private val e: Engine) {
     /** Messages that arrive while the chat is on screen are read together, not one by one. */
     internal fun readSoon(chat: String) {
         reading?.cancel()
-        reading = e.scope.launch { delay(400); if (e.open.value == chat) read(chat) }
+        reading = e.scope.launch { delay(400); if (e.shows(chat)) read(chat) }
     }
 
     suspend fun read(chat: String) = e.tx {

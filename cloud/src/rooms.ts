@@ -80,6 +80,7 @@ export class Room {
   turns: number[] = [];
   waits: number[] = [];
   calls: number[] = []; // per seat: when the others last called this person back, until they come
+  nudges: number[] = []; // per seat: when this person was last nudged, until they do something or their turn is over
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
@@ -130,6 +131,7 @@ export class Rooms {
         r.turns = nums(o.turns);
         r.waits = nums(o.waits);
         r.calls = nums(o.calls);
+        r.nudges = nums(o.nudges);
         r.key = typeof o.key === "string" ? o.key : "";
         r.nudged = Number(o.nudged ?? 0);
         r.lastNudge = Number(o.lastNudge ?? 0);
@@ -278,7 +280,7 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, lastCall: r.lastCall,
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, lastCall: r.lastCall,
       }),
     );
   }
@@ -346,6 +348,7 @@ export class Rooms {
       r.key = "";
       r.turns = [];
       r.waits = [];
+      r.nudges = [];
       return;
     }
     const all = r.game.waiting?.();
@@ -358,6 +361,7 @@ export class Rooms {
     const on1 = (i: number): boolean => on.includes(i) && person(i);
     r.waits = r.seats.map((_, i) => (!on1(i) ? 0 : i === acted ? now : (r.turns[i] ?? 0) > 0 ? r.waits[i] || now : same ? r.since : now));
     r.turns = r.seats.map((_, i) => (!on1(i) ? 0 : r.turns[i] || (same ? r.since : now)));
+    r.nudges = r.seats.map((_, i) => (on1(i) && i !== acted ? r.nudges[i] ?? 0 : 0));
     if (key !== r.key) {
       r.key = key;
       r.since = now;
@@ -455,7 +459,7 @@ export class Rooms {
     // turn, when the last nudge was, and when somebody called them back (for an hour, or until they come).
     if (you >= 0) {
       if (r.status === "playing" && (r.turns[you] ?? 0) > 0) v.turnAt = r.turns[you];
-      if (r.nudged > 0) v.nudgeAt = r.lastNudge;
+      if ((r.nudges[you] ?? 0) > 0) v.nudgeAt = r.nudges[you];
       if ((r.calls[you] ?? 0) > Date.now() - CALL_LIFE) v.calledAt = r.calls[you];
     }
     if (r.game) v.game = r.game.view(you);
@@ -569,6 +573,7 @@ export class Rooms {
         if (slow.length === 0 || Date.now() - rm.lastNudge < this.h.cfg.nudgeAfterMs) throw conflict("too_soon");
         rm.nudged++;
         rm.lastNudge = Date.now();
+        rm.nudges = rm.seats.map((_, i) => (slow.includes(i) ? rm.lastNudge : rm.nudges[i] ?? 0));
         return finish([{ type: "nudge", seat: me, data: null }], -2, slow);
       }
       case "action": {

@@ -114,6 +114,10 @@ class Engine(
 
     /** The chat on screen, so its messages are read at once and raise no notification. */
     val open = MutableStateFlow<String?>(null)
+    /** The chat shown in a sheet over what is [open], as at a game table. */
+    val beside = MutableStateFlow<String?>(null)
+    /** Whether this chat is in front of the person: what comes is read at once. */
+    fun shows(chat: String) = open.value == chat || beside.value == chat
 
     /** Set by the app: a call with this id runs here, so its signals count also from somebody who was added to it and is no contact. */
     @Volatile var callOpen: (String) -> Boolean = { false }
@@ -673,7 +677,7 @@ class Engine(
             delay((presenceLimit / 6).coerceIn(200, 15_000))
             val t = now()
             live.update { all -> if (all.values.none { it.online && t - it.heard > presenceLimit }) all else all.mapValues { (_, v) -> if (v.online && t - v.heard > presenceLimit) v.copy(online = false, seen = v.heard, typingUntil = 0) else v } }
-            val chat = open.value ?: continue
+            val chat = beside.value ?: open.value ?: continue
             if (t - told < 60_000 || online.value != Online.ON) continue
             told = t
             if (tx { contact(chat)?.bond } == Bond.FRIEND) chats.hereIAm(listOf(chat))

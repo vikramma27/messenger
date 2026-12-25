@@ -90,6 +90,14 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
 
+/** Whether what asked is still on screen, for work that takes a moment and then leads somewhere. */
+@androidx.compose.runtime.Composable
+fun rememberThere(): () -> Boolean {
+    val there = androidx.compose.runtime.remember { java.util.concurrent.atomic.AtomicBoolean(true) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { there.set(false) } }
+    return there::get
+}
+
 /** Runs what a tap asks for, outlives the screen, and says so when it fails. */
 @Stable
 class Acts(val graph: Graph, private val scope: CoroutineScope) {

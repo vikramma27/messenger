@@ -30,6 +30,8 @@ import app.relay.core.ChatKind
 import app.relay.core.Contact
 import app.relay.core.Engine
 import app.relay.core.Event
+import app.relay.core.Kv
+import app.relay.core.json
 import app.relay.core.FileKind
 import app.relay.core.FileState
 import app.relay.core.Message
@@ -41,9 +43,13 @@ import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
 import app.relay.ui.gameName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import app.relay.ui.preview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -376,34 +382,34 @@ class Notifier(private val graph: Graph) {
         return IconCompat.createWithBitmap(out)
     }
 
-    private val turns = HashMap<String, Long>()
-    private val nudges = HashMap<String, Long>()
+    /** What was said of a table last, by the service's times; [done]: how many had finished where all play at once. */
+    @Serializable private data class Said(val turn: Long = 0, val nudge: Long = 0, val call: Long = 0, val done: Int = 0)
 
-    private fun table(e: Engine, x: Event.Table) {
+    /**
+     * The service tells of every table again on each connection, so the phone keeps what it has said, also when the app is ended.
+     * Each turn, each nudge and each call back is said once; what the person sees because the table is open counts as said.
+     */
+    private suspend fun table(e: Engine, x: Event.Table) {
         val r = x.room
-        val mine = r.status == "playing" && (r.game?.get("turn") as? kotlinx.serialization.json.JsonPrimitive)?.content == r.you.toString()
         val key = "g-${r.id}"
+        val mine = r.turnAt > 0 && r.status == "playing" && !r.left // where all play at once: everybody who still guesses
+        val done = if (mine && r.kind == "words") (r.game?.get("players") as? JsonArray).orEmpty().count { ((it as? JsonObject)?.get("done") as? JsonPrimitive)?.booleanOrNull == true } else 0
+        val now = Said(if (mine) r.turnAt else 0, if (mine) r.nudgeAt else 0, r.calledAt, done)
+        val was = e.tx {
+            val all = kv(SAID)?.let { runCatching { json.decodeFromString(SAID_OF, it.decodeToString()) }.getOrNull() }.orEmpty()
+            if (all[r.id] != now) put(Kv(SAID, json.encodeToString(SAID_OF, (all - r.id + (r.id to now)).filterValues { it != Said() }.entries.toList().takeLast(50).associate { it.toPair() }).encodeToByteArray()))
+            all[r.id] ?: Said()
+        }
         val looking = e.open.value == "game/${r.id}" && graph.visible.value
-        // Somebody at the table calls this person back (they are not at it): said once for each call.
-        val call = r.events.orEmpty().firstOrNull { it.type == "call" && (it.data as? JsonObject)?.get("to")?.jsonPrimitive?.intOrNull == r.you }
-        if (call != null && !looking) {
-            if (e.settings.value.notify) show(key, base(GAMES, "The others are waiting for you at the table", gameName(r.kind), open = "game/${r.id}"))
-            return
+        if (looking || !mine && r.calledAt == 0L) return manager.cancel(key, MESSAGE)
+        val (title, text) = when {
+            now.call > was.call -> "The others are waiting for you at the table" to gameName(r.kind)
+            now.nudge > was.nudge -> "The others are waiting for your move" to "${gameName(r.kind)}: you were nudged."
+            now.done > was.done -> "The others are waiting for your word" to gameName(r.kind)
+            now.turn > was.turn -> "Your turn" to gameName(r.kind)
+            else -> return
         }
-        if (!mine || looking) { manager.cancel(key, MESSAGE); turns.remove(r.id); return }
-        // Without a timer, after a day of waiting, the others may nudge: said once for each nudge.
-        if (r.nudged > 0 && nudges[r.id] != r.nudged.toLong()) {
-            nudges[r.id] = r.nudged.toLong()
-            turns[r.id] = 1L // this is the news of this turn
-            if (e.settings.value.notify) show(key, base(GAMES, "The others are waiting for your move", "${gameName(r.kind)}: you were nudged.", open = "game/${r.id}"))
-            return
-        }
-        // Where all play at once it is always everybody's turn: news is only the start, and that somebody has finished and now waits.
-        val waits = r.kind == "words" && r.events.orEmpty().any { it.type == "found" || it.type == "missed" || it.type == "stopped" }
-        if (r.kind == "words" && !waits && !r.events.isNullOrEmpty()) return
-        if (waits) turns.remove(r.id)
-        if (!e.settings.value.notify || turns.put(r.id, 1L) != null) return // one per turn
-        show(key, base(GAMES, if (waits) "The others are waiting for your word" else "Your turn", gameName(r.kind), open = "game/${r.id}"))
+        if (e.settings.value.notify) show(key, base(GAMES, title, text, open = "game/${r.id}"))
     }
 
     fun link(): Notification = NotificationCompat.Builder(app, CONNECTION).setSmallIcon(R.drawable.mark).setContentTitle("Ready to receive").setContentText("Messages and calls arrive over the app's own line")
@@ -434,6 +440,8 @@ class Notifier(private val graph: Graph) {
         PendingIntent.FLAG_UPDATE_CURRENT or if (mutable && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else if (mutable) 0 else PendingIntent.FLAG_IMMUTABLE)
 
     companion object {
+        internal const val SAID = "games/said"
+        private val SAID_OF = MapSerializer(String.serializer(), Said.serializer())
         const val MESSAGES = "messages"; const val GROUPS = "groups"; const val QUIET = "quiet"; const val GAMES = "games"; const val CALLS = "calls"; const val ONGOING = "ongoing"
         const val MISSED = "missed"; const val REMIND = "remind"; const val CONNECTION = "connection"
         const val MESSAGE = 1; const val LINK = 2; const val CALL = 3; const val PLACE = 4; const val MODEL = 5

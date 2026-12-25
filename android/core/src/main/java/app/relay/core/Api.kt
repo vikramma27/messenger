@@ -124,6 +124,11 @@ data class Room(
     val here: List<Int> = emptyList(), val startsIn: Long = 0,
     /** The app would play for everybody: the table waits, without moves and without time, until one of them is back. */
     val resting: Boolean = false,
+    /**
+     * What makes news of this table, by the service's time, 0 when there is none: since when it is this person's turn, when they
+     * were last nudged, when the others called them back. [left]: this person left the table on another of their phones.
+     */
+    val turnAt: Long = 0, val nudgeAt: Long = 0, val calledAt: Long = 0, val left: Boolean = false,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
 )

@@ -82,9 +82,7 @@ internal object TableStrips { var shown by mutableIntStateOf(0) }
 
 /** Sets up a table for the game (with the timer the person chose last, none at first) and asks everybody in the call to sit down. */
 internal suspend fun Graph.setTable(kind: String): String {
-    val t = tables.create(kind)
-    calls.offerTable(t.id, t.secret, t.kind)
-    return t.id
+    return tables.open(kind) { t -> calls.offerTable(t.id, t.secret, t.kind) }.id
 }
 
 /** Opens the table in the app's main window; the call folds into it. */

@@ -20,18 +20,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import app.relay.core.Room as Table
 
-/** A table that went away while this person sat at it. [out]: the app took them out after three missed turns in a row. */
-@Serializable data class Closed(val kind: String, val out: Boolean = false)
+/** A table that went away while this person sat at it. */
+@Serializable data class Closed(val kind: String)
 
-/** What the phone keeps of the games, so that they are there without a connection: [at] is when the service last told it. */
 /** A fleeting signal from somebody at a table: [what] ("aim", "shake", "hold", "typing", "cheer"), one small number, when it came ([mono]). */
 data class Live(val what: String, val value: Int, val at: Long)
 
+/** What the phone keeps of the games, so that they are there without a connection: [at] is when the service last told it. */
 @Serializable private class Kept(val at: Long = 0, val rooms: List<Table> = emptyList(), val closed: Map<String, Closed> = emptyMap())
 
 /** The tables this person sits at, as the server last told them, kept on the phone between starts. */
@@ -158,11 +160,12 @@ class Tables(private val graph: Graph) {
     /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
     internal fun keep(answer: Table, asked: Long?) {
         val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
+        if (r.left) { all.update { it - r.id }; forget(r.id); return } // left on another phone of this person: no news to them
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
             val me = graph.engine.me.value?.id
             if (all.value.containsKey(r.id) || r.seats.orEmpty().any { it.account == me }) {
-                gone.update { it + (r.id to Closed(r.kind, out = r.seats.orEmpty().any { it.account == me && it.left && it.played >= 3 })) }
+                gone.update { it + (r.id to Closed(r.kind)) }
                 all.update { it - r.id }
             }
             return
@@ -223,13 +226,20 @@ class Tables(private val graph: Graph) {
     suspend fun back(id: String) { if (all.value[id]?.let { t -> t.seats?.getOrNull(t.you)?.auto } == true) op(id, "back") }
 
     suspend fun leave(id: String) {
-        net().leaveRoom(id)
+        try { net().leaveRoom(id) } catch (x: Refused) { if (x.status != 404) throw x } // not there any more, or left on another phone: that is what was wanted
         all.update { it - id }
         forget(id)
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */
     suspend fun create(kind: String, clock: Int? = null): Table { val seconds = clock ?: lastClock(); return ask { net().createRoom(kind, seconds) } }
+
+    /** A new table that somebody else or the app shall sit at. If that fails ([seat] throws), no empty table is left behind. */
+    suspend fun open(kind: String, seat: suspend (Table) -> Unit): Table {
+        val t = create(kind)
+        try { seat(t) } catch (x: Throwable) { withContext(NonCancellable) { runCatching { leave(t.id) } }; throw x }
+        return t
+    }
 
     companion object {
         private const val KEY = "games/tables"

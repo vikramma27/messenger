@@ -169,9 +169,9 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     val admin = members.find { it.contact.id == me }?.admin == true
 
     LifecycleResumeEffect(chat) {
-        if (!embedded) e.open.value = chat
+        (if (embedded) e.beside else e.open).value = chat
         a.run { chats.read(chat); if (x.chat.kind == ChatKind.DIRECT) chats.hereIAm(listOf(chat)) else chats.hereIAm(engine.tx { members(chat) }.filter { it != me }.take(50)) }
-        onPauseOrDispose { if (e.open.value == chat) e.open.value = null }
+        onPauseOrDispose { (if (embedded) e.beside else e.open).compareAndSet(chat, null) }
     }
     val looks = LocalLooks.current
     // Stay at the newest message, unless the person has scrolled away to read.

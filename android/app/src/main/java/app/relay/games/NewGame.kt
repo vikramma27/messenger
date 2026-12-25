@@ -61,6 +61,7 @@ fun ChatRows(chats: List<ChatItem>, enabled: Boolean, onPick: (String) -> Unit) 
 fun NewGamePage(kind: String, chat: String?) {
     val acts = LocalActs.current
     val nav = LocalNav.current
+    val page = Page.NewGame(kind, chat)
     var busy by remember { mutableStateOf(false) }
 
     // Without a chat the second seat goes to the app; more can be added in the lobby.
@@ -69,9 +70,10 @@ fun NewGamePage(kind: String, chat: String?) {
         busy = true
         acts.run {
             try {
-                val t = graph.tables.create(kind)
-                if (target != null) chats.inviteToGame(target, t) else if (!alone) graph.tables.op(t.id, "addBot")
-                nav.replace(Page.Game(t.id, t.secret))
+                val t = graph.tables.open(kind) { t -> if (target != null) chats.inviteToGame(target, t) else if (!alone) graph.tables.op(t.id, "addBot") }
+                val table = Page.Game(t.id, t.secret)
+                // Whoever has gone back meanwhile is not pulled to the table: it says where it is.
+                if (nav.stack.lastOrNull() == page) nav.replace(table) else say("Your table is open. You find it under Play.", "Open") { nav.go(table) }
             } finally {
                 busy = false
             }
@@ -106,6 +108,7 @@ fun PlayWith(chat: String, name: String, onClose: () -> Unit) {
     val acts = LocalActs.current
     val nav = LocalNav.current
     var busy by remember { mutableStateOf<String?>(null) }
+    val there = rememberThere()
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             Say("Play with $name", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
@@ -114,12 +117,12 @@ fun PlayWith(chat: String, name: String, onClose: () -> Unit) {
                 Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", enabled = busy == null, end = { if (busy == kind) Spinner(24.dp) else Emblem(kind, 36.dp, gameDye(kind).solid) }) {
                     if (busy != null) return@Item
                     busy = kind
+                    val from = nav.stack.lastOrNull()
                     acts.run {
                         try {
-                            val t = graph.tables.create(kind)
-                            chats.inviteToGame(chat, t)
-                            onClose()
-                            nav.go(Page.Game(t.id, t.secret))
+                            val t = graph.tables.open(kind) { chats.inviteToGame(chat, it) }
+                            val table = Page.Game(t.id, t.secret)
+                            if (there() && nav.stack.lastOrNull() == from) { onClose(); nav.go(table) } else say("Your table is open. You find it under Play.", "Open") { nav.go(table) }
                         } finally {
                             busy = null
                         }

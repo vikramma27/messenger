@@ -133,7 +133,7 @@ internal class Inbox(private val e: Engine) {
     private fun Tx.content(m: Me, chat: String, from: String, device: Int, p: Packet, ts: Long) {
         val mine = from == m.id
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
-            val here = e.open.value == chat
+            val here = e.shows(chat)
             val x = Message(guid = p.id, chat = chat, sender = from, mine = mine, at = ts, kind = kind, body = body, extra = extra, reply = reply,
                 state = if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
                 expiresAt = if (mine && timer > 0) ts + timer * 1000L else 0)
