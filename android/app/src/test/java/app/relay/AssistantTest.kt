@@ -407,11 +407,15 @@ class AssistantTest {
         assertEquals("the simple replies, not the weak model", Simple.replies("Saptiya? Enna panra?"), a.replies("c5"))
     } }
 
-    /** Which languages each model is offered for, as measured: Qwen3 English only, Gemma all three; an unmeasured model English only. */
+    /** Which languages each model is offered for, as measured: Qwen3 English only, the smaller Gemma 4 no Tanglish, the larger all three; an unmeasured model English only. */
     @Test fun eachModelIsOfferedOnlyForTheLanguagesItWrites() {
         val small = MODELS.first { it.name == "Qwen3 0.6B" }; val large = MODELS.first { it.name == "Gemma 4 E2B" }
         assertTrue(small.writes("en")); assertFalse(small.writes("ta")); assertFalse(small.writes("tl"))
-        assertTrue(large.writes("ta") && large.writes("tl"))
+        assertTrue(large.writes("ta")); assertFalse(large.writes("tl"))
+        assertFalse("one kept on the phone since an earlier version", Model("x", "Gemma 4 E2B", "", "", 1, "", 8, 10_000, languages = "en ta tl").writes("tl"))
+        assertFalse("not measured", Model("x", "Gemma 3 1B", "", "", 1, "", 4, 5_000).writes("ta"))
+        assertTrue("Tanglish" in Catalogue.about("gemma-4-E4B-it-litert-lm") && "No Tanglish" in Catalogue.about("gemma-4-E2B-it-litert-lm"))
+        assertTrue("the advice leads to a model that can", Model("x", "Gemma 4 E4B", "", "", 1, "", 9, 10_000).writes("tl") && "Gemma 4 E4B" in app.relay.ai.cannot("Gemma 4 E2B", "tl") && "Gemma 4 E2B" in app.relay.ai.cannot("Qwen3 0.6B", "ta"))
         assertFalse(Model("x", "Qwen3 1.7B", "", "", 1, "", 4, 5_000).writes("ta"))
         assertTrue(Model("x", "Gemma 4 E4B", "", "", 1, "", 9, 10_000).writes("tl"))
         assertTrue("an old note without languages still reads", kotlinx.serialization.json.Json.decodeFromString<Model>("""{"id":"x","name":"Phi","about":"","url":"","size":1,"sha256":"","memory":4,"reach":1}""").writes("en"))

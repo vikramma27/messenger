@@ -73,11 +73,11 @@ class Catalogue(private val c: Context, private val site: String = "https://hugg
         }.take(20)
 
         fun title(repo: String) = repo.replace(Regex("-(litert-lm|litertlm|litert|it|instruct|chat)\\b", RegexOption.IGNORE_CASE), "").replace('-', ' ').replaceFirstChar(Char::uppercase)
-        fun about(repo: String) = when { repo.startsWith("gemma", true) -> "Good at English, Tamil and Tanglish."; else -> "English only: it does not answer in Tamil or Tanglish." }
+        fun about(repo: String) = when (tongues(title(repo))) { "en ta tl" -> GEMMA_LARGE; "en ta" -> GEMMA_SMALL; else -> "English only: it does not answer in Tamil or Tanglish." }
         /** Memory in GB with which a model runs without pushing everything else out. */
         fun memory(size: Long) = ceil(size * 1.5 / 1e9 + 3).toInt()
 
-        /** The one to take when nobody wants to choose: the largest Gemma that fits well, because it knows Tamil, or else the small one. */
-        fun best(all: List<Model>, memory: Int): Model? = all.filter { it.memory <= memory && it.name.startsWith("Gemma") }.maxByOrNull { it.size } ?: all.filter { it.memory <= memory }.minByOrNull { it.size }
+        /** The one to take when nobody wants to choose: the largest that fits well and writes Tamil, or else the small one. */
+        fun best(all: List<Model>, memory: Int): Model? = all.filter { it.memory <= memory && it.writes("ta") }.maxByOrNull { it.size } ?: all.filter { it.memory <= memory }.minByOrNull { it.size }
     }
 }

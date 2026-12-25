@@ -21,6 +21,18 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 | Maps | OpenStreetMap pictures and search, drawn by the app | commercial map services, an offline map | Free, no key. Costs privacy: OpenStreetMap sees the map area and the phone's address, so the setting "Maps" switches it off. |
 | Scheduled messages | The phone (alarm + engine) | A timer in the service | The service would have to keep content or a key until the time (DECISIONS 23). |
 
+## The assistant's models, measured
+
+47 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
+
+| Model | Download | Memory at most | First word | English | Tamil | Tanglish |
+|---|---|---|---|---|---|---|
+| Gemma 4 E2B | 2.5 GB | 1.9 GB | 0.2 to 0.8 s | good | usable: now and then a wrong day or a stray letter | too weak, not offered |
+| Gemma 4 E4B | 3.5 GB | 3.5 GB | about 1 to 2 s | not measured apart, larger than E2B | good | usable, with mistakes |
+| Qwen3 0.6B | 0.3 GB | 1.8 GB | 0.3 to 0.5 s | weak, often wrong | no | no |
+
+A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers.
+
 ## Left out on purpose
 
 - **Sealed sender.** It would hide the sender from the service, but needs a certificate service and more code. Named as a limit in the threat model.

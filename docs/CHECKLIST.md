@@ -67,7 +67,7 @@ Updated with every step of the work. Three columns, because they are different t
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
 | Works without network, no paid service | yes | part | part | the simple helpers, without a model |
-| English, Tamil, Tanglish | yes | part | part | days and times found in an English and a Tamil message; quality of a real model is not tested |
+| English, Tamil, Tanglish | yes | part | part | days and times found in an English and a Tamil message; the real models are measured on a computer (`docs/TECHNOLOGY_SELECTION.md`): English good, Tamil usable, Tanglish weak |
 | Summaries, rewriting, translation, replies, questions | yes | part | no | needs a model on a phone |
 | Voice to text | yes | no | no | needs a phone; only where Android 13 or newer offers an on-device recogniser |
 | Models can be replaced | yes | yes | no | download, checksum, removal |
@@ -125,7 +125,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 4.3 | E2E with forward secrecy and post-compromise security, keys in Android's key store, encrypted storage, biometric lock, sessions, no content in logs, private notifications, screenshot protection, secure attachments, backup and recovery | ok | key store and encrypted database seen on the emulator |
 | 4.3 | outside review | missing | no outside security audit |
 | 4.4 | vault: images, videos, documents, notes, biometric, encryption, folders, import and export, secure deletion, automatic lock, second PIN | ok | |
-| 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | ok | quality of real models not tested |
+| 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | part | measured on a computer: Tanglish is weak even with the larger Gemma; not measured on a phone |
 | 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer |
 | 4.6 | Ludo, UNO-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
 | 4.7 | privacy controls, contact labels, notification choices, status, galleries, shared lists, location with consent, temporary chats, devices, productivity (reminders, scheduled messages) | ok | |

@@ -271,7 +271,9 @@ class Assistant(
 }
 
 /** Said instead of an answer in a language the model writes badly. */
-fun cannot(model: String, language: String) = "$model does not write ${if (language == "ta") "Tamil" else "Tanglish"} well enough, so it does not try. Gemma 4 E2B does: choose it in the assistant's settings, or choose English above."
+fun cannot(model: String, language: String) =
+    if (language == "ta") "$model does not write Tamil well enough, so it does not try. Gemma 4 E2B does: choose it in the assistant's settings, or choose English above."
+    else "$model does not write Tanglish well enough, so it does not try. Gemma 4 E4B does better: choose it in the assistant's settings if your phone has the memory, or choose another language above."
 
 /** The reason given by a model that thought on and on without an answer. */
 const val LOST = "lost"

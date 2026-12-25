@@ -63,12 +63,21 @@ interface Own : Brain {
 /** "nano-v4-fast" becomes "Gemini Nano 4, fast". */
 fun nanoName(name: String): String? = Regex("nano-v(\\d+)(?:-([a-z]+))?.*").matchEntire(name.trim().lowercase())?.let { "Gemini Nano ${it.groupValues[1]}" + (it.groupValues[2].takeIf { w -> w.isNotEmpty() && w != "full" }?.let { w -> ", $w" } ?: "") }
 
+/** What the measurement of 25 December 2026 found (docs/TECHNOLOGY_SELECTION.md). A model kept on a phone since before is judged by it too. Nothing for a model nobody measured. */
+fun tongues(name: String) = when {
+    name.startsWith("Gemma 4 E4B") -> "en ta tl"
+    name.startsWith("Gemma 4 E2B") -> "en ta"
+    else -> ""
+}
+const val GEMMA_SMALL = "Good at English, and writes Tamil with a few mistakes. No Tanglish."
+const val GEMMA_LARGE = "Good at English and Tamil, and writes Tanglish with a few mistakes. Slower, for phones with much memory."
+
 /** A model file the person downloaded, or could. */
 @Serializable
 class Model(val id: String, val name: String, val about: String, val url: String, val size: Long, val sha256: String, /** Memory the phone should have, in GB. */ val memory: Int, val reach: Int, val licence: String = "apache-2.0",
-    /** The languages it writes well enough, as measured (android/minds); empty for a model nobody measured: Gemma all three, others English. */
+    /** The languages it writes well enough, as measured (android/minds); empty: by its name, see [tongues]. */
     val languages: String = "") {
-    fun writes(language: String) = language == "en" || language in languages.ifEmpty { if (name.startsWith("Gemma")) "en ta tl" else "en" }.split(' ')
+    fun writes(language: String) = language == "en" || language in tongues(name).ifEmpty { languages.ifEmpty { "en" } }.split(' ')
     /** Gemma 4 takes sound as well as text: it writes voice messages down where Android cannot (below Android 13). */
     val hears get() = name.startsWith("Gemma 4")
 }
@@ -78,8 +87,8 @@ val MODELS: List<Model> get() = offered
 internal var offered = listOf(
     Model("small", "Qwen3 0.6B", "English only: it does not answer in Tamil or Tanglish. Small and quick.", "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         343_000_000, "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0", 4, 5_000, languages = "en"),
-    Model("large", "Gemma 4 E2B", "Good at English, Tamil and Tanglish.", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
-        2_482_000_000, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", 8, 10_000, languages = "en ta tl"),
+    Model("large", "Gemma 4 E2B", GEMMA_SMALL, "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+        2_482_000_000, "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415", 8, 10_000, languages = "en ta"),
 )
 
 class FileBrain(private val c: Context, private val m: Model, private val file: File) : Brain {
