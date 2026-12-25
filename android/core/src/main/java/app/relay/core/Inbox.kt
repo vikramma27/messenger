@@ -134,11 +134,18 @@ internal class Inbox(private val e: Engine) {
         val mine = from == m.id
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
             val here = e.shows(chat)
+            // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
+            val aside = mine && p.group != null && p.body.new && chat(chat)?.let { with(e.chats) { silenced(it, from, ts) } } == true
             val x = Message(guid = p.id, chat = chat, sender = from, mine = mine, at = ts, kind = kind, body = body, extra = extra, reply = reply,
-                state = if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
-                expiresAt = if (mine && timer > 0) ts + timer * 1000L else 0)
+                state = if (aside) SendState.FAILED else if (mine) SendState.SENT else SendState.DELIVERED, read = mine, timer = timer, forwarded = forwarded,
+                expiresAt = if (mine && !aside && timer > 0) ts + timer * 1000L else 0)
             if (!mine && kind != MessageKind.NOTICE) owed.getOrPut(from to p.group) { ArrayList() } += p.id
-            if (add(x) < 0) return false
+            if (add(x) < 0) {
+                // The other phone sent it again, and now it went.
+                if (mine && !aside) message(p.id)?.takeIf { it.mine && !it.deleted && it.state == SendState.FAILED }?.let { update(it.copy(state = SendState.SENT, at = ts, expiresAt = x.expiresAt)); dropKv(Engine.WHY + p.id); refresh(chat) }
+                return false
+            }
+            if (aside) with(e) { because(p.id, Engine.WHY_ADMINS) }
             chat(chat)?.let { c -> if (c.archived && c.mutedUntil < e.now() && !mine) put(c.copy(archived = false)) }
             refresh(chat)
             if (mention) chat(chat)?.let { put(it.copy(mentions = it.mentions + 1)) }

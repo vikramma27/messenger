@@ -41,9 +41,9 @@ class Chats internal constructor(private val e: Engine) {
     }
 
     /** Queues content for a chat, with a copy for this person's other phones. */
-    internal fun Tx.say(chat: Chat, body: Content, guid: String = newId(), shows: Boolean = false, ready: Boolean = true) {
+    internal fun Tx.say(chat: Chat, body: Content, guid: String = newId(), shows: Boolean = false, ready: Boolean = true, wire: String = guid) {
         val to = audience(chat)
-        with(e) { post(body, to, guid, chat.id.takeIf { chat.kind == ChatKind.GROUP }, chat.id, shows, ready = ready) }
+        with(e) { post(body, to, guid, chat.id.takeIf { chat.kind == ChatKind.GROUP }, chat.id, shows, ready = ready, wire = wire) }
     }
 
     private fun Tx.writable(id: String): Chat {
@@ -243,12 +243,18 @@ class Chats internal constructor(private val e: Engine) {
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty())
+            say(c, Text(m.body, files.map { it.ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
         } else return@tx
         update(m.copy(state = SendState.WAITING))
         refresh(m.chat)
         after { e.wakeSender(); e.media.resume() }
     }
+
+    /**
+     * The name under which a message goes out once more. What the service has taken under a name it takes for a repeat within the hour,
+     * and hands it to nobody; the marks say to a phone that it is the same message.
+     */
+    private fun Tx.freshWire(guid: String) = generateSequence(guid) { "$it~" }.first { sent(it) == null }
 
     /** Why a message did not go, or still waits: one of the WHY_ words of [Engine], or null. */
     fun why(guid: String) = e.dao.kvFlow(Engine.WHY + guid).map { it?.decodeToString() }

@@ -23,7 +23,7 @@ class SharedEdgesTest {
     @Before fun up() { relay = Relay() }
     @After fun down() { phones.forEach { it.close() }; relay.close() }
 
-    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
+    private suspend fun person(name: String) = relay.join(name, name.lowercase(), wired = true).also { phones += it }
     private suspend fun pair(): Pair<Phone, Phone> { val a = person("Host"); val b = person("Guest"); befriend(a, b); return a to b }
 
     @Test fun aReminderWhoseAlarmComesLateStillRings() = runBlocking {
@@ -125,7 +125,9 @@ class SharedEdgesTest {
         until("sent") { b.e.dao.message(g) != null && a.e.dao.message(g)!!.state in SendState.SENT..SendState.READ }
         a.offline()
         val w = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.FILE, "application/pdf", "waiting.pdf") { it.write(ByteArray(5_000)) }))
-        assertEquals("only the one that is with somebody else", 3_000L, a.e.media.free(a.e.dao.files(g) + a.e.dao.files(w)))
+        val size = a.e.dao.files(g).single().size
+        assertTrue("$size", size in 3_000L..3_200L) // as it lies on the phone, encrypted
+        assertEquals("only the one that is with somebody else", size, a.e.media.free(a.e.dao.files(g) + a.e.dao.files(w)))
         assertTrue("the waiting one stays, or it would be lost", a.e.dao.files(w).single().path != null)
         assertNull(a.e.dao.files(g).single().path)
         assertEquals("nothing more to free", 0L, a.e.media.free(a.e.dao.files(g)))

@@ -34,6 +34,7 @@ class LinkedEdgesTest {
         a.e.account.admit(code, who, history = true)
         joining.await(); n.online()
         until("copied") { n.e.dao.message(g) != null }
+        n.over(relay)
         // One change each way: from here on both know of each other.
         a.e.chats.change(b.id) { it.copy(dye = 3) }
         until("the phone reaches the tablet") { n.e.dao.chat(b.id)?.dye == 3 }

@@ -168,6 +168,8 @@ class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone
     lateinit var e: Engine
     /** How far somebody has moved this phone's clock. */
     @Volatile var moved = 0L
+    /** The way to the service, when the test takes this phone's internet away: see [offline]. */
+    var wire: Wire? = null
 
     init { up() }
 
@@ -182,7 +184,7 @@ class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone
 
     val id get() = e.me.value!!.id
     fun text(chat: String) = e.dao.latest(chat, 1000).map { it.message }.filter { it.kind == MessageKind.TEXT }.reversed()
-    override fun close() { runCatching { down() }; root.deleteRecursively() }
+    override fun close() { runCatching { down() }; wire?.close(); root.deleteRecursively() }
 }
 
 /** Waits for what other phones and the server do in their own time. [why]: what a failure adds, so that its cause can be read. */
@@ -194,11 +196,17 @@ suspend fun until(what: String, seconds: Int = 20, why: suspend () -> String = {
 suspend fun Phone.online() = withTimeout(20_000) { e.online.first { it == Online.ON } }
 
 /** Without the internet, but on: unlike [Phone.down] the person goes on using the app. */
-suspend fun Phone.offline() { e.wanted.value = false; withTimeout(20_000) { e.online.first { it == Online.OFF } } }
+suspend fun Phone.offline() {
+    checkNotNull(wire) { "$name has no wire to cut: let it join with wired = true" }.shut = true
+    withTimeout(20_000) { e.online.first { it != Online.ON } }
+}
 
-suspend fun Phone.back() { e.wanted.value = true; online() }
+suspend fun Phone.back() { wire!!.shut = false; e.kick(); online() }
 
-suspend fun Relay.join(name: String, handle: String): Phone = Phone("$name phone").also { it.e.account.join(door(), handle, name); it.online() }
+suspend fun Relay.join(name: String, handle: String, wired: Boolean = false): Phone = Phone("$name phone").also {
+    if (wired) it.wire = Wire(this)
+    it.e.account.join(it.wire?.door() ?: door(), handle, name); it.online()
+}
 
 /** Connects two people with a friend code, as scanning it does. */
 suspend fun befriend(a: Phone, b: Phone) {

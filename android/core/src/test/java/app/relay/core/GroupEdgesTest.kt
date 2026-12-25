@@ -23,7 +23,7 @@ class GroupEdgesTest {
     @Before fun up() { relay = Relay() }
     @After fun down() { phones.forEach { it.close() }; relay.close() }
 
-    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
+    private suspend fun person(name: String) = relay.join(name, name.lowercase(), wired = true).also { phones += it }
     private fun count(p: Phone, sql: String, vararg args: Any) = p.e.db.openHelper.readableDatabase.query(sql, args).use { it.moveToFirst(); it.getInt(0) }
     private fun shared(i: Invite) = requireNotNull(Invite.parse(i.web(), "wagtongue"))
 
@@ -127,6 +127,39 @@ class GroupEdgesTest {
         b.e.chats.retry(x)
         until("it arrives") { listOf(a, c).all { p -> p.text(g).count { it.body == "too late" } == 1 } }
         until("sent") { b.e.dao.message(x)!!.state in SendState.SENT..SendState.READ }
+    }
+
+    /** The service had taken it already, a moment after the news: put aside everywhere, also on the writer's other phone. Sent again within the hour it is no repeat: everybody gets it, once. */
+    @Test fun whatWasPutAsideArrivesWhenItIsSentAgain() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        val g = a.e.chats.createGroup("News", listOf(b.id, c.id))
+        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
+        val n = Phone("Tablet").also { phones += it }
+        val code = b.e.account.openLink()
+        val joining = async { n.e.account.link(code) {} }
+        b.e.account.admit(code, b.e.account.awaitNewcomer(code)!!, history = true)
+        joining.await(); n.online()
+        until("the tablet knows the group") { n.e.dao.chat(g) != null }
+        n.over(relay)
+        a.e.chats.setQuiet(g, true)
+        until("everybody knows") { listOf(b, c, n).all { p -> p.e.dao.chat(g)?.let { Everyone.quiet(it.everyone) } == true } }
+        // As if the news had come to the writer's phone only now: the message went out with the service's time after it.
+        val x = b.e.tx {
+            val q = chat(g)!!; put(q.copy(everyone = q.everyone and Everyone.QUIET.inv()))
+            newId().also { id -> with(b.e.chats) { say(q, Text("a moment late"), id, shows = true) }; add(Message(guid = id, chat = g, sender = b.id, mine = true, at = b.e.now(), kind = MessageKind.TEXT, body = "a moment late")) }
+        }
+        until("the service has it") { b.e.tx { sent(x) } != null }
+        until("the writer's tablet has it, not as sent", why = { "${n.e.dao.message(x)?.state}" }) { n.e.dao.message(x)?.state == SendState.FAILED && n.e.chats.why(x).first() == Engine.WHY_ADMINS }
+        delay(500)
+        assertTrue("nobody else shows it", listOf(a, c).none { it.e.dao.message(x) != null })
+        b.e.tx { update(message(x)!!.copy(state = SendState.FAILED)) } // what the news does on the writer's phone (see the test above)
+        a.e.chats.setQuiet(g, false)
+        until("everybody may write again") { listOf(a, b, c, n).all { p -> p.e.dao.chat(g)?.let { !Everyone.quiet(it.everyone) } == true } }
+        b.e.chats.retry(x)
+        until("it arrives everywhere", why = { "host ${a.e.dao.message(x)?.state} contact ${c.e.dao.message(x)?.state} tablet ${n.e.dao.message(x)?.state}" }) { listOf(a, c).all { it.e.dao.message(x) != null } }
+        until("sent, on both phones of the writer") { listOf(b, n).all { it.e.dao.message(x)!!.state in SendState.SENT..SendState.READ } && n.e.chats.why(x).first() == null }
+        for (p in listOf(a, b, c, n)) assertEquals("once on ${p.name}", 1, p.text(g).count { it.body == "a moment late" })
     }
 
     /** An admin's older app sends the group's news without the settings it does not know: they stay as they were. */

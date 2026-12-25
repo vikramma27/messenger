@@ -368,11 +368,11 @@ class Engine(
     /** Queues [body] for people. It leaves the phone when it can, in order, even days later. */
     internal fun Tx.post(
         body: Content, to: Collection<String>, guid: String = newId(), group: String? = null, chat: String? = null,
-        shows: Boolean = false, ttl: Long = 0, ready: Boolean = true, again: Boolean = false,
+        shows: Boolean = false, ttl: Long = 0, ready: Boolean = true, again: Boolean = false, wire: String = guid,
     ) {
         val p = Packet(guid, now(), body, group, shows = shows)
         val targets = to.filter { it != need().id || to.size == 1 }
-        add(Outbox(guid = guid, wire = guid, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready, again = again))
+        add(Outbox(guid = guid, wire = wire, packet = json.encodeToString(Packet.serializer(), p), targets = targets.joinToString(","), ttl = ttl, chat = chat, shows = shows, ready = ready, again = again))
         after { wakeSender() }
     }
 
@@ -459,7 +459,7 @@ class Engine(
 
     private suspend fun deliver(row: Outbox, packet: Packet) {
         val to = row.targets.split(',').filter { it.isNotEmpty() }
-        val files = if (row.wire != row.guid || tx { sent(row.wire) != null }) emptyList() else when (val b = packet.body) { // sent again, or to somebody who was held back
+        val files = if (row.wire != row.guid && !row.shows || tx { sent(row.wire) != null }) emptyList() else when (val b = packet.body) { // sent again, or to somebody who was held back
             is Text -> b.files.map { it.blob }
             is StoryPost -> listOfNotNull(b.file?.blob)
             else -> emptyList()
