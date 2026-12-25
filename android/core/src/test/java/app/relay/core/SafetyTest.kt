@@ -36,7 +36,7 @@ class SafetyTest {
      * the service has written on its disk is searched for them. The handle, which it has to know, is found, so the search does find things.
      */
     @Test fun theServiceHoldsNothingReadable() = runBlocking {
-        val a = Phone("Host").also { phones += it; it.e.account.join(relay.door(), "keeper_of_lamps", "Nightingale"); it.online() }
+        val a = Phone("Host").also { phones += it; it.e.account.join(relay.door(), "keeper_of_lamps", "Contact 7391 of 2648"); it.online() }
         val b = relay.join("Guest", "guest", wired = true).also { phones += it }; befriend(a, b)
         until("nothing waits") { a.e.dao.outboxFlow().first() == 0 && b.e.dao.outboxFlow().first() == 0 }
         b.offline()
@@ -51,7 +51,7 @@ class SafetyTest {
         // As it is, in two bytes a letter, or packed into letters at any of the three places where it may begin.
         fun holds(w: String) = ((0..2).map { (ByteArray(it) + w.encodeToByteArray()).b64().drop(if (it == 0) 0 else 4).dropLast(3).encodeToByteArray() } + w.encodeToByteArray() + w.toByteArray(Charsets.UTF_16LE)).any { x -> disk.any { it.has(x) } }
         assertTrue("the search finds what is there", holds("keeper_of_lamps"))
-        for (w in listOf("lighthouse", "Behind the third door", "harbourplan", "Boathouse", "Northquay", "Nightingale")) assertFalse("readable on the service's disk: $w", holds(w))
+        for (w in listOf("lighthouse", "Behind the third door", "harbourplan", "Boathouse", "Northquay", "7391 of 2648")) assertFalse("readable on the service's disk: $w", holds(w))
         relay.up(); b.back()
         until("and the other phone reads it", 40) { b.e.dao.message(sent[0])?.body == "Meet me at the lighthouse" && b.e.dao.files(sent[1]).singleOrNull()?.name == "harbourplan.txt" }
     }

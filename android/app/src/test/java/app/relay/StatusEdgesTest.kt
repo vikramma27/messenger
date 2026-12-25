@@ -121,6 +121,18 @@ class StatusEdgesTest {
         next(); rule.see("Third part")
     }
 
+    /** They took this person out of their contacts, or the phone is full: the words of the answer stand in the field again. */
+    @Test fun anAnswerThatCannotGoKeepsItsWords() {
+        posts(other, "First part")
+        look(other.id)
+        rule.see("First part")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("See you there at eight")
+        rule.work { e.tx { put(contact(other.id)!!.copy(bond = app.relay.core.Bond.STRANGER)) } }
+        rule.tap("Send")
+        rule.holds("the words are back") { "[See you there at eight]" in rule.words() }
+        assertTrue("nothing was sent", rule.work { e.dao.latest(other.id, 10).none { it.message.body == "See you there at eight" } })
+    }
+
     /** The answer quotes the part it was begun at, however long the person thinks before the first letter. */
     @Test fun thePartWaitsWhileAnAnswerIsBegun() {
         posts(other, "First part", "Second part")

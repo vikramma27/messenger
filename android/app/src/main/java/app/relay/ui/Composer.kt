@@ -372,7 +372,7 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 @Composable
 private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
     val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null
-    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.stand?.let { it(url)?.to(null) } ?: WebCard.look(url) } }.value
+    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.stand?.let { it(url)?.to(url.takeIf { WebCard.pictures != null }) } ?: WebCard.look(url) } }.value
 }
 
 // ---- the round button: send, or talk

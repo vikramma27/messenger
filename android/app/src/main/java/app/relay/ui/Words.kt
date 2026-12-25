@@ -130,7 +130,7 @@ fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, St
 }
 
 /** The line under "Backup and recovery" in the settings. */
-fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context): String = when {
+fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context, now: Long = System.currentTimeMillis()): String = when {
     h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
     h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last).first
     last == 0L -> "Not running"

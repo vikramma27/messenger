@@ -83,7 +83,7 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
         }
 
         /** The photos and files that are still missing there, as soon as the network for them is there. */
-        fun more(c: Context, mobile: Boolean) {
+        fun more(c: Context, mobile: Boolean, how: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE) {
             WorkManager.getInstance(c).enqueueUniqueWork(MORE, ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<Copy>().setConstraints(rules(if (mobile) NetworkType.CONNECTED else NetworkType.UNMETERED)).build())
         }
 
@@ -93,7 +93,7 @@ class Attics(private val app: Context, val grant: Grant, private val to: (suspen
         private fun rules(n: NetworkType) = Constraints(requiredNetworkType = n, requiresBatteryNotLow = true)
         private const val SPARE = 20 * 3_600_000L
         private const val ALWAYS = "attic"
-        private const val MORE = "attic-more"
+        internal const val MORE = "attic-more"
         /** Android ends a job after ten minutes: before that it stops by itself and orders the next one. */
         private const val TURN = 7 * 60_000L
     }

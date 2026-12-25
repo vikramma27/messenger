@@ -118,6 +118,18 @@ class CloudPageTest {
         rule.tap("Photos and files over mobile data"); rule.holds("now it goes") { cloud.names("f-").size == 1 && e.attic.now.value == null }; assertFalse(rule.work { e.attic.due() })
     }
 
+    /** However often the copy is asked for without Wi-Fi: one job waits for it. And once mobile data is allowed, none waits for Wi-Fi in front of it. */
+    @Test fun oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed() {
+        network(android.net.ConnectivityManager.TYPE_MOBILE)
+        enter(); note("Lamp oil"); photo(4); connect()
+        fun jobs() = rule.work { androidx.work.WorkManager.getInstance(bench).getWorkInfosForUniqueWork(app.relay.work.Attics.MORE).get().filter { !it.state.isFinished } }
+        repeat(3) { rule.work { assertFalse("the photo waits", bench.graph.attics.now(e)) } }
+        assertEquals("one that waits for Wi-Fi", listOf(androidx.work.NetworkType.UNMETERED), jobs().map { it.constraints.requiredNetworkType })
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.KEEP); assertEquals("the regular round adds none", 1, jobs().size)
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.REPLACE)
+        assertEquals("only the one that takes any network", listOf(androidx.work.NetworkType.CONNECTED), jobs().map { it.constraints.requiredNetworkType })
+    }
+
     @Test fun switchedOffItStaysOrGoes() {
         enter(); note("Lamp oil"); connect()
         rule.tap("Switch this copy off"); rule.see("Switch the copy off?"); rule.shot("cloud-switch-off"); rule.tap("Switch off and leave it there")
@@ -138,6 +150,8 @@ class CloudPageTest {
     }
 
     @Test fun aDeletedAccountTakesItsCopyAlong() {
+        // This phone has no lock of its own, or it would be asked for first.
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(bench.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
         enter(); note("Lamp oil"); connect(); rule.work { e.save { it.copy(atticMail = "person@example.org") } }
         rule.runOnUiThread { nav.home(); nav.go(Page.Settings("privacy")) }; rule.waitForIdle()
         rule.tap("Delete my account"); rule.see("The copy in your Google Drive is deleted, too."); rule.write("Type DELETE", "DELETE")

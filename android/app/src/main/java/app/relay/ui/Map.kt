@@ -110,6 +110,8 @@ import kotlin.math.tan
  */
 object Atlas {
     const val SIDE = 256
+    /** Where the squares of the map come from; a test puts its own in place. */
+    internal var home = "https://tile.openstreetmap.org"
     private const val AGENT = BuildConfig.APPLICATION_ID + "/" + BuildConfig.VERSION_NAME
     private var http: OkHttpClient? = null
     private val two = Semaphore(2) // their rule for apps: two at a time, and keep what was loaded
@@ -122,7 +124,7 @@ object Atlas {
         runCatching { http(c).newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
     }
 
-    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "https://tile.openstreetmap.org/$z/$x/$y.png") }?.let { decode(it) }
+    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "$home/$z/$x/$y.png") }?.let { decode(it) }
 
     class Found(val name: String, val more: String, val lat: Double, val lon: Double)
 
@@ -208,6 +210,10 @@ class Sight(lat: Double, lon: Double, zoom: Float) {
 }
 
 class Pin(val lat: Double, val lon: Double, val name: String, val color: Color, val live: Boolean = false, val reach: Float = 0f)
+
+/** What a map lets go of. */
+internal fun passed(all: Collection<Triple<Int, Int, Int>>, z: Int, x: Double, y: Double, most: Int = 120, keep: Int = 80): List<Triple<Int, Int, Int>> =
+    if (all.size <= most) emptyList() else all.filter { it.first != z }.take(all.size - keep)
 
 @Composable
 fun MapView(s: Sight, pins: List<Pin>, modifier: Modifier = Modifier) {
