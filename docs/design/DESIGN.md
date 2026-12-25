@@ -193,7 +193,7 @@ Motion answers one question: what just arrived, and where. Nothing loops on a ch
 | Voice recording | The mic button grows from 52 to 72 dp; rings pulse from it with radius driven by the input level (sampled at 30 Hz, smoothed). Slide left to cancel (the label follows the finger); slide up to the lock (a 40 dp track). | Shows that it is listening. |
 | Incoming call | Four rings emanate from the avatar continuously (period 1.6 s, staggered). | The one screen where rings loop, because the phone is ringing. |
 | Reaction | The reaction chip pops (`springSnappy`, scale 0.6 to 1); a light haptic plays. | |
-| Swipe to reply | The bubble follows the finger up to 72 dp; the reply icon scales 0 to 1 at 0 to 64 dp; a haptic fires at the 64 dp threshold; the bubble springs back on release. | |
+| Swipe a message | The bubble follows the finger up to 72 dp; the icon of what will happen scales 0 to 1 at 0 to 64 dp; a haptic fires at the 64 dp threshold; the bubble springs back on release. | |
 | Bottom bar | Only the indicator pill animates (width 32 to 64 dp, 200 ms) and the icon swaps outline to filled. The labels, the height and the positions never change. | "Never jumps or moves." |
 | Game turn | The die tumbles (3 face changes over 450 ms, then a `springSnappy` settle); legal destinations get dashed rings; a token moves cell by cell (90 ms per cell). | Readable, countable moves. |
 
@@ -279,7 +279,7 @@ A 32 dp chip row: All, Unread (count in `primary`), Groups, then the user's own 
 
 ### 7.7 Reply, reactions, actions
 
-- **Swipe to reply**, on by default, with a Settings > Chats toggle (A5): drag either bubble towards the centre; the threshold is 64 dp.
+- **Swipe a message**, on by default, with a Settings > Chats toggle (A5): to the right it is answered, to the left it is sent on, the same for every message, whoever wrote it; the threshold is 64 dp. A message that cannot be sent on (to be seen once, a poll, a call) does not move to the left; where nobody can write, nothing moves to the right.
 - A **quote block** sits inside the replying bubble: radius 8, a 3 dp start rule (`bubbleOutMeta` on outgoing, the sender's avatar `fg` on incoming), the sender name (`caption`, wght 700) and one line of the quoted text. Tapping it scrolls to the original and highlights it with a `primaryContainer` wash that fades over 1.2 s.
 - In the composer, a reply preview bar (56 dp) shows the same quote block with a close button.
 - **Reactions:** a long-press opens the reaction bar above the bubble (six recent reactions plus "more", 44 dp targets) and an action sheet below: Reply, Copy, Forward, Pin, Edit (own messages, within 15 minutes), Delete, Info. Reaction chips hang 8 dp below the bubble's bottom edge at the end side: 22 dp tall, `surface`, 1 dp `line`, emoji plus count (`meta`). Tapping a chip shows who reacted. The reaction bar never appears beside the composer or the Send button (A10).
@@ -415,7 +415,7 @@ As specified in Section 7.11. On a locked phone the screen shows over the lock s
 
 **You sheet** (from the avatar): profile card (avatar, name, handle, "Edit"), then rows: Settings, Devices, Backup, **Vault**, Show my invitation, Help. **Settings** is a grouped list on `bg` with `surface` group cards (radius 20, 56 dp rows with a 1 dp `line` between):
 1. **Privacy** (first): Read receipts; Last seen and online; Typing indicator; Profile photo visible to; Screen security (block screenshots, on for vault and recovery screens always); Link previews (off / from this phone only); Blocked.
-2. **Chats:** Theme (System / Day / Night); Text size preview; Swipe to reply; Enter to send; Media auto-download (Wi-Fi only by default); Chat backup.
+2. **Chats:** Theme (System / Day / Night); Text size preview; Swipe messages; Enter to send; Media auto-download (Wi-Fi only by default); Chat backup.
 3. **Notifications:** per channel, lock-screen content (Hide text by default), in-app sounds.
 4. **Calls:** Relay calls through the server (hides IP address; on by default); Lock-screen calls (shows the permission state and an "Open settings" link).
 5. **Delivery:** connection status in words ("Connected to home-server.example"), Reliable delivery (permission state), "Check delivery" test (sends a test push to itself).

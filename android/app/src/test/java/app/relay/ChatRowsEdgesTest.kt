@@ -70,6 +70,58 @@ class ChatRowsEdgesTest {
     private fun press(text: String) = rule.see(text).performTouchInput { longClick() }
     private fun clip() = rule.activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
 
+    /** The finger goes this many dp to the side over the message, and lets go. */
+    private fun pull(text: String, dp: Int) { rule.see(text).performTouchInput { val by = dp * density; swipe(center.copy(x = center.x - by / 2), center.copy(x = center.x + by / 2), 250) }; rule.waitForIdle() }
+    private val top get() = rule.activity.nav!!.stack.lastOrNull()
+    private fun answering(text: String) = rule.see("Replying to").let { rule.words().split(text).size > 2 } // in the chat, and over the field
+
+    /** The same for every message, whoever wrote it: to the right it is answered, to the left it is sent on. */
+    @Test fun aSwipeToTheRightAnswersAndToTheLeftSendsOn() {
+        val theirs = hears("Shall we meet at six"); val mine = says("Six is fine for me")
+        talk()
+        for ((text, guid) in listOf("Shall we meet at six" to theirs, "Six is fine for me" to mine)) {
+            pull(text, 40); rule.gone("Replying to") // half the way is nothing
+            pull(text, -40); assertTrue("still in the chat", top !is Page.Forward)
+            pull(text, 130); assertTrue("$text stands over the field", answering(text)); rule.shot("swipe-right"); rule.tap("Cancel"); rule.gone("Replying to")
+            pull(text, -130); assertEquals(Page.Forward(listOf(guid)), top); rule.shot("swipe-left")
+            rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see(text)
+        }
+        // the answer really carries the message
+        pull("Shall we meet at six", 130); rule.write("Message", "Yes, at six"); rule.tap("Send")
+        rule.work { until("it is an answer") { other.text(me).any { it.body == "Yes, at six" && it.reply == theirs } } }
+    }
+
+    @Test fun whatCannotBeAnsweredOrSentOnDoesNotMove() {
+        val g = hears("Take this back please"); hears("Still here")
+        talk()
+        rule.work { e.save { it.copy(swipeReply = false) } }
+        pull("Still here", 130); rule.gone("Replying to"); pull("Still here", -130); assertTrue("switched off", top !is Page.Forward)
+        rule.work { e.save { it.copy(swipeReply = true) } }
+        // while messages are being picked a finger picks
+        press("Still here"); rule.tap("Select"); pull("Take this back please", 130); rule.gone("Replying to")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle()
+        // blocked: nothing can be written, but what is there can be sent on
+        rule.work { e.chats.block(other.id, true) }; rule.see("You blocked Contact.")
+        pull("Still here", 130); rule.gone("Replying to")
+        pull("Still here", -130); assertTrue("it can still be sent on", top is Page.Forward)
+        rule.runOnUiThread { rule.activity.nav!!.back() }; rule.waitForIdle()
+        rule.work { e.chats.block(other.id, false); e.tx { put(message(g)!!.copy(deleted = true, body = "")) } }
+        rule.see("Message deleted"); pull("Message deleted", -130); assertTrue("nothing left to send on", top !is Page.Forward)
+    }
+
+    /** Everything the long press offers, on an own text and on somebody else's. */
+    @Test fun theLongPressOffersEverythingThatFits() {
+        hears("Bring the lamp"); says("I bring the lamp")
+        talk()
+        press("I bring the lamp"); rule.see("Delete")
+        for (w in listOf("React with 👍", "More reactions", "Reply", "Copy", "Forward", "Pin for everybody", "Edit", "Star", "Remind me", "Details", "Select")) rule.see(w)
+        rule.shot("press-mine"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.gone("More reactions")
+        press("Bring the lamp"); rule.see("Delete")
+        for (w in listOf("Reply", "Copy", "Forward", "Star", "Remind me", "Select")) rule.see(w)
+        rule.gone("Edit"); rule.gone("Details"); rule.shot("press-theirs")
+        rule.tap("Reply"); assertTrue("it is answered", answering("Bring the lamp"))
+    }
+
     @Test fun everyWordErasedFromAMessageOffersToDeleteIt() {
         val g = says("Never mind")
         talk()

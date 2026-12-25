@@ -119,7 +119,7 @@ import kotlin.math.roundToInt
 @Stable
 class Thread(
     val me: String, val group: Boolean, val self: Boolean, val name: (String) -> String, val picture: (String) -> String?,
-    val onLong: (MessageItem) -> Unit, val onPick: (MessageItem) -> Unit, val onReply: (Message) -> Unit, val onQuote: (String) -> Unit, val onFile: (MessageItem, FileRow) -> Unit, val onWho: (String) -> Unit,
+    val onLong: (MessageItem) -> Unit, val onPick: (MessageItem) -> Unit, val onReply: (Message) -> Unit, val onForward: (Message) -> Unit, val onQuote: (String) -> Unit, val onFile: (MessageItem, FileRow) -> Unit, val onWho: (String) -> Unit,
     val onPlay: (MessageItem, FileRow) -> Unit, val onCall: (Boolean) -> Unit,
     /** How far the thread of the page is off its line beside a message, while it swings. */ val sway: (String) -> Float = { 0f }, val fresh: (Message) -> Boolean = { false },
     /** Whether a new message takes over the thread its sender was working ([Handover]). */ val tied: (Message) -> Boolean = { false },
@@ -156,7 +156,7 @@ fun SystemLine(m: Message, t: Thread) {
 
 /** One message: the bubble, what hangs on it, and the gestures. */
 @Composable
-fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolean, lit: Boolean, swipe: Boolean) {
+fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolean, lit: Boolean, swipe: Boolean, /** Nothing can be written here: a message can still be sent on. */ closed: Boolean = false) {
     val m = x.message
     val c = Ui.c
     val tap = haptics()
@@ -167,10 +167,12 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val density = androidx.compose.ui.platform.LocalDensity.current
     val far = with(density) { 64.dp.toPx() }
     val canReply = !m.deleted && m.kind != MessageKind.LOST && m.kind != MessageKind.CALL
-    val way = if (m.mine) -1 else 1
+    val answers = canReply && !closed
+    val sends = canReply && forwards(m) && x.files.none { it.once }
+    // The same on every message, whoever wrote it: to the right it is answered, to the left it is sent on. Where one of them cannot be, it does not move that way.
     val drag = rememberDraggableState { d ->
         val was = abs(shift.value) >= far
-        val next = (shift.value + d).let { if (way > 0) it.coerceIn(0f, far * 1.15f) else it.coerceIn(-far * 1.15f, 0f) }
+        val next = (shift.value + d).coerceIn(if (sends) -far * 1.15f else 0f, if (answers) far * 1.15f else 0f)
         scope.launch { shift.snapTo(next) }
         if (!was && abs(next) >= far) tap.play(Tap.THRESHOLD)
     }
@@ -187,7 +189,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
         Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
-            .then(if (swipe && canReply && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { if (abs(shift.value) >= far) t.onReply(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
+            .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { val to = shift.value; if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
             .drawBehind {
                 if (m.mine || !run.first) return@drawBehind
                 val y = (12.dp + tieAt).toPx(); val x0 = 10.dp.toPx() + t.sway(m.guid)
@@ -197,7 +199,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
             .padding(start = 32.dp, end = 14.dp, top = if (!run.first) 3.dp else if (named) 9.dp else 12.dp),
     ) {
         val pull = (abs(shift.value) / far).coerceAtMost(1f)
-        if (pull > 0) Box(Modifier.align(if (m.mine) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
+        if (pull > 0) Box(Modifier.align(if (shift.value < 0) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(if (shift.value < 0) R.drawable.ic_forward else R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
         Row(Modifier.fillMaxWidth().offset { IntOffset(shift.value.roundToInt(), 0) }, if (m.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
             BoxWithConstraints(Modifier.weight(1f, false)) {
                 val room = minOf(maxWidth * 0.86f, 480.dp)
@@ -213,7 +215,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
-                                    .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
+                                    .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 Inside(x, t)
                             }

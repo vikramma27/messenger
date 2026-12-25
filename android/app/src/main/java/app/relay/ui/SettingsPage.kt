@@ -192,7 +192,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Section("Writing")
     Card {
-        Toggle("Swipe to reply", "Pull a message to the side to answer it.", s.swipeReply, icon = R.drawable.ic_reply) { on -> set { it.copy(swipeReply = on) } }; Line()
+        Toggle("Swipe messages", "To the right: answer it. To the left: send it on to somebody.", s.swipeReply, icon = R.drawable.ic_reply) { on -> set { it.copy(swipeReply = on) } }; Line()
         Toggle("Enter sends", "The Enter key sends the message instead of starting a new line.", s.enterSends, icon = R.drawable.ic_keyboard) { on -> set { it.copy(enterSends = on) } }
     }
     Section("Games")

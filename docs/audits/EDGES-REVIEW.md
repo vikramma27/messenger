@@ -44,3 +44,12 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | The assistant has few or no chats to take colours from | it borrows some, so that there is always more than one thread | `ScenesTest.theAssistantOnASmallPhone` |
 | An answer is there, or somebody types | the drawing makes room for the words | `ScenesTest.theThreadsOfTheChatsRunThroughTheEye` |
 | One, two, three chats, then more | the threads below them run on to the pencil; with a longer list there is no room and nothing is drawn | `ScenesTest.theThreadsOfAFewChatsRunOnToThePencil` |
+
+## The finger on a message
+
+| Case | What happens | Closed by |
+|---|---|---|
+| Pulled to the right or to the left, an own message or one of somebody else | the same everywhere: right answers, left sends on; before, each message moved one way only and both meant "answer" | `ChatRowsEdgesTest.aSwipeToTheRightAnswersAndToTheLeftSendsOn` |
+| Let go half-way | it goes back and nothing happens | `ChatRowsEdgesTest.aSwipeToTheRightAnswersAndToTheLeftSendsOn` |
+| Switched off in the settings, or messages are being picked, or the message is deleted, or nothing can be written in this chat | it does not move; in a closed chat it can still be sent on | `ChatRowsEdgesTest.whatCannotBeAnsweredOrSentOnDoesNotMove` |
+| Held | the menu has everything that fits the message, for an own one also Edit and Details | `ChatRowsEdgesTest.theLongPressOffersEverythingThatFits` |
