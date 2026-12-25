@@ -1,6 +1,6 @@
 """What only a real Android can prove: the small window and calls in the background, Android's own call handling, the encrypted
 database, the security chip, and the vault with a finger. Every step asserts, and leaves the phone as it found it.
-Played after e2e:install,joinA,joinB,connect, for example proofs:telecom,pip,background,fingerprint,database,keystore"""
+Played after e2e:install,joinA,joinB,connect, for example proofs:telecom,pip,background,dark,fingerprint,database,keystore"""
 import os, re, sqlite3, tempfile, time
 import emu
 from emu import adb, sh, see, tap, find, shot, words
@@ -110,6 +110,30 @@ def telecom():
     time.sleep(3)
     after = ours()[1]; print('after:', after[:6])
     assert not any(A in l for l in after), f'Android still holds the call: {after[:6]}'
+
+def dark():
+    """A voice message goes on while the screen is off, and what played it is gone when it ends."""
+    sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False)
+    home(A); tap('Contact', exact=True); r = see('Record a voice message', 20)[3]; x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+    sh(f'input swipe {x} {y} {x} {y} 25000', t=60); time.sleep(4)
+    home(B); tap('Local User', exact=True); time.sleep(4); e2e.hide()
+    def playing(): return [l.strip()[:200] for l in sh('dumpsys audio', ok=False).splitlines() if f'u/pid:{_uid(B)}/' in l and 'state:started' in l]
+    def service(): return 'VoiceService' in sh(f'dumpsys activity services {B}', ok=False)
+    assert not playing(), f'something plays already: {playing()}'
+    b = [n for n in emu.nodes() if 'Play' in (n[1], n[2])][-1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2)
+    assert playing(), 'the voice message does not play'
+    sh('input keyevent 223')
+    try:
+        for s in (3, 7):
+            time.sleep(s); awake = re.search(r'mWakefulness=(\w+)', sh('dumpsys power', ok=False)); on = playing()
+            print(f'screen: {awake and awake[1]}; playing: {on[:2]}; service: {service()}')
+            assert awake and awake[1] != 'Awake', 'the screen is still on'
+            assert on, 'the voice message stopped with the screen'
+        time.sleep(18)
+        assert not playing(), f'it still plays after its end: {playing()}'
+        assert not service(), 'the service of the voice message is still there after its end'
+    finally:
+        sh('input keyevent 224', ok=False); time.sleep(2); sh('wm dismiss-keyguard', ok=False); time.sleep(1); shot('p-dark')
 
 # ---- the vault
 

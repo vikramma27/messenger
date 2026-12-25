@@ -1,12 +1,12 @@
 """Measurements of the release app on the emulator, each with a limit: a run whose numbers get worse than the limit fails.
-Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,idle,rest,leaks,memory,table"  (rest and memory take ten minutes each).
+Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,history,idle,call,rest,leaks,memory,table"  (rest and memory take ten minutes each).
 The numbers go to OUT/measurements.json and as one table to OUT/measurements.md (and the job summary).
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
-import emu, e2e
-from emu import sh, swipe, find, back
+import emu, e2e, proofs
+from emu import sh, swipe, find, back, tap, shot
 
-A, MAIN = e2e.A, e2e.MAIN
+A, B, MAIN = e2e.A, e2e.B, e2e.MAIN
 OUT = emu.OUT
 # name -> (limit, unit, the bigger the worse)
 LIMITS = {
@@ -14,6 +14,10 @@ LIMITS = {
     'cold start': (4000, 'ms'),
     'warm start': (1500, 'ms'),
     'frames missed while scrolling a chat': (25.0, '%'),
+    'frames missed more with 5,000 messages than with 60': (10.0, 'points'),
+    'voice call connected after answering': (8.0, 's'),
+    'processor in a voice call': (60.0, '% of one core'),
+    'data in a minute of a voice call': (1500.0, 'kB'),
     'processor, idle in front': (3.0, '% of one core'),
     'processor, idle in the background': (1.0, '% of one core'),
     'processor in ten minutes of rest': (6.0, 's'),
@@ -61,6 +65,44 @@ def scroll():
     janky = int(re.search(r'Janky frames: (\d+)', g).group(1))
     keep('frames missed while scrolling a chat', 100.0 * janky / max(total, 1), f'{janky} of {total} frames; the chat has the messages of the earlier steps, not 5,000')
     back()
+
+def history():
+    """A chat of 5,000 messages must run under the finger as a short one does. The second app gets them written into its database (android/app/src/debug,
+    Fill.kt). It is built for looking into, so its numbers are higher than the real app's: judged is only what the length of the chat adds."""
+    def missed(flings):
+        sh(f'dumpsys gfxinfo {B} reset')
+        for _ in range(flings): swipe(540, 600, 540, 1900, 90); time.sleep(0.5)
+        for _ in range(flings // 3): swipe(540, 1900, 540, 600, 90); time.sleep(0.5)
+        g = sh(f'dumpsys gfxinfo {B}')
+        return 100.0 * int(re.search(r'Janky frames: (\d+)', g).group(1)) / max(int(re.search(r'Total frames rendered: (\d+)', g).group(1)), 1)
+    def fill(n, days):
+        t = time.time(); said = sh(f'am broadcast -n {B}/app.relay.Fill --ei n {n} --ei days {days}', t=60); print('  ', said.splitlines()[-1], f'{time.time() - t:.1f} s', flush=True)
+        assert 'filled' in said, said
+    fill(60, 1); e2e.home(B); tap('Local User', exact=True); time.sleep(3); e2e.hide(); missed(6)  # once for nothing: the first time everything is prepared
+    short = missed(12); back()
+    fill(5000, 2); e2e.home(B); tap('Local User', exact=True); time.sleep(3); e2e.hide()
+    long = missed(60); shot('m-history')
+    tap('Newest message', exact=True); time.sleep(2); shot('m-history-newest'); assert not find('Newest message', exact=True), 'the way back to the newest message does not work'
+    keep('frames missed more with 5,000 messages than with 60', max(0.0, long - short), f'{short:.1f} % with 60, {long:.1f} % with 5,000 messages, in the second app')
+    back()
+
+def call():
+    """A voice call between the two apps on this phone: how long it takes to stand after "Answer", and what it costs the one that people get."""
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    e2e.home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(5)
+    sh('cmd statusbar expand-notifications'); time.sleep(2); e2e.answer(); t = time.time(); time.sleep(8)
+    sh('cmd statusbar collapse'); time.sleep(1)
+    def arrived(): return sum(int(l.split(':', 1)[1].split()[0]) for l in sh('cat /proc/net/dev').splitlines() if ':' in l)
+    try:
+        proofs._clock(A); a = time.time(); shown = proofs._clock(A); b = time.time()
+        ready = (a + b) / 2 - shown - t
+        n0, t0 = arrived(), time.time(); busy = cpu_share(40)
+        data = (arrived() - n0) / 1024 / (time.time() - t0) * 60
+    finally:
+        proofs._hang()
+    keep('voice call connected after answering', max(0.0, ready), 'from the touch on "Answer", two apps on one phone; right to about two seconds')
+    keep('processor in a voice call', busy, 'one side, 40 s, the page of the call in front')
+    keep('data in a minute of a voice call', data, 'both directions together, with everything else the phone gets')
 
 def cpu_share(seconds):
     pid = e2e.pid(A).split()[0]
