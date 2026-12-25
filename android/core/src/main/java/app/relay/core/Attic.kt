@@ -72,6 +72,8 @@ class Attic(private val e: Engine) {
     @Volatile private var returning = false
     private var looked = 0L
 
+    /** Whether this phone has a copy there that it goes on with. */
+    suspend fun known(): Boolean = state() != null
     internal suspend fun state(): State? = e.tx { kv(KEY) }?.let { runCatching { json.decodeFromString(State.serializer(), it.decodeToString()) }.getOrNull() }
     private suspend fun keep(s: State) = e.tx { put(Kv(KEY, json.encodeToString(State.serializer(), s).encodeToByteArray())) }
 

@@ -39,7 +39,7 @@ class AtticTest {
         return e.chats.send(chat, "photo $n", listOf(if (once) f.copy(once = true) else f))
     }
     private suspend fun Phone.quiet() = until("everything of $name has gone") { e.dao.outboxFlow().first() == 0 }
-    private suspend fun Phone.bytes(g: String) = e.dao.files(g).single().let { f -> if (f.path == null) null else e.media.open(f).use { it.readBytes() } }
+    private suspend fun Phone.bytes(g: String) = e.dao.files(g).single().let { f -> if (f.state != FileState.READY) null else e.media.open(f).use { it.readBytes() } }
     private fun gone(p: Phone) { p.close(); phones -= p }
     private suspend fun why(block: suspend () -> Unit): Throwable = runCatching { block() }.exceptionOrNull() ?: error("nothing went wrong")
 

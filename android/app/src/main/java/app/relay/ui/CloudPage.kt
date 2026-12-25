@@ -96,7 +96,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
             try {
                 when (val f = e.attic.look(attics.shelf)) {
                     // Only allowed again, or another account of the same person: the code stays as it is.
-                    Attic.Found.MINE -> if (s.attic || e.attic.state() != null) { e.save { it.copy(attic = true, atticError = "") }; attics.owner(e); copy(a) } else onCode()
+                    Attic.Found.MINE -> if (s.attic || e.attic.known()) { e.save { it.copy(attic = true, atticError = "") }; attics.owner(e); copy(a) } else onCode()
                     Attic.Found.NOTHING -> onCode()
                     else -> other = f
                 }
