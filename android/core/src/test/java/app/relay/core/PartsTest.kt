@@ -117,8 +117,8 @@ class PartsTest {
             assertTrue(short, Regex("[A-Za-z0-9._-]+").matches(short))
             assertEquals(5, Mark.dye(Mark.unbrief(short))); assertEquals(lines.size, back.size)
             lines.zip(back).forEach { (a, b) -> assertTrue("both ends stay", listOf(a.first() to b.first(), a.last() to b.last()).all { (p, q) -> Math.abs(p.first - q.first) <= 1 && Math.abs(p.second - q.second) <= 1 }) }
-            val i = Invite(ServerRef("home.example"), null, "user-1234567890", "Contact", "k".repeat(43), "secret-1234567890", mark = Mark.unbrief(short))
-            assertEquals(i, Invite.parse(i.web(), "relayapp"))
+            val i = Invite(ServerRef("home.example"), null, "user-1234567890", "Contact", "k".repeat(43), "secret-1234567890", mark = Mark.of(5, lines))
+            assertEquals(i.copy(mark = Mark.unbrief(short)), Invite.parse(i.web(), "relayapp"))
         }
         for (bad in listOf("", "9", "x", "3.", "3.A", "3.A*", "3.AB..", "3.AB.C", "3." + "AB".repeat(60))) assertEquals(bad, "", Mark.unbrief(bad))
         assertEquals("", Mark.brief("")); assertEquals("", Mark.brief("nothing"))
