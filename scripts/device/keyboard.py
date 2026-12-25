@@ -83,7 +83,7 @@ def _alias(): chat(); tap('Contact', exact=True); time.sleep(1.5); press('Your n
 def _status(): home(A); tab('Status'); press('Words'); time.sleep(1.5)
 
 def _table_chat():
-    games.play(A); press('Hushword', exact=False); time.sleep(1.5); tap('Contact', exact=True); time.sleep(2.5)
+    games.play(A); press('Hushword', exact=False); time.sleep(1.5); press('Contact', exact=True); time.sleep(2.5) # on the smallest phone the people lie below the edge
     maybe('Open chat', 2) or (tap('More', exact=True), tap('Open chat', exact=True)); time.sleep(1.5)
 
 def talks():
