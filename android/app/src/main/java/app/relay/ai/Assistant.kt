@@ -46,6 +46,9 @@ sealed interface Mind {
 /** One version of the phone's own model and whether it can be used. */
 class Nano(val id: String, val name: String, val status: Own.Status)
 
+/** How long Android may take to say which models it has, in milliseconds. */
+private const val LOOK = 6_000L
+
 /**
  * The assistant. It runs on this phone and reads only what a tap hands to it. Nothing is sent
  * anywhere; the only connection it ever makes is the download of a model, when asked to.
@@ -68,6 +71,7 @@ class Assistant(
     private var asked = false
     private var load: Job? = null
     private var quiet: Job? = null
+    private var waking: Job? = null
     /** How many new messages of the chat in [scope] should be summed up as soon as the page opens. */
     val fresh = MutableStateFlow(0)
 
@@ -120,9 +124,20 @@ class Assistant(
     /** Asks Android for its own models. The answer can change: after an update, or some hours after a new phone was set up. */
     private suspend fun look(): List<Pair<Own, Own.Status>> {
         val all = owns ?: (try { phone() } catch (x: Exception) { emptyList<Own>().also { nanos.value = listOf(Nano(PHONE, "Gemini Nano", Own.Status.No(0))) } }).also { owns = it }
-        val told = all.map { it to it.status() }
+        // It may never answer, or fall over in ways Google's paper does not name: then there is no such model for now.
+        val end = System.nanoTime() + LOOK * 1_000_000
+        val told = all.map { o ->
+            val said = try { withTimeoutOrNull(((end - System.nanoTime()) / 1_000_000).coerceAtLeast(200)) { o.status() } } catch (x: CancellationException) { throw x } catch (_: Exception) { null }
+            o to (said ?: Own.Status.No(0))
+        }
         if (told.isNotEmpty()) nanos.value = told.map { (o, s) -> Nano(o.id, o.name, s) }
         return told
+    }
+
+    /** Looks for a model, but keeps nobody waiting longer than [most]: the search goes on by itself, for the next time. */
+    private suspend fun wakeWithin(most: Long) {
+        val j = waking?.takeIf { it.isActive } ?: graph.scope.launch { wake() }.also { waking = it }
+        withTimeoutOrNull(most) { j.join() }
     }
 
     /** Looks again, for the person who has just updated something. */
@@ -236,7 +251,7 @@ class Assistant(
         if (last.mine || last.kind != MessageKind.TEXT || last.body.isBlank()) return emptyList()
         known[last.guid]?.let { return it }
         val quick = Simple.replies(last.body)
-        wake()
+        wakeWithin(1_500)
         if (brain?.asleep != false || graph.calls.now.value != null || brain?.writes(Simple.language(last.body)) == false) return quick // not worth gigabytes of memory, nor a stutter in a call
         val l = lines(chat, 8)
         val made = withTimeoutOrNull(8_000) {
