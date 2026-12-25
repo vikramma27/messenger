@@ -40,7 +40,9 @@ fun scriptOf(t: Table): Script = when (t.kind) {
     "ludo" -> homewardScript(t)
     "vannam" -> shadesScript(t)
     "beads" -> beadfallScript(t)
+    "carrom" -> rosewoodScript(t)
     "pairs" -> twofoldScript(t)
+    "boxes" -> hemlineScript(t)
     else -> NONE
 }
 
@@ -60,8 +62,8 @@ const val SHOWN_MAX = 2000L
 /** How fast the table plays: never slower than real time, at most four times, so that what waits is shown by [due]. */
 class Pacer {
     private var due = -1L
-    /** News came at [now] (frame ms) while [left] ms of acts were still to be shown. */
-    fun arrive(now: Long, left: Long) { due = now + minOf(SHOWN_MAX, left) }
+    /** News came at [now] (frame ms) while [left] ms of acts were still to be shown. [most]: a game whose service waits longer than usual for one act says how long. */
+    fun arrive(now: Long, left: Long, most: Long = SHOWN_MAX) { due = now + minOf(maxOf(SHOWN_MAX, most), left) }
     fun speed(now: Long, left: Long): Float = when {
         due < 0 || left <= 0 -> 1f
         due <= now -> 4f
@@ -194,7 +196,7 @@ class Reel internal constructor(first: Table, still: Boolean) {
             if (news) behind = waiting(t)
             // what is still to be shown: the rest of this act and those waiting behind it
             val left = (length - done).toLong() + behind
-            if (news) { news = false; pacer.arrive(now, left) }
+            if (news) { news = false; pacer.arrive(now, left, if (newest.kind == "carrom") paced(newest, t).script.length else 0L) }
             done += (now - last) * pacer.speed(now, left)
             last = now
             ms = done.toLong().coerceAtLeast(0L)

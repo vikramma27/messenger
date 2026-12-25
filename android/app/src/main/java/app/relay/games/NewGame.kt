@@ -102,7 +102,7 @@ fun NewGamePage(kind: String, chat: String?) {
 }
 
 /**
- * "Play" on a person's page: the four games for this chat. One tap on a game opens a table at the calm pace, posts the
+ * "Play" on a person's page: the games for this chat. One tap on a game opens a table at the calm pace, posts the
  * invitation in the chat and goes to the table, so a person is two taps from a game. Over a call, calls/TableCall.kt does it.
  */
 @Composable

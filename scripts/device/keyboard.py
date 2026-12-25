@@ -7,6 +7,7 @@ from e2e import A, home, maybe
 from emu import adb, find, nodes, see, sh, shot, tap
 
 NEAR = 40 # dp: the frame of the field, its own distance to the edge and nothing else
+SHADE = 4 # dp: the keyboard throws a soft shadow of this height on the page above it
 
 def edge():
     """Where the keyboard begins, in pixels from the top; None while there is none."""
@@ -46,16 +47,19 @@ def hold(name, low, most=4):
         if b[3] > top + 1 or b[3] - b[1] < 16 * dp: bad.append(f'{name}: the keyboard covers field {i + 1} ({b[1]} to {b[3]}, keyboard from {top})')
         elif low and i == n - 1:
             if gap > NEAR: bad.append(f'{name}: {gap:.0f} dp are empty between the field and the keyboard')
-            strip = colours(3, b[3] - 4, top - 1) # at the left edge: from the field down to the keyboard it is all one page
+            strip = colours(3, b[3] - 4, top - round(SHADE * dp)) # at the left edge: from the field down to the keyboard it is all one page
             if len(strip) > 1: bad.append(f'{name}: a strip of another colour lies between the field and the keyboard: {strip[:4]}')
     e2e.hide()
     return bad
 
 def visit(pages):
     bad = []
-    for name, low, go in pages:
-        try: go(); bad += hold(name, low)
-        except BaseException as x: bad.append(f'{name}: not reached, {str(x)[:300]}'); album.reset()
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the buttons
+    try:
+        for name, low, go in pages:
+            try: go(); bad += hold(name, low)
+            except BaseException as x: bad.append(f'{name}: not reached, {str(x)[:300]}'); album.reset()
+    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
     assert not bad, '\n' + '\n'.join(bad)
 
 def _more(what): tap('More', exact=True); time.sleep(.8); press(what); time.sleep(1)
@@ -79,7 +83,7 @@ def talks():
     visit([('assistant', True, _assistant), ('talk', True, chat), ('photo', True, _photo), ('list', True, _list), ('table-chat', True, _table_chat)])
 
 def pages():
-    visit([('search', False, _find), ('search-in-chat', False, _in_chat), ('new-chat', False, _new), ('new-group', False, lambda: _new('New group')), ('profile', False, lambda: you('Edit profile')),
+    visit([('search', False, _find), ('search-in-chat', False, _in_chat), ('new-chat', False, lambda: _new('New chat')), ('new-group', False, lambda: _new('New group')), ('profile', False, lambda: you('Edit profile')),
            ('status', False, _status), ('event', False, lambda: attach('Event'))])
 
 def sheets():

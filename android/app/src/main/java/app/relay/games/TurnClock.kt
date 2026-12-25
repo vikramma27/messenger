@@ -278,10 +278,15 @@ private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, l
             drawCircle(ink, r * 0.55f, Offset(xs - r * 2.4f, y), style = Stroke(1.dp.toPx()))
         }
         "beads" -> { drawCircle(dye, r * 1.15f, Offset(xs, y)); drawCircle(Color.White.copy(alpha = 0.7f), r * 0.35f, Offset(xs - r * 0.4f, y - r * 0.4f)) }
+        "boxes" -> { // a pin, its head first
+            drawLine(ink, Offset(xs - r * 3.2f, y), Offset(xs, y), 1.3f.dp.toPx(), StrokeCap.Round)
+            drawCircle(dye, r * 1.05f, Offset(xs, y)); drawCircle(Color.White.copy(alpha = 0.7f), r * 0.32f, Offset(xs - r * 0.35f, y - r * 0.35f))
+        }
         "vannam" -> { // a lamp's spark
             drawCircle(Color(0xFFFFD27A).copy(alpha = 0.45f), r * 1.8f, Offset(xs, y))
             drawCircle(Color(0xFFFFE6A8), r * 0.75f, Offset(xs, y))
         }
+        "carrom" -> { drawCircle(dye, r * 1.3f, Offset(xs, y)); drawCircle(Color.White.copy(alpha = 0.9f), r * 0.75f, Offset(xs, y), style = Stroke(1.dp.toPx())) } // a small striker
         "pairs" -> { // a small folded cloth
             drawRoundRect(dye, Offset(xs - r * 1.15f, y - r * 1.25f), androidx.compose.ui.geometry.Size(r * 2.3f, r * 2.5f), androidx.compose.ui.geometry.CornerRadius(r * 0.35f))
             drawLine(Color.White.copy(alpha = 0.8f), Offset(xs, y - r * 1.05f), Offset(xs, y + r * 1.05f), 1.dp.toPx())

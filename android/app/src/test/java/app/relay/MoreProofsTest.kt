@@ -197,7 +197,8 @@ class MoreProofsTest {
         var i: Intent? = null
         waitFor("Android asks where to") { i = shadowOf(rule.activity).nextStartedActivity ?: i; i?.action == Intent.ACTION_CHOOSER }
         val out = i!!.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
-        val lent = rule.work { app.contentResolver.openInputStream(out)!!.use { it.readBytes() } }
+        // On a phone the reader waits for the writer; here the pipe between two apps is a file, whose end is reached before anything was written.
+        val lent = rule.work { app.contentResolver.openInputStream(out)!!.use { s -> val all = java.io.ByteArrayOutputStream(); until("the picture comes over") { s.copyTo(all); all.size() >= bytes.size }; all.toByteArray() } }
         assertEquals("the whole picture", bytes.size, lent.size)
         assertEquals(FileState.READY, rule.work { e.tx { file(f.id) } }!!.state)
     }

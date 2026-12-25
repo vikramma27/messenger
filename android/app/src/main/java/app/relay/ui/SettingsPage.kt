@@ -205,7 +205,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Enter sends", "The Enter key sends the message instead of starting a new line.", s.enterSends, icon = R.drawable.ic_keyboard) { on -> set { it.copy(enterSends = on) } }
     }
     Section("Games")
-    Card { Toggle("Hints", "Small helpers in Hushword, Beadfall, Homeward and Twofold. Only you see them, on this phone.", s.gameHints, icon = R.drawable.ic_lightbulb) { on -> set { it.copy(gameHints = on) } } }
+    Card { Toggle("Hints", "Small helpers in most of the games. Only you see them, on this phone.", s.gameHints, icon = R.drawable.ic_lightbulb) { on -> set { it.copy(gameHints = on) } } }
     if (timer) Sheet({ timer = false }) {
         Say("Disappearing messages", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Say("In chats you start from now on, messages disappear this long after they were read.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
@@ -219,7 +219,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
     val nav = LocalNav.current
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
-    if (!allowed) NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() }
+    if (!allowed) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
     Card { Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } } }
     if (s.notify) {
         Section("What they show")
