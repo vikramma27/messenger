@@ -2,6 +2,8 @@
 
 A private messenger for people who know each other. Chats, calls, files, games, a vault and an assistant that runs on the phone. Nobody hosts a server: the app talks to one small service on Cloudflare's free plan, which the Maintainer deploys once. There is no phone number, no e-mail, no password, no advert and no tracking. It costs nothing, and on the free plan the limits stop the service until 00:00 UTC instead of charging anybody.
 
+**Website: https://vikramma27.github.io/wagtongue-app/**
+
 The product name (Wagtongue), application id, link scheme, version and the service address are set in [brand.properties](brand.properties) and nowhere else.
 
 ## Start
@@ -24,7 +26,7 @@ The product name (Wagtongue), application id, link scheme, version and the servi
 | `android/core` | engine: encryption, database, delivery, files, groups, backup, vault, scheduled messages |
 | `android/app` | screens, calls, games, assistant, maps, background work |
 | `cloud` | the service (TypeScript, Cloudflare Workers and Durable Objects): passes on encrypted messages, helps calls connect, referees games |
-| `site` | website |
+| `site` | [website](https://vikramma27.github.io/wagtongue-app/); `python scripts/site.py --repo vikramma27/wagtongue-app` builds it, the repository `wagtongue-app` publishes it |
 | `scripts` | setup, icons, sounds, design tokens, licence list |
 | `.github/workflows` | `build.yml` tests and builds, `service.yml` tests and deploys the service |
 
