@@ -265,11 +265,21 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         if (cheered != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.94f))) {
             Canvas(Modifier.fillMaxSize().padding(7.dp)) { cheer(cheered.value, Offset.Zero, size.width, p.text, color) }
         }
-        if (controls) Buttons(c, acts, tileW, Modifier.align(Alignment.TopCenter))
+        // The buttons stand in one row above. Too narrow for them: hanging up gets the corner below, as long as the picture is high enough for two rows.
+        val count = if (acts.route != null) 4 else 3
+        val apart = controls && tileW < (count * 44 + 8 + 4).dp && tileH >= 96.dp
+        val timed = controls && tileW >= (count * 44 + 8 + 60).dp
+        if (controls) {
+            val inRow = if (apart) count - 1 else count
+            Buttons(c, acts, timed, !apart, minOf(40.dp, (tileW - 12.dp) / inRow - 4.dp), Modifier.align(Alignment.TopCenter))
+            if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+        }
         // Name and score on the picture, in their seat's colour while it is their turn.
         Row(
-            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = tileW - 12.dp).clip(Shape.s)
-                .background(if (active) color else p.surface.copy(alpha = 0.92f)).padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+            Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = tileW - if (apart) 56.dp else 12.dp).clip(Shape.s)
+                .background(if (active) color else p.surface.copy(alpha = 0.92f))
+                .then(if (controls && !timed) Modifier.clickable(onClickLabel = "Open the call page", onClick = acts.page) else Modifier)
+                .padding(start = if (seat >= 0) 4.dp else 8.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             if (seat >= 0) Box(Modifier.size(20.dp).clip(CircleShape).background(Color.White), Alignment.Center) { Mark(seat, 13.dp) }
@@ -280,30 +290,35 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
-                if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                if (controls && !timed) Since(c, note, ink.copy(alpha = 0.85f))
+                else if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
         }
     }
 }
 
-/** The call's buttons on my own picture: the time (it opens the call page), microphone, camera, sound and hang up. */
+/** The call's time beside my name, a part of its own: only this is drawn anew every second. */
 @Composable
-private fun Buttons(c: Call, acts: RoomActs, width: Dp, modifier: Modifier) {
+private fun Since(c: Call, note: String, color: Color) = Say((answerWords(c) ?: elapsed(c)) + if (note.isNotEmpty()) " \u00b7 $note" else "", Type.meta, color = color, lines = 1)
+
+/** The call's buttons on my own picture: the time if there is room for it (it opens the call page), microphone, camera, sound and hang up. */
+@Composable
+private fun Buttons(c: Call, acts: RoomActs, timed: Boolean, end: Boolean, size: Dp, modifier: Modifier) {
     val p = Ui.c
     Row(modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        val room = 4 * 40 + if (acts.route != null) 40 else 0
-        if (width >= (room + 60).dp) Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
+        if (timed) Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-        Round(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) p.danger else p.text, acts.mute)
-        Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", p.text, acts.camera)
-        acts.route?.let { Round(acts.routeIcon, acts.routeWords, p.text, it) }
-        Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger)
+        val m = Modifier.size(size)
+        Round(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) p.danger else p.text, acts.mute, size = m)
+        Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", p.text, acts.camera, size = m)
+        acts.route?.let { Round(acts.routeIcon, acts.routeWords, p.text, it, size = m) }
+        if (end) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, size = m)
     }
 }
 
 @Composable
-private fun Round(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit, bg: Color = Ui.c.surface.copy(alpha = 0.92f)) =
-    Box(Modifier.size(40.dp).clip(CircleShape).background(bg).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), Alignment.Center) {
+private fun Round(@DrawableRes icon: Int, label: String, tint: Color, onClick: () -> Unit, bg: Color = Ui.c.surface.copy(alpha = 0.92f), at: Modifier = Modifier, size: Modifier = Modifier.size(40.dp)) =
+    Box(at.then(size).clip(CircleShape).background(bg).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), Alignment.Center) {
         Glyph(icon, size = 20.dp, tint = tint, label = label)
     }
