@@ -177,7 +177,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val said = say(x, t)
     val still = Ui.still
     val named = t.group && !m.mine
-    val tieAt = if (named) maxOf(22f, 19f * density.fontScale).dp / 2 else 14.dp // the tie meets the face in a group, the bubble elsewhere
+    val tieAt = if (named) maxOf(28f, 19f * density.fontScale).dp / 2 - 3.dp else 14.dp // the tie meets the face in a group, the bubble elsewhere
     val tie = if (named) senderColor(m.sender) else Ui.dye.solid
     val ground = Ui.dye.ground
     val fresh = remember(m.guid) { !still && t.fresh(m) }
