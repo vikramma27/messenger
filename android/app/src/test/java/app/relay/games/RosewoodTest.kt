@@ -245,7 +245,7 @@ class RosewoodTest {
         assertTrue("$sent", sent.isEmpty())
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(60f))); moveBy(Offset(0f, dp(-120f))); up() }
         assertTrue("forwards it is not pulled: $sent", sent.isEmpty())
-        assertTrue(sees("Slide the striker along the line, pull it back"))
+        assertTrue(sees("Slide the striker, pull back, let go."))
     }
 
     @Test fun aTouchTheSystemTakesAwayIsNoShot() = ready {
@@ -370,7 +370,7 @@ class RosewoodTest {
     @Test fun aimAtACoinWithTheKeys() = ready {
         press("Aim at")
         val seen = everything()
-        assertTrue("$seen", seen.any { it.startsWith("A pale coin") && it.endsWith("Choose how hard to shoot.") })
+        assertTrue("$seen", seen.any { it.startsWith("A pale coin") && it.endsWith("How hard?") })
         assertTrue("$seen", seen.any { Regex("Coin 1 of \\d+").matches(it) })
         press("Right"); press("Left"); press("Hard")
         val a = sent.single()
@@ -424,7 +424,7 @@ class RosewoodTest {
 
     @Test fun powderIsForOneShot() = ready {
         press("Powder")
-        assertTrue(sees("The board is powdered for this shot"))
+        assertTrue(sees("Powder: this shot runs much further."))
         press("Powder: on"); press("Powder")
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
         assertTrue(sent.single().flag("powder"))
@@ -501,13 +501,13 @@ class RosewoodTest {
     @Test fun whatIsSaidOfAShot() {
         rule.setContent { Stage(true) }
         fun says(name: String, words: String) { open(rose(name).after); assertTrue("$name: ${everything().filter { it.length > 20 }}", sees(words)) }
-        says("foul", "The striker fell in: one of Contact's coins goes back.")
+        says("foul", "The striker fell in. One coin goes back.")
         says("owes", "The striker fell in: you owe a coin.")
-        says("debt", "One goes back for the coin that was owed.")
-        says("queen", "The queen is yours if your next shot pockets a coin of your own.")
+        says("debt", "The coin that was owed goes back.")
+        says("queen", "Cover the queen: pocket a coin of yours.")
         says("covered", "You covered the queen: thirty points.")
-        says("uncovered", "The queen was not covered and goes back to the middle.")
-        says("last", "The last coin does not count before the queen is covered. It goes back.")
+        says("uncovered", "The queen was not covered and goes back.")
+        says("last", "First the queen: the last coin goes back.")
         says("two-in", "Contact pocketed 2 coins.")
         says("few-shots", "4 more shots without a coin end the game.")
         says("left", "left the game.")

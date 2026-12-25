@@ -328,15 +328,15 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val others = pocketed.count { it.d.int("coin") != 0 && it.d.int("to") != doer }
         val queen = pocketed.any { it.d.int("coin") == 0 }
         val has = if (my) "You" else who
-        if (foul) add("The striker fell in" + when { events.any { it.type == "owes" } -> ": ${if (my) "you owe" else "$who owes"} a coin." ; "fine" in back -> ": one of ${whose(who)} coins goes back." else -> "." })
+        if (foul) add("The striker fell in" + when { events.any { it.type == "owes" } -> ": ${if (my) "you owe" else "$who owes"} a coin." ; "fine" in back -> ". One coin goes back." else -> "." })
         else if (events.any { it.type == "covered" }) add(if (my) "You covered the queen: thirty points." else "$who covered the queen: thirty points.")
-        else if (queen) add(if (my) "The queen is yours if your next shot pockets a coin of your own." else "$who has the queen and must cover her with the next shot.")
-        else if ("last" in back) add("The last coin does not count before the queen is covered. It goes back.")
-        else if ("queen" in back) add("The queen was not covered and goes back to the middle.")
+        else if (queen) add(if (my) "Cover the queen: pocket a coin of yours." else "$who must cover the queen now.")
+        else if ("last" in back) add("First the queen: the last coin goes back.")
+        else if ("queen" in back) add("The queen was not covered and goes back.")
         else if (own > 0) add("$has pocketed ${coins(own)}.")
         else if (others > 0) add("$has pocketed ${coins(others)} for ${within(nameAt(names, pocketed.first { it.d.int("to") != doer }.d.int("to")))}.")
         else if (events.any { it.type == "miss" } && !my) add("$who touched nothing.")
-        if ("debt" in back) add("One goes back for the coin that was owed.")
+        if ("debt" in back) add("The coin that was owed goes back.")
         events.lastOrNull { it.type == "forfeit" }?.let { add("${nameAt(names, it.seat)} left the game.") }
         if (events.any { it.type == "quiet" }) add("The shots are used up: the points decide.")
     }.joinToString(" ")
@@ -346,14 +346,14 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val theirs = !over && turn >= 0 && turn != me
     val words = when {
         hold == Hold.GONE -> "The striker is on its way."
-        hold == Hold.PULL -> "Let go to shoot. Pull back less, or to the start, to change your mind."
+        hold == Hold.PULL -> "Let go to shoot, or go back to stop."
         hold == Hold.SLIDE -> "Slide the striker along the line."
-        target >= 0 -> "${roseCoin(target).replaceFirstChar { it.uppercase() }} ${roseWhere(side, table.xy[2 * target], table.xy[2 * target + 1])}. Choose how hard to shoot."
+        target >= 0 -> "${roseCoin(target).replaceFirstChar { it.uppercase() }} ${roseWhere(side, table.xy[2 * target], table.xy[2 * target + 1])}. How hard?"
         over -> said
-        mineNow && dusted -> "The board is powdered for this shot: everything runs three times as far."
+        mineNow && dusted -> "Powder: this shot runs much further."
         said.isNotEmpty() && !(mineNow && events.any { it.type == "miss" }) -> said + if (live && left in 1..6) " ${shotsLeft(left)}" else ""
         left in 1..6 -> shotsLeft(left)
-        mineNow && cover == me -> "Cover the queen now: pocket a coin of your own."
+        mineNow && cover == me -> "Cover the queen: pocket a coin of yours."
         mineNow -> START
         theirs -> "${nameAt(names, turn)} ${if (nameAt(names, turn) == "You") "are" else "is"} choosing a shot."
         else -> ""
@@ -625,7 +625,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     } else {
                         val seat = if (shownTurn >= 0) shownTurn else maxOf(me, 0)
                         Canvas(Modifier.size(30.dp)) { val r = size.minDimension / (2.5f * S_UNITS); withTransform({ translate(size.width / 2, size.height / 2); scale(r, r, Offset.Zero) }) { striker(ink, seat, 0f, 0f) } }
-                        if (large) Say(if (words == START) "Pull the striker back like a sling and let go." else words.ifEmpty { headline }, Type.bodySmall, Modifier.weight(1f), lines = 3)
+                        if (large) Say(words.ifEmpty { headline }, Type.bodySmall, Modifier.weight(1f), lines = 3)
                         else Say(headline, Type.titleSmall, Modifier.weight(1f), lines = 1)
                         if (!over && !large && left in 1..12) Say(if (left == 1) "1 shot left" else "$left shots left", Type.meta, color = c.text2, lines = 1)
                     }
@@ -646,7 +646,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 }
 
 private const val S_UNITS = 2065f
-private const val START = "Slide the striker along the line, pull it back like a sling and let go."
+private const val START = "Slide the striker, pull back, let go."
 
 /** The rules as the page of the table tells them. */
 internal fun rosewoodRules(twist: Boolean): List<String> = listOfNotNull(
