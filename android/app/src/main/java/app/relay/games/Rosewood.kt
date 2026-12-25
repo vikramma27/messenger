@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -273,6 +275,10 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val rose = c.dyes[7].solid
     val ink = remember(c) { RoseInk(c.dark, dyes, rose) }
 
+    /** With large text the one line of the table is too short for a sentence: it stands in the wide row of the controls then, and the line says whose turn it is. */
+    val large = LocalDensity.current.fontScale > 1.3f
+    val roomy = remember { mutableStateOf(false) }
+
     // Where the striker stood last on my line is kept over turns and over a phone that was turned.
     var kept by rememberSaveable(t.id) { mutableIntStateOf(0) }
     val hand = remember(t.id) { RoseHand(kept) }
@@ -334,6 +340,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         events.lastOrNull { it.type == "forfeit" }?.let { add("${nameAt(names, it.seat)} left the game.") }
         if (events.any { it.type == "quiet" }) add("The shots are used up: the points decide.")
     }.joinToString(" ")
+    val shownTurn = if (reel.playing && doer >= 0) doer else turn
     val left = game.int("left", 99)
     val cover = game.int("cover")
     val theirs = !over && turn >= 0 && turn != me
@@ -347,9 +354,16 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         said.isNotEmpty() && !(mineNow && events.any { it.type == "miss" }) -> said + if (live && left in 1..6) " ${shotsLeft(left)}" else ""
         left in 1..6 -> shotsLeft(left)
         mineNow && cover == me -> "Cover the queen now: pocket a coin of your own."
-        mineNow -> "Slide the striker along the line, pull it back like a sling and let go."
+        mineNow -> START
         theirs -> "${nameAt(names, turn)} ${if (nameAt(names, turn) == "You") "are" else "is"} choosing a shot."
         else -> ""
+    }
+    val headline = when {
+        target >= 0 -> "How hard?"
+        over && !reel.playing -> "The game is over"
+        mineNow -> if (cover == me) "Cover the queen" else "Your turn"
+        shownTurn >= 0 -> turnWords(names, shownTurn)
+        else -> "Waiting"
     }
     val spoken = buildString {
         append("The board of Rosewood, my side at the bottom. ")
@@ -477,7 +491,6 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         else { launch { theirPlace.animateTo(flickPlace(sign), how) }; launch { theirAngle.animateTo(flickAngle(sign), how) }; launch { theirPull.animateTo(flickStrength(sign), how) }; theirLight.animateTo(1f, how) }
     }
 
-    val shownTurn = if (reel.playing && doer >= 0) doer else turn
     val way = remember { RoseWay() }
     val spot = remember { Spot() }
     val wins = game.obj("result")?.let { r -> if ("winners" in r) r.ints("winners").firstOrNull() ?: -1 else r.int("winner") } ?: -1
@@ -503,16 +516,17 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 val seat = p.int("seat")
                 val n = p.ints("coins").size
                 val note = t.presence(seat).ifEmpty { if (p.flag("out")) "Left" else "" }.ifEmpty {
-                    listOfNotNull(
-                        if (seats == 2) "${if (seat == 0) "Pale" else "Dark"} $n of 9" else if (n == 1) "1 coin" else "$n coins",
-                        "${p.int("points", 0)} points",
-                        if (p.int("owes", 0) > 0) "owes ${p.int("owes")}" else null,
-                    ).joinToString(" · ")
+                    // Two people count their coins, and points only when these are about to decide; more people count points.
+                    val points = "${p.int("points", 0)} points"
+                    val owes = if (p.int("owes", 0) > 0) "owes ${p.int("owes")}" else null
+                    (if (seats > 2) listOfNotNull(points, owes ?: (if (n == 1) "1 coin" else "$n coins").takeIf { !large })
+                    else if (told.int("left", 99) in 0..12 || told.str("phase") == "over") listOfNotNull("$n of 9", points, owes)
+                    else listOfNotNull("${if (seat == 0) "Pale" else "Dark"} $n of 9", if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
                 }
                 SeatChip(seat, nameAt(names, seat), note, seat == shownTurn && !over)
             }, t.seats.orEmpty().map { it.account }, reel)
         },
-        status = { StatusLine(words, color = if (cover == me && mineNow && hold == Hold.REST && target < 0) c.text else c.text2) },
+        status = { StatusLine(if (roomy.value) headline else words, color = if (cover == me && mineNow && hold == Hold.REST && target < 0) c.text else c.text2) },
         board = { BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { under[0] = maxOf(0f, window.height - it.positionInWindow().y - it.size.height) }) {
             val whole = maxWidth
             val unit = whole / (2 * WHOLE)
@@ -599,6 +613,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         } },
         controls = { slim ->
             val aiming = target >= 0 && ready
+            SideEffect { roomy.value = large && !slim }
             val next: (Int) -> Unit = { by -> if (reachable.isNotEmpty()) { val at = reachable.indexOf(target); aimAt(reachable[(at + by + reachable.size) % reachable.size]); tap.play(Tap.PICK) } }
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
                 if (!slim) Row(Modifier.fillMaxWidth().weight(1f).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = if (aiming) 2.dp else 12.dp), Arrangement.spacedBy(if (aiming) 0.dp else 10.dp), Alignment.CenterVertically) {
@@ -610,8 +625,9 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     } else {
                         val seat = if (shownTurn >= 0) shownTurn else maxOf(me, 0)
                         Canvas(Modifier.size(30.dp)) { val r = size.minDimension / (2.5f * S_UNITS); withTransform({ translate(size.width / 2, size.height / 2); scale(r, r, Offset.Zero) }) { striker(ink, seat, 0f, 0f) } }
-                        Say(if (over) "The game is over" else if (mineNow) (if (cover == me) "Cover the queen" else "Your turn") else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
-                        if (!over && left in 1..12) Say(if (left == 1) "1 shot left" else "$left shots left", Type.meta, color = c.text2, lines = 1)
+                        if (large) Say(if (words == START) "Pull the striker back like a sling and let go." else words.ifEmpty { headline }, Type.bodySmall, Modifier.weight(1f), lines = 3)
+                        else Say(headline, Type.titleSmall, Modifier.weight(1f), lines = 1)
+                        if (!over && !large && left in 1..12) Say(if (left == 1) "1 shot left" else "$left shots left", Type.meta, color = c.text2, lines = 1)
                     }
                 }
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -630,6 +646,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 }
 
 private const val S_UNITS = 2065f
+private const val START = "Slide the striker along the line, pull it back like a sling and let go."
 
 /** The rules as the page of the table tells them. */
 internal fun rosewoodRules(twist: Boolean): List<String> = listOfNotNull(
@@ -818,7 +835,7 @@ private fun DrawScope.queenThread(ms: Long, plan: RosePlan, x: Float, y: Float, 
 private fun DrawScope.lamp(ms: Long, plan: RosePlan, side: Int, ink: RoseInk) {
     val e = if (ms == REST || plan.overAt < 0) 1f else inOut(span(ms, plan.overAt, plan.length))
     if (e <= 0f) return
-    drawRect(Color.Black.copy(alpha = 0.34f * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE))
+    drawRoundRect(Color.Black.copy(alpha = 0.34f * e), Offset(-WHOLE, -WHOLE), Size(2 * WHOLE, 2 * WHOLE), CornerRadius(3600f))
     val far = NET * e
     val x = when (side) { 1 -> -far; 3 -> far; else -> 0f }; val y = when (side) { 0 -> far; 2 -> -far; else -> 0f }
     withTransform({ clipRect(-WHOLE, -WHOLE, WHOLE, WHOLE); translate(x, y); if (side % 2 == 0) scale(1.35f, 0.62f, Offset.Zero) else scale(0.62f, 1.35f, Offset.Zero) }) { drawCircle(ink.lamp, 26_000f, Offset.Zero, alpha = e) }

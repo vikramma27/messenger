@@ -356,13 +356,13 @@ class RosewoodTest {
     @Test fun nothingIsToldBeforeItIsSeen() {
         moving(); rule.setContent { Stage(false) }
         open(rose("covered-by-other").first!!); repeat(12) { pass(500) }
-        val points = rose("covered-by-other").before!!.objs("players")[1].int("points", 0)
+        val coins = rose("covered-by-other").before!!.objs("players")[1].ints("coins").size
         shown = rose("covered-by-other").after
         pass(600)
         assertTrue("${everything()}", sees("Contact shoots"))
-        assertTrue("${everything()}", everything().any { it.contains("$points points") } && !sees("covered the queen"))
+        assertTrue("${everything()}", everything().any { it == "Dark $coins of 9" } && !sees("covered the queen"))
         repeat(16) { pass(500) }
-        assertTrue("${everything()}", sees("Contact covered the queen"))
+        assertTrue("${everything()}", sees("Contact covered the queen") && sees(" of 9 · queen"))
     }
 
     // ---- without a finger on the board
