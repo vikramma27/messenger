@@ -1,5 +1,6 @@
 """The assistant with a real model on the emulator, as a person uses it: the small model (Qwen3 0.6B) is downloaded from
-Hugging Face in the app, then it translates in both directions. The time to the first word, the words per second and the
+Hugging Face in the app, then, without any connection, it puts a sloppy English text right and says honestly that it does not write
+Tamil well enough (docs/TECHNOLOGY_SELECTION.md: what each model was measured to be good at). The time to the first word, the words per second and the
 app's memory are written to OUT/minds.txt. Needs a phone with at least 4 GB (run.py starts the emulator with 6 GB for minds).
 STEPS="minds:think" python run.py"""
 import os, re, time
@@ -56,10 +57,12 @@ def topmost(label):
     see(label, 20, exact=True); b = min([n for n in nodes() if label in (n[1], n[2])], key=lambda n: n[3][1])[3]
     sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.5)
 
-def translate(text, to, ok, name):
-    maybe('Translate a text', 3) # afterwards the chip "Translate to ..." stays
+def ask(start, field, text, to, ok, name):
+    """[start]: the tile on the empty page. After an answer the tiles are gone, so the page is cleared first."""
+    if not find(start, exact=True): tap('More', exact=True); tap('Clear this page')
     topmost({'en': 'English', 'ta': 'தமிழ்', 'tl': 'Tanglish'}[to])
-    write('Text to translate', text); hide()
+    tap(start, exact=True)
+    write(field, text); hide()
     before = {n[1] for n in nodes() if n[1]}
     tap('Send', exact=True)
     said, first, speed, top = answer(before | {text})
@@ -69,14 +72,15 @@ def translate(text, to, ok, name):
     assert ok(said), f'not the right answer: {said!r}'
 
 def think():
-    """Real model, real engine, x86_64: download, then without any connection translate Tanglish to English and English to Tamil."""
+    """Real model, real engine, x86_64: download, then without any connection rewrite an English text; Tamil it leaves alone, and says which model can."""
     get()
     note(f'app memory with the model loaded and idle: {memory()} MB')
     sh('svc wifi disable; svc data disable', ok=False); time.sleep(3) # from here on the phone is offline: nothing may need the internet
     note('offline: ' + sh('dumpsys connectivity | grep -m1 "Active default network"', ok=False))
     try:
-        translate('Naalaiku office leave, veetla dhaan irupen.', 'en', lambda s: re.search(r'tomorrow|home|leave|office', s, re.I) is not None and not TAMIL.search(s), 'tanglish-to-english')
-        translate('I will be late today, start dinner without me.', 'ta', lambda s: TAMIL.search(s) is not None, 'english-to-tamil')
+        ask('Rewrite my text', 'Text to rewrite', 'hey sory i cant come tomorow because im sick lets meet on friday instead', 'en',
+            lambda s: re.search(r'friday', s, re.I) is not None and re.search(r'sick|unwell|ill|not feeling', s, re.I) is not None and 'tomorow' not in s and not TAMIL.search(s), 'rewrite')
+        ask('Translate a text', 'Text to translate', 'I will be late today, start dinner without me.', 'ta', lambda s: 'does not write Tamil well enough' in s, 'tamil-left-alone')
     finally:
         sh('svc wifi enable; svc data enable', ok=False); time.sleep(3)
         out = os.environ.get('OUT', 'build/device')
