@@ -1,7 +1,7 @@
 """The three games on the emulator, by touch only. python games.py STEP..."""
 import sys, time, random
 import emu
-from emu import sh, see, tap, back, shot, words, find, nodes, crashes
+from emu import sh, see, tap, tapif, back, shot, words, find, nodes, crashes
 from e2e import A, B, home, front, maybe, down
 
 def at(b): sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}')
@@ -233,10 +233,9 @@ def live():
     for i in range(3):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p)
-            if find('Roll', exact=True):
-                tap('Roll', exact=True)
+            if tapif('Roll', exact=True): # ten seconds a turn: what is there now may be gone at the next look
                 for k in range(3): shot(f'live-roll-{i}{n}-{k}')
-                if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(1.5)
+                if tapif('Move here', exact=True): time.sleep(1.5)
     print('now nobody moves:')
     for i in range(10): shot(f'live-out-{i}'); print([w for w in words() if 'second' in w or 'turn' in w or 'Time' in w or 'rolled' in w][:5]); time.sleep(1.2)
 def atcall():
@@ -247,7 +246,7 @@ def atcall():
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2); answer(); time.sleep(6)
     callpage(A); shot('g-call-a'); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('g-call-choice'); tap('Homeward'); time.sleep(3); shot('g-call-asks')
     callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
-    if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(2); shot('g-call-rolled')
+    if tapif('Roll', exact=True): time.sleep(2); shot('g-call-rolled')
     back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
 def tablewindow():
     """A video call at a game table: leaving the app keeps the other person in a small window, coming back brings the table, the call's end closes the window.
@@ -290,8 +289,8 @@ def watchplay():
     for i in range(3):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p); time.sleep(1)
-            if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(.6); shot(f'w-7-{i}{n}-rolling'); time.sleep(2); shot(f'w-7-{i}{n}')
-            if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(2)
+            if tapif('Roll', exact=True): time.sleep(.6); shot(f'w-7-{i}{n}-rolling'); time.sleep(2); shot(f'w-7-{i}{n}')
+            if tapif('Move here', exact=True): time.sleep(2)
     front(A); tap('Contact, in the call'); time.sleep(1.5); shot('w-8-larger'); print('larger:', words()[:16]); back() if not find('End the call') else None
 def bothfaces():
     """The same moment on one wide screen: both people at the table, in the video call."""

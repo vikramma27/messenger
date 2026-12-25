@@ -65,6 +65,11 @@ def see(t, s=25, exact=False):
     shot('FAIL'); raise AssertionError(f'not on screen: {t!r}. There is: {words()}')
 def tap(t, s=25, exact=False):
     b = see(t, s, exact)[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.5)
+def tapif(t, exact=False):
+    """Taps it if it is there: one look, so that a button which is about to go is not waited for."""
+    n = find(t, exact)
+    if n: b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.5)
+    return bool(n)
 def write(label, text):
     """Taps the field under or with this label and types (ASCII only)."""
     f = [n for n in nodes() if 'EditText' in (n[4] or '')]
