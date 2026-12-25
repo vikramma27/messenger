@@ -476,7 +476,7 @@ fun HeadToHeadSection(key: Any?) {
 
 private fun personName(p: Contact?) = p?.shown?.takeIf { it != "Unknown contact" } ?: "Contact"
 
-/** One person and all five games at a glance. */
+/** One person and all games at a glance. */
 @Composable
 fun PersonScores(id: String, name: String, avatar: String?, scores: Map<String, Score>, onClick: () -> Unit) {
     val c = Ui.c
@@ -501,7 +501,7 @@ fun PersonScores(id: String, name: String, avatar: String?, scores: Map<String, 
     }
 }
 
-/** The five games side by side, each in its own colour with its own drawing, its rope and its score. */
+/** The games side by side, each in its own colour with its own drawing, its rope and its score. */
 @Composable
 private fun GameStrip(scores: Map<String, Score>) {
     val c = Ui.c
@@ -543,7 +543,7 @@ fun HeadToHeadPage(with: String) {
     }
 }
 
-/** All five games with one person; [onPlay] starts a new one. */
+/** All games with one person; [onPlay] starts a new one. */
 @Composable
 fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifier: Modifier = Modifier, onPlay: (String) -> Unit) = Column(modifier.fillMaxWidth().padding(bottom = 24.dp), Arrangement.spacedBy(10.dp)) {
     val all = scores.total()
@@ -552,7 +552,7 @@ fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifie
     // over all games: woven in the person's own colour
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(Shape.l).cloth(dye.cloth)
-            .clearAndSetSemantics { contentDescription = "All games with $name: ${standing(all, name)}, over $played of 5 games." }.padding(horizontal = 18.dp, vertical = 16.dp),
+            .clearAndSetSemantics { contentDescription = "All games with $name: ${standing(all, name)}, over $played of ${gameKinds.size} games." }.padding(horizontal = 18.dp, vertical = 16.dp),
         Arrangement.spacedBy(2.dp),
     ) {
         val on = dye.onCloth
@@ -563,7 +563,7 @@ fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifie
             Say("${all.lost}", Type.number, color = on, lines = 1)
         }
         Say(if (all.games == 0) "No games yet" else lead(all, name) + " overall", Type.title, Modifier.fillMaxWidth().padding(top = 6.dp), on, align = TextAlign.Center)
-        Say(count(all.games, "round") + " played, in $played of the 5 games" + if (all.drawn > 0) ", ${count(all.drawn, "draw")}" else "", Type.bodySmall, Modifier.fillMaxWidth(), on, align = TextAlign.Center)
+        Say(count(all.games, "round") + " played, in $played of the ${gameKinds.size} games" + if (all.drawn > 0) ", ${count(all.drawn, "draw")}" else "", Type.bodySmall, Modifier.fillMaxWidth(), on, align = TextAlign.Center)
     }
     gameKinds.forEach { kind -> GameScore(kind, name, scores[kind] ?: Score.NONE) { onPlay(kind) } }
 }
