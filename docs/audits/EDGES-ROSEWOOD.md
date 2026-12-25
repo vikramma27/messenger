@@ -63,6 +63,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | Slid into a coin on the line, or off its end | stands at the nearest free place | `RosewoodTest.offTheEndOfTheLineItStops`, `RosewoodPlanTest.theStrikerFindsTheNearestFreePlace` |
 | Two quick shots, two shots at once | one goes | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.twoShotsAtOnceAreOne` |
 | The service refuses, or the answer never comes | the striker is back on the line and can be shot | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.whatTheServiceRefusesChangesNothing` |
+| The second shot, and every one after it | the finger was not heard until the table was opened again; now each touch asks for the table that lies there | `RosewoodTest.theHandIsThereForEveryShot`, `GamesTest.rosewoodAgainstTheApp` |
 | The table goes on under the finger (time up, the other left) | the striker is let go of, nothing is sent | `RosewoodTest.theTableGoesOnUnderTheFinger` |
 | Something else changes while I pull (a name, who is here) | the thread stays in the hand | `RosewoodTest.freshNamesDoNotTakeTheStrikerAway` |
 | Another's turn | the board only shows | `RosewoodTest.onAnothersTurnTheBoardOnlyShows` |
@@ -79,6 +80,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | Large text, 320 dp, lying down, tablet, dark | the board and the controls are whole on the screen | `RosewoodTest.largeText`, `RosewoodTest.small`, `RosewoodTest.lyingDown`, `RosewoodTest.tablet` |
+| The longest words of every scene, on the smallest phone, with the largest text, in a call, while a coin is chosen | sentences were cut after one line with large text; now none is, and the seats keep to one thing | `RosewoodTest.nothingIsCutOnTheSmallestPhone`, `RosewoodTest.nothingIsCutWithLargerText`, `RosewoodTest.nothingIsCutWithTheLargestText`, `RosewoodTest.nothingIsCutLyingDown` |
 | Pale and dark cannot be told apart by colour | they differ in rim and holes, the queen has a knot, each striker its seat's shape | `RosewoodTest.nothingIsToldByColourAlone` |
 | A foul, a debt, the queen, the last coin, few shots left | each has its own true words | `RosewoodTest.whatIsSaidOfAShot` |
 | The aim of somebody else, live | arrives as one small number, at most four times a second | `RosewoodTest.myAimIsToldLive`, `RosewoodPlanTest.theLiveAimIsOneSmallNumber`, `GamesTest.rosewoodOnTwoPhones` |
