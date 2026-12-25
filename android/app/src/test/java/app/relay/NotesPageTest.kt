@@ -152,7 +152,7 @@ class NotesPageTest {
     }
 
     @Test fun theActionsOfANoteAreThoseOfANote() {
-        fill(6); open()
+        fill(6); open(); rule.see("Rings tomorrow"); rule.see("You: Buy lamp oil")
         rule.onAllNodes(hasContentDescription("You: Buy lamp oil", substring = true)).onLast().performTouchInput { longClick() }
         rule.see("Remind me"); rule.see("Pin")
         for (no in listOf("Pin for everybody", "More reactions", "Details")) assertTrue("$no in ${rule.words()}", rule.onAllNodes(hasText(no)).fetchSemanticsNodes(false).isEmpty())
@@ -173,7 +173,7 @@ class NotesPageTest {
             rule.onAllNodes(hasContentDescription("The door code changes", substring = true)).onFirst().performTouchInput { longClick() }
             rule.tap("Note to self"); rule.see("Kept in your notes"); rule.tap("Open")
             rule.see("Done: The door code changes on Friday"); assertEquals(1, notes().size)
-            assertTrue("the other side hears nothing of it", rule.work { other.e.dao.latest(me, 20).none { it.message.mine.not() } })
+            assertTrue("the other side hears nothing of it", rule.work { other.text(me).none { !it.mine } })
         } finally { other.close() }
     }
 
