@@ -46,7 +46,7 @@ class PeopleAppTest {
         rule.see("Waiting for Local User")
         rule.shot("waiting-for-an-answer")
         rule.tap("Waiting for Local User")
-        rule.see("Waiting for their answer"); rule.see("Take back")
+        rule.see("WAITING FOR THEIR ANSWER"); rule.see("Take back")
         rule.runOnUiThread { rule.activity.nav!!.home() }
         old.e.wanted.value = true
         rule.gone("Waiting for Local User")
