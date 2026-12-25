@@ -56,6 +56,12 @@ fun explain(x: Throwable): String = when (x) {
         "already_yours" -> "This account was opened from this phone already. Try again to go on with it."
         else -> when (x.status) { 404 -> "The service does not have this any more."; 413 -> "This is larger than the service allows."; 507 -> "The free service has reached its limit for now. Try again later."; in 500..599 -> "The service has a problem. Try again in a moment."; 400 -> "The service did not understand this. Update the app, then try again."; else -> "The service did not take this. Try again later." }
     }
+    is app.relay.core.ShelfTrouble -> when (x.why) {
+        app.relay.core.ShelfTrouble.Why.ASK -> "Google does not let the app into its folder in your Drive. Connect it again."
+        app.relay.core.ShelfTrouble.Why.FULL -> "Your Google Drive is full. Free some space there first."
+        app.relay.core.ShelfTrouble.Why.BUSY -> "Google has too much to do at the moment. Try again in a few minutes."
+        app.relay.core.ShelfTrouble.Why.GONE -> "It is not in your Google Drive any more."
+    }
     is SSLException -> "This network does not let the app reach the real service safely. Try another network."
     else -> when (Trouble.of(x)) {
         Trouble.FULL -> "This phone is full. Free some space, then try again."
@@ -83,6 +89,10 @@ private fun plain(x: Throwable): String = when (x) {
         "wrong_file" -> "This is not a backup made by this app, or it is damaged."
         "newer_app" -> "This backup was made by a newer version. Update the app first."
         "damaged" -> "The copy arrived damaged. Try again."
+        "link_over" -> "The time for this code is over. Show a new one and try again."
+        "link_late" -> "Nobody confirmed on the other phone in time. Show a new code there."
+        "old_chats", "other_account" -> "This phone still has the chats of another account."
+        "files_gone" -> "The photo or file of this message is no longer on this phone, so it cannot be sent again."
         "link_stopped" -> "The other phone stopped the linking. Show a new code there to try again."
         "past" -> "Choose a time that is still to come."
         "gone" -> "This message is not there any more."
@@ -111,14 +121,18 @@ fun notSent(why: String?): String = when (why) {
 
 /** Title and sentence when backups do not run; the same in the chat list and the notification. */
 fun backupTrouble(h: app.relay.work.Backups.Health, last: Long): Pair<String, String> = when (h) {
-    app.relay.work.Backups.Health.NONE -> "Backups are not running" to "Choose a folder for them. Until the first one is written, your chats are only on this phone."
+    app.relay.work.Backups.Health.NONE -> "Backups are not running" to "Choose where they are kept. Until the first one is written, your chats are only on this phone."
     app.relay.work.Backups.Health.FOLDER -> "Backups have stopped" to "The folder for them can no longer be opened. Choose it again."
-    app.relay.work.Backups.Health.LATE -> "No backup since ${worded(last, "dMMMM")}" to "The newer ones could not be written. Open Backup to see why."
+    app.relay.work.Backups.Health.ASK -> "Google Drive has to be allowed again" to "The copy in your Drive has stopped. Open Backup and connect it again."
+    app.relay.work.Backups.Health.FULL -> "Your Google Drive is full" to "The copy of your chats cannot grow any more. Free some space there, or leave photos and files out."
+    app.relay.work.Backups.Health.CODE -> "Your backup needs a new code" to "Too many wrong codes were tried, so the old one no longer opens the copy. Open Backup and choose a new one."
+    app.relay.work.Backups.Health.LATE -> (if (last == 0L) "No backup yet" else "No backup since ${worded(last, "dMMMM")}") to "The newer ones could not be written. Open Backup to see why."
 }
 
 /** The line under "Backup and recovery" in the settings. */
 fun backupLine(h: app.relay.work.Backups.Health?, last: Long, c: Context): String = when {
     h == null -> if (last > 0) "Last one ${moment(c, last)}" else "None yet"
+    h != app.relay.work.Backups.Health.NONE && h != app.relay.work.Backups.Health.LATE && h != app.relay.work.Backups.Health.FOLDER -> backupTrouble(h, last).first
     last == 0L -> "Not running"
     else -> "Not running since ${worded(last, "dMMMM")}"
 }
@@ -188,7 +202,8 @@ fun span(seconds: Int): String = when {
     else -> plural(seconds / 604_800, "week")
 }
 
-fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+fun plural(n: Int, word: String) = plural(n, word, "${word}s")
+fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
 /** A date with exactly these parts, in the order and words of the phone's language. */
 fun worded(at: Long, parts: String): String = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), parts), at).toString()

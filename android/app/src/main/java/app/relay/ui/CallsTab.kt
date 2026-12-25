@@ -62,14 +62,14 @@ fun CallsTab() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             HomeBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
-            if (!full) Item("Calls cannot show on the lock screen", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", R.drawable.ic_call, end = { Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { access.askFullScreen() }
+            if (!full) Nudge(R.drawable.ic_call, "Calls cannot show on the lock screen", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() }
             open.forEach { l -> Going(l) { call(l.chat, false) } }
             if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
             when {
                 list == null -> Skeleton()
                 all!!.isEmpty() && open.isNotEmpty() -> Unit
-                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call") { new = true }
-                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.")
+                all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call", scene = Bare.COIL) { new = true }
+                list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.", scene = Bare.COIL)
                 else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list.take(most), { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }; if (all!!.size > most) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } } }
             }
         }
@@ -116,7 +116,7 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
 
 /** Friends and groups with a voice and a video button. */
 @Composable
-private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = Sheet(onClose) {
+private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
     val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())

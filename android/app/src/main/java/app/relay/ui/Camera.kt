@@ -56,6 +56,12 @@ fun CameraPage(chat: String, again: String? = null) {
 }
 
 /**
+ * Not a file of this app itself: another app must not make it send, show or copy its own private files. The part before an "@" only
+ * names a user of the phone, and Android leaves it aside, so it does not make an address a stranger's.
+ */
+internal fun foreign(u: Uri, own: String) = u.scheme == "content" && u.authority?.substringAfterLast('@')?.startsWith(own) != true
+
+/**
  * Where the camera app puts what it takes: a private folder of this app, never the gallery. Readable only until it was sent or
  * thrown away; the file names cannot be guessed, and the camera app may write to exactly one.
  */
@@ -126,7 +132,7 @@ fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTa
         if (!done) { f.delete(); return@rememberLauncherForActivityResult }
         if (f.length() > 0) return@rememberLauncherForActivityResult onTaken(Uri.fromFile(f))
         // Some camera apps keep the picture themselves and only tell where it is.
-        val other = r.data?.data?.takeIf { it.scheme == "content" && it.authority?.startsWith(c.packageName) != true }
+        val other = r.data?.data?.takeIf { foreign(it, c.packageName) }
         a.run {
             withContext(Dispatchers.IO) { if (other != null) runCatching { c.contentResolver.openInputStream(other)?.use { i -> f.outputStream().use { i.copyTo(it, 1 shl 16) } } } }
             if (f.length() > 0) onTaken(Uri.fromFile(f)) else { f.delete(); say("The camera app gave nothing back. Try again, or choose it from the gallery.") }

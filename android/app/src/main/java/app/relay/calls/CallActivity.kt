@@ -38,6 +38,7 @@ import app.relay.ui.LocalHaptics
 import app.relay.ui.LocalLooks
 import app.relay.ui.Looks
 import app.relay.ui.LocalPictures
+import app.relay.ui.LocalSaid
 import app.relay.ui.Ui
 import kotlinx.coroutines.launch
 
@@ -70,7 +71,7 @@ class CallActivity : ComponentActivity() {
                 LaunchedEffect(night) { // white marks on the dyed top; below, the controls follow the app's own theme
                     enableEdgeToEdge(SystemBarStyle.dark(0), if (night) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000))
                 }
-                CompositionLocalProvider(LocalActs provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
+                CompositionLocalProvider(LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { open.engine.media.open(it) }, LocalHaptics provides s.haptics, LocalLooks provides looks) {
                     val x = c
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
@@ -78,6 +79,7 @@ class CallActivity : ComponentActivity() {
                         // Whose call it is stays hidden over a locked phone, as in the notification, until it is unlocked.
                         val locked by lock.collectAsState()
                         val w by calls.waiting.collectAsState()
+                        LaunchedEffect(x, locked) { x.shut = locked }
                         LaunchedEffect(x, x.stage, locked) { x.veiled = graph.veiled(x, locked) }
                         LaunchedEffect(w, locked) { w?.let { it.veiled = graph.veiled(it, locked) } }
                         // A call started from a game table: once answered, this phone goes straight to its seat there.

@@ -1,6 +1,25 @@
 package app.relay.ui
 
 import android.Manifest
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.flow.collectLatest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -128,8 +147,8 @@ fun AssistantTab() {
     var pick by remember { mutableStateOf<Task?>(null) }
     val turns = Talk.turns
     val at = rememberLazyListState()
+    val keys = LocalSoftwareKeyboardController.current
     LaunchedEffect(s.ai, s.aiEngine) { brain.wake() }
-    LaunchedEffect(turns.size) { if (turns.isNotEmpty()) at.animateScrollToItem(turns.size) }
 
     fun send(t: Task, body: String, chat: Pair<String, String>?, new: Int = 0, alone: Boolean = false) {
         val shown = when (t) { Task.SUM -> if (new > 0) "Sum up $new new messages in ${chat?.second}" else "Sum up ${chat?.second ?: "the chat"}"; Task.REPLY -> "Draft a reply to ${chat?.second ?: "this"}"; else -> body }
@@ -156,7 +175,7 @@ fun AssistantTab() {
         HomeBar("Assistant") {
             Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
-        if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
+        if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
         // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
         val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
         val looks = LocalLooks.current
@@ -164,18 +183,22 @@ fun AssistantTab() {
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
         val near = androidx.compose.ui.platform.LocalDensity.current
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
-        val slim = short || turns.isNotEmpty() || WindowInsets.ime.getBottom(near) > 0
+        val ime = WindowInsets.ime
+        val typing by remember(near) { derivedStateOf { ime.getBottom(near) > 0 } } // not on every step of the keyboard's way
+        val talking = turns.isNotEmpty()
+        val slim = short || talking || typing
         val high by androidx.compose.animation.core.animateDpAsState(if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
         Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
-        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } }
-        LazyColumn(Modifier.weight(1f), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
+        Folds(!talking) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
+        Folds(!talking || !typing) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
+        LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size)), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize, 0, Modifier.weight(1f)) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate, 4, Modifier.weight(1f)) { task = Task.TRANSLATE } }
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note, 6, Modifier.weight(1f)) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply, 2, Modifier.weight(1f)) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
+                        Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
+                        Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
                     }
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
@@ -192,7 +215,7 @@ fun AssistantTab() {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
                 if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
-                else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
+                else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = ""; keys?.hide() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
             }
         }
     }
@@ -200,6 +223,41 @@ fun AssistantTab() {
         val c = dao.chatFlow(ids.first()).first()
         if (c != null) if (t == Task.ASK) brain.scope.value = ids.first() to c.shown else send(t, "", ids.first() to c.shown, if (t == Task.SUM && c.chat.unread >= MANY) c.chat.unread else 0)
     } } }
+}
+
+/** A line of the head that is there or folded away; the page below takes its room without a jump. */
+@Composable
+private fun ColumnScope.Folds(shown: Boolean, content: @Composable () -> Unit) {
+    val still = Ui.still
+    AnimatedVisibility(shown, enter = if (still) EnterTransition.None else expandVertically(Motion.soft()) + fadeIn(), exit = if (still) ExitTransition.None else shrinkVertically(Motion.soft()) + fadeOut()) { content() }
+}
+
+/**
+ * Keeps the end of a growing list in sight. Whoever scrolls up reads in peace; back at the end, or with something new ([again]), it
+ * follows again. Only what a finger, a wheel or a screen reader moves comes by here as scrolling, not the list's own following.
+ */
+@Composable
+internal fun followEnd(at: LazyListState, on: Boolean, again: Any): Modifier {
+    var follow by remember { mutableStateOf(true) }
+    val still = Ui.still
+    LaunchedEffect(again) { follow = true }
+    LaunchedEffect(at, on, still) {
+        if (on) snapshotFlow {
+            val l = at.layoutInfo
+            if (follow && at.canScrollForward) Triple(l.totalItemsCount, l.visibleItemsInfo.lastOrNull()?.let { it.index to it.size }, l.viewportSize.height) else null
+        }.collectLatest {
+            if (it == null) return@collectLatest
+            val l = at.layoutInfo; val end = l.visibleItemsInfo.lastOrNull()
+            if (still || end == null || end.index < l.totalItemsCount - 1) at.scrollToItem(l.totalItemsCount - 1, 1_000_000)
+            else at.animateScrollBy((end.offset + end.size + l.afterContentPadding - l.viewportEndOffset).toFloat(), Motion.soft())
+        }
+    }
+    return Modifier.nestedScroll(remember(at) { object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (consumed.y > 0f) follow = false else if (!at.canScrollForward) follow = true
+            return Offset.Zero
+        }
+    } })
 }
 
 @Composable
@@ -334,7 +392,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
     var turn by remember { mutableStateOf<Turn?>(null) }
     LaunchedEffect(Unit) { a.graph.assistant.wake() }
     fun go(t: Task, language: String = s.aiLanguage) { turn?.job?.cancel(); val n = Turn(t, "", m.body, m.chat); turn = n; a.run(n) { ask(t, m.body, language) } }
-    Sheet({ turn?.job?.cancel(); onClose() }) {
+    Sheet({ turn?.job?.cancel(); onClose() }, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Help with this message", Type.title)
             Say("The assistant reads only this message, on this phone.", Type.caption, color = Ui.c.success)
@@ -357,12 +415,21 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
 fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val brain = LocalActs.current.graph.assistant
     LaunchedEffect(s.ai) { brain.wake() }
-    Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } }
-    if (!s.ai) return
+    Card { Toggle("Assistant", "Sums up, translates and helps you write. It runs on this phone and sends nothing.", s.ai, icon = R.drawable.ic_assist) { x -> set { it.copy(ai = x) } } }
+    if (!s.ai) {
+        // What one would switch on, before it is on: the page is not a single row on empty paper.
+        BareSign(Bare.BRAID, Modifier.fillMaxWidth().height(170.dp))
+        Say("Your chats run together into one answer.", Type.title, Modifier.padding(horizontal = 24.dp))
+        listOf("Sum up a long chat", "Translate between English, Tamil and Tanglish", "Rewrite your text, or draft a reply").forEach { w ->
+            val dye = Ui.dye.solid; val bg = Ui.c.bg
+            Row(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Canvas(Modifier.size(14.dp)) { knot(center, dye, bg, 6.dp.toPx(), open = true, ring = 2.dp.toPx()) }; Say(w, Type.body, color = Ui.c.text2) }
+        }
+        return
+    }
     ModelList(s)
     Section("Answers in")
-    TONGUES.forEach { (id, n) -> Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } }
-    Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
+    Card { TONGUES.forEachIndexed { i, (id, n) -> if (i > 0) Line(); Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } } }
+    Card { Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } } }
     Section("Voice messages")
     Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
 }

@@ -534,12 +534,8 @@ class TalkTest {
 
     /** The service speaks a newer language than this app: said as that, and nothing is opened. */
     @Test fun aServiceThatIsNewerThanTheAppSaysSo() = runBlocking {
-        val r = Relay()
+        val r = Relay(vars = mapOf("PROTOCOL" to "2"))
         try {
-            r.down()
-            val f = java.io.File(r.dir, "config.json")
-            f.writeText(f.readText().trimEnd().dropLast(1) + ",\"vars\":{\"PROTOCOL\":\"2\"}}")
-            r.up()
             val p = Phone("Guest phone")
             try {
                 val x = runCatching { p.e.account.join(r.door(), "guest_one", "Guest") }.exceptionOrNull()

@@ -7,6 +7,14 @@ enum class Trouble {
     FULL, UNREADABLE, PHONE, NETWORK;
 
     companion object {
+        /**
+         * The phone itself cannot keep anything at the moment: it is full, or its storage or the database does not answer. What came must
+         * wait then. An error that belongs to one message (it breaks a rule of the database) is none of these, or that one would block all.
+         */
+        fun storage(x: Throwable): Boolean = of(x) == FULL || generateSequence(x) { it.cause }.take(8).any { c -> generateSequence<Class<*>>(c.javaClass) { it.superclass }.any { it.simpleName in DEAF } }
+        private val DEAF = setOf("SQLiteDiskIOException", "SQLiteReadOnlyDatabaseException", "SQLiteCantOpenDatabaseException", "SQLiteDatabaseCorruptException", "SQLiteNotADatabaseException",
+            "SQLiteAccessPermException", "SQLiteDatabaseLockedException", "SQLiteTableLockedException", "SQLiteOutOfMemoryException")
+
         /** Null: none of these, the error speaks for itself. */
         fun of(x: Throwable): Trouble? {
             val all = generateSequence(x) { it.cause }.take(8).toList()

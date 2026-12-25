@@ -35,4 +35,6 @@ MAP DATA
 
 Map pictures and place search, when "Maps" is switched on in the app: (c) OpenStreetMap contributors. The data is available under the Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright. The app loads single pictures when a person looks at a place; it neither contains nor redistributes the data.
 
+== For the website only, not shown in the app ==
+
 Screen pictures of the app: site/card.png and site/shots/*.webp are pictures of this app's own screens, taken from its screen tests (android/app/build/shots). Own material.

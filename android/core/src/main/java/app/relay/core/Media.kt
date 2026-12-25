@@ -294,10 +294,11 @@ class Media internal constructor(private val e: Engine) {
             }
         }
         e.tx {
-            if (outboxRow(row.id) == null) { brought.forEach { letGo(it, true) }; return@tx } // taken back meanwhile: the service may forget it
+            val fresh = outboxRow(row.id) // its words may have been changed while the file was on its way
+            if (fresh == null) { brought.forEach { letGo(it, true) }; return@tx } // taken back meanwhile: the service may forget it
             val refs = files(row.guid).associateBy { it.hash }
             fun FileRef.sent() = copy(blob = refs.getValue(hash).blob)
-            val p = json.decodeFromString(Packet.serializer(), row.packet)
+            val p = json.decodeFromString(Packet.serializer(), fresh.packet)
             val body = when (val b = p.body) {
                 is Text -> b.copy(files = b.files.map { it.sent() })
                 is StoryPost -> b.copy(file = b.file?.sent())
@@ -310,7 +311,7 @@ class Media internal constructor(private val e: Engine) {
                     }
                     forgetRows(row.guid)
                 }
-                is ProfileCard -> b.copy(avatar = b.avatar?.sent()).also { with(e) { saveMe(need().copy(avatar = it.avatar)) }; forgetRows(row.guid) }
+                is ProfileCard -> b.copy(avatar = b.avatar?.sent()).also { with(e) { saveMe(need().copy(avatar = it.avatar)) }; forgetRows(row.guid); with(e.chats) { sync(it) } }
                 else -> b
             }
             outboxRow(row.id)?.let { update(it.copy(packet = json.encodeToString(Packet.serializer(), p.copy(body = body)), ready = true, nextAt = 0)) }
@@ -325,7 +326,7 @@ class Media internal constructor(private val e: Engine) {
         for (attempt in 0..1) {
             if (blob.isEmpty()) blob = e.net().createBlob(file.length(), to, device).also { remember(it) }
             try {
-                e.net().upload(blob, file, show)
+                e.net().upload(blob, file, progress = show)
                 break
             } catch (x: Refused) {
                 if (x.status != 404 || attempt == 1) throw x
@@ -402,11 +403,16 @@ class Media internal constructor(private val e: Engine) {
     private suspend fun get(id: Long): Int {
         val f = e.tx { file(id) } ?: return FileState.GONE
         if (f.state == FileState.READY || f.once && f.state == FileState.GONE) return f.state
+        // The person's own cloud has it: neither the service nor another phone needs to be asked.
+        e.attic.find(f.hash)?.let { up ->
+            val s = slots.withPermit { load(id, up) }
+            if (s == FileState.READY || s == FileState.FAILED && f.blob.isEmpty()) return s
+        }
         if (f.blob.isNotEmpty()) {
             val s = slots.withPermit { load(id) }
             if (s != FileState.GONE) return s
         }
-        return e.tx { with(e.finder) { ask(id) }.also { if (it == FileState.GONE) failedBecause(id, LoadTrouble.GONE) } }
+        return e.tx { if (file(id)?.opened != false) FileState.GONE else with(e.finder) { ask(id) }.also { if (it == FileState.GONE) failedBecause(id, LoadTrouble.GONE) } }
     }
 
     /** Why a file could not be loaded, one of [LoadTrouble]; null while nothing went wrong. */
@@ -418,42 +424,48 @@ class Media internal constructor(private val e: Engine) {
     /** Tests: called with the file just downloaded, before it is checked. */
     internal var downloaded: (File) -> Unit = {}
 
-    private suspend fun load(id: Long): Int {
+    private suspend fun load(id: Long, up: Shelf.Item? = null): Int {
         val f = e.tx { file(id)?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return FileState.GONE
         val state = try {
-            if (download(f.ref(), f.path!!) { n -> show(id, n, f.size) }) FileState.READY.also { e.tx { dropKv(LoadTrouble.KEY + id) } }
+            val bring: suspend (File) -> Unit = { part -> if (up != null) e.attic.load(up, part) { n -> show(id, n, f.size) } else e.net().download(f.blob, part) { n -> show(id, n, f.size) } }
+            if (download(f.ref(), f.path!!, bring)) FileState.READY.also { e.tx { dropKv(LoadTrouble.KEY + id) } }
             else FileState.FAILED.also { e.tx { failedBecause(id, LoadTrouble.DAMAGED) } }
         } catch (x: CancellationException) {
             throw x
         } catch (x: IOException) {
-            if (x is Refused && x.status == 404) FileState.GONE else {
-                e.tx { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)) }
-                return FileState.FAILED
+            if (x is Refused && x.status == 404 || x is ShelfTrouble && x.why == ShelfTrouble.Why.GONE) FileState.GONE else return e.tx {
+                // Looked at on another phone of this person meanwhile, which took the half file away: that is no trouble.
+                if (file(id)?.opened == true) FileState.GONE
+                else { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)); FileState.FAILED }
             }
         } finally {
             progress.update { it - id }
         }
         // Here, forgotten by the service, or not what the sender described: in every case its place there is of no use any more.
-        e.tx {
-            if (file(id) == null) after { e.files.drop(f.path) } // the message was deleted meanwhile
-            else update(f.copy(blob = if (state == FileState.READY && message(f.message)?.mine == true) f.blob else "", state = if (state == FileState.GONE) FileState.REMOTE else state))
-            if (state != FileState.GONE) letGo(f.blob)
+        val over = e.tx {
+            val now = file(id)
+            // The message was deleted meanwhile, or the photo was looked at on another phone of this person: it is not to be seen here either.
+            val over = now == null || now.opened
+            if (now == null || now.opened) { after { e.files.drop(f.path) }; dropKv(LoadTrouble.KEY + id) }
+            else update(now.copy(path = f.path, blob = if (state == FileState.READY && message(f.message)?.mine == true || up != null && state != FileState.READY) f.blob else "", state = if (state == FileState.GONE) FileState.REMOTE else state))
+            if (state != FileState.GONE && (up == null || state == FileState.READY)) letGo(f.blob) // not there in the person's own cloud: the service may still have it
+            over
         }
-        return state
+        return if (over) FileState.GONE else state
     }
 
     /** False when the bytes are not those the sender described, twice. */
-    private suspend fun download(r: FileRef, path: String, progress: (Long) -> Unit = {}): Boolean {
+    private suspend fun download(r: FileRef, path: String, bring: suspend (File) -> Unit = { e.net().download(r.blob, it) {} }): Boolean {
         for (attempt in 0..1) {
             val part = e.files.part(path)
             var had = part.length()
             while (true) {
                 try {
-                    e.net().download(r.blob, part, progress)
+                    bring(part)
                     break
                 } catch (x: IOException) {
                     // Broken off in the middle: it goes on there by itself, as long as something comes each time.
-                    if (x is Refused || part.length() <= had) throw x
+                    if (x is Refused || x is ShelfTrouble || part.length() <= had) throw x
                     had = part.length()
                     delay(1_000)
                 }
@@ -464,10 +476,16 @@ class Media internal constructor(private val e: Engine) {
         return false
     }
 
-    internal fun fetchAvatar(who: String?, r: FileRef?) = picture(r) { p ->
+    /** The picture on the newest card of each person, by its hash; under "" this person's own. What an older card brought and comes late is not shown any more. */
+    private val faces = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** This person chose a picture here, or took it away: one that is still coming from another phone of theirs is older. */
+    internal fun ownFace() { faces[""] = "here" }
+
+    internal fun fetchAvatar(who: String?, r: FileRef?) { val face = r?.hash.orEmpty(); faces[who.orEmpty()] = face; picture(r) { p ->
+        if (faces[who.orEmpty()] != face) { p?.let { after { e.files.drop(it.substringBefore(':')) } }; return@picture }
         if (who == null) with(e) { saveMe(need().copy(picture = p)) } else contact(who)?.let { put(it.copy(avatar = p)) }
         if (who == null) contact(e.need().id)?.let { put(it.copy(avatar = p)) }
-    }
+    } }
 
     internal fun fetchGroupPicture(id: String, r: FileRef?) = picture(r) { p ->
         // Another one may have come while this one was on its way.
@@ -515,8 +533,8 @@ class Media internal constructor(private val e: Engine) {
             after { e.files.drop(now.path) }
             message(now.message)?.takeIf { !it.mine }?.let { m ->
                 val group = chat(m.chat)?.takeIf { it.kind == ChatKind.GROUP }?.id
-                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group) }
-                with(e.chats) { sync(OnceOpened(m.guid)) }
+                // With the chat it belongs to: only so do this person's other phones hear it too, and take their copy away.
+                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group, chat = m.chat) }
             }
             bytes
         }
@@ -530,10 +548,13 @@ class Media internal constructor(private val e: Engine) {
 
     /** Frees storage: the files go, the messages stay and can get them again from another phone of the chat. */
     /** A file of an own message that has not gone yet, is planned or failed stays: nobody else has it, and it is still to be sent. */
+    /** So does a note to oneself while this person has no other phone, and no copy of it in their own cloud: nothing could bring it back. */
     /** Returns how many bytes that gave. */
-    suspend fun free(all: List<FileRow>): Long = e.tx {
-        all.filter { it.path != null && message(it.message)?.let { m -> m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) } != true }.onEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }.sumOf { it.size }
-    }
+    suspend fun free(all: List<FileRow>): Long { val up = e.attic.sure(all.map { it.hash }); return e.tx {
+        val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } } || with(e.account) { giving() }
+        fun only(f: FileRow, m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || alone && f.hash !in up && chat(m.chat)?.kind == ChatKind.SELF
+        all.filter { it.path != null && message(it.message)?.let { m -> only(it, m) } != true }.onEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }.sumOf { it.size }
+    } }
 
     internal suspend fun sweep() {
         val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }

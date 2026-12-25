@@ -54,7 +54,7 @@ def line(k, drawn=False):
 
 def pick():
     """The Play page of the first phone, down to Hemline."""
-    page(A); down('Hemline'); time.sleep(.5); shot('h-page'); tap('Hemline', exact=True)
+    page(A); down('Hemline'); time.sleep(2.5); shot('h-page'); tap('Hemline', exact=True)
 
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""

@@ -37,6 +37,9 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A new app version speaks to a service that is older | no such service exists | CANNOT: there is one service, and it is always renewed before an app that needs it is given out |
 | A chat goes on for an hour while the phone is in a pocket: many wake-ups through Google, then a call | the wake-ups replaced each other, and Google holds back such signals after 20 in a row: the call could ring minutes late | wake.test.ts: a sleeping phone is woken once, and Google learns nothing but that |
 | A phone is off for a day while somebody writes all the time | a signal every ten minutes piled up at Google; above 100 Google throws all of them away | wake.test.ts: a phone that does not come is woken at growing intervals, and for a call soon |
+| One sender fills the box of a phone that is off | at 10,000 messages everybody else was refused too; one sender may fill half of it | edges.test.ts: one sender cannot fill somebody's box, so others still find room in it |
+| Somebody, perhaps blocked, sends "urgent" again and again to a sleeping phone | it was woken every 30 seconds for as long as they liked; each sender can wake a phone only so often, the others go on as before | wake.test.ts: one sender cannot empty somebody's battery, and keeps nobody else from waking the phone |
+| An account is deleted while a contact's phone is off | its goodbye was deleted with it, and the contact went on writing to nobody; the goodbye waits seven days | edges.test.ts: whose phone is off still hears the goodbye of a deleted account, and nothing else of it |
 
 ## What was right and had no test
 

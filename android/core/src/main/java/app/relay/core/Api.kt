@@ -221,8 +221,17 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     // ---- pairing with a new phone
     suspend fun openPair(): PairBox = ask("POST", "/v1/pair")
     suspend fun putPair(id: String, slot: String, note: ByteArray) { call(request("/v1/pair/$id/$slot").put(note.toRequestBody(BYTES)), false).close() }
+    /** The box stays open for its whole time again, as long as the new phone waits in it. An older service does not know this and says 404. */
+    suspend fun keepPair(id: String) { call(request("/v1/pair/$id/keep").post(ByteArray(0).toRequestBody(BYTES))).close() }
     /** Null when nothing has arrived within the server's waiting time. */
     suspend fun getPair(id: String, slot: String): ByteArray? = call(request("/v1/pair/$id/$slot").get(), false).use { r -> if (r.code == 204) null else r.read { it.bytes() } }
+
+    // ---- the half that opens the copy in the person's own cloud, see [Attic]
+    suspend fun putHalf(proof: ByteArray, half: ByteArray): String = ask<JsonObject>("POST", "/v1/halves", buildJsonObject { put("proof", proof.std()); put("half", half.std()) }).getValue("id").jsonPrimitive.content
+    /** How many wrong codes are still allowed. Null: too many were typed, the half is gone. */
+    suspend fun halfLeft(id: String): Int? = try { get<JsonObject>("/v1/halves/$id").getValue("left").jsonPrimitive.content.toInt() } catch (x: Refused) { if (x.status == 404) null else throw x }
+    suspend fun dropHalves(but: String = "") { call(request("/v1/halves" + if (but.isEmpty()) "" else "?but=$but").delete()).close() }
+    suspend fun openHalf(id: String, proof: ByteArray): ByteArray = java.util.Base64.getDecoder().decode(ask<JsonObject>("POST", "/v1/halves/$id/open", buildJsonObject { put("proof", proof.std()) }, false).getValue("half").jsonPrimitive.content)
 
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
@@ -246,8 +255,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         ask<JsonObject>("POST", "/v1/blobs", buildJsonObject { put("size", size); if (to.isNotEmpty()) { put("to", to); put("device", device) } }).getValue("id").jsonPrimitive.content
     suspend fun dropBlob(id: String) { ask<JsonObject>("DELETE", "/v1/blobs/$id") }
 
-    suspend fun upload(id: String, file: File, progress: (Long) -> Unit) {
-        val size = file.length()
+    /** The [size] bytes of [file] after the first [skip]. */
+    suspend fun upload(id: String, file: File, skip: Long = 0, size: Long = file.length() - skip, progress: (Long) -> Unit) {
         suspend fun place() = call(request("/v1/blobs/$id").head()).use { it.header("Upload-Offset")!!.toLong() }
         var offset = place()
         var again = 0
@@ -260,7 +269,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                 override fun isOneShot() = true // else the library sends all of it once more from the old place when the connection breaks
                 override fun writeTo(sink: BufferedSink) {
                     RandomAccessFile(file, "r").use { f ->
-                        f.seek(start)
+                        f.seek(skip + start)
                         val buf = ByteArray(64 shl 10)
                         var left = contentLength()
                         while (left > 0) {

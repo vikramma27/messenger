@@ -174,6 +174,7 @@ dependencies {
     implementation(libs.zxing)
     if (phoneAi) implementation(libs.genai.prompt)
     if (google) implementation(libs.firebase.messaging)
+    if (google) implementation(libs.play.auth) // only the pass to the app's own folder in the person's Drive; no sign-in to anything of ours
     implementation(libs.litertlm)
 
     debugImplementation(libs.compose.tooling)

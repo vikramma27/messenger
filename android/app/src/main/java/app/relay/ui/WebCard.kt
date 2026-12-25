@@ -1,7 +1,6 @@
 package app.relay.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,12 +113,7 @@ object WebCard {
             val s = r.body.source()
             if (s.request(MAX_PICTURE + 1)) return@use null // larger than allowed
             val bytes = s.buffer.readByteArray()
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-            if (o.outWidth <= 0 || o.outHeight <= 0) return@use null
-            o.inSampleSize = Integer.highestOneBit(maxOf(1, maxOf(o.outWidth, o.outHeight) / SIDE))
-            o.inJustDecodeBounds = false
-            val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o) ?: return@use null
+            val b = decode({ bytes.inputStream() }, SIDE, longer = true) ?: return@use null
             val k = minOf(1f, SIDE.toFloat() / maxOf(b.width, b.height))
             if (k < 1f) Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) else b
         }
@@ -139,9 +133,9 @@ fun LinkPicture(l: LinkCard, modifier: Modifier = Modifier) {
     if (l.image.isEmpty()) return
     val e = LocalActs.current.engine
     val r = remember(l.image) { runCatching { json.decodeFromString(FileRef.serializer(), l.image) }.getOrNull() } ?: return
-    val small = remember(r.hash) { runCatching { r.thumb.unb64().let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() }
+    val small = remember(r.hash) { runCatching { tiny(r.thumb.unb64()) }.getOrNull() }
     val big by produceState<ImageBitmap?>(null, r.hash) {
-        value = withContext(Dispatchers.IO) { e.media.linkPicture(r)?.let { p -> runCatching { e.media.open(p).use { BitmapFactory.decodeStream(it) } }.getOrNull()?.asImageBitmap() } }
+        value = withContext(Dispatchers.IO) { e.media.linkPicture(r)?.let { p -> runCatching { decode({ e.media.open(p) }, 960) }.getOrNull()?.asImageBitmap() } }
     }
     val b = big ?: small ?: return
     val shape = if (r.width > 0 && r.height > 0) (r.width.toFloat() / r.height).coerceIn(1f, 2f) else 1.9f

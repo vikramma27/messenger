@@ -19,9 +19,9 @@ object Store {
         return Engine(db, Files(File(context.filesDir, "files")), secrets, deviceName)
     }
 
-    fun vault(context: Context, secrets: Secrets) = Vault(File(context.filesDir, "vault"), secrets, { name, key ->
+    fun vault(context: Context, secrets: Secrets) = Vault(File(context.filesDir, VAULT), secrets, { name, key ->
         System.loadLibrary("sqlcipher")
-        Room.databaseBuilder(context, VaultDb::class.java, "$name.db").openHelperFactory(factory(key)).build()
+        Room.databaseBuilder(context, VaultDb::class.java, "$name.db").openHelperFactory(keeping(factory(key))).build()
     }, { name -> context.deleteDatabase("$name.db") })
 
     private fun key(context: Context, secrets: Secrets): ByteArray {
@@ -61,15 +61,21 @@ object Store {
             override fun postKey(c: SQLiteConnection) { c.executeForString("PRAGMA secure_delete=ON", null, null) } // overwrite what is deleted
         }, true)
 
-    /** Removes every trace: used when the person leaves, or cannot open the app any more. */
-    fun wipe(context: Context, secrets: Secrets) {
+    /**
+     * Removes every trace: used when the person leaves, or cannot open the app any more. [keepVault]: only the chats go, with the
+     * account and all that belongs to it. The vault is a thing of its own, in no backup, and stays behind its PIN; so the key in the
+     * security chip that its PIN needs stays as well.
+     */
+    fun wipe(context: Context, secrets: Secrets, keepVault: Boolean = false) {
         context.deleteDatabase(DB)
-        listOf("vault0.db", "vault1.db").forEach(context::deleteDatabase)
         File(context.noBackupFilesDir, "key").delete()
-        context.filesDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        context.filesDir.listFiles().orEmpty().forEach { if (!keepVault || it.name != VAULT) it.deleteRecursively() }
         context.cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        if (keepVault) return
+        listOf("vault0.db", "vault1.db").forEach(context::deleteDatabase)
         secrets.wipe()
     }
 
     private const val DB = "app.db"
+    private const val VAULT = "vault"
 }

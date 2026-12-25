@@ -11,6 +11,7 @@ What protects what, exactly, and what does not. This product has **not been audi
 | Session keys | Double Ratchet, a new one for each message | encrypted database | message contents |
 | Device sign-in key (P-256) | in the phone's security chip, cannot be read out | Android Keystore | proving to the service which phone is asking |
 | Recovery key (150 bits, 30 characters) | when backup is switched on | only on paper or wherever the person writes it | the backup file, and moving the account |
+| Code of the copy in Google Drive (6 digits) and the half of the service (256 bits, random) | when that copy is switched on | the code only in the person's head; the half at the service | the recovery key beside the copy, see below |
 | Database key (256 bits, random) | first start | sealed by a key in the security chip | SQLCipher: messages, contacts, search index, sessions |
 | File keys (one per file) | for each file | inside the encrypted database or message | AES-256-GCM-HKDF in segments of 64 KB |
 | Vault key (one per vault) | when the vault is made | sealed twice: by the PIN (PBKDF2, 210 000 rounds) and by the security chip | the vault's own database and files |
@@ -35,9 +36,28 @@ DTLS-SRTP between the phones. The fingerprints that decide who is at the other e
 
 The vault opens only with its PIN *and* this phone's security chip: copying the files to a computer and trying all PINs there does not work. The first four wrong PINs are free, after that the waiting time starts at 30 seconds and doubles. A second PIN can open a second, separate vault; both always exist on the storage and look the same, so the files do not tell whether a second one is in use. This hides. It is not stronger encryption, and it does not help against somebody who watches you use it.
 
+Erasing the chats, because they are damaged or this phone was signed out, leaves the vault where it is, behind its PIN: it is in no backup. It goes with the account when that is deleted, and with the app. If the list of what is in the vault is lost, its files are kept.
+
+## The copy in Google Drive
+
+By choice, and only with a Google account the person picks. The app asks Google for one permission, `drive.appdata`: a hidden folder that belongs to this app; it sees no other file. The phone speaks to Google directly, the service is not on the way.
+
+What lies there: `chats-<time>`, the backup file without attachments, locked with the recovery key, the last two of them; `f-<name>`, each photo, video, recording and file once, encrypted under its own key that stands only inside the chats, named by a keyed hash (HMAC-SHA-256, the key stands in the chats); and `key`, the recovery key itself, locked. Not there: the vault, photos to be seen once, messages that disappear, status.
+
+The lock of `key` is made of two parts. A code of six digits has only a million forms, so the code alone would protect nothing against somebody who holds the copy. Therefore: PBKDF2 (600,000 rounds) over the code gives a value from which come a proof, shown to the service, and one part of the lock; the other part is 256 random bits that only the service holds. The service gives them out for the right proof only, and after ten wrong ones never again; the person sees how many were tried.
+
+- Google alone, or a thief in the Google account: misses the half; ten tries at the service, then nothing.
+- The service alone: has a random number and a proof. It has no copy, no code and no recovery key, and cannot find the copy.
+- Both together, against the person: a million codes at 600,000 rounds each can be tried in days. Who fears that uses a folder and the recovery key instead.
+- The recovery key opens the copy without code and service.
+
+What Google learns: that this account uses the app, how much lies there and when it changes. The folder is emptied when the copy is switched off with "Delete it from my Drive" or the account is deleted; the permission is handed back.
+
 ## Deleting
 
 Deleting destroys the key of a file and the row of a message (SQLite `secure_delete`). Flash storage may keep old blocks for a while, but without the key they are noise. A deleted message is also removed on the other phones; somebody may have made a photo of the screen before.
+
+Who deletes the account says goodbye to the contacts. That message, which holds nothing else, waits at the service for a phone that is off for up to seven days; all other messages of the account that still wait are deleted at once.
 
 ## Signing in and signing up
 
@@ -59,7 +79,7 @@ Runs in Cloudflare's sandbox, checks and limits every request, keeps internet ad
 
 ## What the service and others learn
 
-The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games and the scores between two people. Cloudflare, which runs it: the same, and its own request logs. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
+The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games and the scores between two people. Cloudflare, which runs it: the same, and its own request logs. Google, only when the copy in Google Drive is on: that this account uses the app, the size of the encrypted files and when they change. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Things that wait on the phone
 

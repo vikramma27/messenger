@@ -63,6 +63,7 @@ import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -158,7 +159,7 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { lost(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.beside.collect { it?.let(::clear) } }
-        graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
+        graph.scope.launch { combine(e.dao.seenFlow(), e.me.map { it?.id }.distinctUntilChanged()) { all, _ -> all }.collect { forget(e, it); way(e) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
         // A notification goes when its reason has gone, wherever that happened: in the app, on the other phone, or by the clock.
@@ -184,16 +185,17 @@ class Notifier(private val graph: Graph) {
 
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
     private suspend fun forget(e: Engine, all: List<Seen>) = runCatching {
-        val keep = all.filter { !it.hidden }.map { it.id }.toSet()
+        val me = e.me.value?.id
+        val keep = all.filter { !it.hidden }.map { it.id }.toSet() + if (all.any { it.hidden && it.id == me }) emptySet() else setOf(NOTE)
         offering.withLock { // one that is being offered right now is there afterwards, and goes too
             val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }.filter { it !in keep }
             if (gone.isNotEmpty()) { ShortcutManagerCompat.removeDynamicShortcuts(app, gone); ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
         }
-        // A chat that has just been hidden takes its reactions along, and what stands there of its messages loses name and words; later ones show without a name.
+        // A chat that has just been hidden takes its reactions and its status along, and what stands there of its messages and of a missed call loses name and words; later ones show without a name.
         val now = all.filter { it.hidden }.map { it.id }.toSet()
         val fresh = now - (hidden ?: now)
         hidden = now
-        fresh.forEach { manager.cancel("r-$it", MESSAGE); again(e, it) }
+        fresh.forEach { id -> listOf("r-", "s-", "f-").forEach { manager.cancel(it + id, MESSAGE) }; again(e, id); unnamed(id) }
     }
 
     /** Drawing a picture takes a moment, and the chat may be hidden meanwhile: it is looked at once more right before it is offered. */
@@ -207,6 +209,27 @@ class Notifier(private val graph: Graph) {
     private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
         for (x in chats) offer(e, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
             .setIntent(intent("chat/${x.id}")).setIcon(face(e, x.avatar, x.id, x.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
+    }
+
+    /** A long press on the app's sign: straight to a new note. Not while the notes are hidden. */
+    private suspend fun way(e: Engine) = runCatching {
+        offering.withLock {
+            val me = e.me.value?.id
+            if (me != null && e.tx { chat(me)?.locked } != true && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == NOTE }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
+        }
+    }
+
+    /** The woven square of the notes, as a picture. */
+    private fun patch(): Bitmap {
+        val side = 192; val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888); val c = Canvas(out)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+        p.color = 0xFFF3ECE2.toInt(); c.drawCircle(side / 2f, side / 2f, side / 2f, p)
+        val n = 5; val cell = 24f; val off = side / 2f - cell * 2
+        p.strokeWidth = 5f; p.color = 0xFFB8AFA2.toInt()
+        for (r in 0 until n) c.drawLine(off - cell * 0.6f, off + r * cell, off + cell * 4.6f, off + r * cell, p)
+        p.strokeWidth = 15f
+        for (i in 0 until n) { p.color = listOf(0xFFBF3D24, 0xFFB73E69, 0xFFBF3D24, 0xFF066FB0, 0xFFBF3D24)[i].toInt(); for (r in 0 until n) if ((r + i) and 1 == 0) c.drawLine(off + i * cell, off + r * cell - cell * 0.36f, off + i * cell, off + r * cell + cell * 0.36f, p) }
+        return out
     }
 
     private suspend fun handle(e: Engine, x: Event) {
@@ -229,7 +252,7 @@ class Notifier(private val graph: Graph) {
             }
             is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request"))
             is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id, shown = "You are connected"))
-            is Event.Quiet -> again(e, x.chat)
+            is Event.Quiet -> again(e, x.chat, x.seen)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
@@ -241,7 +264,7 @@ class Notifier(private val graph: Graph) {
         }
     }
 
-    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) // also over a game table
+    private fun onScreen(e: Engine, chat: String) = graph.visible.value && e.shows(chat) || graph.calls.telling == chat // also over a game table, and on the page of a call
 
     /** A chat as its notification shows it: who wrote last and the unread messages, at most eight. */
     private class Talk(val chat: Chat, val who: Contact, val list: List<Triple<Message, Contact?, app.relay.core.FileRow?>>)
@@ -274,13 +297,28 @@ class Notifier(private val graph: Graph) {
 
     /**
      * Something changed in a chat whose notification may be up: read here or on another phone, a message edited, deleted
-     * or gone by its timer. Nothing unread: it goes. Otherwise it shows what is true now, without a sound.
+     * or gone by its timer. Nothing unread: it goes. Otherwise it shows what is true now, without a sound. A missed call has
+     * nothing to do with a message that was taken back: it stands until the chat was [seen].
      */
-    private suspend fun again(e: Engine, id: String) {
+    private suspend fun again(e: Engine, id: String, seen: Boolean = false) {
         val t = talkOf(e, id)
-        if (t == null || t.list.isEmpty() || !e.settings.value.notify) { clear(id); return }
-        if (showing(id)) post(e, t, quiet = true)
+        if ((t == null || t.list.isEmpty()) && seen || !e.settings.value.notify) { clear(id); return }
+        val about = standing("r-$id")?.extras?.getString(ABOUT)?.substringBefore('/')
+        if (about != null && e.tx { message(about)?.let { it.deleted || it.away > 0 } != false }) manager.cancel("r-$id", MESSAGE) // a reaction to words that are gone
+        if (t == null || t.list.isEmpty()) { manager.cancel(id, MESSAGE); summary(without = id) }
+        else if (showing(id)) post(e, t, quiet = true)
     }
+
+    private fun standing(tag: String): Notification? = runCatching { system.activeNotifications.firstOrNull { it.tag == tag && it.id == MESSAGE }?.notification }.getOrNull()
+
+    /** The chat was hidden while its missed call stood there: that stays, without the name. */
+    private fun unnamed(id: String) {
+        val x = standing("m-$id")?.extras ?: return
+        if (x.getCharSequence(Notification.EXTRA_TEXT).isNullOrEmpty()) return
+        show("m-$id", missed(x.getCharSequence(Notification.EXTRA_TITLE).toString(), "").setSilent(true))
+    }
+
+    fun missed(title: String, who: String) = base(MISSED, title, who, open = "calls").setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
 
     /** After the phone started again Android has forgotten every notification: the unread chats are shown once more, quietly. */
     suspend fun restore(e: Engine) {
@@ -490,6 +528,8 @@ class Notifier(private val graph: Graph) {
         const val GROUP = "messages"; const val SUMMARY = "summary"; private const val LINE = "relay.line"; private const val COUNT = "relay.count"
         /** The length of a voice message, as 0:12. */
         fun length(ms: Long): String { val t = (ms + 500) / 1000; return "${t / 60}:${(t % 60).toString().padStart(2, '0')}" }
+        /** The way to a new note from the app's sign. */
+        const val NOTE = "note"
         /** Category of the chats in Android's share sheet, as in res/xml/shortcuts.xml. */
         const val SHARE = "app.relay.SHARE"
         private const val CHAT = "chat."

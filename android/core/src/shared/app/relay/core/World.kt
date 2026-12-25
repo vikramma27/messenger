@@ -32,8 +32,8 @@ class SoftSecrets : Secrets {
     override fun wipe() { pair = null }
 }
 
-/** The real cloud service on a free port of this computer, with its own folder. */
-class Relay : AutoCloseable {
+/** The real cloud service on a free port of this computer, with its own folder. [mb]: how large one file may be; [vars]: shorter times, see dev-server.mjs. */
+class Relay(private val mb: Int = 25, private val vars: Map<String, String> = emptyMap()) : AutoCloseable {
     private val exe = System.getProperty("relay.server")!!
     val dir: File = JFiles.createTempDirectory("relay").toFile()
     private var port = 0
@@ -56,7 +56,7 @@ class Relay : AutoCloseable {
     /** Takes a new address, for the next start. */
     fun move() {
         port = ServerSocket(0).use { it.localPort }
-        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","maxAttachmentMB":25,"attachmentDays":30}""")
+        File(dir, "config.json").writeText("""{"name":"Test relay","listen":"$host","publicHost":"$host","maxAttachmentMB":$mb,"attachmentDays":30,"vars":{${vars.entries.joinToString(",") { "\"${it.key}\":\"${it.value}\"" }}}}""")
     }
 
     fun up() {

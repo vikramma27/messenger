@@ -1,8 +1,9 @@
-"""The assistant with a real model on the emulator, as a person uses it: the small model (Qwen3 0.6B) is downloaded from
-Hugging Face in the app, then, without any connection, it puts a sloppy English text right and says honestly that it does not write
-Tamil well enough (docs/TECHNOLOGY_SELECTION.md: what each model was measured to be good at). The time to the first word, the words per second and the
+"""The assistant with a real model on the emulator, as a person uses it: a model is downloaded from Hugging Face in the app, then,
+without any connection, it puts a sloppy English text right and says honestly that it does not write Tamil well enough.
+think: the small one (Qwen3 0.6B), which the app itself calls "often wrong": it must answer in English about the matter, and quickly.
+middle: Qwen3 1.7B, "mostly right": here the meaning has to be right, too (docs/TECHNOLOGY_SELECTION.md: what each model was measured to be good at). The time to the first word, the words per second and the
 app's memory are written to OUT/minds.txt. Needs a phone with at least 4 GB (run.py starts the emulator with 6 GB for minds).
-STEPS="minds:think" python run.py"""
+STEPS="minds:think" or "minds:middle" python run.py"""
 import os, re, time
 import emu
 from emu import sh, see, tap, write, back, shot, find, nodes
@@ -24,17 +25,20 @@ def memory():
     m = re.search(r'TOTAL PSS:\s+(\d+)', sh(f'dumpsys meminfo {A}', ok=False)) or re.search(r'TOTAL\s+(\d+)', sh(f'dumpsys meminfo {A}', ok=False))
     return int(m[1]) // 1024 if m else -1
 
-def get():
-    """Turns the assistant on and downloads the small model in the app."""
+def get(model='Qwen3 0.6B', wait=900):
+    """Turns the assistant on and downloads a model in the app."""
     home(A); tap('Assistant', exact=True); time.sleep(1)
     maybe('Turn it on', 5)
     see('Simple helpers are on', 90); shot('minds-01-simple')
-    tap('Choose a model'); see('Qwen3 0.6B', 60, exact=True); shot('minds-02-list')
-    near('Qwen3 0.6B', 'Get it')
+    for _ in range(5): # the card may be half behind the line one writes in
+        if find('Choose a model'): break
+        emu.swipe(540, 1400, 540, 800, 300); time.sleep(1)
+    tap('Choose a model'); see(model, 60, exact=True); shot('minds-02-list')
+    near(model, 'Get it')
     if not maybe('Download', 8): tap('Use mobile data', 8, exact=True)
-    t = time.time(); end = t + 900
+    t = time.time(); end = t + wait
     while time.time() < end and not find('In use', exact=True): time.sleep(3)
-    see('In use', 5, exact=True); note(f'download and check of 343 MB: {time.time() - t:.0f} s'); shot('minds-03-here')
+    see('In use', 5, exact=True); note(f'{model}: download and check {time.time() - t:.0f} s'); shot('minds-03-here')
     back(); time.sleep(1)
 
 def answer(before, s=300):
@@ -71,18 +75,20 @@ def ask(start, field, text, to, ok, name):
     assert first is not None, 'no answer came'
     assert ok(said), f'not the right answer: {said!r}'
 
-def think():
+def think(model='Qwen3 0.6B', strict=False):
     """Real model, real engine, x86_64: download, then without any connection rewrite an English text; Tamil it leaves alone, and says which model can."""
-    get()
+    get(model)
     note(f'app memory with the model loaded and idle: {memory()} MB')
     sh('svc wifi disable; svc data disable', ok=False); time.sleep(3) # from here on the phone is offline: nothing may need the internet
     note('offline: ' + sh('dumpsys connectivity | grep -m1 "Active default network"', ok=False))
     try:
         ask('Rewrite my text', 'Text to rewrite', 'Cannot come tomorrow because of being sick, is meeting on Friday instead good for you', 'en',
-            lambda s: re.search(r'friday', s, re.I) is not None and re.search(r'sick|unwell|ill|not feeling', s, re.I) is not None and not TAMIL.search(s), 'rewrite')
+            lambda s: re.search(r'friday', s, re.I) is not None and not TAMIL.search(s) and (not strict or re.search(r'sick|unwell|\bill\b|not feeling', s, re.I) is not None), 'rewrite')
         ask('Translate a text', 'Text to translate', 'I will be late today, start dinner without me.', 'ta', lambda s: 'does not write Tamil well enough' in s, 'tamil-left-alone')
     finally:
         sh('svc wifi enable; svc data enable', ok=False); time.sleep(3)
         out = os.environ.get('OUT', 'build/device')
         os.makedirs(out, exist_ok=True)
         open(os.path.join(out, 'minds.txt'), 'w', encoding='utf-8').write('\n'.join(LOG) + '\n')
+
+def middle(): think('Qwen3 1.7B', strict=True)

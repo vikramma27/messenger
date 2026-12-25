@@ -202,13 +202,16 @@ def side():
     """Both apps on one wide screen at the same moment: A on the left, B on the right, as two people at one table."""
     import re
     def task(p): return re.search(r'#(\d+) type=standard A=\d+:' + re.escape(p) + r'[ }]', sh('dumpsys activity activities')).group(1)
+    global before
+    before = sh('wm size').split()[-1], sh('wm density').split()[-1]
     sh('wm size 1640x1560; wm density 300'); time.sleep(2)
     for p in (A, B): front(p); time.sleep(1)
     sh(f'dumpsys activity service SystemUIService WMShell splitscreen moveToSideStage {task(B)} 1', t=40); time.sleep(2); front(A); time.sleep(1); shot('live-side')
+before = '1080x2340', '450'
 def alone_again():
     """Ends the split screen: each app has the whole phone again."""
     for p in (A, B): sh(f'am force-stop {p}')
-    sh('input keyevent 3; wm size 1080x2340; wm density 450'); time.sleep(2)
+    sh(f'input keyevent 3; wm size {before[0]}; wm density {before[1]}'); time.sleep(2)
     for p in (B, A): front(p); time.sleep(2)
 def drag(p, up=True): x = 400 if p == A else 1240; sh(f'input swipe {x} {1150 if up else 500} {x} {500 if up else 1150} 300'); time.sleep(.8)
 def bring(p, name):

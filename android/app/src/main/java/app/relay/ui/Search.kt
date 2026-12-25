@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -92,8 +91,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
-            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
-            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp)) }
+            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
+            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
         }
     }
 }
@@ -104,7 +103,7 @@ fun HitRow(h: Hit, words: String, withChat: Boolean, onClick: () -> Unit) = Colu
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val who = if (h.message.mine) "You" else h.senderName ?: "Contact"
-        Say(if (withChat) h.title.ifEmpty { "My notes" } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
+        Say(if (withChat) h.title.ifEmpty { NOTES } + if (h.message.mine || h.title != who) " · $who" else "" else who, Type.titleSmall, Modifier.weight(1f), lines = 1)
         Text(moment(LocalContext.current, h.message.at), color = Ui.c.text3, style = Type.meta)
     }
     val body = remember(h.message.body, words) { around(h.message.body, words) }
@@ -133,7 +132,7 @@ private fun marked(text: String, words: String): AnnotatedString {
 fun FileLine(f: FileItem, onClick: () -> Unit) {
     val c = LocalContext.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        val small = remember(f.file.id) { f.file.thumb?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        val small = remember(f.file.id) { tiny(f.file.thumb) }
         Box(Modifier.size(44.dp).clip(Shape.s).background(Ui.c.surface2), Alignment.Center) {
             if (small != null) Image(small, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Glyph(when (f.file.kind) { FileKind.VOICE -> R.drawable.ic_mic; FileKind.AUDIO -> R.drawable.ic_music_note; FileKind.IMAGE -> R.drawable.ic_image; FileKind.VIDEO -> R.drawable.ic_videocam; else -> R.drawable.ic_description }, tint = Ui.c.text2)

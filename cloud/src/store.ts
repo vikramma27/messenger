@@ -11,6 +11,14 @@ export const DAY_MS = 86400000;
 const MAX_EC_KEYS = 500;
 const MAX_KEM_KEYS = 300;
 const DEDUPE_WINDOW_MS = 3600000;
+/** How long the count of one sender's messages in a box is used before it is taken again. */
+const SHARE_LIFE_MS = 600000;
+/** The app's goodbye lives a week, and goes out right before the account is deleted. */
+const GOODBYE_TTL_MS = 7 * 86400000;
+const GOODBYE_AGE_MS = 600000;
+/** Of the halves of one account so many stay, and so many wrong codes may be tried. */
+const HALVES = 3;
+const HALF_TRIES = 10;
 const RECENT_MAX = 20000;
 /** The daily allowance is counted in tenths: a message handed straight to a connected phone is one, a stored one is ten. */
 const STORED = 10;
@@ -114,6 +122,8 @@ export interface SendOptions {
   mailQuota?: number;
   /** How many messages may wait for one phone. */
   mailbox?: number;
+  /** How many of them may be from one sender. */
+  share?: number;
   /** Files of this message: they may go once every phone it was sent to has them. */
   blobs?: string[];
   /** Whether this phone is connected and up to date, so the envelope can go straight to it. */
@@ -149,6 +159,7 @@ export class Store {
   readonly meter: Meter = { rowsRead: 0, rowsWritten: 0, statements: 0 };
   private lastMsgId = 0;
   private queueLens = new Map<string, number>();
+  private shares = new Map<string, { n: number; at: number }>();
   private tallies = new Map<string, Tally>();
   private accountCount = -1;
   private recent = new Map<string, number>(); // what was accepted lately, so a repeated request does nothing
@@ -358,10 +369,13 @@ export class Store {
       this.run("DELETE FROM settings WHERE k=?", `sent:${id}`);
       this.tallies.delete(id);
       this.removeDevices(id);
-      this.run("DELETE FROM messages WHERE sender=?", id);
+      // Its last word stays: the app says goodbye right before this, with a life of a week and nothing in it, and a contact whose phone
+      // is off would otherwise never hear that the account is gone.
+      this.run("DELETE FROM messages WHERE sender=? AND NOT (expires-ts=? AND ts>?)", id, GOODBYE_TTL_MS, Date.now() - GOODBYE_AGE_MS);
       this.run("DELETE FROM invites WHERE creator=?", id);
       for (const d of this.duels(id)) this.run("DELETE FROM duels WHERE me=? AND other=? AND kind=?", d.with, id, d.kind);
       this.run("DELETE FROM duels WHERE me=?", id);
+      this.dropHalves(id);
       this.run("DELETE FROM accounts WHERE id=?", id);
       if (this.accountCount > 0) this.accountCount--;
       return blobs.map((b) => str(b.id));
@@ -521,6 +535,19 @@ export class Store {
     return n;
   }
 
+  /** How many of the messages that wait for this phone are from [sender]. Asked only when the box is well filled, and counted at most once in a while. */
+  private share(account: string, device: number, sender: string): number {
+    const k = `${account}|${device}|${sender}`;
+    const now = Date.now();
+    let s = this.shares.get(k);
+    if (!s || now - s.at > SHARE_LIFE_MS) {
+      if (this.shares.size > 5_000) this.shares.clear();
+      s = { n: int(this.one("SELECT COUNT(*) AS n FROM messages WHERE account=? AND device=? AND sender=?", account, device, sender)!.n), at: now };
+      this.shares.set(k, s);
+    }
+    return s.n;
+  }
+
   /** The time of the last message: see enqueue. */
   private lastTs = 0;
 
@@ -572,7 +599,7 @@ export class Store {
    * and gives the ones that were not confirmed to keep().
    */
   enqueue(sender: string, senderDevice: number, envs: Envelope[], opt: SendOptions = {}): { mismatch: Mismatch[]; ts: number; passed: Passed[] } {
-    const { perDay = Infinity, mailQuota = Infinity, mailbox = Infinity, blobs = [], live = () => false } = opt;
+    const { perDay = Infinity, mailQuota = Infinity, mailbox = Infinity, share = Infinity, blobs = [], live = () => false } = opt;
     // Every message has a time of its own: by it the phones decide which of two changes of a group came first, and two in the same
     // millisecond had the same one. Each of the two phones then took its own for the first.
     const ts = (this.lastTs = Math.max(Date.now(), this.lastTs + 1));
@@ -624,6 +651,8 @@ export class Store {
           }
           // A phone that has not come for weeks has its box full: it alone is left out. Everybody else still gets the message.
           if (waiting >= mailbox) continue;
+          // Nor may one sender fill it, so that what others write to this phone finds no room: a share of it at most.
+          if (waiting >= share && e.to !== sender && this.share(e.to, e.device, sender) + (added.get(`${e.to}|${e.device}`) ?? 0) >= share) continue;
           units += weight(e);
           if (today + units + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
           // A repeated guid is a retry after a lost answer: keep the first copy (looked for in the last hour).
@@ -677,6 +706,8 @@ export class Store {
     for (const [k, x] of added) {
       const have = this.queueLens.get(k);
       if (have !== undefined) this.queueLens.set(k, have + x);
+      const s = this.shares.get(`${k}|${sender}`);
+      if (s) s.n += x;
     }
   }
 
@@ -901,8 +932,56 @@ export class Store {
     return out;
   }
 
+  /** Only a box in which a new phone waits for its answer. False: there is none, or its time is over. */
+  pairKeep(id: string, lifeMs: number): boolean {
+    const now = Date.now();
+    return this.all("UPDATE pairs SET made=? WHERE id=? AND made>=? AND new_note IS NOT NULL AND old_note IS NULL RETURNING id", now, id, now - lifeMs).length > 0;
+  }
+
   pairPut(id: string, slot: "new" | "old", note: Uint8Array): void {
     this.run(`UPDATE pairs SET ${slot}_note=? WHERE id=?`, ab(note), id);
+  }
+
+  // ---- halves: what opens the copy a person keeps in their own cloud, together with their code
+
+  /** The newest few of an account stay: a new code counts only once the phone has written it down beside the copy. */
+  putHalf(id: string, account: string, proof: Uint8Array, half: Uint8Array): void {
+    this.tx(() => {
+      const now = Math.max(Date.now(), int(this.one("SELECT COALESCE(MAX(at),0) AS n FROM halves WHERE account=?", account)!.n) + 1);
+      this.run("INSERT INTO halves(id,account,proof,half,at) VALUES(?,?,?,?,?)", id, account, ab(proof), ab(half), now);
+      this.run("DELETE FROM halves WHERE account=? AND id NOT IN (SELECT id FROM halves WHERE account=? ORDER BY at DESC LIMIT ?)", account, account, HALVES);
+    });
+  }
+
+  /** How many tries are left, for the phone that made it. Null: it is gone. */
+  halfLeft(id: string, account: string): number | null {
+    const r = this.one("SELECT wrong FROM halves WHERE id=? AND account=?", id, account);
+    return r ? HALF_TRIES - int(r.wrong) : null;
+  }
+
+  /**
+   * The half for the right proof. A wrong one is counted before anything is said about it, and the last wrong one takes the half away
+   * for good: a code has six digits only, and nobody may try them all.
+   */
+  openHalf(id: string, proof: Uint8Array): { half: Uint8Array } | { left: number } | null {
+    return this.tx(() => {
+      const r = this.one("SELECT proof,half,wrong FROM halves WHERE id=?", id);
+      if (!r) return null;
+      if (equalBytes(bytes(r.proof), proof)) {
+        if (int(r.wrong) > 0) this.run("UPDATE halves SET wrong=0 WHERE id=?", id);
+        return { half: bytes(r.half) };
+      }
+      const left = HALF_TRIES - int(r.wrong) - 1;
+      if (left <= 0) this.run("DELETE FROM halves WHERE id=?", id);
+      else this.run("UPDATE halves SET wrong=wrong+1 WHERE id=?", id);
+      return { left: Math.max(0, left) };
+    });
+  }
+
+  /** [id] empty: all of the account, except [but]. */
+  dropHalves(account: string, id = "", but = ""): void {
+    if (id) this.run("DELETE FROM halves WHERE id=? AND account=?", id, account);
+    else this.run("DELETE FROM halves WHERE account=? AND id<>?", account, but);
   }
 
   // ---- upkeep
@@ -924,6 +1003,7 @@ export class Store {
       if (freed) this.addBlobBytes(-freed);
     });
     this.queueLens.clear();
+    this.shares.clear();
   }
 
   stats(): { accounts: number; devices: number; queued: number; blobs: number; blobBytes: number; rooms: number } {
@@ -948,6 +1028,7 @@ export class Store {
   /** Test hook: forget caches, as a restart of the object would. */
   forgetMemory(): void {
     this.queueLens.clear();
+    this.shares.clear();
     this.tallies.clear();
     this.accountCount = -1;
     this.lastMsgId = 0;

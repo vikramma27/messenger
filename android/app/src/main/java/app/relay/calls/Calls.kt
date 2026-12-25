@@ -46,6 +46,8 @@ class Seat(val who: String, val name: String, val avatar: String?) {
     var muted by mutableStateOf(false)
     var camera by mutableStateOf(false)
     var level by mutableFloatStateOf(0f)
+    /** How loud they were in the last seconds, as it arrives. */
+    val voice = Voice()
     var weak by mutableStateOf(false)
     var picture by mutableStateOf<Any?>(null)
     internal var wire: Wire? = null
@@ -70,6 +72,25 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     var front by mutableStateOf(true)
     var muted by mutableStateOf(false)
     var held by mutableStateOf(false)
+    /** This phone's own voice, as its microphone hears it. */
+    val voice = Voice()
+    /** Somebody else is heard right now: their sound from the loudspeaker must not pass for one's own voice. */
+    @Volatile internal var echo = false
+    // ---- what is written during the call (CallWords.kt); it is here so that turning the phone or the small window loses nothing
+    /** Words begun and not sent; when the call ends they wait in the chat. */
+    var draft by mutableStateOf("")
+    var writing by mutableStateOf(false)
+    /** Messages of the chat after this one belong to the call; -1: the page was not shown yet. */
+    internal var from by mutableLongStateOf(-1L)
+    /** The newest message that has made its small sound. */
+    internal var heard = 0L
+    /** What had its time on the page. */
+    internal val told = mutableStateListOf<String>()
+    /** The phone is locked under the page of the call: nothing that was written is shown. */
+    var shut by mutableStateOf(false)
+    /** Begun words went into the chat when the call ended. */
+    var kept by mutableStateOf(false)
+        internal set
     /** Over a locked phone the page must not say whose call this is (a hidden chat, or ringing at "Nothing"): set by the call page. */
     var veiled by mutableStateOf(false)
     /** The name, picture and colour the page may show now. */
@@ -150,12 +171,18 @@ interface Studio {
     var unheard: (Boolean) -> Unit
     /** Called when this phone cannot play the sound of the call. */
     var silent: () -> Unit
+    /** How loud this phone's own microphone is, twenty times a second, on the thread of the sound. */
+    var own: (Float) -> Unit
     fun close()
 }
 
 /** The connection with one phone. */
 interface Wire {
-    interface Events { fun ice(x: Ice); fun up(); fun lost(); fun picture(track: Any?) }
+    interface Events {
+        fun ice(x: Ice); fun up(); fun lost(); fun picture(track: Any?)
+        /** How loud they are, twenty times a second, on the thread of the sound. */
+        fun loud(v: Float)
+    }
     class Health(val level: Float, val weak: Boolean)
     suspend fun offer(restart: Boolean): String
     suspend fun answer(offer: String): String
@@ -194,10 +221,15 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         fun resume(c: Call, done: () -> Unit)
         /** Somebody in the call asks this phone to a game table; null: the ask is answered, taken back or over. */
         fun asked(c: Call, t: TableAsk?) {}
+        /** Something was written during the call: a small sound where the call is heard, also at the ear. */
+        fun wrote() {}
     }
 
     private val scope = graph.scope
     private lateinit var e: Engine
+    /** The chat whose new messages stand on the call page: they raise no notification besides. */
+    @Volatile var telling: String? = null
+    internal fun wrote() = outside.wrote()
     val now = MutableStateFlow<Call?>(null)
     /** A second call that rings inside [now]. */
     val waiting = MutableStateFlow<Call?>(null)
@@ -411,12 +443,12 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     /** Takes the "call ended" page away. */
     fun close() { if (now.value?.stage == Stage.OVER) now.value = null }
 
-    fun mute(on: Boolean) { val c = now.value ?: return; c.muted = on; room?.mic(!on && !c.held); tell(c) }
+    fun mute(on: Boolean) { val c = now.value ?: return; c.muted = on; if (on) c.voice.rest(); room?.mic(!on && !c.held); tell(c) }
     /** On hold nothing goes to the others: no sound, no picture, no screen. The camera comes back with the call. */
     fun hold(on: Boolean) {
         val c = now.value ?: return
         if (c.held == on) return
-        c.held = on; room?.mic(!on && !c.muted); room?.sound(!on)
+        c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on)
         if (on) {
             c.filmed = c.camera
             if (c.camera) { room?.camera(false, c.front); c.camera = false }
@@ -739,6 +771,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             r.mic(!c.muted)
             r.thrift(c.saving)
             r.lost = { scope.launch { cameraLost() } }
+            r.own = { v -> if (!c.muted && !c.held && c.stage == Stage.ON) c.voice.add(v, if (c.echo) Voice.ABOVE_ECHO else Voice.ENOUGH) }
             r.unheard = { yes -> scope.launch { if (c.stage != Stage.OVER) { if (yes) c.note = UNHEARD else if (c.note == UNHEARD) c.note = "" } } }
             r.silent = { scope.launch { if (now.value === c && c.stage != Stage.OVER && c.stage != Stage.ASKING) leaveCall(c, "This phone could not play the sound of the call.") } }
             if (c.camera && !r.camera(true, c.front)) c.camera = false
@@ -754,6 +787,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     s.level = s.level * 0.5f + h.level * 0.5f
                     s.weak = h.weak
                 }
+                c.seats.forEach { it.voice.look() }; c.voice.look()
+                c.echo = c.seats.any { it.voice.speaks }
                 val t = SystemClock.elapsedRealtime()
                 if (t - looked < 4_000) continue
                 looked = t
@@ -793,8 +828,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
                     if (c.atTable != null) send(c, listOf(s.who), signal(c, "small", sdp = smallWords(c)))
                 }
             }
-            override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s) } } }
+            override fun lost() { scope.launch { if (s.place != Place.GONE && s.place != Place.LOST) { s.place = Place.LOST; s.level = 0f; s.voice.rest(); s.lostAt = SystemClock.elapsedRealtime(); restage(c); mend(s) } } }
             override fun picture(track: Any?) { scope.launch { s.picture = track } }
+            override fun loud(v: Float) { if (!c.held && s.place == Place.ON) s.voice.add(v) }
         })
         c.seats.forEach { it.wire?.fit(it.want); it.wire?.share(c.others.size, c.saving) }
     }
@@ -833,7 +869,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         c.stage = if (c.others.any { it.place == Place.ON } || c.others.isEmpty()) Stage.ON else Stage.LOST
     }
 
-    private fun leave(s: Seat) { s.place = Place.GONE; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.level = 0f; s.waiting.clear(); s.mine.clear() }
+    private fun leave(s: Seat) { s.place = Place.GONE; s.wire?.close(); s.wire = null; s.device = 0; s.picture = null; s.camera = false; s.level = 0f; s.voice.rest(); s.waiting.clear(); s.mine.clear() }
 
     /** Ends the call when nobody is left who is in it or could still come. */
     private fun settle(c: Call, end: Int, note: String) {
@@ -844,6 +880,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     private fun drop(c: Call) {
         c.stage = Stage.OVER
         alarm?.cancel(); clock?.cancel()
+        val begun = c.draft.trim()
+        if (begun.isNotEmpty()) { c.draft = ""; c.kept = true; scope.launch { runCatching { e.chats.change(c.chat) { it.copy(draft = listOf(it.draft.trim(), begun).filter(String::isNotEmpty).joinToString("\n")) } } } }
         c.seats.forEach { it.wire?.close(); it.wire = null; it.picture = null }
         val r = room
         val o = opening

@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -167,6 +168,31 @@ class CallLooksTest {
         rule.shot("call-games-over-video")
     }
 
+    /** One's own small picture is pulled to a corner. On a phone that lies down there was no lower place for it, and pulling it ended the call page. */
+    private fun ownPicture(look: String) {
+        val c = call().also { it.camera = true; it.seats[0].device = 1; it.seats[0].camera = true; it.seats[0].picture = "picture of Host" }
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        fun own() = rule.onAllNodes(hasContentDescription("Your own video")).onFirst()
+        fun at() = own().fetchSemanticsNode().boundsInRoot
+        fun pull(x: Float, y: Float) { own().performTouchInput { down(center); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(x / 20, y / 20)) }; up() }; rule.waitForIdle() }
+        val buttons = rule.onAllNodes(hasText("End")).onFirst().fetchSemanticsNode().boundsInRoot.top
+        val page = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot
+        val start = at()
+        assertTrue("it begins at the right", start.right > page.width * 0.8f)
+        pull(-3_000f, 3_000f)
+        val low = at(); rule.shot("own-picture-$look")
+        assertTrue("it goes to the left: $low", low.left < page.width * 0.2f)
+        assertTrue("above the buttons, or at the top where there is no lower place: $low, buttons at $buttons", low.bottom <= buttons + 1 || kotlin.math.abs(low.top - start.top) < 2)
+        assertTrue("whole on the page: $low in $page", low.top >= 0 && low.bottom <= page.bottom && low.height > 100)
+        pull(3_000f, -3_000f)
+        assertEquals("and back", start, at())
+    }
+    @Test fun onesOwnPictureGoesToAnyCorner() = ownPicture("tall")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun onesOwnPictureGoesToAnyCornerOnTheNarrowestPhone() = ownPicture("narrowest")
+    @Config(qualifiers = "w780dp-h360dp-xhdpi")
+    @Test fun onesOwnPictureGoesToAnyCornerLyingDown() = ownPicture("flat")
+
     /** On hold, or asked to a table: the notice stands above who is called, never on it. The name used to lie under it. */
     private fun noticesAndName(look: String) {
         fun box(text: String) = rule.onAllNodes(hasText(text)).onFirst().fetchSemanticsNode().boundsInRoot
@@ -196,7 +222,7 @@ class CallLooksTest {
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun aNoticeNeverCoversWhoIsCalledLyingDown() = noticesAndName("flat")
 
-    /** "Stop video" is the widest name: its last letter fell to the button's round corner, and on the narrowest phones "End" was squeezed. */
+    /** "Stop video" stood in two lines and "Speaker" lost its last letter to a second one, each in a size of its own; "End" stood lower than the others. */
     @Config(qualifiers = "w392dp-h780dp-xhdpi")
     @Test fun everyButtonAndItsNameAreWhole() = buttons("usual", 1f)
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
@@ -205,24 +231,39 @@ class CallLooksTest {
     @Test fun everyButtonAndItsNameAreWholeOnTheNarrowestPhone() = buttons("narrowest", 1f)
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
     @Test fun everyButtonAndItsNameAreWholeWithLargeText() = buttons("large", 1.4f)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWholeWithTheLargestText() = buttons("largest", 2f)
 
     private fun buttons(name: String, scale: Float) {
-        val d = app.resources.displayMetrics.density
         val c = call().also { it.camera = true }
         show(Theme.LIGHT, scale) { CallScreen(c, false, false, {}, {}, {}) }
         rule.shot("call-buttons-$name")
-        val names = listOf("Mute", "Speaker", "Stop video", "More", "End")
+        even(name, listOf("Mute", "Speaker", "Video", "More", "End"))
+        assertEquals("a reader hears what it does", 1, rule.onAllNodes(hasContentDescription("Stop video")).fetchSemanticsNodes().size)
+        val asks = Call("c2", b.id, false, false, b.id, "Host", null, e.now(), true).also { it.seats += Seat(b.id, "Host", null); it.stage = Stage.ASKING }
+        show(Theme.LIGHT, scale) { CallScreen(asks, false, false, {}, {}, {}) }
+        rule.shot("call-answers-$name")
+        even("$name, answering", listOf("Decline", "Message", "Voice only", "Accept"))
+    }
+
+    /** The names under a row of buttons: whole, in one line, all of one size and on one height; the circles stand on one line, too. */
+    private fun even(name: String, names: List<String>) {
+        val d = app.resources.displayMetrics.density
         val keys = names.map { n -> rule.onAllNodes(hasText(n) and androidx.compose.ui.test.hasClickAction()).onFirst().fetchSemanticsNode().boundsInRoot }
-        for ((n, k) in names.zip(keys)) {
+        val words = names.zip(keys).map { (n, k) ->
             assertTrue("$name: $n is ${k.width / d} dp wide", k.width >= 60 * d - 1)
             assertTrue("$name: $n ends at ${k.right}", k.left >= 0 && k.right <= app.resources.displayMetrics.widthPixels)
             val word = rule.onAllNodes(hasText(n), useUnmergedTree = true).onFirst().fetchSemanticsNode()
             val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             word.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
-            assertFalse("$name: the name $n is shortened", laid.single().isLineEllipsized(laid.single().lineCount - 1))
+            assertEquals("$name: lines of $n", 1, laid.single().lineCount)
+            assertFalse("$name: the name $n is shortened", laid.single().isLineEllipsized(0))
             val t = word.boundsInRoot
             assertTrue("$name: the name $n reaches into the corner: $t in $k", t.left - k.left >= 5 * d || k.bottom - t.bottom >= 4 * d - 1)
+            laid.single().layoutInput.style.fontSize to t
         }
+        assertEquals("$name: sizes of the names", 1, words.map { it.first }.toSet().size)
+        assertTrue("$name: heights of the names ${words.map { it.second.top }}", words.maxOf { it.second.top } - words.minOf { it.second.top } <= 1)
         for ((l, r) in keys.zipWithNext()) assertTrue("$name: two buttons overlap: $l $r", l.right <= r.left + 1)
     }
 

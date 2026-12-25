@@ -17,6 +17,7 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 | `POST /v1/auth/challenge` | 60 | → `{nonce}`, valid once |
 | `POST /v1/auth/token` | 60 | `{accountId, deviceId, nonce, signature}` → session |
 | `POST /v1/auth/recover` | 10 | `{accountId, nonce, signature, replace, device}` → session. `replace` removes all other devices |
+| `POST /v1/halves/{id}/open` | 10 | `{proof}` → `{half}`; `403 wrong_code` with `{left}`: ten wrong ones and it is gone for good; `404` gone. Without signing in: who comes back with a new phone has no account yet |
 | `PUT /v1/pair/{id}/{new\|old}` | 20 | encrypted bytes, at most 64 KB; the first write counts |
 | `GET /v1/pair/{id}/{new\|old}` | 60 | waits up to 25 s → bytes, `204` nothing yet, `404` over |
 
@@ -30,11 +31,15 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 |---|---|---|
 | `GET /v1/accounts/me` | 60 | → account |
 | `PATCH /v1/accounts/me` | 20 | `{handle, discoverable}` |
-| `DELETE /v1/accounts/me` | 5 | everything of the account is removed |
+| `DELETE /v1/accounts/me` | 5 | everything of the account is removed; only a goodbye sent in the last ten minutes with a life of exactly a week still waits for phones that are off |
 | `GET /v1/devices` | 60 | → `{devices:[{id,name,created,seenDay}], current}` |
 | `DELETE /v1/devices/{id}` | 20 | |
 | `POST /v1/pair` | 10 | → `{id, seconds}` for linking a phone |
+| `POST /v1/pair/{id}/keep` | 30 | the old phone still makes the copy: a box in which a new phone waits stays open for its whole time again; `404` over |
 | `GET /v1/handles/{handle}` | 20 | → `{accountId, …}` if that person allows being found, else `not_found` |
+| `POST /v1/halves` | 10 | `{proof, half}` (32 bytes each) → `{id}`: one half of the lock of the copy in the person's own cloud |
+| `GET /v1/halves/{id}` | 30 | → `{left}`: how many wrong codes it still bears (own ones), `404` gone |
+| `DELETE /v1/halves?but={id}` | 10 | removes the person's halves, all but this one |
 | `POST /v1/invites` | 10 | → `{code, days}`: a code for one person, valid 7 days. The app's friend invitations do not need it |
 | `GET /v1/keys` | 60 | → how many one-time keys are left |
 | `PUT /v1/keys` | 30 | `{signedPreKey, kyberPreKey, preKeys, kyberPreKeys}` |

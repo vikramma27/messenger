@@ -30,3 +30,5 @@ bash.exe.stackdump
 __pycache__/
 hs_err_pid*.log
 replay_pid*.log
+# pictures and logs of try-outs
+/out/

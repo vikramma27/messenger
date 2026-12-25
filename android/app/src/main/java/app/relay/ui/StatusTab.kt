@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -216,7 +215,7 @@ fun StatusTab() {
 private fun AudienceSheet(start: StatusWho.Choice, friends: List<Pair<String, String>>, onClose: () -> Unit, onDone: (StatusWho.Choice) -> Unit) {
     var mode by rememberSaveable { mutableStateOf(start.mode) }
     var ids by rememberSaveable { mutableStateOf(start.ids.toList()) }
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         Say("Who sees my status", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             Chip("All contacts", mode == StatusWho.ALL) { mode = StatusWho.ALL }
@@ -258,10 +257,10 @@ fun StatusBoard(s: StatusBoardState, on: StatusActs, head: (@Composable (Boolean
             }
             if (!folded) items(muted, { "m" + it.id }) { c -> Woven(c, on, picture, Modifier.animateItem()) }
             if (new.isEmpty() && seen.isEmpty() && muted.isEmpty()) item("none") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                    KnotSign(Ui.c.lineStrong, Modifier.size(56.dp))
-                    Say("Nothing from your contacts yet", Type.titleSmall, align = androidx.compose.ui.text.style.TextAlign.Center)
-                    Say("What they put up shows here for a day, on a card in their colour.", Type.bodySmall, color = Ui.c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), Arrangement.spacedBy(6.dp)) {
+                    BareSign(Bare.RING, Modifier.fillMaxWidth().height(170.dp), (s.me?.let { dyeOf(it.id) } ?: Ui.dye).solid)
+                    Say("Nothing from your contacts yet", Type.title, Modifier.padding(horizontal = 24.dp))
+                    Say("What they put up shows here for a day, on a card in their colour.", Type.body, Modifier.padding(horizontal = 24.dp), Ui.c.text2)
                 }
             }
         }
@@ -311,7 +310,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                         val new = remember { before != null && p.guid !in before } // posted while the place is open: it is woven in
                         Box(Modifier.arrive(true, new).size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
                             .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
-                            when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Say(p.text.take(40), Type.caption, Modifier.padding(4.dp), Color.White, lines = 4) }
+                            when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Few(p.text, Type.caption, 48.dp, 5) }
                             if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
                             if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
                         }
@@ -325,12 +324,13 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                     }
                     else -> SeenBy(seen, felt, on.seenBy)
                 }
-            } else Column(Modifier.fillMaxWidth().heightIn(min = 124.dp).drawBehind {
-                // The thread still to come: dashed, along the foot of the empty strip.
-                val y = size.height - 2.dp.toPx()
-                drawLine(c.lineStrong, Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx(), StrokeCap.Round, future())
-            }.padding(bottom = 12.dp), Arrangement.Center) {
-                Say("Add a photo, a video or some words. They go after 24 hours.", Type.bodySmall, color = c.text2)
+            } else {
+                // The strip as it will be: the first part has its place already.
+                Row(Modifier.fillMaxWidth().heightIn(min = 80.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(56.dp, 80.dp).clip(Shape.s).clickable(onClickLabel = "Add words to my status") { on.words() }.dashed(dye.solid, 10.dp).semantics { contentDescription = "Add the first part" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = dye.solid, size = 22.dp) }
+                    Box(Modifier.size(28.dp, 80.dp).dashed(c.line, 10.dp))
+                    Say("Add a photo, a video or some words. They go after 24 hours.", Type.bodySmall, Modifier.weight(1f).padding(start = 6.dp), c.text2)
+                }
                 Say("Who saw it shows here, with their faces.", Type.caption, Modifier.padding(top = 4.dp), c.text3)
             }
         }
@@ -390,14 +390,26 @@ private fun Band(ways: List<Triple<String, Int, () -> Unit>>) {
 /** The small picture that travels with every photo and video, while the file itself is not here. */
 @Composable
 private fun Thumb(f: FileRow) {
-    val b: ImageBitmap? = remember(f.id) { f.thumb?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
+    val b: ImageBitmap? = remember(f.id) { tiny(f.thumb) }
     if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(if (f.kind == FileKind.VIDEO) R.drawable.ic_videocam else R.drawable.ic_image, tint = Ui.c.text3)
+}
+
+/** The words of a status on its small paper. No word is broken in two: the letters get smaller until the longest one has room. */
+@Composable
+private fun Few(text: String, style: androidx.compose.ui.text.TextStyle, wide: Dp, lines: Int) {
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { wide.toPx() }
+    val words = text.take(80).trim(); val whole = style.forText(words)
+    // Measured again at each size: the gaps between letters and the rounding of small letters do not shrink evenly.
+    fun sized(k: Float) = if (k == 1f) whole else whole.copy(fontSize = whole.fontSize * k, lineHeight = whole.lineHeight * k, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
+    val fit = remember(words, whole, room) { val each = words.split(Regex("\\s+")); var k = 1f; while (k > 0.4f && each.any { measure.measure(it, sized(k), softWrap = false).size.width > room }) k -= 0.05f; k }
+    Say(words, sized(fit), Modifier.padding(4.dp).width(wide), Color.White, lines = lines, align = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 @Composable
 private fun Length(millis: Long, modifier: Modifier) {
     if (millis <= 0) return
-    Say(length(millis), Type.meta, modifier.padding(4.dp).clip(Shape.xs).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp), Color.White)
+    Whole(length(millis), Type.meta, modifier.padding(4.dp).clip(Shape.xs).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp), Color.White)
 }
 
 @Composable
@@ -453,7 +465,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
             }
             Box(Modifier.width(60.dp).height(80.dp).clip(Shape.s).background(if (card.file == null) paperOf(card.style) else Color.Black.copy(alpha = 0.15f)), Alignment.Center) {
                 val f = card.file
-                when { f?.state == FileState.READY && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f); else -> Say(card.text.take(30), Type.meta, Modifier.padding(4.dp), Color.White, lines = 4) }
+                when { f?.state == FileState.READY && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f); else -> Few(card.text, Type.meta, 50.dp, 5) }
                 if (card.video) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 22.dp); Length(f!!.millis, Modifier.align(Alignment.BottomStart)) }
             }
         }
