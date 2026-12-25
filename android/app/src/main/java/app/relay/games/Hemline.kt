@@ -182,7 +182,7 @@ private const val SHINE = 900L
 
 /** Five notes that go together with one another, over two octaves. */
 private val NOTES = intArrayOf(0, 2, 4, 7, 9, 12, 14, 16, 19)
-private fun note(i: Int) = 0.67f * 2f.pow(NOTES[i.coerceIn(0, NOTES.lastIndex)] / 12f)
+private fun note(i: Int) = 0.66f * 2f.pow(NOTES[i.coerceIn(0, NOTES.lastIndex)] / 12f)
 
 /** What one answer of the service shows and when, worked out once per act. */
 internal class HemPlan(t: Table) {

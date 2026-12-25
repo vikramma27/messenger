@@ -8,17 +8,17 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward) or `"vannam"` (Shades) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades) or `"boxes"` (Hemline) |
 | `turn` | seat that must act now, `-1` when over (words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
 | `players` | array indexed by seat, each has `seat` and `out` (true after leaving or giving up) plus public status |
 | `legal` | actions this viewer may send right now; send an entry back as the action (add the extra fields named below). `[]` when it is not your move |
-| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam). Words and beads add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
+| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam and boxes). Words, beads and boxes add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
 
 **Twist or plain rules.** All games have a twist, most of them helpers too, which the host can switch off in the lobby (`op` `set` with `{"twist":false}`; the room shows `twist`). Plain rules are exactly the classic ones; the fields named "twist" below are then missing or empty.
 
-**Hints are personal.** Some fields only help the person who reads them: `fit` and the lamp in `words`, `risk` in `beads`, `danger` and `catches` in `ludo`. The app shows them only if that person has turned hints on (`gameHints`, off when the app is new, kept on the phone, never sent). Nobody else's screen changes. The twist is a rule and therefore the same for the whole table.
+**Hints are personal.** Some fields only help the person who reads them: `fit` and the lamp in `words`, `risk` in `beads` and `boxes`, `danger` and `catches` in `ludo`. The app shows them only if that person has turned hints on (`gameHints`, off when the app is new, kept on the phone, never sent). Nobody else's screen changes. The twist is a rule and therefore the same for the whole table.
 
 **Head to head.** When a game ends, the service counts it for each pair of people at the table (not for computer players): whoever won has beaten everybody who did not; two winners, or a table without one, are a draw. In a room view before the start and after the end, `duels` holds the score with each other person in this game: `{"with":"<account>","kind":"beads","won":7,"lost":4,"drawn":1,"past":"wwlwd…"}`, told from the reader's side; `past` has the last 20 results, the newest at the end. `GET /v1/duels` gives all scores of the account. Both rows are written together, so both phones always show the same numbers.
 
@@ -137,3 +137,30 @@ Seven threads, six beads high, 69 possible lines of four. A bead falls to the lo
 * `risk` = after this move the other could finish four at once. It is not set when every move has that problem.
 
 Actions: `{"type":"drop","col":0-6}`, `{"type":"pull","col":0-6}`. Events: `drop {col,to}`; `pull {col}`; `four {cells}`; `full`; `forfeit`; `gameOver {ranks}`. The computer player looks five moves ahead (about 4 ms a move).
+
+---
+
+## 5. Boxes (`"boxes"`, 2-4 seats)
+
+Dots and boxes on a cloth of 5 by 5 patches for two people, 6 by 6 for three and four. Somebody who leaves does not change the size. A turn is one line between two pins that stand beside each other. Whoever sews the fourth side of a patch keeps it, whoever sewed the others, and sews again; one line can close two patches. The game ends when no line is left. The most points win; equal points share the place. If everybody is even it is a draw (`winner` -1, `winners` empty); between two people that cannot happen, because all points together are an odd number.
+
+```json
+{"kind":"boxes","turn":0,"phase":"play","seat":0,"twist":true,"size":5,
+ "edges":[60 numbers],"boxes":[25 numbers],"gold":[6,13,22],"last":17,"run":[6,7],"left":31,
+ "players":[{"seat":0,"out":false,"boxes":2,"points":4}, ...],
+ "legal":[{"type":"line","edge":3,"closes":0,"risk":true}, ...],"result":null}
+```
+
+* `edges`: who sewed each line, `-1` = open. First the level lines, `row*size+col` with row 0 to `size` from the top; then the upright ones, `size*(size+1) + row*(size+1)+col` with col 0 to `size` from the left. Every line is there once.
+* `boxes[row*size+col]`: whose patch it is, `-1` = open. Its lines are `row*size+col` (top), `(row+1)*size+col` (bottom), `size*(size+1)+row*(size+1)+col` (left) and the one after it (right).
+* `last` = the newest line, `-1` before the first. `run` = the patches closed so far in this turn, in their order. `left` = open lines.
+* Twist: `gold` = three patches chosen at the start, for everybody to see; each counts three points instead of one.
+* `closes` = how many patches the line would close (0, 1 or 2). `risk` = it leaves a patch with only one side open. Hints only; both follow from `edges`.
+
+Action: `{"type":"line","edge":n}`. A line that is sewn, or is not on this cloth, is `illegal_action`.
+
+Events: `line {edge}`; then for each patch it closes `close {box,points,run}` (`run` counts the patches of this turn); `forfeit`; `gameOver {scores,ranks}`. Who leaves keeps the patches and stands behind everybody who stayed; if only one is left, that one wins.
+
+The computer player closes what can be closed and gives nothing away while it can. Then it opens the row that is worth least. Between two people, when only long rows are left, it leaves the last two patches of a row (four of a ring) to the other if the rest is worth more. A move takes less than a millisecond.
+
+While a person holds the needle over a line, their phone may tell the others at the table which one: the signal `needle` with the number of the line, `-1` when it is taken away. It is passed on and never kept.

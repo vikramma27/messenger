@@ -170,7 +170,7 @@ class HemlineTableTest {
         assertEquals(runBlocking { e.net().room(table().id) }.rev, table().rev)
         rule.tap("Play again")
         rule.see("Start the game")
-        assertEquals("another one begins the next round", 1, table().you)
+        assertEquals("the next one begins the next round, so this person is the last", computers, table().you)
     }
 
     @Test fun aWholeGameAgainstTheApp() = whole("")

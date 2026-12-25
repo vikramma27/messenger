@@ -16,7 +16,7 @@ on:
       android: { description: "For play: which Android the phone has, as its number (26 is Android 8, the oldest this app runs on)", default: "36" }
       repro: { description: "Only build the app twice and compare (with: metadata writes the dependency checksums)", default: "" }
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}", cancel-in-progress: true }
 
 jobs:
   service:
