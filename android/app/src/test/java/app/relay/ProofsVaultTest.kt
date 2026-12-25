@@ -1,6 +1,7 @@
 package app.relay
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -133,6 +134,58 @@ class ProofsVaultTest {
         assertTrue(items().isEmpty())
     }
 
+    /** Three are chosen and the second cannot be read: the others go in, it is said, and nobody has to choose them again. */
+    @Test fun oneFileThatCannotBeReadDoesNotStopTheOthers() {
+        rule.tap("Add"); rule.tap("Documents")
+        val i = chosen()
+        val all = listOf(words("one.pdf"), File(app.cacheDir, "away.pdf"), words("three.pdf")).map { ClipData.Item(Uri.fromFile(it)) }
+        val clip = ClipData("chosen", arrayOf("application/pdf"), all[0]).apply { addItem(all[1]); addItem(all[2]) }
+        rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().apply { clipData = clip }) }
+        rule.see("1 of 3 could not go in. This file cannot be read.")
+        assertEquals(listOf("one.pdf", "three.pdf"), items().map { it.title }.sorted())
+        rule.shot("vault-one-of-three")
+    }
+
+    /** Taken with the vault's own camera and waiting for it to open: one that cannot be read holds up no other, and none goes in twice. */
+    @Test fun whatWaitsForTheVaultGoesInOnce() {
+        rule.work { vault.close() }; rule.see("digits entered")
+        val dir = File(app.noBackupFilesDir, "camera").apply { mkdirs() }
+        fun taken(n: Int) = File(dir, "v-${java.util.UUID.randomUUID()}.jpg").also { if (n == 2) it.mkdirs() else it.writeText("photo $n"); it.setLastModified(n * 1000L) } // the second is no file at all
+        val (one, two, three) = (1..3).map(::taken)
+        rule.work { vault.unlock("481516") }
+        rule.see("1 of 3 could not go in")
+        waitFor("both are in") { items().size == 2 }
+        assertTrue("what went in lies nowhere readable any more", !one.exists() && !three.exists() && two.exists())
+        rule.work { vault.close() }; rule.see("digits entered")
+        rule.work { vault.unlock("481516") }
+        rule.see("This file cannot be read")
+        assertEquals("not a second time", 2, items().size)
+    }
+
+    /** Nothing more fits into the vault's database, as on a full phone; or it does again. */
+    private fun full(on: Boolean) = rule.work {
+        val s = vault.space!!
+        val db = Vault.Space::class.java.getDeclaredField("db").apply { isAccessible = true }.get(s) as androidx.room.RoomDatabase
+        db.runInTransaction { db.openHelper.writableDatabase.query("PRAGMA max_page_count=" + if (on) 1 else 1_000_000).use { it.moveToFirst() } }
+    }
+
+    /** On a full phone the app neither ends while a note is written nor closes the page with the words in it. */
+    @Test fun aNoteThatCannotBeSavedIsSaidAndStays() {
+        rule.tap("Add"); rule.tap("Note")
+        full(true)
+        val words = "What nobody else knows. ".repeat(1_000)
+        rule.write("Note", words)
+        rule.see("The note is not saved. This phone is full.")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.see("Leave without saving?"); rule.shot("vault-note-full")
+        rule.tap("Stay"); rule.gone("Leave without saving?")
+        rule.see("What nobody else knows.")
+        full(false)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("kept once there is room") { items().singleOrNull()?.body == words }
+        rule.see("Vault")
+    }
+
     /** Locked and opened again while Android's list of files was still there: what is chosen goes into the vault that is open now. */
     @Test fun whatIsChosenGoesIntoTheVaultThatWasOpenedAgain() {
         rule.tap("Add"); rule.tap("Documents")
@@ -168,6 +221,7 @@ class ProofsVaultTest {
         s.files += "deed.pdf"
         comes(i, Uri.parse("content://shelf.test/deed.pdf"))
         waitFor("the cut file is gone") { s.files.isEmpty() }
+        rule.see("That did not work. Try again.") // the vault never speaks to the service: a bad network is not to blame
         assertTrue("and nobody says it was saved: ${rule.words()}", "A readable copy is saved" !in rule.words())
         rule.shot("vault-copy-failed")
     }

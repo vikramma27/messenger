@@ -560,10 +560,14 @@ class TalkTest {
         b.e.wanted.value = false
         until("away") { b.e.online.value == Online.OFF }
         val g = a.e.chats.send(b.id, "are you there?")
-        until("sent") { a.state(g) == SendState.SENT }
+        a.e.chats.sendPoll(b.id, Poll("Lunch?", listOf("Dosa", "Idli"))); a.e.chats.sendPlace(b.id, Place(12.9, 77.6, label = "The gate"))
+        val more = a.e.dao.latest(b.id, 10).map { it.message }.filter { it.kind == MessageKind.POLL || it.kind == MessageKind.PLACE }.map { it.guid }
+        assertEquals(2, more.size)
+        until("sent") { (more + g).all { a.state(it) == SendState.SENT } }
         a.moved = Engine.UNDELIVERED + Engine.DAY // a month goes by
         a.e.upkeep()
         until("not delivered") { a.state(g) == SendState.FAILED }
+        until("the poll and the place neither") { more.all { a.state(it) == SendState.FAILED } }
         assertEquals(Engine.WHY_UNDELIVERED, a.e.chats.why(g).first())
         a.moved = 0
         a.e.chats.retry(g)
