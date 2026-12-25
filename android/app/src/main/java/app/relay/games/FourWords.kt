@@ -547,7 +547,7 @@ private fun Board(
         LaunchedEffect(hand) { if (hand != was && !still) { slide.snapTo(if (hand > was) 1f else -1f); was = hand; slide.animateTo(0f, tween(260, easing = FastOutSlowInEasing)) } else was = hand }
 
         val breath = rememberBreath(draft != null && !still)
-        Weaving(words, hand, typed, onWay, draft, me, other, tries, stirs, shake, { slide.value }, { seats().translate(-at.x, -at.y) }, finder, breath, g, playing)
+        Weaving(words, hand, typed, onWay, draft, me, other, tries, stirs, shake, { if (was == hand || still) slide.value else if (hand > was) 1f else -1f }, { seats().translate(-at.x, -at.y) }, finder, breath, g, playing)
 
         // What a finger and a screen reader reach: the loom, the four cloths, and the two small keys.
         val held = words[hand]

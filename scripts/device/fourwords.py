@@ -39,9 +39,6 @@ def fits(loom):
     rs = rows(loom); return [w for w in EVERYDAY if all(w[r[1]] == r[2] if r[0] is None else marks(r[0], w) == r[1] for r in rs)]
 def state(c): return 'found' if 'found by' in c else 'closed' if 'closed, it was' in c else 'open'
 def over(w): return 'Play again' in w or 'another round' in w
-def points(w):
-    """The points in the two places above the board: mine, theirs."""
-    return {m[1]: int(m[2]) for m in re.finditer(r'(\w[\w ]*), \w+, (\d+) points?', w)}
 def take(n): loom, c, w = look(); touch(c[n][1]); time.sleep(.6)
 def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
 def hand(loom): m = re.match(r'Word (\d)', loom); return int(m[1]) if m else 0
