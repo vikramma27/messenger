@@ -603,7 +603,7 @@ private fun OncePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable 
 private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val c = LocalContext.current
     val mine = x.message.mine
-    Row(Modifier.clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(Shape.s).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) {
             val busy = mine && x.message.state == SendState.WAITING
             if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
@@ -613,7 +613,6 @@ private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable 
             Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
         }
     }
-}
 }
 
 @Composable

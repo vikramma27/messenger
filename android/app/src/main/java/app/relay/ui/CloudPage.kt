@@ -296,7 +296,8 @@ private const val CLOUD_OUT = 0.39f
 /** The outline of a cloud, laid with one thread round the second cloth: the cloth lies in its middle, and no corner sticks out. */
 private fun DrawScope.cloud(at: Offset, side: Float, color: Color) {
     val p = Path()
-    fun x(v: Float) = at.x + side * v; fun y(v: Float) = at.y + side * v
+    fun x(v: Float) = at.x + side * v
+    fun y(v: Float) = at.y + side * v
     fun bend(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = p.cubicTo(x(a), y(b), x(c), y(d), x(e), y(f))
     p.moveTo(x(0.02f), y(CLOUD_DOWN))
     bend(-0.46f, 1.14f, -0.5f, 0.44f, -0.2f, 0.34f)
