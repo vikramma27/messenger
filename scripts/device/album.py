@@ -252,7 +252,32 @@ def _tune(path):
         f.writeframes(b''.join(struct.pack('<h', int(9000 * math.sin(2 * math.pi * notes[i // 8000] * i / 16000) * (1 - (i % 8000) / 8000))) for i in range(48000)))
 
 
-THINGS = {'lake': ('Pictures', 'Lake.png', lambda p: _png(p, 1200, 900, _land)),
+def _dusk(x, y):
+    """The lake in the evening, with a boat: the picture in the conversation on the website."""
+    line = 0.60
+    hills = line - 0.10 - 0.05 * math.sin(x * 6 + 0.6) - 0.03 * math.sin(x * 13)
+    trees = line - 0.025 - 0.012 * abs(math.sin(x * 70)) - 0.015 * math.sin(x * 5 + 2)
+    def sky(v):
+        t = max(0.0, min(1.0, v / line)); a, b, c = (72, 62, 122), (222, 126, 112), (255, 206, 132)
+        p, q, k = (a, b, t / 0.6) if t < 0.6 else (b, c, (t - 0.6) / 0.4)
+        s = max(0.0, 1 - math.hypot(x - 0.64, (v - 0.47) * 0.75) / 0.34) ** 2
+        return tuple(min(255, int(p[i] + (q[i] - p[i]) * k + s * (70, 60, 30)[i])) for i in range(3))
+    if math.hypot(x - 0.64, (y - 0.47) * 0.75) < 0.033 and y < hills: return (255, 238, 190)
+    if 0.300 < x < 0.306 and 0.565 < y < 0.700: return (44, 40, 58)                       # mast, sail, boat
+    if 0.310 < x < 0.310 + (y - 0.575) * 0.55 and 0.575 < y < 0.690: return (250, 240, 226)
+    if 0.700 <= y < 0.722 and 0.262 + (y - 0.700) * 0.9 < x < 0.392 - (y - 0.700) * 0.9: return (44, 40, 58)
+    if y > line:
+        wave_ = math.sin(y * 190 + math.sin(x * 22) * 1.6)
+        r, g, b = sky(line - (y - line) * 1.15 + 0.012 * wave_)
+        if y < line + 0.05: r, g, b = r * 0.55, g * 0.52, b * 0.66
+        if abs(x - 0.64) < 0.03 + 0.05 * (y - line) and wave_ > 0.1: r, g, b = 255, 226, 170
+        return (min(255, int(r * 0.86 + 5 * wave_)), min(255, int(g * 0.86 + 5 * wave_)), min(255, int(b * 0.92 + 5 * wave_)))
+    if y > trees: return (38, 44, 66)
+    if y > hills: return (96, 78, 122)
+    return sky(y)
+
+
+THINGS = {'dusk': ('Pictures', 'Dusk.png', lambda p: _png(p, 1200, 860, _dusk)), 'lake': ('Pictures', 'Lake.png', lambda p: _png(p, 1200, 900, _land)),
           'evening': ('Pictures', 'Evening.png', lambda p: _png(p, 900, 1200, lambda x, y: _land(x, y, (0.3, 0.35), 1.0, 2.0))),
           'film': ('Movies', 'Sunrise.mp4', _film), 'paper': ('Download', 'Plan for the weekend.pdf', _pdf), 'tune': ('Download', 'Morning tune.wav', _tune)}
 
@@ -277,6 +302,7 @@ def setup():
     sh('settings put global sysui_demo_allowed 1', ok=False)
     for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4'):
         sh(f'am broadcast -a com.android.systemui.demo -e command {c}', ok=False)
+    sh('am broadcast -a com.android.systemui.demo -e command notifications -e visible false', ok=False)
     for k in ('paper', 'tune', 'lake'):
         try: push(k)
         except Exception as x: print('could not make', k, x, flush=True)
@@ -741,6 +767,68 @@ def lock():
     do('lock-hidden', hidden)
 
 
-STEPS = {'setup': setup, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+def site():
+    """The pictures of the website (site/shots), at its own size: -f size=824x1784/320, once by day and once at night. After album:connect."""
+    def talk():
+        say('I saved you a place by the water'); other('I will bring the blanket'); say('Then I bring lunch')
+        push('dusk'); home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Attach', exact=True); time.sleep(1.2); press('Gallery'); time.sleep(2); chosen()
+        see('Add words', 20); write('Add words', 'The boats are back'); tap('Send', exact=True); time.sleep(6)
+        try:  # the keyboard of the machine knows no Tamil: the words come as something shared from another app
+            sh(f"am start -a android.intent.action.SEND -t text/plain -p {A} --es android.intent.extra.TEXT '\u0ba8\u0bbe\u0bb3\u0bc8\u0b95\u0bcd\u0b95\u0bc1 \u0b95\u0bca\u0b9e\u0bcd\u0b9a\u0bae\u0bcd \u0b9a\u0bc0\u0b95\u0bcd\u0b95\u0bbf\u0bb0\u0bae\u0bcd \u0bb5\u0bbe, \u0b9a\u0bb0\u0bbf\u0baf\u0bbe?'")
+            see('Send to', 15); tap('Contact', exact=True); time.sleep(1); tap('Send', exact=True); time.sleep(3)
+        except AssertionError as x: print('   no Tamil line', str(x)[:200], flush=True)
+        chat('Local User', B); b = see('Record a voice message', 20)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2; sh(f'input swipe {x} {y} {x} {y} 6000'); time.sleep(3)
+        chat(); time.sleep(2); hold('The boats are back'); tap('\u2764\ufe0f', 10, True); time.sleep(2); take('site-talk', 'The boats are back', pause=2)
+    do('site-talk', talk)
+
+    def table():
+        _ring(True); _pick_up(); _accept(); e2e.callpage(A); maybe('Back to this call', 2); e2e.press('More'); time.sleep(1.5); tap('Play a game together'); time.sleep(1.5); tap('Homeward'); time.sleep(4)
+        front(B); time.sleep(1.5); tap('Join', 30, True); time.sleep(5)
+        for i in range(6):
+            for p in (A, B):
+                front(p); time.sleep(1.2); maybe('Roll', 1) and time.sleep(2.5); maybe('Move here', 1) and time.sleep(2)
+        front(A); time.sleep(3); take('site-table', 'in the call', pause=2); e2e.callpage(A); e2e.press('End'); time.sleep(3)
+    do('site-table', table)
+
+    def voice():
+        _ring(False); _pick_up(); _accept(); e2e.callpage(A); maybe('Back to this call', 3); time.sleep(6); take('site-call', 'End', keys=True, pause=2); e2e.press('End'); time.sleep(3)
+    do('site-call', voice)
+
+    def plans():
+        say('Ready when you are'); chat(); write('Message', 'Happy birthday. Lunch at twelve'); hide(); tap('Send later', exact=True); time.sleep(1.5); print('   later:', words()[:30], flush=True)
+        maybe('Tomorrow at 8:00', 2) or maybe('Tomorrow morning', 2) or tap('In 1 hour'); time.sleep(2); you('Scheduled messages'); take('site-later', 'Lunch at twelve')
+    do('site-later', plans)
+
+    def assistant_():
+        other('Yes, Sunday at ten by the lake. I bring bread and fruit.'); tab('Assistant'); time.sleep(1); maybe('Turn it on', 4); time.sleep(2)
+        tap('Sum up a chat', 10); time.sleep(1); tap('Contact'); time.sleep(9); take('site-assistant', 'Days and times')
+    do('site-assistant', assistant_)
+
+    def race():
+        _start('Homeward', 'Play against the app')
+        if not find('Roll', exact=True): games.start_game(); time.sleep(2)
+        for _ in range(24):
+            if find('Move here', exact=True): tap('Move here', exact=True); time.sleep(1.5)
+            elif maybe('Roll', 1): time.sleep(2.2)
+            if _ > 14 and find('Move here', exact=True): break
+        take('site-homeward', 'Homeward')
+    do('site-homeward', race)
+
+    def cards():
+        _start('Shades', 'Play against the app')
+        if not find('Draw a card', exact=True): games.start_game()
+        see('Your turn', 40); take('site-shades', 'Draw a card', pause=2)
+    do('site-shades', cards)
+
+    def list_():
+        for name, line in (('Book club', 'I am two chapters behind'), ('Weekend circle', 'I have two of them')):
+            home(A); tap('New chat'); time.sleep(1); tap('New group', exact=True); time.sleep(1.5); write('Name', name); hide(); reach('Contact', exact=True); tap('Contact', exact=True); time.sleep(.6); tap('Create', exact=True); time.sleep(5); see('Message')
+            say(line, name, B); time.sleep(2)
+        tab('Status', B); press('Words'); write('Words of your status', 'A quiet morning by the lake'); hide(); tap('Share', exact=True); time.sleep(5)
+        other('Ready when you are'); home(A); time.sleep(3); take('site-chats', 'Weekend circle', pause=2)
+    do('site-chats', list_)
+
+
+STEPS = {'setup': setup, 'site': site, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
