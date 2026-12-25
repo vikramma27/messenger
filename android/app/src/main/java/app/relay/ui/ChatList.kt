@@ -270,7 +270,7 @@ fun ConnectionBanner() {
 }
 
 @Composable
-private fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) = Row(
+internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose: (() -> Unit)? = null, onClick: () -> Unit) = Row(
     Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().clip(Shape.l).background(Ui.c.surface).border(1.2.dp, Ui.c.line, Shape.l).combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {

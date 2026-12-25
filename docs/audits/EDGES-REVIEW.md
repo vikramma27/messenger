@@ -85,3 +85,6 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | One's own page and the settings | the same person looked different on each; now the same cloth, name, handle and thread | `QuietPagesTest.oneselfAndTheSettings` |
 | A row that cannot be used yet, such as "Large files" while nothing is stored | its words were too pale to read; now they step back and stay readable | `BareLooksTest.aButtonThatWaitsCanBeRead`, `QuietPagesTest.oneselfAndTheSettings` |
 | One device, several, or five | they hang on one thread, a dashed end shows how many more can be linked; with five there is none | `QuietPagesTest.oneselfAndTheSettings` |
+| Large letters in "Photos and files" | "Voice" was three dots and "Links" was outside the screen, out of reach; now the row can be pushed | `QuietPagesTest.largeLettersBreakNothing` |
+| Large letters on the assistant's page | "Transl / ate a text"; now the tasks stand one below the other | `QuietPagesTest.largeLettersBreakNothing` |
+| Large letters in the bar at the foot | "Assistan"; now the names there end at a size at which the longest one fits | `QuietPagesTest.largeLettersBreakNothing` |

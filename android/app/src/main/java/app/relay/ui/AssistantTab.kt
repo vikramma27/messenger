@@ -197,8 +197,8 @@ fun AssistantTab() {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (turns.isEmpty()) { // what it can do comes before what it is made of
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize, 0, Modifier.weight(1f)) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate, 4, Modifier.weight(1f)) { task = Task.TRANSLATE } }
-                        Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note, 6, Modifier.weight(1f)) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply, 2, Modifier.weight(1f)) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
+                        Pair2({ Quick("Sum up a chat", R.drawable.ic_summarize, 0, it) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM } }, { Quick("Translate a text", R.drawable.ic_translate, 4, it) { task = Task.TRANSLATE } })
+                        Pair2({ Quick("Rewrite my text", R.drawable.ic_edit_note, 6, it) { task = Task.REWRITE } }, { Quick("Draft a reply", R.drawable.ic_reply, 2, it) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } })
                     }
                     MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }

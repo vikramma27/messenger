@@ -8,8 +8,6 @@ import android.os.PersistableBundle
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -97,8 +95,8 @@ fun YouPage() {
             }
             Section("Kept for you")
             val own = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
-            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } })
-            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } })
+            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp))
             Section("This phone and the app")
             Card {
                 Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
@@ -108,12 +106,6 @@ fun YouPage() {
             Spacer(Modifier.height(16.dp))
         }
     }
-}
-
-/** Two things side by side, equally high. */
-@Composable
-private fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifier) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
-    one(Modifier.weight(1f).fillMaxHeight()); two(Modifier.weight(1f).fillMaxHeight())
 }
 
 /** The way to something that was kept: the same figure stands there when its page is empty. */

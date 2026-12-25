@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -342,6 +343,13 @@ fun Section(text: String, modifier: Modifier = Modifier) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
     modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
+
+/** Two things side by side, equally high; with large letters one below the other, so that no word is broken. */
+@Composable
+internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { one(Modifier.fillMaxWidth()); two(Modifier.fillMaxWidth()) }
+    else Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { one(Modifier.weight(1f).fillMaxHeight()); two(Modifier.weight(1f).fillMaxHeight()) }
+}
 
 /** A group of rows on one quiet card. */
 @Composable

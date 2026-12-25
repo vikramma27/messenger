@@ -102,13 +102,29 @@ class QuietPagesTest {
         begin()
         go(Page.You); both("you", "Local User", "@local_user", "thread")
         for ((name, page) in listOf("Lists" to Page.Lists, "Starred messages" to Page.Starred, "Reminders" to Page.Reminders, "Scheduled messages" to Page.Waiting(null))) {
-            rule.tap(name); rule.holds("\"$name\" leads there") { nav.top == page }; rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+            rule.tap(name); rule.holds("\"$name\" leads there") { nav.stack.last() == page }; rule.runOnUiThread { nav.back() }; rule.waitForIdle()
         }
         go(Page.Settings()); both("settings", "Local User", "@local_user")
         go(Page.Settings("assistant")); both("settings-assistant", "Your chats run together into one answer.", "Sum up a long chat")
         go(Page.Devices); both("devices", "This phone", "Room for 4 more", "Link a device")
         go(Page.Settings("storage")); both("storage", "Free on this phone", "Large files")
         go(Page.NewGroup(temporary = true)); both("temporary", "Temporary group")
+    }
+
+    /** Letters 1.6 times as large on a small phone: every tab of the gallery can be reached, and no word of the assistant's tasks is broken in two. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun largeLettersBreakNothing() {
+        begin(); rule.work { e.save { it.copy(textScale = 1.6f, ai = true) } }
+        go(Page.Gallery(null)); rule.tap("Links"); rule.see("Links from your chats appear here."); rule.shot("quiet-large-gallery")
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.ASSISTANT }; rule.see("Translate a text"); rule.shot("quiet-large-assistant")
+        for (w in listOf("Sum up a chat", "Translate a text", "Rewrite my text", "Draft a reply")) {
+            rule.see(w)
+            for (n in rule.onAllNodes(hasText(w), useUnmergedTree = true).fetchSemanticsNodes()) {
+                val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out); val l = out.firstOrNull() ?: continue
+                for (i in 0 until l.lineCount - 1) { val end = l.getLineEnd(i); assertTrue("\"$w\" is broken after \"${w.take(end)}\"", end >= w.length || w[end - 1] == ' ' || w[end] == ' ') }
+            }
+        }
+        go(Page.You); rule.see("KEPT FOR YOU"); rule.shot("quiet-large-you")
+        rule.runOnUiThread { nav.home(); nav.tab = Spot.CHATS }; rule.see("Chats"); rule.shot("quiet-large-chats")
     }
 
     /** A list and its card: what is done is tied, on the page and at the foot of the card. */

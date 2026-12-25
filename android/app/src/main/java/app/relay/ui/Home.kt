@@ -192,14 +192,14 @@ private fun Place(d: Spot, on: Boolean, sign: Sign?, modifier: Modifier, onClick
     val n = sign?.n ?: 0
     val said = d.label + when { n > 0 -> ", $n new"; sign?.dot != null -> ", ${sign.dot}"; else -> "" }
     val tap = haptics()
-    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 17.dp.toPx()).toSp() } // the bar keeps its height at every text size
+    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 15.dp.toPx()).toSp() } // the bar keeps its height at every text size, and "Assistant" its last letter
     Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 30.dp), Alignment.Center) {
             Glyph(if (on) d.on else d.icon, tint = if (on) c.text else c.text2)
             if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(0.dp, (-4).dp).clip(Shape.full).background(c.bg).padding(2.dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Shape.full).background(c.ink).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics { }, color = c.onInk, style = Type.meta.copy(fontSize = px * 0.88f, fontWeight = FontWeight(650))) }
             if (sign?.dot != null) Box(Modifier.align(Alignment.TopEnd).offset((-12).dp, 1.dp).size(9.dp).clip(Shape.full).background(c.dyes[0].solid))
         }
-        Text(d.label, Modifier.clearAndSetSemantics { }, color = if (on) c.text else c.text2, style = Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500)), maxLines = 1, textAlign = TextAlign.Center)
+        Whole(d.label, Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500), textAlign = TextAlign.Center), Modifier.clearAndSetSemantics { }, if (on) c.text else c.text2)
     }
 }
 

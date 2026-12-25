@@ -62,7 +62,7 @@ fun CallsTab() {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             HomeBar("Calls") { if (all?.isNotEmpty() == true) Menu(listOf(MenuItem("Delete the call history", R.drawable.ic_delete, true) { clear = true })) }
-            if (!full) Item("Calls cannot show on the lock screen", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.", R.drawable.ic_call, end = { Button("Allow", kind = Btn.TEXT, small = true) { access.askFullScreen() } }) { access.askFullScreen() }
+            if (!full) Nudge(R.drawable.ic_call, "Calls cannot show on the lock screen", "Android does not allow it at the moment. Allow it, so a call fills the screen while the phone is locked.") { access.askFullScreen() }
             open.forEach { l -> Going(l) { call(l.chat, false) } }
             if (all?.isNotEmpty() == true) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) { Chip("All", !missed) { missed = false }; Chip("Missed", missed) { missed = true } }
             when {

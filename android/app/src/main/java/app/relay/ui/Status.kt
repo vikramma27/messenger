@@ -402,7 +402,7 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
 @Composable
 private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
     val a = LocalActs.current
-    if (f == null) Say(s.text, Type.headline.written().copy(fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
+    if (f == null) Say(s.text, Type.headline.written().copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading /* no single word left over on the last line */, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(s.text.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified), Modifier.verticalScroll(rememberScrollState()).padding(28.dp), Color.White, align = TextAlign.Center) // long words in full
     else Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             !ready && (f.state == FileState.FAILED || f.state == FileState.GONE) -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {

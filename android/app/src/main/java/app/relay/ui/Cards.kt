@@ -100,7 +100,7 @@ fun GiveCardPage(chat: String) {
             } }
             item { Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } }
             if (friends.isNotEmpty()) item { Section("People you know") }
-            items(friends, { it.id }) { p -> Item(p.shown, "@${p.handle}", end = { Avatar(p.id, p.shown, p.avatar, 40.dp) }) { a.run { val x = chats.cardOf(p.id); card = x } } }
+            items(friends, { it.id }) { p -> PersonRow(p) { a.run { val x = chats.cardOf(p.id); card = x } } }
         }
     }
 }
