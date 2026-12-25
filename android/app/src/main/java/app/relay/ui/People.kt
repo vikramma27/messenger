@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -262,7 +263,7 @@ fun InvitePage() {
         }
         if (low) Column(Modifier.fillMaxWidth().background(Ui.c.bg).safeBottom().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (high < 440.dp && near.fontScale < 1.3f) Row(verticalAlignment = Alignment.CenterVertically) { link(Modifier.weight(1f)); others() }
-            else { link(Modifier); Row { others() } }
+            else { link(Modifier); FlowRow(horizontalArrangement = Arrangement.Center) { others() } } // with the largest letters one stands below the other
         }
     } }
 }

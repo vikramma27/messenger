@@ -320,6 +320,8 @@ class TourTest {
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Invite()) }
         rule.see("Invitation code from"); rule.shot("invite-$name")
         for (t in listOf("Send as a link", "Copy", "New code")) assertTrue("$t is in sight: ${rule.words()}", rule.whole(t))
+        val rows = listOf("Copy", "New code").map { rule.see(it).fetchSemanticsNode().size.height }
+        assertEquals("each word in one line", rows[0], rows[1])
         val b = rule.see("Invitation code from").fetchSemanticsNode()
         if (code) assertTrue("the code too: ${b.boundsInRoot}, its size ${b.size}", b.boundsInRoot.height >= b.size.height - 1)
     }
