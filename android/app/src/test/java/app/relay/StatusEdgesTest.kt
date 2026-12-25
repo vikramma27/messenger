@@ -172,16 +172,16 @@ class StatusEdgesTest {
     @Test fun aTapBeforeThePageHasLookedAgainGivesNoSecondHeart() {
         posts(other, "Morning")
         look(other.id)
-        fun tap() = rule.see("React with a heart").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-        val held = CountDownLatch(1); val go = CountDownLatch(1)
-        val busy = thread(false) { runBlocking { e.tx { held.countDown(); go.await(60, TimeUnit.SECONDS) } } }
-        val first = tap()
-        try {
-            rule.runOnUiThread { first(); busy.start(); assertTrue(held.await(20, TimeUnit.SECONDS)) } // the heart went; the page's next look waits behind this
-            rule.see("Reaction sent to Contact")
-            val second = tap()
-            rule.runOnUiThread { second() }
-        } finally { go.countDown(); busy.join() }
+        val heart = rule.see("React with a heart").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        fun rest() = repeat(20) { Thread.sleep(25); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        rule.mainClock.autoAdvance = false // the page stands as it was drawn, while the heart goes
+        rule.runOnUiThread { heart() }
+        val end = System.currentTimeMillis() + 20_000
+        while (e.dao.latest(other.id, 10).none { it.message.body == "❤️" } && System.currentTimeMillis() < end) rest()
+        rest()
+        rule.runOnUiThread { heart() }
+        rest()
+        rule.mainClock.autoAdvance = true
         rule.see("Take back the heart")
         val words = rule.work { e.chats.send(other.id, "After it").let { until("what comes after") { other.text(me).any { it.body == "After it" } } }; other.text(me) }
         assertEquals("one", 1, words.count { it.body == "❤️" && !it.deleted })
