@@ -29,6 +29,8 @@ sealed interface Page : NavKey {
     @Serializable data class Gallery(val chat: String?) : Page
     @Serializable data class Safety(val who: String) : Page
     @Serializable data class Viewer(val file: Long, val chat: String?) : Page
+    /** A PDF or a sound, shown in the app. */
+    @Serializable data class Look(val file: Long) : Page
     @Serializable data class MessageInfo(val guid: String) : Page
     @Serializable data object NewChat : Page
     @Serializable data class NewGroup(val add: String? = null, val temporary: Boolean = false) : Page

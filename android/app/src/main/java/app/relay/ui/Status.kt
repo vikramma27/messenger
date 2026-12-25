@@ -387,7 +387,7 @@ private fun Part(s: Story, f: FileRow?, ready: Boolean, which: String = "") {
                 if (!gone) Button("Try again", small = true) { a.run { engine.media.fetch(f.id) } }
             }
             !ready -> { Picture(f, Modifier.fillMaxSize(), ContentScale.Fit, blank = Color.Black); Spinner(color = Color.White) }
-            f.kind == FileKind.VIDEO -> VideoPlayer({ a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false, onTap = {})
+            f.kind == FileKind.VIDEO -> VideoPlayer(f.id, { a.engine.media.seek(f) }, f.width, f.height, front = true, bars = false)
             else -> Picture(f, Modifier.fillMaxSize().semantics { contentDescription = listOf("Status photo", which, s.text.take(200)).filter { it.isNotBlank() }.joinToString(", ") }, ContentScale.Fit, 1600, Color.Black)
         }
         if (s.text.isNotBlank()) Say(s.text, Type.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.4f).wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState()).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)))).padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 20.dp), Color.White)
