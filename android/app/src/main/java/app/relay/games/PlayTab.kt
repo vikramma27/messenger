@@ -60,7 +60,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 
 /** What a game is about, in one breath. */
 fun about(kind: String) = when (kind) {
-    "ludo" -> "Bring your four pieces around the ring and home. Landing on somebody sends them back."
+    "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
     "words" -> "Find the hidden word of five letters. Everybody guesses at the same time."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "vannam" -> "Match the colour or the number and be the first with an empty hand."

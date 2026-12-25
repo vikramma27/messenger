@@ -225,12 +225,19 @@ fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
     val line = Stroke(w * 0.06f)
     when (kind) {
         "ludo" -> {
-            // A loop of thread with twenty knots, and four lanes to the middle.
-            val r = w * 0.36f
-            drawCircle(color, r, style = Stroke(w * 0.025f))
-            for (i in 0 until 20) { val a = (i * 18f - 45f) * (Math.PI.toFloat() / 180f); drawCircle(color, w * if (i % 5 == 0) 0.05f else 0.024f, center + Offset(r * kotlin.math.cos(a), r * kotlin.math.sin(a))) }
-            for (k in 0 until 4) { val a = (k * 90f - 45f) * (Math.PI.toFloat() / 180f); for (j in 1..3) drawCircle(color, w * 0.022f, center + Offset(r * (1 - j * 0.2f) * kotlin.math.cos(a), r * (1 - j * 0.2f) * kotlin.math.sin(a))) }
-            drawCircle(color, w * 0.075f, style = Stroke(w * 0.035f))
+            // The board from above: a yard in each corner, and between them four lanes of knots that meet at home.
+            val from = w * 0.11f
+            val cell = (w - 2 * from) / 15f
+            val yard = cell * 6
+            val pen = w * 0.04f
+            for (k in 0 until 4) {
+                val at = Offset(from + if (k == 1 || k == 2) cell * 9 else 0f, from + if (k < 2) cell * 9 else 0f)
+                drawRoundRect(color.copy(alpha = 0.18f), at, Size(yard, yard), CornerRadius(w * 0.06f))
+                drawRoundRect(color, at + Offset(pen / 2, pen / 2), Size(yard - pen, yard - pen), CornerRadius(w * 0.05f), style = Stroke(pen))
+                seatShape(k, at + Offset(yard / 2, yard / 2), w * 0.055f, color)
+                rotate(k * 90f) { for (n in 0 until 5) drawCircle(color, w * 0.02f, center + Offset(0f, cell * (2.6f + n * 1.1f))) }
+            }
+            rotate(45f) { drawRoundRect(color, center - Offset(cell * 1.15f, cell * 1.15f), Size(cell * 2.3f, cell * 2.3f), CornerRadius(w * 0.02f)) }
         }
         "words" -> hushwordEmblem(color)
         "beads" -> beadfallEmblem(color)
