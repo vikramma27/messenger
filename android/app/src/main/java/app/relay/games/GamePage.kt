@@ -380,8 +380,10 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                 }
             }
             if (t.four != null) {
-                Section("Words")
-                val fourWhat = if (seats.size == 1) aloneWhat else sharedWhat
+                // One person alone at a service from before that: it would still give them one word, so nothing else is promised.
+                val now = seats.size != 1 || seats[0].alone
+                Section(if (now) "Words" else "Two or more players")
+                val fourWhat = if (seats.size == 1 && now) aloneWhat else sharedWhat
                 Card {
                     if (host) Toggle("Four words in a row", fourWhat, t.four == true, !offline) { onFour(it) }
                     else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })

@@ -278,6 +278,19 @@ class FourWordsTest {
     @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun severalPeopleOnATabletLyingDown() = crowds("crowd-tablet-land", 5)
     @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun onATabletLyingDown() = sizes("tablet-land")
 
+    /** A service from before four words alone still gives one person one word: before the start nothing else is promised. */
+    @Test fun aloneTheLobbyPromisesOnlyWhatTheServiceKnows() {
+        var knows by mutableStateOf(false)
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { app.relay.games.Lobby(
+            Table("lobby", "words", "", 0, "lobby", 1, listOf(Seat("a0", online = true, four = true, alone = knows)), 0, 1, 6, 0, four = true), listOf("You"), false, { _, _ -> }, {}, {}, {}, {}, {}, false, {},
+        ) } } }
+        val alone = hasText("One word after the other, with points for each.", substring = true)
+        rule.waitForIdle(); shot("lobby-alone-before")
+        assertEquals("nothing about one alone", 0, rule.onAllNodes(alone).fetchSemanticsNodes(false).size); rule.onNode(hasText("TWO OR MORE PLAYERS", ignoreCase = true)).assertExists()
+        knows = true; rule.waitForIdle(); shot("lobby-alone")
+        rule.onNode(alone).assertExists(); assertEquals(0, rule.onAllNodes(hasText("TWO OR MORE PLAYERS", ignoreCase = true)).fetchSemanticsNodes(false).size)
+    }
+
     /** Seen on an upright tablet: the cells were as small as on a phone, and a third of the board stood empty under them. */
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theLoomFillsAnUprightTablet() = roomy("tablet", 66f)
     @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theLoomFillsATabletLyingDown() = roomy("tablet-land", 60f)
