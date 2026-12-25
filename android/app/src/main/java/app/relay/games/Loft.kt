@@ -53,6 +53,7 @@ import app.relay.ui.Dyed
 import app.relay.ui.Film
 import app.relay.ui.Motion
 import app.relay.ui.Say
+import app.relay.ui.Whole
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.cloth
@@ -245,13 +246,13 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
         if (broad) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
             Emblem(kind, emblem, ink, dye, play)
             Column(Modifier.weight(1f)) {
-                Say(gameName(kind), Type.headline, color = ink, lines = 1)
+                Whole(gameName(kind), Type.headline, color = ink) // a name is never cut: beside the picture it gets smaller
                 Say(about(kind), Type.bodySmall, Modifier.padding(top = 2.dp, bottom = 6.dp), ink, 4)
                 Say(crowd(kind), Type.caption, color = ink, lines = 1)
             }
         } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Emblem(kind, emblem, ink, dye, play)
-            Say(gameName(kind), Type.title, Modifier.padding(top = if (large) 10.dp else 6.dp), ink, 1)
+            Whole(gameName(kind), Type.title, Modifier.padding(top = if (large) 10.dp else 6.dp), ink)
             Say(crowd(kind), Type.caption, color = ink, lines = 1)
         }
     }
