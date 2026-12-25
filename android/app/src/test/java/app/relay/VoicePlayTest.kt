@@ -146,6 +146,7 @@ class VoicePlayTest {
         val shape = Recorder.wave(listOf(10, 90, 30, 70))
         Rig.listen = { s -> assertEquals("the whole file, readable", 3000L, s.size); heard.incrementAndGet(); shape }
         rule.work {
+            e.save { it.copy(autoMobile = it.autoMobile + FileKind.AUDIO) } // a test phone counts as one on mobile data, where songs wait for a touch
             other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.AUDIO, "audio/mpeg", name = "song.mp3", millis = 60_000) { it.write(ByteArray(3000) { b -> b.toByte() }) }))
             until("the song is here") { e.dao.latest(other.id, 50).flatMap { it.files }.any { it.kind == FileKind.AUDIO && it.state == FileState.READY && it.path != null } }
         }
