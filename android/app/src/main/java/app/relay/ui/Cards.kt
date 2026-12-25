@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -95,10 +96,10 @@ fun GiveCardPage(chat: String) {
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
+            if (friends.isEmpty()) item { BareSign(Bare.MEET, Modifier.fillMaxWidth().height(150.dp)) }
+            item { Card { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
                 a.graph.lock.trip(); try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
-            } }
-            item { Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } }
+            }; Line(); Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } } }
             if (friends.isNotEmpty()) item { Section("People you know") }
             items(friends, { it.id }) { p -> PersonRow(p) { a.run { val x = chats.cardOf(p.id); card = x } } }
         }
@@ -135,7 +136,7 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     val known by remember(k) { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     var use by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // a number or an address, and whether it is a number
     val person = k.person
-    Column(Modifier.width(270.dp).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(person?.id ?: k.name, k.name, known.find { it.id == person?.id }?.avatar, 48.dp)
             Column(Modifier.weight(1f)) { Say(k.name, Type.titleSmall, lines = 2); Say(person?.let { "@${it.handle}" } ?: "Contact", Type.bodySmall, color = quiet, lines = 1) }
@@ -233,7 +234,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     val my = said[t.me]
     var who by remember { mutableStateOf(false) }
     val over = maxOf(m.to, m.from + 3_600_000) < System.currentTimeMillis()
-    Column(Modifier.width(284.dp).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.clip(Shape.s).background(strong.copy(alpha = 0.14f)).width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say(worded(m.from, "d"), Type.headline, color = strong)

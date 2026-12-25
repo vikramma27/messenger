@@ -72,6 +72,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.graphicsLayer
 import app.relay.R
 import app.relay.calls.rememberCaller
 import app.relay.core.Chats
@@ -422,7 +423,7 @@ private fun SeekBar(chat: String, people: List<Contact>, onClose: () -> Unit, on
     TopBar("", onClose, line = true, actions = {
         Field(text, { text = it }, "", Modifier.weight(1000f).focusRequester(focus), hint = "Search in this chat", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions { step(1) },
             end = { if (text.isNotBlank()) Text(if (hits.isEmpty()) "None" else "${i + 1}/${hits.size}", color = Ui.c.text3, style = Type.meta) })
-        IconBtn(R.drawable.ic_arrow_upward, "Older", enabled = hits.isNotEmpty()) { step(1) }
+        IconBtn(R.drawable.ic_keyboard_arrow_down, "Older", Modifier.graphicsLayer { rotationZ = 180f }, enabled = hits.isNotEmpty()) { step(1) } // the same arrow, turned: a pair
         IconBtn(R.drawable.ic_keyboard_arrow_down, "Newer", enabled = hits.isNotEmpty()) { step(-1) }
         IconBtn(R.drawable.ic_event, "Go to a date") { askDay(c) { at -> a.run { chats.firstFrom(chat, at)?.let(onJump) ?: say("Nothing was written from that day on.") } } }
         if (people.size > 1) Menu(listOf(MenuItem("Anybody", R.drawable.ic_person) { who = null }) + people.map { p -> MenuItem(p.shown, R.drawable.ic_person) { who = p } }, if (who == null) "By person" else "By ${who!!.shown}", R.drawable.ic_person, if (who == null) Ui.c.text else Ui.c.ink)

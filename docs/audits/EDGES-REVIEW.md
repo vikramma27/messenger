@@ -115,3 +115,14 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Note to self on a narrow phone or with large text | "45 notes · only on y…" under the title; now the line gets smaller until it is whole | `NotesPageTest.withDoubleText` |
 | Backup with a Google account: the drawing and the heading | the second cloth stuck out of its cloud and hung higher than the first, the heading stood 16 dp to the right of its words; now both are even | `CloudPageTest.aFewTouchesAndEverythingLiesInTheOwnDrive` |
 | A table with free seats | the same row "Open seat" stood there up to five times and pushed the rules off the page; now one row counts them and shows the outline of each sign that is still free | `GamesTest.aFriendJoinsAndTheTableSurvivesABreak` |
+| A photo, a file, a recording, a place, a poll, an event, a card and a call in one chat | seven widths from 262 to 309 dp under each other, and an empty line below for the time; now one width, and the time in the last line at the edge of every card | `EvenTest.everyCardOfAChatEndsAtOneEdge` |
+| The same with double text, on the narrowest phone, in the dark | where the time has no room beside the last line it stands below it, at the same edge | `EvenTest.alsoWithDoubleText`, `EvenTest.alsoOnTheNarrowestPhone`, `EvenTest.alsoInTheDark` |
+| An answer whose words are longer than what they answer | the box of the quote ended in the middle of the card; now it goes from edge to edge | `EvenTest.everyCardOfAChatEndsAtOneEdge` |
+| A short chat list with the row "Bring somebody in" | its words began 16 dp to the left of the names above | `EvenTest.whatBringsSomebodyInStandsInLineWithTheNames` |
+| Headings on the pages of a new group and in the sheet of the lock | 4 dp beside the fields and answers they stand over | `EvenTest.headingsStandInLineWithWhatTheyAreOver` |
+| A long explanation beside a switch (maps, link previews) | eight lines of three words; now it goes below, over the whole card | `EvenTest.aLongExplanationIsNotSqueezedBesideItsSwitch` |
+| Older and newer find in a chat; sharing a contact | one arrow had a stem, the other had none; the page of the contact was two rows on empty paper | `EvenTest.pairsArePairs` |
+| The recovery key | its two rows of three groups did not stand under each other; now they are columns, with the spool of the backup above | `KeptThingsTest.aNewRecoveryKeyStaysTheSameThroughTheLock` |
+| A search that finds a chat, a message and a file | messages were two lines of words without a face, 24 dp beside the names above; now faces, pictures and names stand in the columns of the chat list | `EvenTest.whatIsFoundStandsInTheSameColumns` |
+| Who has read a message | names on empty paper; now each with the face | `EvenTest.whatIsFoundStandsInTheSameColumns` |
+| A call on hold | the page said it three times; now the short word at the name, and the reason once, beside the way back | `ProofsCallTest.theCallSaysHowGoodTheConnectionIs` |

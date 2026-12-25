@@ -398,7 +398,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
             Say("The assistant reads only this message, on this phone.", Type.caption, color = Ui.c.success)
             Say(m.body, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.s).background(Ui.c.surface2).padding(12.dp), Ui.c.text2, 6)
             if (mind is Mind.Simple || mind is Mind.Loading) MindCard(mind) { onClose(); nav.go(Page.Settings("assistant")) }
-            Section("Translate to")
+            Section("Translate to", side = 0.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { TONGUES.filter { it.first != Simple.language(m.body) }.forEach { (id, n) -> Chip(n, false) { go(Task.TRANSLATE, id) } } }
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Explain", false) { go(Task.EXPLAIN) }

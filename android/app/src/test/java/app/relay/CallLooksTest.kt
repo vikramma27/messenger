@@ -203,7 +203,7 @@ class CallLooksTest {
             val at = "$look-$name-${if (asked) "asked" else "held"}"
             rule.shot("call-notice-$at")
             val notices = listOfNotNull("On hold while another call is active", "Back to this call", "Host has set a table: Homeward".takeIf { asked }, "Join".takeIf { asked }).map { it to box(it) }
-            for (said in listOf("On hold", "Host", "Another call is active")) {
+            for (said in listOf("On hold", "Host")) {
                 val own = box(said)
                 assertTrue("$at: \"$said\" is seen: $own", own.width > 0 && own.height > 0)
                 for ((what, there) in notices) assertFalse("$at: \"$what\" $there lies on \"$said\" $own", there.overlaps(own))
@@ -213,7 +213,7 @@ class CallLooksTest {
             fun tagged(tag: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
             val face = tagged("call-face")
             if (face == null) assertTrue("$at: a disc without a face lies under the words", tagged("call-cords") == null)
-            else for (said in listOf("On hold", "Host", "Another call is active")) assertFalse("$at: the face $face lies under \"$said\" ${box(said)}", face.overlaps(box(said)))
+            else for (said in listOf("On hold", "Host")) assertFalse("$at: the face $face lies under \"$said\" ${box(said)}", face.overlaps(box(said)))
         }
     }
     @Test fun aNoticeNeverCoversWhoIsCalled() = noticesAndName("tall")

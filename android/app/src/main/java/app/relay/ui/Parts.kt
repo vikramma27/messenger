@@ -361,7 +361,12 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l), content = content)
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
+    CompositionLocalProvider(LocalInCard provides true) { content() }
+}
+
+/** Inside a card a row keeps to the edge of the card; on the bare page or a sheet a row without a sign begins where the headings begin. */
+private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line))
 
@@ -371,18 +376,23 @@ fun Item(
     onLong: (() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val c = Ui.c
-    Row(
+    // A longer explanation goes below, from edge to edge, and not beside the switch in a column of three words.
+    val below = end != null && (note?.length ?: 0) > 110
+    Column(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            .heightIn(min = 56.dp).padding(horizontal = if (icon == null && !LocalInCard.current) 20.dp else 16.dp, vertical = 10.dp),
+        Arrangement.Center,
     ) {
-        // What cannot be used now steps back, but its words can still be read.
-        if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
-        Column(Modifier.weight(1f)) {
-            Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
-            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            // What cannot be used now steps back, but its words can still be read.
+            if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
+            Column(Modifier.weight(1f)) {
+                Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
+                if (!note.isNullOrEmpty() && !below) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+            }
+            end?.invoke(this)
         }
-        end?.invoke(this)
+        if (below) Say(note.orEmpty(), Type.bodySmall, Modifier.padding(top = 2.dp, start = if (icon != null) 40.dp else 0.dp), if (enabled) c.text2 else c.text3)
     }
 }
 
@@ -442,10 +452,10 @@ fun Field(
         value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
         cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
-            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one
                 start?.invoke()
-                Box(Modifier.weight(1f), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
+                Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
                 end?.invoke()
             }
         },
