@@ -1,12 +1,12 @@
 """The real keyboard on every page that has a field: the field is in sight above it, and where the field stands at the bottom no empty strip lies between the two.
 STEPS="e2e:connect keyboard:talks,pages,sheets" python run.py. Each page leaves a picture (keys-*.png); a step ends red when one of its pages is wrong."""
-import re, time
-import album, e2e, emu, new
+import re, struct, time
+import album, e2e, emu, games
 from album import attach, chat, press, push, tab, you
 from e2e import A, home, maybe
 from emu import adb, find, nodes, see, sh, shot, tap
 
-NEAR = 48 # dp: the frame of the field, its own distance to the edge and nothing else
+NEAR = 40 # dp: the frame of the field, its own distance to the edge and nothing else
 
 def edge():
     """Where the keyboard begins, in pixels from the top; None while there is none."""
@@ -14,6 +14,14 @@ def edge():
         m = re.search(r'(?:type=ime|ITYPE_IME)\b.*?frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\].*?visible=true', l)
         if m and int(m[4]) > int(m[2]) > 0: return int(m[2])
     return None
+
+def colours(x, top, end):
+    """The colours of one column of the real picture between two heights, each with the height where it begins."""
+    raw = adb('exec-out', 'screencap', raw=True); w, h = struct.unpack('<II', raw[:8]); start = len(raw) - w * h * 4; out = []
+    for y in range(max(top, 0), min(end, h)):
+        i = start + (y * w + x) * 4; c = tuple(raw[i:i + 3])
+        if not out or max(abs(a - b) for a, b in zip(c, out[-1][1])) > 6: out.append((y, c))
+    return out
 
 def fields(): return [n for n in nodes() if 'EditText' in (n[4] or '')]
 
@@ -36,7 +44,10 @@ def hold(name, low, most=4):
         b = now[i][3]; gap = (top - b[3]) / dp
         print(f'   {name} {i + 1}: field {b[1]} to {b[3]}, keyboard from {top}, {gap:.0f} dp between', flush=True)
         if b[3] > top + 1 or b[3] - b[1] < 16 * dp: bad.append(f'{name}: the keyboard covers field {i + 1} ({b[1]} to {b[3]}, keyboard from {top})')
-        elif low and i == n - 1 and gap > NEAR: bad.append(f'{name}: {gap:.0f} dp are empty between the field and the keyboard')
+        elif low and i == n - 1:
+            if gap > NEAR: bad.append(f'{name}: {gap:.0f} dp are empty between the field and the keyboard')
+            strip = colours(3, b[3] - 4, top - 1) # at the left edge: from the field down to the keyboard it is all one page
+            if len(strip) > 1: bad.append(f'{name}: a strip of another colour lies between the field and the keyboard: {strip[:4]}')
     e2e.hide()
     return bad
 
@@ -59,9 +70,13 @@ def _list(): attach('List'); emu.write('Name', 'Things to bring'); e2e.hide(); p
 def _alias(): chat(); tap('Contact', exact=True); time.sleep(1.5); press('Your name for them'); time.sleep(1)
 def _status(): tab('Status'); press('Words'); time.sleep(1.5)
 
+def _table_chat():
+    games.play(A); press('Hushword', exact=False); time.sleep(1.5); tap('Contact', exact=True); time.sleep(2.5)
+    maybe('Open chat', 2) or (tap('More', exact=True), tap('Open chat', exact=True)); time.sleep(1.5)
+
 def talks():
     """Where a line for writing stands at the bottom."""
-    visit([('assistant', True, _assistant), ('talk', True, chat), ('photo', True, _photo), ('list', True, _list)])
+    visit([('assistant', True, _assistant), ('talk', True, chat), ('photo', True, _photo), ('list', True, _list), ('table-chat', True, _table_chat)])
 
 def pages():
     visit([('search', False, _find), ('search-in-chat', False, _in_chat), ('new-chat', False, _new), ('new-group', False, lambda: _new('New group')), ('profile', False, lambda: you('Edit profile')),
