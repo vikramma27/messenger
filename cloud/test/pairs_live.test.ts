@@ -235,7 +235,11 @@ describe("Twofold at the table", () => {
       assert.ok(r.settlesIn > 0 && !r.timeLeft && r.game.turn === 0);
       await pause(400);
       const v = await u.see(a);
-      assert.deepEqual([v.game.phase, v.game.turn, v.timeLeft > 0], ["one", 0, true], "the same person goes on, with the time for a turn");
+      assert.deepEqual([v.game.phase, v.game.turn, v.away, v.timeLeft], ["one", 0, true, undefined], "the same person goes on; while that phone is away nobody waits, so no time runs");
+      await a.connect();
+      await a.next("idle");
+      const w = await u.see(a);
+      assert.deepEqual([w.game.phase, w.game.turn, w.away, w.timeLeft > 9000], ["one", 0, undefined, true], "the phone is back: the full time for a turn, " + w.timeLeft);
       for (let n = 0; n < 4000; n++) { // to the end, by what an attentive person remembers
         const g = (await u.see(a)).game;
         if (g.phase === "over") { assert.deepEqual([g.result.winner, g.players[0].pairs], [0, 10]); return; }
