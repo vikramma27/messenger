@@ -72,9 +72,12 @@ class CallLooksTest {
         it.seats += Seat(b.id, "Host", null); it.stage = stage; if (stage == Stage.ON) it.seats[0].place = Place.ON
     }
 
+    private var shows = 0
+    /** Every showing is a new page: nothing that was open on the one before stays open. */
     private fun show(theme: Int, scale: Float = 1f, content: @Composable () -> Unit) {
+        val n = ++shows
         val acts = Acts(app.graph, app.graph.scope)
-        rule.runOnUiThread { rule.activity.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { content() } } } }
+        rule.runOnUiThread { rule.activity.setContent { AppTheme(theme, scale, true) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false) { androidx.compose.runtime.key(n) { content() } } } } }
         rule.waitForIdle()
     }
 
