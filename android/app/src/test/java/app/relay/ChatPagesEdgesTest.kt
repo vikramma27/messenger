@@ -26,6 +26,7 @@ import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.Wallcloth
 import app.relay.ui.Walls
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,6 +236,48 @@ class ChatPagesEdgesTest {
         assertTrue("it is not said to be done", why.isFailure)
         assertEquals("the old photos are whole", before, dir.listFiles()!!.filter { it.isFile }.associate { it.name to it.readBytes().toList() })
         assertNotNull(rule.work { walls.photo(other.id) })
+    }
+
+    /** Everything that was shared in a chat, by its kind, reached from the chat; each leads to what it is, or back to where it was said. */
+    @Test fun whatWasSharedIsFoundByItsKind() {
+        val third = rule.work { relay.join("Guest", "guest_one").also { befriend(bench.phone, it) } }
+        try {
+            val sent = rule.work {
+                val m = other.e.media; val photo = m.prepare(FileKind.IMAGE, "image/jpeg", "boat.jpg", 320, 480) { it.write(jpg()) }
+                val plan = m.prepare(FileKind.FILE, "text/plain", "harbour plan.txt") { it.write("North quay".encodeToByteArray()) }
+                val voice = m.prepare(FileKind.VOICE, "audio/ogg", millis = 7_000) { it.write(ByteArray(900) { 1 }) }
+                val all = listOf(other.e.chats.send(me, "", listOf(photo)), other.e.chats.send(me, "", listOf(plan)), other.e.chats.send(me, "", listOf(voice)), other.e.chats.send(me, "Look at https://example.com/timetable first"))
+                val theirs = third.e.chats.send(me, "", listOf(third.e.media.prepare(FileKind.FILE, "text/plain", "other plan.txt") { it.write("South quay".encodeToByteArray()) }))
+                until("all of it is here") { (all + theirs).all { e.dao.message(it) != null } }; all
+            }
+            talk(); rule.tap("More"); rule.tap("Photos, files and links")
+            rule.see("Shared here"); rule.see("Photo, ")
+            rule.tap("Documents"); rule.see("harbour plan.txt"); assertFalse("the photo is not among them", "Photo, " in rule.words()); assertFalse("of another chat", "other plan.txt" in rule.words())
+            rule.tap("Voice"); rule.see("Voice message"); rule.see("0:07"); rule.gone("harbour plan.txt")
+            rule.tap("Links"); rule.see("example.com/timetable"); rule.shot("gallery-links-full")
+            rule.tap("Show in chat")
+            assertEquals("back to the message with it", Page.Talk(other.id, sent.last()), rule.activity.nav!!.stack.last())
+            go(Page.Gallery(null)); rule.tap("Documents"); rule.see("harbour plan.txt"); rule.see("other plan.txt") // from the settings: of all chats
+            go(Page.Gallery(other.id)); rule.tap("Photo, "); rule.see("Photo") // and a photo opens large
+            assertTrue("${rule.activity.nav!!.stack.last()}", rule.activity.nav!!.stack.last() is Page.Viewer)
+        } finally { third.close() }
+    }
+
+    /** Taken off the account on another phone: it is said, the chats stay readable, and nothing pretends to be connected. */
+    @Test fun aPhoneThatWasSignedOutSaysSoAndKeepsItsChats() {
+        hears("The cake is in the kitchen")
+        val tablet = Phone("Tablet")
+        try {
+            rule.work {
+                val code = e.account.openLink()
+                val joining = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { tablet.e.account.link(code) {} }
+                e.account.admit(code, e.account.awaitNewcomer(code)!!, history = true); joining.await(); tablet.online()
+                tablet.e.account.removeDevice(e.me.value!!.device)
+            }
+            rule.see("This phone was signed out on"); rule.see("Link it again"); rule.shot("signed-out")
+            rule.tap("Read the chats here")
+            rule.see("Contact"); rule.tap("Contact"); rule.see("The cake is in the kitchen")
+        } finally { tablet.close() }
     }
 
     private suspend fun quiet() = kotlinx.coroutines.delay(700)

@@ -363,6 +363,17 @@ class EngineEdgesTest {
         assertTrue("the one after it stays its month", up.signedPreKey.id in mine())
     }
 
+    /** A sign-in lasts a day. When it has run out, the phone signs in anew and nobody notices; what was asked is answered. */
+    @Test fun aSignInThatRanOutIsRenewedByItself() = runBlocking {
+        val a = person("Host")
+        val api = a.e.net()
+        assertEquals(a.id, api.me().accountId); val first = api.token
+        api.token = "ran-out"
+        assertEquals("answered all the same", a.id, api.me().accountId)
+        assertTrue("with a new one", api.token != "ran-out" && api.token != null && api.token != first)
+        assertEquals("nobody was signed out", 0L, a.e.signedOut.value)
+    }
+
     // ---- what is left behind
 
     @Test fun halfACopyIsTidiedAwayAtTheNextStart() = runBlocking {
