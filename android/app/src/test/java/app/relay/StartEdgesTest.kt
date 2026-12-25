@@ -74,6 +74,24 @@ class StartEdgesTest {
         assertEquals("local_user", e.me.value!!.handle)
     }
 
+    /** Signed out of one account, whose chats are still here, and now a new one: they must not end up together. */
+    @Test fun theChatsOfAnotherAccountAreErasedBeforeANewOneBegins() {
+        rule.work { e.tx { put(app.relay.core.Chat("somebody-of-before", app.relay.core.ChatKind.DIRECT, lastAt = 1)) } }
+        mark("local_user")
+        rule.tap("Continue")
+        rule.see("The chats of another account are here")
+        rule.shot("start-other-chats")
+        rule.tap("Cancel")
+        assertNull(e.me.value)
+        assertEquals("nothing was erased without a yes", 1, rule.work { e.tx { chats().size } })
+        rule.tap("Continue")
+        rule.see("The chats of another account are here")
+        rule.tap("Erase them")
+        rule.see("Let it reach you", 60)
+        assertEquals("local_user", e.me.value!!.handle)
+        assertNull(rule.work { e.tx { chat("somebody-of-before") } })
+    }
+
     @Test fun aLinkThatIsNoInvitationIsSaid() {
         rule.runOnUiThread { rule.activity.door.value = Door.Link("https://${relay.host}/#nothing") }
         rule.see("That is not an invitation")

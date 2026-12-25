@@ -326,7 +326,7 @@ class Media internal constructor(private val e: Engine) {
         for (attempt in 0..1) {
             if (blob.isEmpty()) blob = e.net().createBlob(file.length(), to, device).also { remember(it) }
             try {
-                e.net().upload(blob, file, show)
+                e.net().upload(blob, file, progress = show)
                 break
             } catch (x: Refused) {
                 if (x.status != 404 || attempt == 1) throw x
@@ -542,7 +542,7 @@ class Media internal constructor(private val e: Engine) {
     /** So does one of "My notes" while this person has no other phone: it never left this one, and nothing could bring it back. */
     /** Returns how many bytes that gave. */
     suspend fun free(all: List<FileRow>): Long = e.tx {
-        val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } }
+        val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } } || with(e.account) { giving() }
         fun only(m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || alone && chat(m.chat)?.kind == ChatKind.SELF
         all.filter { it.path != null && message(it.message)?.let(::only) != true }.onEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }.sumOf { it.size }
     }

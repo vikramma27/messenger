@@ -586,7 +586,8 @@ class Accounts internal constructor(private val e: Engine) {
         }
         val m = enter(replace = false, Pending(h.blob, h.key, h.hash, h.more))
         e.tx { with(e.chats) { sync(SyncLooks(link = c.box)) } }
-        try { handOver(wait = true) } catch (x: java.io.IOException) { e.fault("chats of a linked phone wait", x) }
+        // Without a network, or on a phone that is full, they come later: the phone is linked all the same.
+        try { handOver(wait = true) } catch (x: Exception) { if (x !is java.io.IOException && !Trouble.storage(x)) throw x; e.fault("chats of a linked phone wait", x) }
         return m
     }
 
@@ -648,6 +649,8 @@ class Accounts internal constructor(private val e: Engine) {
             // One that says nothing for days gave up or is switched off; it says so again when it goes on.
             .filter { (_, c) -> c.done < c.all && e.now() - c.at < 3 * Engine.DAY }.associate { (id, c) -> id to Copying(c.done, c.all) }
     }
+    /** Another phone of this person still gets its files from here. */
+    internal fun Tx.giving() = kvStarting(COPIED).any { kv -> copied(kv.v)?.let { it.done < it.all && e.now() - it.at < 3 * Engine.DAY } == true }
     private fun copied(v: ByteArray) = runCatching { json.decodeFromString(Copied.serializer(), v.decodeToString()) }.getOrNull()
 
     /** Another phone of this person says how far it is. What it said later counts, whatever comes last. */
