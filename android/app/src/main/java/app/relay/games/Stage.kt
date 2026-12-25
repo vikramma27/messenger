@@ -130,7 +130,11 @@ internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "b
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 
 /** How high the banner of the finale hangs into the stage: its cords and its cloth, grown with large text. */
-internal fun bannerHigh(fs: Float): Dp = 22.dp + 126.dp * fs
+internal fun bannerHigh(fs: Float, low: Boolean = false): Dp = cordsHigh(low) + (if (low) 92.dp else 126.dp) * fs
+private fun cordsHigh(low: Boolean) = if (low) 10.dp else 22.dp
+/** An upright stage so low that the cards of the end would hide the board between them (a phone of 320 x 568 dp, or of 360 x 640 with Android's bars): there they take their small form. */
+internal fun lowStage(w: Dp, h: Dp) = w <= h * 1.3f && h < 560.dp
+internal val LocalLow = compositionLocalOf { false }
 
 /**
  * The cards of the finale lie over the board. A board that wants to be seen whole in the end
@@ -467,7 +471,7 @@ fun GameStage(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
-                val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs) + 8.dp, high - foot - card.toDp()) }
+                val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
                 Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
@@ -713,6 +717,7 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = foot * k)), 0f, size.height))
             },
     ) {
+        val low = lowStage(maxWidth, maxHeight)
         if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
         val rise: @Composable (Modifier) -> Unit = { m ->
             if (rising) Box(
@@ -720,14 +725,14 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
                     val k = out3(span(ms(), 840, 1500))
                     translationY = (1f - k) * 90.dp.toPx(); alpha = k
                 }.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp),
-            ) { header() }
+            ) { CompositionLocalProvider(LocalLow provides low) { header() } }
         }
         // On a wide, low screen the banner hangs on the left and the result rises on the right, so neither covers the other.
         if (maxWidth > maxHeight * 1.3f) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(16.dp)) {
             Box(Modifier.weight(1f)) { Banner(e, { ms() }, moving) }
             Column(Modifier.weight(1f).fillMaxHeight()) { Spacer(Modifier.weight(1f)); rise(Modifier) }
         } else Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Banner(e, { ms() }, moving)
+            Banner(e, { ms() }, moving, low)
             Spacer(Modifier.weight(1f))
             rise(Modifier)
         }
@@ -755,7 +760,7 @@ private fun Snippets(dyes: List<Color>, at: () -> Float) {
 }
 
 @Composable
-private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
+private fun Banner(e: Finish, ms: () -> Long, moving: Boolean, low: Boolean = false) {
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val win = e.mood == Mood.WIN
@@ -780,12 +785,12 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
     ) {
         // The two cords it hangs from.
         val cordColor = if (e.mood == Mood.LOSS) c.lineStrong else e.dye.solid
-        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(cordsHigh(low))) {
             val a = size.width * 0.18f; val b = size.width * 0.82f
             drawLine(cordColor, Offset(a, -size.height * 6), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
             drawLine(cordColor, Offset(b, -size.height * 6), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
         }
-        Box(Modifier.fillMaxWidth().height(bannerHigh(fs) - 22.dp).clip(Shape.l)) {
+        Box(Modifier.fillMaxWidth().height(bannerHigh(fs, low) - cordsHigh(low)).clip(Shape.l)) {
             when {
                 draw -> Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight().cloth(e.dye.cloth))
@@ -796,10 +801,10 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
                     drawRect(e.dye.solid, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 6.dp.toPx()))
                 })
             }
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (low) 4.dp else 8.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 val knotColor = on
                 val drawB = e.other.onCloth
-                Spacer(Modifier.fillMaxWidth().height(34.dp).drawWithCache {
+                Spacer(Modifier.fillMaxWidth().height(if (low) 22.dp else 34.dp).drawWithCache {
                     // The knot is worked out once per size; while it is tied only the share of it changes.
                     val s = size.height / 7.6f
                     val k = Knot.running(size.width / 2, size.height / 2 - s * 0.4f, s, 3.5f.dp.toPx(), if (draw) size.width * 0.15f else size.width * 0.3f, if (draw) size.width * 0.85f else size.width * 0.7f)
@@ -810,7 +815,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
                     }
                 })
                 Say(e.title, Type.headline, color = on, lines = 1, align = TextAlign.Center)
-                Say(e.line, Type.bodySmall, color = on, lines = 2, align = TextAlign.Center)
+                if (low) Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), color = on) else Say(e.line, Type.bodySmall, color = on, lines = 2, align = TextAlign.Center)
             }
         }
     }

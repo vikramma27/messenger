@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -57,6 +58,7 @@ import app.relay.games.HemGeo
 import app.relay.games.Hemline
 import app.relay.games.LocalCallRoom
 import app.relay.games.LocalHere
+import app.relay.games.LocalLow
 import app.relay.games.LocalRoomCards
 import app.relay.games.LocalSigns
 import app.relay.games.LocalTell
@@ -251,7 +253,7 @@ class HemlineTest {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), "boxes", false) {
                             Hemline(t, names, busy, { sent += it.toString() }, {
                                 if (t.status == "done") Column(Modifier.fillMaxWidth().testTag("result"), Arrangement.spacedBy(8.dp)) {
-                                    t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()); Spacer(Modifier.height(34.dp)) } // the page has a line with the points there
+                                    t.duels?.firstOrNull()?.let { val low = LocalLow.current; EndScore(t, "Contact", it.score(), note = if (low) "You: 16 points \u00b7 Contact: 9 points" else ""); if (!low) Spacer(Modifier.height(34.dp)) } // the page has a line with the points there
                                     Button("Play again") {}
                                 }
                             }, hints)
@@ -454,6 +456,12 @@ class HemlineTest {
     @Test fun uprightTheQuiltIsFree() = quiltIsFree("phone")
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
     @Test fun onANarrowPhoneTheQuiltIsFree() = quiltIsFree("narrow")
+
+    /** The two cards of the end left only a strip of the quilt on the smallest phone; on a low stage they take their small form. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun onTheSmallestPhoneTheQuiltIsFree() { quiltIsFree("small"); assertEquals("the points stand in the card", 1, rule.onAllNodes(hasContentDescription("Contact: 9 points", substring = true)).fetchSemanticsNodes().size) }
+    @Config(qualifiers = "w360dp-h580dp-xhdpi")
+    @Test fun onALowPhoneWithBarsTheQuiltIsFree() = quiltIsFree("low")
 
     @Test fun theQuiltMovesOnlyWhenItMust() {
         assertEquals("free already", null, betweenCards(300.dp, 200.dp, 156.dp, 520.dp))
