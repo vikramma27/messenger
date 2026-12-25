@@ -206,7 +206,8 @@ class FourWordsTableTest {
         relay.down()
         rule.see("Offline. The game goes on when you are back.")
         type("house"); press("Send the guess")
-        until("it waits") { t.id in app.graph.tables.pending.value }
+        assertTrue("it waits, and is told so: ${loom()}", "On its way: H O U S E." in loom())
+        rule.see("Sending as soon as the connection is back")
         relay.up(); e.kick(); other.e.kick()
         until("it is there", 40) { cloths(now(t.id).game!!)[0].rows.size == 1 }
         assertEquals(listOf("house"), cloths(their(t.id).game!!)[0].rows.map { it.word })

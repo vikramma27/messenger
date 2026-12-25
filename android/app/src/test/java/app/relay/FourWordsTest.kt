@@ -1,5 +1,8 @@
 package app.relay
 
+import androidx.compose.ui.test.swipeDown
+import androidx.test.core.app.ApplicationProvider
+import android.provider.Settings.Global
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +96,7 @@ internal object Woven {
                 """{"by":$who,"word":"$g","marks":"$m","finds":"${String(f)}","points":$n}"""
             }
             val shut = by >= 0 || told.size >= 7
-            val open = known.flatMap { (ch, n) -> val left = n - (0 until 5).count { word[it] == ch && at[it] != -1 }; near.filter { it.first == ch }.takeLast(left.coerceAtLeast(0)) }
+            val open = known.flatMap { (ch, n) -> val left = n - (0 until 5).count { word[it] == ch && at[it] != -1 }; near.filter { it.first == ch }.takeLast(left.coerceAtLeast(0)) }.sortedBy { near.indexOf(it) }
             """{"state":"${if (by >= 0) "found" else if (shut) "closed" else if (over) "left" else "open"}","by":$by,"rows":[${told.joinToString(",")}],""" +
                 """"places":[${(0 until 5).joinToString(",") { """{"letter":"${if (at[it] != -1 || shut || over) word[it] else ""}","by":${at[it]}}""" }}],"near":[${open.joinToString(",") { """{"letter":"${it.first}","by":${it.second}}""" }}]""" +
                 (if (shut || over) ""","answer":"$word"""" else if (hints) ""","fit":${maxOf(1, 2300 shr (2 * told.size))},"lamp":${told.none { it.startsWith("""{"by":$seat,"pos"""") }}""" else "") + "}"
@@ -145,6 +148,15 @@ class FourWordsTest {
         }
     }
     private fun show(t: Table, theirs: Draft? = null) { drafts = theirs?.let { mapOf(1 to it.number) } ?: emptyMap(); shown = t; rule.waitForIdle() }
+    /** With movement, on a clock that is moved by hand: the first frames only load fonts and measure. */
+    private fun moving() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.mainClock.autoAdvance = false; page(false) }
+    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    private fun put(t: Table) { shown = t; rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+    /** What does not stand there to its end. */
+    private fun cut() = rule.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+        val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull()
+        l?.takeIf { it.lineCount > 0 && it.isLineEllipsized(it.lineCount - 1) }?.layoutInput?.text?.text
+    }
     private fun shot(name: String) { rule.waitForIdle(); captureScreenRoboImage("build/shots/four/$name.png") }
 
     private fun node(text: String) = rule.onAllNodes((hasText(text) or hasContentDescription(text, substring = true)) and SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null }).onLast()
@@ -178,23 +190,30 @@ class FourWordsTest {
     private fun sizes(name: String) {
         page()
         show(Woven.table(11, Woven.game(Woven.MIDDLE)), Draft(1, "su")); type("cran"); shot("$name-middle")
-        assertEquals("$name", emptyList<String>(), rule.crookedHere() + rule.stumblesHere())
+        assertEquals("$name", emptyList<String>(), rule.crookedHere() + rule.stumblesHere() + cut())
         val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
         val cells = rule.onAllNodes(hasContentDescription("Word ", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).fetchSemanticsNodes(false).map { it.boundsInRoot }
         assertEquals("$name: all four words are there", 4, cells.size)
         for (x in cells) assertTrue("$name: $x is inside of $board", x.left >= board.left - 1 && x.right <= board.right + 1 && x.top >= board.top - 1 && x.bottom <= board.bottom + 1)
+        assertTrue("$name: the points are there", rule.onAllNodes(hasContentDescription("You, circle, 26 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        show(Woven.table(13, Woven.game(Woven.LATE)), Draft(1, "pap")); press("Word 2: "); type("pape"); shot("$name-last")
+        assertEquals("$name, the last row", emptyList<String>(), rule.crookedHere() + cut())
+        rule.onNodeWithTag("loom").performTouchInput { swipeDown() }; rule.waitForIdle(); if (name in listOf("half", "small-large-text")) shot("$name-rolled-back")
         show(Woven.table(12, Woven.game(Woven.END, over = true))); shot("$name-end")
-        assertEquals("$name, at the end", emptyList<String>(), rule.crookedHere())
+        assertEquals("$name, at the end", emptyList<String>(), rule.crookedHere() + cut())
     }
 
     /** At no size does one part of the board stand on another, and a letter on the loom never becomes unreadable. */
     @Test fun nothingOverlapsAtAnySize() {
-        for (w in 280..1000 step 20) for (h in 150..1100 step 25) for (foot in listOf(34f, 44f)) {
-            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), 7, foot)
-            val all = g.cells + g.tools + Rect(g.x(0) - g.r, g.beam, g.right + 1.2f * g.r, g.y(7) + g.r)
+        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 90..220 step 10 else 150..1100 step 25) for (foot in listOf(34f, 44f)) {
+            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), 7, foot, low)
+            val all = g.cells + g.tools + Rect(g.x(0) - g.r, g.beam, g.right + 1.2f * g.r, g.end)
             for (i in all.indices) for (j in 0 until i) { val o = all[i].intersect(all[j]); assertFalse("$w x $h: $i and $j overlap: ${all[i]} ${all[j]}", o.width > 1f && o.height > 1f) }
             for (x in all) assertTrue("$w x $h: $x is on the board", x.left >= -1 && x.top >= -1 && x.right <= w + 1 && x.bottom <= h + 1)
-            if (h >= 250 && w >= 320) assertTrue("$w x $h: a letter is ${g.r} dp", g.r >= 19f)
+            if (!low && h >= 250 && w >= 320) assertTrue("$w x $h: a letter is ${g.r} dp", g.r >= 24f)
+            if (w >= 320) assertTrue("$w x $h: even there a letter is ${g.r} dp", g.r >= 14f)
+            // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
+            for (used in 1..8) { g.roll = g.rolled(used); assertTrue("$w x $h: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
             assertTrue("$w x $h: the five places stand in their cloth", g.place(0, 0).x >= g.cells[0].left && g.place(0, 4).x + g.small <= g.cells[0].right + 1)
             for (n in 0..4) { val o = g.waiting(0, n); assertTrue("$w x $h: waiting letter $n stands under the places and over the hem, inside its cloth", o.x + g.bead <= g.cells[0].right && o.x - g.bead >= g.numeral(0).x && o.y - g.bead >= g.place(0, 0).y + g.small && o.y + g.bead <= g.cells[0].bottom - g.cells[0].height * 0.055f) }
         }
@@ -204,24 +223,24 @@ class FourWordsTest {
 
     /** Single moments of a reveal: letters turning, their signs, the way to the cloth and to the points, and the scene of a whole word. */
     @Test fun theRevealMomentByMoment() {
-        rule.mainClock.autoAdvance = false
-        page(false)
-        fun to(ms: Long) = rule.mainClock.advanceTimeBy(ms)
+        moving()
+        fun to(ms: Long) = pass(ms)
         val before = Woven.MIDDLE.toMutableList().also { it[0] = listOf("1:carol") }
-        shown = Woven.table(20, Woven.game(before), id = "reveal"); to(2500)
+        put(Woven.table(20, Woven.game(before), id = "reveal")); repeat(5) { to(500) }
         val after = before.toMutableList().also { it[0] = listOf("1:carol", "0:react") }
-        shown = Woven.table(21, Woven.game(after), Woven.guess(0, 0, 1), id = "reveal")
+        put(Woven.table(21, Woven.game(after), Woven.guess(0, 0, 1), id = "reveal"))
         var at = 0L
         for (ms in listOf(120L, 420L, 640L, 900L, 1250L, 1600L, 1950L)) { to(ms - at); at = ms; captureScreenRoboImage("build/shots/four/reveal-$ms.png") }
+        assertTrue("on the way the points are not counted yet, or have just arrived", rule.onAllNodes(hasContentDescription("points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         to(2000); captureScreenRoboImage("build/shots/four/reveal-rest.png")
         val won = after.toMutableList().also { it[0] = it[0] + "0:crane" }
-        shown = Woven.table(22, Woven.game(won), Woven.guess(0, 0, 2, "word" to 0), id = "reveal")
+        put(Woven.table(22, Woven.game(won), Woven.guess(0, 0, 2, "word" to 0), id = "reveal"))
         at = 0
         for (ms in listOf(700L, 1750L, 2100L, 2500L, 2900L, 3300L)) { to(ms - at); at = ms; captureScreenRoboImage("build/shots/four/word-$ms.png") }
         // The other one finds something elsewhere: their cloth stirs, my loom stays.
         val theirs = won.toMutableList().also { it[3] = it[3] + "1:tooth" }
         to(4000)
-        shown = Woven.table(23, Woven.game(theirs), Woven.guess(1, 3, 2, "word" to 1), id = "reveal")
+        put(Woven.table(23, Woven.game(theirs), Woven.guess(1, 3, 2, "word" to 1), id = "reveal"))
         at = 0
         for (ms in listOf(900L, 1800L, 2500L)) { to(ms - at); at = ms; captureScreenRoboImage("build/shots/four/theirs-$ms.png") }
         to(5000)
@@ -229,33 +248,31 @@ class FourWordsTest {
 
     /** Whoever does not want to wait goes on typing in the middle of the scene, and a touch ends it. */
     @Test fun aRevealNeverHoldsAnybodyUp() {
-        rule.mainClock.autoAdvance = false
-        page(false)
-        shown = Woven.table(30, Woven.game(Woven.START), id = "quick"); rule.mainClock.advanceTimeBy(3000)
-        shown = Woven.table(31, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 0), id = "quick")
-        rule.mainClock.advanceTimeBy(400)
+        moving()
+        put(Woven.table(30, Woven.game(Woven.START), id = "quick")); repeat(6) { pass(500) }
+        put(Woven.table(31, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 0), id = "quick"))
+        pass(400)
         fun key(ch: String) { val n = rule.onAllNodes(hasContentDescription(ch)).fetchSemanticsNodes(false).first { it.config[SemanticsProperties.ContentDescription] == listOf(ch) }; rule.runOnUiThread { n.config[SemanticsActions.OnClick].action!!.invoke() }; rule.mainClock.advanceTimeByFrame() }
-        key("C"); key("R"); rule.mainClock.advanceTimeByFrame()
+        key("C"); key("R"); pass(32)
         assertTrue("typed while the row turns: ${loom()}", loom().endsWith("You are typing: C R."))
         assertTrue("the points are still on their way", rule.onAllNodes(hasContentDescription("You, circle, 0 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         rule.onNodeWithTag("loom").performTouchInput { click() }
-        rule.mainClock.advanceTimeBy(100)
+        pass(400) // a tap is one when no second one follows
         assertTrue("one touch and all of it is there", rule.onAllNodes(hasContentDescription("You, circle, 5 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
     }
 
     /** A second row comes while the first is still shown, on another word: each has its own scene and counts its own points when they arrive. */
     @Test fun twoRevealsAtOnce() {
-        rule.mainClock.autoAdvance = false
-        page(false)
-        shown = Woven.table(33, Woven.game(Woven.START), id = "twice"); rule.mainClock.advanceTimeBy(3000)
-        shown = Woven.table(34, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 0), id = "twice"); rule.mainClock.advanceTimeBy(700)
-        shown = Woven.table(35, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), listOf("1:tooth"))), Woven.guess(1, 3, 0, "word" to 1), id = "twice"); rule.mainClock.advanceTimeBy(500)
+        moving()
+        put(Woven.table(33, Woven.game(Woven.START), id = "twice")); repeat(6) { pass(500) }
+        put(Woven.table(34, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 0), id = "twice")); pass(700)
+        put(Woven.table(35, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), listOf("1:tooth"))), Woven.guess(1, 3, 0, "word" to 1), id = "twice")); pass(500)
         captureScreenRoboImage("build/shots/four/two-at-once.png")
         fun has(s: String) = rule.onAllNodes(hasContentDescription(s, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
-        assertTrue("neither has arrived", has("You, circle, 0 points") && has(", 0 points"))
-        rule.mainClock.advanceTimeBy(1400)
+        assertTrue("neither has arrived", has("You, circle, 0 points") && has("Contact, square, 0 points"))
+        pass(1400)
         assertTrue("mine first", has("You, circle, 5 points")); assertFalse("theirs is still on its way", has("15 points"))
-        rule.mainClock.advanceTimeBy(3000)
+        pass(3000)
         assertTrue("then theirs: a whole word found at once is five places and the word", has("15 points"))
     }
 
@@ -263,16 +280,18 @@ class FourWordsTest {
     @Test fun lettersAppearOneAfterTheOther() {
         val seen = ArrayList<String>()
         var target by mutableStateOf<Draft?>(Draft(0, "")); var slow by mutableStateOf(false); var still by mutableStateOf(false)
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
         rule.mainClock.autoAdvance = false
+        fun wait(ms: Long) { rule.waitForIdle(); repeat((ms / 16).toInt()) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() } }
         rule.setContent { AppTheme(Theme.LIGHT, 1f, still) { val d = lettersOf(target, slow)?.word; androidx.compose.runtime.SideEffect { if (d != null && seen.lastOrNull() != d) seen += d } } }
-        rule.mainClock.advanceTimeBy(100); seen.clear()
-        target = Draft(0, "cra"); rule.mainClock.advanceTimeBy(600)
+        wait(100); seen.clear()
+        target = Draft(0, "cra"); wait(600)
         assertEquals(listOf("c", "cr", "cra"), seen)
-        target = Draft(0, "cl"); seen.clear(); rule.mainClock.advanceTimeBy(600)
+        target = Draft(0, "cl"); seen.clear(); wait(600)
         assertEquals("taken back and typed anew", listOf("cr", "c", "cl"), seen)
-        target = Draft(2, "house"); slow = true; seen.clear(); rule.mainClock.advanceTimeBy(700)
+        target = Draft(2, "house"); slow = true; seen.clear(); wait(800)
         assertEquals("a computer is seen thinking", listOf("h", "ho", "hou"), seen.filter { it.isNotEmpty() })
-        still = true; seen.clear(); rule.mainClock.advanceTimeBy(60); target = Draft(2, "light"); rule.mainClock.advanceTimeBy(60)
+        still = true; seen.clear(); wait(64); target = Draft(2, "light"); wait(64)
         assertEquals("light", seen.last())
     }
 
@@ -311,6 +330,17 @@ class FourWordsTest {
         assertEquals("the second followed by itself", """{"type":"guess","cloth":0,"word":"light"}""", sent.last())
         busy = true; rule.waitForIdle(); busy = false; rule.waitForIdle() // the service did not take it
         assertTrue("its letters are back: ${loom()}", loom().endsWith("You are typing: L I G H T."))
+    }
+
+    /** Without a connection a guess is kept, said so, and goes when it is back; it is not lost when the page is made anew in the meantime. */
+    @Test fun aGuessWithoutAConnectionWaits() {
+        page()
+        busy = true; show(Woven.table(46, Woven.game(Woven.START), id = "away"))
+        type("house"); press("Send the guess")
+        assertEquals("Sending as soon as the connection is back", status()); assertEquals(emptyList<String>(), sent)
+        assertTrue("on its way: ${loom()}", "On its way: H O U S E." in loom())
+        busy = false; rule.waitForIdle()
+        assertEquals(listOf("""{"type":"guess","cloth":0,"word":"house"}"""), sent)
     }
 
     @Test fun aWordThatClosesUnderTheHandGivesWayToTheNext() {

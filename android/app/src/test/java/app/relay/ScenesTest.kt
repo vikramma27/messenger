@@ -171,7 +171,7 @@ class ScenesTest {
         rule.mainClock.autoAdvance = false
         rule.work { o.e.net().tell(t.id, "draft", Draft(0, "stor").number); until("their letters") { app.graph.tables.drafts.value[t.id]?.isNotEmpty() == true } }
         rule.mainClock.advanceTimeBy(900); rule.shot("scene-four-typing")
-        film("scene-four-guess", { rule.work { o.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "store") }); until("their row") { now().game.toString().contains("store") } } }, 400, 800, 1200, 1700, 2100, 2600)
+        film("scene-four-guess", { rule.work { o.e.net().tell(t.id, "draft", Draft(0, "store").number); o.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "store") }); o.e.net().tell(t.id, "draft", Draft(0, "").number); until("their row") { now().game.toString().contains("store") } } }, 400, 800, 1200, 1700, 2100, 2600)
         rule.see("Send the guess")
         look(true); rule.waitForIdle(); rule.shot("scene-four-dark")
     }

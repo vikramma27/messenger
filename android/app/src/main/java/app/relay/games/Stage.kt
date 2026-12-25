@@ -312,7 +312,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = with(LocalDensity.current) { (Type.bodySmall.lineHeight * 2).toDp() } + 4.dp
+    val h = with(LocalDensity.current) { Type.bodySmall.lineHeight.toDp() * 2 } + 4.dp // two lines as they are drawn: large letters grow less than small ones
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
@@ -354,9 +354,9 @@ fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names
  */
 @Composable
 fun GameStage(
-    seats: @Composable () -> Unit,
+    seats: (@Composable () -> Unit)?,
     board: @Composable () -> Unit,
-    status: @Composable () -> Unit,
+    status: (@Composable () -> Unit)?,
     controls: @Composable (slim: Boolean) -> Unit,
     controlsHeight: Dp,
     slimHeight: Dp = controlsHeight,
@@ -382,7 +382,7 @@ fun GameStage(
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
-        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
+        val wide = maxWidth >= 720.dp || maxWidth > maxHeight && (square || maxWidth - sideWidth - 28.dp >= 236.dp) && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
         if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
@@ -392,19 +392,19 @@ fun GameStage(
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                seats()
-                Box(back) { status() }
+                seats?.invoke()
+                if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-            Box(Modifier.widthIn(max = 720.dp)) { seats() }
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp)) { seats() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
-            Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
+            if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }

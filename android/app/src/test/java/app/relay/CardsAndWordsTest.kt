@@ -321,6 +321,23 @@ class CardsAndWordsTest {
         }
     }
 
+    /** The reveal of today's game as a row of moments: a guess of one's own, and the one that is the word. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun aRevealMomentByMoment() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        val h = hush().toMap()
+        shown = h.getValue("middle") to false
+        repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        for ((state, at) in listOf("middle" to listOf(150L, 450L, 700L, 950L, 1300L), "found" to listOf(700L, 1300L, 1750L, 2150L, 2600L, 3200L))) {
+            shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = h.getValue(state) to false; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            var now = 0L
+            for (ms in at) { rule.mainClock.advanceTimeBy(ms - now); rule.waitForIdle(); now = ms; captureScreenRoboImage("build/shots/cards/hush-reveal-$state-$ms.png") }
+        }
+    }
+
     /**
      * Quick typing never loses a letter: each key counts when the finger lands, while room updates arrive between down and up,
      * and when a second finger lands before the first is up. Ten letters: STONE one by one, five deletes, CRANE in pairs.

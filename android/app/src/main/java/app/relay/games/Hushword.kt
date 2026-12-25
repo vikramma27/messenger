@@ -336,7 +336,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             },
             seats = { CallFaces(t.seats.orEmpty().map { it.account }, players.map { it.int("seat") }, -1, me, names) },
             square = false,
-            controlsHeight = keyHeight * 3 + 12.dp,
+            controlsHeight = (keyHeight * 3 + 12.dp) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f), // the keys do not grow with the size of text: what they do not need is the board's
             status = { StatusLine(if (done && shown) "" else status) },
             controls = {
                 if (playing || mine != null && !over && !shown) Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, { hand.letter(it) }, { hand.enter() }, { hand.back() })

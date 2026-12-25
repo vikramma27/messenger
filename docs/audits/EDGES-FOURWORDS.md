@@ -40,6 +40,7 @@ then two hands at once, the letters that are seen while they are typed, the tabl
 | Letters on one word, then another word in hand | they stay where they were typed | `FourWordsTest.aGuessGoesToTheWordInHandAndTheLettersOfTheOthersStay` |
 | Sent while the last guess is still on its way | it waits and goes by itself; a refused one comes back into the hand | `FourWordsTest.aRefusedGuessComesBackAndOneThatWaitedIsSentWhenTheLineIsFree` |
 | An answer is lost and the app asks again | it counts once | words4_live.test.ts: the same guess sent again after a lost answer counts once |
+| There is no connection when a guess is sent; the page is made anew meanwhile | the guess waits, the page says so, and it goes once when the connection is back | `FourWordsTest.aGuessWithoutAConnectionWaits`; `FourWordsTableTest.aGuessDuringALostLineCountsOnce` |
 | A word that is not in the list, too short, on a closed word, before the start, after the end | refused, nothing changes | words4.test.ts: what is refused, and that it changes nothing |
 
 ## Letters while they are typed
@@ -84,6 +85,7 @@ then two hands at once, the letters that are seen while they are typed, the tabl
 | The app is ended in the middle and opened again | the same rows; letters of the other one come again | fourwords:bot |
 | The line is cut on the phone while a guess is sent | it goes when the line is back, once | `FourWordsTableTest.aGuessDuringALostLineCountsOnce`; fourwords:line |
 | 320 dp wide; the largest text; lying down; tablet; half a screen | four words, the loom and the keys inside the page, no word broken or cut | `FourWordsTest.onTheSmallestPhone`; `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.withTheLargestText`; `FourWordsTest.lyingDown`; `FourWordsTest.onATablet`; `FourWordsTest.inHalfAScreen` |
+| Not enough height for all seven rows (half a screen, large faces of a call) | the loom rolls: the row somebody types in is always in sight, a finger rolls back to the rows before; in half a screen the points stand beside the words | `FourWordsTest.nothingOverlapsAtAnySize`; `FourWordsTest.inHalfAScreen` |
 | Any size in between | no part of the board stands on another | `FourWordsTest.nothingOverlapsAtAnySize` |
 | In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; fourwords:call |
 | Dark | the same in dark | `FourWordsTest.allStatesByDayAndNight` |
