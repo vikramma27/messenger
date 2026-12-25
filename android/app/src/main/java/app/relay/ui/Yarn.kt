@@ -89,7 +89,7 @@ internal class Strands { val one = Path(); val two = Path(); val body = Path() }
 private val LOOP = 9.dp // from one crossing of the loose strands to the next
 private val LAY = 4.4.dp // from one turn of the yarn to the next
 
-private fun ease(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
+private fun soften(x: Float): Float { val k = x.coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
 
 /** Two loose strands from [x0] to [x1] around the height [h]; [open] is half their distance there. [turn] moves the crossings. */
 private inline fun DrawScope.loose(p: Strands, x0: Float, x1: Float, h: Float, turn: Float, color: Color, open: (Float) -> Float) {
@@ -180,9 +180,9 @@ internal fun DrawScope.yarn(p: Strands, loud: Loud, place: Float, begun: Boolean
     loose(p, s, w, h, 0f, color.copy(alpha = 0.62f)) { x ->
         val d = x - s
         val wave = if (sounds) 1f + 0.55f * now * exp(-d / far) * sin(2 * PI.toFloat() * 5.5f * sec - d / (5.dp.toPx())) else 1f
-        (least + (most - least) * loud.at(x / w)) * (if (begun) ease(d / near) else 1f) * wave
+        (least + (most - least) * loud.at(x / w)) * (if (begun) soften(d / near) else 1f) * wave
     }
-    if (s > 0f) spun(p, 0f, s, h, -sec * 9.dp.toPx(), color, ground) { x -> 1.2.dp.toPx() + 5.dp.toPx() * loud.at(x / w) * (0.35f + 0.65f * ease((s - x) / near)) }
+    if (s > 0f) spun(p, 0f, s, h, -sec * 9.dp.toPx(), color, ground) { x -> 1.2.dp.toPx() + 5.dp.toPx() * loud.at(x / w) * (0.35f + 0.65f * soften((s - x) / near)) }
     if (begun) eye(Offset(s.coerceIn(3.dp.toPx(), w - 3.dp.toPx()), h), (if (held) 0.9f else 0.25f + 0.75f * now), color, ground)
 }
 
@@ -249,8 +249,8 @@ internal fun DrawScope.spinning(p: Strands, f: Fresh, loud: List<Float>, count: 
     if (moves) f.flow += (t - f.last).coerceIn(0, 100) / 50f * step
     f.last = t
     val c = cut.coerceIn(0f, 1f)
-    val ink = lerp(color, sign, ease((c - 0.35f) / 0.4f))
-    val gap = 16.dp.toPx() * ease((c - 0.2f) / 0.8f)
+    val ink = lerp(color, sign, soften((c - 0.35f) / 0.4f))
+    val gap = 16.dp.toPx() * soften((c - 0.2f) / 0.8f)
     fun heard(x: Float): Float { // the newest moment is at the twist, older ones farther left
         if (loud.isEmpty()) return 0f
         val i = loud.lastIndex - (twist - x) / step + (1f - part)
@@ -260,7 +260,7 @@ internal fun DrawScope.spinning(p: Strands, f: Fresh, loud: List<Float>, count: 
     }
     val turn = PI.toFloat() * f.flow / LOOP.toPx()
     val wide = 1.6.dp.toPx() + (h - 3.dp.toPx()) * level.coerceIn(0f, 1f)
-    loose(p, twist + gap / 2, w, h, turn, ink.copy(alpha = 0.75f)) { x -> 1.dp.toPx() + (wide + gap * 0.3f) * ease((x - twist) / (w - twist)) }
+    loose(p, twist + gap / 2, w, h, turn, ink.copy(alpha = 0.75f)) { x -> 1.dp.toPx() + (wide + gap * 0.3f) * soften((x - twist) / (w - twist)) }
     spun(p, from - 2.dp.toPx(), twist - gap / 2, h, -f.flow, ink, ground) { x -> (1.1.dp.toPx() + 5.6.dp.toPx() * heard(x)) * (1f - 0.5f * c) }
     // The bobbin grows with every second; its windings turn as fast as the yarn comes.
     val r = round * (0.52f + 0.48f * (1f - exp(-millis / 40_000f)))
@@ -287,7 +287,7 @@ internal fun DrawScope.yarnRing(p: Strands, loud: Loud, r: Float, place: Float, 
     for (i in i0..n) {
         val u = i / n.toFloat(); val d = (u - place) * 2 * PI.toFloat() * r
         val wave = if (sounds) 1f + 0.5f * now * exp(-d.coerceAtLeast(0f) / 40.dp.toPx()) * sin(2 * PI.toFloat() * 5.5f * sec - d / 6.dp.toPx()) else 1f
-        val y = (1.4.dp.toPx() + 10.dp.toPx() * loud.at(u)) * ease(d / 18.dp.toPx()) * wave * sin(2 * PI.toFloat() * loops * u)
+        val y = (1.4.dp.toPx() + 10.dp.toPx() * loud.at(u)) * soften(d / 18.dp.toPx()) * wave * sin(2 * PI.toFloat() * loops * u)
         val a = on(u, y); val b = on(u, -y)
         if (i == i0) { p.one.moveTo(a.x, a.y); p.two.moveTo(b.x, b.y) } else { p.one.lineTo(a.x, a.y); p.two.lineTo(b.x, b.y) }
     }
