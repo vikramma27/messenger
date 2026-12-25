@@ -261,8 +261,8 @@ class RosewoodTest {
         val at = place()
         assertTrue("it went to the right: $at", at > 0.5f)
         // and from there it is shot, in one more touch
-        touch { down(line(at * 2 * REACH - REACH)); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
-        assertEquals(at * 2 * REACH - REACH, sent.single().int("place").toFloat(), 30f)
+        touch { down(line(at * 2 * LINE_REACH - LINE_REACH)); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
+        assertEquals(at * 2 * LINE_REACH - LINE_REACH, sent.single().int("place").toFloat(), 30f)
     }
 
     @Test fun slidAndPulledInOneTouch() = ready {
@@ -275,13 +275,13 @@ class RosewoodTest {
         val free = rose("middle").view.objs("legal")[0].ints("free")
         touch { down(line(18000f)); up() }
         assertTrue("$sent", sent.isEmpty())
-        assertEquals(nearestFree(free, 18000f), place() * 2 * REACH - REACH, 400f)
+        assertEquals(nearestFree(free, 18000f), place() * 2 * LINE_REACH - LINE_REACH, 400f)
     }
 
     @Test fun offTheEndOfTheLineItStops() = ready {
         touch { down(line(placeOf())); moveBy(Offset(dp(30f), 0f)); moveBy(Offset(dp(400f), 0f)); up() }
         val free = rose("middle").view.objs("legal")[0].ints("free")
-        assertEquals((free.last() + REACH).toFloat() / (2 * REACH), place(), 0.001f)
+        assertEquals((free.last() + LINE_REACH).toFloat() / (2 * LINE_REACH), place(), 0.001f)
     }
 
     private fun place() = rule.onNodeWithTag("striker").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current

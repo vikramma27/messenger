@@ -299,7 +299,7 @@ internal object RosewoodSim {
 
 /** The base line: how far from the middle it runs, and how far the striker may stand to each side of its middle. */
 internal const val BASE = 25260
-internal const val REACH = 21900
+internal const val LINE_REACH = 21900
 /** Only forwards: at most this many to the side for one ahead. */
 internal const val WIDEST = 3
 internal const val LONGEST = 10000

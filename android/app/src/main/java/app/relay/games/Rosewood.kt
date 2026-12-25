@@ -115,7 +115,7 @@ internal class RoseHand(at: Int) {
     var pullY by mutableFloatStateOf(0f)
 }
 
-private val REACH_F = REACH.toFloat()
+private val REACH_F = LINE_REACH.toFloat()
 private val BASE_F = BASE.toFloat()
 
 /** The nearest place to [want] where the striker touches no coin; [free] is the service's list of stretches. */
@@ -258,7 +258,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val legal = if (live) newest.objs("legal").firstOrNull { it.str("type") == "shoot" } else null
     val mineNow = legal != null
     val ready = mineNow && !busy
-    val free = legal?.ints("free")?.takeIf { it.size >= 2 && it.size % 2 == 0 } ?: listOf(-REACH, REACH)
+    val free = legal?.ints("free")?.takeIf { it.size >= 2 && it.size % 2 == 0 } ?: listOf(-LINE_REACH, LINE_REACH)
     val events = act.events.orEmpty()
     val still = Ui.still
     val tap = haptics()
@@ -802,7 +802,7 @@ private fun DrawScope.queenThread(ms: Long, plan: RosePlan, x: Float, y: Float, 
     val after = plan.after
     val now = ms == REST || ms >= plan.length
     if (after.net[0] < 0) return
-    if (plan.tieAt >= 0 && !now) { if (ms >= plan.tieAt) tied(x, y, span(ms, plan.tieAt, plan.tieAt + TIE - 80), ink) }
+    if (plan.tieAt >= 0 && !now) { if (ms >= plan.tieAt) tied(x, y, span(ms, plan.tieAt, plan.tieAt + QUEEN_TIE - 80), ink) }
     else if (after.covered && (now || !plan.fell(0))) tied(x, y, 1f, ink)
     else if (now) drawCircle(ink.cream, 1590f + 330f, Offset(x, y), style = WAITING)
 }

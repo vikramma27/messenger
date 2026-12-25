@@ -85,7 +85,7 @@ private const val TIP = 240L
 private const val HANG = 460L
 private const val BACK = 420L
 private const val NEXT = 160L
-internal const val TIE = 900L
+internal const val QUEEN_TIE = 900L
 private const val LAMP = 900L
 
 internal class RosePlan(t: Table) {
@@ -144,7 +144,7 @@ internal class RosePlan(t: Table) {
             val d = shot.d
             shooter = shot.seat.coerceIn(0, seats - 1)
             side = d.int("side", sideOf(shooter, seats)).coerceIn(0, 3)
-            place = d.int("place", 0).coerceIn(-REACH, REACH).toFloat()
+            place = d.int("place", 0).coerceIn(-LINE_REACH, LINE_REACH).toFloat()
             dx = d.int("dx", 0).coerceIn(-WIDEST * LONGEST, WIDEST * LONGEST).toFloat()
             dy = d.int("dy", 1).coerceIn(1, LONGEST).toFloat()
             power = d.int("power", 1).coerceIn(1, 100)
@@ -199,7 +199,7 @@ internal class RosePlan(t: Table) {
         }
         if (slide < 0) slide = backAt.filter { it >= 0 }.minOrNull() ?: 0L
         if (events.any { it.type == "covered" }) {
-            tieAt = x; x += TIE
+            tieAt = x; x += QUEEN_TIE
             beats += Beat(tieAt + 100, R.raw.pluck, 1.2f, 0.6f, if (mine) Tap.LOCK else null)
             beats += Beat(tieAt + 420, R.raw.pluck, 1.6f, 0.5f)
         }

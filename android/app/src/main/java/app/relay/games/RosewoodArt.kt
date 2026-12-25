@@ -160,9 +160,9 @@ internal fun DrawScope.roseBoard(ink: RoseInk, sides: List<Int>, seats: Int) {
     for (side in 0..3) rotate(side * 90f, Offset.Zero) {
         // The base line: one woven line, one thin one, and a round at each end.
         val y = BASE.toFloat()
-        woven(Path().apply { moveTo(-REACH.toFloat(), y + R); lineTo(REACH.toFloat(), y + R) }, 480f, ink)
-        drawLine(ink.cream.copy(alpha = 0.9f), Offset(-REACH.toFloat(), y - R), Offset(REACH.toFloat(), y - R), 150f)
-        for (x in listOf(-REACH.toFloat(), REACH.toFloat())) {
+        woven(Path().apply { moveTo(-LINE_REACH.toFloat(), y + R); lineTo(LINE_REACH.toFloat(), y + R) }, 480f, ink)
+        drawLine(ink.cream.copy(alpha = 0.9f), Offset(-LINE_REACH.toFloat(), y - R), Offset(LINE_REACH.toFloat(), y - R), 150f)
+        for (x in listOf(-LINE_REACH.toFloat(), LINE_REACH.toFloat())) {
             drawCircle(ink.fieldA, R + 240f, Offset(x, y))
             drawCircle(ROSE.copy(alpha = 0.9f), R - 330f, Offset(x, y))
             drawCircle(ink.cream, R, Offset(x, y), style = Stroke(200f))
