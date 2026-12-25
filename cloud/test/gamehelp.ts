@@ -103,6 +103,12 @@ export function legalOf(g: Game, seat: number): Record<string, unknown>[] {
 
 const str = (x: unknown): string => (Array.isArray(x) ? `[${x.map(str).join(" ")}]` : String(x));
 
+/** What happens next by itself: the table's own step where it waits for one, else the move of the computer player on turn. */
+export function step(g: Game): GameEvent[] {
+  if (g.settling?.()) return g.settle!();
+  return g.apply(g.turn(), g.auto(g.turn()));
+}
+
 /** Check that an action produced by auto is offered in the seat's legal list. */
 export function inLegal(g: Game, seat: number, act: string): void {
   let a: Record<string, unknown>;
@@ -167,10 +173,10 @@ export function hostile(r: Splitmix): string {
     return odd[r.intn(odd.length)]!;
   }
   const types = ["roll", "move", "play", "draw", "pass", "call", "catch", "buy", "decline", "bid", "build", "sellBuilding",
-    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "choose", "drop", "pull", "guess", "lamp", "", "ROLL", "x"];
+    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "choose", "drop", "pull", "guess", "lamp", "turn", "fold", "", "ROLL", "x"];
   const vals = ["-1", "0", "1", "2", "3", "5", "6", "9", "10", "35", "36", "99", "107", "108", "1000000", "-5", "1.5", "1e30",
     '"kaavi"', '"x"', '"crane"', '"house"', '"zzzzz"', "null", "true", "false", "[]", "[1,2]", "[0]", "{}", "[1,1]", '["a"]', "[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]"];
-  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins", "dice", "col", "word"];
+  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins", "dice", "col", "word", "cell"];
   let sb = `{"type":${JSON.stringify(types[r.intn(types.length)])}`;
   for (let i = r.intn(4); i > 0; i--) {
     sb += `,${JSON.stringify(keys[r.intn(keys.length)])}:${vals[r.intn(vals.length)]}`;
@@ -193,6 +199,12 @@ export function simulate(kind: string, seats: number, matches: number, maxSteps:
     while (g.result() === null) {
       steps++;
       if (steps > maxSteps) assert.fail(`${kind}/${seats} match ${m}: no end after ${maxSteps} steps`);
+      if (g.settling?.()) {
+        const ev = g.settle!();
+        check(g);
+        secrecy?.(g, ev);
+        continue;
+      }
       let seat = g.turn();
       if (seat < 0) assert.fail("turn -1 while running");
       let act = g.auto(seat);
@@ -213,6 +225,7 @@ export function simulate(kind: string, seats: number, matches: number, maxSteps:
           }
         }
         if (g.result() !== null) break;
+        if (g.settling?.()) continue;
         seat = g.turn();
         const a2 = g.auto(seat);
         if (a2 === null) assert.fail("auto nil after hostile");
@@ -239,8 +252,7 @@ export function simulate(kind: string, seats: number, matches: number, maxSteps:
 export function midGame(kind: string, seats: number, n: number, seed: number): Game {
   const g = newGame(kind, seats, new Splitmix(seed));
   for (let i = 0; i < n && g.result() === null; i++) {
-    const seat = g.turn();
-    g.apply(seat, g.auto(seat));
+    step(g);
   }
   return g;
 }

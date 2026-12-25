@@ -283,6 +283,10 @@ private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, l
             drawCircle(Color(0xFFFFE6A8), r * 0.75f, Offset(xs, y))
         }
         "carrom" -> { drawCircle(dye, r * 1.3f, Offset(xs, y)); drawCircle(Color.White.copy(alpha = 0.9f), r * 0.75f, Offset(xs, y), style = Stroke(1.dp.toPx())) } // a small striker
+        "pairs" -> { // a small folded cloth
+            drawRoundRect(dye, Offset(xs - r * 1.15f, y - r * 1.25f), androidx.compose.ui.geometry.Size(r * 2.3f, r * 2.5f), androidx.compose.ui.geometry.CornerRadius(r * 0.35f))
+            drawLine(Color.White.copy(alpha = 0.8f), Offset(xs, y - r * 1.05f), Offset(xs, y + r * 1.05f), 1.dp.toPx())
+        }
         "words" -> drawLine(ink, Offset(xs, y - r * 1.2f), Offset(xs, y + r * 2.2f), 1.6f.dp.toPx(), StrokeCap.Round) // a caret
         else -> drawCircle(dye, r, Offset(xs, y))
     }

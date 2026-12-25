@@ -84,6 +84,7 @@ export class Room {
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
+  look = 0; // while the table itself is about to do something (two cards that differ fold back): when
   begins = 0; // with a timer and everybody at the table: the first turn begins after a common count-in
   lastCall = 0; // when somebody was last called back to the table
   snap = "";
@@ -136,6 +137,7 @@ export class Rooms {
         r.nudged = Number(o.nudged ?? 0);
         r.lastNudge = Number(o.lastNudge ?? 0);
         r.begins = Number(o.begins ?? 0);
+        r.look = Number(o.look ?? 0);
         r.lastCall = Number(o.lastCall ?? 0);
         r.twist = o.twist !== false;
         // tables from before the timer: quick was a minute, the calm pace had none
@@ -173,9 +175,10 @@ export class Rooms {
         this.announce(r);
         continue;
       }
+      if (this.settle(r, now)) continue;
       let ev: GameEvent[];
       try {
-        ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat))];
+        ev = [...this.playedFor(r, seat), ...r.game.apply(seat, r.game.auto(seat, !r.seats[seat]!.bot))];
       } catch (e) {
         fault("automatic move failed", e, r.kind);
         ev = r.game.forfeit(seat); // never leave a table stuck
@@ -186,6 +189,21 @@ export class Rooms {
         fault("save game", e);
       }
     }
+  }
+
+  /**
+   * The table's own step (two cards that differ fold back) when its moment is over. The alarm does it; if that comes late,
+   * whoever looks at the table or wants to move does it.
+   */
+  private settle(r: Room, now = Date.now()): boolean {
+    if (r.gone || r.status !== "playing" || !r.game?.settling?.() || r.look > now) return false;
+    const seat = r.game.turn();
+    try {
+      this.commit(r, r.game.settle!(), seat);
+    } catch (e) {
+      fault("save game", e);
+    }
+    return true;
   }
 
   /** Says honestly that a move was not made by the person. */
@@ -280,7 +298,7 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, lastCall: r.lastCall,
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, look: r.look, lastCall: r.lastCall,
       }),
     );
   }
@@ -345,6 +363,7 @@ export class Rooms {
     r.away = new Array<number>(n).fill(0);
     r.due = 0;
     if (r.status !== "playing" || !r.game || r.gone) {
+      r.look = 0;
       r.key = "";
       r.turns = [];
       r.waits = [];
@@ -366,6 +385,13 @@ export class Rooms {
       r.key = key;
       r.since = now;
       r.nudged = 0;
+    }
+    // The table is about to do something itself: that has its moment, whatever else happens meanwhile, and no clock runs.
+    r.look = r.game.settling?.() ? r.look || now + cfg.lookMs : 0;
+    if (r.look > 0) {
+      r.at[turn] = r.due = r.look;
+      this.h.wantAlarm(r.due);
+      return;
     }
     const slow = on.filter(person).length;
     // Everybody the app plays for, nobody else: the table rests (no moves, no alarm) until one of them is back.
@@ -415,7 +441,7 @@ export class Rooms {
   /** A timed table at which the app would play for every person who still sits: it waits instead, at no cost. */
   private resting(r: Room): boolean {
     const people = r.seats.filter((x) => !x.bot && !x.left);
-    if (r.status !== "playing" || !r.game || r.clock === 0 || people.length === 0 || !people.every((x) => (x.missed ?? 0) >= MISSES)) return false;
+    if (r.status !== "playing" || !r.game || r.clock === 0 || people.length === 0 || !people.every((x) => (x.missed ?? 0) >= MISSES) || r.game.settling?.()) return false;
     // a computer on turn still makes its move: the table rests on a person's turn, so that an older app gets back in by a move
     const on = r.game.waiting?.() ?? [r.game.turn()];
     return on.every((i) => i >= 0 && !r.seats[i]!.bot);
@@ -423,7 +449,7 @@ export class Rooms {
 
   /** The people the table waits for, other than [seat], once they have been waited for long enough (only without a timer). */
   private slowOnes(r: Room, seat: number): number[] {
-    if (r.status !== "playing" || r.clock !== 0 || r.key === "" || (r.waits[seat] ?? 0) > 0) return [];
+    if (r.status !== "playing" || r.clock !== 0 || r.key === "" || (r.waits[seat] ?? 0) > 0 || r.look > 0) return [];
     return r.waits.flatMap((w, i) => (w > 0 && Date.now() - w >= this.h.cfg.nudgeAfterMs ? [i] : []));
   }
 
@@ -442,6 +468,7 @@ export class Rooms {
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
+    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then
     if (r.status === "playing" && r.begins > Date.now()) v.startsIn = r.begins - Date.now();
     v.quick = r.clock > 0; // for older apps
     v.until = this.until(r);
@@ -510,7 +537,10 @@ export class Rooms {
     const out = this.all()
       .filter((r) => r.seatOf(account) >= 0 && !r.gone)
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-      .map((r) => this.view(r, account));
+      .map((r) => {
+        this.settle(r);
+        return this.view(r, account);
+      });
     return { rooms: out, kinds: Kinds };
   }
 
@@ -534,6 +564,7 @@ export class Rooms {
   private find(id: string): Room {
     const r = this.all().find((x) => x.id === id);
     if (!r || r.gone) throw errNotFound();
+    this.settle(r);
     return r;
   }
 
@@ -619,7 +650,7 @@ export class Rooms {
         const slow = this.slowOnes(rm, me);
         if (slow.length === 0 || !rm.game) throw conflict("too_soon");
         const words = !!rm.game.waiting;
-        const ev = slow.flatMap((i) => [...this.playedFor(rm, i), ...rm.game!.apply(i, words ? '{"type":"stop"}' : rm.game!.auto(i))]);
+        const ev = slow.flatMap((i) => [...this.playedFor(rm, i), ...rm.game!.apply(i, words ? '{"type":"stop"}' : rm.game!.auto(i, true))]);
         return finish(ev, words ? -1 : slow[0]!);
       }
       case "addBot":

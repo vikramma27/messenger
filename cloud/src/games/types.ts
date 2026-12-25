@@ -55,8 +55,12 @@ export interface Game {
   waiting?(): number[];
   /** Only in games in which a move takes its time to watch: how many ms the last one needs. The next turn's time starts after it. */
   shown?(): number;
-  /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. */
-  auto(seat: number): string | null;
+  /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. [late]: for a person whose time is up. */
+  auto(seat: number, late?: boolean): string | null;
+  /** Only where the table itself does something after a moment (two cards that differ fold back): whether it is waiting for that. Nobody acts until then. */
+  settling?(): boolean;
+  /** What the table does when that moment is over. */
+  settle?(): GameEvent[];
   /** Remove a seat that left for good. */
   forfeit(seat: number): GameEvent[];
   /** null while the game is running. */

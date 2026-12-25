@@ -130,7 +130,9 @@ data class Room(
      * were last nudged, when the others called them back. [left]: this person left the table on another of their phones.
      */
     val turnAt: Long = 0, val nudgeAt: Long = 0, val calledAt: Long = 0, val left: Boolean = false,
-    /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
+    /** Twofold: two that differ lie open and fold back by themselves in so many ms; until then nothing can be done. 0: nothing waits. */
+    val settlesIn: Long = 0,
+    /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft], [startsIn] and [settlesIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
 )
 

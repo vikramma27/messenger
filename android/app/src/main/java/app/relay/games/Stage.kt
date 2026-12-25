@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +74,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -85,6 +87,7 @@ import app.relay.ui.Ui
 import app.relay.ui.Whole
 import app.relay.ui.cloth
 import app.relay.ui.cord
+import app.relay.ui.forText
 import app.relay.ui.gameName
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -116,7 +119,7 @@ private val AROUND = 72.dp
 private val PLACES = 50.dp
 
 /** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
-internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads", "carrom" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
+internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads", "carrom" -> 52.dp; "words" -> 150.dp; "pairs" -> 54.dp; else -> 56.dp }
 
 /** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
@@ -206,7 +209,7 @@ fun CallFaces(accounts: List<String>, all: List<Int>, turn: Int, me: Int, names:
  * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
  */
 @Composable
-fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier) {
+fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier, high: Boolean = false) {
     Publish(all)
     // In a call the room above the table carries the faces, names and scores of everybody in it; the rest keep their places here.
     val out = outsideRoom(all.map { it.seat }, accounts)
@@ -214,16 +217,17 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
     if (list.isEmpty()) return
     val c = Ui.c
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    val large = LocalDensity.current.fontScale > 1.6f // the seats grow no more, the letters do
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val n = list.size.coerceAtLeast(1)
         val gap = 6.dp
         val each = (maxWidth - gap * (n - 1)) / n
         val two = n >= 3 && each < 118.dp * fs
-        val cols = if (two) 2 else n
+        val cols = if (two) (if (n > 4 && !high) 3 else 2) else n // five and six stand in two lines, or in three where there is height for them
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        val high = maxOf((if (two) 40.dp else 48.dp) * fs, lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp) // the note stays above the light of the turn, with the largest letters too
+        val high = maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp) // the note stays above the light of the turn, with the largest letters too
         val h = if (call) maxOf(face + 10.dp, high) else high
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
@@ -267,7 +271,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         ) {
             list.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f)) }
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), two && (cols > 2 || fs >= 1.3f), two && cols == 2 && large) }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -276,7 +280,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
 }
 
 @Composable
-private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier) {
+private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean, close: Boolean) {
     val c = Ui.c
     val color = seatColor(p.seat)
     // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
@@ -304,8 +308,10 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
-        Column(Modifier.weight(1f)) {
-            Say(p.name, Type.labelSmall, lines = 1)
+        // With the largest letters in a low seat the two lines stand closer: the tails of the lower one lay on the edge.
+        Column(Modifier.weight(1f), Arrangement.spacedBy(if (close) (-6).dp else 0.dp)) {
+            // Where a name is cut, its end stays: "Computer 4" and "Computer 5" must not look the same.
+            Text(p.name, style = Type.labelSmall.forText(p.name), maxLines = 1, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
         }
     }
@@ -313,7 +319,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 
 /** How high one line of [s] is. Large sizes grow less than small ones, but a line stays as high as its letters ask for. */
 @Composable
-private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { s.fontSize.toDp() } * (s.lineHeight.value / s.fontSize.value)
+private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
@@ -425,6 +431,7 @@ fun GameStage(
  * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
  * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
  * behind the frame. Rosewood: evening round one lamp. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * Twofold: a quiet room in the evening, one warm lamp above the tray.
  * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
  */
 @Composable
@@ -479,6 +486,11 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
                 // Evening round one lamp: warm wood in the dark, the light hangs over the middle of the table and falls off to the walls.
                 Brush.verticalGradient(listOf(Color(if (dark) 0xFF160C0A else 0xFFE9D3BF), Color(if (dark) 0xFF2A1613 else 0xFFF4E4D3), Color(if (dark) 0xFF1C100E else 0xFFDDBFA6))) to null,
                 Brush.radialGradient(listOf(Color(0xFFFFD79A).copy(alpha = if (dark) 0.26f else 0.60f), Color(0xFFFFC777).copy(alpha = if (dark) 0.07f else 0.16f), Color.Transparent), Offset(w / 2, h * 0.46f), maxOf(w, h) * 0.55f) to null,
+            )
+            "pairs" -> listOf(
+                // A quiet room in the evening: plum walls, and one warm lamp above the tray.
+                Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.42f else 0.75f), c.bg)) to null,
+                Brush.radialGradient(listOf(Color(0xFFFFD98E).copy(alpha = if (dark) 0.20f else 0.50f), Color(0xFFFFD98E).copy(alpha = if (dark) 0.06f else 0.14f), Color.Transparent), Offset(w * 0.5f, h * 0.36f), maxOf(w, h) * 0.55f) to null,
             )
             else -> emptyList()
         }
