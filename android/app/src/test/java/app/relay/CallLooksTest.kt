@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.setContent
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
+import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
 import app.relay.calls.CallStrip
 import app.relay.calls.Place
@@ -48,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The call outside its page: the ask to a table on the line at the top and in the small window; whose call it is over a locked phone; the recent apps picture. */
@@ -98,6 +100,22 @@ class CallLooksTest {
         show(Theme.LIGHT) { Column { CallStrip(app.graph) } }
         rule.see("Host")
         assertFalse("the plain line again", rule.words().contains("wants to play"))
+    }
+
+    /** The app is opened by hand while a call rings: the line at the top holds both answers, and a touch beside them opens the call's page. */
+    @Test fun aRingingCallIsAnsweredFromTheLine() {
+        for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) {
+            app.graph.calls.now.value = call(Stage.ASKING)
+            show(theme, scale) { Column { CallStrip(app.graph) } }
+            rule.see("Host"); rule.see("Incoming voice call"); rule.see("Decline"); rule.see("Accept")
+            assertTrue("no way to the call's page ($name)", rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("the call's page") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Open the call" }).fetchSemanticsNodes().isNotEmpty())
+            rule.shot("call-ringing-line-$name")
+        }
+        while (shadowOf(app).nextStartedActivity != null) { }
+        rule.tap("Accept")
+        shadowOf(app).nextStartedActivity.let { assertEquals("answered on the call's page, which asks for the microphone", CallActivity::class.java.name to CallActivity.ANSWER, it.component?.className to it.action) }
+        rule.tap("Decline")
+        rule.waitUntil(10_000) { rule.waitForIdle(); app.graph.calls.now.value?.stage.let { it == null || it == Stage.OVER } }
     }
 
     @Test fun aHiddenChatsCallOverALockedPhone() {

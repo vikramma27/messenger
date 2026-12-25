@@ -205,6 +205,19 @@ fun CallStrip(graph: Graph) {
         }
         return
     }
+    // Still ringing, and the app was opened by hand: both answers are on the line, not one touch further away
+    if (x.stage == Stage.ASKING) {
+        Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Open the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Glyph(if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
+            Column(Modifier.weight(1f)) {
+                Say(x.name, Type.label, color = Ui.c.onSuccess, lines = 1)
+                Say(status(x).substringBefore(" \u00b7"), Type.caption, color = Ui.c.onSuccess, lines = 2)
+            }
+            Button("Decline", kind = Btn.TONAL, small = true) { graph.calls.decline() }
+            Button("Accept", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.ANSWER)) }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Glyph(if (x.sharing) R.drawable.ic_screen_share else if (x.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, size = 18.dp, tint = Ui.c.onSuccess)
         Say(x.name, Type.label, Modifier.weight(1f), Ui.c.onSuccess, 1)

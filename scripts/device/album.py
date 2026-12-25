@@ -110,6 +110,14 @@ def reach(text, times=5, exact=False):
     see(text, 3, exact)
 
 
+def older(text, times=6):
+    """Back in a chat until the message is there: it opens at its newest words."""
+    for _ in range(times):
+        if find(text): break
+        emu.swipe(540, 900, 540, 1600, 350); time.sleep(1)
+    hold(text)
+
+
 def press(text, exact=True):
     reach(text, exact=exact); tap(text, exact=exact); time.sleep(0.6)
 
@@ -127,7 +135,10 @@ def you(item, pkg=A):
 
 
 def chat(who='Contact', pkg=A):
-    home(pkg); tap(who, exact=True); time.sleep(1.5); see('Message')
+    for go in (1, 2, 3): # the list can still move while it loads: the touch counts when the chat's own button is there
+        home(pkg); tap(who, exact=True); time.sleep(1.5)
+        if go == 3 or find('Attach', True): break
+    see('Attach', exact=True)
 
 
 def say(text, who='Contact', pkg=A):
@@ -310,7 +321,7 @@ def chats():
     do('chats-edited chats-delete', edit)
 
     def onward():
-        chat(); hold('walnut bread'); press('Forward'); take('chats-forward', 'Forward to')
+        chat(); older('walnut bread'); press('Forward'); take('chats-forward', 'Forward to')
     do('chats-forward', onward)
 
     def link():
@@ -318,7 +329,7 @@ def chats():
     do('chats-link-preview', link)
 
     def pin():
-        chat(); hold('Saturday morning'); press('Pin for everybody'); press('For a week'); time.sleep(2); take('chats-pinned', 'Pinned')
+        chat(); older('Saturday morning'); press('Pin for everybody'); press('For a week'); time.sleep(2); take('chats-pinned', 'Pinned')
         tap('More', exact=True); take('chats-menu-mute', 'Search in this chat', 'Mute'); tap('Search in this chat', exact=True); time.sleep(1); write('Search in this chat', 'bread'); time.sleep(1.5)
         take('chats-search-in-chat', 'bread', keys=True)
     do('chats-pinned chats-menu-mute chats-search-in-chat', pin)
@@ -330,11 +341,11 @@ def chats():
     do('chats-typing', typing)
 
     def details():
-        front(B); time.sleep(1); chat(); hold('Perfect, see you there'); press('Details'); take('chats-details', 'Read')
+        front(B); time.sleep(1); chat(); older('Perfect, see you there'); press('Details'); take('chats-details', 'Read')
     do('chats-details', details)
 
     def star():
-        chat(); hold('walnut bread'); press('Star'); time.sleep(1); you('Starred messages'); take('chats-starred', 'walnut bread')
+        chat(); older('walnut bread'); press('Star'); time.sleep(1); you('Starred messages'); take('chats-starred', 'walnut bread')
     do('chats-starred', star)
 
     def search():
@@ -527,7 +538,9 @@ def _ring(video):
 
 
 def _pick_up():
+    """The app opened by hand while it rings shows the call on the line at the top: a touch opens its page."""
     front(B); time.sleep(1.5)
+    if not find('Or slide the knot'): tap('Incoming v'); time.sleep(1.5)
 
 
 def _accept():
