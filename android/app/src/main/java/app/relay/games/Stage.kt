@@ -157,13 +157,14 @@ internal fun betweenCards(side: Dp, top: Dp, from: Dp, to: Dp): Clear? {
     return Clear(free / side, 0.dp, minOf(maxOf(middle, from + free / 2), to - free / 2) - middle)
 }
 
-/** The [board] of a finished game between the cards of an upright stage: where [clear] says so it becomes smaller and moves, and lies whole between them. */
+/** The [board] of a finished game beside or between the cards of the end: where [clear] says so it becomes smaller and moves, and lies whole. */
 @Composable
 private fun GivesWay(clear: Clear?, board: @Composable () -> Unit) {
     val move = tween<Float>(if (Ui.still) 0 else 620)
     val share by animateFloatAsState(clear?.share ?: 1f, move, label = "the board gives way")
     val down by animateFloatAsState(clear?.y?.value ?: 0f, move, label = "up or down")
-    Box(Modifier.fillMaxSize().graphicsLayer { scaleX = share; scaleY = share; translationY = down.dp.toPx() }.testTag("lying")) { board() }
+    val over by animateFloatAsState(clear?.x?.value ?: 0f, move, label = "to the side")
+    Box(Modifier.fillMaxSize().graphicsLayer { scaleX = share; scaleY = share; translationX = over.dp.toPx(); translationY = down.dp.toPx() }.testTag("lying")) { board() }
 }
 
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
@@ -454,7 +455,7 @@ fun GameStage(
     cast: List<Pair<Int, String>> = emptyList(),
     ending: Finish? = null,
     ready: Boolean = true,
-    givesWay: Boolean = false, // upright, the finished board moves out from under the cards of the end by itself
+    givesWay: Boolean = false, // the finished board moves out from under the cards of the end by itself
     header: @Composable () -> Unit = {},
 ) = Box(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalStageLight provides light, LocalStageKind provides kind, LocalMyCheer provides remember { mutableStateOf<Sign?>(null) }) {
     // When the result is there, the board's last words and its keys step back: else they shine through between its cards.
@@ -483,7 +484,10 @@ fun GameStage(
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
                 val under = if (square) underBanner(across, high, side, 8.dp + (maxHeight - side) / 2, 8.dp + maxWidth / 2, fs) else null
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                // On its side the banner hangs over the left half and the result stands in the right one: the board goes under the banner. An upright tablet has both cards in the middle.
+                val clear = if (!ended || across > high * 1.3f) under else if (!square) null else with(LocalDensity.current) { betweenCards(side, 8.dp + (maxHeight - side) / 2, bannerHigh(fs, lowStage(across, high)) + 8.dp, high - foot - card.toDp()) }
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { if (givesWay) GivesWay(clear.takeIf { ended }, board) else board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -506,7 +510,7 @@ fun GameStage(
         }
     }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
-    if (ending != null) Finale(kind, ending, ready) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
+    if (ending != null) Finale(ending, ready) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
 
@@ -722,7 +726,7 @@ private const val FINALE = 2000L
  * A tap shows the end at once. Reduced motion: everything stands in its place at once.
  */
 @Composable
-private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable () -> Unit) {
+private fun Finale(e: Finish, ready: Boolean, header: @Composable () -> Unit) {
     val still = Ui.still
     val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
@@ -739,8 +743,8 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
             .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) }; scope.launch { rain.snapTo(1f) } } }
             .drawBehind {
                 val k = out3(span(ms(), 0, 600))
-                // The quilt lies whole beside the result there: it is not faded.
-                val foot = if (kind == "boxes" && size.width > size.height * 1.3f) 0.2f else 0.92f
+                // The board lies whole beside the result there: it is not faded.
+                val foot = if (size.width > size.height * 1.3f) 0.2f else 0.92f
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = foot * k)), 0f, size.height))
             },
     ) {

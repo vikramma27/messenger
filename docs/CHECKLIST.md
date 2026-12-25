@@ -24,9 +24,9 @@ Updated with every step of the work. Three columns, because they are different t
 | Scheduled messages (sent by the phone) | yes | yes | yes | arrives on time even when the process was ended by force; more than 12 hours late a message waits for the person to decide |
 | Formatted text, stickers, drawings, audio files, contact cards, events with answers | yes | part | yes | event with answers from both sides |
 | Drawn profile marks, chat colours | yes | part | yes | drawn with a finger at sign-up; also in notifications |
-| Notes to oneself: kinds, tags, tying off | yes | yes | no | `NotesPageTest` |
+| Notes to oneself: kinds, tags, tying off | yes | yes | yes | `NotesPageTest`; phone step `new:notes` |
 | Media, documents, voice messages | yes | part | yes | photo and video from the camera, picture from the gallery with words, recorded voice message, document |
-| Link previews | yes | yes | no | made by the sender's phone |
+| Link previews | yes | yes | yes | made by the sender's phone |
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | yes | yes | messages, calls, reminders, answering from the notification (`SafetyAppTest`, `NotifyLevelsTest`), permanent connection |
@@ -43,7 +43,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Incoming and outgoing screens, history, duration | yes | part | yes | |
 | Microphone, camera, speaker, Bluetooth | yes | no | part | microphone, camera, speaker; Bluetooth needs a phone |
 | Call quality, reconnection | yes | part | part | quality line seen; reconnection only in tests |
-| The voice as a thread, writing for whoever cannot speak | yes | yes | no | `CallWordsTest.oneSpeaksAndTheOtherWrites`, `StrandAppTest`; both sides are stand-ins |
+| The voice as a thread, writing for whoever cannot speak | yes | yes | part | `CallWordsTest.oneSpeaksAndTheOtherWrites`, `StrandAppTest`; written into a call in the phone step `new:writecall`; the thread that follows a real voice needs a phone |
 | Picture in picture, background, notifications | yes | part | yes | small window, call in the background, both notifications; `CallLooksTest` for what the small window shows |
 | Android system call integration | yes | step | yes | phone step `proofs:telecom`; the call appears in Android's own call system and can be answered there |
 
@@ -54,7 +54,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Forward secrecy, recovery after a break-in | yes | yes | no | from the Signal library; `SafetyTest.aStolenCopyOpensNothingFromBeforeAndSoonNothingMore`: a copied state opens nothing from before, and nothing more once both have written again |
 | Keys in Android's key store | yes | step | yes | phone step `proofs:keystore` with Android's real key store; the automatic tests use a stand-in |
 | Encrypted database | yes | step | yes | phone step `proofs:database`: no message text found in the app's files on the emulator |
-| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; not seen: own code, fingerprint |
+| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; own code by touch in the phone step `new:lock`; not seen: fingerprint for the app |
 | Sessions, devices, safety numbers | yes | yes | part | device list and safety code page; linking a second phone only in tests |
 | Recovery | yes | yes | yes | |
 
@@ -64,7 +64,7 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|---|---|---|
 | Photos, videos, documents, notes, folders | yes | yes | part | `VaultTest`, `ProofsVaultTest`: pictures, videos and documents go in and out, folders keep things apart, notes behind the PIN |
 | PIN, waiting times, second PIN, hiding | yes | part | part | |
-| Fingerprint | yes | step | no | phone step `proofs:fingerprint` with the emulator's finger; a real finger needs a phone |
+| Fingerprint | yes | step | part | phone step `proofs:fingerprint` with the emulator's finger; a real finger needs a phone |
 | Import, export, deletion, automatic lock | yes | part | no | |
 
 ## Assistant
@@ -207,8 +207,8 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 |---|---|---|
 | Service | <!--n:service-->350<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->295<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1095<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1740<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->1098<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1743<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 
