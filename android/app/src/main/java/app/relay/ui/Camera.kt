@@ -165,7 +165,7 @@ fun Shutter(onClose: () -> Unit, longest: Long = 0, vault: Boolean = false, onTa
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         IconBtn(R.drawable.ic_close, "Close", Modifier.padding(4.dp), onClick = onClose)
         Say("Take it with your phone's camera", Type.headline, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() })
-        if (refused) NoticeCard("Android is not allowing the camera. You can change that in the app's settings.", "Open settings", out = 16.dp) { access.openDetails() }
+        if (refused) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("Android is not allowing the camera. You can change that in the app's settings.", "Open settings") { access.openDetails() } }
         Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Half("Photo", R.drawable.ic_photo_camera, 0) { take(false) }
             Half("Video", R.drawable.ic_videocam, 1) { take(true) }
