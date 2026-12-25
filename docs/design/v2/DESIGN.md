@@ -244,11 +244,11 @@ Opens over the conversation with the typed text kept in the composer. Header "Se
 
 ### 5.12 Sends later page
 
-Settings > Scheduled messages, the "Later" chip, and the clock in a chat row all open it. Title "Sends later", line "2 waiting. They go from this phone; if it is off at the time, they go as soon as it is back on." A dashed ink thread at x = 22 dp runs down the page; day headings (`caption` 650 tracking 0.5) at 44 dp; each item is a card (radius 22) tied to the thread with a dashed tie and an 8 dp hollow knot: avatar 36, name, time, the message in a dashed bubble, and actions Send now, Change time, overflow (Edit, Delete). Empty: "Nothing waiting. Long-press send in any chat to choose a time." The last line reads "NOTHING AFTER THIS".
+Settings > Scheduled messages, the "Later" chip, and the clock in a chat row all open it. Title "Scheduled messages", as every way to it says, line "2 waiting. They go from this phone; if it is off at the time, they go as soon as it is back on." A dashed ink thread at x = 22 dp runs down the page; day headings (`caption` 650 tracking 0.5) at 44 dp; each item is a card (radius 22) tied to the thread with a dashed tie and an 8 dp hollow knot: avatar 36, name, time, the message in a dashed bubble, and actions Send now, Change time, overflow (Edit, Delete). Empty: "Nothing waiting. Long-press send in any chat to choose a time." The last line reads "NOTHING AFTER THIS".
 
 ### 5.13 Buttons, fields, toggles
 
-- Primary: 56 dp, radius 18, ink, `label` 17/620 wdth 104. Outline: 1.5 dp `lineStrong`. Quiet: `surface2`. Pressed: 8% `text` overlay and scale 0.98 (spring `springSettle`). Disabled: 38% opacity (never used for the onboarding Continue).
+- Primary: 56 dp, radius 18, ink, `label` 17/620 wdth 104. Outline: 1.5 dp `lineStrong`. Quiet: `surface2`. Pressed: 8% `text` overlay and scale 0.98 (spring `springSettle`). Disabled: see 5.17.
 - Field: 60 dp, radius 16, `surface`, 1.2 dp `line`; focused 2 dp ink; label above (13/560 `text2`); error: 2 dp `danger` border and the message under it with an icon.
 - Toggle: 52 x 32 dp; off track `surface3`, thumb `lineStrong`; on track ink, thumb `onInk`.
 
@@ -270,7 +270,9 @@ Settings > Scheduled messages, the "Later" chip, and the clock in a chat row all
 - Offline: a 32 dp bar under the top bar, `surface2`, "Waiting for the network. Messages will go when it is back." Unsent bubbles show "Waiting" with an open-ring glyph.
 - Loading older messages: a 2 dp dye thread drawn upward from the top message (indeterminate grow, max 1.5 s), never a spinner in a conversation.
 - Error toasts: snackbar 56 dp, radius 16, ink, with one action.
-- Empty states: one cord illustration in the app's madder, a headline, one line, and the two actions (Section 6.17).
+- Empty states: the loose cord runs in from the edge and becomes what belongs on this page (`Bare`: photo frames, a telephone cord, a star, a bell, a clock, knots of a list, a lock, a braid), then a headline, one line, and the action. It never leaves its own page. The chat list keeps the plain loop (Section 6.17).
+- Not possible yet: a filled button becomes `surface2` with `text3` words, a row keeps its place with `text3` words. Nothing is made pale with transparency.
+- A title, a name in the bar, a button on a board: the letters get smaller before a word is cut (`Whole`).
 
 ## 6. Screens (phone, 412 x 892 dp reference; checked down to 360 dp width in layout rules)
 
