@@ -519,7 +519,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     // Two people count their coins, and points only when these are about to decide; more people count points.
                     val points = "${p.int("points", 0)} points"
                     val owes = if (p.int("owes", 0) > 0) "owes ${p.int("owes")}" else null
-                    (if (seats > 2) listOfNotNull(points, owes ?: (if (n == 1) "1 coin" else "$n coins").takeIf { !large })
+                    (if (seats > 2) listOfNotNull(points, owes ?: (if (n == 1) "1 coin" else "$n coins").takeIf { !large && seats == 4 })
                     else if (told.int("left", 99) in 0..12 || told.str("phase") == "over") listOfNotNull("$n of 9", points, owes)
                     else listOfNotNull("${if (seat == 0) "Pale" else "Dark"} $n of 9", if (p.flag("queen")) "queen" else null, owes)).joinToString(" · ")
                 }
