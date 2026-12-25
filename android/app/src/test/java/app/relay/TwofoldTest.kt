@@ -281,6 +281,9 @@ class TwofoldTest {
         assertEquals("no two share a form", 24, motifs.map { it.sewn.toList() }.toSet().size)
     }
 
+    /** Tests run with Android's own switch for movement off; here it is on. */
+    private fun moving() { android.provider.Settings.Global.putFloat(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }
+
     /** On a stopped clock: what was changed is on the screen after the next frame; then [ms] go by. */
     private fun pass(ms: Long = 0) {
         rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
@@ -300,7 +303,7 @@ class TwofoldTest {
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun movements() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         val s = scenes().toMap()
         shown = s.getValue("theirs"); repeat(3) { pass(500) }
         film("open-mine", s.getValue("mine-one"), 40, 120, 180, 240, 300, 360, 430)
@@ -353,7 +356,7 @@ class TwofoldTest {
 
     @Test fun nothingIsTurnedWhileTwoLieOpen() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         val look = scenes().toMap().getValue("look").copy(got = mono())
         shown = look; pass(1600)
         for (c in 0 until 20) press(c)
@@ -370,7 +373,7 @@ class TwofoldTest {
     /** The two fold back also when no word of it comes: the lock of the screen never outlives its time. */
     @Test fun theLockEndsByItself() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         val a = rest(20)[0]
         shown = scenes().toMap().getValue("look").copy(got = mono())
         pass(1600)
@@ -389,7 +392,7 @@ class TwofoldTest {
 
     /** The table kept on the phone from before the app was ended: its two that differ are not shown again as if they had just been turned. */
     @Test fun openedAgainLater() {
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         val a = rest(20)[0]
         show(scenes().toMap().getValue("look").copy(got = 0))
         assertTrue(cloths()[a].first, cloths()[a].first.endsWith("hidden"))
@@ -414,7 +417,7 @@ class TwofoldTest {
     /** Two quick touches: the second waits for the answer to the first and goes then; a third does not. */
     @Test fun aSecondQuickTouchWaitsForTheFirst() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
         press(4); pass()
         busy = true; pass()
@@ -428,7 +431,7 @@ class TwofoldTest {
     /** The service refuses, or the connection breaks: the cloth lies down again and can be touched again. */
     @Test fun aRefusedTouchFreezesNothing() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
         press(4); pass()
         busy = true; pass(3000)
@@ -481,10 +484,10 @@ class TwofoldTest {
     /** After a pair of mine the next cloth can be taken while the pair still flies; the flight ends at once. */
     @Test fun aHandNeedNotWaitForTheFlight() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         val a = rest(20)[0]
         shown = Trays.table(1, pairs = some, tries = listOf(4, 3)); pass(300)
-        shown = Trays.table(5, pairs = some + (a to 0), events = listOf(Trays.turn(0, a, 20), Trays.pair(0, a, 20)), tries = listOf(5, 3))
+        shown = Trays.table(2, pairs = some + (a to 0), events = listOf(Trays.turn(0, a, 20), Trays.pair(0, a, 20)), tries = listOf(5, 3))
         pass(700)
         val next = rest(20).first { it != a && it != Trays.twin(a, 20) }
         press(next); pass()
@@ -497,7 +500,7 @@ class TwofoldTest {
     /** The deal at the start: a touch ends it, and is no turn. */
     @Test fun aTouchEndsTheDeal() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { Page(false) }
+        moving(); rule.setContent { Page(false) }
         shown = Trays.table(1); pass(1800)
         assertTrue("the cloths are being dealt", rule.onAllNodes(androidx.compose.ui.test.hasTestTag("deal")).fetchSemanticsNodes(false).isNotEmpty())
         press(3); pass(50)
