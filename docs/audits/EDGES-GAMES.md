@@ -50,6 +50,7 @@ What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is wha
 | Somebody types while the next word is still being strung | the letter stands there at once | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
 | What a word brought, on every size of screen and text | it takes the place of the keys and is whole there | `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.inHalfAScreen` |
 | The points in the narrow place of a phone that lies down, with double text | the second person's number was cut in half; now it is as large as its place allows | `FourWordsTest.lyingDownUnderTheBarsWithTheLargestText` |
+| Hardly any height (a third of a screen) and a timer | the page counts the line of news when it says how low it can get, and is moved with a finger below that; before, the board got too low to be read | `FourWordsTest.inHalfAScreenWithATimer` |
 | Three to six people (the service's rules) | more rows; who leaves drops out and the others play on; whoever stays last has won | words4.test.ts: three to six people: the same game with a few more rows; whoever leaves drops out, the others play on; the last one left has won |
 
 ## What was right and had no test

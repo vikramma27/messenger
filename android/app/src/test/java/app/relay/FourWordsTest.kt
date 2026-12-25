@@ -266,9 +266,19 @@ class FourWordsTest {
         }
     }
 
+    /** Hardly any height, and a timer: the line of news is there, and the page is moved with a finger before the board becomes too low to be read. */
+    @Config(qualifiers = "w360dp-h300dp-xhdpi") @Test fun inHalfAScreenWithATimer() {
+        page()
+        clock = ClockNow(30_000, 12_000, true, "You"); show(Woven.table(45, Woven.game(Woven.MIDDLE)), Draft(1, "vip")); shot("half-timer")
+        val board = rule.onNodeWithTag("board").fetchSemanticsNode().size.height / rule.density.density
+        assertTrue("the board is $board dp high", board >= 110f)
+        assertTrue("the line of news is there", rule.onAllNodes(hasTestTag("status"), true).fetchSemanticsNodes(false).isNotEmpty())
+    }
+
     /** At no size does one part of the board stand on another, and a letter on the loom never becomes unreadable. */
     @Test fun nothingOverlapsAtAnySize() {
-        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 90..220 step 10 else 150..1100 step 25) for (under in 0..1) {
+        // A page lower than the board needs is moved with a finger: no board is ever lower than 110 dp ([inHalfAScreenWithATimer]).
+        for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for (under in 0..1) {
             val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), 7, under, low); val what = "$w x $h${if (low) ", low" else ""}"
             for (at in listOf(0f, 1f, 1.4f, 3f)) {
                 val all = List(4) { g.cell(it, at) } + g.tools + Rect(g.x(0) - 0.8f * g.r, g.beam, g.right + 0.8f * g.r, g.end)

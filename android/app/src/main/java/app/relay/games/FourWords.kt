@@ -409,7 +409,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val low = cramped || maxHeight < 340.dp && maxWidth < 584.dp
         val side = if (cramped) sideKeys(maxHeight, 0.dp, if (clock) statusHigh else 0.dp, most) else full
         val keyHeight = if (lying) side.keys else if (low) 34.dp else most
-        val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp
+        val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp + if (low && clock) statusHigh + 6.dp else 0.dp // with a timer the line of news is there too
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
         var row by remember { mutableStateOf(Rect.Zero) } // where the places with the points stand, in the page
         val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
