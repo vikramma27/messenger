@@ -6,7 +6,7 @@ org.signal: libsignal-android, libsignal-client
 
 ANDROID SDK LICENCE
 
-com.google.android.gms: play-services-base, play-services-basement, play-services-cloud-messaging, play-services-stats, play-services-tasks
+com.google.android.gms: play-services-auth, play-services-auth-api-phone, play-services-auth-base, play-services-base, play-services-basement, play-services-cloud-messaging, play-services-fido, play-services-stats, play-services-tasks
 com.google.firebase: firebase-iid-interop, firebase-measurement-connector
 com.google.mlkit: genai-schema
 

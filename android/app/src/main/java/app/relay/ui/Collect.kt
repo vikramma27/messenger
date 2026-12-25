@@ -360,7 +360,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
         }
         if (list == null) Skeleton(4) else LazyColumn(Modifier.weight(1f, false)) {
             val self = me?.id.orEmpty()
-            if (fits("My notes")) item(self) { row(self, "My notes", me?.picture, false) }
+            if (fits(NOTES)) item(self) { row(self, NOTES, me?.picture, false) }
             val recent = list.filter { open(it) && it.chat.id != self && fits(it.shown) }
             items(recent, { it.chat.id }) { x -> row(x.chat.id, x.shown, if (x.chat.kind == ChatKind.GROUP) x.chat.avatar else x.contact?.avatar, x.chat.kind == ChatKind.GROUP) }
             items(friends.filter { f -> list.none { it.chat.id == f.id } && fits(f.shown) }, { it.id }) { f -> row(f.id, f.shown, f.avatar, false) }

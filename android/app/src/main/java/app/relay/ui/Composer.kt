@@ -247,7 +247,7 @@ internal fun pictures(t: TransferableContent, take: Boolean, onPictures: (List<U
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onCamera: (() -> Unit)? = null, onSent: () -> Unit) {
+fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> String, embedded: Boolean, onFiles: (List<Uri>, Boolean) -> Unit, onVoice: suspend (FileRow) -> Unit, onCamera: (() -> Unit)? = null, hint: String = "Message", onSent: () -> Unit) {
     val a = LocalActs.current
     val c = Ui.c
     val tap = haptics()
@@ -336,7 +336,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                                 .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
                             textStyle = Type.body.forText(text).written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
-                            decorator = { inner -> Box { if (text.isEmpty()) Say("Message", Type.body, color = c.text2, lines = 1); inner() } },
+                            decorator = { inner -> Box { if (text.isEmpty()) Say(hint, Type.body, color = c.text2, lines = 1); inner() } },
                         )
                     }
                     IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
@@ -720,10 +720,10 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewSharedSheet(chat, onClose = onClose)
     }
-    if (part == "game") return Sheet(onClose) {
+    if (part == "game") return Sheet(onClose, own = true) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
-        gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } }
+        Column(Modifier.verticalScroll(rememberScrollState())) { gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } } }
     }
     Sheet(onClose, own = true) {
         val all = listOf(

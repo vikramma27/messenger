@@ -175,12 +175,22 @@ fun BackupPage() {
     val file = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         if (u != null) { busy = true; a.run({ a.say("The copy is saved") }) { try { Backups.single(c, u) { engine.account.backup(it, engine.settings.value.backupMedia) } } finally { busy = false } } }
     }
+    var code by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (code) return CloudCode({ code = false }) { code = false; again++ }
+    val cloud = s.attic || a.graph.attics.grant.possible
     if (make) return NewKeyPage({ make = false }) { make = false; again++; if (s.backupFolder.isEmpty()) folder.launch(Backups.start) }
     BackHandler(busy) { a.say("Wait for the backup to finish.") }
     val on = key != null && s.backupFolder.isNotEmpty()
     Column(Modifier.fillMaxSize()) {
         TopBar("Backup", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).safeBottom(), Arrangement.spacedBy(12.dp)) {
+            if (cloud) CloudCard(s, !busy) { code = true }
+            if (key == null && cloud) {
+                Section("Or a file of your own", Modifier.padding(top = 8.dp))
+                Say("The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
+                Button("Use a folder", Modifier.fillMaxWidth(), Btn.TONAL, icon = R.drawable.ic_folder) { make = true }
+                return@Column
+            }
             if (key == null) {
                 Say("There is no copy of your chats anywhere else: the service deletes messages as soon as they arrive. If this phone is lost, only a backup brings your account, chats and contacts back.", Type.body, Modifier.padding(4.dp), Ui.c.text2)
                 Button("Turn backups on", Modifier.fillMaxWidth(), icon = R.drawable.ic_backup) { make = true }
@@ -189,8 +199,9 @@ fun BackupPage() {
             if (s.backupError.isNotEmpty()) NoticeCard(when (s.backupError) { "folder" -> "The folder for backups can no longer be opened."; "full" -> "The last backup could not be written: the phone or the folder is full."; else -> "The last backup could not be written. Check the free space in the folder." }, if (s.backupError == "folder") "Choose again" else "Try again") {
                 if (s.backupError == "folder") folder.launch(Backups.start) else { busy = true; a.run { try { Backups.run(c, engine) } finally { busy = false } } }
             }
+            if (cloud) Section(if (on) "The file in your folder" else "Or a file of your own", Modifier.padding(top = 8.dp))
             Card(out = 0.dp) {
-                val late = Backups.health(s, true, System.currentTimeMillis()) != null
+                val late = Backups.health(s.copy(attic = false), true, System.currentTimeMillis()).let { it != null && (on || !s.attic) }
                 Item(if (!on) "No folder chosen" else if (s.backupLast > 0) "Last backup ${dayAndTimeIn(c, s.backupLast)}" else "No backup yet", if (on) "A new one every day. The last three are kept." else "Choose where the encrypted file is kept.", R.drawable.ic_backup, danger = late, end = { if (busy) Spinner() }); Line()
                 Item("Folder", folderName(s.backupFolder).ifEmpty { "Choose" }, R.drawable.ic_folder, enabled = !busy) { folder.launch(Backups.start) }; Line()
                 Toggle("With photos, videos and files", "Without them the backup is small, and media has to be asked for again.", s.backupMedia, enabled = !busy, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(backupMedia = x) } } }
@@ -199,7 +210,7 @@ fun BackupPage() {
             Button("Save one copy elsewhere", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { file.launch(Backups.name(System.currentTimeMillis())) }
             Card(out = 0.dp) {
                 Item("Show the recovery key", "Without it nobody can open a backup, you included.", R.drawable.ic_key) { if (host?.canLock() == true) host.confirm("Show the recovery key") { show = true } else show = true }; Line()
-                Item("Make a new key", "Older backup files keep needing the old one.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
+                Item("Make a new key", "Older backup files keep needing the old one. The copy in Google Drive takes the new one by itself.", R.drawable.ic_restart_alt, enabled = !busy) { make = true }
             }
             Say("Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep.", Type.bodySmall, Modifier.padding(4.dp), Ui.c.text2)
         }

@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.relay.core.Attic
 import app.relay.core.Engine
 import app.relay.core.Settings
 import app.relay.core.Trouble
@@ -50,9 +51,16 @@ object Backups {
     }
 
     /** What is wrong with the backups of a person who has a recovery key. Null: they run. */
-    enum class Health { NONE, FOLDER, LATE }
+    enum class Health { NONE, FOLDER, LATE, /** In the person's Drive: they must allow it again, it is full, or somebody tried too many codes. */ ASK, FULL, CODE }
 
     fun health(s: Settings, keyed: Boolean, now: Long): Health? = when {
+        s.attic -> when { // a copy in the cloud is enough; a folder beside it only speaks up when it refuses
+            s.atticError == Attic.ASK -> Health.ASK
+            s.atticError == Attic.FULL -> Health.FULL
+            s.atticError == Attic.CODE -> Health.CODE
+            if (s.atticLast == 0L) s.atticError.isNotEmpty() else now - s.atticLast > LATE -> Health.LATE
+            else -> if (s.backupError == "folder") Health.FOLDER else null
+        }
         !keyed -> null // "Make a recovery key" is its own reminder
         s.backupFolder.isEmpty() || s.backupLast == 0L -> if (s.backupError == "folder") Health.FOLDER else Health.NONE // until the first file exists
         s.backupError == "folder" -> Health.FOLDER
@@ -62,12 +70,15 @@ object Backups {
 
     const val LATE = 3 * Engine.DAY
 
+    /** When the last copy was made that somebody relies on. */
+    fun last(s: Settings) = if (s.attic) s.atticLast else s.backupLast
+
     /** One quiet notification when backups have stopped: once, until a backup works again. */
     suspend fun warn(c: Context, e: Engine) {
         val s = e.settings.value
         val h = health(s, e.account.recoveryKey() != null, System.currentTimeMillis()) ?: return
-        if (h == Health.NONE || s.backupWarned > s.backupLast) return
-        val (title, text) = backupTrouble(h, s.backupLast)
+        if (h == Health.NONE || s.backupWarned > last(s)) return
+        val (title, text) = backupTrouble(h, last(s))
         c.graph.notifier.let { it.show("backup", it.base(app.relay.work.Notifier.QUIET, title, text, shown = title)) }
         e.save { it.copy(backupWarned = System.currentTimeMillis()) }
     }

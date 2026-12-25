@@ -579,3 +579,59 @@ describe("tables", () => {
     return { p, path: `/v1/rooms/${rm.id}` };
   };
 });
+
+describe("the half that opens a person's own copy", () => {
+  const half = (n: number) => b64(new Uint8Array(32).fill(n));
+  const proof = (n: number) => b64(new Uint8Array(32).fill(100 + n));
+  const ok = async (r: ReturnType<Phone["do"]>) => {
+    const x = await r;
+    assert.equal(x.status, 200, x.bytes.toString());
+    return x;
+  };
+
+  it("comes for the right code only, and is gone for good after ten wrong ones", async () => {
+    const s = await Server.start();
+    try {
+      const a = await joined(s, "host_one");
+      const id = (await ok(a.do("POST", "/v1/halves", { proof: proof(1), half: half(1) }))).json.id;
+      const fresh = new Phone(s); // no account: a new phone after the old one was lost
+      for (let left = 9; left > 0; left--) {
+        const r = await fresh.fails(403, "wrong_code", "POST", `/v1/halves/${id}/open`, { proof: proof(2) });
+        assert.equal(r.json.detail.left, left);
+      }
+      assert.equal((await a.do("GET", `/v1/halves/${id}`)).json.left, 1, "the old phone sees that somebody tries");
+      assert.equal((await ok(fresh.do("POST", `/v1/halves/${id}/open`, { proof: proof(1) }))).json.half, half(1));
+      assert.equal((await a.do("GET", `/v1/halves/${id}`)).json.left, 10, "the right code starts the count again");
+      for (let left = 9; left >= 0; left--) assert.equal((await fresh.fails(403, "wrong_code", "POST", `/v1/halves/${id}/open`, { proof: proof(3) })).json.detail.left, left);
+      await fresh.fails(404, "not_found", "POST", `/v1/halves/${id}/open`, { proof: proof(1) });
+      await a.fails(404, "not_found", "GET", `/v1/halves/${id}`);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("belongs to its account: others neither see nor remove it, a new code leaves the old one until it is written down, and it goes with the account", async () => {
+    const s = await Server.start();
+    try {
+      const [a, b] = [await joined(s, "host_one"), await joined(s, "guest_one")];
+      const put = async (n: number) => (await ok(a.do("POST", "/v1/halves", { proof: proof(n), half: half(n) }))).json.id as string;
+      const open = (id: string, n: number) => new Phone(s).do("POST", `/v1/halves/${id}/open`, { proof: proof(n) });
+      const one = await put(1), two = await put(2);
+      await b.fails(404, "not_found", "GET", `/v1/halves/${one}`);
+      await ok(b.do("DELETE", "/v1/halves"));
+      assert.equal((await open(one, 1)).json.half, half(1), "still there, and so is the newer one");
+      await ok(a.do("DELETE", `/v1/halves?but=${two}`));
+      assert.equal((await open(one, 1)).status, 404);
+      assert.equal((await open(two, 2)).json.half, half(2));
+      await put(3); await put(4); await put(5);
+      assert.equal((await open(two, 2)).status, 404, "three of an account stay, the newest");
+      const last = await put(6);
+      for (const [name, body] of [["proof", { proof: "AAAA", half: half(1) }], ["half", { proof: proof(1), half: "AAAA" }]] as const) await a.fails(400, name, "POST", "/v1/halves", body);
+      await new Phone(s).fails(401, "unauthorized", "POST", "/v1/halves", { proof: proof(1), half: half(1) });
+      await ok(a.do("DELETE", "/v1/accounts/me"));
+      assert.equal((await open(last, 6)).status, 404);
+    } finally {
+      await s.stop();
+    }
+  });
+});

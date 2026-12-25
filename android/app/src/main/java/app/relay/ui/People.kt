@@ -78,7 +78,7 @@ fun NewChatPage() {
                 item { Item("Scan a code", null, R.drawable.ic_qr_code_scanner) { nav.go(Page.Scan(Scan.INVITE)) } }
                 item { Item("New group", null, R.drawable.ic_group_add) { nav.go(Page.NewGroup()) } }
                 item { Item("Temporary group", "Ends and erases itself at a time you choose", R.drawable.ic_hourglass_empty) { nav.go(Page.NewGroup(temporary = true)) } }
-                item { Item("Notes to self", "Only on your devices", R.drawable.ic_edit_note) { a.engine.me.value?.id?.let { id -> a.run { chats.change(id) { it }; nav.talk(id) } } } }
+                item { Item(NOTES, "Only on your devices", R.drawable.ic_edit_note) { a.engine.me.value?.id?.let { id -> a.run { chats.change(id) { it }; nav.talk(id) } } } }
             }
             val (first, rest) = list.partition { it.favourite }
             if (first.isNotEmpty()) { item { Section("Favourites") }; items(first, { it.id }) { PersonRow(it) { a.run { chats.change(it.id) { x -> x }; nav.talk(it.id) } } } }

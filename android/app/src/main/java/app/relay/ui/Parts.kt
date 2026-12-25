@@ -211,11 +211,13 @@ fun Asking(size: Dp, color: Color) {
  * being read, and would show the old state until the next one: "sent" for a message that was delivered at once.
  */
 @Composable
-fun <T : Any> pages(key: Any?, config: PagingConfig, source: () -> PagingSource<Int, T>): LazyPagingItems<T> {
+fun <T : Any> pages(key: Any?, config: PagingConfig, /** Read anew when this changes, in place. */ again: Any? = null, source: () -> PagingSource<Int, T>): LazyPagingItems<T> {
     val shown = LocalActs.current.engine.shown
     val all = remember(key) { InvalidatingPagingSourceFactory(source) }
     val from = remember(key) { shown.value }
     LaunchedEffect(all) { shown.collect { if (it != from) all.invalidate() } }
+    val first = remember(key) { again }
+    LaunchedEffect(all, again) { if (again != first) all.invalidate() }
     return remember(key) { Pager(config, pagingSourceFactory = all).flow }.collectAsLazyPagingItems()
 }
 

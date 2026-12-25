@@ -70,7 +70,9 @@ import app.relay.core.SendState
 import app.relay.core.json
 import kotlinx.coroutines.delay
 
-val ChatItem.shown: String get() = if (chat.kind == ChatKind.SELF) "My notes" else title
+/** The chat with oneself, by the same name everywhere. */
+const val NOTES = "Note to self"
+val ChatItem.shown: String get() = if (chat.kind == ChatKind.SELF) NOTES else title
 
 /** The time, refreshed every [every] milliseconds while the screen is visible. */
 @Composable
@@ -146,7 +148,7 @@ fun ChatList() {
         when (val f = filter) { Filter.All -> true; Filter.Unread -> x.chat.unread > 0 || x.chat.markedUnread; Filter.Groups -> x.chat.kind == ChatKind.GROUP; Filter.Later -> x.chat.id in waiting; is Filter.In -> inFolders.any { it.chat == x.chat.id && it.folder == f.folder } }
     }
     val unread = open.count { it.chat.unread > 0 || it.chat.markedUnread }
-    val keyed by produceState(false, s.backupNoted, s.backupLast) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
+    val keyed by produceState(false, s.backupNoted, s.backupLast, s.attic) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
     LaunchedEffect(planned?.isEmpty()) { if (planned?.isEmpty() == true && filter == Filter.Later) filter = Filter.All }
@@ -179,7 +181,7 @@ fun ChatList() {
                     if (asked.isNotEmpty()) item("asked") { Nudge(R.drawable.ic_person_add, if (asked.size == 1) "${asked[0].shown} wants to connect" else "${asked.size} people want to connect", "See who it is before you answer.") { nav.go(Page.Asked) } }
                     if (unanswered.isNotEmpty()) item("unanswered") { Nudge(R.drawable.ic_hourglass_empty, if (unanswered.size == 1) "Waiting for ${unanswered[0].shown}" else "Waiting for ${unanswered.size} people", "The chat opens here by itself once their phone has answered.") { nav.go(Page.Asked) } }
                     val backups = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis()) // stays until the first file exists; back when they stop
-                    if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, s.backupLast).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
+                    if (backups != null && open.any { it.last?.kind == MessageKind.TEXT }) item("key") { backupTrouble(backups, app.relay.work.Backups.last(s)).let { (t, b) -> Nudge(R.drawable.ic_key, t, b) { nav.go(Page.Backup) } } }
                     else if (!keyed && !s.backupNoted && open.any { it.last?.kind == MessageKind.TEXT }) item("key") {
                         Nudge(R.drawable.ic_key, "Make a recovery key", "With it you can restore your chats on a new phone. Without it nobody can.", { a.run { engine.save { it.copy(backupNoted = true) } } }) { nav.go(Page.Backup) }
                     }
@@ -334,7 +336,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     ) {
         Box {
             val edge = if (picked) Modifier.border(2.dp, c.ink, Shape.full) else Modifier
-            if (chat.kind == ChatKind.SELF) Box(Modifier.size(52.dp).clip(Shape.full).background(dye.tint).then(edge), Alignment.Center) { Glyph(R.drawable.ic_edit_note, tint = dye.solid) }
+            if (chat.kind == ChatKind.SELF) ClothTile(52.dp, edge)
             else if (chat.kind == ChatKind.DIRECT) StatusRing(chat.id, 52.dp) { Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full)) } // a ring while they have a status; a tap on it opens it
             else Avatar(chat.id, x.shown, x.avatar, 52.dp, edge.shared(Travel.face(chat.id), Shape.full), group = chat.kind == ChatKind.GROUP) // the face travels to the chat's bar
             if (picked) Box(Modifier.align(Alignment.BottomEnd).size(22.dp).clip(Shape.full).background(c.bg).padding(2.dp).clip(Shape.full).background(c.ink), Alignment.Center) { Glyph(R.drawable.ic_check, size = 13.dp, tint = c.onInk, label = "Selected") }

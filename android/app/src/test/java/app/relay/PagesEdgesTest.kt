@@ -136,7 +136,7 @@ class PagesEdgesTest {
     @Test fun oneChatThatTakesNothingDoesNotStopTheOthers() {
         val g = rule.work { other.e.chats.createGroup("Choir", listOf(me)).also { g -> other.e.chats.setQuiet(g, true); until("the group, where only admins write") { e.dao.chat(g)?.let { Everyone.quiet(it.everyone) } == true } } }
         share("Rehearsal at eight"); rule.see("Send to")
-        rule.tap("Choir"); rule.tap("My notes"); rule.tap("Contact")
+        rule.tap("Choir"); rule.tap("Note to self"); rule.tap("Contact")
         rule.tap("Send to 3 chats")
         rule.see("Sent to 2 chats. 1 chat did not take it")
         assertEquals("only that one is still ticked", 1, rule.onAllNodes(hasContentDescription("Chosen"), useUnmergedTree = true).fetchSemanticsNodes().size)
@@ -156,7 +156,7 @@ class PagesEdgesTest {
 
     @Test fun aHiddenChatIsNotOfferedForSharing() {
         rule.work { e.chats.change(other.id) { it.copy(locked = true) } }
-        share("For somebody"); rule.see("Send to"); rule.see("My notes")
+        share("For somebody"); rule.see("Send to"); rule.see("Note to self")
         assertFalse(rule.words(), rule.words().contains("Contact"))
         rule.write("Search", "Cont"); rule.waitForIdle()
         assertEquals("not by looking for it either", 0, rule.onAllNodes(hasText("Contact")).fetchSemanticsNodes().size)

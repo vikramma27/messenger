@@ -62,7 +62,8 @@ fun copy(c: Context, text: String, private: Boolean = false) {
 @Composable
 fun YouPage() {
     val nav = LocalNav.current
-    val e = LocalActs.current.engine
+    val a = LocalActs.current
+    val e = a.engine
     val me by e.me.collectAsStateWithLifecycle()
     val hidden = e.settings.collectAsStateWithLifecycle().value.vaultHidden
     val ring = rememberMyRing()
@@ -95,6 +96,8 @@ fun YouPage() {
             }
             Section("Kept for you")
             val own = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
+            Card { me?.let { m -> Item(NOTES, "Thoughts, links, photos and voice, only for you", R.drawable.ic_edit_note) { a.run { chats.change(m.id) { it }; nav.talk(m.id) } } } }
+            Spacer(Modifier.height(10.dp))
             Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } }, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
             Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } }, Modifier.padding(horizontal = 16.dp))
             Section("This phone and the app")

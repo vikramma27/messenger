@@ -523,7 +523,13 @@ private fun GameStrip(scores: Map<String, Score>) {
         }
     }
     if (large) Column(Modifier.fillMaxWidth().padding(end = 6.dp), Arrangement.spacedBy(8.dp)) { gameKinds.forEach { cell(it, Modifier.fillMaxWidth()) } }
-    else Row(Modifier.fillMaxWidth().padding(end = 6.dp)) { gameKinds.forEach { cell(it, Modifier.weight(1f)) } }
+    else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 6.dp)) {
+        // On a narrow phone the games stand in two lines: a score needs its room.
+        val many = if (maxWidth / gameKinds.size >= 46.dp) gameKinds.size else (gameKinds.size + 1) / 2
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+            gameKinds.chunked(many).forEach { line -> Row(Modifier.fillMaxWidth()) { line.forEach { cell(it, Modifier.weight(1f)) }; repeat(many - line.size) { Spacer(Modifier.weight(1f)) } } }
+        }
+    }
 }
 
 // ---- the page for one person

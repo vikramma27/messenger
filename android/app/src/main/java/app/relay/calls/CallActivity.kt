@@ -79,6 +79,7 @@ class CallActivity : ComponentActivity() {
                         // Whose call it is stays hidden over a locked phone, as in the notification, until it is unlocked.
                         val locked by lock.collectAsState()
                         val w by calls.waiting.collectAsState()
+                        LaunchedEffect(x, locked) { x.shut = locked }
                         LaunchedEffect(x, x.stage, locked) { x.veiled = graph.veiled(x, locked) }
                         LaunchedEffect(w, locked) { w?.let { it.veiled = graph.veiled(it, locked) } }
                         // A call started from a game table: once answered, this phone goes straight to its seat there.
