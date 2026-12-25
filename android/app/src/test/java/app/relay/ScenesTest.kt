@@ -1,6 +1,8 @@
 package app.relay
 
 import android.provider.Settings.Global
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -44,7 +46,15 @@ class ScenesTest {
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val e get() = app.phone.e
     private val nav get() = rule.activity.nav!!
-    private val games = listOf("Hushword", "Beadfall", "Homeward", "Shades")
+    private val games = listOf("Hushword", "Beadfall", "Homeward", "Shades", "Rosewood", "Hemline", "Twofold")
+    /** The names of games that end in dots because there is no room for them. */
+    private fun shortened() = games.filter { name ->
+        rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
+            val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+            n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
+            laid.any { l -> (0 until l.lineCount).any(l::isLineEllipsized) || l.didOverflowWidth }
+        }
+    }
     private lateinit var relay: Relay
     private val folk = ArrayList<Phone>()
 
@@ -137,9 +147,9 @@ class ScenesTest {
         rule.mainClock.autoAdvance = true
     }
 
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small") }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet") }
-    @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text") }
+    @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
 
     @Test fun theThreadsOfTheChatsRunThroughTheEye() {
         meet("Contact", "Host", "Guest")

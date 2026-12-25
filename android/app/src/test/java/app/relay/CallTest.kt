@@ -533,6 +533,23 @@ class CallTest {
         } finally { c.phone.close() }
     }
 
+    /** A video call waits while the person talks to somebody else, and Android has never been asked for the camera: they are connected, and the page says why there is no picture. */
+    @Test fun aWaitingVideoCallWithoutTheCameraSaysSo() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        val system = org.robolectric.Shadows.shadowOf(b.graph.app)
+        try {
+            work { befriend(c.phone, b.phone) }
+            connect()
+            system.denyPermissions(android.Manifest.permission.CAMERA)
+            c.ring(b.phone.id, true)
+            wait("it waits") { b.calls.waiting.value != null }
+            b.calls.endAndAnswer()
+            wait("B talks with C", 30) { b.call?.chat == c.phone.id && talking(b, c) }
+            assertEquals("said on the page, with the way to allow it", "camera", b.call!!.denied)
+            assertEquals("no picture is promised", false, b.call!!.camera)
+        } finally { system.grantPermissions(android.Manifest.permission.CAMERA); c.phone.close() }
+    }
+
     /** M12: not answered, the waiting call tells "busy" before the caller gives up. */
     @Test fun aWaitingCallNotAnsweredIsBusy() {
         val c = Side(work { relay.join("Third", "third_one") })

@@ -259,6 +259,21 @@ class EngineEdgesTest {
         assertFalse(a.e.dao.message(g)!!.deleted)
     }
 
+    /** Another app can send words without end; a chat that holds them could hardly be drawn any more. */
+    @Test fun wordsWithoutEndAreCutToWhatAMessageHolds() = runBlocking {
+        val (a, b) = pair()
+        val long = "*a* ".repeat(10_000)
+        b.sends(Text(long, reply = Quote("nothing", b.id, long.take(20_000)), mentions = List(600) { Mention(a.id, 0, 1) }), a)
+        until("it came") { a.e.dao.latest(b.id, 5).any { it.message.body.startsWith("*a*") } }
+        val m = a.e.dao.latest(b.id, 5).first { it.message.body.startsWith("*a*") }.message
+        assertEquals(Chats.MAX_TEXT, m.body.length)
+        assertEquals("the words it answers", 140, json.decodeFromString(Quote.serializer(), m.reply).text.length)
+        assertEquals(500, json.decodeFromString(Extra.serializer(), m.extra).mentions.size)
+        b.sends(EditText(m.guid, "b$long"), a)
+        until("the edit came") { a.e.dao.message(m.guid)!!.edited > 0 }
+        assertEquals(Chats.MAX_TEXT, a.e.dao.message(m.guid)!!.body.length)
+    }
+
     @Test fun aStatusComesFromAContactAndNotThroughAGroup() = runBlocking {
         val (a, b) = pair(); val c = person("Player"); befriend(b, c)
         val group = b.e.chats.createGroup("Family group", listOf(a.id, c.id))
@@ -321,6 +336,42 @@ class EngineEdgesTest {
         delay(1_500)
         assertNull("no empty message", b.e.dao.message(photo))
         assertEquals("it still says that it did not go", SendState.FAILED, n.e.dao.message(photo)!!.state)
+    }
+
+    // ---- the keys a first message is written with
+
+    /** New ones counted as given before the service had them, and the old ones were thrown away at once: a first message written with those could not be opened. */
+    @Test fun newKeysAreOfferedUntilTheServiceHasThemAndOldOnesStayAMonth() = runBlocking {
+        val a = person("Host"); val b = person("Guest")
+        val full = KeyCounts(Crypto.ONE_TIME_KEYS, Crypto.ONE_TIME_KEYS)
+        suspend fun mine() = a.e.tx { keys(Crypto.Type.SIGNED).map { it.id } }
+        suspend fun given() = b.e.net().bundles(a.id, emptyList()).devices!!.single().signedPreKey.id
+        a.e.wanted.value = false; until("away") { a.e.online.value == Online.OFF } // and with it what a phone does by itself after connecting
+        val old = mine().single()
+        a.moved = 40 * Engine.DAY // back after more than a month without a connection
+        val up = a.e.tx { a.e.crypto.topUp(full) }!! // and it breaks before the new ones are over
+        assertEquals("the service still gives the old one", old, given())
+        assertTrue("so it has to stay", old in mine())
+        assertEquals("the same are offered again", up, a.e.tx { a.e.crypto.topUp(full) })
+        a.e.topUpKeys()
+        assertEquals("now the service has them", up.signedPreKey!!.id, given())
+        assertTrue("something written with the old one may still be on its way", old in mine())
+        assertNull("and nothing more is offered", a.e.tx { a.e.crypto.topUp(full) })
+        a.moved += 31 * Engine.DAY
+        a.e.topUpKeys()
+        assertFalse("a month later it is gone", old in mine())
+        assertTrue("the one after it stays its month", up.signedPreKey.id in mine())
+    }
+
+    /** A sign-in lasts a day. When it has run out, the phone signs in anew and nobody notices; what was asked is answered. */
+    @Test fun aSignInThatRanOutIsRenewedByItself() = runBlocking {
+        val a = person("Host")
+        val api = a.e.net()
+        assertEquals(a.id, api.me().accountId); val first = api.token
+        api.token = "ran-out"
+        assertEquals("answered all the same", a.id, api.me().accountId)
+        assertTrue("with a new one", api.token != "ran-out" && api.token != null && api.token != first)
+        assertEquals("nobody was signed out", 0L, a.e.signedOut.value)
     }
 
     // ---- what is left behind

@@ -107,6 +107,17 @@ class SafetyAppTest {
         rule.work { until("it arrives") { b.text(app.phone.id).any { it.body == "Yes, see you there" } } }
         waitFor("answered, so read and gone") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) == null && e.dao.chat(b.id)!!.unread == 0 }
 
+        // on a full phone the answer cannot be kept: that is the reason given, not that they are no longer a contact
+        rule.work { b.e.chats.send(app.phone.id, "And dinner?") }
+        waitFor("another one") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }
+        val full = shadowOf(android).getNotification(b.id, Notifier.MESSAGE)
+        fun room(on: Boolean) = rule.work { e.db.runInTransaction { e.db.openHelper.writableDatabase.query("PRAGMA max_page_count=" + if (on) 1_000_000 else 1).use { it.moveToFirst() } } }
+        room(false)
+        answer(full, "A long answer. ".repeat(1_000))
+        waitFor("the reason") { shadowOf(android).getNotification("n-${b.id}", Notifier.MESSAGE)?.text()?.contains("This phone is full") == true }
+        room(true)
+        rule.work { e.chats.read(b.id) }
+
         // somebody who is no longer a contact cannot be answered, and the person hears about it
         rule.work { b.e.chats.send(app.phone.id, "One more thing") }
         waitFor("the next one") { shadowOf(android).getNotification(b.id, Notifier.MESSAGE) != null }

@@ -435,7 +435,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         now.value?.takeIf { it.stage != Stage.OVER }?.let(::leaveCall)
         now.value = w
         outside.joined(w)
-        answer(w.video)
+        val sees = graph.app.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        answer(w.video && sees)
+        if (w.video && !sees) w.denied = "camera" // the call goes on without the picture, and says so with the way to allow it
     }
 
     private fun stopWaiting() { waitAlarm?.cancel(); waitAlarm = null; waiting.value = null; outside.waiting(null) }

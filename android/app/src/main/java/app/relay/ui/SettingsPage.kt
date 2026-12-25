@@ -457,7 +457,7 @@ private fun AboutPart() {
     var record by remember { mutableStateOf(false) }
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
     Card {
-        Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }}", R.drawable.mark); Line()
+        Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()

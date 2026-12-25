@@ -46,7 +46,7 @@ A group is a list of people that only the phones know. A group message is encryp
 
 ### Calls
 
-A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the service in readable form. The service always hands out STUN addresses. If two phones cannot reach each other directly, Cloudflare's TURN relay forwards the encrypted packets, but only when the Maintainer has added the two optional TURN secrets (capped at 300 credentials a month). Without them two phones behind strict mobile networks may fail to connect a call.
+A call is a set of WebRTC connections between the phones, one for each pair (at most 6 people, 4 with video). Offers, answers and network routes travel as normal encrypted messages, so the keys of the sound and the pictures never reach the service in readable form. The service always hands out STUN addresses. If two phones cannot reach each other directly, Cloudflare's TURN relay forwards the encrypted packets, but only when the Maintainer has added the two optional TURN secrets (capped at 300 credentials a month). Without them two phones behind strict mobile networks may fail to connect a call. What somebody writes during a call is a normal message of that chat, shown over the call (`calls/CallWords.kt`).
 
 ### Games
 
@@ -70,7 +70,7 @@ TypeScript on Cloudflare Workers and Durable Objects with SQLite storage, free p
 | `Home` (`src/home.ts`, `store.ts`, `rooms.ts`, `games/`) | One object: accounts, devices, keys, invitations, handles, mailboxes, pairing boxes, game rooms, TURN counter. WebSocket Hibernation API; one alarm for computer moves, game timeouts and housekeeping. |
 | `Files` (`src/files.ts`) | Attachments in rows of at most 1 MiB, in 16 objects chosen by the file id. |
 
-- **Open sign-up with proof of work.** No invitation is needed: the phone asks for a challenge, finds a 16-bit proof of work (some ten thousand hashes), and registers. Limits: 20 accounts per internet address per day, ceiling 2,000 accounts.
+- **Open sign-up with proof of work.** No invitation is needed: the phone asks for a challenge, finds a 16-bit proof of work (65,000 hashes on average), and registers. Limits: 20 accounts per internet address per day, ceiling 2,000 accounts.
 - **Free-plan limits stop the service instead of billing.** Each account may store 6,000 messages a day (`SENDER_PER_DAY`), the message database stops growing at 400,000,000 bytes (`MAIL_QUOTA_BYTES`), files stop at 4,500,000,000 bytes in all and a quarter of that for one account. All answer `507 quota_exceeded`. Cloudflare's own daily limits end at 00:00 UTC.
 - **Messages pass through.** A message for a connected phone is handed over on its connection and not stored; only without a confirmation within 2.5 s, or for a phone that is away, it is. Sending uses the same connection.
 - **Files leave when everybody has them.** Each phone reports a file once it has it (`Held` keeps the report until the service confirms). For old files the phones ask each other (`core/Finder.kt`).

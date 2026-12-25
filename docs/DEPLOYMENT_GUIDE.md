@@ -13,7 +13,7 @@ The service was deployed this way on 24 December 2026 and checked with two prete
 
 To be sure a file is the real app: its certificate has the SHA-256 in [brand.properties](../brand.properties) (`cert`); `apksigner verify --print-certs` shows it. Android itself refuses an update signed with another one.
 
-Other ways in: **Restore from a backup** (backup file and recovery key) and **Link to my other phone** (up to five phones for one account).
+Other ways in: **Restore from a backup** (backup file and recovery key, or the copy in your own Google Drive and its code of six digits) and **Link to my other phone** (up to five phones for one account).
 
 ## For the Maintainer (one time, about twenty minutes)
 
@@ -114,7 +114,7 @@ Cloudflare's own point-in-time recovery of Durable Objects keeps 30 days, but on
 | The Cloudflare account | Make a new free account and an API token, then run the same script with the token, the newest backup (from the workflow **Backup**) and `backup-private.jwk`. The address changes: commit `brand.properties`, the workflow **Build** makes the app with it, install it over the old app. |
 | The backups or the private key | The service starts empty. Each phone says that the service no longer knows its account and offers to open a new one with its chats ("Open a new account with these chats"); contacts learn it by themselves. |
 
-A restore goes only into a service without accounts, so nothing present is overwritten. Phones sign in again with their own keys; messages that were waiting come again from the phones that sent them. The scripts were tested against a service on the build computer (`cloud/test/recovery.test.ts`), not against a real loss of a Cloudflare account.
+A restore goes only into a service without accounts, so nothing present is overwritten. Phones sign in again with their own keys; messages that were waiting come again from the phones that sent them. The parts were tested against a service on the build computer (`cloud/test/recovery.test.ts`), `recover.sh` from start to end only with stand-ins (`recover.test.ts`), `recover.ps1` not at all, and nothing against a real loss of a Cloudflare account.
 
 ## When something does not work
 

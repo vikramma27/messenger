@@ -36,6 +36,7 @@ import app.relay.core.Preview
 import app.relay.core.Settings
 import app.relay.core.Vault
 import app.relay.graph
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** The finger that stands in for the person's own code. */
@@ -62,7 +63,7 @@ private fun CodePad(host: MainActivity, title: String, line: String, onBack: (()
     LaunchedEffect(Unit) { if (has) scan() }
     PinPad(title, if (changed) "The phone's fingerprints changed. Use your code, then turn the fingerprint on again." else line, busy, onBack, 4, if (has) ::scan else null, foot, "code", null) { code, wrong ->
         busy = true
-        scope.launch { try { when (val r = host.graph.code.check(code)) { Vault.Answer.Open -> onOk(); is Vault.Answer.Wrong -> wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong code") } } finally { busy = false } }
+        scope.launch { try { when (val r = host.graph.code.check(code)) { Vault.Answer.Open -> onOk(); is Vault.Answer.Wrong -> wrong(if (r.waitMillis > 0) "wait ${r.waitMillis}" else "Wrong code") } } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong(explain(x)) } finally { busy = false } }
     }
 }
 
@@ -146,6 +147,6 @@ internal fun NewCode(onBack: () -> Unit, onCode: suspend (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     PinPad(if (first == null) "Choose a code" else "The same code again", "4 to 16 digits. 6 or more are safest.", busy, { if (first != null) first = null else onBack() }, 4,
         foot = "Nobody can reset it. If you forget it, the app's data must be removed and comes back only from your backup.", word = "code", note = null) { code, wrong ->
-        when (first) { null -> first = code; code -> { busy = true; scope.launch { try { onCode(code) } finally { busy = false } } }; else -> { first = null; wrong("The two codes differ. Start again.") } }
+        when (first) { null -> first = code; code -> { busy = true; scope.launch { try { onCode(code) } catch (x: CancellationException) { throw x } catch (x: Exception) { wrong(explain(x)) } finally { busy = false } } }; else -> { first = null; wrong("The two codes differ. Start again.") } }
     }
 }
