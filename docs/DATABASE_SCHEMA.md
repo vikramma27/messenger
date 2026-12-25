@@ -28,13 +28,14 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **blobs** — Columns: `id`, `created`, `size`, `received`
 - **chunks** — the bytes in rows of at most 1 MiB. Columns: `id`, `idx`, `data`
 
-## App (version 1, not released yet, so no migration exists)
+## App (version 3; Room makes the steps from version 1 and 2 by itself)
 
 - **Kv** — own account, settings, small notes of the app (among them `signup`: a sign-up whose answer has not come yet, `look/<chat>/<part>`: when a look of a chat was last changed, so that of two linked phones the later change wins part by part): `k`, `v`. Key: k
 - **Contact** — people: name, key, state of the connection: `id`, `name`, `handle`, `about`, `avatar`, `alias`, `note`, `favourite`, `labels`, `bond`, `verified`, `changedAt`, `profileAt`, `seenAt`, `hello`, `hideStory`, `mark` (colour and hand-drawn sign). Key: id
-- **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour). Key: id
+- **Chat** — people and groups you talk to, with their settings: `id`, `kind`, `title`, `about`, `avatar`, `pinned`, `mutedUntil`, `archived`, `locked`, `markedUnread`, `unread`, `mentions`, `lastAt`, `lastId`, `draft`, `timer`, `until`, `rev`, `left`, `folder`, `dye` (colour chosen on this phone), `hue` (the group's own colour), `tone` and `toneRound` (a sound of its own, and how often it was changed), `creator` (who made the group), `everyone` (who may name everybody at once, and whether only admins write). Key: id
+- **InFolder** — which chat is in which folder; a chat may be in several: `chat`, `folder`. Key: chat, folder
 - **Member** — who is in a group: `chat`, `who`, `admin`. Key: chat, who
-- **Message** — one row per message, story and note in a chat: `id`, `guid`, `chat`, `sender`, `mine`, `at`, `kind`, `body`, `extra`, `reply`, `state`, `read`, `edited`, `deleted`, `starred`, `forwarded`, `timer`, `expiresAt`, `pinned`. Key: id
+- **Message** — one row per message, story and note in a chat: `id`, `guid`, `chat`, `sender`, `mine`, `at`, `kind`, `body`, `extra`, `reply`, `state`, `read`, `edited`, `deleted`, `starred`, `forwarded`, `timer`, `expiresAt`, `pinned`, `pinUntil` (when the pin ends by itself), `away` (deleted for me at this time, still to be had back for a moment). Key: id
 - **Later** — scheduled messages that wait for their time; attachments hang on `guid` in FileRow: `guid`, `chat`, `at`, `body`, `extra`, `reply`, `made`, `failed`. Key: guid
 - **MessageText** — full-text search index over the messages: `body`
 - **FileRow** — attachments: key, hash, where the encrypted bytes are: `id`, `message`, `kind`, `mime`, `size`, `name`, `width`, `height`, `millis`, `wave`, `thumb`, `blob`, `key`, `hash`, `path`, `state`, `once`, `opened`. Key: id
@@ -55,9 +56,11 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 - **Story** — status posts of the last hours: `guid`, `who`, `at`, `expiresAt`, `text`, `style`, `seen`. Key: guid
 - **StoryViewer** — who has seen your status: `story`, `who`, `at`. Key: story, who
 - **Folder** — chat folders: `id`, `name`, `position`. Key: id
-- **ListRow** — shared lists: `id`, `chat`, `title`, `at`, `gone`. Key: id
+- **ListRow** — shared lists and notes: `id`, `chat`, `title`, `at`, `gone`, `kind` (list, things to do, wishes, note), `body`, `bodyAt`, `bodyWho` (the text of a note, when and by whom), `versions` (its last versions), `other`, `otherWho`, `otherAt` (what somebody else wrote at the same time, kept beside it). Key: id
 - **ListItem** — their entries: `id`, `list`, `text`, `done`, `position`, `at`, `who`, `gone`. Key: id
-- **Reminder** — reminders about messages: `id`, `text`, `at`, `chat`, `message`, `done`. Key: id
+- **Reminder** — reminders about messages: `id`, `text`, `at`, `chat`, `message`, `done`, `missed` (it was due while the phone could not show it). Key: id
+- **Nudge** — reminders of a chat that ring for the people in it: `id`, `chat`, `text`, `people`, `times`, `repeat`, `days`, `start`, `end`, `at`, `maker`, `who` (changed it last), `gone`, `made`; on this phone only: `next` (when it rings here), `slot` (for which time of day), `rang` (the last one that rang), `off`, `snooze`. Key: id
+- **NudgeSeen** — what the others' phones said about such a reminder: `nudge`, `who`, `seen`, `slot`, `state`, `stateAt`, `flags`, `zone`, `offset`, `at`. Key: nudge, who
 
 ## Vault (version 1)
 
@@ -67,5 +70,5 @@ Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store
 ## Changes
 
 - **App:** Room migrations. A new version needs a `Migration` and a test with `MigrationTestHelper`; destructive migration is never switched on, so a missing one stops the build's tests and not the person's data.
-- **Service:** add one entry at the end of `migrations` in `store.ts`; never change an old one. There is no backup of the service (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
+- **Service:** add one entry at the end of `migrations` in `store.ts`; never change an old one. Backups of the service are optional (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - **Backup files** carry their own format number and are read table by table, so a newer app opens older files.

@@ -35,6 +35,8 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A # in the invitation that a messenger turned into %23 | raw code on the screen | page.test.ts: a # that became %23 on the way still opens the invitation |
 | A damaged address | an error of the service instead of "not there" | edges.test.ts: a person gets words, a program an error; never a fault of the service |
 | A new app version speaks to a service that is older | no such service exists | CANNOT: there is one service, and it is always renewed before an app that needs it is given out |
+| A chat goes on for an hour while the phone is in a pocket: many wake-ups through Google, then a call | the wake-ups replaced each other, and Google holds back such signals after 20 in a row: the call could ring minutes late | wake.test.ts: a sleeping phone is woken once, and Google learns nothing but that |
+| A phone is off for a day while somebody writes all the time | a signal every ten minutes piled up at Google; above 100 Google throws all of them away | wake.test.ts: a phone that does not come is woken at growing intervals, and for a call soon |
 
 ## What was right and had no test
 

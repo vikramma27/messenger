@@ -106,7 +106,7 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 
 Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
 
-## Deploying (needs a Cloudflare account; not done here)
+## Deploying (needs a Cloudflare account)
 
 Normally the workflow `.github/workflows/service.yml` does it: on a push to `main` that changes `cloud/**`, and by hand. It needs the repository secret `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers"), runs `npm run check` and `npm test`, then `node deploy.mjs`. `deploy.mjs` finds the account, creates a `workers.dev` name if there is none, deploys the Worker `private-relay` with the name, version and scheme from `brand.properties`, stores the optional secrets `ADMIN_TOKEN`, `TURN_KEY_ID` and `TURN_KEY_TOKEN` if they are set as repository secrets, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If that changed, the workflow commits it and starts the app build. Steps: [DEPLOYMENT_GUIDE](../docs/DEPLOYMENT_GUIDE.md).
 
@@ -123,7 +123,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (<!--n:service-->205<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (<!--n:service-->206<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 

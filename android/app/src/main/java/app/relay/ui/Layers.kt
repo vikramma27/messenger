@@ -74,10 +74,15 @@ object Layers {
         return Offset(p[0] / w, p[1] / h)
     }
 
-    /** A small soft copy, drawn large under blurred lines: faces and numbers under it cannot be read. */
+    /**
+     * A small soft copy, drawn large under blurred lines: faces and numbers under it cannot be read. Halved again and again, so that each
+     * spot is the average of what lay there; in one step only a dot here and there would count, and the blur would be spots of black and white.
+     */
     fun blurred(source: Bitmap): Bitmap {
         val k = 24f / maxOf(source.width, source.height)
-        val tiny = Bitmap.createScaledBitmap(source, (source.width * k).toInt().coerceAtLeast(1), (source.height * k).toInt().coerceAtLeast(1), true)
+        var half = source
+        while (maxOf(half.width, half.height) >= 48) half = Bitmap.createScaledBitmap(half, (half.width / 2).coerceAtLeast(1), (half.height / 2).coerceAtLeast(1), true)
+        val tiny = Bitmap.createScaledBitmap(half, (source.width * k).toInt().coerceAtLeast(1), (source.height * k).toInt().coerceAtLeast(1), true)
         return Bitmap.createScaledBitmap(tiny, (source.width / 8).coerceAtLeast(1), (source.height / 8).coerceAtLeast(1), true)
     }
 

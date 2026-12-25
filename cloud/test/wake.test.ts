@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Phone, Server, joined } from "./harness.ts";
 import { standInGoogle } from "./standin.ts";
+import { pause } from "../src/wake.ts";
 
 async function world(vars: Record<string, string> = {}, withKey = true) {
   const g = standInGoogle();
@@ -31,7 +32,7 @@ describe("wake-ups through Google", () => {
       const w = g.wakes[0]!;
       assert.equal(w.address, "address-of-b-0001");
       assert.deepEqual(w.body.message.data, { w: "1" });
-      assert.equal(w.body.message.android.priority, "HIGH");
+      assert.deepEqual(w.body.message.android, { priority: "HIGH", ttl: "86400s" }); // no collapse_key: Google holds such signals back after 20
       const said = JSON.stringify(w.body);
       for (const secret of [a.account, b.account, "message-1-guid", "text"]) assert.ok(!said.includes(secret), "Google must not learn " + secret);
       // The phone comes: it is told that it can be woken, and gets everything, in order.
@@ -45,6 +46,14 @@ describe("wake-ups through Google", () => {
     } finally {
       await s.stop();
     }
+  });
+
+  it("a phone that does not come is woken at growing intervals, and for a call soon", () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 60].map((n) => pause(n, 1) / 60_000), [10, 20, 40, 60, 60, 60]);
+    assert.deepEqual([1, 9].map((n) => pause(n, 2)), [30_000, 30_000]);
+    let kept = 0; // what lies ready at Google, which keeps a day, when a phone was off that long and somebody writes all the time
+    for (let t = 0; t < 86_400_000; t += pause(kept, 1)) kept++;
+    assert.ok(kept < 30, `${kept}: far from the 100 after which Google throws all of them away`);
   });
 
   it("never while the line is open; again only after the phone has come", async () => {

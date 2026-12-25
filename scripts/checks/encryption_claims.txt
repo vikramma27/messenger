@@ -1,0 +1,31 @@
+# Every sentence about encryption that the app or the website shows, and what makes it true.
+# A new or changed sentence is written here after it was checked against docs/SECURITY_ARCHITECTURE.md. Games are not end-to-end encrypted: the service checks the moves.
+Incoming video call · Encrypted | calls: DTLS-SRTP, keys through the encrypted chat (CallTest)
+Incoming voice call · Encrypted | the same
+} is calling \u00b7 Encrypted | the same
+Encrypted \u00b7  | the same
+Good connection · Encrypted | the same
+Voice and video calls go straight from phone to phone, encrypted. | the same; a relay passes on what it cannot read
+ · Encrypted | the head of a chat: the Signal protocol (SessionsTest, SafetyTest)
+Encrypted | the same
+A readable copy leaves the encryption | a warning: saving outside
+Every device has its own keys. Messages are encrypted for each of them separately. | MoveTest.aSecondPhoneJoinsWithACode
+Choose where the encrypted file is kept. | the backup: AES-256-GCM with the recovery key (MoveTest.aBackupBringsEverythingBack)
+Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. | the same
+You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out. | the same
+Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption. | says what it is not (ProofsVaultTest.hidingIsNotCalledEncryption)
+Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later. | DTLS-SRTP goes from phone to phone also through the relay
+${size(c, used)}, encrypted on this phone | files on the phone: AES-256-GCM in pieces (core/Files.kt)
+Encryption | a heading
+Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat. | docs/SECURITY_ARCHITECTURE.md
+Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone. | core/Vault.kt (VaultTest)
+Encrypting… | adding to the vault
+Encrypting ${i + 1} of ${uris.size} | the same
+What you add is encrypted before it is written to this phone. | core/Vault.kt
+Outside the vault it is not encrypted any more. | a warning: export from the vault
+The encrypted copies are safe in the vault. ${if (originals.size == 1)  | said when the copies were read back (ProofsVaultTest)
+Opens a different, separate vault. Use it if someone makes you open the app. This hides; it is not stronger encryption. | says what it is not
+You are connected. Messages and calls are encrypted end to end. | the Signal protocol, DTLS-SRTP
+Your name, picture and this line go only to your contacts and groups, encrypted. The service knows your handle. | ProfileCard goes as a message
+Messages, files and calls are end-to-end encrypted with Signal's own library: PQXDH to begin, then the Double Ratchet. Only the phones in the chat can open them. | docs/SECURITY_ARCHITECTURE.md
+{{name}} is a free, private messenger for Android. Chats, calls and files are end-to-end encrypted. With games, a vault and an assistant that runs on the phone. No phone number, no e-mail, no password. | the same; games are named apart

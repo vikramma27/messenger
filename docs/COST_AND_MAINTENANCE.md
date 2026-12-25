@@ -1,6 +1,15 @@
 # Cost and maintenance
 
-**Fixed monthly cost: ₹0.** Nothing in the app or the service needs a paid service, a subscription or a card. On the free plan the limits stop the service until 00:00 UTC; they do not charge. Costs that are not software: internet access on the phones, and Google Play's one-time fee if the app is ever put there.
+**Fixed monthly cost: ₹0.** Nothing in the app or the service needs a paid service, a subscription or a card. On the free plan the limits stop the service until 00:00 UTC; they do not charge. 
+
+What costs money and is not software, and is therefore not in the ₹0:
+
+| What | How much |
+|---|---|
+| The phones and their internet access | what the people pay anyway |
+| Electricity | charging the phones, and the Maintainer's computer while it is used; no computer has to stay on |
+| Hardware | none is needed. By choice: a USB stick for the keys, a second phone to try things out |
+| Google Play | USD 25 once, only if the app is ever put there |
 
 ## Every outside dependency
 
@@ -10,7 +19,7 @@
 | Cloudflare Realtime TURN, optional | calls between phones that cannot reach each other directly | free up to 1,000 GB a month; the service hands out at most 300 credentials a month | calls then use STUN only and may fail behind strict mobile networks |
 | Cloudflare STUN (`stun.cloudflare.com`) | finding a way for calls | free | any other public STUN address (`STUN_URLS`) |
 | Firebase Cloud Messaging (Google) | waking a phone whose line is closed | free on the Spark plan ([prices](https://firebase.google.com/pricing)), no card; 1 request for each wake-up | the app's own line with its quiet notification ("Without Google"), or a check every 15 minutes |
-| GitHub, repository | source, builds, deployment of the service | free. Actions: minutes and storage are limited (private repositories 2,000 minutes a month, 500 MB); when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
+| GitHub, repository | source, builds, deployment of the service | free. For a public repository Actions is not limited in minutes; for a private one 2,000 minutes a month and 500 MB; when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
 | GitHub Pages | website | free (public repository) | any web space; the site is plain files |
 | OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [search policy](https://operations.osmfoundation.org/policies/nominatim/) apply (see [below](#openstreetmap-the-tile-policy-point-by-point)) | switch "Maps" off: positions are sent as numbers |
 | huggingface.co | the list of language models that fit phones (asked for on the assistant's settings page, at most once a day) and the one-time download of one, only if somebody wants it | free, no account | the phone's own model, or no model; the addresses are in two places (`ai/Catalogue.kt`, and `ai/Brain.kt` for the two models that are always listed) |
@@ -22,7 +31,7 @@
 
 ### The ten points for the ones that matter
 
-The remaining rows of the table above are in the tables further down. "Not published" and "not checked" mean what they say.
+The other rows of the table above follow in the tables further down. "Not published" and "not checked" mean what they say.
 
 | Point | Cloudflare (service, STUN, TURN) | GitHub (source, builds, website) | OpenStreetMap | Hugging Face |
 |---|---|---|---|---|
@@ -36,6 +45,23 @@ The remaining rows of the table above are in the tables further down. "Not publi
 | Can one host it oneself | yes: the same code runs in `workerd` on a computer (see [cloud/README.md](../cloud/README.md)); nobody has to | yes: `scripts/setup` builds on a PC, the site is plain files | yes, large | yes: a model is one file on any web space |
 | Dependence | medium: storage and connections use Cloudflare's interfaces | low | low, two addresses in the code (tiles and search) | low, two addresses in the code |
 | Long term | the free plan can change; phones keep all chats, so moving loses only accounts | the free plan can change; the source is on the Maintainer's computer too | run by a foundation | a company; downloaded models keep working |
+
+### Waking a phone: Firebase Cloud Messaging
+
+Checked on 25 December 2026 against Google's pages on [prices](https://firebase.google.com/pricing) and [quotas](https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas).
+
+| Point | Firebase Cloud Messaging |
+|---|---|
+| Setup cost | ₹0, a Google account and a project without a card |
+| Monthly cost | ₹0: listed as free of charge on the Spark plan |
+| Limits of the free offer | 600,000 signals a minute for a project; 240 a minute and 5,000 an hour for one phone. A project without a card cannot be charged |
+| Storage | none used |
+| Bandwidth | not counted; a signal holds nothing but the address of the phone |
+| Users or requests | one signal for each time a closed phone has to be woken; if it does not come, the next one after 10, 20, 40 and then every 60 minutes, for a call after 30 seconds |
+| Restrictions of the interface | needs Google's services on the phone. Signals that replace each other are held back after 20 in a row, so ours do not; for a phone that is off Google keeps up to 100, for a day. When wake-ups often show nothing to the person, Android may lower their priority, so read marks and typing wake nobody |
+| Can one host it oneself | no; the app's own line ("Without Google") does the same with a permanent notification |
+| Dependence | low: one file in the service (`wake.ts`), one in the app (`Push.kt`), and the app works without it |
+| Long term | Google may change it; the own line stays in the app for that reason |
 
 ### The phone's own model and speech
 
@@ -120,7 +146,7 @@ Not used, because they cost money or see data: the rest of Firebase, Twilio, Ago
 | monthly, or when the build warns | look at the `weaknesses` job, update libraries, let the tests run | 30 min |
 | yearly | raise `targetSdk` to the current Android, test; check that Cloudflare's free limits are still the ones in [cloud/README.md](../cloud/README.md) | half a day |
 
-There are no backups of the service to make: it holds only accounts, messages and files that wait for a phone. If it is lost, accounts are lost with it; see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups).
+Backups of the service are made by the workflow Backup every day once two secrets are set; without them there are none, and if the service is lost, accounts are lost with it. What people wrote is on their phones either way. See [INFRASTRUCTURE](INFRASTRUCTURE.md#backups).
 
 ## Things with a date
 

@@ -136,12 +136,17 @@ fun woken(c: Context) = runBlocking {
     val g = c.graph
     val e = withTimeoutOrNull(4_000) { g.ready() } ?: return@runBlocking
     if (e.me.value == null) return@runBlocking
+    // A phone that was off gets every signal that was kept for it, one right after the other: the first one is enough.
+    if (e.online.value == Online.ON && e.caughtUp.value && System.nanoTime() - wokenAt.getAndSet(System.nanoTime()) in 0..AT_ONCE) return@runBlocking
     g.delivery.hold(Delivery.AFTER_WAKE)
     e.prove(Engine.WOKEN) // Google was asked because nothing answered here: a line that looks open is most likely dead
     e.kick()
     withTimeoutOrNull(8_000) { combine(e.online, e.caughtUp, g.calls.busy) { on, up, call -> call || (on == Online.ON && up) }.first { it } }
     delay(800)
 }
+
+private val wokenAt = java.util.concurrent.atomic.AtomicLong(System.nanoTime() - 2 * AT_ONCE)
+private const val AT_ONCE = 5_000_000_000L
 
 /** Files on their way after the app was left; shown only if it takes longer than a few seconds. */
 class SendService : Service() {

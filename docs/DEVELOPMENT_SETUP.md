@@ -12,7 +12,7 @@ It checks for Node 22 or newer, JDK 21 and the Android SDK, says exactly what is
 ## By hand
 
 ```sh
-(cd cloud && npm ci && npm run check && npm test)          # the service, <!--n:service-->205<!--/n--> tests
+(cd cloud && npm ci && npm run check && npm test)          # the service, <!--n:service-->206<!--/n--> tests
 (cd android && ./gradlew :core:testDebugUnitTest)           # engine, against the real service
 (cd android && ./gradlew :app:testDebugUnitTest)            # screens, calls, vault, assistant
 (cd android && ./gradlew :app:assembleDebug)                # app/build/outputs/apk/debug
@@ -36,10 +36,11 @@ Two emulators, or an emulator and a phone, make a conversation. Friend invitatio
 ```
 android/core      engine, encryption, database, network, vault, backup, and their tests
 android/app       screens (ui), calls, games, assistant (ai), background work (work)
+android/minds     asks the language models the same questions on a computer, to compare them
 cloud             the service (TypeScript, Cloudflare Workers), tests, dev-server.mjs, deploy.mjs
 site              website
 scripts           setup, icons, sounds, design tokens, licence list
-.github/workflows build.yml (tests, build, release), service.yml (tests, deploy)
+.github/workflows build.yml (tests, build, release, try-outs), rules.yml (checks), service.yml (tests, deploy), repro.yml (same build twice, empty computer), backup.yml (locked backup of the service)
 docs              this folder
 brand.properties  product name, application id, link scheme, version, service address
 ```

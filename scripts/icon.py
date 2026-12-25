@@ -6,7 +6,7 @@ Run: python scripts/icon.py
 import math
 import os
 
-RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "drawable")
+RES = os.environ.get("ICON_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android", "app", "src", "main", "res", "drawable")
 RED, DEEP, WHITE, GOLD = "#CC4A30", "#A8341E", "#F8F6F1", "#F4B93F"
 
 # In a square of 108: from the left edge under the loop, up its right side, over the top, down the left side and out to the right.

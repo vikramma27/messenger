@@ -1,5 +1,6 @@
 // Wake-up signals through Google's Firebase Cloud Messaging (HTTP v1). A phone without its own line open is told only
-// "wake up": no sender, no text, no kind. All wake-ups look the same to Google (same priority, lifetime and collapse key).
+// "wake up": no sender, no text, no kind. All wake-ups look the same to Google (same priority and lifetime). None replaces
+// another: signals that do are held back by Google after 20 in a row, and then a call would ring minutes late.
 // The phone then opens its own line and fetches. Used only when the secret FCM_KEY (a service account key file) is set.
 import { fault } from "./log.ts";
 import type { Store } from "./store.ts";
@@ -26,8 +27,10 @@ export function readKey(raw: string | undefined): ServiceKey | null {
   }
 }
 
-/** Another wake-up for the same phone only after this long without the phone coming. */
+/** Another wake-up for the same phone only after this long without the phone coming, */
 export const REWAKE_MS = 10 * 60_000;
+/** and each time twice as long, up to this: Google keeps the signals for a phone that is off, and hands it all of them at once. */
+export const LONGEST_REWAKE_MS = 60 * 60_000;
 /** For a call (the sender says "urgent"), sooner. */
 export const URGENT_REWAKE_MS = 30_000;
 /** Google was not reached or was busy: tried again after these pauses, */
@@ -36,6 +39,10 @@ const RETRY_MS = [2_000, 8_000];
 const AFTER_FAILURE_MS = 30_000;
 const FCM = "https://fcm.googleapis.com";
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+
+/** How long the next wake-up waits when the phone did not come after [n] of them. */
+export const pause = (n: number, level: number): number =>
+  level >= 2 ? URGENT_REWAKE_MS : Math.min(REWAKE_MS * 2 ** Math.max(0, n - 1), LONGEST_REWAKE_MS);
 
 export type Outcome = "sent" | "dead" | "refused" | "later";
 
@@ -47,8 +54,8 @@ const b64url = (b: Uint8Array | string): string => {
 };
 
 export class Waker {
-  /** When each phone ("account|device") was last woken; forgotten when it comes. In memory only: no writes. */
-  private readonly woken = new Map<string, number>();
+  /** When each phone ("account|device") was last woken, and how often in vain; forgotten when it comes. In memory only: no writes. */
+  private readonly woken = new Map<string, { at: number; n: number }>();
   private access: { token: string; until: number } | null = null;
   private signer: CryptoKey | null = null;
   /** Counted for the meter test: requests to Google. */
@@ -90,27 +97,28 @@ export class Waker {
     if (!this.key || level <= 0) return;
     const k = `${account}|${device}`;
     const now = Date.now();
-    const last = this.woken.get(k) ?? 0;
-    if (last > 0 && now - last < (level >= 2 ? URGENT_REWAKE_MS : REWAKE_MS)) return;
+    const last = this.woken.get(k);
+    if (last && now - last.at < pause(last.n, level)) return;
     const address = this.store.wakeAddress(account, device);
     if (!address) return;
-    if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t > REWAKE_MS) this.woken.delete(x);
-    this.woken.set(k, now);
+    if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t.at > LONGEST_REWAKE_MS) this.woken.delete(x);
+    this.woken.set(k, { at: now, n: (last?.n ?? 0) + 1 });
     this.later(this.wake(k, account, device, address).catch((e: unknown) => fault("wake", e)));
   }
 
   private async wake(k: string, account: string, device: number, address: string): Promise<void> {
     let o = await this.send(address);
     this.note(o);
-    for (const pause of RETRY_MS) {
+    for (const rest of RETRY_MS) {
       if (o !== "later") break;
-      await new Promise((r) => setTimeout(r, pause));
+      await new Promise((r) => setTimeout(r, rest));
       if (!this.woken.has(k)) return; // the phone came by itself meanwhile
       o = await this.send(address);
       this.note(o);
     }
     // Nothing left for Google: it must not hold back the next message as if the phone had been woken.
-    if (o === "later" && this.woken.has(k)) this.woken.set(k, Date.now() - REWAKE_MS + AFTER_FAILURE_MS);
+    const w = this.woken.get(k);
+    if (o === "later" && w) this.woken.set(k, { at: Date.now() - pause(w.n, 1) + AFTER_FAILURE_MS, n: w.n });
     // A wrong or dead address is forgotten (only if it is still the one stored); the message waits for the periodic check.
     if (o === "dead") this.store.dropWake(account, device, address);
   }
@@ -130,7 +138,7 @@ export class Waker {
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
           body: JSON.stringify({
             ...(validateOnly ? { validate_only: true } : {}),
-            message: { token: address, data: { w: "1" }, android: { priority: "HIGH", ttl: "86400s", collapse_key: "w" } },
+            message: { token: address, data: { w: "1" }, android: { priority: "HIGH", ttl: "86400s" } },
           }),
         });
       } catch {

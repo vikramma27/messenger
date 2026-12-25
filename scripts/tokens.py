@@ -24,13 +24,16 @@ def palette(theme: str) -> str:
     return f"Palette(\n    dark = {str(theme == 'dark').lower()},\n    {values},\n    dyes = listOf(\n" + "\n".join(rows) + "\n    ),\n)"
 
 
-def main() -> None:
-    text = (
+def made() -> str:
+    return (
         "package app.relay.ui\n\nimport androidx.compose.ui.graphics.Color\n\n"
         "// Written by scripts/tokens.py from docs/design/v2/tokens.json. Change the colours there.\n\n"
         f"internal val Day = {palette('light')}\n\ninternal val Night = {palette('dark')}\n"
     )
-    OUT.write_text(text, encoding="utf-8", newline="\n")
+
+
+def main() -> None:
+    OUT.write_text(made(), encoding="utf-8", newline="\n")
     print("wrote", OUT.relative_to(ROOT))
 
 

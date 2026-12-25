@@ -293,7 +293,8 @@ class MoveTest {
         val a = person("Host"); val n = phone("Tablet")
         link(a, n); n.online()
         val id = n.e.need().device
-        assertTrue("it has nothing to get", a.e.account.others.first().isEmpty())
+        until("it says itself that it has nothing to get") { a.e.tx { kv("copied/$id") } != null }
+        assertTrue("so nothing is shown", a.e.account.others.first().isEmpty())
         val t = a.e.now()
         suspend fun says(done: Int, all: Int, at: Long) = n.e.tx { with(n.e.chats) { sync(SyncLooks(copied = Copied(done, all, at))) } }
         suspend fun shown() = a.e.account.others.first()[id]

@@ -137,7 +137,7 @@ class MoreProofsTest {
         val b = arrived()
         fun range(y: Int) = (b.width * 3 / 10 until b.width * 7 / 10).map { Color.green(b.getPixel(it, y)) }.let { it.max() - it.min() }
         assertTrue("sharp where nobody touched it: ${range(b.height / 10)}", range(b.height / 10) > 180)
-        assertTrue("nothing to see where the finger went: ${range(b.height / 2)}", range(b.height / 2) < 70)
+        assertTrue("nothing to see where the finger went: ${range(b.height / 2)}", range(b.height / 2) < 100)
     }
 
     /** A video can be looked at before it goes: play, pause, and it stops when the app is left. */

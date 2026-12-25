@@ -45,5 +45,7 @@ private suspend fun <T> Task<T>.await(): T? = suspendCancellableCoroutine { c ->
 /** Where Google's wake-up arrives. It says nothing; the app opens its own line and fetches. */
 class WakeService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) = woken(applicationContext)
+    /** Too many waited at Google while this phone was off, and it threw them away: something waits all the same. */
+    override fun onDeletedMessages() = woken(applicationContext)
     override fun onNewToken(token: String) = applicationContext.graph.delivery.newAddress()
 }

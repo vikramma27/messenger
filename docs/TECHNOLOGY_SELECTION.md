@@ -34,6 +34,10 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 
 A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers. Rewriting a Tanglish text changed its meaning in three of six.
 
+**Quantisation.** The offered files hold their numbers in 4 bits instead of 16 or 32, in blocks of 32 with a scale of their own, and calculate with 32 bits (`wi4b32_afp32` in the names of the Qwen files; the name of Gemma's file does not say how it was made). That makes a model about a quarter as large as with 16 bits and lets it fit a phone; the price is a little accuracy.
+
+**Graphics chip or processor.** The app tries the phone's graphics chip first, as it writes faster and leaves the processor to the rest of the phone, and takes the processor when the chip cannot do it (`ai/Brain.kt`). All figures above were measured on a processor, as GitHub's computers have no graphics chip. How the two compare on a phone is not measured.
+
 ## Left out on purpose
 
 - **Sealed sender.** It would hide the sender from the service, but needs a certificate service and more code. Named as a limit in the threat model.

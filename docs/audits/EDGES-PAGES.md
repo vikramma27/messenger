@@ -83,7 +83,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A search for _ or %; a photo just deleted here | every file was found; the photo still showed | `SharedEdgesTest.signsInAFilesNameAreLookedForAsTheyAre` |
 | "… freed" counts files that are kept | a wrong number | `SharedEdgesTest.freedSpaceCountsOnlyWhatReallyWent` |
 | A drawing is left on purpose, or covered by the lock | gone; there again | `PagesEdgesTest.aDrawingLeftOnPurposeIsGone` |
-| Words drawn to another place on a picture; a part of it blurred | the other person gets exactly that, and nothing can be read under the blur | `MoreProofsTest.wordsOnAPictureGoWithItWhereTheyWereDrawnTo`; `MoreProofsTest.whatWasBlurredCannotBeReadInThePictureThatGoes` |
+| Words drawn to another place on a picture; a part of it blurred | the other person gets exactly that, and nothing can be read under the blur; the blur was made of single dots of the picture, spots of black and white, and is the average now | `MoreProofsTest.wordsOnAPictureGoWithItWhereTheyWereDrawnTo`; `MoreProofsTest.whatWasBlurredCannotBeReadInThePictureThatGoes` |
 | A video is played before it goes and the app is left | it stops | `MoreProofsTest.aVideoIsLookedAtBeforeItGoes` |
 | One of the chosen files, or the only one, cannot be read any more | it is said, the others stay; there is a way out | `MoreProofsTest.aFileThatCannotBeReadIsLeftOutAndSaid` |
 | A picture that is not on this phone yet is shared outside | it is fetched first | `MoreProofsTest.aPictureIsFetchedBeforeItIsShared` |
