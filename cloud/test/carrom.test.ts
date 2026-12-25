@@ -573,8 +573,9 @@ describe("at a table of the service", () => {
         await new Promise((ok) => setTimeout(ok, 20));
         v = (await b!.do("GET", path)).json;
       }
-      assert.deepEqual([v.events[0].type, v.events[0].seat, v.seats[0].played], ["shot", 0, 1]);
-      assert.ok(v.timeLeft > v.events[0].data.ms, "the next time begins when the shot has been seen");
+      assert.deepEqual(v.events.slice(0, 2).map((e: any) => [e.type, e.seat]), [["played_for", 0], ["shot", 0]]);
+      assert.equal(v.seats[0].played, 1);
+      assert.ok(v.timeLeft > v.events[1].data.ms, "the next time begins when the shot has been seen");
     } finally {
       await s.stop();
     }
