@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import app.relay.calls.Call
 import app.relay.calls.CallRoom
 import app.relay.calls.LocalFilm
@@ -44,6 +47,7 @@ import app.relay.games.Beadfall
 import app.relay.games.Homeward
 import app.relay.games.Hushword
 import app.relay.games.LocalCallRoom
+import app.relay.games.LocalCallStrip
 import app.relay.games.LocalRoomCards
 import app.relay.games.LocalTurnClock
 import app.relay.games.Lobby
@@ -161,16 +165,20 @@ class TableRoomTest {
         }
     }
 
+    /** Without a call: the line that offers one stands above the board instead of the faces; and the page as high as this many dp. */
+    private var alone by mutableStateOf(false)
+    private var high by mutableStateOf(0)
+
     @Composable
     private fun Page() {
         val t = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, true) {
             val c = call
             val me = Me("a0", "Local User", null) { if (c.camera) "a0" else null }
-            val ui = CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
+            val ui = if (alone) null else CallRoomUi(setOf("a0", "a1"), grown, { cards, wide, m -> CallRoom(c, me, cards, wide, grown, acts, m) }) { true }
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
-            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
-                Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
+                Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
@@ -341,6 +349,24 @@ class TableRoomTest {
     @Test fun theBoardComesFirstLyingDown() = boardFirst(270f, 270f)
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
     @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f)
+
+    /** The call is over, its line stands above the board again: the keys must become slim before the board gives anything away. It became smaller than it was with two faces. */
+    @Config(qualifiers = "w360dp-h836dp-xhdpi")
+    @Test fun theBoardKeepsItsSizeWithoutACall() {
+        acts = RoomActs(route = {})
+        alone = true
+        rule.setContent { Page() }
+        show(scenes().first { it.first == "homeward" }.second)
+        val told = ArrayList<String>()
+        for (h in 600..832 step 8) {
+            high = h; rule.waitForIdle(); rule.mainClock.advanceTimeBy(400); rule.waitForIdle()
+            val side = minOf(bounds("board").width, bounds("board").height) / dens(); val stage = bounds("stage").height / dens()
+            val could = minOf(344f * 0.94f, stage - 114 - 72 - 50 - 50 - 12) // slim keys, the line of what happens, the places, the call's line, the gaps
+            if (side < could - 2) told += "$h dp high: the board has $side dp of the $could it could have"
+            if (h == 768) shoot("board-alone-768")
+        }
+        assertTrue(told.joinToString("\n"), told.isEmpty())
+    }
 
     private fun whole(labels: List<String>, least: Float, large: String? = null) {
         acts = RoomActs(route = {})
