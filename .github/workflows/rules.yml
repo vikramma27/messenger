@@ -1,0 +1,28 @@
+# The rules that can be checked by a program: see scripts/checks/.
+name: Rules
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.x"
+      - run: python3 scripts/checks/all.py
+        env:
+          PERSONAL_WORDS: ${{ secrets.PERSONAL_WORDS }}
+      - name: The recovery scripts can be read by their shells
+        run: |
+          sh -n scripts/recover.sh
+          pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("scripts/recover.ps1", [ref]$null, [ref]$e); if ($e) { $e; exit 1 }'

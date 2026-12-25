@@ -4,7 +4,8 @@ import os, re, sys, time, traceback
 import emu
 from emu import sh, see, tap, write, back, shot, words, find, adb, nodes
 
-ID = next(l.split('=', 1)[1].strip() for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'brand.properties'), encoding='utf-8') if l.startswith('id='))
+BRAND = dict(l.strip().split('=', 1) for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'brand.properties'), encoding='utf-8') if '=' in l and not l.startswith('#'))
+ID, APP, SCHEME = BRAND['id'], BRAND['name'], BRAND['scheme']
 A, B = ID, ID + '.debug'
 import os
 REL = os.environ.get('REL', 'dist/app-x86_64.apk')

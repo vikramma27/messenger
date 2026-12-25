@@ -1,0 +1,56 @@
+# Reproducible builds: the app built twice from the same source, on two machines, must have the same contents
+# (the signature left out). With "metadata" it also writes the checksums of every Gradle dependency
+# (android/gradle/verification-metadata.xml) as an artifact, to be committed after a dependency changed.
+name: Repro
+# Started from the workflow Build (input "repro"), because only a workflow on the main branch can be started by hand.
+on:
+  workflow_call:
+    inputs:
+      metadata: { type: boolean, default: false }
+  workflow_dispatch:
+    inputs:
+      metadata: { description: "Write the checksums of the dependencies anew", type: boolean, default: false }
+permissions: { contents: read }
+
+jobs:
+  build:
+    strategy:
+      matrix: { round: [first, second] }
+    name: Build (${{ matrix.round }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with: { cache-disabled: true } # nothing carried over from another build
+      - name: Checksums of the dependencies
+        if: inputs.metadata && matrix.round == 'first'
+        working-directory: android
+        run: rm -f gradle/verification-metadata.xml; ./gradlew --write-verification-metadata sha256 :core:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease :app:assembleDebug :app:lintRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.metadata && matrix.round == 'first'
+        with: { name: verification-metadata, path: android/gradle/verification-metadata.xml, if-no-files-found: error, retention-days: 14 }
+      - name: The app, without a signing key
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleRelease --no-build-cache
+          mkdir -p ../out && cp app/build/outputs/apk/release/*.apk ../out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "apk-${{ matrix.round }}", path: out/*.apk, if-no-files-found: error, retention-days: 3 }
+
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: apk-first, path: first }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: apk-second, path: second }
+      - name: Same contents?
+        run: python3 scripts/repro.py first second | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"

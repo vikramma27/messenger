@@ -134,21 +134,21 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     // Somebody without the app opened an invitation: its page led to the app and put the invitation on the clipboard, where it is found here.
     // Only on the first page, while there is no account, and each thing copied once: from Android 12 on the phone says that the app looked.
     val focused = LocalWindowInfo.current.isWindowFocused // before that Android shows an empty clipboard
-    var seen by rememberSaveable { mutableLongStateOf(-1) }
+    var looked by rememberSaveable { mutableLongStateOf(-1) }
     var handed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(focused, chapter) {
         if (!focused || joined || link != null || invited != null || chapter != Chapter.BEGIN) return@LaunchedEffect
         val clips = context.getSystemService(ClipboardManager::class.java)
         val about = clips.primaryClipDescription ?: return@LaunchedEffect
-        if (about.timestamp == seen || !about.hasMimeType("text/*")) return@LaunchedEffect
-        seen = about.timestamp
+        if (about.timestamp == looked || !about.hasMimeType("text/*")) return@LaunchedEffect
+        looked = about.timestamp
         val found = runCatching { clips.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()?.let { Invite.find(it, BuildConfig.SCHEME) } ?: return@LaunchedEffect
         if (Invite.parse(found, BuildConfig.SCHEME)?.server?.host == graph.home.host && take(found)) handed = true
     }
     /** The invitation is for one person: once used, it does not stay on the clipboard. Whatever was copied since then does. */
     fun forget() {
         val clips = context.getSystemService(ClipboardManager::class.java)
-        if (!handed || clips.primaryClipDescription?.timestamp != seen) return
+        if (!handed || clips.primaryClipDescription?.timestamp != looked) return
         handed = false
         if (Build.VERSION.SDK_INT >= 28) clips.clearPrimaryClip() else clips.setPrimaryClip(ClipData.newPlainText("", ""))
     }

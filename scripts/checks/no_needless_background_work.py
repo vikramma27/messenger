@@ -18,6 +18,7 @@ ALLOWED = {
     "manifest .work.BootReceiver": (1, "starts the connection and the alarms again after a restart or update"),
     "manifest .work.ActionReceiver": (1, "buttons on notifications"),
     "manifest .work.DueReceiver": (1, "the alarm of scheduled messages and reminders"),
+    "manifest .work.RingReceiver": (1, "the buttons Done and In 10 minutes on a reminder"),
     "periodic work Check": (1, "every 15 minutes, with a network: collects messages if the connection was stopped"),
     "periodic work Daily": (1, "the daily backup, when battery and storage allow"),
     "one-time work ModelWork": (1, "downloads a model the person asked for"),

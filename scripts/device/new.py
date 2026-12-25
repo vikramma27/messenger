@@ -1,5 +1,5 @@
 """Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
-import os, sys, time, re
+import sys, time, re
 import emu
 from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes
 import e2e
@@ -89,7 +89,7 @@ def invited():
     front(A); e2e.home(A); see('Contact', 30); shot('i-4-other'); print(words()[:20])
 def links():
     """Android has asked the service which app its links belong to, and opens an invitation in the app without a browser."""
-    host = next(l.split('=', 1)[1].strip().split(':')[0] for l in open(os.path.join(os.path.dirname(__file__), '..', '..', 'brand.properties'), encoding='utf-8') if l.startswith('server='))
+    host = e2e.BRAND['server'].split(':')[0]
     sh(f'pm verify-app-links --re-verify {A}'); end = time.time() + 60
     while time.time() < end:
         said = sh(f'pm get-app-links {A}'); state = re.search(re.escape(host) + r':\s*(\S+)', said)

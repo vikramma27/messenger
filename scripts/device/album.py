@@ -517,8 +517,8 @@ def notify():
     do('notify-settings notify-sounds', settings)
 
     def icon():
-        sh('input keyevent 3'); time.sleep(1.5); emu.swipe(540, 1900, 540, 400, 250); time.sleep(2); reach('Wagtongue'); take('notify-app-icon', 'Wagtongue', keys=True)
-        hold('Wagtongue'); take('notify-shortcuts', keys=True); sh('input keyevent 3')
+        sh('input keyevent 3'); time.sleep(1.5); emu.swipe(540, 1900, 540, 400, 250); time.sleep(2); reach(e2e.APP); take('notify-app-icon', e2e.APP, keys=True)
+        hold(e2e.APP); take('notify-shortcuts', keys=True); sh('input keyevent 3')
     do('notify-app-icon notify-shortcuts', icon)
 
 

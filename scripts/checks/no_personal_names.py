@@ -21,6 +21,8 @@ ALLOWED_MAIL = re.compile(
 # Licence texts of other people must be copied as written, with the addresses of their authors.
 MAIL_ALLOWED_IN = ("docs/licences/", "android/app/src/main/assets/licences.txt")
 MAIL = re.compile(r"\b([\w.+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[a-z]{2,})\b")
+# The addresses of the public website, its releases and the source hold the name of the account; nothing else may.
+ADDRESSES = re.compile(r"(https://github\.com/|--repo |gh api repos/)vikra[m]ma27/[\w.-]+|https://vikra[m]ma27\.github\.io/")
 KOTLIN_LABELS = {"this", "return", "break", "continue", "super"}  # this@Name.field is not an address
 
 
@@ -35,7 +37,7 @@ def check():
     found = []
     for path in tracked():
         for n, line in lines(path):
-            chains = re.findall(r"[a-z0-9]+(?:[-_.][a-z0-9]+)*", line.lower())  # words, also joined by - _ .
+            chains = re.findall(r"[a-z0-9]+(?:[-_.][a-z0-9]+)*", ADDRESSES.sub("", line).lower())  # words, also joined by - _ .
             for w in chains + [p for c in chains for p in re.split(r"[-_.]", c)]:
                 if 4 <= len(w) <= 30:
                     if w not in seen:

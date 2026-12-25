@@ -24,7 +24,7 @@ def _services():
     out = sh('dumpsys activity services', ok=False)
     on = set()
     for block in out.split('ServiceRecord{')[1:]:
-        m = re.search(r' (app\.wagtongue(?:\.debug)?)/[\w.]*CallService', block.split('\n', 1)[0])
+        m = re.search(r' (' + re.escape(A) + r'(?:\.debug)?)/[\w.]*CallService', block.split('\n', 1)[0])
         if m and 'isForeground=true' in block: on.add(m.group(1))
     return on
 
@@ -79,17 +79,17 @@ def telecom():
         calls = out.split('mCalls:', 1)[1].split('mCallAudioManager', 1)[0] if 'mCalls:' in out else ''
         return out, [l.strip()[:200] for l in calls.splitlines() if l.strip()]
     print('before:', ours()[1][:6])
-    assert not any('app.wagtongue' in l for l in ours()[1]), 'a call is left over before the test'
+    assert not any(A in l for l in ours()[1]), 'a call is left over before the test'
     _call(False)
     try:
         out, live = ours()
-        print('during:', live[:12]); print([l.strip()[:200] for l in out.splitlines() if 'app.wagtongue' in l][:12])
-        assert any('app.wagtongue' in l for l in live), 'Android does not list the call'
+        print('during:', live[:12]); print([l.strip()[:200] for l in out.splitlines() if A in l][:12])
+        assert any(A in l for l in live), 'Android does not list the call'
     finally:
         _hang()
     time.sleep(3)
     after = ours()[1]; print('after:', after[:6])
-    assert not any('app.wagtongue' in l for l in after), f'Android still holds the call: {after[:6]}'
+    assert not any(A in l for l in after), f'Android still holds the call: {after[:6]}'
 
 # ---- the vault
 
