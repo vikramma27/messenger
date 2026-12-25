@@ -1,4 +1,4 @@
-"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,alone,pair,line,one,call" python run.py.
+"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,alone,pair,three,line,one,call" python run.py.
 The board is read as a screen reader reads it: the loom tells the rows of the word everybody is looking for, the four small cloths the way through the game. A player
 here knows the everyday words of the game and never guesses one that the rows rule out, like somebody who is good at it."""
 import os, re, time
@@ -133,7 +133,13 @@ def pair():
     invite('Hushword'); time.sleep(4); shot('f-pair-start')
     try: together()
     finally: alone_again() # the rest with the whole phone for each
-    again(B); again(A); done = False
+    again(B); again(A); play_out('pair'); sums = []
+    for p in (A, B):
+        front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-pair-end-{"a" if p == A else "b"}'); s = ' | '.join(words()); print(s[:900]); sums.append(sorted(int(x) for x in re.findall(r'(?:\| |^)(\d+) points?(?= \||$)', s))[-2:])
+    assert sums[0] == sums[1] and sums[0], f'both count the same: {sums}'
+def play_out(step):
+    """Both play, one after the other, until the last word is done."""
+    done = False
     for k in range(60):
         for p, n in ((A, 'a'), (B, 'b')):
             front(p); time.sleep(.6); loom, c, w = look()
@@ -142,13 +148,36 @@ def pair():
             if got is None: continue
             if not write(got[1], got[2]): continue
             send(); time.sleep(2.8)
-            if k < 4: shot(f'f-pair-{k}{n}')
+            if k < 4: shot(f'f-{step}-{k}{n}')
         if done: break
     assert done, 'the game does not come to its end'
-    sums = []
+
+def strips():
+    """More than two at the table: what each strip says, by name: the points, and the letters that are typed there."""
+    out = {}
+    for x in nodes():
+        m = re.match(r'([^,|]+), [a-z ]+, (\d+) points?(?:, left|, stopped)?(?:, typing ([A-Z ]+))?$', x[2] or '')
+        if m: out[m[1]] = (int(m[2]), (m[3] or '').replace(' ', '').lower())
+    return out
+def three():
+    """Two people and a computer at one table: each sees the letters of both others, all three share eight rows, and all count the same at the end."""
+    invite('Hushword', bots=1); time.sleep(4); shot('f-three-start')
+    try: crowd()
+    finally: alone_again()
+    again(B); again(A); play_out('three'); sums = []
     for p in (A, B):
-        front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-pair-end-{"a" if p == A else "b"}'); s = ' | '.join(words()); print(s[:900]); sums.append(sorted(int(x) for x in re.findall(r'(?:\| |^)(\d+) points?(?= \||$)', s))[-2:])
-    assert sums[0] == sums[1] and sums[0], f'both count the same: {sums}'
+        front(p); see('Play again' if p == A else 'another round', 30); time.sleep(3); shot(f'f-three-end-{"a" if p == A else "b"}')
+        s = ' | '.join(x[2] or '' for x in nodes()); sums.append(sorted(int(x) for x in re.findall(r': (\d+) points?\. ', s)))
+    assert len(sums[0]) == 3 and sums[0] == sums[1], f'all count the same: {sums}'
+def crowd():
+    side(); front(B); see('Word 1: ', 20); time.sleep(3); write('cra'); shot('f-three-typing')
+    front(A); time.sleep(1); s = strips(); loom = look()[0]; assert set(s) == {'You', 'Contact', 'Computer 3'} and s['Contact'][1] == 'cra', s; assert 'of 8 shared rows left' in loom, loom
+    write('light'); front(B); time.sleep(1); s = strips(); shot('f-three-both'); assert s['Local User'][1] == 'light' and s['You'][1] == 'cra', s
+    end = time.time() + 120 # the computer types for three seconds in every twenty
+    while not strips().get('Computer 3', (0, ''))[1]: assert time.time() < end, f'nobody sees the computer type: {strips()}'
+    shot('f-three-computer'); k = keys(); [at(k['Delete the last letter']) for _ in range(3)]
+    front(A); time.sleep(.6)
+    if typing(look()[0]) == 'light': send(); time.sleep(3.5); shot('f-three-sent')
 
 def line():
     """The line is cut while letters are typed: they stay, they are sent when it is back, and what was typed by the other meanwhile is seen again."""

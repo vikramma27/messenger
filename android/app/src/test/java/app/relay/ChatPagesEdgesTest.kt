@@ -132,6 +132,18 @@ class ChatPagesEdgesTest {
         rule.waitUntil(10_000) { shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at } }
     }
 
+    /** A page asks for a plan and is gone before its work is taken up again: the next plan still gets its turn. It waited for ever, and no reminder was set any more. */
+    @Test fun aPlanWhosePageIsGoneHoldsNobodyUp() {
+        val at = System.currentTimeMillis() + 30 * 60_000L
+        rule.work { e.tx { put(Reminder(text = "Call the Host", at = at)) } }
+        // what a page starts goes on only when its own thread takes it up; this one takes up the beginning and then nothing any more
+        val taken = java.util.concurrent.atomic.AtomicInteger()
+        val gone = object : kotlinx.coroutines.CoroutineDispatcher() { override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { if (taken.getAndIncrement() == 0) block.run() } }
+        kotlinx.coroutines.CoroutineScope(gone).launch { app.relay.work.Timers.plan(bench, e) }
+        assertEquals("the next one has its turn", true, rule.work { kotlinx.coroutines.withTimeoutOrNull(8_000) { app.relay.work.Timers.plan(bench, e); true } })
+        assertTrue(shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at })
+    }
+
     /** Many changes at once: the alarm that stays is the one for what is planned now, never an older look at the list. */
     @Test fun theAlarmIsAlwaysThatOfTheNextReminder() {
         val from = System.currentTimeMillis() + 40 * 60_000L

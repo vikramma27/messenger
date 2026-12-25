@@ -36,6 +36,12 @@ internal object Groups {
     /** The order of changes, the same on every phone: by their time, and by the writer should two have the same one after all. */
     val ORDER: Comparator<Known> = compareBy({ it.rev }, { it.by })
 
+    /**
+     * Whether the writer of [b] knew this change. The revision alone does not say it: who already sees a newcomer counts the places of
+     * [revision] in another list than who does not, and can have the same one in the same moment. The other change was lost for everybody.
+     */
+    fun Known.heardBy(b: GroupState): Boolean = b.knows.orEmpty().withIndex().any { (i, r) -> r == rev && b.whose?.getOrNull(i).let { it.isNullOrEmpty() || it == by } }
+
     /** What [base] became when one writer made [late] of it and another one [early], neither knowing of the other. */
     fun merge(base: GroupState, late: GroupState, early: GroupState): GroupState {
         // What an older app does not know arrives as null: it was not changed.

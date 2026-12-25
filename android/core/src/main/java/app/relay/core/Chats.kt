@@ -701,8 +701,9 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
+        val told = past.map { it.rev to it.by }.ifEmpty { listOf(now.rev to "") }.filter { it.first > 0 }
         val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, Everyone.naming(next.everyone), Everyone.quiet(next.everyone),
-            past.map { it.rev }.ifEmpty { listOf(now.rev) }.filter { it > 0 }.ifEmpty { null })
+            told.map { it.first }.ifEmpty { null }, told.map { it.second }.ifEmpty { null })
         keep(c.id, past + Known(me.id, state.bare(), mine = true))
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
@@ -829,7 +830,7 @@ class Chats internal constructor(private val e: Engine) {
         // The leaving then stands right after it, on every phone: left out, the next admin would seem not to know of it, and whoever
         // left could never be added again.
         var t = at
-        while (true) { val x = all.find { it.rev == t } ?: break; if (x.by == who) return; t++ } // heard already
+        while (true) { val same = all.filter { it.rev == t }; if (same.isEmpty()) break; if (same.any { it.by == who }) return; t++ } // heard already
         if (all.none { it.rev > t }) return keep(chat, all + Known(who, now.copy(rev = t)))
         val before = (all.lastOrNull { it.rev < t }?.state ?: now).let { s -> s.copy(rev = t, knows = null, people = s.people.filter { it.id != who }) }
         keep(chat, all.dropLast(1) + all.last().copy(view = now) + Known(who, before))

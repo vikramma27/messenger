@@ -61,7 +61,7 @@ def permissions(pre):
         if not find('Allow', exact=True): tap('Next', exact=True); continue
         tap('Allow', exact=True); time.sleep(2); print('asked:', words()[:6]); shot(f'{pre}03-permission-{n}-android')
         if find('Allow setting alarms and reminders'): alarms()
-        elif not find('Let it reach you') and not maybe('Allow', 3): back()
+        elif not find('Let it reach you') and not maybe('Allow', 3) and not maybe('ALLOW', 1): back() # older phones write their buttons in capitals
         end = time.time() + 8
         while not find('Let it reach you') and time.time() < end: back(); time.sleep(1.5)
     tap('Start', exact=True)
