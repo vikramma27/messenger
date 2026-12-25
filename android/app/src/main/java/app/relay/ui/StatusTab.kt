@@ -407,7 +407,7 @@ private fun Few(text: String, style: androidx.compose.ui.text.TextStyle, wide: D
 @Composable
 private fun Length(millis: Long, modifier: Modifier) {
     if (millis <= 0) return
-    Say(length(millis), Type.meta, modifier.padding(4.dp).clip(Shape.xs).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp), Color.White)
+    Whole(length(millis), Type.meta, modifier.padding(4.dp).clip(Shape.xs).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp), Color.White)
 }
 
 @Composable

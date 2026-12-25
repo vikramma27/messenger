@@ -212,7 +212,7 @@ class PagesEdgesTest {
         fun top() = rule.onNode(hasText("Line 1 of the story.", substring = true)).fetchSemanticsNode().positionInRoot.y
         rule.runOnUiThread { Talk.turns += t }
         grow(50)
-        assertTrue("the answer is longer than the page", top() < 0)
+        assertTrue("the list followed: the first of fifty lines has left at the top", top() < 0)
         assertTrue("its end is in sight", atEnd())
         list.performTouchInput { swipeDown() }; rule.waitForIdle()
         val stood = top()
