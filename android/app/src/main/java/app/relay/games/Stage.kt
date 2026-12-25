@@ -311,7 +311,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = with(LocalDensity.current) { Type.bodySmall.lineHeight.toDp() * 2 } + 4.dp // two lines: large sizes grow less, so twice the size would be too little
+    val h = with(LocalDensity.current) { Type.bodySmall.fontSize.toDp() * (Type.bodySmall.lineHeight.value / Type.bodySmall.fontSize.value) * 2 } + 4.dp // with large text a line stays as high as its letters ask for
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {

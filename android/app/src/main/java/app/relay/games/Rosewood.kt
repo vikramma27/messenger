@@ -22,13 +22,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DontMemoize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -399,10 +398,8 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val window = LocalWindowInfo.current.containerSize
     val rev by rememberUpdatedState(t.rev)
     val under = remember { floatArrayOf(0f) } // how much room there is under the board, down to the edge of the window
-    // Always the newest hand, made anew each time: one of an older table would hold on to a shot that is long gone, and take no touch any more.
-    val gesture = remember { mutableStateOf<suspend AwaitPointerEventScope.() -> Unit>({}, neverEqualPolicy()) }
-    gesture.value = @DontMemoize gesture@{
-        val down = awaitFirstDown()
+    // Asked for only when a finger lands: the one that was there when the last finger left still knows the table from before that shot, and would take no other.
+    val gesture = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(gesture@{ down ->
         if (!live) { reel.skip(); return@gesture }
         if (!ready || hold == Hold.GONE) return@gesture
         if (roll.value < 1f) { scope.launch { roll.snapTo(1f) }; return@gesture }
@@ -471,7 +468,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             kept = hand.place.roundToInt()
             off()
         }
-    }
+    })
 
     // Live: where my striker stands, where it aims and how hard, at most four times a second; theirs as a soft light.
     val tell = LocalTell.current
@@ -551,7 +548,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 Modifier.fillMaxSize().testTag("rosewood")
                     .semantics { contentDescription = spoken; customActions = actions }
                     // Keyed on nothing: a room update never takes the striker out of the hand; each touch reads the newest table.
-                    .pointerInput(Unit) { awaitEachGesture { gesture.value(this) } },
+                    .pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); gesture.value(this, down) } },
             ) {
                 val k = size.width / (2 * WHOLE)
                 val ms = reel.ms
