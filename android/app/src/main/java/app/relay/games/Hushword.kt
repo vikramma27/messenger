@@ -867,7 +867,8 @@ private fun EndingCard(found: Boolean, used: Int, par: Int, gaveUp: Boolean, ans
 
 // ---- the emblem: two rows of a guess and a found row, tied off
 
-internal fun DrawScope.hushwordEmblem(color: Color) {
+/** The rows of a small Hushword. In its scene ([p] from 0 to 1) the cells go blank and turn over one after the other, and the thread is drawn under them. */
+internal fun DrawScope.hushwordEmblem(color: Color, p: Float = 1f) {
     val w = size.minDimension
     val o = Offset((size.width - w) / 2, (size.height - w) / 2)
     val s = w * 0.14f
@@ -879,17 +880,22 @@ internal fun DrawScope.hushwordEmblem(color: Color) {
         val y = o.y + w * (0.16f + k * 0.2f)
         marks.forEachIndexed { i, m ->
             val tl = Offset(x0 + i * (s + g), y)
-            when (m) {
+            val f = if (p >= 1f) 1f else part(p, 0.12f + 0.045f * (k * FIVE + i), 0.26f + 0.045f * (k * FIVE + i))
+            val before = if (p >= 1f) 0f else 1f - part(p, 0f, 0.1f)
+            val color = if (f >= 0.5f) color else color.copy(alpha = before)
+            if (f < 0.5f) scale(1f, 1f - 2 * f, tl + Offset(s / 2, s / 2)) { drawRoundRect(color.copy(alpha = 0.4f * (1 - before)), tl, Size(s, s), r, style = Stroke(w * 0.02f)) }
+            if (f >= 0.5f || before > 0f) scale(1f, if (f >= 0.5f) 2 * f - 1 else 1f, tl + Offset(s / 2, s / 2)) { when (m) {
                 'g' -> drawRoundRect(color, tl, Size(s, s), r)
                 'y' -> { drawRoundRect(color, tl, Size(s, s), r, style = Stroke(w * 0.022f)); drawPath(Path().apply { moveTo(tl.x, tl.y); lineTo(tl.x, tl.y + s); lineTo(tl.x + s, tl.y + s); close() }, color) }
-                else -> drawRoundRect(color.copy(alpha = 0.4f), tl, Size(s, s), r, style = Stroke(w * 0.02f))
-            }
+                else -> drawRoundRect(color.copy(alpha = color.alpha * 0.4f), tl, Size(s, s), r, style = Stroke(w * 0.02f))
+            } }
         }
     }
     val y = o.y + w * 0.84f
-    drawLine(color, Offset(x0 - w * 0.04f, y), Offset(x0 + FIVE * s + 4 * g + w * 0.02f, y), w * 0.03f, StrokeCap.Round)
-    drawCircle(color, w * 0.045f, Offset(x0 - w * 0.04f, y))
-    drawCircle(color, w * 0.045f, Offset(x0 + FIVE * s + 4 * g + w * 0.04f, y))
+    val from = x0 - w * 0.04f; val to = from + (FIVE * s + 4 * g + w * 0.08f) * if (p >= 1f) 1f else part(p, 0.86f, 0.99f)
+    if (to > from) drawLine(color, Offset(from, y), Offset(to, y), w * 0.03f, StrokeCap.Round)
+    drawCircle(color, w * 0.045f, Offset(from, y))
+    if (to > from) drawCircle(color, w * 0.045f, Offset(to, y))
 }
 
 /** Waiting for the others: one knot for each, open until they finish; the newest closes before the eyes. */

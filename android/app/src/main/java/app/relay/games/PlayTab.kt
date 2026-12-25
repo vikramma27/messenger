@@ -1,9 +1,13 @@
 package app.relay.games
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -42,6 +47,7 @@ import app.relay.ui.Ui
 import app.relay.ui.Dyed
 import app.relay.ui.cloth
 import app.relay.ui.gameName
+import app.relay.ui.shared
 import app.relay.core.Room as Table
 
 /** All games, in the order in which they are shown. */
@@ -52,8 +58,12 @@ val gameKinds = listOf("words", "beads", "ludo", "vannam")
 /** The cloth at the top of a new game and of its lobby. */
 @Composable
 fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-        Emblem(kind, 104.dp, Ui.dye.onCloth)
+    // The cloth from the page of games becomes the head of this one, and the game plays its scene once.
+    val still = Ui.still
+    val scene = remember(kind) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(kind) { if (scene.value < 1f) scene.animateTo(1f, tween(2300, 420, LinearEasing)) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).shared("cloth/$kind", Shape.l, bounds = true).clip(Shape.l).cloth(Ui.dye.cloth).padding(22.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        Emblem(kind, 104.dp, Ui.dye.onCloth, Ui.dye.cloth) { scene.value }
         Column(Modifier.weight(1f)) { Say(crowd(kind), Type.label, color = Ui.dye.onCloth); Say(line, Type.body, Modifier.padding(top = 4.dp), Ui.dye.onCloth) }
     }
 }
@@ -91,7 +101,7 @@ fun PlayTab() {
 
     Column(Modifier.fillMaxSize()) {
         HomeBar("Play")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxSize()) { val page = maxHeight; val wide = maxWidth > 560.dp; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 val tables = all.values.sortedBy { it.id }
                 // What is shown is only as good as the last word of the service: say when that was, never "no games" when it is unknown.
@@ -117,16 +127,12 @@ fun PlayTab() {
                 }
                 Section(if (tables.isEmpty() && fresh) "Start a game with people you know" else "Start a game")
                 val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-                @Composable fun tile(kind: String, modifier: Modifier) = Dyed(gameDye(kind)) {
+                @Composable fun tile(kind: String) = Dyed(gameDye(kind)) {
                     val ink = Ui.dye.onCloth
-                    val make = Modifier.clip(Shape.l).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Start ${gameName(kind)}") { nav.go(Page.NewGame(kind)) }
-                    if (large) Row(modifier.then(make).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Emblem(kind, 64.dp, ink); Column { Say(gameName(kind), Type.title, color = ink); Say(crowd(kind), Type.caption, color = ink) } }
-                    else Column(modifier.then(make).padding(horizontal = 8.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) { Emblem(kind, 76.dp, ink); Say(gameName(kind), Type.titleSmall, Modifier.padding(top = 14.dp), ink, 1); Say(crowd(kind), Type.caption, color = ink, lines = 1) }
+                    Row(Modifier.clip(Shape.l).cloth(Ui.dye.cloth).clickable(role = Role.Button, onClickLabel = "Start ${gameName(kind)}") { nav.go(Page.NewGame(kind)) }.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { Emblem(kind, 64.dp, ink); Column { Say(gameName(kind), Type.title, color = ink); Say(crowd(kind), Type.caption, color = ink) } }
                 }
-                if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it, Modifier) } }
-                else Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) {
-                    listOf(2, 3).fold(gameKinds) { left, n -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { left.take(n).forEach { tile(it, Modifier.weight(1f)) } }; left.drop(n) }
-                }
+                if (large) Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { gameKinds.forEach { tile(it) } }
+                else Loft(gameKinds, if (wide) 4 else 2, if (tables.isEmpty() && !wide) ((page - 270.dp) / 2).coerceIn(172.dp, 240.dp) else 172.dp) { nav.go(Page.NewGame(it)) }
                 if (tables.isEmpty() && known) Say("Everybody plays on their own phone and in their own time: without a turn timer nobody is hurried. An invitation appears in the chat you choose. You can also play against the app.", Type.body, Modifier.padding(20.dp), Ui.c.text2)
                 val done = tables.filter { it.status == "done" }
                 HeadToHeadSection(done.size)
@@ -137,7 +143,7 @@ fun PlayTab() {
                     TableRow(t, place(t), result, { acts.run { graph.tables.leave(t.id) } }) { nav.go(Page.Game(t.id)) }
                 }
             }
-        }
+        } }
     }
 }
 

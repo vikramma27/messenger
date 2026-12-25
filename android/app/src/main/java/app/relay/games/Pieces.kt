@@ -46,6 +46,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
 import app.relay.core.GameEvent
 import app.relay.ui.LocalActs
 import app.relay.ui.Say
@@ -218,9 +220,10 @@ fun TableLayout(square: Boolean = true, header: @Composable () -> Unit, board: @
     }
 }
 
-/** Each game's own small drawing. */
+/** Each game's own small drawing. [play] runs from 0 to 1 through a short scene of the game; at 1 it stands as always. [ground] is the colour behind it. */
 @Composable
-fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
+fun Emblem(kind: String, side: Dp, color: Color, ground: Color = Color.Transparent, play: () -> Float = { 1f }) = Canvas(Modifier.size(side)) {
+    val p = play()
     val w = size.minDimension
     val line = Stroke(w * 0.06f)
     when (kind) {
@@ -234,20 +237,33 @@ fun Emblem(kind: String, side: Dp, color: Color) = Canvas(Modifier.size(side)) {
                 val at = Offset(from + if (k == 1 || k == 2) cell * 9 else 0f, from + if (k < 2) cell * 9 else 0f)
                 drawRoundRect(color.copy(alpha = 0.18f), at, Size(yard, yard), CornerRadius(w * 0.06f))
                 drawRoundRect(color, at + Offset(pen / 2, pen / 2), Size(yard - pen, yard - pen), CornerRadius(w * 0.05f), style = Stroke(pen))
-                seatShape(k, at + Offset(yard / 2, yard / 2), w * 0.055f, color)
+                // In its scene one piece leaves its yard and comes back to it at the end.
+                if (k > 0 || p >= 1f || p <= 0.04f) seatShape(k, at + Offset(yard / 2, yard / 2), w * 0.055f, color) else if (p > 0.9f) seatShape(k, at + Offset(yard / 2, yard / 2), w * 0.055f, color.copy(alpha = part(p, 0.9f, 1f)))
                 rotate(k * 90f) { for (n in 0 until 5) drawCircle(color, w * 0.02f, center + Offset(0f, cell * (2.6f + n * 1.1f))) }
             }
             rotate(45f) { drawRoundRect(color, center - Offset(cell * 1.15f, cell * 1.15f), Size(cell * 2.3f, cell * 2.3f), CornerRadius(w * 0.02f)) }
+            if (p in 0.04f..0.96f) {
+                // It hops from knot to knot along its lane, and home rings.
+                val way = listOf(Offset(from + yard / 2, from + cell * 9 + yard / 2)) + (4 downTo 0).map { center + Offset(0f, cell * (2.6f + it * 1.1f)) } + center
+                val s = part(p, 0.04f, 0.74f) * (way.size - 1); val i = s.toInt().coerceAtMost(way.size - 2); val f = s - i
+                val on = way[i] + (way[i + 1] - way[i]) * inOut(f.coerceIn(0f, 1f)) - Offset(0f, sin(PI.toFloat() * f.coerceIn(0f, 1f)) * w * 0.075f)
+                val home = part(p, 0.74f, 0.96f)
+                if (home < 1f) { drawCircle(ground, w * 0.1f * (1 - home), on); seatShape(0, on, w * 0.07f * (1 - home), color) }
+                if (home > 0f) for (n in 0..1) drawCircle(color.copy(alpha = (1 - home) * 0.8f), w * (0.12f + 0.12f * n + 0.22f * out3(home)), center, style = Stroke(w * 0.02f))
+            }
         }
-        "words" -> hushwordEmblem(color)
-        "beads" -> beadfallEmblem(color)
+        "words" -> hushwordEmblem(color, p)
+        "beads" -> beadfallEmblem(color, p)
         "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
-            rotate(turn, Offset(w / 2, w)) {
-                val at = Offset(w * 0.32f, w * 0.18f)
+            // The hand closes, opens again, and the middle card is held up.
+            val open = if (p >= 1f) 1f else if (p < 0.24f) 1f - inOut(part(p, 0f, 0.24f)) else settle(part(p, 0.3f, 0.56f))
+            val held = if (i == 1) sin(PI.toFloat() * part(p, 0.62f, 0.98f)) * w * 0.13f else 0f
+            rotate(turn * open, Offset(w / 2, w)) {
+                val at = Offset(w * 0.32f, w * 0.18f - held)
                 val card = Size(w * 0.36f, w * 0.54f)
                 drawRoundRect(color.copy(alpha = 0.18f), at, card, CornerRadius(w * 0.06f))
                 drawRoundRect(color, at, card, CornerRadius(w * 0.06f), line)
-                seatShape(i + 1, Offset(w * 0.5f, w * 0.42f), w * 0.08f, color)
+                seatShape(i + 1, Offset(w * 0.5f, w * 0.42f - held), w * 0.08f, color)
             }
         }
         else -> drawCircle(color, w * 0.3f, style = line)

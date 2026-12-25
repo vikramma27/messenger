@@ -157,6 +157,7 @@ fun ChatList() {
     BackHandler(searching) { searching = false }
     if (searching) return Search(all.orEmpty().filter { !it.chat.locked }) { searching = false }
 
+    val few = filter == Filter.All && shown.size in 1..5 && picked.isEmpty() && room() == Room.COMPACT
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (picked.isNotEmpty()) PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() }
@@ -164,7 +165,7 @@ fun ChatList() {
             ConnectionBanner()
             when {
                 all == null -> Skeleton()
-                else -> LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 88.dp)) {
+                else -> Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 88.dp)) {
                     item("chips") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
                             Chip("All", filter == Filter.All) { filter = Filter.All }
@@ -194,6 +195,7 @@ fun ChatList() {
                             }
                         }
                     }
+                    if (few && shown.size <= 2) item("more") { Item("Bring somebody in", "A code or a link for one person", R.drawable.ic_person_add, Modifier.padding(start = 26.dp)) { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
@@ -205,6 +207,9 @@ fun ChatList() {
                             }
                         }
                     }
+                }
+                    // The threads of these few chats run on through the empty page to the pencil.
+                    if (few) LooseEnds(list, shown.last().chat.id, shown.map { dyeOf(it.chat.id).solid }, Modifier.matchParentSize())
                 }
             }
         }
