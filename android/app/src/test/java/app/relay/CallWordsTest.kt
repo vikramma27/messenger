@@ -10,8 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
@@ -117,7 +121,8 @@ class CallWordsTest {
         says(t); rule.see(t); rule.shot("words-come")
         rule.mainClock.advanceTimeBy(stays(t) - 2_500); rule.waitForIdle(); assertTrue("too soon: ${rule.words()}", t in rule.words())
         rule.mainClock.advanceTimeBy(4_000); rule.waitForIdle(); rule.gone(t)
-        // it is still there for whoever wants to answer
+        // it is still there for whoever wants to answer; the buttons have stepped aside meanwhile
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
         rule.tap("Write to Contact"); rule.see(t)
         assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
     }

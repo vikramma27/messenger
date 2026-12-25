@@ -587,7 +587,7 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
         if (c.writing) WriteLine(c, words)
-        else WriteHandle(c, words, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
+        else if (c.stage == Stage.ON && !c.held) WriteHandle(c, words, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
         if (!c.writing) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
             val share = Modifier.weight(1f) // five equal parts, or the last one is squeezed on a narrow phone
             @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, modifier = share, onClick = act)
