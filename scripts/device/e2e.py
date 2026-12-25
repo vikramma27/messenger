@@ -196,8 +196,6 @@ def press(name):
     """A round button of the call page: the button is above its name."""
     if not emu.find(name, True): emu.swipe(540, 1400, 541, 1400, 60); time.sleep(.8) # a running video hides its buttons until it is touched
     b = see(name, 20, True)[3]; sh(f'input tap {(b[0]+b[2])//2} {b[1]-110}'); time.sleep(0.6)
-def hang():
-    callpage(A); press('End'); time.sleep(3); print('after the end:', words()[:8]); print(sh("dumpsys notification --noredact | grep -E 'android.callType'", ok=False) or 'no call notification left')
 
 def typed(minutes=4):
     """In the sheet 'Send later': types a time some minutes from now, and gives that moment. The waiting is real, because a clock

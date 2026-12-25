@@ -100,12 +100,19 @@ def calm(most=240):
         quiet = quiet + 1 if busy and busy[-1] > cores * 0.6 else 0
         time.sleep(3)
     print('calm' if quiet >= 3 else 'still busy', round(most - (end - time.time())), 's', flush=True)
-def stuck():
-    """Every time an app did not answer for five seconds: which one, why, and what its main thread did then."""
-    l = [x for x in adb('logcat', '-d', '-s', 'ActivityManager:E', ok=False).splitlines() if 'ANR in' in x or 'Reason:' in x]
+def stuck(mine):
+    """Every time our app did not answer for five seconds: why, and what its main thread did then. Android's own apps (the start screen while
+    the phone starts) are only named."""
+    l, ours = [], False
+    for x in adb('logcat', '-d', '-s', 'ActivityManager:E', ok=False).splitlines():
+        if 'ANR in' in x:
+            ours = f'ANR in {mine}' in x
+            if not ours: print('not ours:', x[-120:], flush=True)
+        if ours and ('ANR in' in x or 'Reason:' in x): l.append(x)
     adb('root', ok=False); time.sleep(3)
-    for f in sh('ls /data/anr', ok=False).split()[:3]:
-        t = sh(f'cat /data/anr/{f}', ok=False); i = t.find('"main"')
+    for f in sh('ls /data/anr', ok=False).split()[:8]:
+        t = sh(f'cat /data/anr/{f}', ok=False); i = t.find('"main"'); who = re.search(r'Cmd line: (\S+)', t)
+        if who and not who.group(1).startswith(mine): continue
         if i >= 0: l += ['-- ' + f] + t[i:i + 2500].splitlines()
     return l
 def stop(): adb('emu', 'kill', ok=False)
