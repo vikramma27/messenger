@@ -140,7 +140,7 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | 5.3 | cost analysis | ok | [COST_AND_MAINTENANCE](COST_AND_MAINTENANCE.md) |
 | 5.3 | calls, TURN, without recurring cost | part | TURN is optional and capped; without it some calls fail |
 | 6.3 | AICore, other models replaceable | ok | the library for the phone's own model is not open source |
-| 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` for Windows was never played by a workflow. Recovery: `recovery.mjs` is tested and `deploy.mjs` is what the workflow Service uses, `recover.sh` around them is played with stand-ins (`recover.test.ts`), `recover.ps1` for Windows never was. Deployment needs a Cloudflare account, a token and a GitHub secret |
+| 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` on an empty Windows computer by the same workflow |
 | 7 | automated database migrations | ok | service: a migration list; phone: Room, version 3, both steps made by Room and tested |
 | 8 | original design, dark and light, tablets, accessibility | part | Loom; no real tablet, no foldable, and nobody has listened to it with TalkBack |
 | 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
