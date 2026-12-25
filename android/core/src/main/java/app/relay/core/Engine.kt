@@ -381,7 +381,9 @@ class Engine(
 
     internal suspend fun topUpKeys() {
         val counts = net().keyCounts()
-        tx { crypto.topUp(counts) }?.let { net().putKeys(it) }
+        val up = tx { crypto.topUp(counts) } ?: return
+        try { net().putKeys(up) } catch (x: Refused) { if (x.status == 400) tx { crypto.refused() }; throw x }
+        tx { crypto.accepted(up) }
     }
 
     internal suspend fun attempt(block: suspend () -> Unit) {
