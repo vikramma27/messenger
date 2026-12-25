@@ -14,7 +14,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -41,6 +40,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -115,6 +115,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectableGroup
 import app.relay.R
 import kotlinx.coroutines.Dispatchers
@@ -143,35 +144,45 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
     val c = Ui.c
     val (bg, fg) = when (kind) { Btn.PRIMARY -> c.ink to c.onInk; Btn.OUTLINE -> Color.Transparent to c.text; Btn.TONAL -> (if (small) c.surface else c.surface2) to c.text; Btn.TEXT -> Color.Transparent to c.text; Btn.DANGER -> c.danger to c.onDanger }
     val shape = if (small) Shape.s else Shape.button
+    // Not possible yet: a filled button becomes an empty place on the paper with readable words, not a grey block that looks broken.
+    val filled = kind == Btn.PRIMARY || kind == Btn.DANGER
+    val ground = if (!enabled && filled) c.surface2 else bg
+    val words = if (enabled) fg else c.text3
     val touch = remember { MutableInteractionSource() }
     val down by touch.collectIsPressedAsState()
     val press by animateFloatAsState(if (down && !Ui.still) 0.97f else 1f, Motion.soft(), label = "press")
     Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
-            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).alpha(if (enabled) 1f else 0.38f).clip(shape).background(bg)
-                .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, c.lineStrong, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
+            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
+                .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
                 .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,
         ) {
-            if (busy) { Spinner(18.dp, fg); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = if (small) 18.dp else 22.dp, tint = fg); Spacer(Modifier.size(8.dp)) }
-            Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = fg, align = TextAlign.Center)
+            if (busy) { Spinner(18.dp, words); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = if (small) 18.dp else 22.dp, tint = words); Spacer(Modifier.size(8.dp)) }
+            Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = words, align = TextAlign.Center)
         }
     }
+}
+
+/** Counts from 0 to [to] again and again, to be read while drawing. Without movement nothing runs at all, and it stays at 0. */
+@Composable
+internal fun endless(to: Float, millis: Int, label: String, on: Boolean = true): () -> Float {
+    if (!on || Ui.still) return { 0f }
+    val x = rememberInfiniteTransition(label = label).animateFloat(0f, to, infiniteRepeatable(tween(millis, easing = LinearEasing)), label = label)
+    return { x.value }
 }
 
 /** The app's own waiting sign: a loop of thread that runs around itself. */
 @Composable
 fun Spinner(size: Dp = 24.dp, color: Color = Ui.dye.solid) {
-    val still = Ui.still
-    val t = rememberInfiniteTransition(label = "wait")
-    val turn by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "turn")
+    val turn = endless(1f, 1300, "wait")
     Canvas(Modifier.size(size).semantics { contentDescription = "Please wait" }) {
         val w = this.size.minDimension / 9; val r = this.size.minDimension / 2 - w; val m = center
         // A lying eight, drawn as one line of a third of its length.
         fun at(u: Float): Offset { val a = u * 2 * Math.PI; val d = 1 + kotlin.math.sin(a) * kotlin.math.sin(a); return Offset((m.x + r * kotlin.math.cos(a) / d).toFloat(), (m.y + 1.5 * r * kotlin.math.sin(a) * kotlin.math.cos(a) / d).toFloat()) }
         fun line(from: Float, share: Float) = androidx.compose.ui.graphics.Path().apply { for (i in 0..40) { val o = at(from + share * i / 40); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
         drawPath(line(0f, 1f), color.copy(alpha = 0.22f), style = Stroke(w))
-        drawPath(line(if (still) 0f else turn, 0.36f), color, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        drawPath(line(turn(), 0.36f), color, style = Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
     }
 }
 
@@ -179,10 +190,10 @@ fun Spinner(size: Dp = 24.dp, color: Color = Ui.dye.solid) {
 @Composable
 fun Asking(size: Dp, color: Color) {
     val still = Ui.still
-    val t = rememberInfiniteTransition(label = "ask")
-    val turn by t.animateFloat(0f, 5f, infiniteRepeatable(tween(6000, easing = LinearEasing)), label = "turn")
+    val run = endless(5f, 6000, "ask")
     Canvas(Modifier.size(size).semantics { contentDescription = FILE_ASKED }) {
         val r = this.size.minDimension / 2; val dot = r / 6; val m = center
+        val turn = run()
         val now = if (still) 0 else turn.toInt().coerceAtMost(4)
         val out = if (still) 1f else kotlin.math.sin((turn - now) * Math.PI).toFloat()
         for (i in 0..4) {
@@ -286,9 +297,9 @@ fun Arrival(pulse: Any?, modifier: Modifier = Modifier, content: @Composable Box
 @Composable
 fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, period: Int = 1600, moving: Boolean = true, level: Float = 0f, color: Color = Ui.dye.solid) {
     val go = moving && !Ui.still
-    val t = rememberInfiniteTransition(label = "rings")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(period * count, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    val phase = endless(1f, period * count, "rings", go)
     Canvas(modifier) {
+        val p = phase()
         val r0 = inner.toPx()
         val reach = (size.minDimension / 2 - r0).coerceAtLeast(r0)
         for (i in 0 until count) {
@@ -299,6 +310,12 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 }
 
 // ---- layout pieces
+
+/** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
+@Composable
+fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
+    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
 /** The arrow of a page that is already leaving is still under the finger: a second quick touch must not close the next page too. */
@@ -318,7 +335,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) else Spacer(Modifier.size(14.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, if (onBack == null) Type.tab else if (title.length > 17 || !note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Whole(title, if (onBack == null) Type.tab else if (!note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
         actions()
     }
 }
@@ -328,6 +345,13 @@ fun Section(text: String, modifier: Modifier = Modifier) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
     modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
+
+/** Two things side by side, equally high; with large letters one below the other, so that no word is broken. */
+@Composable
+internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { one(Modifier.fillMaxWidth()); two(Modifier.fillMaxWidth()) }
+    else Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) { one(Modifier.weight(1f).fillMaxHeight()); two(Modifier.weight(1f).fillMaxHeight()) }
+}
 
 /** A group of rows on one quiet card. */
 @Composable
@@ -343,13 +367,14 @@ fun Item(
     val c = Ui.c
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
-            .alpha(if (enabled) 1f else 0.38f).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, tint = if (danger) c.danger else c.text2)
+        // What cannot be used now steps back, but its words can still be read.
+        if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
         Column(Modifier.weight(1f)) {
-            Say(title, Type.titleSmall, color = if (danger) c.danger else c.text)
-            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = c.text2)
+            Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
+            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
         }
         end?.invoke(this)
     }
@@ -483,29 +508,15 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     }
 }
 
-/** What an empty page says: what belongs here and how to begin. A loose thread waits to be tied. */
+/** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). */
 @Composable
 fun Empty(
     title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {},
     /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie. */
-    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, onClick: () -> Unit = {},
+    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, scene: Bare = Bare.LOOP, onClick: () -> Unit = {},
 ) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
-    val dye = Ui.dye.solid
-    // The thread is drawn out from the edge once, then its loose end swings and rests: it waits to be tied.
-    val still = Ui.still
-    val landed = LocalLanded.current // just after the start the thread is already there
-    val drawn = remember { Animatable(if (still || landed) 1f else 0f) }
-    val pluck = rememberPluck()
-    LaunchedEffect(Unit) { if (drawn.value < 1f) { drawn.animateTo(1f, tween(Film.DRAW, easing = Film.glide)); pluck.go() } }
-    Canvas(Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier)) { // two buttons need the room
-        if (!cord) return@Canvas
-        val w = size.width; val k = size.height / 190
-        val sway = 7.dp.toPx() * pluck.at(0.5f, 1f)
-        val p = androidx.compose.ui.graphics.Path().apply { moveTo(-12.dp.toPx(), 20 * k); cubicTo(w * 0.3f, 14 * k, w * 0.52f, 52 * k, w * 0.6f, 98 * k); cubicTo(w * 0.65f, 140 * k, w * 0.52f + sway / 2, 184 * k, w * 0.44f + sway, 166 * k); cubicTo(w * 0.4f + sway, 152 * k, w * 0.47f + sway, 128 * k, w * 0.55f + sway, 138 * k) }
-        val share = drawn.value
-        if (share >= 1f) cord(p, dye, 7.dp.toPx())
-        else if (share > 0f) { val m = androidx.compose.ui.graphics.PathMeasure(); m.setPath(p, false); val part = androidx.compose.ui.graphics.Path(); m.getSegment(0f, m.length * share, part, true); cord(part, dye, 7.dp.toPx()) }
-    }
+    val place = Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier) // two buttons need the room
+    if (cord) BareSign(scene, place) else Spacer(place)
     // On a wide screen the words hang below the loop, on a phone they begin at the edge.
     BoxWithConstraints { Column(Modifier.padding(start = if (maxWidth > 520.dp) maxWidth * 0.42f else 24.dp, end = 24.dp), Arrangement.spacedBy(10.dp)) {
         Say(title, Type.headline, Modifier.semantics { heading() })
@@ -518,10 +529,10 @@ fun Empty(
 /** Grey rows in the shape of what is coming. */
 @Composable
 fun Skeleton(rows: Int = 8) = Column(Modifier.fillMaxWidth()) {
-    val still = Ui.still
-    val a by rememberInfiniteTransition(label = "load").animateFloat(0.6f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "alpha")
-    repeat(rows) {
-        Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp).alpha(if (still) 0.8f else a), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val time = endless(2f, 2400, "load")
+    repeat(rows) { i ->
+        // The light runs down the rows, one after another, as a hand strokes over cloth.
+        Row(Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 16.dp).graphicsLayer { alpha = 0.8f - 0.2f * kotlin.math.cos((time() - i * 0.16f) * Math.PI).toFloat() * (if (time() == 0f) 0f else 1f) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.surface2))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(140.dp, 14.dp).clip(Shape.xs).background(Ui.c.surface2))

@@ -91,8 +91,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
-            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }
-            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp)) }
+            if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
+            if (text.isBlank()) item { Empty("Search on this phone", "Your messages are read only here. The service cannot search them.", Modifier.heightIn(max = 360.dp), scene = Bare.LENS) }
         }
     }
 }

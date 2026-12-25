@@ -582,12 +582,12 @@ fun Trouble(text: String, action: String? = null, above: @Composable () -> Unit 
 
 /** White or dark signs on the system bars, as the room needs. */
 @Composable
-internal fun LightBars(dark: Boolean = true) {
+internal fun LightBars(dark: Boolean = true, bottom: Boolean = true) {
     val host = LocalHost.current ?: return
     val night = Ui.c.dark
-    androidx.compose.runtime.DisposableEffect(dark, night) {
+    androidx.compose.runtime.DisposableEffect(dark, night, bottom) {
         val c = androidx.core.view.WindowCompat.getInsetsController(host.window, host.window.decorView)
-        c.isAppearanceLightStatusBars = !dark; c.isAppearanceLightNavigationBars = !dark
+        c.isAppearanceLightStatusBars = !dark; if (bottom) c.isAppearanceLightNavigationBars = !dark
         onDispose { c.isAppearanceLightStatusBars = !night; c.isAppearanceLightNavigationBars = !night }
     }
 }

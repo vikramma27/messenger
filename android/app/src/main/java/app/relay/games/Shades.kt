@@ -78,6 +78,7 @@ import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.cloth
 import app.relay.ui.haptics
 import kotlinx.coroutines.flow.first
@@ -891,7 +892,7 @@ fun Shades(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> U
                             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                         ) {
                             Box(Modifier.clip(Shape.full).background(Color.White).padding(3.dp)) { SuitMark(sk, 16.dp) }
-                            Say(suitName(colour), Type.label, color = Color.White, lines = 1)
+                            Whole(suitName(colour), Type.label, color = Color.White, least = 0.5f)
                         }
                     }
                 }
@@ -934,7 +935,7 @@ private fun RailKey(label: String, enabled: Boolean, lit: Boolean, modifier: Mod
         modifier.fillMaxHeight().clip(Shape.s).background(bg).border(1.dp, if (enabled) c.lineStrong else c.line, Shape.s)
             .clickable(enabled = enabled, role = Role.Button, onClick = press).graphicsLayer { alpha = if (enabled) 1f else 0.45f }.padding(horizontal = 8.dp),
         Alignment.Center,
-    ) { Say(label, Type.label, color = fg, lines = 1, align = TextAlign.Center) }
+    ) { Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = fg) }
 }
 
 /** Somebody's hand, face down: one back for every card, fanned tighter the more there are; past a dozen the number says it. */

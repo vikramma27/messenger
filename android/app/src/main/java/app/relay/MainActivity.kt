@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,9 +55,10 @@ class MainActivity : FragmentActivity() {
             val open = state as? Graph.State.Open
             val s = open?.engine?.settings?.collectAsStateWithLifecycle()?.value
             val dark = when (s?.theme) { Theme.LIGHT -> false; Theme.DARK, Theme.BLACK -> true; else -> androidx.compose.foundation.isSystemInDarkTheme() }
-            LaunchedEffect(dark) {
+            DisposableEffect(dark) { // before the pages: one that stands on cloth or on black sets its own signs after this
                 val style = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0x66000000)
                 enableEdgeToEdge(style, style)
+                onDispose { }
             }
             LaunchedEffect(s?.hideScreen, s?.lock) { secure(); if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(s?.lock != true) }
             AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { Root(this, state) }

@@ -1,5 +1,18 @@
 package app.relay.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
@@ -22,8 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,18 +82,19 @@ fun StarredPage() {
     Column(Modifier.fillMaxSize()) {
         TopBar("Starred messages", { nav.back() })
         val list = all
-        if (list == null) Skeleton() else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.")
+        if (list == null) Skeleton() else if (list.isEmpty()) Empty("No stars yet", "Press a message for long and choose the star to find it again here.", scene = Bare.STAR)
         else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(list, { it.message.id }) { x ->
                 val m = x.message
-                Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { nav.go(Page.Talk(m.chat, m.guid)) }.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Avatar(m.chat, names[m.chat].orEmpty(), null, 40.dp)
                     Column(Modifier.weight(1f)) {
-                        Say(listOf(names[m.chat] ?: "Chat", moment(c, m.at)).joinToString(" · "), Type.caption, color = Ui.c.text3, lines = 1)
+                        Say(listOf(names[m.chat] ?: "Chat", moment(c, m.at)).joinToString(" · "), Type.caption, color = dyeOf(m.chat).solid, lines = 1)
                         Say(preview(m, x.files.firstOrNull()?.kind ?: -1), Type.body, lines = 4)
                     }
                     IconBtn(R.drawable.ic_star_fill, "Take the star away", tint = Ui.c.ink) { a.run { chats.star(listOf(m), false) } }
                 }
-                Line()
+                Line(Modifier.padding(start = 70.dp))
             }
         }
     }
@@ -110,15 +123,26 @@ fun ListsPage() {
         Column(Modifier.fillMaxSize()) {
             TopBar("Lists", { nav.back() })
             val list = all
-            if (list == null) Skeleton() else if (list.isEmpty()) Empty("No lists yet", "Shopping, packing, plans: everybody in the chat adds to the same list and ticks things off.", action = "New list") { where = true }
+            if (list == null) Skeleton() else if (list.isEmpty()) Empty("No lists yet", "Shopping, packing, plans: everybody in the chat adds to the same list and ticks things off.", action = "New list", scene = Bare.TICKS) { where = true }
             else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(list, { it.id }) { l ->
                     val items by remember(l.id) { a.dao.itemsFlow(l.id) }.collectAsStateWithLifecycle(emptyList())
-                    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface).clickable { nav.go(Page.OneList(l.id)) }.padding(18.dp), Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Say(l.title, Type.titleSmall, Modifier.weight(1f), lines = 1); if (items.isNotEmpty()) Say("${items.count { it.done }} of ${items.size}", Type.label, color = Ui.c.text2) }
-                        Say(if (l.chat == me?.id) "Only you" else names[l.chat] ?: "Chat", Type.caption, color = Ui.c.text3)
-                        items.filter { !it.done }.take(3).forEach { Say("•  ${it.text}", Type.bodySmall, color = Ui.c.text2, lines = 1) }
-                        if (items.isNotEmpty() && items.all { it.done }) Say("Everything is done", Type.bodySmall, color = Ui.c.success)
+                    Dyed(l.chat) {
+                        val dye = Ui.dye.solid; val c = Ui.c
+                        val share = if (items.isEmpty()) 0f else items.count { it.done } / items.size.toFloat()
+                        // Its thread runs along the foot of the card, whole as far as things are done.
+                        Column(Modifier.fillMaxWidth().clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).clickable { nav.go(Page.OneList(l.id)) }.drawBehind {
+                            val y = size.height - 16.dp.toPx(); val from = 20.dp.toPx(); val to = size.width - 20.dp.toPx(); val at = from + (to - from) * share
+                            if (items.isEmpty()) return@drawBehind
+                            if (share < 1f) drawLine(c.lineStrong, Offset(at, y), Offset(to, y), 1.6.dp.toPx(), StrokeCap.Round, future())
+                            if (share > 0f) drawLine(dye, Offset(from, y), Offset(at, y), 3.dp.toPx(), StrokeCap.Round)
+                            knot(Offset(at, y), dye, c.surface, 6.dp.toPx(), open = share < 1f, ring = 2.dp.toPx())
+                        }.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = if (items.isEmpty()) 16.dp else 32.dp), Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Say(l.title, Type.title, Modifier.weight(1f), lines = 1); if (items.isNotEmpty()) Say("${items.count { it.done }} of ${items.size}", Type.label, color = c.text2) }
+                            Say(if (l.chat == me?.id) "Only you" else names[l.chat] ?: "Chat", Type.caption, color = dye)
+                            items.filter { !it.done }.take(3).forEach { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(9.dp).border(1.6.dp, dye, Shape.full)); Say(it.text, Type.bodySmall, color = c.text2, lines = 1) } }
+                            if (items.isNotEmpty() && items.all { it.done }) Say("Everything is done", Type.bodySmall, color = c.success)
+                        }
                     }
                 }
             }
@@ -167,16 +191,12 @@ fun ListPage(id: String) {
                 MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
         }
         val items = all
-        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f))
-        else LazyColumn(Modifier.weight(1f)) {
-            items(items, { it.id }) { x ->
-                Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else if (bucket) "Did it" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x) { now -> now.copy(done = !x.done) } } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.ink, Ui.c.lineStrong, Ui.c.onInk))
-                    Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
-                    IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { editing = x.id }
-                }
+        if (items == null || list == null) Skeleton() else if (items.isEmpty()) Empty("Nothing on it yet", if (bucket) "Write the first thing to do one day below." else "Write the first thing below.", Modifier.weight(1f), scene = Bare.TICKS)
+        else Dyed(list.chat) { LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
+            itemsIndexed(items, { _, x -> x.id }) { i, x ->
+                Bead(x.text, x.done, items.getOrNull(i - 1)?.done, items.getOrNull(i + 1)?.done, if (bucket) "Done one day" else "Done", Modifier.animateItem(), { a.run { chats.putItem(list, x) { now -> now.copy(done = !x.done) } } }) { editing = x.id }
             }
-        }
+        } }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Field(text, { text = it }, "", Modifier.weight(1f), "Add something", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), actions = KeyboardActions { add() })
             Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
@@ -187,6 +207,34 @@ fun ListPage(id: String) {
     }
     if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
     if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
+}
+
+/**
+ * One line of a list is a knot on the list's thread: an open ring while it is still to do, tied when it is done. Between two things that are
+ * done the thread is whole, towards what is to come it is dashed. [before] and [after]: whether its neighbours are done, null at the ends.
+ */
+@Composable
+internal fun Bead(text: String, done: Boolean, before: Boolean?, after: Boolean?, word: String, modifier: Modifier = Modifier, onTurn: () -> Unit, onEdit: () -> Unit) {
+    val c = Ui.c; val dye = Ui.dye.solid
+    val tied by animateFloatAsState(if (done) 1f else 0f, if (Ui.still) snap() else Motion.tie(), label = "tie")
+    val tap = haptics()
+    Row(
+        modifier.fillMaxWidth().toggleable(done, role = Role.Checkbox) { tap.play(Tap.PICK); onTurn() }.semantics { stateDescription = if (done) word else "To do" }.drawBehind {
+            val m = Offset(34.dp.toPx(), size.height / 2); val r = 10.dp.toPx()
+            fun part(from: Float, to: Float, whole: Boolean) = thread(Offset(m.x, from), Offset(m.x, to), if (whole) dye else c.lineStrong, (if (whole) 3 else 2).dp.toPx(), effect = if (whole) null else future())
+            if (before != null) part(0f, m.y - r, before && done)
+            if (after != null) part(m.y + r, size.height, done && after)
+            knot(m, dye, c.bg, r, open = true, ring = 2.5.dp.toPx())
+            if (tied > 0f) {
+                drawCircle(dye, r * tied.coerceAtMost(1.12f), m)
+                val k = tied.coerceIn(0f, 1f); val s = 4.dp.toPx() * k // a sign as well as a colour
+                drawLine(c.bg, m + Offset(-s, 0f), m + Offset(-s * 0.2f, s * 0.8f), 2.dp.toPx(), StrokeCap.Round); drawLine(c.bg, m + Offset(-s * 0.2f, s * 0.8f), m + Offset(s, -s * 0.7f), 2.dp.toPx(), StrokeCap.Round)
+            }
+        }.heightIn(min = 60.dp).padding(start = 60.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Say(text, if (done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 10.dp), if (done) c.text3 else c.text)
+        IconBtn(R.drawable.ic_edit, "Change $text", tint = c.text3, onClick = onEdit)
+    }
 }
 
 /** A sheet with one field. */
@@ -238,17 +286,23 @@ fun RemindersPage() {
         Column(Modifier.fillMaxSize()) {
             TopBar("Reminders", { nav.back() })
             val list = all
-            if (list == null) Skeleton() else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder") { new = true }
-            else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
-                items(list + if (see) hidden else emptyList(), { it.id }) { r ->
-                    Item(r.text, listOfNotNull(if (r.missed != app.relay.core.Missed.NO) "Missed" else null, dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
-                        IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } }
-                        IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.ink) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }
-                    }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } ?: run { words = r.id } }
-                }
-                if (hidden.isNotEmpty() && !see) item("hidden") {
-                    Item("Reminders in hidden chats", if (hidden.size == 1) "1 reminder. Confirm that it is you to see it." else "${hidden.size} reminders. Confirm that it is you to see them.", R.drawable.ic_visibility_off) {
-                        if (host == null) see = true else if (host.canLock()) host.confirm("Show hidden reminders") { see = true } else nav.go(Page.Archive(true))
+            if (list == null) Skeleton() else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder", scene = Bare.BELL) { new = true }
+            else {
+                val ink = Ui.c.ink
+                // The same picture as the messages that wait for their time: a dashed thread for what is to come, and a tie for each moment.
+                LazyColumn(Modifier.weight(1f).drawBehind { val x = 22.dp.toPx(); thread(Offset(x, 0f), Offset(x, size.height), ink, 2.4.dp.toPx(), effect = future()) }, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    (list + if (see) hidden else emptyList()).groupBy { if (it.missed != app.relay.core.Missed.NO) "Earlier" else day(it.at) }.forEach { (d, some) ->
+                        item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }, color = if (d == "Earlier") Ui.c.danger else Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
+                        items(some, { it.id }) { r ->
+                            Due(r, if (r.missed != app.relay.core.Missed.NO) "Missed · ${dayAndTime(c, r.at)}" else clock(c, r.at), r.chat?.let { names[it] }, Modifier.animateItem(),
+                                { askTime(c, r.at) { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } },
+                                { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } ?: run { words = r.id } }
+                        }
+                    }
+                    if (hidden.isNotEmpty() && !see) item("hidden") {
+                        Item(modifier = Modifier.padding(start = 28.dp, top = 8.dp), title = "Reminders in hidden chats", note = if (hidden.size == 1) "1 reminder. Confirm that it is you to see it." else "${hidden.size} reminders. Confirm that it is you to see them.", icon = R.drawable.ic_visibility_off) {
+                            if (host == null) see = true else if (host.canLock()) host.confirm("Show hidden reminders") { see = true } else nav.go(Page.Archive(true))
+                        }
                     }
                 }
             }
@@ -258,6 +312,29 @@ fun RemindersPage() {
     all?.find { it.id == words }?.let { r -> Words2("Remind me of", r.text, 200, { words = 0 }) { t -> words = 0; a.run { engine.tx { put(r.copy(text = t)) }; app.relay.work.Timers.plan(c, engine) } } }
     // The words stay until a time is chosen: whoever closes the calendar is back at them.
     if (new) Words2("Remind me of", "", 200, { new = false }) { t -> askTime(c, System.currentTimeMillis() + 3_600_000) { if (it > System.currentTimeMillis()) new = false; save(Reminder(text = t, at = it)) } }
+}
+
+/** One reminder, tied to the thread at its time. A touch leads to its message, or to its words. */
+@Composable
+private fun Due(r: Reminder, time: String, chat: String?, modifier: Modifier, onTime: () -> Unit, onDone: () -> Unit, onOpen: () -> Unit) {
+    val c = Ui.c
+    val missed = r.missed != app.relay.core.Missed.NO
+    val dye = if (missed) c.danger else r.chat?.let { dyeOf(it).solid } ?: c.ink
+    Column(
+        modifier.fillMaxWidth().drawBehind {
+            val at = Offset(22.dp.toPx(), 40.dp.toPx())
+            drawLine(dye, at, Offset(45.dp.toPx(), at.y), 2.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
+            knot(at, dye, c.bg, 6.dp.toPx(), open = true, ring = 2.2.dp.toPx())
+        }.padding(start = 44.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).clip(Shape.l).background(c.surface).border(1.2.dp, c.line, Shape.l).clickable(onClick = onOpen).padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Say(time, Type.titleSmall, Modifier.weight(1f), if (missed) c.danger else c.text, 1)
+            if (chat != null) Say(chat, Type.caption, Modifier.widthIn(max = 150.dp), dye, 1)
+        }
+        Say(r.text, Type.body, color = c.text, lines = 4)
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp)) { Button("Done", kind = Btn.TONAL, small = true, icon = R.drawable.ic_check, onClick = onDone); Button("Another time", kind = Btn.TONAL, small = true, onClick = onTime) }
+    }
 }
 
 // ---- choosing chats: sharing from other apps, forwarding, new lists
@@ -273,7 +350,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
     var text by rememberSaveable { mutableStateOf("") }
     val list = chats
     Column(modifier.fillMaxWidth()) {
-        Field(text, { text = it }, "Search", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
+        Field(text, { text = it }, "", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), "Search", start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) })
         fun fits(s: String) = text.isBlank() || s.contains(text.trim(), true)
         fun turn(id: String) { if (id !in picked && most > 1 && picked.size >= most) return a.say("Up to $most chats at once."); onChange(if (id in picked) picked - id else if (most == 1) setOf(id) else picked + id) }
         @Composable fun row(id: String, name: String, picture: String?, group: Boolean) = Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { turn(id) }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {

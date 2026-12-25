@@ -154,7 +154,7 @@ fun TogetherPage(chat: String) {
             if (lists!!.isEmpty() && nudges!!.isEmpty()) return@Column Empty(
                 "Nothing kept here yet",
                 if (mine) "Lists, notes and reminders for yourself." else "What you keep here is the same on every phone of this chat, also when one is offline. A reminder rings on the other phone at the time you choose.",
-                action = "New reminder", second = "New list or note", onSecond = { new = true },
+                action = "New reminder", second = "New list or note", onSecond = { new = true }, scene = Bare.TICKS,
             ) { nav.go(Page.Nudge(chat)) }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 112.dp)) {
                 val ns = nudges.orEmpty()
