@@ -139,11 +139,11 @@ data class Room(
     val settlesIn: Long = 0,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft], [startsIn] and [settlesIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
-    /** Hushword: whether two play four words, one after the other (the host chooses before the start); null from a service that does not know it. */
+    /** Hushword: whether two or more play four words, one after the other (the host chooses before the start); null from a service that does not know it. */
     val four: Boolean? = null,
 ) {
     /**
-     * Four words are Hushword between two. While they are played the service says so in place of the kind, so that an older app says
+     * Four words are Hushword for two and more. While they are played the service says so in place of the kind, so that an older app says
      * "unknown game" instead of drawing them wrongly.
      */
     val fourWords: Boolean get() = plays == FOUR_WORDS

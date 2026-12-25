@@ -64,11 +64,11 @@ async function until<T>(what: string, f: () => Promise<T | null | undefined | fa
 }
 
 describe("Hushword for two: who plays four words", () => {
-  it("exactly two seats whose apps know it; everybody else plays the one word", async () => {
+  it("two to six seats whose apps know it; alone, with an older app, or when the host wants it, it is the one word", async () => {
     await run(SLOW, async (s) => {
       const kinds: [string, boolean[], { bots?: number; set?: object }, string][] = [
         ["two people", [true, true], {}, "words4"], ["one person and the computer", [true], { bots: 1 }, "words4"], ["alone", [true], {}, "words"],
-        ["three people", [true, true, true], {}, "words"], ["one and two computers", [true], { bots: 2 }, "words"],
+        ["three people", [true, true, true], {}, "words4"], ["one and five computers", [true], { bots: 5 }, "words4"], ["three, one with an older app", [true, true, false], {}, "words"],
         ["the guest has an older app", [true, false], {}, "words"], ["the host has an older app", [false, true], {}, "words"], ["an older app and the computer", [false], { bots: 1 }, "words"],
         ["the host chose the one word", [true, true], { set: { four: false } }, "words"],
       ];
@@ -146,6 +146,29 @@ describe("Hushword for two: one word after the other", () => {
       assert.equal(a.take("live").length, 0, "only letters at one of the four words");
       const v = await t.see(0);
       assert.ok(!JSON.stringify(v).includes("draft") && !JSON.stringify(v).includes("\"cra\""));
+    });
+  });
+
+  it("three at the table: each hears the letters of both others, all race for the same rows, and when one leaves the others go on", async () => {
+    await run(SLOW, async (s) => {
+      const t = await seated(s, [true, true, true], { start: false });
+      await there(t);
+      await t.op(0, "start");
+      await pause(1000);
+      for (const p of t.all) p.take("live");
+      t.all[1]!.frame({ t: "tell", room: t.rm.id, what: "draft", value: draftOf(0, "cr") });
+      t.all[2]!.frame({ t: "tell", room: t.rm.id, what: "draft", value: draftOf(0, "st") });
+      await pause(300);
+      const told = (i: number): string[] => t.all[i]!.take("live").filter((x) => x.what === "draft" && x.value > 0).map((x) => `${x.seat}:${x.value}`).sort();
+      const [cr, st] = [`1:${draftOf(0, "cr")}`, `2:${draftOf(0, "st")}`];
+      assert.deepEqual([told(0), told(1), told(2)], [[cr, st], [st], [cr]]);
+      const same = await Promise.all([0, 1, 2].map((i) => t.guess(i, 0, plain[i]!)));
+      assert.deepEqual(same.map((x) => x.status), [200, 200, 200]);
+      for (const i of [0, 1, 2]) { const v = await t.see(i); assert.equal(v.game.tries, 8); assert.deepEqual(v.game.cloths[0].rows.map((r: any) => r.by).sort(), [0, 1, 2]); }
+      await t.op(2, "leave");
+      const v = await t.see(0);
+      assert.deepEqual([v.status, v.game.players.map((p: any) => p.out)], ["playing", [false, false, true]]);
+      assert.equal((await t.guess(1, 0, plain[3]!)).status, 200);
     });
   });
 

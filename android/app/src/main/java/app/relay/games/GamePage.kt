@@ -301,7 +301,7 @@ fun GamePage(room: String, secret: String) {
             Say("How to play ${gameName(t.kind)}", Type.title)
             if (t.fourNow()) fourRules.forEach { Say(it, Type.body) } else {
                 rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
-                if (t.four == true && t.status == "lobby") Say("When exactly two of you play, it is four words, one after the other, on rows you share.", Type.body)
+                if (t.four == true && t.status == "lobby") Say("When two or more of you play, it is four words, one after the other, on rows you share.", Type.body)
             }
             Say("Turn timer", Type.titleSmall, Modifier.padding(top = 6.dp))
             Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow()) FOUR else t.kind, t.clock)}", Type.body)
@@ -380,12 +380,12 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                 }
             }
             if (t.four != null) {
-                Section("With two players")
+                Section("Two or more players")
                 Card {
                     if (host) Toggle("Four words in a row", fourWhat, t.four == true, !offline) { onFour(it) }
                     else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    // Said only where it matters: two sit here, and one of them would not see it.
-                    val old = if (t.four == true && seats.size == 2) seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].four } else null
+                    // Said only where it matters: several sit here, and one of them would not see it.
+                    val old = if (t.four == true && seats.size >= 2) seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].four } else null
                     if (old != null) Say("The app of ${nameAt(names, old)} is older and does not know four words. You play for one word.", Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
                 }
             }
@@ -481,7 +481,7 @@ fun clockWords(seconds: Int) = if (seconds > 0) "$seconds seconds a turn" else "
 /** What the timer means at this table. */
 private fun clockNote(kind: String, seconds: Int) = when {
     seconds == 0 -> "Nobody is hurried and the app never plays for anyone. If the table waits a whole day for somebody, the others can nudge them and the host can let the app play that turn."
-    kind == FOUR -> "Each guess has $seconds seconds, for both of you on your own. When the time is up, the app guesses any word for that person. After three in a row it leaves the shared rows to the one who plays."
+    kind == FOUR -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses any word for that person. After three in a row it leaves the shared rows to the one who plays."
     kind == "words" -> "Each guess has $seconds seconds, for everybody on their own. When the time is up, the app guesses for that person."
     else -> "When the time is up, the app makes a simple move for that person and the table says so. After three in a row, the app plays for them at once until they move again. Somebody without a connection gets their time when they are back."
 } + if (seconds > 0) " Computer players have no timer." else ""
@@ -603,13 +603,13 @@ private fun twistOf(kind: String) = when (kind) {
 }
 
 /** Whether this table plays four words, or will when it starts as it is now. */
-private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> s.size == 2 && s.all { it.bot || it.four } }
+private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> s.size >= 2 && s.all { it.bot || it.four } }
 
-private const val fourWhat = "One word after the other. Both of you look for it at the same time, on rows you share, and see each other's letters as they are typed."
+private const val fourWhat = "One word after the other. Everybody looks for it at the same time, on rows you share, and sees the letters of the others as they are typed."
 
 /** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
 private fun hintOf(kind: String) = when (kind) {
-    FOUR -> "How many everyday words still fit, and once a game a lamp that shows both of you one letter for one of the shared rows."
+    FOUR -> "How many everyday words still fit, and once a game a lamp that shows all of you one letter for one of the shared rows."
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
@@ -717,13 +717,13 @@ private fun chime(context: Context) {
 
 /** Hushword together: four words, one after the other. */
 internal val fourRules = listOf(
-    "Four everyday words of five letters are hidden. They come one after the other, and both of you look for the same word at the same time, without turns.",
-    "You share the rows. Each word has seven, and both of you see every guess, who made it, and, letter by letter, what the other one is typing and in which row.",
+    "Four everyday words of five letters are hidden. They come one after the other, and everybody looks for the same word at the same time, without turns.",
+    "You share the rows: seven for each word when two play, eight for three or four, nine for five or six. Everybody sees every guess, who made it, and, letter by letter, what the others are typing.",
     "The first to show that a letter is in the word gets 1 point, the first to put it in its place 2, and whoever finds the whole word 5 more. A letter the word has twice counts twice.",
     "Colour says who found something, form says what. A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
-    "A word that is not in the list costs nothing, and neither does one that was tried there already. If all seven rows of a word are used, it is shown to both of you.",
-    "When a word is done, both of you see what it brought, and a moment later the next one begins for both at once. The small cloths show the way through the game: touch one that is done to look at it again.",
-    "The game ends after the fourth word, or when both of you have stopped. More points win; with the same points, more whole words; if those are the same too, both win.",
+    "A word that is not in the list costs nothing, and neither does one that was tried there already. If all rows of a word are used, it is shown to everybody.",
+    "When a word is done, everybody sees what it brought, and a moment later the next one begins for all at once. The small cloths show the way through the game: touch one that is done to look at it again.",
+    "The game ends after the fourth word, or when everybody has stopped. More points win; with the same points, more whole words; whoever has the same of both wins together.",
 )
 
 private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {

@@ -78,7 +78,7 @@ fun GameHead(kind: String, line: String) = Dyed(gameDye(kind)) {
 /** What a game is about, in one breath. */
 fun about(kind: String) = when (kind) {
     "ludo" -> "Bring your four pieces around the board and home. Landing on somebody sends them back."
-    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time; two play four words, one after the other."
+    "words" -> "Find the hidden word of five letters. Everybody guesses at the same time, four words one after the other."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "pairs" -> "Turn two folds of cloth. Find the ones that belong together."
     "boxes" -> "Dots and boxes on cloth. Stitch a line, close a patch, and keep it."
@@ -131,7 +131,7 @@ fun PlayTab() {
                 mine.forEach { t -> Dyed(homes[t.id] ?: t.id) { TurnCard(t, place(t)) { nav.go(Page.Game(t.id)) } } }
                 listOf("Waiting for others" to tables.filter { it.status == "playing" && !it.myTurn() }, "Waiting to start" to tables.filter { it.status == "lobby" }).forEach { (title, list) ->
                     if (list.isNotEmpty()) Section(title)
-                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords) "The other one plays on" else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
+                    list.forEach { t -> TableRow(t, place(t), noteOf(t) ?: if (t.status == "lobby") "${t.seats.orEmpty().size} of ${players(t.maxSeats)}" else if (t.fourWords) (if (t.seats.orEmpty().size > 2) "The others play on" else "The other one plays on") else if (t.kind == "words") "The others are still guessing" else turnWords(seatNames(t), t.game?.int("turn") ?: -1)) { nav.go(Page.Game(t.id)) } }
                 }
                 if (closed.isNotEmpty()) Section("Closed")
                 closed.forEach { (id, x) ->

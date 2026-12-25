@@ -362,7 +362,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 
 /** How high one line of [s] is. Large sizes grow less than small ones, but a line stays as high as its letters ask for. */
 @Composable
-private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
+internal fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
 /** What a seat needs for its name and the line under it, with the letters of this phone. */
 internal val seatHigh: Dp @Composable get() = lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp

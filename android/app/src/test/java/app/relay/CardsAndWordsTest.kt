@@ -326,12 +326,32 @@ class CardsAndWordsTest {
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun theKeysStayWholeLyingDown() = keysUnderBars("real", 34f)
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun theKeysStayWholeLyingDownWithTheLargestText() = keysUnderBars("real-large", 27f)
 
+    /** Texts that do not stand there to their end. */
+    private fun cut() = nodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+        val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull()
+        l?.takeIf { it.lineCount > 0 && it.isLineEllipsized(it.lineCount - 1) }?.layoutInput?.text?.text
+    }
+    private fun sizeOf(text: String) = nodes(hasText(text)).firstNotNullOf { n -> ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { l -> n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l) }.firstOrNull() }.layoutInput.style.fontSize
+
+    /** The words between the sixth row and extra time: as much room as they need at least, on any board, and no row leaves the board for it. */
+    @Test fun theWordsOfExtraTimeStandBetweenTheRows() {
+        for (w in 180..700 step 40) for (h in 150..900 step 10) {
+            val g = app.relay.games.WordGeo(androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()), 8, 6, 64f, 19f); val what = "$w x $h, a letter of ${g.u}"
+            assertTrue(what, g.y(6) - (g.y(5) + g.u) >= 18.9f)
+            assertTrue("$what: all rows are on the board", g.beam >= -0.5f && g.end(8) <= h + 0.5f)
+            assertTrue(what, g.u >= 12f)
+            if (h >= 190 && w >= 260) assertTrue(what, g.u >= 16f)
+        }
+    }
+
     private fun keysUnderBars(name: String, least: Float) {
         var offer by mutableStateOf(false)
         rule.setContent { Box(Modifier.fillMaxSize().padding(top = 64.dp, bottom = 24.dp)) { CompositionLocalProvider(LocalCallStrip provides if (offer) theOffer else null) { Stage(true) } } }
         for (o in listOf(false, true)) {
             offer = o; show(hush().toMap().getValue("middle")); captureScreenRoboImage("build/shots/cards/hush-$name-$o.png")
             assertEquals("$name, offer $o", emptyList<String>(), halfKeys(nodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button), false), rule.density.density, least))
+            assertEquals("$name, offer $o: nothing is cut", emptyList<String>(), cut())
+            assertEquals("$name, offer $o: names side by side have one size", sizeOf("Contact"), sizeOf("Guest"))
         }
     }
 
