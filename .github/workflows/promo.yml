@@ -1,0 +1,102 @@
+# Films the promotion videos of the folder promo/ (promo/README.md). It starts when promo/RENDER changes on the branch "promo": one name per
+# line, a page of promo/films or "front" for the front page of the website. Everything runs on GitHub's free computers and costs nothing.
+name: Promo
+on:
+  push:
+    branches: [promo]
+    paths: [promo/RENDER]
+permissions: { contents: read }
+concurrency: { group: promo, cancel-in-progress: true }
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { films: "${{ steps.read.outputs.films }}", spoken: "${{ steps.read.outputs.spoken }}", front: "${{ steps.read.outputs.front }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: read
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, pathlib
+          names = [w for l in pathlib.Path("promo/RENDER").read_text().splitlines() for w in l.split("#")[0].split()]
+          films = [n for n in names if n != "front"]
+          for n in films: assert pathlib.Path(f"promo/films/{n}.html").exists(), n
+          print("films=" + json.dumps(films))
+          print("spoken=" + " ".join(n for n in films if pathlib.Path(f"promo/lines/{n}.json").exists()))
+          print("front=" + ("yes" if "front" in names else ""))
+          PY
+
+  voices: # the lines are spoken by an open model on the processor of this computer
+    needs: list
+    if: needs.list.outputs.spoken != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - name: The voice
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq -y install espeak-ng
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q kokoro==0.9.4 "misaki[en]==0.9.4" soundfile
+          python promo/voice.py voices ${{ needs.list.outputs.spoken }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: promo-voices, path: "voices\npromo/voices", retention-days: 14 }
+
+  film:
+    needs: [list, voices]
+    if: ${{ !cancelled() && needs.list.outputs.films != '[]' && needs.voices.result != 'failure' }}
+    strategy: { fail-fast: false, max-parallel: 5, matrix: { name: "${{ fromJSON(needs.list.outputs.films) }}" } }
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.voices.result == 'success'
+        with: { name: promo-voices, path: . }
+      - name: Sound and picture
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq -y install ffmpeg python3-numpy python3-soundfile
+          mkdir -p out && cd promo
+          node record.mjs promo/films/${{ matrix.name }}.html cues 1080x1920 --cues ../out/cues.json --still 0
+          python3 sound.py ../out/cues.json ../voices/${{ matrix.name }} ../out/sound.wav
+          node record.mjs promo/films/${{ matrix.name }}.html ../out/${{ matrix.name }}.mp4 1080x1920 --sound ../out/sound.wav
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -of compact ../out/${{ matrix.name }}.mp4 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "promo-${{ matrix.name }}", path: "out/${{ matrix.name }}.mp4", if-no-files-found: error, retention-days: 14 }
+
+  front: # the front page, scrolled through once, without sound; in parts, side by side
+    needs: list
+    if: needs.list.outputs.front
+    strategy: { matrix: { part: [1, 2, 3, 4, 5, 6] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24 }
+      - run: |
+          sudo apt-get -qq update && sudo apt-get -qq -y install ffmpeg
+          python3 scripts/site.py --repo vikramma27/wagtongue-app
+          mkdir -p out && cd promo && node record.mjs "dist/site/index.html?soft" ../out/front-${{ matrix.part }}.mp4 1920x1080 --drive front.js --part ${{ matrix.part }}/6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "front-part-${{ matrix.part }}", path: out/*.mp4, if-no-files-found: error, retention-days: 3 }
+
+  join:
+    needs: front
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: front-part-*, merge-multiple: true }
+      - run: |
+          sudo apt-get -qq update && sudo apt-get -qq -y install ffmpeg
+          for i in 1 2 3 4 5 6; do echo "file front-$i.mp4"; done > parts
+          ffmpeg -loglevel error -f concat -i parts -c copy -movflags +faststart front.mp4 && ffprobe -v error -show_entries stream=width,height,duration -of compact front.mp4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: promo-front, path: front.mp4, if-no-files-found: error, retention-days: 14 }
