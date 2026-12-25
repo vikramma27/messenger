@@ -191,6 +191,9 @@ class NotesPageTest {
         val way = ShortcutManagerCompat.getDynamicShortcuts(bench).first { it.id == "note" }
         rule.arrives(Intent(way.intent)); rule.see("A cloth only you can see")
         rule.holds("ready to write") { rule.onAllNodes(hasContentDescription("Message")).fetchSemanticsNodes(false).any { it.config.getOrNull(SemanticsProperties.Focused) == true } }
+        // back from another page one reads: the keyboard is not opened once more
+        rule.runOnUiThread { nav.go(Page.Profile) }; rule.see("Your name"); rule.runOnUiThread { nav.back() }; rule.see("A cloth only you can see")
+        assertTrue("nothing is being written", rule.onAllNodes(hasContentDescription("Message")).fetchSemanticsNodes(false).none { it.config.getOrNull(SemanticsProperties.Focused) == true })
         // hidden, the notes are behind the lock, and the way goes from the app's sign
         rule.work { bench.graph.code.set("2580"); e.chats.change(me) { it.copy(locked = true) } }
         rule.holds("no longer offered") { ShortcutManagerCompat.getDynamicShortcuts(bench).none { it.id == "note" } }
