@@ -357,6 +357,7 @@ internal class Inbox(private val e: Engine) {
         val all = with(e.chats) { known(id) }
         val told = with(e.chats) { Known(from, b.bare()) }
         val knows = b.knows.orEmpty()
+        fun Known.heard() = with(Groups) { heardBy(b) }
         fun GroupState.admin(who: String) = people.any { it.id == who && it.admin }
         if (old == null || old.left) {
             if (b.until in 1..e.now()) return // a temporary group that is over does not come up again on a phone that was away
@@ -365,7 +366,7 @@ internal class Inbox(private val e: Engine) {
             if (from != m.id && !(friend && b.admin(from)) || old != null && b.rev <= old.rev) return
             val out = all.lastOrNull()?.takeIf { x -> x.by == m.id || x.state.people.none { it.id == m.id } }
             if (old != null && out != null && knows.isNotEmpty()) {
-                val unaware = if (out.by == m.id) knows.max() < out.rev && knows.all { k -> k < all.first().rev || all.any { it.rev == k } } else out.rev !in knows && out.rev > knows.min()
+                val unaware = if (out.by == m.id) knows.max() < out.rev && knows.withIndex().all { (i, k) -> k < all.first().rev || all.any { it.rev == k && b.whose?.getOrNull(i).let { w -> w.isNullOrEmpty() || w == it.by } } } else !out.heard() && out.rev > knows.min()
                 if (unaware) return
             }
             return take(m, from, id, b, old, false, b.rev, listOf(told), at)
@@ -378,16 +379,16 @@ internal class Inbox(private val e: Engine) {
         // An admin of the group may send news, also news that ends their own right.
         if (!(before?.admin(from) ?: (member(id, from)?.admin == true))) return
         // It ends this person's right to change the group: what this phone changed since then counts nowhere, so not here either.
-        val void = before != null && from != m.id && (sure.lastOrNull { it.rev in knows }?.state ?: before).admin(m.id) && !b.admin(m.id)
+        val void = before != null && from != m.id && (sure.lastOrNull { it.heard() }?.state ?: before).admin(m.id) && !b.admin(m.id)
         val line = if (void) sure else all
         val top = if (void) sure.last().rev else old.rev
-        val missed = if (knows.isEmpty()) emptyList() else line.filter { it.rev !in knows && it.rev > knows.min() }
-        val base = line.lastOrNull { it.rev in knows }
+        val missed = if (knows.isEmpty()) emptyList() else line.filter { !it.heard() && it.rev > knows.min() }
+        val base = line.lastOrNull { it.heard() }
         val later = b.rev > top || b.rev == top && line.lastOrNull { it.rev == top }.let { it == null || Groups.ORDER.compare(told, it) > 0 }
         if (later && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told, at)
-        if (!later && (base == null || line.any { b.rev in it.state.knows.orEmpty() })) return // older than what was made of it
+        if (!later && (base == null || line.any { with(Groups) { told.heardBy(it.state) } })) return // older than what was made of it
         // Two who changed the group without knowing of each other: both changes count.
-        val start = base!!.view?.takeIf { missed.none { x -> x.rev < base.rev } } ?: base.state
+        val start = base!!.view?.takeIf { missed.none { x -> Groups.ORDER.compare(x, base) < 0 } } ?: base.state
         val now = if (void) before!! else with(e.chats) { asItIs(old) }
         val both = if (later) Groups.merge(start, b, now) else Groups.merge(start, now, b)
         val next = (line + told).sortedWith(Groups.ORDER)

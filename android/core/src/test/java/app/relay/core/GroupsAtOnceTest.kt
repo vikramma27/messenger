@@ -75,6 +75,13 @@ class GroupsAtOnceTest {
         assertEquals("the same time after all: the same order everywhere", listOf(y, x), listOf(x, y).sortedWith(Groups.ORDER))
     }
 
+    @Test fun aChangeIsKnownByItsRevisionAndItsWriter() {
+        val x = Known("a", state("Club").copy(rev = 7)); fun heard(knows: List<Long>?, whose: List<String>?) = with(Groups) { x.heardBy(state("Club").copy(knows = knows, whose = whose)) }
+        assertTrue(heard(listOf(5, 7), listOf("b", "a"))); assertFalse("the same moment, somebody else", heard(listOf(5, 7), listOf("a", "b")))
+        assertTrue("an older app says nothing of the writers", heard(listOf(5, 7), null)); assertTrue("nobody is known", heard(listOf(7), listOf("")))
+        assertFalse(heard(listOf(5), listOf("a"))); assertFalse(heard(null, null))
+    }
+
     @Test fun whatEachOfTheTwoChangedCounts() {
         val base = state("Club", "a!", "b!", "c", about = "old")
         val m = Groups.merge(base, state("New name", "a!", "b!", "c", about = "old"), state("Club", "a!", "b!", "d", about = "new"))
@@ -128,6 +135,56 @@ class GroupsAtOnceTest {
         assertTrue("and it stays", all.all { p -> people(p, g).size == 4 && p.e.dao.chat(g)!!.title == "Friday club" })
         d.e.chats.send(g, "hello all")
         until("who was added is heard by everybody") { listOf(a, b, c).all { p -> p.text(g).any { it.body == "hello all" } } }
+    }
+
+    /** The last change of [p], which has no connection, gets the revision [rev]: as if it had been made in the same moment as another one. */
+    private suspend fun sameMoment(p: Phone, g: String, rev: Long) {
+        val end = Long.MAX_VALUE - 1
+        fun Tx.news() = generateSequence(nextOutbox(end, 0)) { nextOutbox(end, it.id) }.last { "\"knows\":[" in it.packet }
+        until("it was tried without a connection and waits for its next turn") { p.e.tx { news() }.tries > 0 }
+        p.e.tx { with(p.e.chats) {
+            val own = known(g).last(); assertTrue("it still waits", own.mine && own.sent == 0L)
+            val row = news(); val words = row.packet.replace("\"rev\":${own.rev}", "\"rev\":$rev")
+            assertNotEquals("the news about it", row.packet, words)
+            update(row.copy(packet = words)); keep(g, known(g).dropLast(1) + own.copy(state = own.state.copy(rev = rev))); put(chat(g)!!.copy(rev = rev))
+        } }
+    }
+
+    /**
+     * One admin already sees a newcomer, the other one does not: they count their places in different lists and can make the same
+     * revision. The second change then passed for the first one, "known already", and was lost on every phone.
+     */
+    @Test fun twoChangesWithTheSameRevisionBothCount() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val d = person("Player")
+        val g = club(a, b, c); befriend(a, d); befriend(b, d)
+        // each of the two is once the one without a connection: which of the same two revisions stands first depends on who made it
+        for ((x, y) in listOf(a to b, b to a)) {
+            val title = "Named by ${y.name}"; val about = "Written by ${x.name}"
+            off(y)
+            if (d.id in people(x, g)) x.e.chats.removePerson(g, d.id) else x.e.chats.addPeople(g, listOf(d.id))
+            val joined = d.id in people(x, g)
+            x.e.chats.editGroup(g, x.e.dao.chat(g)!!.title, about)
+            until("the others have it") { c.e.dao.chat(g)?.about == about }
+            y.e.chats.editGroup(g, title, y.e.dao.chat(g)!!.about)
+            sameMoment(y, g, x.e.dao.chat(g)!!.rev)
+            on(y)
+            val all = if (joined) listOf(a, b, c, d) else listOf(a, b, c)
+            suspend fun right() = all.all { p -> p.e.dao.chat(g)!!.let { it.title == title && it.about == about && !it.left } && people(p, g) == all.map { it.id }.toSet() }
+            until("both changes everywhere", why = { told(g) }) { right() }
+            delay(1_000)
+            assertTrue("and it stays: ${told(g)}", right())
+        }
+    }
+
+    /** Somebody's leaving that is heard twice stays one entry, also when a change of the group has the very same time. */
+    @Test fun aLeavingHeardTwiceAtTheTimeOfAChangeIsOneEntry() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        a.e.tx { with(a.e.chats) {
+            val s = asItIs(chat(g)!!); val t = s.rev + 1_000
+            keep(g, known(g) + Known("0", s.copy(rev = t)) + Known(c.id, s.copy(rev = t)))
+            memberLeft(g, c.id, newId(), t)
+            assertEquals(1, known(g).count { it.by == c.id })
+        } }
     }
 
     @Test fun whoWasRemovedStaysOutWhenAnAdminDidNotKnowYet() = runBlocking {

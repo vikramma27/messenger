@@ -142,6 +142,7 @@ data class GroupState(
     /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int? = null,
     /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean? = null,
     /** The revisions its writer knew, see [Groups]. Null from an older app: it replaces everything before it. */ val knows: List<Long>? = null,
+    /** Who wrote each of [knows], in the same order: two people can have made the same revision. Null from an older app, empty where nobody is known. */ val whose: List<String>? = null,
 ) : Content
 
 /**
