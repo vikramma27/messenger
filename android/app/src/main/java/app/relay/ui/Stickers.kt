@@ -122,6 +122,8 @@ fun SketchPage(chat: String) {
     var ink by remember { mutableIntStateOf(kept.value.ink) }
     var pen by remember { mutableIntStateOf(kept.value.pen) }
     androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { SketchDraft(lines.map { l -> SketchLine(l.color.toArgb(), l.wide, l.points.flatMap { listOf(it.x, it.y) }) }, ink, pen) }.collect { kept.value = it } }
+    // The other side sees a line being drawn by the thread while this page is open (only that, never the drawing).
+    androidx.compose.runtime.LaunchedEffect(chat) { try { while (true) { a.chats.making(chat, app.relay.core.Writes.DRAW); kotlinx.coroutines.delay(app.relay.core.Rhythm.GAP + 100) } } finally { a.chats.typing(chat, false) } }
     var leave by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun out(paper: Boolean): Bitmap {

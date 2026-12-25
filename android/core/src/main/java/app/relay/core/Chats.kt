@@ -425,17 +425,51 @@ class Chats internal constructor(private val e: Engine) {
     // ---- hints
 
     private var typingAt = 0L
+    private var typingIn = ""
+    private var edits = 0
+    private var undos = 0
+    private var typingKind = Writes.TEXT
 
-    fun typing(chat: String, on: Boolean, voice: Boolean = false) {
+    /** Words were changed in [chat]; [undo] when some were taken away. Only a coarse rhythm leaves, once in [Rhythm.GAP] at most. */
+    fun typed(chat: String, undo: Boolean = false): Unit = synchronized(this) {
         if (!e.settings.value.typing) return
         val t = e.now()
-        if (on && t - typingAt < 3_000) return
-        typingAt = if (on) t else 0
+        if (chat != typingIn || typingKind != Writes.TEXT) { typingIn = chat; typingAt = 0; edits = 0; undos = 0; typingKind = Writes.TEXT }
+        edits++; if (undo) undos++
+        if (typingAt != 0L && t - typingAt < Rhythm.GAP) return
+        val pace = if (typingAt == 0L) Rhythm.STEADY else Rhythm.step(edits, t - typingAt)
+        val back = typingAt != 0L && undos * 2 > edits
+        typingAt = t; edits = 0; undos = 0
+        hint(chat, Typing(true, pace = pace, undo = back))
+    }
+
+    /** Something else is being made in [chat]: a voice message, a photo, a drawing, a sticker. Said again at most every [Rhythm.GAP]. */
+    fun making(chat: String, kind: Writes): Unit = synchronized(this) {
+        if (!e.settings.value.typing) return
+        if (kind == Writes.TEXT) return typed(chat)
+        val t = e.now()
+        if (chat == typingIn && kind == typingKind && typingAt != 0L && t - typingAt < Rhythm.GAP) return
+        typingIn = chat; typingAt = t; edits = 0; undos = 0; typingKind = kind
+        hint(chat, Typing(true, voice = kind == Writes.VOICE, pace = Rhythm.STEADY, kind = kind.wire))
+    }
+
+    /** The older way, kept for what calls it: on is words being written, off ends any kind. */
+    fun typing(chat: String, on: Boolean, voice: Boolean = false) {
+        if (on) return if (voice) making(chat, Writes.VOICE) else typed(chat)
+        synchronized(this) {
+            if (!e.settings.value.typing) return
+            val was = typingAt != 0L && typingIn == chat
+            typingAt = 0; edits = 0; undos = 0
+            if (was) hint(chat, Typing(false))
+        }
+    }
+
+    private fun hint(chat: String, body: Typing) {
         e.scope.launch {
             val c = e.tx { chat(chat)?.let { it to audience(it) } } ?: return@launch
             val group = chat.takeIf { c.first.kind == ChatKind.GROUP }
             val to = c.second.filter { e.live.value[it]?.online == true } // nobody else could see it
-            if (to.isNotEmpty()) e.whisper(to, Typing(on, voice), group)
+            if (to.isNotEmpty()) e.whisper(to, body, group)
         }
     }
 

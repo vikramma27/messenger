@@ -136,7 +136,7 @@ internal class Inbox(private val e: Engine) {
             chat(chat)?.let { c -> if (c.archived && c.mutedUntil < e.now() && !mine) put(c.copy(archived = false)) }
             refresh(chat)
             if (mention) chat(chat)?.let { put(it.copy(mentions = it.mentions + 1)) }
-            touchTyping(chat, from)
+            touchTyping(chat, from, p.at)
             after {
                 if (x.expiresAt > 0) e.upkeep()
                 if (!mine) e.emit(Event.Incoming(x, mention))
@@ -191,7 +191,10 @@ internal class Inbox(private val e: Engine) {
                 }
             }
             is Receipts -> b.ids.forEach { id -> message(id)?.takeIf { it.mine && it.chat == chat }?.let { receipt(it, from, b.read, ts) } }
-            is Typing -> e.touch(if (chat == from) from else "$chat/$from") { it.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice) } // "online" is only what the other phone says itself: it may have that switched off
+            is Typing -> if (e.settings.value.typing) e.touch(if (chat == from) from else "$chat/$from") { l -> // both ways: who shows none sees none
+                if (b.on && p.at <= l.done) l // came after their message, on a slower way
+                else l.copy(typingUntil = if (b.on) e.now() + 6_000 else 0, voice = b.voice, kind = Writes.of(b), pace = b.pace.coerceIn(0, 4), undo = b.on && b.undo, stitched = if (b.on) e.now() else l.stitched) // "online" is only what the other phone says itself: it may have that switched off
+            }
             is Presence -> {
                 e.touch(from) { it.copy(online = b.online, seen = b.seen) }
                 if (b.online && b.seen == 0L && e.open.value != null) after { e.chats.answerPresence(from) }
@@ -265,9 +268,9 @@ internal class Inbox(private val e: Engine) {
     private val Content.new get() = this is Text || this is Place || this is PersonCard || this is Meet || this is GameInvite || this is Poll ||
         this is ListState || this is Typing
 
-    private fun touchTyping(chat: String, from: String) {
+    private fun touchTyping(chat: String, from: String, ts: Long) {
         val key = if (chat == from) from else "$chat/$from"
-        if ((e.live.value[key]?.typingUntil ?: 0) > 0) e.touch(key) { it.copy(typingUntil = 0) }
+        e.touch(key) { it.copy(typingUntil = 0, done = maxOf(it.done, ts)) }
     }
 
     private fun Tx.receipt(x: Message, who: String, said: Boolean, ts: Long) {

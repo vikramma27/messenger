@@ -213,7 +213,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         }
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }) }
+    val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     BackHandler(seeking && picked.isEmpty()) { seeking = false }
 
@@ -252,7 +253,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
                     item("now") { NowLine() }
                 }
-                item("end") { Typers(chat, group, ::name) }
+                item("end") { Typers(chat, group, ::name, hand) }
                 items(items.itemCount, items.itemKey { it.message.guid }, { items.peek(it)?.message?.kind }) { i ->
                     val m = items[i]
                     if (m == null) return@items Box(Modifier.fillMaxWidth().heightIn(min = 56.dp))
@@ -271,6 +272,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                 }
             }
             if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.surface).border(1.dp, c.line, Shape.full).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                writers(chat, ::name).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
                 if (below > 0) Say("$below new", Type.label, color = c.text)
                 Glyph(R.drawable.ic_keyboard_arrow_down, tint = c.text, label = "Newest message")
             }
@@ -304,10 +306,10 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     val now = rememberNow(1_000)
     var mute by remember { mutableStateOf(false) }
     val group = x.chat.kind == ChatKind.GROUP
-    val writing = live.filter { (k, v) -> v.typingUntil > now && (k == x.chat.id || k.startsWith(x.chat.id + "/")) }
+    val writing = writers(x.chat.id) { id -> if (group) members.find { it.id == id }?.shown ?: "Somebody" else x.shown }
     val status = when {
         x.chat.kind == ChatKind.SELF -> "Only on your devices"
-        writing.isNotEmpty() -> if (group) (members.find { it.id == writing.keys.first().substringAfter('/') }?.shown ?: "Somebody") + if (writing.values.first().voice) " is recording…" else " is typing…" else if (writing.values.first().voice) "recording a voice message…" else "typing…"
+        writing.isNotEmpty() -> writingLine(writing, group)
         group -> "Encrypted · ${plural(members.size, "member")}" + if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else ""
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
@@ -315,7 +317,13 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
         Row(Modifier.weight(1000f).clip(Shape.m).clickable(onClickLabel = "Chat details") { nav.go(Page.Info(x.chat.id)) }.padding(vertical = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
             else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
-            Column { Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1); Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1) }
+            Column {
+                Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
+                    writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
+                    Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1)
+                }
+            }
         }
         if (writable(x) && x.chat.kind != ChatKind.SELF) {
             IconBtn(R.drawable.ic_videocam, "Video call") { call(x.chat.id, true) }
@@ -336,11 +344,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
 }
 
 @Composable
-private fun Typers(chat: String, group: Boolean, name: (String) -> String) {
-    val live by LocalActs.current.engine.live.collectAsStateWithLifecycle()
-    val now = rememberNow(1_000)
-    live.entries.firstOrNull { (k, v) -> v.typingUntil > now && !v.voice && (k == chat || k.startsWith("$chat/")) }?.let { val id = if (group) it.key.substringAfter('/') else chat; TypingBubble(name(id), id, group) }
-}
+private fun Typers(chat: String, group: Boolean, name: (String) -> String, hand: Handover) = TypingBubble(writers(chat, name), group, hand)
 
 @Composable
 private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String) -> Unit) {

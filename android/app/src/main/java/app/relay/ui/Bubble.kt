@@ -131,6 +131,7 @@ class Thread(
     val onLong: (MessageItem) -> Unit, val onPick: (MessageItem) -> Unit, val onReply: (Message) -> Unit, val onQuote: (String) -> Unit, val onFile: (MessageItem, FileRow) -> Unit, val onWho: (String) -> Unit,
     val onPlay: (MessageItem, FileRow) -> Unit, val onCall: (Boolean) -> Unit,
     /** How far the thread of the page is off its line beside a message, while it swings. */ val sway: (String) -> Float = { 0f }, val fresh: (Message) -> Boolean = { false },
+    /** Whether a new message takes over the thread its sender was working ([Handover]). */ val tied: (Message) -> Boolean = { false },
 )
 
 /** Position in a run of messages from one sender. */
@@ -189,8 +190,9 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val tie = if (named) senderColor(m.sender) else Ui.dye.solid
     val ground = Ui.dye.ground
     val fresh = remember(m.guid) { !still && t.fresh(m) }
-    val hang = remember(m.guid) { Animatable(if (fresh) (if (m.mine) 3f else -6f) else 0f) }
-    val grow = remember(m.guid) { Animatable(if (fresh) 0f else 1f) }
+    val tied = remember(m.guid) { fresh && !m.mine && t.tied(m) } // it was being sewn: it is pulled tight where it is, it does not swing in
+    val hang = remember(m.guid) { Animatable(if (fresh && !tied) (if (m.mine) 3f else -6f) else 0f) }
+    val grow = remember(m.guid) { Animatable(if (fresh && !tied) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
         Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
@@ -219,7 +221,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
-                                Modifier.widthIn(max = room).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
+                                Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (canReply) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
                                 Inside(x, t)
@@ -685,26 +687,6 @@ private fun ListPiece(x: MessageItem, t: Thread) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, Modifier.weight(1f), quiet); Meta(x, t) }
     }
 }
-
-/** Three dots while somebody writes. They do not move when the person wants no movement. */
-@Composable
-fun TypingBubble(who: String, id: String, group: Boolean) {
-    val c = Ui.c
-    val still = Ui.still
-    val p by androidx.compose.animation.core.rememberInfiniteTransition(label = "typing").animateFloatCompat()
-    val dye = if (group) dyeOf(id) else Ui.dye
-    val ground = Ui.dye.ground
-    Row(
-        Modifier.fillMaxWidth().drawBehind { val y = 27.dp.toPx(); val x = 10.dp.toPx(); drawLine(dye.solid, Offset(x, y), Offset(33.dp.toPx(), y), 2.5.dp.toPx()); knot(Offset(x, y), dye.solid, ground, open = true) }.padding(start = 32.dp, top = 12.dp, bottom = 4.dp).semantics { contentDescription = "$who is typing" },
-    ) {
-        Row(Modifier.clip(RoundedCornerShape(Shape.tie, 16.dp, 16.dp, 16.dp)).background(dye.tint).padding(horizontal = 13.dp, vertical = 12.dp), Arrangement.spacedBy(5.dp)) {
-            repeat(3) { i -> Box(Modifier.size(6.dp).alpha(if (still) 0.7f else 0.35f + 0.65f * (1 - abs(((p * 3 - i + 3) % 3) - 1).coerceAtMost(1f))).clip(Shape.full).background(c.text2)) }
-        }
-    }
-}
-
-@Composable
-private fun androidx.compose.animation.core.InfiniteTransition.animateFloatCompat() = animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1_200, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
 
 /** Opens a document in another app, through a pipe that leaves nothing readable on the storage. */
 fun openOutside(c: android.content.Context, f: FileRow) = ShareProvider.view(c, f.name.ifEmpty { "file" }, f.mime) { c.graph.engine.media.open(f) }

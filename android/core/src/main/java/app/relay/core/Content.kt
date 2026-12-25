@@ -65,7 +65,33 @@ fun LinkCard.safeIn(text: String): LinkCard? =
 @Serializable @SerialName("pin") data class Pin(val target: String, val on: Boolean, /** The pin ends by itself at this time; 0: never. */ val until: Long = 0) : Content
 @Serializable @SerialName("react") data class React(val target: String, val emoji: String? = null) : Content
 @Serializable @SerialName("receipt") data class Receipts(val read: Boolean, val ids: List<String>) : Content
-@Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false) : Content
+/**
+ * Somebody writes. Newer apps add a coarse rhythm: [pace] 1 (slow) to 4 (quick), 0 when not said; [undo] when most of it was
+ * taken back; [kind] what is made ("voice", "photo", "draw", "sticker"; nothing for words). Never letters, lengths or exact times.
+ * Older apps read [on] and [voice] only and leave the rest.
+ */
+@Serializable @SerialName("typing") data class Typing(val on: Boolean, val voice: Boolean = false, val pace: Int = 0, val undo: Boolean = false, val kind: String? = null) : Content
+
+/** What somebody is making while the others see their thread being worked. */
+enum class Writes(val wire: String?) {
+    TEXT(null), VOICE("voice"), PHOTO("photo"), DRAW("draw"), STICKER("sticker");
+    companion object { fun of(t: Typing) = entries.firstOrNull { it.wire != null && it.wire == t.kind } ?: if (t.voice) VOICE else TEXT }
+}
+
+/**
+ * The rhythm of writing in four steps, worked out on the writing phone and never kept. The rate is edits a second over the
+ * time since the last signal (at least three seconds); the edges of the steps are moved by chance each time, so the same pace
+ * can land one step up or down and nothing finer can be read from a row of signals.
+ */
+object Rhythm {
+    const val GAP = 3_000L
+    const val STEADY = 2
+    private val edges = floatArrayOf(1.2f, 3f, 5.5f)
+    fun step(edits: Int, ms: Long, chance: Float = kotlin.random.Random.nextFloat()): Int {
+        val rate = edits * 1000f / ms.coerceIn(GAP, 12_000L) * (0.85f + 0.3f * chance)
+        return 1 + edges.count { rate >= it }
+    }
+}
 @Serializable @SerialName("presence") data class Presence(val online: Boolean, val seen: Long = 0) : Content
 @Serializable @SerialName("profile") data class ProfileCard(val name: String, val handle: String, val about: String = "", val avatar: FileRef? = null, /** Null from an app that knows no marks: the mark stays as it was. */ val mark: String? = null) : Content
 
