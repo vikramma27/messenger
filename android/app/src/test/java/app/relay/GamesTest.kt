@@ -426,6 +426,15 @@ open class GamesTest {
         rule.see("No timer")
     }
 
+    /** A quick finger: "10 s" and "Start the game" came while the choice before was still on its way, and were lost without a word. */
+    @Test fun noChoiceBeforeTheStartIsLost() {
+        go(Page.NewGame("beads"))
+        rule.tap("Play against the app")
+        rule.tap("Turn timer"); rule.tap("60 s"); rule.tap("10 s"); rule.tap("Start the game")
+        until("it runs") { table().status == "playing" }
+        assertEquals("the last tap counts", 10, table().clock)
+    }
+
     /** Alone against the computer the timer counts down as well; the time is up: the app makes one move and says so. */
     @Test fun theTimerRunsAgainstTheComputer() {
         go(Page.NewGame("beads"))
