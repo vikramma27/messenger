@@ -185,12 +185,12 @@ class ScenesTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-small") }
     @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-large-text") }
 
-    /** Hushword for two: the room opens, the other one's letters come, their guess is woven in, and what it found flies to its word and to its finder. */
+    /** Hushword for two: the room opens, the other one's letters come, their guess is woven in, and what it found flies to its cloth on the way and to its finder. */
     @Test fun fourWordsOnOneTable() {
         look(false); meet("Contact"); val o = folk[0]
         val t = rule.work { app.graph.tables.create("words").also { o.e.net().joinRoom(it.id, it.secret) } }
         rule.runOnUiThread { nav.home(); nav.go(Page.Game(t.id)) }; o.e.net().at(t.id)
-        rule.see("Four words at once"); rule.shot("scene-four-lobby")
+        rule.see("Four words in a row"); rule.shot("scene-four-lobby")
         fun now() = app.graph.tables.rooms.value.getValue(t.id)
         rule.mainClock.autoAdvance = false
         film("scene-four-open", { rule.work { app.graph.tables.op(t.id, "start"); until("it runs") { now().fourWords } } }, 300, 900, 1600, 2600, 4200)
