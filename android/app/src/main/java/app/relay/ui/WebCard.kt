@@ -135,7 +135,7 @@ fun LinkPicture(l: LinkCard, modifier: Modifier = Modifier) {
     val r = remember(l.image) { runCatching { json.decodeFromString(FileRef.serializer(), l.image) }.getOrNull() } ?: return
     val small = remember(r.hash) { runCatching { tiny(r.thumb.unb64()) }.getOrNull() }
     val big by produceState<ImageBitmap?>(null, r.hash) {
-        value = withContext(Dispatchers.IO) { e.media.linkPicture(r)?.let { p -> runCatching { decode({ e.media.open(p) }, SIDE) }.getOrNull()?.asImageBitmap() } }
+        value = withContext(Dispatchers.IO) { e.media.linkPicture(r)?.let { p -> runCatching { decode({ e.media.open(p) }, 960) }.getOrNull()?.asImageBitmap() } }
     }
     val b = big ?: small ?: return
     val shape = if (r.width > 0 && r.height > 0) (r.width.toFloat() / r.height).coerceIn(1f, 2f) else 1.9f
