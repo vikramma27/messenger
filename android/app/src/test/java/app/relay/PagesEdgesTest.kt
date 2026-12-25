@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Assistant
@@ -183,6 +186,46 @@ class PagesEdgesTest {
         rule.see("When did we want to meet")
         rule.runOnUiThread { nav.go(Page.Settings("assistant")) }; rule.waitForIdle(); rule.runOnUiThread { nav.back() }
         rule.see("When did we want to meet")
+    }
+
+    /** Asked, and the keyboard is still there: the head of the page had left the talk a strip in which not even the question was whole. */
+    @Test fun theAnswerIsSeenAtOnceAlsoOverTheKeyboard() {
+        hears("The picnic is on Sunday at ten by the lake")
+        assistant()
+        rule.keyboard(300)
+        rule.write("Ask about your chats", "When is the picnic?"); rule.tap("Send")
+        waitFor("an answer") { Talk.turns.lastOrNull()?.busy == false }
+        rule.shot("assistant-over-the-keyboard")
+        assertTrue("the answer is whole in sight: ${rule.words()}", rule.whole("These messages fit your question"))
+        assertTrue("and where it comes from", rule.whole("by the lake"))
+        rule.keyboard(0); rule.shot("assistant-after-the-keyboard")
+        assertTrue("the question too, once the keyboard is gone", rule.whole("When is the picnic?") && rule.whole("These messages fit your question"))
+    }
+
+    @Test fun theListFollowsAGrowingAnswerUntilThePersonScrollsUp() {
+        assistant()
+        val t = Turn(Assistant.Task.ASK, "Tell me a story", "", null)
+        var n = 0
+        fun grow(by: Int) = repeat(by) { n++; rule.runOnUiThread { t.text += "Line $n of the story.\n" }; rule.waitForIdle() }
+        val list = rule.onNode(hasScrollToIndexAction())
+        fun atEnd() = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].let { it.value() >= it.maxValue() }
+        fun top() = rule.onNode(hasText("Line 1 of the story.", substring = true)).fetchSemanticsNode().positionInRoot.y
+        rule.runOnUiThread { Talk.turns += t }
+        grow(50)
+        assertTrue("the answer is longer than the page", top() < 0)
+        assertTrue("its end is in sight", atEnd())
+        list.performTouchInput { swipeDown() }; rule.waitForIdle()
+        val stood = top()
+        grow(10)
+        assertEquals("nobody is pulled away from what they read", stood, top(), 1f)
+        assertFalse(atEnd())
+        repeat(4) { list.performTouchInput { swipeUp() }; rule.waitForIdle() }
+        assertTrue("back at the end", atEnd())
+        grow(10)
+        assertTrue("it follows again", atEnd())
+        list.performTouchInput { swipeDown() }; rule.waitForIdle()
+        rule.runOnUiThread { Talk.turns += Turn(Assistant.Task.ASK, "And another", "", null).apply { text = "Once more."; busy = false } }; rule.waitForIdle()
+        assertTrue("something new is always shown", rule.whole("Once more."))
     }
 
     @Test fun aQuestionOfSignsAloneIsAnsweredWithNothingFound() {
