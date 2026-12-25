@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface Page : NavKey {
     @Serializable data object Home : Page
-    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false) : Page
+    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false, /** The words the message was found by: they are marked. */ val find: String? = null) : Page
     @Serializable data class Info(val chat: String) : Page
     @Serializable data class Gallery(val chat: String?) : Page
     @Serializable data class Safety(val who: String) : Page

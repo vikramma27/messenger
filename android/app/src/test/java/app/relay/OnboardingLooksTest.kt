@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
 import app.relay.ui.Acts
@@ -22,6 +23,7 @@ import app.relay.ui.Chapter
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.OnboardingView
+import app.relay.ui.REASONS
 import app.relay.ui.Story
 import app.relay.ui.Turns
 import app.relay.ui.dotShare
@@ -151,6 +153,26 @@ class OnboardingLooksTest {
     @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) @Test fun theCameraCanBeAskedWithDoubleText() = theCameraCanBeAsked("double")
     @Config(qualifiers = "w780dp-h360dp-xhdpi") @Test fun theCameraCanBeAskedLyingDown() = theCameraCanBeAsked("lying")
     @Test fun theColoursDoNotTouch() { for (w in listOf(320, 360, 412, 800)) { val each = androidx.compose.ui.unit.Dp((w - 48) / 8f); assertTrue("$w dp", (20f + 1.25f) * dotShare(each) <= each.value / 2) } }
+
+    /** What a step asks for has to be in sight without scrolling, whatever the phone: nobody looks for a button below the edge. */
+    private fun actions(name: String) {
+        shown = reach
+        rule.setContent { Stage(true) }
+        for (i in 0..4) for (ok in listOf(false, true)) {
+            shown = reach.copy(station = i, allowed = List(4) { ok }); rule.waitForIdle(); shot("actions", "$name-$i-$ok")
+            val page = rule.onRoot().fetchSemanticsNode().size
+            for (w in if (i == 4) listOf("Start") else if (ok) listOf("Next") else listOf("Allow", "Not now")) {
+                val b = rule.onNode(hasText(w) and hasClickAction()).fetchSemanticsNode()
+                val r = b.boundsInRoot
+                assertTrue("$name, step $i: \"$w\" at $r of $page", r.bottom <= page.height && r.height >= b.size.height - 1 && r.width >= b.size.width - 1 && r.height >= 44 * rule.density.density)
+            }
+            assertTrue("$name, step $i: the title is in sight", rule.onNode(hasText(if (i == 4) "The rest, when you first need them" else REASONS[i].first)).fetchSemanticsNode().boundsInRoot.height > 10 * rule.density.density)
+        }
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theActionIsInSightOnTheSmallestPhone() = actions("small")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theActionIsInSightWithTheLargestLetters() = actions("small-large")
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi") @Test fun theActionIsInSightLyingDown() = actions("land")
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun theActionIsInSightLyingDownWithTheLargestLetters() = actions("land-large")
 
     /** Reduced motion: the same content as still pictures, and every word in reading order for a screen reader. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

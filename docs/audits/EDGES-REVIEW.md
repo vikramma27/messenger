@@ -6,6 +6,8 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
+| The first start on the smallest phone, with the largest letters or lying down | on the last page "Start" lay below the edge, and nothing told that there was more; the action of each step now stays in sight and the words move under it | `OnboardingLooksTest.theActionIsInSightOnTheSmallestPhone`; `OnboardingLooksTest.theActionIsInSightWithTheLargestLetters`; `OnboardingLooksTest.theActionIsInSightLyingDown`; `OnboardingLooksTest.theActionIsInSightLyingDownWithTheLargestLetters` |
+| Android 8.0: a screen reader is switched on or off in the very moment a window closes | Android's own window code ends the app (seen once, on the virtual phone, whose test tool does that all the time); repaired by Google in 8.1 | CANNOT: the fault is in Android's own code and happens before any code of the app; the app comes back with everything as it was |
 | Leaving the app with the details, photos, lists or another page of a hidden chat open | the page stood there again for whoever took the phone; now every page of a hidden chat closes with the app, not only the chat | `KeptThingsTest.nothingOfAHiddenChatStaysOpenWhenTheAppIsLeft` |
 | Coming back from the camera or a picker that a hidden chat opened | the page is still there | `KeptThingsTest.nothingOfAHiddenChatStaysOpenWhenTheAppIsLeft` |
 | Another chat is chosen for something shared, then the lock closes | it went to the chat Android had proposed; now to the one the person chose | `KeptThingsTest.whoWasChosenInsteadIsStillChosenAfterTheLock` |
