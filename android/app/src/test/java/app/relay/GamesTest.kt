@@ -164,6 +164,8 @@ open class GamesTest {
         go(Page.NewGame("words"))
         rule.shot("words-new")
         rule.tap("Play alone")
+        rule.see("Four words in a row"); rule.tap("Four words in a row")
+        until("one word is chosen") { table().four == false }
         rule.see("The others do not see your hints")
         assertFalse("hints are off when the app is new", e.settings.value.gameHints)
         rule.shot("words-table")

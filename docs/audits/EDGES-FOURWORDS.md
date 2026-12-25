@@ -62,7 +62,7 @@ then several hands on one word, the letters that are seen while they are typed, 
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| One person alone; somebody with an older app; a host who wants one word | today's game, each on their own rows | words4_live.test.ts: two to six seats whose apps know it; alone, with an older app, or when the host wants it, it is the one word |
+| Somebody with an older app; a host who wants one word | today's game, each on their own rows | words4_live.test.ts: one to six seats whose apps know it; with an older app, or when the host wants it, it is the one word |
 | An older app opens a table that plays four words (a second phone of the same person) | it is told a game it does not know and says so, nothing is drawn wrongly | words4_live.test.ts: an older phone of the same person is told a game it does not know, never one it would draw wrongly; the next round is Hushword again |
 | An older app sits down with a new one | the lobby says that one word will be played, and why | `FourWordsTableTest.withAnOlderAppItIsOneWord` |
 | A guest wants to change the switch | only the host may | words4_live.test.ts: the host may choose while the table waits, the guest may not; an app that was updated meanwhile is known when it comes back |

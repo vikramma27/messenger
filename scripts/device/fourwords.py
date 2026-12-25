@@ -1,4 +1,4 @@
-"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,pair,line,one,call" python run.py.
+"""Hushword for two, four words one after the other, on the emulator, by touch only: STEPS="e2e:connect fourwords:bot,alone,pair,line,one,call" python run.py.
 The board is read as a screen reader reads it: the loom tells the rows of the word everybody is looking for, the four small cloths the way through the game. A player
 here knows the everyday words of the game and never guesses one that the rows rule out, like somebody who is good at it."""
 import os, re, time
@@ -102,6 +102,20 @@ def bot():
     for i in range(6): shot(f'f-end-{i}')
     see('Play again', 60); time.sleep(3); shot('f-end'); s = ' | '.join(words()); print(s[:900]); assert 'placed' in s, s
     tap('Play again'); see('Start the game', 20); time.sleep(1); assert find('Four words in a row'), words(); shot('f-next')
+
+def alone():
+    """A whole game alone: the same four words, the next one by itself, the lamp once for each word, one end for all four."""
+    table('Play alone'); down('Four words in a row'); shot('f-alone-lobby'); start_game(); see('Word 1: ', 20); time.sleep(3); seen = []
+    for k in range(40):
+        loom, c, w = look()
+        if over(w): break
+        got = choose(A, k)
+        if got is None: shot(f'f-alone-between-{k}'); time.sleep(1); continue
+        n, word, before = got
+        if n not in seen: seen.append(n); assert 'of 8 rows left' in loom, loom; shot(f'f-alone-word-{n}')
+        if write(word, before): send(); time.sleep(3)
+    assert seen == [1, 2, 3, 4], f'words that were played: {seen}'
+    see('Play again', 60); time.sleep(3); shot('f-alone-end'); s = ' | '.join(words()); print(s[:900]); assert 'four words found' in s.lower() and 'placed' in s, s
 
 def together():
     """Both at one table, side by side on a wide screen: an app behind another one is asleep and tells nobody anything."""

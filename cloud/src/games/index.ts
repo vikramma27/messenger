@@ -36,7 +36,7 @@ export function newGame(kind: string, seats: number, rng: RNG | null, twist = tr
       throw new Error(`${kind} needs ${k.minSeats} to ${k.maxSeats} players`);
     }
   }
-  if (kind === FOUR && (seats < 2 || seats > MOST_SEATS)) throw new Error("four words need 2 to 6 players");
+  if (kind === FOUR && (seats < 1 || seats > MOST_SEATS)) throw new Error("four words need 1 to 6 players");
   switch (kind) {
     case "ludo":
       return newLudo(seats, rng, twist);

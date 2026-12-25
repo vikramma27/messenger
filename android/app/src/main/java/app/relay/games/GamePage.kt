@@ -157,7 +157,7 @@ fun GamePage(room: String, secret: String) {
         }
     }
     // Seated before this app knew four words (it was updated meanwhile): the table is told, so that the next round can be one of them.
-    val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.four == false
+    val tellsFour = connected && t != null && t.four != null && t.status != "playing" && t.seats?.getOrNull(t.you)?.let { !it.four || !it.alone } == true
     LaunchedEffect(room, tellsFour) { if (tellsFour) runCatching { tables.join(room, t!!.secret) } }
     LaunchedEffect(room, talking) { if (!talking) engine.open.value = "game/$room" } // a page opened from the chat, and back
     // Coming from a chat (its "Join"), the keyboard of that chat must not stay open over the table.
@@ -299,13 +299,13 @@ fun GamePage(room: String, secret: String) {
     if (rules && t != null) Sheet({ rules = false }, full = false, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
             Say("How to play ${gameName(t.kind)}", Type.title)
-            if (t.fourNow()) fourRules.forEach { Say(it, Type.body) } else {
+            if (t.fourNow()) (if (t.solo()) aloneRules else fourRules).forEach { Say(it, Type.body) } else {
                 rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
                 if (t.four == true && t.status == "lobby") Say("When two or more of you play, it is four words, one after the other, on rows you share.", Type.body)
             }
             Say("Turn timer", Type.titleSmall, Modifier.padding(top = 6.dp))
-            Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow()) FOUR else t.kind, t.clock)}", Type.body)
-            hintOf(if (t.fourNow()) FOUR else t.kind)?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
+            Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow() && !t.solo()) FOUR else t.kind, t.clock)}", Type.body)
+            hintOf(if (t.fourNow()) FOUR else t.kind, t.solo())?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
         }
     }
     if (inviting && t != null) Sheet({ inviting = false }, own = true) {
@@ -380,7 +380,8 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                 }
             }
             if (t.four != null) {
-                Section("Two or more players")
+                Section("Words")
+                val fourWhat = if (seats.size == 1) aloneWhat else sharedWhat
                 Card {
                     if (host) Toggle("Four words in a row", fourWhat, t.four == true, !offline) { onFour(it) }
                     else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -395,9 +396,9 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                     Toggle("Turn timer", clockWords(t.clock), t.clock > 0, !offline) { on -> onClock(if (on) 30 else 0) }
                     if (t.clock > 0) Segment(Tables.CLOCKS.map { "$it s" }, Tables.CLOCKS.indexOf(t.clock), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { i -> if (!offline) onClock(Tables.CLOCKS[i]) }
                 } else Item(clockWords(t.clock), "The host chooses.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                Say(clockNote(if (t.fourNow()) FOUR else t.kind, t.clock), Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2)
+                Say(clockNote(if (t.fourNow() && !t.solo()) FOUR else t.kind, t.clock), Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2)
             }
-            hintOf(if (t.fourNow()) FOUR else t.kind)?.let {
+            hintOf(if (t.fourNow()) FOUR else t.kind, t.solo())?.let {
                 Section("Only on this phone")
                 Card { Toggle("Hints", "$it The others do not see your hints.", hints, onChange = onHints) }
             }
@@ -603,13 +604,15 @@ private fun twistOf(kind: String) = when (kind) {
 }
 
 /** Whether this table plays four words, or will when it starts as it is now. */
-private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> s.size >= 2 && s.all { it.bot || it.four } }
+private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> if (s.size == 1) s[0].four && s[0].alone else s.size >= 2 && s.all { it.bot || it.four } }
+private fun Table.solo() = seats.orEmpty().size == 1
 
-private const val fourWhat = "One word after the other. Everybody looks for it at the same time, on rows you share, and sees the letters of the others as they are typed."
+private const val aloneWhat = "One word after the other, with points for each. If others join, you all look for the same word at the same time and see each other's letters."
+private const val sharedWhat = "One word after the other. Everybody looks for it at the same time, on rows you share, and sees the letters of the others as they are typed."
 
 /** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
-private fun hintOf(kind: String) = when (kind) {
-    FOUR -> "How many everyday words still fit, and once a game a lamp that shows all of you one letter for one of the shared rows."
+private fun hintOf(kind: String, alone: Boolean) = when (kind) {
+    FOUR -> if (alone) "How many everyday words still fit, and once for each word a lamp that shows one letter for the price of a guess." else "How many everyday words still fit, and once a game a lamp that shows all of you one letter for one of the shared rows."
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
@@ -714,6 +717,16 @@ private fun chime(context: Context) {
         start()
     }
 }
+
+/** The same for one person alone. */
+internal val aloneRules = listOf(
+    "Four everyday words of five letters are hidden. They come one after the other: when one is done, you see it and what it brought, and a moment later the next one begins by itself.",
+    "You have eight guesses for each word. The last two are extra time: the word can still be found there, but it brings no points of its own.",
+    "A letter that is in the word brings 1 point, a letter in its place 2, and the whole word 5 more. A letter the word has twice counts twice.",
+    "A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
+    "A word that is not in the list costs nothing, and neither does one that you tried there already. The small cloths show the way through the game: touch one that is done to look at it again.",
+    "You win with all four words, each found within six guesses.",
+)
 
 /** Hushword together: four words, one after the other. */
 internal val fourRules = listOf(

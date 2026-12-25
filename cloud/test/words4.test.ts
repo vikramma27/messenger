@@ -1,7 +1,7 @@
 // Hushword together: four words, one after the other, on common rows. The count, the secret, what is refused, how it ends, and the computer player.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BY_LAMP, CLOTHS, DRAFTS, SHARED, Words4Game, draftOf, newWords4, restoreWords4, rowsFor, tally, weave } from "../src/games/words4.ts";
+import { BY_LAMP, CLOTHS, DRAFTS, SHARED, Words4Game, draftOf, newWords4, parFor, restoreWords4, rowsFor, tally, weave } from "../src/games/words4.ts";
 import type { Row4 } from "../src/games/words4.ts";
 import { answers, isWord, marksOf } from "../src/games/words.ts";
 import { FOUR, Kinds, newGame, restoreGame } from "../src/games/index.ts";
@@ -301,6 +301,51 @@ test("three to six people: the same game with a few more rows; whoever leaves dr
   assert.deepEqual([h.result()!.winner, h.result()!.winners, h.result()!.places], [-1, [], [1, 1, 1, 1]], "nobody found anything: nobody has won");
 });
 
+test("alone: four words one after the other, six rows for each and two of extra time, the lamp once for each word", () => {
+  const g = table(WORDS, true, 3, 1);
+  assert.deepEqual([rowsFor(1), parFor(1), rowsFor(2), parFor(2)], [8, 6, 7, 7]);
+  let v = view(g, 0);
+  assert.deepEqual([v.kind, v.tries, v.par, v.at, v.players.length], ["words4", 8, 6, 0, 1]);
+  assert.equal(view(table(), 0).par, undefined, "with others there is no extra time");
+  for (const w of WRONG.slice(0, 5)) guess(g, 0, 0, w);
+  assert.equal(view(g, 0).cloths[0].lamp, true);
+  apply(g, 0, '{"type":"lamp","cloth":0}');
+  assert.equal(reject(g, 0, '{"type":"lamp","cloth":0}'), ErrIllegal, "once for this word");
+  // The seventh row is extra time: the letters and places count, the word does not bring its 5.
+  assert.deepEqual(evTypes(guess(g, 0, 0, "crane")), ["guess", "word"]);
+  v = view(g, 0);
+  assert.deepEqual([v.phase, v.cloths[0].state, v.cloths[0].by, v.cloths[0].rows[6].points, v.players[0].words], ["between", "found", 0, 8, 1]);
+  assert.equal(reject(g, 0, '{"type":"guess","cloth":1,"word":"paper"}'), ErrIllegal, "everybody looks at the word first, also one alone");
+  assert.equal(next(g), 1);
+  assert.equal(view(g, 0).cloths[1].lamp, true, "and once for the next");
+  apply(g, 0, '{"type":"lamp","cloth":1}');
+  find(g, 0);
+  for (const w of WRONG.slice(0, 7).concat("about").filter((x) => x !== "bunch")) guess(g, 0, 2, w);
+  assert.equal(view(g, 0).cloths[2].state, "closed", "eight rows without the word");
+  next(g);
+  assert.ok(hasEvent(find(g, 0), "gameOver"));
+  assert.deepEqual(g.result()!.winners, [], "one was not found, one only in extra time");
+  assert.deepEqual(g.result()!.scores, [view(g, 0).players[0].points]);
+});
+
+test("alone it is won with all four words within their six rows; stopping or leaving ends it at once, and all words are shown", () => {
+  const won = table(WORDS, true, 3, 1);
+  for (let k = 0; k < 4; k++) { for (const w of WRONG.slice(0, k + 2)) guess(won, 0, k, w); find(won, 0); }
+  assert.deepEqual([won.result()!.winner, won.result()!.winners, won.result()!.ranks], [0, [0], [0]]);
+  const late = table(WORDS, true, 3, 1);
+  for (let k = 0; k < 4; k++) { if (k === 3) for (const w of WRONG.slice(0, 6)) guess(late, 0, k, w); find(late, 0); }
+  assert.deepEqual([late.result()!.winner, view(late, 0).players[0].words], [-1, 4], "the last one only in extra time");
+  for (const end of ["stop", "leave"]) {
+    const g = table(WORDS, true, 3, 1);
+    find(g, 0);
+    const ev = end === "stop" ? apply(g, 0, '{"type":"stop"}') : g.forfeit(0);
+    assert.ok(hasEvent(ev, "gameOver"), end);
+    assert.deepEqual([g.result()!.winner, view(g, 0).cloths.map((c: any) => c.state).join(" ")], [-1, "found left left left"], end);
+    assert.deepEqual(view(g, 0).cloths.map((c: any) => c.answer), WORDS, end);
+    assert.equal(restoreWords4(snap(g), null).snapshot(), snap(g), end);
+  }
+});
+
 test("the count of everyday words that still fit is true for the word on the table", () => {
   const g = newWords4(2, new Splitmix(8)) as Words4Game;
   for (let i = 0; i < 14 && !g.result(); i++) {
@@ -359,7 +404,7 @@ test("for a person whose time is up any word is guessed, never one that uses wha
 test("whole games: they always end, what is counted adds up, and a snapshot goes on exactly there", () => {
   const hr = new Splitmix(99);
   for (let m = 0; m < 40; m++) {
-    const n = 2 + (m % 5);
+    const n = 1 + (m % 6);
     let g = newWords4(n, new Splitmix(m), m % 3 > 0) as Words4Game;
     let steps = 0;
     while (g.result() === null) {
@@ -441,7 +486,7 @@ test("a broken source of chance does no harm", () => {
 test("it is a way to play Hushword, not a game of its own that a table can be opened for", () => {
   assert.ok(!Kinds.some((k) => k.id === FOUR));
   assert.equal(newGame(FOUR, 2, new Splitmix(1)).view(0).kind, FOUR);
-  for (const n of [1, 7]) assert.throws(() => newGame(FOUR, n, null));
+  for (const n of [0, 7]) assert.throws(() => newGame(FOUR, n, null));
   const g = newGame(FOUR, 2, new Splitmix(1));
   assert.equal(restoreGame(FOUR, g.snapshot(), null).snapshot(), g.snapshot());
   assert.throws(() => restoreGame("words", g.snapshot(), null), "one game is never read as the other");

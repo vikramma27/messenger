@@ -251,6 +251,8 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
     val mine = players.getOrNull(me)
     val playing = !over && t.status == "playing" && mine != null && !mine.flag("done")
     val tries = game.int("tries", 7).coerceIn(1, 9)
+    val par = game.int("par", tries).coerceIn(1, tries) // alone: the rows below it are extra time
+    val alone = players.size == 1
     val still = Ui.still
     val tap = haptics()
     val scope = rememberCoroutineScope()
@@ -303,9 +305,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
     // ---- what the others type, and what they are told of my typing
     val onWay = travelling ?: queued
     val said = when { !playing || !now.open -> Draft(at, ""); letters().isEmpty() && onWay?.cloth == at -> onWay; else -> Draft(at, letters()) }
-    LaunchedEffect(said.number) { tell("draft", said.number) }
+    LaunchedEffect(said.number, alone) { if (!alone) tell("draft", said.number) }
     val here = LocalHere.current
-    LaunchedEffect(here) { if (here != null) tell("draft", -1) } // whoever comes (back) says what is typed and asks for the others'
+    LaunchedEffect(here) { if (here != null && !alone) tell("draft", -1) } // whoever comes (back) says what is typed and asks for the others'
     val heard = LocalDrafts.current
     val live = HashMap<Int, Draft>()
     for (i in others) key(i) {
@@ -387,6 +389,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         over || !playing && hand == at || !turned && hand == at -> ""
         hand != at -> "${held.name}: ${held.answer.uppercase()}, ${if (held.by >= 0) "found by ${within(nameAt(names, held.by))}" else "not found"}"
         between -> ""
+        now.rows.size >= par && playing -> "${now.name} of $WORDS, extra time: row ${now.rows.size + 1} of $tries"
         hints && now.fit >= 0 && now.rows.isNotEmpty() && game.flag("twist") -> "${now.name} of $WORDS: " + if (now.fit == 1) "one word still fits" else "${now.fit} words still fit"
         else -> "${now.name} of $WORDS \u00b7 row ${now.rows.size + 1} of $tries"
     }
@@ -438,12 +441,12 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             kind = "words",
             opening = if (words.all { it.rows.isEmpty() } && at == 0 && !over) t.id else null,
             cast = players.indices.map { it to nameAt(names, it) },
-            ending = if (ended) finishOf(FOUR, game.obj("result"), names, me, winLine(players, me)) else null,
+            ending = if (ended) (if (alone) aloneFinish(words, players[0], par) else finishOf(FOUR, game.obj("result"), names, me, winLine(players, me))) else null,
             ready = calm,
             // Where not all of it has room, the score and "Play again" come first: nobody has to look for the next round below the edge.
             header = {
                 val table = (LocalLow.current || players.size > 2) && LocalDensity.current.fontScale <= 1.3f
-                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table); if (!keyFirst) header() }
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table, par); if (!keyFirst) header() }
             },
             seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { if (crowd && !inCall) Hands(chips, names, shownPoints, { i -> if (i == me) said.word else live[i]?.word.orEmpty() }, finder) else SeatRow(chips, seats.map { it.account }) } } },
             square = false,
@@ -451,20 +454,20 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             controlsHeight = (keyHeight * 3 + 12.dp) / fs, // the keys do not grow with the size of text: what they do not need is the board's
             status = if ((low || strips) && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
             controls = {
-                if (carded) WordDone(now, at, t, players, names, finder)
+                if (carded) WordDone(now, at, par, t, players, names, finder)
                 else if (playing) Keys(known.mapValues { it.value.first }, keyHeight, true, letters().length == FIVE, { fingers.letter(it) }, { fingers.enter() }, { fingers.back() }, known.filterValues { it.first != '-' }.mapValues { finder(it.value.second) })
                 else if (!over) Box(Modifier.fillMaxSize(), Alignment.Center) { Say("You have stopped. ${if (typists.size == 1) "${nameAt(names, typists[0])} goes on" else "The others go on"}; at the end all four words are shown.", Type.body, Modifier.padding(horizontal = 20.dp), c.text2, align = TextAlign.Center) }
             },
             over = {
                 if (asking != 0) Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Controls(asking, busy, { asked = it }, { fingers.lamp() }, { fingers.stop() }, "The lamp shows ${if (players.size == 2) "both" else "all"} of you one letter of this word in its place. It takes one of the shared rows and earns no points.", "Stop here? ${if (typists.size == 1) "${nameAt(names, typists[0])} goes" else "The others go"} on without you. What you have found stays yours.", "Stop")
+                        Controls(asking, busy, { asked = it }, { fingers.lamp() }, { fingers.stop() }, if (alone) "The lamp shows one letter of this word in its place. It takes one of the rows and earns no points." else "The lamp shows ${if (players.size == 2) "both" else "all"} of you one letter of this word in its place. It takes one of the shared rows and earns no points.", if (alone) "Stop here and see all four words? What you have found stays yours." else "Stop here? ${if (typists.size == 1) "${nameAt(names, typists[0])} goes" else "The others go"} on without you. What you have found stays yours.", "Stop")
                     }
                 } else if ((low || strips) && !clock && !carded) (note ?: told?.takeIf { letters().isEmpty() })?.let { Whole(it, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.clip(Shape.s).background(c.surface).border(1.dp, c.line, Shape.s).padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.text, 0.7f, 2) }
             },
             board = {
                 if (stands > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = stands }) { Board(
-                    words, hand, at, if (playing && now.open) letters() else null, onWay?.takeIf { d -> d.cloth == at && now.open && now.rows.none { it.by == me && it.word == d.word } }, if (other in typists) other else -1, live[other], me.coerceAtLeast(0), names, tries, players.size, stirs, { shake.value }, { row }, finder,
+                    words, hand, at, if (playing && now.open) letters() else null, onWay?.takeIf { d -> d.cloth == at && now.open && now.rows.none { it.by == me && it.word == d.word } }, if (other in typists) other else -1, live[other], me.coerceAtLeast(0), names, tries, par, players.size, stirs, { shake.value }, { row }, finder,
                     playing, asking == 0 && playing, lampOk && hand == at, !busy, typists.filter { live[it]?.word?.isNotEmpty() == true }.map { nameAt(names, it) }, { take(it) }, { skip() }, { fingers.enter() }, { asked = it },
                     low, if (inCall) null else { { SmallPoints(players.indices.map { shownPoints.getOrElse(it) { 0 } }, names, { i -> if (!crowd || i == me) "" else live[i]?.word.orEmpty() }, finder, { if (players[it].flag("out")) ", left" else if (players[it].flag("done") && !over) ", stopped" else "" }, Modifier.onGloballyPositioned { row = it.boundsInRoot() }) } },
                 ) }
@@ -482,11 +485,11 @@ private fun TextStyle.within(room: Dp): TextStyle = with(LocalDensity.current) {
  * what it brought to each. A thread below runs out until the next word begins, for everybody at once.
  */
 @Composable
-private fun WordDone(w: Cloth4, at: Int, t: Table, players: List<JsonObject>, names: List<String>, finder: (Int) -> Dye) {
+private fun WordDone(w: Cloth4, at: Int, par: Int, t: Table, players: List<JsonObject>, names: List<String>, finder: (Int) -> Dye) {
     val c = Ui.c
     val still = Ui.still
     val got = players.indices.map { i -> w.rows.filter { it.by == i }.sumOf { it.points } }
-    val who = if (w.by >= 0) "${nameAt(names, w.by)} found it in row ${w.rows.size}" else "Nobody found it"
+    val who = if (w.by >= 0) "${nameAt(names, w.by)} found it in row ${w.rows.size}${if (w.rows.size > par) ", extra time" else ""}" else if (players.size == 1) "Not found this time" else "Nobody found it"
     val rise = remember(w.n) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(w.n) { rise.animateTo(1f, tween(300, easing = FastOutSlowInEasing)) }
     val rest = remember(t.rev) { Animatable(1f) }
@@ -527,7 +530,7 @@ private fun Tile(ch: Char?, by: Int, side: Dp, finder: (Int) -> Dye) {
     }
 }
 
-private fun pointsOf(n: Int) = if (n == 1) "1 point" else "$n points"
+internal fun pointsOf(n: Int) = if (n == 1) "1 point" else "$n points"
 private fun spelled(s: List<Char>) = s.map { it.uppercaseChar() }.let { if (it.size < 2) it.joinToString("") else it.dropLast(1).joinToString(", ") + " and " + it.last() }
 
 /** What one row brought, in a line. */
@@ -541,6 +544,15 @@ internal fun tellOf(r: Row4, w: Cloth4, names: List<String>): String {
     return "$who: ${pointsOf(r.points)}. " + listOfNotNull(
         placed.takeIf { it.isNotEmpty() }?.let { "${spelled(it)} in place" }, near.takeIf { it.isNotEmpty() }?.let { "${spelled(it)} in the word" },
     ).joinToString(", ")
+}
+
+/** The end for one alone: all four words within their rows is a win; else it says how many were found. */
+@Composable
+private fun aloneFinish(words: List<Cloth4>, me: JsonObject, par: Int): Finish {
+    val found = words.count { it.by >= 0 }
+    val won = words.all { it.by >= 0 && it.rows.size <= par }
+    return Finish(if (won) Mood.WIN else Mood.DRAW, seatDye(0), seatDye(if (won) 0 else 1), if (found == WORDS) "All four words found" else if (found == 0) "The words kept their secret" else "${listOf("One", "Two", "Three")[found - 1]} of four words found",
+        pointsOf(me.int("points", 0)) + if (found == WORDS && !won) ", ${words.count { it.rows.size > par }} of them in extra time" else "")
 }
 
 private fun winLine(players: List<JsonObject>, me: Int): String {
@@ -671,7 +683,7 @@ private class Pass(val from: Int, val to: Int, val fresh: Boolean)
 
 @Composable
 private fun Board(
-    words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, other: Int, draft: Draft?, me: Int, names: List<String>, tries: Int, people: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
+    words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, other: Int, draft: Draft?, me: Int, names: List<String>, tries: Int, par: Int, people: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
     shake: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, playing: Boolean, keys: Boolean, lampOk: Boolean, ready: Boolean, typing: List<String>, take: (Int) -> Unit, skip: () -> Unit, enter: () -> Unit, ask: (Int) -> Unit,
     low: Boolean = false, points: (@Composable () -> Unit)? = null,
 ) {
@@ -721,7 +733,7 @@ private fun Board(
 
         val busyHand = !draft?.word.isNullOrEmpty()
         val breath = rememberBreath(busyHand && !still)
-        Weaving(words, hand, at, typed, onWay, sent, own, their, other, draft, me, people, tries, stirs, shake, { pass }, { if (pass.to != hand && !still) 0f else passing.value }, { step.value }, { seats().translate(-where.x, -where.y) }, finder, breath, g)
+        Weaving(words, hand, at, typed, onWay, sent, own, their, other, draft, me, people, tries, par, stirs, shake, { pass }, { if (pass.to != hand && !still) 0f else passing.value }, { step.value }, { seats().translate(-where.x, -where.y) }, finder, breath, g)
 
         // What a finger and a screen reader reach: the loom, the four cloths of the way, and the two small keys.
         val taken by rememberUpdatedState(take)
@@ -861,7 +873,7 @@ private fun Place(r: Rect, modifier: Modifier = Modifier, inside: @Composable ()
 
 @Composable
 private fun Weaving(
-    words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, sent: Int, own: Int, their: Int, other: Int, draft: Draft?, me: Int, people: Int, tries: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
+    words: List<Cloth4>, hand: Int, at: Int, typed: String?, onWay: Draft?, sent: Int, own: Int, their: Int, other: Int, draft: Draft?, me: Int, people: Int, tries: Int, par: Int, stirs: List<Animatable<Float, AnimationVector1D>>,
     shake: () -> Float, pass: () -> Pass, passing: () -> Float, step: () -> Float, seats: () -> Rect, finder: (Int) -> Dye, breath: () -> Float, g: FourGeo,
 ) {
     val c = Ui.c
@@ -978,10 +990,15 @@ private fun Weaving(
             kept {
                 for (i in 0 until last) if (near(i)) row(i)
                 if (lit != null && !stirring && near(last)) row(last)
+                // Alone: a tied line, and below it extra time.
+                if (par < tries && grown >= 1f && near(par)) {
+                    val y = g.y(par, roll) - g.gap / 2; val a = g.x(0) - 0.12f * r; val b = g.right + 0.12f * r
+                    drawLine(c.text, Offset(a, y), Offset(b, y), 1.6.dp.toPx(), StrokeCap.Round); drawCircle(c.text, 2.6.dp.toPx(), Offset(a, y)); drawCircle(c.text, 2.6.dp.toPx(), Offset(b, y))
+                }
                 // Rows nobody has woven yet.
                 if (w.open) for (i in w.rows.size until tries) if (near(i)) {
                     val k = out3(strung(0.42f + i * 0.055f, 0.2f)); if (k <= 0f) continue
-                    for (j in 0 until FIVE) { val o = g.tile(i, j, roll) + Offset(0f, (1f - k) * r * 0.3f); drawRoundRect(c.surface.copy(alpha = 0.55f * k), o, Size(r, r), round); drawRoundRect(c.line.copy(alpha = k), o, Size(r, r), round, style = Stroke(hair)) }
+                    for (j in 0 until FIVE) { val o = g.tile(i, j, roll) + Offset(0f, (1f - k) * r * 0.3f); drawRoundRect(c.surface.copy(alpha = 0.55f * k), o, Size(r, r), round); drawRoundRect(c.line.copy(alpha = k), o, Size(r, r), round, style = Stroke(hair, pathEffect = if (i >= par) dashes else null)) }
                 }
             }
             if (lit != null && stirring) {
@@ -1150,7 +1167,7 @@ private fun spokenLoom(w: Cloth4, typed: String?, onWay: String?, tries: Int, na
     w.rows.forEachIndexed { i, r -> append("Row ${i + 1}: ${spokenRow(r, names)}. ") }
     if (!w.open) append(if (w.by >= 0) "Found by ${within(nameAt(names, w.by))}: ${w.answer.uppercase()}." else "Closed. The word was ${w.answer.uppercase()}.")
     else {
-        append("${tries - w.rows.size} of $tries shared rows left.")
+        append("${tries - w.rows.size} of $tries ${if (names.size == 1) "" else "shared "}rows left.")
         if (theirs != null) append(" ${nameAt(names, theirs.first)} is typing: ${letters(theirs.second)}.")
         if (onWay != null) append(" On its way: ${letters(onWay)}.")
         if (typed != null) append(" You are typing: " + if (typed.isEmpty()) "nothing yet." else letters(typed) + ".")
@@ -1177,7 +1194,7 @@ private fun spokenCloth(w: Cloth4, tries: Int, names: List<String>, there: List<
 
 /** For each person their points and what they are made of; then the four words, every letter in the dye of whoever was first with it. */
 @Composable
-internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: List<String>, table: Boolean = false) {
+internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: List<String>, table: Boolean = false, par: Int = 9) {
     val c = Ui.c
     val finder = finders()
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(c.surface).padding(if (table) 12.dp else 14.dp).testTag("who found what"), Arrangement.spacedBy(if (table) 8.dp else 12.dp)) {
@@ -1193,7 +1210,7 @@ internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: L
             }
         }
         words.chunked(2).forEach { two ->
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { two.forEach { w -> WordOf(w, names, finder, Modifier.weight(1f)) } }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { two.forEach { w -> WordOf(w, names, par, finder, Modifier.weight(1f)) } }
         }
     }
 }
@@ -1222,7 +1239,7 @@ private fun FoundTable(players: List<JsonObject>, names: List<String>) = BoxWith
 private fun count(n: Int, what: String) = if (n == 1) "1 $what" else "$n ${what}s"
 
 @Composable
-private fun WordOf(w: Cloth4, names: List<String>, finder: (Int) -> Dye, modifier: Modifier) {
+private fun WordOf(w: Cloth4, names: List<String>, par: Int, finder: (Int) -> Dye, modifier: Modifier) {
     val c = Ui.c
     val told = w.places.mapIndexed { i, (ch, by) -> "${ch?.uppercase()} " + if (by >= 0) "by ${within(nameAt(names, by))}" else if (by == LAMP) "by the lamp" else "not found" }.joinToString(", ")
     Column(modifier.semantics(mergeDescendants = true) { contentDescription = "${w.answer.uppercase()}: $told" }, Arrangement.spacedBy(4.dp)) {
@@ -1232,6 +1249,6 @@ private fun WordOf(w: Cloth4, names: List<String>, finder: (Int) -> Dye, modifie
                 w.places.forEach { (ch, by) -> Tile(ch, by, side, finder) }
             }
         }
-        Whole(if (w.by >= 0) "${nameAt(names, w.by)}, row\u00a0${w.rows.size}" else if (w.state == "closed") "Not found" else "Left open", Type.meta, color = c.text2, lines = 2)
+        Whole(if (w.by >= 0 && names.size == 1) "Row\u00a0${w.rows.size}" + (if (w.rows.size > par) ", extra\u00a0time" else "") else if (w.by >= 0) "${nameAt(names, w.by)}, row\u00a0${w.rows.size}" else if (w.state == "closed") "Not found" else "Left open", Type.meta, color = c.text2, lines = 2)
     }
 }

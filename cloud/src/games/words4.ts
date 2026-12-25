@@ -1,16 +1,19 @@
 // Hushword together: one game is four hidden words, one after the other. Everybody at the table guesses the same word at the same
 // time, on rows they share. A letter, a place and a word count for whoever finds them first; everything that is counted follows from
 // the rows alone. When a word is found or its rows are used up, all see it for a moment; then the next one begins for all at once.
+// One person alone plays the same game with the rows of the one word: six, and two of extra time, and the lamp once for each word.
 // A hidden word is told to nobody (no view, no event, no refusal) before it is found, closed, or the game is over.
 import { entry, getOptInt, getString, isBoolArray, isInt, isIntArray, parseObject, pick, rngOrDefault } from "./common.ts";
 import { ErrBadAction, ErrClosed, ErrIllegal, ErrNotYourTurn, ErrOver, ErrTried, ErrUnknownWord } from "./types.ts";
 import type { Game, GameEvent, Result, RNG } from "./types.ts";
-import { answers, isWord, marksOf } from "./words.ts";
+import { PAR, TRIES, answers, isWord, marksOf } from "./words.ts";
 
 export const CLOTHS = 4;
 /** The rows of one word, for two together; with more people there are more, so that everybody gets to guess. */
 export const SHARED = 7;
-export const rowsFor = (seats: number): number => SHARED + (seats > 2 ? 1 : 0) + (seats > 4 ? 1 : 0);
+export const rowsFor = (seats: number): number => (seats === 1 ? TRIES : SHARED + (seats > 2 ? 1 : 0) + (seats > 4 ? 1 : 0));
+/** Alone, a word that is found after this row brings its letters and places, but not the 5 points for the word: extra time. */
+export const parFor = (seats: number): number => (seats === 1 ? PAR : rowsFor(seats));
 export const MOST_SEATS = 6;
 const LEN = 5;
 /** First to show that a letter is in the word; first to put one in its place; the whole word on top. */
@@ -62,7 +65,7 @@ export interface Woven {
  * coloured ones (green or yellow), and only copies beyond those known before are new. Of the new ones, the yellow count 1 each, from
  * the left; the green ones count 2 as places. A copy known by its place earns nothing when it comes again in yellow.
  */
-export function weave(word: string, rows: readonly Row4[], tries = SHARED): Woven {
+export function weave(word: string, rows: readonly Row4[], tries = SHARED, par = tries): Woven {
   const w: Woven = { marks: [], finds: [], points: [], placed: new Array<number>(LEN).fill(-1), near: [], open: [], by: -1, closed: false };
   const known = new Map<string, number>();
   const standing = (c: string): number => w.placed.filter((x, i) => x !== -1 && word[i] === c).length;
@@ -100,7 +103,7 @@ export function weave(word: string, rows: readonly Row4[], tries = SHARED): Wove
     finds.forEach((x, i) => { if (x === "n") w.near.push({ letter: guess[i]!, by: r.by }); });
     if (guess === word) {
       w.by = r.by;
-      points += WORTH.word;
+      if (w.points.length < par) points += WORTH.word;
     }
     w.marks.push(marks);
     w.finds.push(finds.join(""));
@@ -141,7 +144,7 @@ export function newWords4(seats: number, rng: RNG | null | undefined, twist = tr
 
 /** Whether everything in a snapshot fits together, so that a damaged one can neither crash nor stop a table. */
 function sound(s: Words4State): boolean {
-  if (typeof s !== "object" || s === null || !isInt(s.seats) || s.seats < 2 || s.seats > MOST_SEATS || typeof s.twist !== "boolean" || typeof s.over !== "boolean") return false;
+  if (typeof s !== "object" || s === null || !isInt(s.seats) || s.seats < 1 || s.seats > MOST_SEATS || typeof s.twist !== "boolean" || typeof s.over !== "boolean") return false;
   if (!Array.isArray(s.words) || s.words.length !== CLOTHS || new Set(s.words).size !== CLOTHS || !s.words.every((w) => typeof w === "string" && isWord(w))) return false;
   if (!isBoolArray(s.stopped) || !isBoolArray(s.out) || s.stopped.length !== s.seats || s.out.length !== s.seats) return false;
   if (!isIntArray(s.fit) || s.fit.length !== CLOTHS || !isInt(s.at) || s.at < 0 || s.at >= CLOTHS) return false;
@@ -166,9 +169,9 @@ export function restoreWords4(snapshot: string, rng: RNG | null | undefined): Ga
   return new Words4Game(s, rngOrDefault(rng));
 }
 
-/** The last word is found or closed, everybody has stopped, or nobody is left to play against. */
+/** The last word is found or closed, everybody has stopped, or nobody is left to play against (who came alone plays against nobody). */
 function finished(s: Words4State): boolean {
-  return s.out.filter((x) => !x).length < 2 || !s.stopped.includes(false) || (s.at === CLOTHS - 1 && weave(s.words[s.at]!, s.rows[s.at]!, rowsFor(s.seats)).closed);
+  return (s.seats > 1 && s.out.filter((x) => !x).length < 2) || !s.stopped.includes(false) || (s.at === CLOTHS - 1 && weave(s.words[s.at]!, s.rows[s.at]!, rowsFor(s.seats)).closed);
 }
 
 export interface Tally { words: number; placed: number; letters: number; points: number }
@@ -177,20 +180,27 @@ export interface Tally { words: number; placed: number; letters: number; points:
 export function tally(s: Words4State): Tally[] {
   const t = s.stopped.map(() => ({ words: 0, placed: 0, letters: 0, points: 0 }));
   s.words.forEach((word, k) => {
-    const w = weave(word, s.rows[k]!);
+    const w = weave(word, s.rows[k]!, rowsFor(s.seats), parFor(s.seats));
     t.forEach((x, i) => {
       x.words += w.by === i ? 1 : 0;
       x.placed += w.placed.filter((p) => p === i).length;
       x.letters += w.near.filter((n) => n.by === i).length;
+      x.points += s.rows[k]!.reduce((n, r, at) => n + (r.by === i ? w.points[at]! : 0), 0);
     });
   });
-  for (const x of t) x.points = x.letters * WORTH.near + x.placed * WORTH.place + x.words * WORTH.word;
   return t;
 }
 
-/** More points win; with the same, more whole words; still the same, all of those. Who left has lost. Nothing found by anybody is a draw. */
+/**
+ * More points win; with the same, more whole words; still the same, all of those. Who left has lost. Nothing found by anybody is a draw.
+ * Alone it is won with all four words, each within its six rows, as the one word is.
+ */
 function resultOf(s: Words4State): Result {
   const t = tally(s);
+  if (s.seats === 1) {
+    const all = !s.out[0] && s.words.every((word, k) => weave(word, s.rows[k]!).by === 0 && s.rows[k]!.length <= PAR);
+    return { winner: all ? 0 : -1, ranks: [0], scores: [t[0]!.points], places: [1], winners: all ? [0] : [] };
+  }
   const worth = (i: number): number => (s.out[i] ? -1 : t[i]!.points * 10 + t[i]!.words);
   const ranks = t.map((_, i) => i).sort((a, b) => worth(b) - worth(a) || a - b);
   const places = t.map((_, i) => 1 + ranks.filter((x) => worth(x) > worth(i)).length);
@@ -226,16 +236,16 @@ export class Words4Game implements Game {
   }
 
   private woven(k: number): Woven {
-    return weave(this.s.words[k]!, this.s.rows[k]!, this.tries);
+    return weave(this.s.words[k]!, this.s.rows[k]!, this.tries, parFor(this.s.seats));
   }
   /** This seat may guess now: it has not stopped, and the word on the table is still open. */
   private plays(seat: number): boolean {
     return !this.s.over && this.s.stopped[seat] === false && !this.settling();
   }
-  /** The lamp shows one letter on the common rows, once for each person, and never takes a last row. */
+  /** The lamp shows one letter on the common rows, once for each person (alone: once for each word), and never takes a last row. */
   private lamp(seat: number, w = this.woven(this.s.at)): boolean {
     const s = this.s;
-    return s.twist && this.plays(seat) && !w.closed && s.rows[s.at]!.length < this.tries - 1 && w.placed.includes(-1) && !s.rows.some((a) => a.some((r) => r.pos !== undefined && r.by === seat));
+    return s.twist && this.plays(seat) && !w.closed && s.rows[s.at]!.length < this.tries - 1 && w.placed.includes(-1) && !s.rows.some((a, k) => (s.seats > 1 || k === s.at) && a.some((r) => r.pos !== undefined && r.by === seat));
   }
 
   // ---- the moment between two words
@@ -379,7 +389,7 @@ export class Words4Game implements Game {
     const t = tally(s);
     const between = this.settling();
     return {
-      kind: "words4", turn: s.over ? -1 : s.stopped[seat] === false ? seat : this.turn(), phase: s.over ? "over" : between ? "between" : "play", seat, twist: s.twist, tries: this.tries, worth: { ...WORTH }, at: s.at,
+      kind: "words4", turn: s.over ? -1 : s.stopped[seat] === false ? seat : this.turn(), phase: s.over ? "over" : between ? "between" : "play", seat, twist: s.twist, tries: this.tries, ...(s.seats === 1 ? { par: PAR } : {}), worth: { ...WORTH }, at: s.at,
       cloths: s.words.map((word, k) => {
         const w = this.woven(k);
         const told = w.closed || s.over;

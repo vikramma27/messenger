@@ -8,7 +8,7 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades); `"words4"` while two or more play Hushword with four words (section 3b), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades); `"words4"` while Hushword is played with four words (section 3b), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
 | `turn` | seat that must act now, `-1` when over (words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
@@ -118,11 +118,13 @@ Actions: `{"type":"guess","word":"crane"}`; `{"type":"lamp"}` shows one letter n
 
 Events: `guess {row,marks}`; `lamp {row}`; `found {used}`; `missed`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
 
-## 3b. Four words, one after the other (`"words4"`, 2 to 6 seats)
+## 3b. Four words, one after the other (`"words4"`, 1 to 6 seats)
 
-How two to six (people and computers) play Hushword, unless the host turns it off. It is no game of its own: a table is opened with `kind` `"words"`, and everything that is counted between people is counted as `words`. In the view of a table of Hushword `four` says what the host has chosen (`op` `set` with `{"four":false}`), and `seats[i].four` whether that person's app knows it: an app says so with `"four":true` when it opens a table or joins one. At the start four words are played if `four` holds, two or more sit there, and each is a computer or has such an app; else the game with one word. **For older apps:** while four words are played the `kind` of the room view and of the game is `"words4"`; an app that does not know it says "Unknown game" and draws nothing. Before and after, it is `"words"`.
+How Hushword is played, by one person alone or by two to six (people and computers), unless the host turns it off. It is no game of its own: a table is opened with `kind` `"words"`, and everything that is counted between people is counted as `words`. In the view of a table of Hushword `four` says what the host has chosen (`op` `set` with `{"four":false}`), and `seats[i].four` whether that person's app knows it: an app says so with `"four":true` when it opens a table or joins one, and with `"alone":true` beside it (`seats[i].alone`) that it also knows it for one seat. At the start four words are played if `four` holds and each at the table is a computer or has such an app (for one alone: such an app with `alone`); else the game with one word. **For older apps:** while four words are played the `kind` of the room view and of the game is `"words4"`; an app that does not know it says "Unknown game" and draws nothing. Before and after, it is `"words"`.
 
 One game is four hidden words, one after the other. Everybody looks for the same word at the same time; there are no turns. The rows are shared: seven for each word (eight with three or four people, nine with five or six), and all see every guess and whose it is. A word is `coming`, `open` (only `cloths[at]`), `found`, `closed` (its rows are used up; then it is shown), or `left` (not done when the game ended).
+
+**Alone** each word has eight rows, `par` (6) of them within time: a word found below them is found, with its letters and places, but without the 5 points. The lamp can be lit once for each word. It is won (`winner` 0) with all four words within `par` rows each; else `winner` is -1. The view has `par` only then.
 
 **Between two words.** When a word is found or closed and it was not the last, `phase` is `"between"` and the room view has `settlesIn` (ms): about 5 s after a found word, 4 s after a closed one, in which everybody sees it and nobody can guess (`word_closed` for this one, `illegal_action` for the next). Then the service begins the next word for everybody at once: event `next {cloth}`, `phase` `"play"`, `at` one further. The computer and the timer begin anew with it.
 

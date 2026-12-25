@@ -104,7 +104,9 @@ fun mono(): Long = System.nanoTime() / 1_000_000L
     /** The app plays for this person at once (three turns ran out) until they are back: a touch of the table, or a move. */
     val auto: Boolean = false,
     /** At a table of Hushword: this person's app knows the game with four words. */
-    val four: Boolean = false)
+    val four: Boolean = false,
+    /** And also for one person alone. */
+    val alone: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
 /** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
 @Serializable data class Duel(val with: String, val kind: String, val won: Int = 0, val lost: Int = 0, val drawn: Int = 0, val past: String = "")
@@ -256,10 +258,10 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun rooms(): Rooms = get("/v1/rooms")
     suspend fun duels(): List<Duel> = get<Duels>("/v1/duels").duels
     /** [clock]: seconds for a turn, 0 no timer ("quick" for a service that does not know the timer yet). */
-    suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (kind == "words") put("four", true); if (clock > 0) { put("clock", clock); put("quick", true) } })
+    suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (kind == "words") { put("four", true); put("alone", true) }; if (clock > 0) { put("clock", clock); put("quick", true) } })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
     /** [four]: this app knows Hushword with four words; the service plays them only when everybody's app does (an older one says nothing of it). */
-    suspend fun joinRoom(id: String, secret: String, four: Boolean = true): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); if (four) put("four", true) })
+    suspend fun joinRoom(id: String, secret: String, four: Boolean = true): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); if (four) { put("four", true); put("alone", true) } })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })
