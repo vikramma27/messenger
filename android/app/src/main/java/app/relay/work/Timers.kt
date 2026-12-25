@@ -14,10 +14,12 @@ import app.relay.core.Engine
 import app.relay.core.Missed
 import app.relay.core.Preview
 import app.relay.graph
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Wakes the phone for reminders and for messages that wait for their time. The alarm itself knows nothing about them. */
@@ -27,8 +29,11 @@ object Timers {
 
     private val turn = Mutex()
 
-    /** One after the other: two at once could leave the alarm of the one that had looked first, and a new reminder would never ring. */
-    suspend fun plan(c: Context, e: Engine) = turn.withLock { planned(c, e) }
+    /**
+     * One after the other: two at once could leave the alarm of the one that had looked first, and a new reminder would never ring.
+     * Not on the thread of the page that asks: were that page's work never taken up again, the turn would stay taken and no reminder planned any more.
+     */
+    suspend fun plan(c: Context, e: Engine) = withContext(Dispatchers.IO) { turn.withLock { planned(c, e) } }
 
     private suspend fun planned(c: Context, e: Engine) {
         val ahead = e.now() - System.currentTimeMillis()
