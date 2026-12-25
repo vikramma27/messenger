@@ -99,6 +99,7 @@ class ProofsVaultTest {
         add("Documents", words("form.pdf"))
         rule.tap("form.pdf"); rule.tap("More"); rule.tap("Move to a folder"); rule.tap("Taxes")
         waitFor("moved") { items().single().folder != 0L }
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } // the document stays open while it moves
         rule.gone("form.pdf")
         rule.tap("Taxes")
         rule.see("form.pdf")
@@ -129,7 +130,7 @@ class ProofsVaultTest {
         val end = System.currentTimeMillis() + 10_000
         while (vault.state.value != Vault.State.LOCKED && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); Thread.sleep(50) }
         val process = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
-        assertEquals("the app on screen: ${app.graph.visible.value}, its process $process, waits for a picker: ${app.graph.vaultStays}", Vault.State.LOCKED, vault.state.value)
+        assertEquals("the app on screen: ${app.graph.visible.value}, its process $process, waits for a picker: ${app.graph.vaultStays}, pages open: ${pagesOpen()}", Vault.State.LOCKED, vault.state.value)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.see("digits entered")
     }

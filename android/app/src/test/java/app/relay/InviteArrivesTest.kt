@@ -27,7 +27,8 @@ class InviteArrivesTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
     private val e get() = app.phone.e
-    private val clips get() = app.getSystemService(ClipboardManager::class.java)
+    /** The page's own: here every page has a clipboard of its own, on a phone there is one for all. */
+    private val clips get() = rule.activity.getSystemService(ClipboardManager::class.java)
     private val copied get() = clips.primaryClip?.getItemAt(0)?.text?.toString()
     private lateinit var relay: Relay
     private lateinit var other: Phone

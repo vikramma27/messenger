@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import androidx.startup.InitializationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,11 +66,24 @@ class BenchApp : App() {
         // Robolectric does not run the start-up provider as a phone does. Without it the app never knows that it is on screen.
         WorkManagerTestInitHelper.initializeTestWorkManager(this)
         Robolectric.buildContentProvider(InitializationProvider::class.java).create()
+        nothingIsOpen()
         wakeTheScreen()
         phone = Phone("Local User phone", start = false, context = this)
         return BenchGraph(this, phone)
     }
 }
+
+/**
+ * Every test is an app started anew, but the count of the open pages, by which the app knows that it was left, lives as long as the
+ * whole test process. A page that a test before did not close would keep all apps after it "on screen" for ever.
+ */
+private fun nothingIsOpen() {
+    val left = pagesOpen()
+    if (left != "0 started, 0 resumed") println("a test before left pages open: $left")
+    for (n in PAGES) ProcessLifecycleOwner::class.java.getDeclaredField(n).apply { isAccessible = true }.setInt(ProcessLifecycleOwner.get(), 0)
+}
+private val PAGES = listOf("startedCounter", "resumedCounter")
+fun pagesOpen(): String = PAGES.map { n -> ProcessLifecycleOwner::class.java.getDeclaredField(n).apply { isAccessible = true }.getInt(ProcessLifecycleOwner.get()) }.let { (s, r) -> "$s started, $r resumed" }
 
 /**
  * Compose hands work for the screen to one dispatcher that lives as long as the process. It remembers that it has asked the main thread
