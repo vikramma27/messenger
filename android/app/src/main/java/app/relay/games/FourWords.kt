@@ -105,6 +105,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -419,8 +420,10 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val places = if (inCall) 0.dp else (if (crowd) handsHigh(players.size, if (lying) sideColumn(maxWidth) else maxWidth - 16.dp) else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)) + 8.dp
         val full = sideKeys(maxHeight, places, statusHigh, most)
         val cramped = lying && (!full.offer || full.keys < 36.dp)
-        val low = cramped || !lying && maxWidth < 584.dp && (maxHeight < 340.dp || crowd && !inCall && maxHeight - places - statusHigh - most * 3 - 40.dp < 170.dp)
-        val side = if (cramped) sideKeys(maxHeight, 0.dp, if (clock) statusHigh else 0.dp, most) else full
+        // Lying down with a crowd the line of news gives way first: the strips with the letters are worth more than it, and it is then said over the board.
+        val strips = cramped && crowd && !inCall && (maxHeight - 24.dp - places - (if (clock) statusHigh + 8.dp else 0.dp) - 12.dp) / 3 >= 34.dp
+        val low = cramped && !strips || !lying && maxWidth < 584.dp && (maxHeight < 340.dp || crowd && !inCall && maxHeight - places - statusHigh - most * 3 - 40.dp < 170.dp)
+        val side = if (cramped) sideKeys(maxHeight, if (strips) places else 0.dp, if (clock) statusHigh else 0.dp, most) else full
         val keyHeight = if (lying) side.keys else if (low) 34.dp else most
         val fewest = if (cramped) 126.dp + side.news + (if (clock) 8.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp + if (low && clock) statusHigh + 6.dp else 0.dp // with a timer the line of news is there too
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
@@ -446,7 +449,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             square = false,
             least = 236.dp,
             controlsHeight = (keyHeight * 3 + 12.dp) / fs, // the keys do not grow with the size of text: what they do not need is the board's
-            status = if (low && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
+            status = if ((low || strips) && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
             controls = {
                 if (carded) WordDone(now, at, t, players, names, finder)
                 else if (playing) Keys(known.mapValues { it.value.first }, keyHeight, true, letters().length == FIVE, { fingers.letter(it) }, { fingers.enter() }, { fingers.back() }, known.filterValues { it.first != '-' }.mapValues { finder(it.value.second) })
@@ -457,7 +460,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Controls(asking, busy, { asked = it }, { fingers.lamp() }, { fingers.stop() }, "The lamp shows ${if (players.size == 2) "both" else "all"} of you one letter of this word in its place. It takes one of the shared rows and earns no points.", "Stop here? ${if (typists.size == 1) "${nameAt(names, typists[0])} goes" else "The others go"} on without you. What you have found stays yours.", "Stop")
                     }
-                } else if (low && !clock && !carded) (note ?: told?.takeIf { letters().isEmpty() })?.let { Whole(it, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.clip(Shape.s).background(c.surface).border(1.dp, c.line, Shape.s).padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.text, 0.7f, 2) }
+                } else if ((low || strips) && !clock && !carded) (note ?: told?.takeIf { letters().isEmpty() })?.let { Whole(it, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.clip(Shape.s).background(c.surface).border(1.dp, c.line, Shape.s).padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.text, 0.7f, 2) }
             },
             board = {
                 if (stands > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = stands }) { Board(
@@ -472,7 +475,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
 
 /** A text no larger than the height it has: for places whose room is given and must not cut anything, whatever the size of text. */
 @Composable
-private fun androidx.compose.ui.text.TextStyle.within(room: Dp): androidx.compose.ui.text.TextStyle = with(LocalDensity.current) { copy(fontSize = minOf(fontSize.toDp(), room / 1.3f).toSp(), lineHeight = TextUnit.Unspecified) }
+private fun TextStyle.within(room: Dp): TextStyle = with(LocalDensity.current) { copy(fontSize = minOf(fontSize.toDp(), room / 1.3f).toSp(), lineHeight = TextUnit.Unspecified) }
 
 /**
  * The moment between two words, in the place of the keys: the word whole, every letter in the dye of whoever was first with it, who found it, and
@@ -501,10 +504,10 @@ private fun WordDone(w: Cloth4, at: Int, t: Table, players: List<JsonObject>, na
         Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { w.places.forEach { (ch, by) -> Tile(ch, by, side, finder) } }
             Whole(if (at < WORDS - 1) "$who. Word ${at + 2} comes next." else who, Type.bodySmall.copy(textAlign = TextAlign.Center).within(high * 0.18f), color = c.text2)
-            Row(horizontalArrangement = Arrangement.spacedBy(if (players.size > 3) 14.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (players.size > 3) 10.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 got.forEachIndexed { i, n ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val dye = seatDye(i).solid; val size = minOf(high * 0.13f, 18.dp)
+                    Row(Modifier.weight(1f, fill = false), Arrangement.spacedBy(if (players.size > 3) 4.dp else 6.dp), Alignment.CenterVertically) {
+                        val dye = finder(i).solid; val size = minOf(high * 0.13f, 18.dp)
                         Canvas(Modifier.size(size)) { seatShape(i, center, this.size.minDimension * 0.45f, dye) }
                         Whole("+$n", Type.titleSmall.within(high * 0.2f), color = c.text)
                     }
@@ -771,9 +774,12 @@ private fun Board(
 /** So many people stand side by side in a room of the width [wide] when there are [n] of them, more than two. */
 private fun abreast(n: Int, wide: Dp) = if (n == 4) (if (wide >= 460.dp) 4 else 2) else if (n <= 3 || wide >= 680.dp) n else 3
 private val HAND_TILE = 20.dp
+/** Names and points on the strips: they grow with the size of text as far as three strips side by side let them. */
+@Composable
+private fun handStyle(): TextStyle { val fs = LocalDensity.current.fontScale; return Type.labelSmall.let { if (fs > 1.3f) it.copy(fontSize = it.fontSize * (1.3f / fs), lineHeight = it.lineHeight * (1.3f / fs)) else it } }
 /** How high the strips of [Hands] are. */
 @Composable
-private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val lines = (n + cols - 1) / cols; return (lineHigh(Type.labelSmall) + HAND_TILE + 13.dp) * lines + 6.dp * (lines - 1) }
+private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val lines = (n + cols - 1) / cols; return (lineHigh(handStyle()) + HAND_TILE + 13.dp) * lines + 6.dp * (lines - 1) }
 
 /**
  * More than two at the table: for each a narrow strip with their sign, their name, their points and the word they are typing, letter by letter, in
@@ -783,6 +789,8 @@ private fun handsHigh(n: Int, wide: Dp): Dp { val cols = abreast(n, wide); val l
 private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>, letters: (Int) -> String, finder: (Int) -> Dye) = BoxWithConstraints(Modifier.fillMaxWidth().testTag("hands")) {
     val c = Ui.c
     val cols = abreast(people.size, maxWidth)
+    val style = handStyle(); val digits = with(LocalDensity.current) { style.fontSize.toDp() } * 1.5f
+    val called = oneSize(people.map { it.name }, style, (maxWidth - 6.dp * (cols - 1)) / cols - 12.dp - 24.dp - digits)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         people.chunked(cols).forEach { line ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
@@ -795,8 +803,8 @@ private fun Hands(people: List<SeatChip>, names: List<String>, points: List<Int>
                     ) {
                         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                             Mark(p.seat, 12.dp)
-                            Text(p.name, Modifier.weight(1f), c.text, style = Type.labelSmall.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                            Say("${points.getOrElse(p.seat) { 0 }}", Type.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = c.text, lines = 1)
+                            Text(p.name, Modifier.weight(1f), c.text, style = called.forText(p.name), maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                            Say("${points.getOrElse(p.seat) { 0 }}", style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = c.text, lines = 1)
                         }
                         BoxWithConstraints { Spelling(word, minOf((maxWidth - 8.dp) / FIVE, HAND_TILE), dye) }
                     }
@@ -829,7 +837,7 @@ private fun SmallPoints(points: List<Int>, names: List<String>, letters: (Int) -
         points.forEachIndexed { i, n ->
             val word = letters(i)
             Row(Modifier.clearAndSetSemantics { contentDescription = "${nameAt(names, i)}, ${shapeNames.getOrElse(i) { "" }}, ${pointsOf(n)}${out(i)}" + if (word.isNotEmpty()) ", typing ${word.uppercase().toList().joinToString(" ")}" else "" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                val dye = seatDye(i).solid
+                val dye = finder(i).solid
                 Canvas(Modifier.size(minOf(10.dp, each * 0.6f))) { seatShape(i, center, size.minDimension * 0.45f, dye) }
                 if (word.isEmpty()) Whole("$n", Type.label.within(each), color = c.text) else Spelling(word, minOf(each, (this@BoxWithConstraints.maxWidth - 22.dp) / FIVE), finder(i))
             }
