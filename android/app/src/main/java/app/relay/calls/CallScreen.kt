@@ -197,11 +197,11 @@ fun CallStrip(graph: Graph) {
     // Asked to a table: the line says so, with both answers, as long as the ask stands
     val t = openAsk(x)
     if (t != null) {
-        Row(Modifier.fillMaxWidth().background(Ui.c.success).statusBarsPadding().padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Ui.c.success).clickable(onClickLabel = "Return to the call") { context.startActivity(Calls.intent(context)) }.statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Glyph(R.drawable.ic_casino, size = 18.dp, tint = Ui.c.onSuccess)
             Say(tableWords(t), Type.label, Modifier.weight(1f), Ui.c.onSuccess, 2)
-            Button("Not now", kind = Btn.TEXT, small = true) { graph.calls.notNow() }
-            Button("Join", kind = Btn.TEXT, small = true) { context.startActivity(Calls.intent(context, CallActivity.TABLE)) }
+            Button("Not now", kind = Btn.TONAL, small = true) { graph.calls.notNow() }
+            Button("Join", kind = Btn.TONAL, small = true) { context.startActivity(Calls.intent(context, CallActivity.TABLE)) }
         }
         return
     }

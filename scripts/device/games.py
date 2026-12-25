@@ -261,7 +261,10 @@ def tablewindow():
         callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
     def end():
-        callpage(A); press('End'); time.sleep(4)
+        front(A)
+        if find('End the call'): press('End the call') # at the table the call's buttons are on my own picture
+        else: callpage(A); press('End')
+        time.sleep(4)
     call('Video call')
     try:
         assert not _pinned(), f'a small window before leaving: {_pinned()}'

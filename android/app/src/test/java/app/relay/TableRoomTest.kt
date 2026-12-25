@@ -174,7 +174,7 @@ class TableRoomTest {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
-                        TableWithRoom(ui, roomCardsOf(t, names, cards.value, false)) {
+                        TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), t.kind, t.status == "lobby") {
                             if (t.status == "lobby") Lobby(t, names, false, { _, _ -> }, {}, {}, {}, {}, false, {})
                             else when (t.kind) {
                                 "words" -> Hushword(t, names, false, {}, {})

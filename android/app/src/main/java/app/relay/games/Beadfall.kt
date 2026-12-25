@@ -503,19 +503,22 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 )
             }
         } },
-        controls = {
+        slimHeight = slimControls("beads"),
+        controls = { slim ->
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                val turnRow: @Composable (Modifier) -> Unit = { m -> Row(m.clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     val who = if (shownTurn >= 0) shownTurn else me
                     val color = dye(who)
                     Canvas(Modifier.size(32.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
                     Say(if (over) "The game is over" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
-                }
+                } }
+                if (!slim) turnRow(Modifier.fillMaxWidth().height(48.dp))
                 // The same row on every turn: what can be done now, resting when it cannot.
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     when {
                         look >= 0 -> { Button("Drop it anyway", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Choose again", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
                         pulling -> { Button("Pull it", Modifier.weight(1f), enabled = !busy && pulls[pick] != null) { pull(pick) }; Button("Cancel", Modifier.weight(1f), Btn.TEXT) { pulling = false; pick = -1; note = null } }
+                        slim -> { turnRow(Modifier.weight(1f).fillMaxSize()); if (twist) Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null } }
                         twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null }
                         else -> Spacer(Modifier.weight(1f))
                     }
