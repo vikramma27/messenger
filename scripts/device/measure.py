@@ -4,7 +4,7 @@ The numbers go to OUT/measurements.json and as one table to OUT/measurements.md 
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
 import emu, e2e, proofs
-from emu import sh, swipe, find, back, tap, shot
+from emu import sh, swipe, find, back, tap, shot, see
 
 A, B, MAIN = e2e.A, e2e.B, e2e.MAIN
 OUT = emu.OUT
@@ -67,9 +67,11 @@ def scroll():
         return 100.0 * janky / total, total
     sh('am start -W -a android.settings.SETTINGS', t=60); time.sleep(3); missed('com.android.settings') # once for nothing: the first time everything is prepared
     own, n = missed('com.android.settings'); back()
-    e2e.home(A); emu.tap('Contact'); time.sleep(2)
-    for k in range(9): emu.write('Message', f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6); tap('Send'); time.sleep(0.5)
-    e2e.hide(); missed(A); shot('m-scroll')
+    # Long texts come through Android's own "Share": typed by the emulator, one of them takes minutes and loses letters.
+    for k in range(9):
+        said = f'Number {k + 1}. ' + 'We meet at the station and walk to the garden from there. ' * 6
+        sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'"); see('Send to', 30); tap('Contact', exact=True); time.sleep(.6); tap('Send', exact=True); time.sleep(2.5)
+    e2e.home(A); emu.tap('Contact'); time.sleep(2); e2e.hide(); see('Number 9'); missed(A); shot('m-scroll')
     here, m = missed(A)
     keep('frames missed more in a chat than in a list of Android itself', max(0.0, here - own), f'{here:.1f} % of {m} frames in the chat, {own:.1f} % of {n} in the settings of Android')
     back()
