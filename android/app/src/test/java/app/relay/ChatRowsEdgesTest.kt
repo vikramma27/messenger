@@ -249,7 +249,7 @@ class ChatRowsEdgesTest {
         kept("First: https://example.org/slow\nand then")
         // The list and the page know what is on its way: neither shows it as something still to be sent.
         rule.runOnUiThread { rule.activity.nav!!.home() }
-        rule.see("Draft:"); rule.see("and then"); assertFalse(rule.words().any { "First:" in it })
+        rule.see("Draft:"); rule.see("and then"); assertFalse("First:" in rule.words())
         talk()
         rule.onNode(hasSetTextAction() and hasText("and then")).assertExists()
         picture.complete(Unit)
