@@ -33,16 +33,19 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.relay.R
@@ -186,7 +189,7 @@ internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -
         0 -> {
             Turn(remember(month) { named("LLLLyyyy", month.atDay(1)) }, months.lastOrNull { it < month }, months.firstOrNull { it > month }, "month") { at = it.toString() }
             val first = remember { WeekFields.of(locale).firstDayOfWeek }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clearAndSetSemantics { }) { repeat(7) { k -> Whole(first.plus(k.toLong()).getDisplayName(TextStyle.SHORT_STANDALONE, locale), Type.caption.copy(textAlign = TextAlign.Center), Modifier.weight(1f), c.text3) } }
+            WeekNames(remember(first, locale) { List(7) { first.plus(it.toLong()).getDisplayName(TextStyle.SHORT_STANDALONE, locale) } })
             val lead = (month.atDay(1).dayOfWeek.value - first.value + DayOfWeek.entries.size) % 7
             val today = remember { LocalDate.now() }
             // Always six rows: the sheet never changes its height while months pass.
@@ -212,6 +215,17 @@ internal fun DaySheet(days: Set<Long>?, onClose: () -> Unit, onGo: (LocalDate) -
 }
 
 private fun named(p: String, d: LocalDate) = Locale.getDefault().let { d.format(DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(it, p), it)) }
+
+/** The names of the seven days, all in one size: the longest of them decides how large they can be. The days themselves say their names to a screen reader. */
+@Composable
+private fun WeekNames(names: List<String>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    val here = LocalDensity.current; val measure = rememberTextMeasurer(); val room = maxWidth / 7 - 4.dp
+    val plain = Type.caption.copy(textAlign = TextAlign.Center)
+    val size = remember(names, here, room, plain) {
+        with(here) { val px = plain.fontSize.toPx(); (px * minOf(1f, room.toPx() / names.maxOf { measure.measure(it, plain, maxLines = 1, softWrap = false).size.width })).toSp() }
+    }
+    Row { names.forEach { Say(it, plain.copy(fontSize = size), Modifier.weight(1f).semantics { hideFromAccessibility() }, Ui.c.text3, 1) } }
+}
 
 /** What is looked at, between the ways to the one before and the one after it; [what] says of which kind they are. */
 @Composable
