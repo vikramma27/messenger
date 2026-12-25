@@ -297,7 +297,7 @@ class TableRoomTest {
 
     /** The other's face made large leaves a narrow strip for mine: hanging up was gone from it altogether. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
-    @Test fun everyButtonStaysWhileAFaceIsLarge() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 32f, "a1")
+    @Test fun everyButtonStaysWhileAFaceIsLarge() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 38f, "a1")
     @Config(qualifiers = "w392dp-h836dp-xhdpi")
     @Test fun everyButtonStaysWhileAFaceIsLargeOnATallPhone() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f, "a1")
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
