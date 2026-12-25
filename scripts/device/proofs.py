@@ -120,8 +120,13 @@ def dark():
     def playing(): return [l.strip()[:200] for l in sh('dumpsys audio', ok=False).splitlines() if f'u/pid:{_uid(B)}/' in l and 'state:started' in l]
     def service(): return 'VoiceService' in sh(f'dumpsys activity services {B}', ok=False)
     assert not playing(), f'something plays already: {playing()}'
-    b = [n for n in emu.nodes() if 'Play' in (n[1], n[2])][-1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(2)
-    assert playing(), 'the voice message does not play'
+    b = [n for n in emu.nodes() if 'Play' in (n[1], n[2])][-1][3]; sh('logcat -c', ok=False); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+    end = time.time() + 10; said = []
+    while not playing() and time.time() < end: said.append([w for w in emu.words() if w in ('Play', 'Pause') or w.startswith(('This recording', 'Another app', 'End the call', 'Loading'))]); time.sleep(.3)
+    if not playing():
+        print('touched at', b, 'then on the page:', said)
+        print('\n'.join(l[:220] for l in sh('logcat -d -t 1500', ok=False).splitlines() if re.search(r'MediaPlayer|MediaCodec|AudioTrack|AudioFocus|MediaFocus|OggExtractor|NuPlayer|MediaExtractor|AudioFlinger|relay', l))[-6000:])
+        shot('p-dark-silent'); raise AssertionError('the voice message does not play')
     sh('input keyevent 223')
     try:
         for s in (3, 7):
@@ -146,6 +151,7 @@ def _vault():
     e2e.section(B, 'Privacy'); down('Open the vault'); tap('Open the vault'); time.sleep(1.5)
     if find('Choose a PIN', exact=True) and find('Continue', exact=True) is None:
         tap('Choose a PIN', exact=True); time.sleep(1); _digits(CODE); see('The same PIN again'); _digits(CODE)
+    elif find('Fingerprint sensor'): _touch(1) # Android asks for the finger by itself
     elif find('Tie the knot with your PIN'): _digits(CODE)
     see('Lock now', 30)
 
