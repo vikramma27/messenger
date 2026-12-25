@@ -9,9 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
 import app.relay.ui.Acts
@@ -22,6 +24,7 @@ import app.relay.ui.LocalHaptics
 import app.relay.ui.OnboardingView
 import app.relay.ui.Story
 import app.relay.ui.Turns
+import app.relay.ui.dotShare
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -121,6 +124,33 @@ class OnboardingLooksTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() { moving(); opening("large"); walk("large", all.filter { it.first in setOf("mark-filled", "mark-slow", "restore-key", "link-check", "reach-notifications", "reach-later") }, middle = false) }
+
+    /** Where there is little height the button of the camera was pushed out of its field: nobody could scan an invitation there. */
+    private fun theCameraCanBeAsked(name: String) {
+        shown = Story(Chapter.BEGIN); rule.setContent { Stage(true) }; rule.waitForIdle()
+        for ((state, chapter) in listOf("invite" to Chapter.INVITE, "link" to Chapter.LINK)) {
+            shown = Story(chapter); rule.waitForIdle(); shot("still", "$state-$name")
+            val field = rule.onNodeWithTag("camera", useUnmergedTree = true).fetchSemanticsNode()
+            val key = rule.onAllNodes(hasText("Use the camera") and hasClickAction()).fetchSemanticsNodes().single()
+            val d = rule.density.density
+            assertTrue("$name $state: the button is ${key.size.height / d} dp high", key.size.height >= 48 * d - 1)
+            assertTrue("$name $state: the button is in its field", key.positionInRoot.y >= field.positionInRoot.y && key.positionInRoot.y + key.size.height <= field.positionInRoot.y + field.size.height)
+            read("The camera is used only while this screen is open.", "$name $state")
+        }
+        shown = reach.copy(chapter = Chapter.LAND, station = 4); rule.waitForIdle(); shot("still", "land-$name"); read("Folder", name)
+        shown = named; rule.waitForIdle(); shot("still", "mark-$name")
+    }
+    private fun read(words: String, where: String) {
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).forEach { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid) }
+        assertTrue("$where: $words is there", laid.isNotEmpty())
+        assertTrue("$where: $words is read to its end", laid.none { l -> l.didOverflowHeight || (0 until l.lineCount).any { l.isLineEllipsized(it) } })
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCameraCanBeAskedOnTheSmallestPhone() = theCameraCanBeAsked("small")
+    @Config(qualifiers = "w360dp-h568dp-xhdpi") @Test fun theCameraCanBeAskedOnALowPhone() = theCameraCanBeAsked("low")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) @Test fun theCameraCanBeAskedWithDoubleText() = theCameraCanBeAsked("double")
+    @Config(qualifiers = "w780dp-h360dp-xhdpi") @Test fun theCameraCanBeAskedLyingDown() = theCameraCanBeAsked("lying")
+    @Test fun theColoursDoNotTouch() { for (w in listOf(320, 360, 412, 800)) { val each = androidx.compose.ui.unit.Dp((w - 48) / 8f); assertTrue("$w dp", (20f + 1.25f) * dotShare(each) <= each.value / 2) } }
 
     /** Reduced motion: the same content as still pictures, and every word in reading order for a screen reader. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

@@ -353,13 +353,16 @@ internal fun MarkPad(drawn: String, dye: Int, onDrawn: (String) -> Unit) {
     }
 }
 
+/** How large the dots of the colours are, each with [room] for itself: on the narrowest phone they lay on each other. */
+internal fun dotShare(room: Dp): Float = minOf(1f, room / 43.dp)
+
 /** The eight colours. Each has a name, so nobody has to tell them apart by eye. */
 @Composable
 internal fun Swatches(at: Int, label: String = "Thread colour", onPick: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
     val c = Ui.c
     Row(Modifier.fillMaxWidth().selectableGroup()) {
         c.dyes.forEachIndexed { i, d ->
-            Box(Modifier.weight(1f).height(48.dp).selectable(i == at, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = d.name }.drawBehind { drawCircle(d.solid, (if (i == at) 14 else 17).dp.toPx()); if (i == at) drawCircle(d.solid, 20.dp.toPx(), style = Stroke(2.5.dp.toPx())) })
+            Box(Modifier.weight(1f).height(48.dp).selectable(i == at, role = Role.RadioButton) { onPick(i) }.semantics { contentDescription = d.name }.drawBehind { val k = dotShare(size.width.toDp()); drawCircle(d.solid, (if (i == at) 14 else 17).dp.toPx() * k); if (i == at) drawCircle(d.solid, 20.dp.toPx() * k, style = Stroke(2.5.dp.toPx() * k)) })
         }
     }
     Say("$label: ${c.dyes[at].name}", Type.label, color = c.text2)

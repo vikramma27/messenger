@@ -108,7 +108,7 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
             Glyph(if (missed) R.drawable.ic_call_missed else if (k.mine) R.drawable.ic_call_made else R.drawable.ic_call_received, size = 16.dp, tint = if (missed) Ui.c.danger else Ui.c.text3)
             val words = if (k.endedAt == 0L) "Going on now" // kept while it runs, so that a killed app still has it
                 else listOf(callWords(CallNote(k.video, k.end, if (k.answeredAt > 0) k.endedAt - k.answeredAt else 0), k.mine), if (k.answeredAt > 0) length(k.endedAt - k.answeredAt) else "").filter { it.isNotEmpty() }.joinToString(" · ")
-            Say(words, Type.bodySmall, color = Ui.c.text2, lines = 1)
+            Whole(words, Type.bodySmall, color = Ui.c.text2, least = 0.75f, lines = if (big || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 340) 2 else 1) // the length of a call stands at the end, and must not be what is cut
         }
     }
     IconBtn(if (k.video) R.drawable.ic_videocam else R.drawable.ic_call, if (k.video) "Video call" else "Voice call", tint = Ui.c.ink, onClick = onCall)

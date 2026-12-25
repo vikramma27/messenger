@@ -309,7 +309,7 @@ private fun Mine(s: StatusBoardState, on: StatusActs, picture: @Composable (File
                         val new = remember { before != null && p.guid !in before } // posted while the place is open: it is woven in
                         Box(Modifier.arrive(true, new).size(56.dp, 80.dp).clip(Shape.s).background(if (p.file == null) paperOf(p.style) else c.surface2).clickable(onClickLabel = if (p.failed) "Send again" else "Show my status") { if (p.failed) on.retry(p.guid) else on.openMine() }
                             .semantics(mergeDescendants = true) { contentDescription = "Part ${i + 1} of ${s.mine.size}, seen by ${p.seen}" + (if (p.reactions > 0) ", ${plural(p.reactions, "reaction")}" else "") + if (p.failed) ", not sent" else "" }, Alignment.Center) {
-                            when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file); else -> Few(p.text, Type.caption, 48.dp, 5) }
+                            when { p.file?.path != null -> picture(p.file); p.file != null -> Thumb(p.file, !p.failed); else -> Few(p.text, Type.caption, 48.dp, 5) }
                             if (p.file?.kind == FileKind.VIDEO) Length(p.file.millis, Modifier.align(Alignment.BottomStart))
                             if (p.failed) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Glyph(R.drawable.ic_error, tint = Color.White, size = 22.dp) }
                         }
@@ -386,11 +386,11 @@ private fun Band(ways: List<Triple<String, Int, () -> Unit>>) {
     }
 }
 
-/** The small picture that travels with every photo and video, while the file itself is not here. */
+/** The small picture that travels with every photo and video, while the file itself is not here. Without one a [sign] says what it is, unless another sign lies there already. */
 @Composable
-private fun Thumb(f: FileRow) {
+private fun Thumb(f: FileRow, sign: Boolean) {
     val b: ImageBitmap? = remember(f.id) { tiny(f.thumb) }
-    if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(if (f.kind == FileKind.VIDEO) R.drawable.ic_videocam else R.drawable.ic_image, tint = Ui.c.text3)
+    if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (sign) Glyph(if (f.kind == FileKind.VIDEO) R.drawable.ic_videocam else R.drawable.ic_image, tint = Ui.c.text3)
 }
 
 /** The words of a status on its small paper. No word is broken in two: the letters get smaller until the longest one has room. */
@@ -464,7 +464,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
             }
             Box(Modifier.width(60.dp).height(80.dp).clip(Shape.s).background(if (card.file == null) paperOf(card.style) else Color.Black.copy(alpha = 0.15f)), Alignment.Center) {
                 val f = card.file
-                when { f?.state == FileState.READY && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f); else -> Few(card.text, Type.meta, 50.dp, 5) }
+                when { f?.state == FileState.READY && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f, !card.video); else -> Few(card.text, Type.meta, 50.dp, 5) }
                 if (card.video) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 22.dp); Length(f!!.millis, Modifier.align(Alignment.BottomStart)) }
             }
         }

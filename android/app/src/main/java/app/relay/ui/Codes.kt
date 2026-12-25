@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
@@ -110,13 +111,15 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { ok = access.has(Manifest.permission.CAMERA) }
     Column(modifier.fillMaxWidth()) {
-        Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp).clip(Shape.xl).background(Color.Black), Alignment.Center) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp).clip(Shape.xl).background(Color.Black).testTag("camera"), Alignment.Center) {
+            val low = maxHeight < 240.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
             if (ok) {
                 Finder(active, onText)
                 Rings(Modifier.fillMaxSize(), inner = 120.dp, count = 3, moving = active, color = Color.White.copy(alpha = 0.5f))
-            } else OnBlack { Column(Modifier.padding(32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-                Glyph(R.drawable.ic_photo_camera, size = 36.dp, tint = Color.White)
-                Say(if (refused) "Android is not allowing the camera. You can change that in the app's settings, or open a picture of the code." else reason, Type.body, color = Color.White, align = TextAlign.Center)
+            } else OnBlack { Column(Modifier.padding(if (low) 16.dp else 32.dp), Arrangement.spacedBy(if (low) 10.dp else 16.dp), Alignment.CenterHorizontally) {
+                if (!low) Glyph(R.drawable.ic_photo_camera, size = 36.dp, tint = Color.White)
+                // The button has its place first and the words take the rest: on a small phone it was pushed out of the field.
+                Whole(if (refused) "Android is not allowing the camera. You can change that in the app's settings, or open a picture of the code." else reason, Type.body.copy(textAlign = TextAlign.Center), Modifier.weight(1f, false), Color.White, 0.6f, 12)
                 Button(if (refused) "Open settings" else "Use the camera") { if (refused) access.openDetails() else ask.launch(Manifest.permission.CAMERA) }
             } }
         }

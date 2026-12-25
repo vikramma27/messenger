@@ -190,7 +190,7 @@ private fun NewVault(v: Vault, onBack: () -> Unit) {
     var ready by remember { mutableStateOf(false) }
     if (!ready) return Column(Modifier.fillMaxSize()) {
         TopBar("Vault", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
             KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(200.dp), 8.dp)
             Say("A place of its own", Type.headline)
             Say("Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone.", Type.body, color = Ui.c.text2)
