@@ -370,6 +370,8 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     drawCircle(Brush.radialGradient(listOf((if (c.dark) Color(0xFFFFE2B0).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)).copy(alpha = (if (c.dark) 0.10f else 0.75f) * up), Color.Transparent), Offset(size.width / 2, size.height * 0.3f), size.maxDimension * 0.6f), size.maxDimension * 0.6f, Offset(size.width / 2, size.height * 0.3f))
                 }) {
                     val side = if (maxWidth >= 600.dp) 96.dp else 68.dp
+                    val called = oneSize(others.map { nameAt(names, it.int("seat")) }, Type.meta, side - 18.dp)
+                    val tight = maxHeight < 260.dp && LocalDensity.current.fontScale > 1.3f // the words of the lamp stay whole; its picture gives way
                     val left = others.filterIndexed { i, _ -> i % 2 == 0 }
                     val right = others.filterIndexed { i, _ -> i % 2 == 1 }
                     val rowShare = ((revealRow.takeIf { it >= 0 } ?: rows.lastIndex).coerceAtLeast(0) + 0.5f) / (tries + 1f)
@@ -385,12 +387,12 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }.pointerInput(Unit) { detectTapGestures { hand.skip() } }.semantics { contentDescription = spoken; customActions = actions },
                     )
                     Column(Modifier.align(Alignment.TopStart).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
+                        left.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
                         Spacer(Modifier.weight(1f))
-                        if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", true, !busy, { onLamp -> lantern(onLamp) }) { asked = 1 }
+                        if (lampOk && ask == 0) SideKey("Lamp", "Costs a guess", true, !busy, if (tight) null else ({ onLamp -> lantern(onLamp) })) { asked = 1 }
                     }
                     Column(Modifier.align(Alignment.TopEnd).width(side).fillMaxHeight().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
+                        right.forEach { p -> Swatch(p, nameAt(names, p.int("seat")), called, tries, par, compact, typingBy[p.int("seat")] ?: -1, hereTop?.let { p.int("seat") !in it } ?: false) }
                         Spacer(Modifier.weight(1f))
                         if (stopOk && ask == 0 && playing) SideKey("Give up", null, false, !busy, null) { asked = 2 }
                     }
@@ -417,7 +419,8 @@ private fun SideKey(label: String, note: String?, framed: Boolean, enabled: Bool
 
 // ---- the cloth
 
-private class WordGeo(size: Size, tries: Int, par: Int, max: Float) {
+/** Where the rows stand. Between row [par] and extra time there is always so much room as the words there need at least: [words]. */
+internal class WordGeo(size: Size, tries: Int, par: Int, max: Float, words: Float = 0f) {
     val extra: Float
     val gap: Float
     val u: Float
@@ -428,11 +431,12 @@ private class WordGeo(size: Size, tries: Int, par: Int, max: Float) {
     init {
         val hasExtra = tries > par
         val high = 0.55f + tries + (tries - 1) * 0.14f + (if (hasExtra) 0.55f else 0f) + 0.45f
-        u = minOf(size.width / 6.5f, size.height / high, max)
+        val free = minOf(size.width / 6.5f, size.height / high, max)
+        u = if (hasExtra && free * 0.69f < words) minOf(size.width / 6.5f, (size.height - words) / (high - 0.69f), max) else free
         gap = u * 0.14f
-        extra = if (hasExtra) u * 0.55f else 0f
+        extra = if (hasExtra) maxOf(u * 0.55f, words - gap) else 0f
         left = (size.width - (FIVE * u + 4 * gap)) / 2
-        top = (size.height - high * u) / 2 + 0.55f * u
+        top = (size.height - high * u - (if (hasExtra) extra - u * 0.55f else 0f)) / 2 + 0.55f * u
         beam = top - 0.3f * u
     }
     fun x(col: Int) = left + col * (u + gap)
@@ -454,12 +458,16 @@ private fun WordCloth(
     val labelStyle = Type.labelSmall
     Spacer(
         modifier.drawWithCache {
-            val g = WordGeo(size, tries, par, 64.dp.toPx())
+            val g = WordGeo(size, tries, par, 64.dp.toPx(), 19.dp.toPx())
             val u = g.u
             val corner = CornerRadius(min(6.dp.toPx(), u * 0.16f))
             val letters = HashMap<Char, TextLayoutResult>()
             fun glyph(ch: Char) = letters.getOrPut(ch) { measurer.measure(ch.uppercase(), letterStyle.copy(fontSize = (u * 0.5f).toSp(), lineHeight = TextUnit.Unspecified, letterSpacing = 0.sp)) }
-            val label = measurer.measure("EXTRA TIME", labelStyle.copy(letterSpacing = 0.14.em))
+            // Between two rows, never over them: the largest letters are as large as that room lets them be.
+            val label = measurer.measure("EXTRA TIME", labelStyle.copy(letterSpacing = 0.14.em)).let { l ->
+                val room = g.extra + g.gap - 5.dp.toPx()
+                if (l.size.height <= room) l else measurer.measure("EXTRA TIME", labelStyle.copy(letterSpacing = 0.14.em, lineHeight = TextUnit.Unspecified, fontSize = (labelStyle.fontSize.toPx() * room / l.size.height).toSp()))
+            }
             val hair = 1.2.dp.toPx()
             val dashes = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
             val dots = PathEffect.dashPathEffect(floatArrayOf(1.2.dp.toPx(), 3.dp.toPx()))
@@ -660,8 +668,21 @@ internal fun DrawScope.lantern(color: Color) {
 
 // ---- the others: small swatches of their colours, live
 
+/** One size for all [names] beside a board: the largest in which each of them stands whole in [room], never below six tenths of the usual one. */
 @Composable
-private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: Boolean, typingNow: Int = -1, away: Boolean = false) {
+private fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val d = LocalDensity.current
+    return remember(names, style, room, d) {
+        with(d) {
+            val widest = names.maxOfOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } ?: 0
+            if (widest <= room.toPx()) style else style.copy(fontSize = (style.fontSize.toPx() * (room.toPx() / widest).coerceAtLeast(0.6f)).toSp(), lineHeight = TextUnit.Unspecified)
+        }
+    }
+}
+
+@Composable
+private fun Swatch(p: JsonObject, name: String, called: TextStyle, tries: Int, par: Int, compact: Boolean, typingNow: Int = -1, away: Boolean = false) {
     val c = Ui.c
     val h = hues()
     val seat = p.int("seat")
@@ -720,7 +741,7 @@ private fun Swatch(p: JsonObject, name: String, tries: Int, par: Int, compact: B
                 if (p.flag("found")) drawCircle(h.right, r, at) else drawCircle(c.text2, r * 0.8f, at, style = Stroke(1.5f.dp.toPx()))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Whole(name, Type.meta, color = c.text) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Mark(seat, 12.dp); Say(name, called, color = c.text, lines = 1) }
         if (!compact) Whole(state, Type.meta, color = c.text3)
     }
 }
