@@ -23,9 +23,7 @@ import app.relay.games.Draft
 import app.relay.games.action
 import app.relay.games.cloths
 import app.relay.games.int
-import app.relay.games.nameAt
 import app.relay.games.objs
-import app.relay.games.seatNames
 import app.relay.games.str
 import app.relay.ui.Page
 import kotlinx.coroutines.delay
@@ -164,7 +162,7 @@ class FourWordsTableTest {
         assertEquals("three share eight rows", 8, now(t.id).game!!.int("tries"))
         val typing = HashSet<Int>()
         until("each of them types, letter by letter", 60) {
-            for (i in 1..2) if (described("Computer").any { ", typing " in it && it.startsWith(nameAt(seatNames(now(t.id)), i)) }) typing += i
+            for (i in 1..2) if (described("Computer").any { ", typing " in it && it.startsWith("Computer ${i + 1}, ") }) typing += i
             typing.size == 2
         }
         rule.shot("four-three")
