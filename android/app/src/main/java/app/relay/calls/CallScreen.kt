@@ -571,10 +571,13 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
         val seen = s != null && s.camera && s.picture != null
         // Once somebody has answered, the page is theirs: without their picture their cloth and their face, never one's own face with their sign on it.
         if (s != null && (seen || c.stage == Stage.ON)) {
-            Box(Modifier.fillMaxSize().cloth(Ui.dye.cloth), Alignment.Center) {
+            // Their face stands in the middle of what is left between the name and the panel below, also while somebody writes above the keyboard.
+            val free = room - head - foot
+            val from by androidx.compose.animation.core.animateDpAsState(foot.coerceIn(0.dp, room), Motion.snappy(true), label = "face")
+            Box(Modifier.fillMaxSize().cloth(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Avatar(c.key, c.name, c.face, if (seen) 96.dp else 120.dp, group = c.group) // also until the first picture is there
-                    if (!seen) Say(if (s.camera) "The picture is coming" else "Camera off", Type.body, color = Ui.dye.onCloth)
+                    Avatar(c.key, c.name, c.face, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp, Modifier.testTag("film-face"), group = c.group) // also until the first picture is there
+                    if (!seen && free >= 190.dp) Say(if (s.camera) "The picture is coming" else "Camera off", Type.body, color = Ui.dye.onCloth)
                 }
             }
             if (seen) film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })

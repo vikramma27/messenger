@@ -72,6 +72,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,7 @@ import app.relay.ui.Tap
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.Page
 import app.relay.ui.explain
 import app.relay.ui.gameName
@@ -227,7 +229,7 @@ fun GamePage(room: String, secret: String) {
             )
         }
         if (!connected) Say("Offline. The game goes on when you are back.", Type.bodySmall, Modifier.fillMaxWidth().background(Ui.c.surface2).padding(horizontal = 16.dp, vertical = 8.dp), Ui.c.warn)
-        // While a game runs, one strip of a fixed height holds the timer and one line of news: the board never moves.
+        // While a game runs, one strip of a fixed height holds one line of news, once there is some.
         if (t != null && t.status == "playing" && t.kind in gameKinds) TurnStrip(t, seatNames(t), connected, sending || !connected, { run { tables.nudge(room) } }, { seat -> run { tables.op(room, "call", seat) } }, { run { tables.back(room) } }) { run { tables.playFor(room) } }
         else if (t != null) TableNotes(t, seatNames(t))
                 // the clock in seconds lives on the stage (TurnClock); the total is the table's own
@@ -494,14 +496,17 @@ private fun startsSoon(t: Table?): Boolean {
     return soon
 }
 
-/** The line above a running game: what happened, who is away, and its one button. Its height never changes during a game; the clock is on the stage. */
+/**
+ * The line above a running game: what happened, who is away, and its one button; the clock is on the stage. It takes no room until there is
+ * something to say. Then it stays for the rest of the game, so that the board does not move each time somebody goes and comes.
+ */
 @Composable
 internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: Boolean, onNudge: () -> Unit, onCall: (Int) -> Unit, onBack: () -> Unit, onPlayFor: () -> Unit) {
     val turn = t.game?.int("turn") ?: -1
     val words = t.kind == "words"
     val mine = t.myTurn() || (words && t.you >= 0 && t.game?.objs("legal").orEmpty().isNotEmpty())
     val who = if (words || mine) "You" else nameAt(names, turn)
-    var counting by remember { mutableLongStateOf(0L) }
+    var counting by remember { mutableLongStateOf(if (t.startsIn <= 0) 0L else ((if (t.got > 0) t.got else mono()) + t.startsIn - mono()).coerceAtLeast(0)) }
     LaunchedEffect(t.rev, t.startsIn, t.got) {
         if (t.startsIn <= 0) { counting = 0; return@LaunchedEffect }
         val end = (if (t.got > 0) t.got else mono()) + t.startsIn
@@ -529,11 +534,15 @@ internal fun TurnStrip(t: Table, names: List<String>, connected: Boolean, busy: 
         absent != null -> absent
         else -> closing(LocalContext.current, t) ?: ""
     }
-    // In a call it takes no room while there is nothing to say: the faces have it then, and the board stays where it is.
-    val high by androidx.compose.animation.core.animateDpAsState(if (call != null && line.isEmpty() && seats.getOrNull(t.you)?.auto != true && !t.canPlayFor && !t.canNudge) 0.dp else 40.dp, if (Ui.still) snap() else tween(220), label = "strip")
+    // In a call it closes again at once: the faces have the room then, and the board stays where it is. The count-in lies under the opening cloth.
+    val open = line.isNotEmpty() || seats.getOrNull(t.you)?.auto == true || t.canPlayFor || t.canNudge
+    var stays by rememberSaveable(t.id) { mutableStateOf(false) }
+    LaunchedEffect(open, counting > 0) { if (open && counting == 0L) stays = true }
+    val high by androidx.compose.animation.core.animateDpAsState(if (open || (stays && call == null)) 40.dp else 0.dp, if (Ui.still) snap() else tween(220), label = "strip")
     Column(Modifier.fillMaxWidth().height(high).clipToBounds().testTag("turn-strip").padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Say(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, lines = 1)
+            // Beside a button there is not room for every sentence in one line: it takes a second one before a word is lost.
+            Whole(line, Type.bodySmall, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, 0.45f, 2)
             if (seats.getOrNull(t.you)?.auto == true) Button("Go on myself", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onBack)
             else if (line == absent && line != null) Button(if (inCall) "Ask to the table" else "Call back", kind = Btn.TEXT, small = true, enabled = !busy) { onCall(missing) }
             else if (t.canPlayFor) Button("Let the app play this turn", kind = Btn.TEXT, small = true, enabled = !busy, onClick = onPlayFor)

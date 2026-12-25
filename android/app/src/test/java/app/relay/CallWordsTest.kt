@@ -254,6 +254,24 @@ class CallWordsTest {
         }
     }
 
+    /** They have no camera on and I write: the panel with the keyboard lay over the lower half of their face. */
+    private fun faceIsWhole(name: String, high: Int, scale: Float = 1f) {
+        val c = call().also { it.seats[0].camera = false }; show(c, scale = scale)
+        fun face() = rule.onNode(hasTestTag("film-face"), true).fetchSemanticsNode()
+        fun whole(below: String) {
+            rule.waitForIdle(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
+            val f = face(); val b = f.boundsInRoot; val panel = rule.onAllNodes(hasContentDescription(below) or androidx.compose.ui.test.hasText(below)).onFirst().fetchSemanticsNode().boundsInRoot.top
+            assertTrue("$name: the face at $b stands above the panel at $panel", b.bottom < panel && b.height >= f.size.height - 1)
+            assertTrue("$name: below the name", b.top >= box("Contact").bottom)
+        }
+        whole("Mute"); rule.shot("face-$name")
+        rule.tap("Write to Contact"); rule.see("Back to the buttons"); rule.keyboard(high); whole("Back to the buttons"); rule.shot("face-$name-write")
+        rule.keyboard(0); rule.tap("Back to the buttons"); rule.see("End"); whole("Mute")
+    }
+    @Test fun theirFaceIsWholeWhileOneWrites() = faceIsWhole("phone", 300)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theirFaceIsWholeOnTheSmallestPhone() = faceIsWhole("small", 230)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun theirFaceIsWholeOnATablet() = faceIsWhole("tablet", 340)
+
     private fun box(t: String) = rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(t), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
 
     /** Four people: who is in the lower two pictures was written under the buttons. */

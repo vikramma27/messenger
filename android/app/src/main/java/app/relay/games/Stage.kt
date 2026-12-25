@@ -456,6 +456,8 @@ fun GameStage(
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val inCall = LocalCallRoom.current != null
+        // Upright, the banner of the end hangs over the seats and the offer to talk: half of them looked out above it. The faces of a call stay.
+        val away = if (inCall) Modifier else back
         val sideWidth = sideColumn(maxWidth)
         // What an upright board cannot have: the line that offers a call, and Android's bar at the foot.
         val taken = (if (strip != null) STRIP + 6.dp else 0.dp) + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -478,8 +480,8 @@ fun GameStage(
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-            if (seats != null) Box(Modifier.widthIn(max = 720.dp)) { seats() }
+            if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").then(away)) { seats() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
