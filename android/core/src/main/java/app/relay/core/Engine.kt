@@ -250,11 +250,39 @@ class Engine(
      * for a minute or more and nothing comes. Asks for a sign of life; without one within [ms] the line is cut, and a new one opens at once.
      */
     suspend fun prove(ms: Long) = proving.withLock {
-        val s = line.value ?: return@withLock
+        val asked = mono()
+        val s = line.value ?: return@withLock unstick(ms)
         if (s.answers(ms) || line.value !== s) return@withLock
         connectWake.trySend(Unit)
-        s.cut()
+        s.cut(asked)
         withTimeoutOrNull(5_000) { line.first { it !== s } } // from here on "connected" and "caught up" speak of the new line
+    }
+
+    /** The attempt to open a line that is running: its number, and when it began by the clock on the wall, which goes on while the phone sleeps. */
+    @Volatile private var dialled = 0L
+    @Volatile private var dialledAt = 0L
+    private val givenUp = MutableStateFlow(0L)
+
+    /** An attempt can hang as well: begun before the phone slept or on the network before, it would wait out its time first. A young one is let be. */
+    private suspend fun unstick(ms: Long) {
+        val n = dialled
+        if (online.value != Online.CONNECTING || withTimeoutOrNull(ms) { online.first { it != Online.CONNECTING } } != null || dialled != n) return
+        if (kotlin.math.abs(now() - dialledAt) < HUNG) return
+        connectWake.trySend(Unit)
+        givenUp.value = n
+    }
+
+    /** Opens a line; ends with an [IOException] when [unstick] gives this attempt up. */
+    private suspend fun dial(api: Api): Api.Socket {
+        dialledAt = now()
+        val n = ++dialled
+        var made: Api.Socket? = null
+        try {
+            return coroutineScope {
+                val end = launch { givenUp.first { it == n }; throw IOException("given up") }
+                api.connect().also { made = it; end.cancel() }
+            }
+        } catch (x: Throwable) { made?.close(); throw x }
     }
 
     private suspend fun connectLoop() {
@@ -265,7 +293,7 @@ class Engine(
             var socket: Api.Socket? = null
             try {
                 val server = net().server
-                socket = net().connect()
+                socket = dial(net())
                 caughtUp.value = false
                 wakeKnown.value = null
                 line.value = socket
@@ -634,6 +662,8 @@ class Engine(
         const val LOOK = 6_000L
         /** … and after a wake-up, when the service has already waited for this phone in vain. */
         const val WOKEN = 3_000L
+        /** An attempt to connect that is older than this and still waits is not merely slow. */
+        const val HUNG = 10_000L
         const val DAY = 24 * HOUR
         const val MAX_GROUP = 50
         /** Before a message id: why it did not go. */

@@ -1,12 +1,16 @@
 package app.relay.core
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,6 +38,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.BufferedSink
@@ -212,7 +217,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     suspend fun openPair(): PairBox = ask("POST", "/v1/pair")
     suspend fun putPair(id: String, slot: String, note: ByteArray) { call(request("/v1/pair/$id/$slot").put(note.toRequestBody(BYTES)), false).close() }
     /** Null when nothing has arrived within the server's waiting time. */
-    suspend fun getPair(id: String, slot: String): ByteArray? = call(request("/v1/pair/$id/$slot").get(), false).use { r -> if (r.code == 204) null else io { r.body.bytes() } }
+    suspend fun getPair(id: String, slot: String): ByteArray? = call(request("/v1/pair/$id/$slot").get(), false).use { r -> if (r.code == 204) null else r.read { it.bytes() } }
 
     // ---- games
     suspend fun rooms(): Rooms = get("/v1/rooms")
@@ -259,18 +264,18 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                     }
                 }
             }
-            offset = call(request("/v1/blobs/$id").patch(body).header("Upload-Offset", "$start")).use { it.header("Upload-Offset")!!.toLong() }
+            offset = call(request("/v1/blobs/$id").patch(body).header("Upload-Offset", "$start"), file = true).use { it.header("Upload-Offset")!!.toLong() }
         }
     }
 
     suspend fun download(id: String, to: File, progress: (Long) -> Unit) {
         if (!BLOB.matches(id)) throw Refused(404, "not_found") // it comes from somebody else's phone and becomes part of an address
         val have = if (to.exists()) to.length() else 0
-        call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416).use { r ->
+        call(request("/v1/blobs/$id").apply { if (have > 0) header("Range", "bytes=$have-") }, accept = 416, file = true).use { r ->
             if (r.code == 416) return // nothing left to fetch; the checksum decides
-            io {
+            r.read { body ->
                 java.io.FileOutputStream(to, r.code == 206).use { out ->
-                    val input = r.body.byteStream()
+                    val input = body.byteStream()
                     val buf = ByteArray(64 shl 10)
                     var done = if (r.code == 206) have else 0
                     while (true) {
@@ -318,8 +323,17 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             return ws.send("""{"t":"clock","n":$PROBE}""") && withTimeoutOrNull(ms) { heard.first { it != before } } != null
         }
 
-        /** A line that is dead: ended at once, without a farewell nobody hears. What else was connected then is just as dead. */
-        internal fun cut() { if (live === this) live = null; ws.cancel(); http.connectionPool.evictAll() }
+        /**
+         * A line that is dead: ended at once, without a farewell nobody hears. What else was connected then is just as dead: what was
+         * asked before [since] and has no answer yet is given up, and asked again by whoever needs it. Files on their way are left
+         * alone; they go on where they stop.
+         */
+        internal fun cut(since: Long) {
+            if (live === this) live = null
+            ws.cancel()
+            http.connectionPool.evictAll()
+            asking.forEach { if (!it.file && it.at <= since) it.call.cancel() }
+        }
 
         /** These files are not needed here any more; a frame "got" confirms it. */
         internal fun got(list: List<Held>) {
@@ -388,21 +402,44 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
 
     private suspend inline fun <reified T> ask(method: String, path: String, body: JsonElement? = null, auth: Boolean = true): T {
         val b = if (method == "GET") null else (body?.toString() ?: "").toRequestBody(JSON)
-        return call(request(path).method(method, b), auth).use { r -> json.decodeFromString<T>(io { r.body.string() }) }
+        return call(request(path).method(method, b), auth).use { r -> json.decodeFromString<T>(r.read { it.string() }) }
     }
 
     private fun request(path: String) = Request.Builder().url(server.url + path)
 
     private suspend fun bearer(): String = token ?: tokenLock.withLock { token ?: signIn(this).also { token = it } }
 
-    private suspend fun call(b: Request.Builder, auth: Boolean = true, accept: Int = 0): Response {
+    /** What was asked and is not answered to its end yet. */
+    private val asking: MutableSet<Asked> = ConcurrentHashMap.newKeySet()
+
+    /** One question to the service, and its answer once that has begun to come. [file]: a file on its way, which may take long. */
+    private inner class Asked(val call: Call, val file: Boolean) : java.io.Closeable {
+        val at = mono()
+        private var r: Response? = null
+        val code get() = r!!.code
+        fun header(name: String) = r!!.header(name)
+        /** Waits for the answer to begin. */
+        suspend fun begin(): Asked { asking += this; try { r = call.await() } catch (x: Throwable) { asking -= this; throw x }; return this }
+        /**
+         * Reads the answer. When whoever asked is cancelled meanwhile, the connection is cut as well: a read from one that has died
+         * would hold up everybody who waits for the end of it, for as long as the read may last.
+         */
+        suspend fun <T> read(block: (ResponseBody) -> T): T = coroutineScope {
+            var done = false
+            val cutter = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { if (!done) call.cancel() } }
+            try { withContext(Dispatchers.IO) { block(r!!.body).also { done = true } } } finally { done = true; cutter.cancel() }
+        }
+        override fun close() { asking -= this; r?.close() }
+    }
+
+    private suspend fun call(b: Request.Builder, auth: Boolean = true, accept: Int = 0, file: Boolean = false): Asked {
         var again = auth
         while (true) {
             val used = if (auth) bearer() else null
             if (used != null) b.header("Authorization", "Bearer $used")
-            val r = http.newCall(b.build()).await()
-            if (r.isSuccessful || r.code == accept) return r
-            val text = r.use { io { it.body.string() } }
+            val r = Asked(http.newCall(b.build()), file).begin()
+            if (r.code in 200..299 || r.code == accept) return r
+            val text = r.use { it.read { body -> body.string() } }
             if (r.code == 401 && again) {
                 again = false
                 if (token == used) token = null
@@ -421,8 +458,6 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
         internal val BLOB = Regex("[A-Za-z0-9_-]{8,64}")
 
         fun mismatches(e: Refused): List<Mismatch> = json.decodeFromJsonElement(e.detail ?: return emptyList())
-
-        private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
         private suspend fun Call.await(): Response = suspendCancellableCoroutine { c ->
             c.invokeOnCancellation { cancel() }

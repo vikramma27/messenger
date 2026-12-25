@@ -112,23 +112,63 @@ class WakeTest {
         assertEquals("forgotten on request", false, b.e.wakeKnown.value)
     }
 
-    /** Android froze the app or cut its network: the service has noticed, the phone has not. The wake-up must not be answered with "I am connected". */
+    /**
+     * Android froze the app or cut its network: the service has noticed, the phone has not. The wake-up must not be answered with "I am connected".
+     * Several times: whether the new line comes in time hung on what the phone was just asking when the old one died.
+     */
     @Test fun aWakeUpOverALineThatDiedUnnoticedOpensANewOne() = runBlocking {
         val a = person("Host")
-        Wire(relay).use { wire ->
-            val b = Phone("Guest phone").also { phones += it }
-            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+        for (n in 1..4) Wire(relay).use { wire ->
+            val b = Phone("Guest phone $n").also { phones += it }
+            b.e.account.join(wire.door(), "guest_$n", "Guest"); b.online()
             befriend(a, b)
-            b.e.wakeAt("address-guest-wire")
+            b.e.wakeAt("address-guest-wire-$n")
             until("caught up") { b.e.caughtUp.value }
             wire.die()
             a.e.chats.send(b.id, "are you there")
-            until("the service has noticed and asks Google") { relay.wakes() == listOf("address-guest-wire") }
+            until("the service has noticed and asks Google") { "address-guest-wire-$n" in relay.wakes() }
             assertEquals("the phone still believes in its line", Online.ON, b.e.online.value)
             b.e.kick() // as the app does it when Google wakes it, when it is opened and when the network changes
-            until("it arrives", 15) { b.text(a.id).any { it.body == "are you there" } }
+            until("it arrives, time $n", 15) { b.text(a.id).any { it.body == "are you there" } }
             b.e.chats.send(a.id, "here I am")
-            until("and the answer goes", 15) { a.text(b.id).any { it.body == "here I am" } }
+            until("and the answer goes, time $n", 15) { a.text(b.id).any { it.body == "here I am" } }
+        }
+    }
+
+    /** What the phone was asking when its line died gets no answer any more: it is given up with the line, not forty seconds later. */
+    @Test fun whatWasAskedOverADeadConnectionIsGivenUpWithTheLine() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            until("caught up") { b.e.caughtUp.value }
+            b.e.net().devices() // leaves a connection open that the next question takes
+            wire.die()
+            val began = mono()
+            val asked = async { runCatching { b.e.net().devices() } }
+            kotlinx.coroutines.delay(300)
+            b.e.kick()
+            until("a new line", 15) { b.e.connects.value >= 2 && b.e.online.value == Online.ON }
+            withTimeout(15_000) { asked.await() }
+            assertTrue("after ${mono() - began} ms", mono() - began < 20_000)
+            assertTrue("asked again it is answered", b.e.net().devices().devices.isNotEmpty())
+        }
+    }
+
+    /** The app was frozen while it was just connecting: that attempt hangs, and would for forty seconds. The next wake-up makes a new one. */
+    @Test fun aWakeUpGivesAnAttemptUpThatHangs() = runBlocking {
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            until("caught up") { b.e.caughtUp.value }
+            wire.deaf = true
+            wire.drop()
+            until("it tries again and hangs") { b.e.connects.value == 1 && b.e.online.value == Online.CONNECTING }
+            kotlinx.coroutines.delay(2_000)
+            assertEquals("still trying", Online.CONNECTING, b.e.online.value)
+            b.moved = 60_000 // the phone slept for a minute; the time limits of the attempt did not go on meanwhile
+            wire.deaf = false
+            b.e.kick()
+            until("a new line", 15) { b.e.online.value == Online.ON }
         }
     }
 
