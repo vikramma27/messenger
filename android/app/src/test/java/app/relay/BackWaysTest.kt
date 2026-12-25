@@ -9,6 +9,8 @@ import app.relay.core.Contact
 import app.relay.core.Relay
 import app.relay.core.Story
 import app.relay.core.StoryViewer
+import app.relay.core.befriend
+import app.relay.core.join
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import org.junit.After
@@ -47,8 +49,9 @@ class BackWaysTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
     @Test fun aTimeCanBeTypedWithoutLookingForTheKey() {
         signedIn()
-        contact()
-        rule.runOnUiThread { rule.activity.nav!!.talk("c1") }
+        val host = rule.work { relay.join("Host", "host_one") } // somebody the service knows: to anybody else nothing can be written
+        rule.work { befriend(app.phone, host) }
+        rule.runOnUiThread { rule.activity.nav!!.talk(host.id) }
         rule.write("Message", "Good morning")
         rule.tap("Send later")
         val key = rule.see("Type a time")
@@ -56,6 +59,7 @@ class BackWaysTest {
         val n = key.fetchSemanticsNode()
         assertEquals("only a part of the key is on the screen: ${n.boundsInRoot}, its size ${n.size}", n.size.width, Math.round(n.boundsInRoot.width))
         assertEquals("the key is cut at the bottom: ${n.boundsInRoot}, its size ${n.size}", n.size.height, Math.round(n.boundsInRoot.height))
+        host.close()
     }
 
     @Test fun backFromAPageOfMyPageLandsOnMyPage() {
