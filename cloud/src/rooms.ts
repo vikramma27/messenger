@@ -39,6 +39,8 @@ const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1]
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
 const DAY = 86400000;
+/** So long a call back to the table is news for a phone that was away. */
+const CALL_LIFE = 3600000;
 /** The seconds a turn timer may have; 0 is no timer at all. */
 export const CLOCKS = [10, 15, 30, 60];
 const nums = (x: unknown): number[] => (Array.isArray(x) ? x.map((n) => (typeof n === "number" ? n : 0)) : []);
@@ -47,8 +49,10 @@ export interface RoomHost {
   readonly store: Store;
   readonly cfg: Config;
   online(account: string): boolean;
-  /** Sends a {"t":"room"} frame to every connected device of the account. */
-  pushRoom(account: string, room: unknown): void;
+  /** Sends a {"t":"room"} frame to every connected device of the account, except [not]. */
+  pushRoom(account: string, room: unknown, not?: number): void;
+  /** Something at this table is news for this person: their phones are woken, unless one of them has the table open. */
+  wakeFor(account: string, room: string): void;
   /** Whether this account has the table open on a connected phone right now. */
   here(account: string, room: string): boolean;
   /** Sends a fleeting frame to the phones of the account that have this table open; nothing is stored or queued. */
@@ -71,7 +75,11 @@ export class Room {
   ends: number[] = [];
   at: number[] = [];
   away: number[] = [];
-  since = 0; // since when the people now on turn are waited for
+  since = 0; // since when the people now on turn are waited for (tables from before `turns` and `waits`)
+  /** Per seat, 0 when the table does not wait for this person: since when it has been their turn, and since when nothing came from them. */
+  turns: number[] = [];
+  waits: number[] = [];
+  calls: number[] = []; // per seat: when the others last called this person back, until they come
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
@@ -117,7 +125,11 @@ export class Rooms {
         r.ends = nums(o.ends);
         r.at = nums(o.at);
         r.away = nums(o.away);
+        if (!Array.isArray(o.seats)) throw new Error("a table without seats");
         r.since = Number(o.since ?? 0);
+        r.turns = nums(o.turns);
+        r.waits = nums(o.waits);
+        r.calls = nums(o.calls);
         r.key = typeof o.key === "string" ? o.key : "";
         r.nudged = Number(o.nudged ?? 0);
         r.lastNudge = Number(o.lastNudge ?? 0);
@@ -211,6 +223,11 @@ export class Rooms {
   seen(account: string, ids: string[]): void {
     for (const r of this.all()) if (ids.includes(r.id) && !r.gone && r.seatOf(account) >= 0) {
       r.events = [];
+      const me = r.seatOf(account);
+      if ((r.calls[me] ?? 0) > 0 && this.h.here(account, r.id)) { // who was called back is here
+        r.calls[me] = 0;
+        this.save(r);
+      }
       this.announce(r);
     }
   }
@@ -219,14 +236,15 @@ export class Rooms {
   presence(account: string): void {
     for (const r of this.all()) {
       if (r.status === "done" || r.seatOf(account) < 0) continue;
-      const before = JSON.stringify([r.ends, r.at, r.away, r.key]);
+      const before = JSON.stringify([r.ends, r.at, r.away, r.key, r.turns]);
       r.events = [];
       this.schedule(r, -2);
       this.announce(r);
-      if (before !== JSON.stringify([r.ends, r.at, r.away, r.key])) this.save(r);
+      if (before !== JSON.stringify([r.ends, r.at, r.away, r.key, r.turns])) this.save(r);
     }
   }
 
+  /** The account is deleted: it leaves its tables, and no table remembers whose seat that was. */
   leaveAll(account: string): void {
     for (const r of this.all()) {
       if (r.seatOf(account) >= 0) {
@@ -235,6 +253,14 @@ export class Rooms {
         } catch (e) {
           fault("leave room", e);
         }
+      }
+      // also where it had left before: a game that ends later must not write its score again
+      if (!r.gone && r.seats.some((s) => s.account === account)) {
+        for (const s of r.seats) if (s.account === account) {
+          s.left = true;
+          delete s.account;
+        }
+        this.save(r);
       }
     }
   }
@@ -252,13 +278,13 @@ export class Rooms {
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
         updated: r.updated, due: r.due, twist: r.twist, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
-        ends: r.ends, at: r.at, away: r.away, since: r.since, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, lastCall: r.lastCall,
+        ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, lastCall: r.lastCall,
       }),
     );
   }
 
   /** Saves the new state and tells everybody. [acted]: the seat that moved, -1 a change of the table, -2 nothing moved. */
-  private commit(r: Room, ev: GameEvent[], acted = -1): void {
+  private commit(r: Room, ev: GameEvent[], acted = -1, nudged: number[] = []): void {
     r.rev++;
     r.updated = Date.now();
     r.events = ev;
@@ -270,9 +296,22 @@ export class Rooms {
         r.status = "done";
       }
     }
+    const before = r.turns;
     this.schedule(r, acted);
     this.save(r);
     this.announce(r);
+    // Only what happened here wakes a phone, and only once: never that somebody connects, looks, or goes away.
+    const news = new Set<number>();
+    r.turns.forEach((t, i) => { if (t > 0 && !((before[i] ?? 0) > 0) && i !== acted) news.add(i); }); // it has just become their turn
+    if (r.game?.waiting && ev.some((e) => e.type === "found" || e.type === "missed" || e.type === "stopped")) r.turns.forEach((t, i) => { if (t > 0) news.add(i); }); // somebody is done and waits
+    for (const e of ev) {
+      if (e.type === "call") news.add((e.data as { to: number }).to);
+      if (e.type === "nudge") for (const i of nudged) news.add(i);
+    }
+    for (const i of news) {
+      const s = r.seats[i];
+      if (s?.account && !s.left) this.h.wakeFor(s.account, r.id);
+    }
   }
 
   /** Head to head: whoever won has beaten everybody who did not. Two winners, or a table without one, are a draw between them. */
@@ -305,6 +344,8 @@ export class Rooms {
     r.due = 0;
     if (r.status !== "playing" || !r.game || r.gone) {
       r.key = "";
+      r.turns = [];
+      r.waits = [];
       return;
     }
     const all = r.game.waiting?.();
@@ -313,6 +354,10 @@ export class Rooms {
     const person = (i: number): boolean => !r.seats[i]!.bot && !r.seats[i]!.left;
     const people = r.seats.filter((x) => !x.bot && !x.left).length;
     const key = on.filter(person).join(",");
+    const same = key === r.key; // for tables from before each seat had its own time
+    const on1 = (i: number): boolean => on.includes(i) && person(i);
+    r.waits = r.seats.map((_, i) => (!on1(i) ? 0 : i === acted ? now : (r.turns[i] ?? 0) > 0 ? r.waits[i] || now : same ? r.since : now));
+    r.turns = r.seats.map((_, i) => (!on1(i) ? 0 : r.turns[i] || (same ? r.since : now)));
     if (key !== r.key) {
       r.key = key;
       r.since = now;
@@ -352,8 +397,10 @@ export class Rooms {
     }
     // Without a timer the table is told when the others may nudge (again): nobody would ask by themselves.
     if (r.clock === 0 && slow > 0 && people >= 2) {
-      const next = Math.max(r.since, r.lastNudge) + cfg.nudgeAfterMs;
-      if (next > now) r.due = next;
+      for (const w of r.waits) {
+        const next = w > 0 ? Math.max(w, r.lastNudge) + cfg.nudgeAfterMs : 0;
+        if (next > now && (r.due === 0 || next < r.due)) r.due = next;
+      }
     }
     for (const t of r.at) if (t > 0 && (r.due === 0 || t < r.due)) r.due = t;
     if (r.due > 0) this.h.wantAlarm(r.due);
@@ -370,9 +417,8 @@ export class Rooms {
 
   /** The people the table waits for, other than [seat], once they have been waited for long enough (only without a timer). */
   private slowOnes(r: Room, seat: number): number[] {
-    if (r.status !== "playing" || r.clock !== 0 || r.key === "" || Date.now() - r.since < this.h.cfg.nudgeAfterMs) return [];
-    const waited = r.key.split(",").map(Number);
-    return waited.includes(seat) ? [] : waited;
+    if (r.status !== "playing" || r.clock !== 0 || r.key === "" || (r.waits[seat] ?? 0) > 0) return [];
+    return r.waits.flatMap((w, i) => (w > 0 && Date.now() - w >= this.h.cfg.nudgeAfterMs ? [i] : []));
   }
 
   view(r: Room, account: string): Record<string, unknown> {
@@ -405,6 +451,13 @@ export class Rooms {
       if (r.host === account) v.canPlayFor = true;
     }
     if (r.nudged > 0) v.nudged = r.nudged;
+    // By these a phone tells news from what it has said already, also after the app was ended: since when it is this person's
+    // turn, when the last nudge was, and when somebody called them back (for an hour, or until they come).
+    if (you >= 0) {
+      if (r.status === "playing" && (r.turns[you] ?? 0) > 0) v.turnAt = r.turns[you];
+      if (r.nudged > 0) v.nudgeAt = r.lastNudge;
+      if ((r.calls[you] ?? 0) > Date.now() - CALL_LIFE) v.calledAt = r.calls[you];
+    }
     if (r.game) v.game = r.game.view(you);
     if (r.events.length > 0) v.events = r.events;
     // The score so far, for each other person at the table: before the start and at the end, when somebody looks at it.
@@ -418,7 +471,8 @@ export class Rooms {
     }
   }
 
-  private leave(r: Room, account: string): void {
+  /** [device]: the phone it was done on, which knows it already; the others of this person are told. */
+  private leave(r: Room, account: string, device = 0): void {
     const i = r.seatOf(account);
     if (i < 0) throw errNotFound();
     let ev: GameEvent[] = [];
@@ -435,6 +489,8 @@ export class Rooms {
         people++;
       }
     }
+    r.calls = [];
+    this.h.pushRoom(account, { ...this.view(r, account), left: true }, device);
     if (people === 0) {
       this.remove(r);
       return;
@@ -481,12 +537,12 @@ export class Rooms {
     return this.view(r, account);
   }
 
-  op(account: string, id: string, op: string, q: Obj): Record<string, unknown> | Record<string, never> {
+  op(account: string, id: string, op: string, q: Obj, device = 0): Record<string, unknown> | Record<string, never> {
     const rm = this.find(id);
     const me = rm.seatOf(account);
     const k = kindOf(rm.kind);
-    const finish = (ev: GameEvent[], acted = -1): Record<string, unknown> => {
-      this.commit(rm, ev, acted);
+    const finish = (ev: GameEvent[], acted = -1, nudged: number[] = []): Record<string, unknown> => {
+      this.commit(rm, ev, acted, nudged);
       return this.view(rm, account);
     };
     if (op === "join") {
@@ -501,7 +557,7 @@ export class Rooms {
     const host = rm.host === account;
     switch (op) {
       case "leave":
-        this.leave(rm, account);
+        this.leave(rm, account, device);
         return {};
       case "again": // anybody may ask for another round; it changes nothing but the wish
         if (rm.status !== "done") throw conflict("not_done");
@@ -509,10 +565,11 @@ export class Rooms {
         rm.seats[me]!.again = true;
         return finish([{ type: "again", seat: me, data: null }], -2);
       case "nudge": { // once a day the others may remind the person the table waits for
-        if (this.slowOnes(rm, me).length === 0 || Date.now() - rm.lastNudge < this.h.cfg.nudgeAfterMs) throw conflict("too_soon");
+        const slow = this.slowOnes(rm, me);
+        if (slow.length === 0 || Date.now() - rm.lastNudge < this.h.cfg.nudgeAfterMs) throw conflict("too_soon");
         rm.nudged++;
         rm.lastNudge = Date.now();
-        return finish([{ type: "nudge", seat: me, data: null }], -2);
+        return finish([{ type: "nudge", seat: me, data: null }], -2, slow);
       }
       case "action": {
         if (rm.status !== "playing" || !rm.game) throw conflict("not_playing");
@@ -547,6 +604,7 @@ export class Rooms {
         if (this.h.here(s.account, rm.id)) throw conflict("is_here");
         if (Date.now() - rm.lastCall < 60000) throw conflict("too_soon");
         rm.lastCall = Date.now();
+        rm.calls = rm.seats.map((_, i) => (i === to ? rm.lastCall : rm.calls[i] ?? 0)); // kept: their phone may be asleep
         return finish([{ type: "call", seat: me, data: { to } }], -2);
       }
       case "playFor": { // the host lets the app play the turn of somebody the table has waited for too long
@@ -609,6 +667,7 @@ export class Rooms {
         rm.seats.push(rm.seats.shift()!); // somebody else begins the next round
         rm.game = null;
         rm.begins = 0;
+        rm.calls = [];
         rm.snap = "";
         rm.status = "lobby";
         break;

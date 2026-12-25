@@ -62,7 +62,14 @@ export class TurnSource {
         headers: { Authorization: `Bearer ${this.env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ttl }),
       });
-      if (!res.ok) return this.refused(String(res.status), stun);
+      if (!res.ok) {
+        // Refused: nothing was handed out, so it does not count. A wrong key would otherwise use up the month, also after it was repaired.
+        if (res.status >= 400 && res.status < 500) {
+          const n = turnGrants(this.store);
+          if (n.month === g.month) this.store.setSetting("turn_grants", utf8(`${n.month}:${Math.max(0, n.count - 1)}`));
+        }
+        return this.refused(String(res.status), stun);
+      }
       const j = (await res.json()) as { iceServers?: { urls?: string | string[]; username?: string; credential?: string }[] };
       const urls = [...stun.urls];
       let username = "";

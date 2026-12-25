@@ -107,6 +107,15 @@ test("the same number of guesses shares the place, giving up shows the word", ()
   assert.deepEqual(g.result(), { winner: 1, ranks: [1, 3, 0, 2], places: [3, 1, 3, 1], winners: [1, 3] });
 });
 
+test("who has found the word and then leaves keeps the place", () => {
+  const g = table(3, "crane");
+  guess(g, 0, "crane");
+  for (const w of WRONG) guess(g, 1, w); // out of rows
+  assert.deepEqual([g.forfeit(0), g.forfeit(1)], [[], []]);
+  g.forfeit(2);
+  assert.deepEqual(g.result(), { winner: 0, ranks: [0, 1, 2], places: [1, 2, 3], winners: [0] });
+});
+
 test("the lamp shows one unknown letter for one row, once, and not on the last row", () => {
   const g = table(2, "crane");
   guess(g, 0, "crate"); // only the fourth place is dark

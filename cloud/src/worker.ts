@@ -58,6 +58,12 @@ export default {
         const all = await Promise.all(Array.from({ length: shards }, (_, i) => env.FILES.get(env.FILES.idFromName(`f${i}`), { locationHint: "apac" }).meter()));
         return reply(200, { shards: all });
       }
+      if (url.pathname === "/admin/test/tidy" && req.method === "POST" && loadConfig(env).testHooks) { // the files' daily tidying, {days} from now
+        const { days } = (await req.json()) as { days: number };
+        const shards = loadConfig(env).fileShards;
+        await Promise.all(Array.from({ length: shards }, (_, i) => env.FILES.get(env.FILES.idFromName(`f${i}`), { locationHint: "apac" }).tidy(Date.now() + days * 86400000)));
+        return reply(200, {});
+      }
     }
 
     const blob = BLOB_PATH.exec(url.pathname);
@@ -66,6 +72,18 @@ export default {
     return homeStub(env).fetch(new Request(req, { headers: h }));
   },
 } satisfies ExportedHandler<Env>;
+
+/** Says that a file is whole; tried again, because nothing else says it later unless somebody fetches the file. */
+async function tellDone(env: Env, id: string): Promise<void> {
+  for (const pause of [500, 3000, 0]) {
+    try {
+      return await homeStub(env).blobDone(id);
+    } catch (e) {
+      if (pause === 0) fault("blob done", e);
+      else await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+}
 
 /** A file request: Home checks the token and the owner (one call), then the Files object does the bytes. */
 async function blobRequest(req: Request, env: Env, ctx: ExecutionContext, id: string, h: Headers): Promise<Response> {
@@ -91,8 +109,10 @@ async function blobRequest(req: Request, env: Env, ctx: ExecutionContext, id: st
   const init: RequestInit = { method: req.method, headers: fh };
   if (req.method === "PATCH") init.body = req.body;
   const res = await filesStub(env, id).fetch(new Request(`https://files.invalid/${id}`, init));
-  if (res.headers.get("X-Blob-Complete") === "1") {
-    ctx.waitUntil(home.blobDone(id).catch((e: unknown) => fault("blob done", e)));
+  // Told again when a file that was never said to be whole can be read: otherwise it would go after two days instead of thirty.
+  const whole = res.headers.get("X-Blob-Complete") === "1";
+  if (whole || (req.method === "GET" && res.ok && !gate.complete)) ctx.waitUntil(tellDone(env, id));
+  if (whole) {
     const out = new Response(res.body, res);
     out.headers.delete("X-Blob-Complete");
     return out;

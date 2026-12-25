@@ -24,7 +24,7 @@ You need a GitHub repository with this code and a free Cloudflare account (no ca
 3. **GitHub secret.** Repository › Settings › Secrets and variables › Actions › New repository secret: name `CLOUDFLARE_API_TOKEN`, value the token.
 4. **Run the workflow.** Actions › **Service** › Run workflow (it also runs on every push to `main` that changes `cloud/`). It tests the service, deploys it as the Worker `private-relay`, creates a `workers.dev` name if the account has none, waits until `/healthz` answers, and writes the address into `server=` of `brand.properties`. If the address was new, the workflow commits that line to `main` and starts the app build. If the token is missing it only prints a warning and deploys nothing.
 5. **Check.** Open `https://<address>/healthz`: it answers `{"status":"ok"}`. If the line in `brand.properties` is missing or wrong (for example the commit could not be pushed), set `server=<address>` by hand and build again. The address is built into the app: a new address needs a new APK.
-6. **Build and hand out the app.** The `Build` workflow makes the APKs; a tag like `v1.0.0` makes a release with checksums.
+6. **Build and hand out the app.** The `Build` workflow makes the APK. Put it into a release of the repository that `download=` in `brand.properties` names, under exactly the file name that stands there: the website and every invitation lead to that file of the newest release.
 
 ### Optional: calls behind strict networks (TURN)
 

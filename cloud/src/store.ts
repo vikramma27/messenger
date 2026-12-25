@@ -1,11 +1,10 @@
 // The only persistence of the Home object: SQLite inside the Durable Object, written so
 // that few rows change per message (see README: "Rows written").
-import { ab, b64, randomId, utf8 } from "./util.ts";
+import { ab, b64, equalBytes, randomId, utf8 } from "./util.ts";
 import { errFull, errInvite, errNotFound, errTaken, errTooMany, Fail } from "./errors.ts";
 import { migrations } from "./schema.ts";
 
 export const MAX_DEVICES = 5;
-export const MAILBOX_LIMIT = 10000;
 export const MESSAGE_TTL_MS = 30 * 86400000;
 export const TOKEN_LIFETIME_MS = 86400000;
 export const DAY_MS = 86400000;
@@ -15,6 +14,9 @@ const DEDUPE_WINDOW_MS = 3600000;
 const RECENT_MAX = 20000;
 /** The daily allowance is counted in tenths: a message handed straight to a connected phone is one, a stored one is ten. */
 const STORED = 10;
+/** A big message takes as much of the daily share as several: one for each piece of this size that is begun. */
+const PIECE = 8192;
+const weight = (e: Envelope): number => STORED * Math.max(1, Math.ceil(e.body.length / PIECE));
 const TALLY_STEP = 25; // how many messages may be forgotten by the daily count when the object is evicted
 
 interface Tally {
@@ -110,6 +112,8 @@ export interface Passed {
 export interface SendOptions {
   perDay?: number;
   mailQuota?: number;
+  /** How many messages may wait for one phone. */
+  mailbox?: number;
   /** Files of this message: they may go once every phone it was sent to has them. */
   blobs?: string[];
   /** Whether this phone is connected and up to date, so the envelope can go straight to it. */
@@ -258,6 +262,12 @@ export class Store {
     return id;
   }
 
+  /** The account that this very phone opened with this name, or "". */
+  sameSignup(handle: string, identity: Uint8Array, recovery: Uint8Array, authKey: Uint8Array): string {
+    const r = this.one("SELECT a.id, a.identity_key, a.recovery_key, d.auth_key FROM accounts a JOIN devices d ON d.account=a.id AND d.id=1 WHERE a.handle=?", handle);
+    return r && equalBytes(bytes(r.identity_key), identity) && equalBytes(bytes(r.recovery_key), recovery) && equalBytes(bytes(r.auth_key), authKey) ? str(r.id) : "";
+  }
+
   private freeHandle(handle: string, except: string): void {
     const r = this.one("SELECT COUNT(*) AS n FROM accounts WHERE handle=? AND id<>?", handle, except);
     if (int(r!.n) > 0) throw errTaken();
@@ -384,6 +394,7 @@ export class Store {
   /** Stores the address; nothing is written when it is the same. */
   setWake(account: string, device: number, address: string): void {
     if (this.wakeAddress(account, device) === address) return;
+    if (!this.one("SELECT 1 AS x FROM devices WHERE account=? AND id=?", account, device)) return; // removed while Google was asked
     this.run("INSERT INTO wake(account,device,address,at) VALUES(?,?,?,?) ON CONFLICT(account,device) DO UPDATE SET address=excluded.address, at=excluded.at", account, device, address, Date.now());
   }
 
@@ -510,9 +521,10 @@ export class Store {
     return n;
   }
 
-  /** Ids grow with time, so no index is needed to keep a queue in order and ids are never reused. */
+  /** The time of the last message: see enqueue. */
   private lastTs = 0;
 
+  /** Ids grow with time, so no index is needed to keep a queue in order and ids are never reused. */
   private nextMessageId(account: string, device: number): number {
     const m = this.one("SELECT MAX(id) AS m FROM messages WHERE account=? AND device=?", account, device);
     const id = Math.max(Date.now() * 1000, this.lastMsgId + 1, int(m?.m) + 1);
@@ -543,6 +555,13 @@ export class Store {
     this.setSetting(`sent:${account}`, utf8(`${t.day}|${t.n}`));
   }
 
+  /** One change that this account causes besides messages (a move in a game, new keys, a file): it counts like a stored message. */
+  spend(account: string, perDay: number): void {
+    const t = this.sentToday(account);
+    if (t.n + STORED > perDay * STORED) throw errFull();
+    this.countSent(account, t, STORED);
+  }
+
   mark(sender: string, senderDevice: number, e: Envelope): string {
     return `${sender}|${senderDevice}|${e.to}|${e.device}|${e.guid}`;
   }
@@ -553,7 +572,7 @@ export class Store {
    * and gives the ones that were not confirmed to keep().
    */
   enqueue(sender: string, senderDevice: number, envs: Envelope[], opt: SendOptions = {}): { mismatch: Mismatch[]; ts: number; passed: Passed[] } {
-    const { perDay = Infinity, mailQuota = Infinity, blobs = [], live = () => false } = opt;
+    const { perDay = Infinity, mailQuota = Infinity, mailbox = Infinity, blobs = [], live = () => false } = opt;
     // Every message has a time of its own: by it the phones decide which of two changes of a group came first, and two in the same
     // millisecond had the same one. Each of the two phones then took its own for the first.
     const ts = (this.lastTs = Math.max(Date.now(), this.lastTs + 1));
@@ -561,6 +580,8 @@ export class Store {
     const passed: Passed[] = [];
     const taken: Envelope[] = [];
     const known: number[] = []; // when this very message came the first time
+    const reached = new Set<string>(); // the accounts of which at least one phone gets it, or has it already
+    let units = 0; // what the stored ones take of the sender's day
     const mis: Mismatch[] = [];
     for (const [k, at] of this.recent) {
       if (at > ts - DEDUPE_WINDOW_MS && this.recent.size <= RECENT_MAX) break; // oldest first
@@ -585,29 +606,35 @@ export class Store {
         }
         if (mis.length > 0) throw new Rollback();
         const today = envs.some((e) => !e.ephemeral) ? this.sentToday(sender).n : 0;
-        let stored = 0;
         for (const e of envs) {
           if (e.ephemeral) continue;
           const before = this.recent.get(this.mark(sender, senderDevice, e));
           if (before !== undefined) {
             known.push(before);
+            reached.add(e.to);
             continue;
           }
           const waiting = this.queueLen(e.to, e.device) + (added.get(`${e.to}|${e.device}`) ?? 0);
           if (waiting === 0 && live(e.to, e.device)) {
-            if (today + stored * STORED + passed.length + 1 > perDay * STORED) throw errFull();
+            if (today + units + passed.length + 1 > perDay * STORED) throw errFull();
             passed.push({ id: this.nextMessageId(e.to, e.device), env: e });
             taken.push(e);
+            reached.add(e.to);
             continue;
           }
-          if (waiting >= MAILBOX_LIMIT || today + ++stored * STORED + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
+          // A phone that has not come for weeks has its box full: it alone is left out. Everybody else still gets the message.
+          if (waiting >= mailbox) continue;
+          units += weight(e);
+          if (today + units + passed.length > perDay * STORED || this.sql.databaseSize > mailQuota) throw errFull();
           // A repeated guid is a retry after a lost answer: keep the first copy (looked for in the last hour).
           const dup = this.one(
             "SELECT ts FROM messages WHERE account=? AND device=? AND id>? AND sender=? AND sender_device=? AND guid=? LIMIT 1",
             e.to, e.device, (ts - DEDUPE_WINDOW_MS) * 1000, sender, senderDevice, e.guid,
           );
+          reached.add(e.to);
           if (dup) {
             known.push(Number(dup.ts));
+            units -= weight(e);
             continue;
           }
           this.insertMessage(sender, senderDevice, this.nextMessageId(e.to, e.device), e, ts);
@@ -615,6 +642,10 @@ export class Store {
           const k = `${e.to}|${e.device}`;
           added.set(k, (added.get(k) ?? 0) + 1);
         }
+        // Nobody but perhaps a phone of the sender would get it: then it is not sent, and the sender hears so.
+        const to = [...new Set(envs.filter((e) => !e.ephemeral).map((e) => e.to))];
+        const others = to.filter((x) => x !== sender);
+        if (to.length > 0 && !(others.length > 0 ? others : to).some((x) => reached.has(x))) throw errFull();
         if (taken.length > 0) for (const id of blobs) {
           const r = this.one("SELECT due FROM blobs WHERE id=? AND owner=?", id, sender);
           if (r) this.run("UPDATE blobs SET due=? WHERE id=?", [...new Set([...words(str(r.due)), ...taken.map((e) => phone(e.to, e.device))])].join(" "), id);
@@ -624,7 +655,7 @@ export class Store {
       if (e instanceof Rollback) return { mismatch: mis, ts, passed: [] };
       throw e;
     }
-    this.countKept(sender, added, passed.length);
+    this.countKept(sender, added, units + passed.length);
     const straight = new Set(passed.map((p) => p.env));
     this.remember(sender, senderDevice, taken.filter((e) => !straight.has(e)), ts); // the others once they are safe
     // After a lost answer the sender hears the time the others were given: two phones that put changes in order by it agree.
@@ -640,8 +671,8 @@ export class Store {
     );
   }
 
-  private countKept(sender: string, added: Map<string, number>, more = 0): void {
-    const n = [...added.values()].reduce((a, b) => a + b * STORED, more);
+  /** [n]: what it takes of the sender's day. */
+  private countKept(sender: string, added: Map<string, number>, n: number): void {
     if (n > 0) this.countSent(sender, this.sentToday(sender), n);
     for (const [k, x] of added) {
       const have = this.queueLens.get(k);
@@ -657,15 +688,23 @@ export class Store {
   /** Stores what a connected phone did not confirm in time. The id stays, so a late confirmation still removes it. */
   keep(sender: string, senderDevice: number, list: Passed[], ts: number): void {
     const added = new Map<string, number>();
+    let units = 0;
     this.tx(() => {
       for (const { id, env } of list) {
         if (!this.one("SELECT 1 AS x FROM devices WHERE account=? AND id=?", env.to, env.device)) continue; // removed meanwhile
         this.insertMessage(sender, senderDevice, id, env, ts);
+        units += weight(env);
         const k = `${env.to}|${env.device}`;
         added.set(k, (added.get(k) ?? 0) + 1);
       }
     });
-    this.countKept(sender, added);
+    this.countKept(sender, added, units);
+  }
+
+  /** Takes away what ran out of time while it waited for this phone, and counts anew. */
+  sweep(account: string, device: number): void {
+    this.run("DELETE FROM messages WHERE account=? AND device=? AND expires<=?", account, device, Date.now());
+    this.queueLens.delete(`${account}|${device}`);
   }
 
   /** How many messages wait for this phone. */
@@ -869,8 +908,7 @@ export class Store {
   // ---- upkeep
 
   /** Removes what has expired. The file objects expire their bytes by the same rule on their own. */
-  upkeep(blobLifeMs: number, pairLifeMs: number): void {
-    const now = Date.now();
+  upkeep(blobLifeMs: number, pairLifeMs: number, now = Date.now()): void {
     this.tx(() => {
       this.run("DELETE FROM messages WHERE expires<?", now);
       this.run("DELETE FROM invites WHERE expires<? OR uses_left<1", now);

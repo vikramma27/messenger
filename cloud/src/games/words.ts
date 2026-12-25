@@ -170,6 +170,7 @@ export class WordsGame implements Game {
   forfeit(seat: number): GameEvent[] {
     const s = this.s;
     if (s.over || seat < 0 || seat >= s.seats || s.out[seat]) return [];
+    if (s.done[seat]) return []; // nothing left to give up: who has found the word (or used every row) keeps the place
     s.out[seat] = s.done[seat] = true;
     const ev: GameEvent[] = [{ type: "forfeit", seat }];
     this.close(ev);

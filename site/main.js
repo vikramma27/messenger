@@ -1,6 +1,8 @@
 /* One thread through the page. Without this file the page is complete; this only draws the thread. */
 (() => {
   'use strict';
+  // A browser that cannot tell what is in sight shows the page as it is, whole: without this check it would stay hidden.
+  if (!('IntersectionObserver' in window) || !('addEventListener' in matchMedia('print'))) return;
   const d = document, root = d.documentElement, NS = 'http://www.w3.org/2000/svg';
   root.classList.add('js');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');

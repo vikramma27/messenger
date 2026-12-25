@@ -24,9 +24,15 @@ export function standInGoogle() {
     dead: new Set<string>(),
     down: false,
     refuseKey: false,
+    /** The place where Google gives access tokens does not answer. */
+    signInDown: false,
+    /** So long Google takes to answer (ms). */
+    slow: 0,
     onWake: (_w: Wake): void => undefined,
     async outbound(req: Request): Promise<Response> {
       const url = new URL(req.url);
+      if (g.slow > 0) await new Promise((r) => setTimeout(r, g.slow));
+      if (url.origin === new URL(STANDIN_TOKEN_URI).origin && g.signInDown) return new Response("unavailable", { status: 503 });
       if (url.origin === new URL(STANDIN_TOKEN_URI).origin) {
         const form = new URLSearchParams(await req.text());
         const [h, c, s] = (form.get("assertion") ?? "").split(".");

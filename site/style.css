@@ -157,6 +157,7 @@ html:not(.js) .k { background: var(--thread); }
 .js [data-rise] { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .9s cubic-bezier(.2,.7,.2,1); }
 .js [data-rise].in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .js [data-rise] { opacity: 1; transform: none; transition: none; } }
+@media print { .js [data-rise] { opacity: 1; transform: none; } .thread { display: none; } }
 
 /* ---------- Phones ---------- */
 .phone { display: block; width: min(300px, 70vw); aspect-ratio: 412 / 892; border-radius: 30px; overflow: hidden; background: var(--surface); box-shadow: var(--shadow); outline: 1px solid var(--line); outline-offset: -1px; flex: none; }

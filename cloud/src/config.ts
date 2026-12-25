@@ -29,6 +29,7 @@ export interface Env {
   BLOB_QUOTA_BYTES?: string;
   SENDER_PER_DAY?: string;
   MAIL_QUOTA_BYTES?: string;
+  MAILBOX_LIMIT?: string;
   FILE_SHARDS?: string;
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
@@ -65,6 +66,7 @@ export interface Config {
   blobQuotaBytes: number;
   senderPerDay: number;
   mailQuotaBytes: number;
+  mailboxLimit: number;
   fileShards: number;
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
@@ -112,6 +114,7 @@ export function loadConfig(env: Env): Config {
     // The free plan has one daily allowance for everybody. One account may take a share of it, never all.
     senderPerDay: Math.floor(num(env.SENDER_PER_DAY, 6000, 1)),
     mailQuotaBytes: num(env.MAIL_QUOTA_BYTES, 400_000_000, 1),
+    mailboxLimit: Math.floor(num(env.MAILBOX_LIMIT, 10_000, 1)), // how many messages wait for one phone at most
     fileShards: Math.min(64, Math.max(1, Math.floor(num(env.FILE_SHARDS, 16, 1)))),
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),

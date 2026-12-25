@@ -59,6 +59,8 @@ interface Att {
   after: number;
   flight: number;
   idle: boolean;
+  /** Since when something on its way has not been confirmed (while flight > 0). */
+  asked?: number;
   /** The table this phone has open right now ("" none): its person is "here" at that table. */
   room?: string;
 }
@@ -77,7 +79,7 @@ export interface GateInput {
 }
 
 export type GateResult =
-  | { ok: true; size: number; created: number; owner: string }
+  | { ok: true; size: number; created: number; owner: string; complete: boolean }
   | { ok: false; status: number; body: string; retryAfter: boolean };
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -137,6 +139,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private readonly told = new WeakMap<WebSocket, number[]>(); // when each phone last sent a fleeting signal
   private readonly underway = new Map<string, Promise<void>>(); // messages that wait for a phone's confirmation right now
   private readonly handing = new Map<string, Handing>(); // by "account|device|message id"
+  private missDone = 0; // only tests: so many reports of a finished file get lost
   private readonly silent = new WeakSet<WebSocket>(); // did not confirm in time: nothing goes straight there until it speaks again
   private macKey: CryptoKey | null = null;
   private alarmAt: number | null = null;
@@ -172,15 +175,15 @@ export class Home extends DurableObject<Env> implements RoomHost {
     return this.sockets(`a:${account}`).length > 0;
   }
 
-  pushRoom(account: string, room: unknown): void {
-    const there = this.sockets(`a:${account}`);
-    for (const ws of there) this.send(ws, { t: "room", room });
-    // Nobody of this person is connected and it is their turn, or the others remind them: their phones are woken.
-    const v = room as { you?: number; status?: string; game?: { turn?: number }; events?: { type?: string }[] } | null;
-    const due = v?.status === "playing" && typeof v.you === "number" && v.you >= 0 && v.game?.turn === v.you;
-    if (there.length === 0 && this.waker.on && (due || v?.events?.some((e) => e.type === "nudge"))) {
-      for (const d of this.store.devices(account)) this.waker.want(account, d.id, 1);
-    }
+  pushRoom(account: string, room: unknown, not = 0): void {
+    for (const ws of this.sockets(`a:${account}`)) if (not === 0 || (ws.deserializeAttachment() as Att | null)?.device !== not) this.send(ws, { t: "room", room });
+  }
+
+  wakeFor(account: string, room: string): void {
+    if (!this.waker.on) return;
+    // A phone that is connected but shows something else is woken, too: its line may look open and be dead. A live one only looks once.
+    if (this.sockets(`a:${account}`).some((ws) => (ws.deserializeAttachment() as Att | null)?.room === room && !this.quiet(ws))) return;
+    for (const d of this.store.devices(account)) this.waker.want(account, d.id, 1);
   }
 
   here(account: string, room: string): boolean {
@@ -240,7 +243,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       if (a.method === "DELETE") {
         this.store.deleteBlob(b.id, b.size);
       }
-      return { ok: true, size: b.size, created: b.created, owner: b.owner };
+      return { ok: true, size: b.size, created: b.created, owner: b.owner, complete: b.complete };
     } catch (e) {
       const f = this.toFail(e, route);
       return { ok: false, status: f.status, body: failBody(f), retryAfter: f.status === 429 };
@@ -250,6 +253,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   /** The Worker reports that an upload finished, so unfinished ones can be told apart and expired. */
   blobDone(id: string): void {
     this.requests++;
+    if (this.missDone > 0 && this.missDone--) throw new Error("not reached"); // only tests
     this.store.markBlobComplete(id);
   }
 
@@ -275,10 +279,18 @@ export class Home extends DurableObject<Env> implements RoomHost {
         if (r.method !== req.method) continue;
         found = r;
         params = {};
-        r.names.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1]!)));
+        try {
+          r.names.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1]!)));
+        } catch {
+          throw errNotFound(); // a damaged address
+        }
         break;
       }
-      if (!found) return pathMatched ? json(405, { error: "method_not_allowed" }) : json(404, { error: "not_found" });
+      if (!found) {
+        // A person with a damaged invitation gets words, not code.
+        if (req.method === "GET" && !url.pathname.startsWith("/v1/") && (req.headers.get("Accept") ?? "").includes("text/html")) return this.page(404);
+        return pathMatched ? json(405, { error: "method_not_allowed" }) : json(404, { error: "not_found" });
+      }
       route = found.pattern;
       const r: Req = { req, url, params, account: "", device: 0, who: addressKey(ip), ip };
       if (found.auth) {
@@ -288,6 +300,11 @@ export class Home extends DurableObject<Env> implements RoomHost {
         r.who = t.account;
       }
       if (found.perMinute > 0 && !this.limiter.allow(`${found.pattern}|${r.who}`, found.perMinute)) throw errLimited();
+      // What writes counts toward the account's daily share, like a message: nobody can use up the day of everybody. Messages count
+      // themselves; what gives something back (deleting, leaving) is always possible.
+      if (found.auth && !this.cfg.noLimits && (req.method === "POST" || req.method === "PUT" || req.method === "PATCH" || found.pattern === "GET /v1/keys/{account}") && !found.pattern.includes("/messages") && params.op !== "leave") {
+        this.store.spend(r.account, this.cfg.senderPerDay);
+      }
       return await found.run(r);
     } catch (e) {
       await drain(req.body);
@@ -391,9 +408,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   // ---- open pages
 
-  private page(): Response {
+  private page(status = 200): Response {
     const { html, csp } = invitationPage(this.cfg.name, this.cfg.scheme, this.cfg.download);
-    return new Response(html, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp } });
+    return new Response(html, { status, headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp } });
   }
 
   private openSignupNow(): boolean {
@@ -465,6 +482,10 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (identity.length !== 33) throw bad("identity_key");
     if (!(await importP256(recovery))) throw bad("recovery_key");
     await this.checkDevice(device);
+    // The same sign-up again: the answer to the first one was lost. The phone then signs in to the account that is there; that
+    // takes its own key, so this gives nothing away.
+    const own = this.store.sameSignup(handle, identity, recovery, device.authKey);
+    if (own) throw new Fail(409, "already_yours", own);
 
     const needInvite = !this.cfg.openSignup;
     const inv = this.store.peekInvite(invite);
@@ -636,6 +657,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (address.length < 8 || address.length > 4096 || /\s/.test(address)) throw bad("address");
     if (!this.waker.on) throw new Fail(409, "wake_off");
     const o = await this.waker.send(address, true);
+    this.waker.note(o);
     if (o === "dead") throw bad("address");
     if (o === "refused") throw new Fail(503, "wake_refused");
     this.store.setWake(r.account, r.device, address); // "later": Google is away for a moment; the address is still kept
@@ -697,7 +719,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const marks = envs.filter((e) => !e.ephemeral).map((e) => this.store.mark(account, device, e));
     for (let busy; (busy = marks.map((m) => this.underway.get(m)).filter((x) => x !== undefined)).length > 0; ) await Promise.all(busy);
     const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
-      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, blobs: this.ids(q, "blobs"),
+      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, blobs: this.ids(q, "blobs"),
       live: (to, d) => this.ready(to, d),
     });
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
@@ -712,7 +734,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         else this.pump(ws);
       }
       // Nobody listens there: Google wakes the phone (if it gave an address), which then fetches.
-      if (!e.ephemeral && there.every((ws) => this.silent.has(ws))) this.waker.want(e.to, e.device, e.wake ?? 1);
+      if (!e.ephemeral && there.every((ws) => this.quiet(ws))) this.waker.want(e.to, e.device, e.wake ?? 1);
     }
     if (passed.length > 0) {
       let done = (): void => undefined;
@@ -754,7 +776,14 @@ export class Home extends DurableObject<Env> implements RoomHost {
   /** Connected, answering, and nothing older is waiting for it. */
   private ready(account: string, device: number): boolean {
     const ws = this.sockets(`d:${account}:${device}`)[0];
-    return ws !== undefined && !this.silent.has(ws) && (ws.deserializeAttachment() as Att).flight < PAGE_SIZE;
+    return ws !== undefined && !this.quiet(ws) && (ws.deserializeAttachment() as Att).flight < PAGE_SIZE;
+  }
+
+  /** This line looks open, but what went over it has not been confirmed in time: the phone may be asleep, and nobody was told. */
+  private quiet(ws: WebSocket): boolean {
+    if (this.silent.has(ws)) return true;
+    const att = ws.deserializeAttachment() as Att | null;
+    return !!att && att.flight > 0 && !!att.asked && Date.now() - att.asked > this.cfg.handMs;
   }
 
   /** Gives messages to connected phones and waits a moment for each to confirm. */
@@ -765,7 +794,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       const ws = this.sockets(`d:${env.to}:${env.device}`)[0];
       if (!ws || !this.send(ws, { t: "msgs", msgs: [wire(env, id)] })) return false;
       const att = ws.deserializeAttachment() as Att;
-      ws.serializeAttachment({ ...att, after: Math.max(att.after, id), flight: att.flight + 1 });
+      ws.serializeAttachment({ ...att, after: Math.max(att.after, id), flight: att.flight + 1, asked: att.flight > 0 && att.asked ? att.asked : Date.now() });
       return new Promise<boolean>((done) => {
         const key = `${env.to}|${env.device}|${id}`;
         mine.push({ key, h: { ws, done } });
@@ -820,7 +849,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     server.serializeAttachment(att);
     this.waker.came(r.account, r.device);
     // Whether this service can wake this phone through Google: the phone keeps its own line open until it knows it can.
-    this.send(server, { t: "wake", known: this.waker.on && this.store.wakeAddress(r.account, r.device) !== "" });
+    this.send(server, { t: "wake", known: this.waker.works && this.store.wakeAddress(r.account, r.device) !== "" });
     this.pump(server);
     this.rooms.presence(r.account);
     return new Response(null, { status: 101, webSocket: client });
@@ -847,10 +876,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private pump(ws: WebSocket): void {
     const att = ws.deserializeAttachment() as Att | null;
     if (!att) return;
-    let { after, flight, idle } = att;
+    let { after, flight, idle, asked = 0 } = att;
     while (flight < PAGE_SIZE) {
       const rows = this.store.pending(att.account, att.device, after, PAGE_SIZE - flight);
       if (rows.length === 0) {
+        // Nothing to send and nothing on its way, but something counts as waiting: it ran out of time (the signs of an old call).
+        // Left there, every new message would be stored first instead of going straight to the phone.
+        if (flight === 0 && this.store.waiting(att.account, att.device) > 0) this.store.sweep(att.account, att.device);
         if (flight === 0 && !idle) {
           idle = true;
           if (!this.send(ws, { t: "idle" })) return; // the queue is empty: the app is up to date
@@ -867,9 +899,10 @@ export class Home extends DurableObject<Env> implements RoomHost {
       }
       if (!this.send(ws, { t: "msgs", msgs: take.map((x) => x.d) })) return;
       after = take[take.length - 1]!.d.id!;
+      if (flight === 0) asked = Date.now();
       flight += take.length;
     }
-    ws.serializeAttachment({ ...att, after, flight, idle });
+    ws.serializeAttachment({ ...att, after, flight, idle, asked });
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -905,8 +938,13 @@ export class Home extends DurableObject<Env> implements RoomHost {
       h.done(true);
       return false;
     });
-    if (stored.length > 0) this.store.ack(att.account, att.device, stored);
-    ws.serializeAttachment({ ...att, flight: Math.max(0, att.flight - ids.length) });
+    // First the line, then the store: when nothing can be written (the day's share of the plan is used up), the line still goes on.
+    ws.serializeAttachment({ ...att, flight: Math.max(0, att.flight - ids.length), asked: Date.now() });
+    try {
+      if (stored.length > 0) this.store.ack(att.account, att.device, stored);
+    } catch (e) {
+      fault("ack", e); // what could not be crossed out comes once more over the next line, and the phone knows it already
+    }
     if (stored.length > 0 || this.store.waiting(att.account, att.device) > 0) this.pump(ws);
   }
 
@@ -980,7 +1018,9 @@ export class Home extends DurableObject<Env> implements RoomHost {
       // already closed
     }
     const att = ws.deserializeAttachment() as Att | null;
-    if (att) this.rooms.presence(att.account);
+    if (!att) return;
+    this.waker.came(att.account, att.device); // it was here until now: a wake-up it got meanwhile does not hold back the next
+    this.rooms.presence(att.account);
   }
 
   override webSocketError(ws: WebSocket): void {
@@ -1013,6 +1053,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (body.length === 0) throw bad("note");
     const box = this.store.pairGet(r.params.id!, this.cfg.pairLifeMs);
     if (!box) throw errNotFound();
+    if (box[slot] && equalBytes(new Uint8Array(box[slot]), body)) return json(200, {}); // sent again after a lost answer
     if (box[slot]) throw conflict("already_used"); // a second phone cannot replace the first one
     this.store.pairPut(r.params.id!, slot, body);
     for (const wake of this.waiters.get(r.params.id!) ?? []) wake();
@@ -1079,7 +1120,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private async roomOp(r: Req): Promise<Response> {
     const q = await readJson(r.req, 16 << 10);
-    return json(200, this.rooms.op(r.account, r.params.id!, r.params.op!, q));
+    return json(200, this.rooms.op(r.account, r.params.id!, r.params.op!, q, r.device));
   }
 
   // ---- operator tasks (the Worker has checked the token)
@@ -1152,6 +1193,21 @@ export class Home extends DurableObject<Env> implements RoomHost {
       this.store.forgetMemory();
       this.macKey = null;
       return json(200, { restored: counts });
+    }
+    if (req.method === "POST" && p === "/admin/test/later" && this.cfg.testHooks) { // the daily upkeep as it would be {days} from now
+      const now = Date.now() + (await readJson(req, 1 << 10)).int("days") * DAY_MS;
+      this.store.upkeep(this.cfg.blobLifeMs, this.cfg.pairLifeMs, now);
+      this.rooms.expire(now);
+      return json(200, {});
+    }
+    if (req.method === "POST" && p === "/admin/test/damage" && this.cfg.testHooks) { // a stored table that cannot be read any more
+      const { id, text } = (await new Response(req.body).json()) as { id: string; text: string };
+      this.store.saveRoom(id, text);
+      return json(200, {});
+    }
+    if (req.method === "POST" && p === "/admin/test/miss" && this.cfg.testHooks) { // the next reports of a finished file do not arrive
+      this.missDone = (await readJson(req, 1 << 10)).int("times");
+      return json(200, {});
     }
     if (req.method === "POST" && p === "/admin/test/forget" && this.cfg.testHooks) {
       // As if the object had been evicted: everything that lives only in memory is gone.

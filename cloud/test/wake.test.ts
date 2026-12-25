@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { Phone, Server, joined } from "./harness.ts";
 import { standInGoogle } from "./standin.ts";
 
-async function world(withKey = true) {
+async function world(vars: Record<string, string> = {}, withKey = true) {
   const g = standInGoogle();
-  const s = await Server.start({ secrets: withKey ? { FCM_KEY: g.key } : {}, outbound: (r) => g.outbound(r) });
+  const s = await Server.start({ vars, secrets: withKey ? { FCM_KEY: g.key } : {}, outbound: (r) => g.outbound(r) });
   const a = await joined(s, "host_one");
   const b = await joined(s, "guest_one");
   return { g, s, a, b };
@@ -195,7 +195,7 @@ describe("wake-ups through Google", () => {
   });
 
   it("without the key: nothing is woken and the phones keep their own line", async () => {
-    const { g, s, a, b } = await world(false);
+    const { g, s, a, b } = await world({}, false);
     try {
       await b.fails(409, "wake_off", "PUT", "/v1/wake", { address: "address-of-b-0008" });
       await b.connect();
@@ -256,6 +256,163 @@ describe("wake-ups through Google", () => {
       if (v.game?.turn === v.you) v = (await a.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } })).json;
       await settle();
       assert.equal(g.wakes.length, 1, "woken for the turn: " + JSON.stringify(v.game?.turn));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a game: connecting, looking and going away wake nobody; only what happens at the table does", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      for (const [p, n] of [[a, 1], [b, 2]] as const) await p.want(200, p.do("PUT", "/v1/wake", { address: `address-of-game-000${n}` }));
+      const made = (await a.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      let v = (await a.do("POST", `${path}/start`, {})).json;
+      const [on, other] = v.game.turn === v.you ? [a, b] : [b, a];
+      await settle();
+      const first = g.wakes.length;
+      assert.ok(first <= 1, "for the start: whoever begins");
+      // The one on turn comes, looks at something else and goes, again and again; so does the other.
+      for (const p of [on, other, on, other]) {
+        await p.connect();
+        await p.next("room");
+        p.frame({ t: "at", room: made.id });
+        await p.next("room");
+        p.close();
+        await p.closed();
+        await settle();
+      }
+      assert.equal(g.wakes.length, first, "nobody is woken because somebody came or went");
+      await on.want(200, on.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } }));
+      await settle();
+      assert.equal(g.wakes.length, first + 1, "the turn went over: that is news");
+      v = (await other.do("GET", path)).json;
+      assert.ok(v.turnAt > 0 && v.game.turn === v.you, "since when, so that a phone says each turn once");
+      assert.equal((await other.do("GET", path)).json.turnAt, v.turnAt);
+      // The table is open on the phone of the one whose turn comes: no wake-up.
+      await on.connect();
+      on.frame({ t: "at", room: made.id });
+      await on.next("room");
+      await other.want(200, other.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } }));
+      await settle();
+      assert.equal(g.wakes.length, first + 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("called back to the table while the phone sleeps: it is woken, and hears of it until the person comes", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0017" }));
+      const made = (await a.do("POST", "/v1/rooms", { kind: "words" })).json;
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      await settle();
+      assert.equal(g.wakes.length, 0);
+      await a.want(200, a.do("POST", `${path}/call`, { seat: 1 }));
+      await a.fails(409, "too_soon", "POST", `${path}/call`, { seat: 1 });
+      await settle();
+      assert.equal(g.wakes.length, 1);
+      await b.connect();
+      const at = (await b.next("room")).room.calledAt;
+      assert.ok(at > 0, "told after the wake-up");
+      assert.equal((await b.do("GET", path)).json.calledAt, at, "until they come");
+      assert.equal((await a.do("GET", path)).json.calledAt, undefined, "only to whom it is about");
+      b.frame({ t: "at", room: made.id });
+      await b.next("room");
+      assert.equal((await b.do("GET", path)).json.calledAt, undefined);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("the line dies while waiting messages are handed out: the next one wakes the phone", async () => {
+    const { g, s, a, b } = await world({ HAND_MS: "300" });
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0018" }));
+      await send(a, b, "waits-before-1");
+      await settle();
+      assert.equal(g.wakes.length, 1);
+      await b.connect(); // takes what waited and never says another word
+      await b.next("msgs");
+      await new Promise((r) => setTimeout(r, 600));
+      await send(a, b, "ring-later-guid", { wake: 2 });
+      await settle();
+      assert.equal(g.wakes.length, 2);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a wake-up over a line that was only slow does not hold back the next one", async () => {
+    const { g, s, a, b } = await world({ HAND_MS: "200" });
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0019" }));
+      await b.connect();
+      await send(a, b, "slow-line-guid"); // not confirmed in time: woken
+      await settle();
+      assert.equal(g.wakes.length, 1);
+      b.ack((await b.next("msgs")).msgs);
+      await settle();
+      b.close(); // the app is put away
+      await b.closed();
+      await settle();
+      await send(a, b, "after-slow-guid");
+      await settle();
+      assert.equal(g.wakes.length, 2);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("Google's sign-in is away for a moment: nothing is forgotten, and the wake-up is tried again", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      g.signInDown = true;
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0020" })); // not "refused": the phone keeps Google
+      await send(a, b, "sign-in-down-guid");
+      await settle();
+      assert.equal(g.wakes.length, 0);
+      g.signInDown = false;
+      await new Promise((r) => setTimeout(r, 2_500));
+      assert.equal(g.wakes.length, 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a key that Google takes back later: the phones hear it and keep their own line, until it works again", async () => {
+    const { g, s, a, b } = await world();
+    const known = async () => { await b.connect(); const k = (await b.next("wake")).raw.known; b.close(); await b.closed(); return k; };
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0021" }));
+      assert.equal(await known(), true);
+      g.refuseKey = true;
+      await s.admin("POST", "/admin/test/forget"); // the access token of the hour is gone
+      await send(a, b, "key-taken-back");
+      await settle();
+      assert.equal(await known(), false);
+      await s.admin("POST", "/admin/test/forget");
+      assert.equal(await known(), false, "also after the service forgot its memory");
+      g.refuseKey = false;
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0021" }));
+      assert.equal(await known(), true);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("an account deleted while Google is still asked about its phone leaves no address behind", async () => {
+    const { g, s, b } = await world();
+    try {
+      g.slow = 700;
+      const asked = b.do("PUT", "/v1/wake", { address: "address-of-b-0022" });
+      await new Promise((r) => setTimeout(r, 250));
+      await b.want(200, b.do("DELETE", "/v1/accounts/me"));
+      await asked;
+      assert.equal((await s.stats() as any).wakePhones, 0);
     } finally {
       await s.stop();
     }

@@ -1,10 +1,12 @@
 // What a backup of the service holds, and how it is put back into an empty service.
 // Kept: the accounts, their phones and keys, open invitations, the game scores and the key that
 // hides addresses. Not kept: waiting messages and files (end-to-end locked, short-lived, and the
-// phones send again what was not confirmed), game tables in play, counters and limits.
+// phones send again what was not confirmed), game tables in play, counters and limits. Nor the one-time keys: some of
+// them would have been used since the backup was made, and what a stranger locks with a used key can never be opened. The
+// phones bring new ones by themselves; until then the lasting keys of each phone serve.
 import { migrations } from "./schema.ts";
 
-export const KEPT = ["accounts", "devices", "prekeys", "invites", "duels"] as const;
+export const KEPT = ["accounts", "devices", "invites", "duels"] as const;
 const KEPT_SETTINGS = ["mac_key"];
 
 type Value = SqlStorageValue | { b: string };

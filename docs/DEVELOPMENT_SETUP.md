@@ -59,6 +59,6 @@ brand.properties  product name, application id, link scheme, version, service ad
 ## Release
 
 1. Set `version` and `code` in `brand.properties` and add a chapter to [CHANGELOG.md](CHANGELOG.md).
-2. `git tag v1.0.0 && git push --tags`. `build.yml` (jobs `service`, `android`, `weaknesses`, `release`) tests everything and makes the release.
+2. Push to `main`: `build.yml` tests everything and builds the APK. When all is green, make a release with that APK (`gh release create`), under the file name that `download=` in `brand.properties` ends with, also in the repository that this address names.
 
 Signing: the secrets `SIGN_KEYSTORE` (base64), `SIGN_PASSWORD` and `SIGN_ALIAS` in the repository, or `android/keystore.properties` with `file`, `password`, `alias` on a PC. Neither is ever committed.

@@ -3,6 +3,7 @@
 // The phone then opens its own line and fetches. Used only when the secret FCM_KEY (a service account key file) is set.
 import { fault } from "./log.ts";
 import type { Store } from "./store.ts";
+import { utf8 } from "./util.ts";
 
 export interface ServiceKey {
   project: string;
@@ -58,6 +59,7 @@ export class Waker {
   private readonly key: ServiceKey | null;
   private readonly store: Store;
   private readonly later: (p: Promise<unknown>) => void;
+  private refusing: boolean | undefined;
 
   constructor(key: ServiceKey | null, store: Store, later: (p: Promise<unknown>) => void) {
     this.key = key;
@@ -77,6 +79,7 @@ export class Waker {
   forgetMemory(): void {
     this.woken.clear();
     this.access = null;
+    this.refusing = undefined;
   }
 
   /**
@@ -98,13 +101,13 @@ export class Waker {
 
   private async wake(k: string, account: string, device: number, address: string): Promise<void> {
     let o = await this.send(address);
-    this.last = o;
+    this.note(o);
     for (const pause of RETRY_MS) {
       if (o !== "later") break;
       await new Promise((r) => setTimeout(r, pause));
       if (!this.woken.has(k)) return; // the phone came by itself meanwhile
       o = await this.send(address);
-      this.last = o;
+      this.note(o);
     }
     // Nothing left for Google: it must not hold back the next message as if the phone had been woken.
     if (o === "later" && this.woken.has(k)) this.woken.set(k, Date.now() - REWAKE_MS + AFTER_FAILURE_MS);
@@ -118,7 +121,7 @@ export class Waker {
     if (!key) return "refused";
     for (let attempt = 0; attempt < 2; attempt++) {
       const token = await this.token();
-      if (!token) return "refused";
+      if (token === "refused" || token === "later") return token;
       this.sends++;
       let r: Response;
       try {
@@ -146,15 +149,32 @@ export class Waker {
     return "later";
   }
 
-  /** An access token for an hour, made from the service account key (RS256 JWT, WebCrypto). Null when Google refuses the key. */
-  async token(): Promise<string | null> {
+  /** Remembers whether Google takes our key, also over an eviction; written down only when that changes. */
+  note(o: Outcome): void {
+    this.last = o;
+    if (o === "later") return; // says nothing about the key
+    const off = o === "refused";
+    if (off === !this.works) return;
+    this.refusing = off;
+    this.store.setSetting("wake_refused", utf8(off ? "1" : ""));
+  }
+
+  /** There is a key, and Google took it the last time: only then a phone may close its own line. */
+  get works(): boolean {
+    if (!this.key) return false;
+    this.refusing ??= new TextDecoder().decode(this.store.setting("wake_refused") ?? new Uint8Array()) === "1";
+    return !this.refusing;
+  }
+
+  /** An access token for an hour, made from the service account key (RS256 JWT, WebCrypto); "refused": Google does not take the key, "later": it did not answer. */
+  async token(): Promise<string> {
     const key = this.key;
-    if (!key) return null;
+    if (!key) return "refused";
     if (this.access && this.access.until > Date.now() + 60_000) return this.access.token;
     try {
       this.signer ??= await crypto.subtle.importKey("pkcs8", pemBytes(key.pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
     } catch {
-      return null;
+      return "refused";
     }
     const iat = Math.floor(Date.now() / 1000);
     const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -168,11 +188,11 @@ export class Waker {
         body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${head}.${claims}.${b64url(sig)}`,
       });
     } catch {
-      return null;
+      return "later";
     }
-    if (!r.ok) return null;
+    if (!r.ok) return r.status >= 500 || r.status === 429 ? "later" : "refused";
     const j = (await r.json().catch(() => ({}))) as { access_token?: unknown; expires_in?: unknown };
-    if (typeof j.access_token !== "string") return null;
+    if (typeof j.access_token !== "string") return "later";
     const life = typeof j.expires_in === "number" ? j.expires_in : 3600;
     this.access = { token: j.access_token, until: Date.now() + life * 1000 };
     return j.access_token;

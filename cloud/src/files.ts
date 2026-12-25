@@ -18,10 +18,17 @@ const SECURITY: Record<string, string> = {
 const fail = (status: number, code: string, extra?: Record<string, string>): Response =>
   new Response(JSON.stringify({ error: code }), { status, headers: { ...SECURITY, "Content-Type": "application/json", ...extra } });
 
+/** A file that is coming in: [stop] ends it where it stands, [over] is there once what had come is kept; [gone]: it was deleted meanwhile. */
+interface Coming {
+  stop: () => void;
+  over: Promise<void>;
+  gone: boolean;
+}
+
 export class Files extends DurableObject<Env> {
   private readonly cfg: Config;
-  /** The files coming in right now: [stop] ends one where it stands, [over] is there once what had come is kept. */
-  private readonly busy = new Map<string, { stop: () => void; over: Promise<void> }>();
+  /** The files coming in right now. */
+  private readonly busy = new Map<string, Coming>();
   private rowsRead = 0;
   private rowsWritten = 0;
 
@@ -81,6 +88,11 @@ export class Files extends DurableObject<Env> {
   }
 
   private remove(id: string): void {
+    const b = this.busy.get(id); // what is still coming in is stopped and writes nothing any more
+    if (b) {
+      b.gone = true;
+      b.stop();
+    }
     this.q("DELETE FROM chunks WHERE id=?", id);
     this.q("DELETE FROM blobs WHERE id=?", id);
   }
@@ -107,7 +119,8 @@ export class Files extends DurableObject<Env> {
     let stop = (): void => undefined;
     let over = (): void => undefined;
     const stopped = new Promise<{ done: true; value: undefined }>((r) => (stop = () => r({ done: true, value: undefined })));
-    this.busy.set(id, { stop, over: new Promise<void>((r) => (over = r)) });
+    const me: Coming = { stop, over: new Promise<void>((r) => (over = r)), gone: false };
+    this.busy.set(id, me);
     try {
       let idx = Math.floor(off / CHUNK);
       const buf = new Uint8Array(CHUNK);
@@ -124,8 +137,16 @@ export class Files extends DurableObject<Env> {
       let taken = 0;
       const limit = size - off;
       let interrupted = false;
+      let begun = received > 0;
       const flush = (full: boolean): void => {
         if (have === 0 && !full) return;
+        if (full && !begun) {
+          // Before the first piece is stored, the file is written down and the daily tidying is ordered: if this side ends in the
+          // middle and the phone never comes back, somebody still knows of these bytes and takes them away.
+          begun = true;
+          this.q("INSERT INTO blobs(id,created,size,received) VALUES(?,?,?,0) ON CONFLICT(id) DO NOTHING", id, created || Date.now(), size);
+          this.ctx.waitUntil(this.tidyLater());
+        }
         this.q("INSERT OR REPLACE INTO chunks(id,idx,data) VALUES(?,?,?)", id, idx, ab(buf.subarray(0, have)));
       };
       if (req.body && limit > 0) {
@@ -133,7 +154,7 @@ export class Files extends DurableObject<Env> {
         try {
           while (taken < limit) {
             const { done, value } = await Promise.race([reader.read(), stopped]);
-            if (done || !value) {
+            if (done || !value || me.gone) {
               void reader.cancel().catch(() => undefined);
               break;
             }
@@ -156,6 +177,7 @@ export class Files extends DurableObject<Env> {
           interrupted = true;
         }
       }
+      if (me.gone) return fail(404, "not_found");
       flush(false);
       // Forget anything stored beyond what is now confirmed.
       this.q("DELETE FROM chunks WHERE id=? AND idx>?", id, have === 0 ? idx - 1 : idx);
@@ -164,10 +186,7 @@ export class Files extends DurableObject<Env> {
         "INSERT INTO blobs(id,created,size,received) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET received=excluded.received",
         id, created || Date.now(), size, now,
       );
-      if ((await this.ctx.storage.getAlarm()) === null) {
-        this.rowsWritten++; // setting an alarm is billed as one row written
-        await this.ctx.storage.setAlarm(Date.now() + DAY);
-      }
+      await this.tidyLater();
       const h = { ...SECURITY, ...this.offsets(now, size) };
       if (interrupted) return fail(400, "upload_interrupted", h); // what arrived is kept, the client continues from the offset
       const complete = now === size;
@@ -176,6 +195,12 @@ export class Files extends DurableObject<Env> {
       this.busy.delete(id);
       over();
     }
+  }
+
+  private async tidyLater(): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) !== null) return;
+    this.rowsWritten++; // setting an alarm is billed as one row written
+    await this.ctx.storage.setAlarm(Date.now() + DAY);
   }
 
   private read(req: Request, id: string, size: number): Response {
@@ -229,10 +254,14 @@ export class Files extends DurableObject<Env> {
 
   /** Daily: forget files past their life, and uploads nobody finished within two days. */
   override async alarm(): Promise<void> {
-    const now = Date.now();
+    this.tidy();
+    const left = this.q("SELECT 1 AS x FROM blobs LIMIT 1");
+    if (left.length > 0) await this.ctx.storage.setAlarm(Date.now() + DAY);
+  }
+
+  /** Public for the tests, which cannot wait for days. */
+  tidy(now = Date.now()): void {
     const old = this.q("SELECT id FROM blobs WHERE created<? OR (received<size AND created<?)", now - this.cfg.blobLifeMs, now - 2 * DAY);
     for (const r of old) this.remove(String(r.id));
-    const left = this.q("SELECT 1 AS x FROM blobs LIMIT 1");
-    if (left.length > 0) await this.ctx.storage.setAlarm(now + DAY);
   }
 }

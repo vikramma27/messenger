@@ -1,7 +1,7 @@
-# Tests everything, then builds the app. A tag like v1.0.0 also makes a release.
+# Tests everything, then builds the app.
 name: Build
 on:
-  push: { branches: [main], tags: ["v*"] }
+  push: { branches: [main] }
   pull_request:
   workflow_dispatch:
     inputs:
@@ -238,18 +238,3 @@ jobs:
         with: { go-version: stable, cache: false }
       - name: Known weaknesses in the app's parts
         run: go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.1 scan source --lockfile android/app/gradle.lockfile --lockfile cloud/package-lock.json
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [service, tests, android, lint, weaknesses]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { path: out, merge-multiple: true, pattern: app }
-      - name: Release
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          (cd out && sha256sum * > SHA256SUMS.txt)
-          gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --notes "$(awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {f = 1; next} /^## / {f = 0} f' docs/CHANGELOG.md)"

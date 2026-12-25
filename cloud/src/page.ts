@@ -43,24 +43,30 @@ ${download ? `<p>A private messenger for the people you know. No phone number, n
 <ol><li><b>Open the downloaded file.</b> Android asks once whether your browser may install apps: allow it.</li>
 <li><b>Start ${n}.</b> It finds this invitation by itself.</li>
 <li><b>Choose a name.</b> The two of you are connected.</li></ol></div>
-<p id="other" hidden>${n} is an app for Android phones. Open this link on your phone.</p>
+<div id="other" hidden><p class="said" id="else">${n} is an app for Android phones. Open this link on an Android phone.</p>
+<p><a id="anyway" href="${esc(download)}" rel="noreferrer">This is an Android phone: download ${n}</a></p></div>
 <a class="open plain" id="go">I have the app: Open in ${n}</a>` : `<p>A private messenger. The invitation opens in the app on this phone.</p>
 <a class="open" id="go">Open in ${n}</a>
 <p>No app yet? Ask the person who invited you for it, install it, then open this link again.</p>`}
 <div class="code"><p>Or copy the invitation and paste it in the app:</p><code id="code"></code><button id="copy" type="button">Copy</button></div></div>
-<div id="no"><h1>${n}</h1><p>This page opens invitations. Ask the person who wants to talk to you for their invitation link, and open it on your phone.</p></div>
+<div id="no"><h1>${n}</h1><p>This page opens invitations. Ask the person who wants to talk to you for their invitation link, and open it on your phone.</p>${download ? `
+<p><a href="${esc(download)}" rel="noreferrer">Download ${n} for Android</a></p>` : ""}
+<noscript><p class="said">You came with an invitation? This browser runs no scripts, so the page cannot show it. Copy the whole address of this page, install ${n}, and paste it there: it finds the invitation by itself.</p></noscript></div>
 </main>
-<script nonce="${nonce}">(function(){var h=location.hash.slice(1);if(!/^[A-Za-z0-9_=&%.:~+-]+$/.test(h)||h.indexOf('h=')<0)return;
+<script nonce="${nonce}">(function(){var h=location.hash.slice(1),base=location.origin+'/';
+if(!h){var w=/%23(.+)$/.exec(location.pathname);if(w){h=w[1];try{if(/%3D/i.test(h)&&h.indexOf('=')<0)h=decodeURIComponent(h)}catch(e){}}}
+if(!/^[A-Za-z0-9_=&%.:~+*-]+$/.test(h)||h.indexOf('h=')<0)return;var whole=base+'#'+h;
 var q={};h.split('&').forEach(function(p){var i=p.indexOf('=');if(i>0){try{q[p.slice(0,i)]=decodeURIComponent(p.slice(i+1))}catch(e){}}});
-var link=${s}+'://join?'+h;document.getElementById('go').href=link;document.getElementById('code').textContent=location.href;
+var link=${s}+'://join?'+h;document.getElementById('go').href=link;document.getElementById('code').textContent=whole;
 if(q.g){document.getElementById('who').textContent=(q.w?q.w.slice(0,60)+' invites you to the group ':'You are invited to the group ')+(q.t?'\u201C'+q.t.slice(0,80)+'\u201D ':'')+'on '+${a}}
 else if(q.w){document.getElementById('who').textContent=q.w.slice(0,60)+' invites you to '+${a}}
 document.getElementById('yes').hidden=false;document.getElementById('no').hidden=true;
-function copy(then){var t=location.href,over=false;function end(ok){if(!over){over=true;then(ok)}}
+function copy(then){var t=whole,over=false;function end(ok){if(!over){over=true;then(ok)}}
 function old(){var e=document.createElement('textarea'),ok=false;e.value=t;e.readOnly=true;document.body.appendChild(e);e.select();try{ok=document.execCommand('copy')}catch(x){}e.remove();end(ok)}
 setTimeout(function(){end(false)},1500);if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){end(true)},old);else old()}
 document.getElementById('copy').onclick=function(){var b=this;copy(function(ok){b.textContent=ok?'Copied':'Please copy it by hand'})};
-var get=document.getElementById('get');if(get){if(!/Android/i.test(navigator.userAgent)){document.getElementById('droid').hidden=true;document.getElementById('other').hidden=false}
+var get=document.getElementById('get');if(get){if(!/Android/i.test(navigator.userAgent)){document.getElementById('droid').hidden=true;document.getElementById('other').hidden=false;document.getElementById('go').hidden=true;
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)){document.getElementById('else').textContent=${JSON.stringify(`There is no ${name} for iPhone or iPad. With an Android phone, open this link there.`).replace(/</g, "\\u003c")};document.getElementById('anyway').hidden=true}}
 get.onclick=function(e){e.preventDefault();copy(function(ok){var s=document.getElementById('said');s.textContent=ok?'The download starts. The invitation waits for the app.':'The download starts. Once the app is installed, come back to this page and tap the button below.';s.hidden=false;location.href=get.href})}}})()</script></html>`;
   const csp = `default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'`;
   return { html, csp };
