@@ -131,7 +131,8 @@ class EngineEdgesTest {
         assertEquals(FileState.READY, b.e.media.fetch(here))
         assertNotNull(b.e.media.lookOnce(b.e.dao.file(here)!!))
         until("the tablet knows") { n.e.dao.file(id)!!.opened }
-        go.countDown(); loading.await()
+        go.countDown(); assertEquals(FileState.GONE, loading.await())
+        assertNull("nothing went wrong here", n.e.media.whyNow(id))
         n.e.dao.file(id)!!.let { assertEquals(FileState.GONE, it.state); assertNull(it.path); assertEquals("", it.key) }
     }
 

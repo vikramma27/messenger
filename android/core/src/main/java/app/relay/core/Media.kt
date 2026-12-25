@@ -407,7 +407,7 @@ class Media internal constructor(private val e: Engine) {
             val s = slots.withPermit { load(id) }
             if (s != FileState.GONE) return s
         }
-        return e.tx { with(e.finder) { ask(id) }.also { if (it == FileState.GONE) failedBecause(id, LoadTrouble.GONE) } }
+        return e.tx { if (file(id)?.opened != false) FileState.GONE else with(e.finder) { ask(id) }.also { if (it == FileState.GONE) failedBecause(id, LoadTrouble.GONE) } }
     }
 
     /** Why a file could not be loaded, one of [LoadTrouble]; null while nothing went wrong. */
@@ -427,22 +427,25 @@ class Media internal constructor(private val e: Engine) {
         } catch (x: CancellationException) {
             throw x
         } catch (x: IOException) {
-            if (x is Refused && x.status == 404) FileState.GONE else {
-                e.tx { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)) }
-                return FileState.FAILED
+            if (x is Refused && x.status == 404) FileState.GONE else return e.tx {
+                // Looked at on another phone of this person meanwhile, which took the half file away: that is no trouble.
+                if (file(id)?.opened == true) FileState.GONE
+                else { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)); FileState.FAILED }
             }
         } finally {
             progress.update { it - id }
         }
         // Here, forgotten by the service, or not what the sender described: in every case its place there is of no use any more.
-        e.tx {
+        val over = e.tx {
             val now = file(id)
             // The message was deleted meanwhile, or the photo was looked at on another phone of this person: it is not to be seen here either.
-            if (now == null || now.opened) after { e.files.drop(f.path) }
+            val over = now == null || now.opened
+            if (now == null || now.opened) { after { e.files.drop(f.path) }; dropKv(LoadTrouble.KEY + id) }
             else update(now.copy(path = f.path, blob = if (state == FileState.READY && message(f.message)?.mine == true) f.blob else "", state = if (state == FileState.GONE) FileState.REMOTE else state))
             if (state != FileState.GONE) letGo(f.blob)
+            over
         }
-        return state
+        return if (over) FileState.GONE else state
     }
 
     /** False when the bytes are not those the sender described, twice. */
