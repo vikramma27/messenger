@@ -40,7 +40,7 @@ def gone(before, s=12):
         if not k or b != before or over(w): return True
         time.sleep(.2)
     return False
-def aim(strength='Medium'):
+def aim(strength='Firm'):
     """With the keys. False: no coin can be reached from where the striker stands."""
     n = find('Aim at', exact=True)
     if not n or not n[5]: return False
@@ -52,7 +52,7 @@ def shoot(n, held=None):
     k = turn()
     if not k: return False
     before = look()[1]
-    if n % 3 == 0 or not aim('Hard' if n % 2 else 'Medium'): pull(k, (-.06, .03, .1)[n % 3], .22, held)
+    if n % 3 == 0 or not aim('Hard' if n % 2 else 'Firm'): pull(k, (-.06, .03, .1)[n % 3], .22, held)
     if not gone(before):
         shot(f'r-lost-{n}'); print('a shot was not taken:', n, words()[:20], flush=True); k = turn(); pull(k, 0, .2); assert gone(before), 'two shots were not taken'
     return True

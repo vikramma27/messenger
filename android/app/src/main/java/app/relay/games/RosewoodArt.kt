@@ -92,12 +92,18 @@ private fun DrawScope.woven(path: Path, w: Float, ink: RoseInk) {
     drawPath(path, ink.frameB.copy(alpha = 0.5f), style = Stroke(w * 0.94f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.14f, w * 0.86f), w * 0.07f), cap = StrokeCap.Butt))
 }
 
+/** What the board throws on the table: soft, and more of it below than above. Drawn under the board, because the board's own picture ends at its edge. */
+internal fun DrawScope.boardShadow(ink: RoseInk) {
+    for (n in 0..7) {
+        val o = n * 420f
+        drawRoundRect(Color.Black.copy(alpha = if (ink.dark) 0.085f else 0.045f), Offset(-WHOLE + 700f - o, -WHOLE + 1500f - o), Size(2 * WHOLE - 1400f + 2 * o, 2 * WHOLE - 1000f + 2 * o), CornerRadius(3600f + o))
+    }
+}
+
 /** The board as it hangs under the lamp, without anything that moves. [sides]: the seat at each side as it is seen (0 at the bottom, then clockwise), or -1. */
 internal fun DrawScope.roseBoard(ink: RoseInk, sides: List<Int>, seats: Int) {
     val all = Size(2 * WHOLE, 2 * WHOLE)
     val corner = CornerRadius(3600f)
-    // It lies on the table.
-    drawRoundRect(Color.Black.copy(alpha = if (ink.dark) 0.5f else 0.28f), Offset(-WHOLE + 200f, -WHOLE + 900f), Size(all.width - 400f, all.height - 500f), corner)
     drawRoundRect(Brush.linearGradient(listOf(ink.frameA, ink.frameB), Offset(-WHOLE, -WHOLE), Offset(WHOLE, WHOLE)), Offset(-WHOLE, -WHOLE), all, corner)
     val around = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(-WHOLE, -WHOLE, WHOLE, WHOLE, corner)) }
     withTransform({ clipPath(around) }) {
@@ -149,7 +155,7 @@ internal fun DrawScope.roseBoard(ink: RoseInk, sides: List<Int>, seats: Int) {
 
     // The rose of the middle: eight petals in two woods, round them the woven circle.
     for (n in 0 until 8) rotate(n * 45f, Offset.Zero) {
-        val petal = Path().apply { moveTo(0f, -1750f); cubicTo(2300f, -3300f, 1900f, -5900f, 0f, -7300f); cubicTo(-1900f, -5900f, -2300f, -3300f, 0f, -1750f); close() }
+        val petal = Path().apply { moveTo(0f, -1750f); cubicTo(1050f, -3250f, 2250f, -4900f, 0f, -7300f); cubicTo(-2250f, -4900f, -1050f, -3250f, 0f, -1750f); close() }
         drawPath(petal, if (n % 2 == 0) ROSE.copy(alpha = 0.34f) else ink.cream.copy(alpha = 0.22f))
         drawPath(petal, ink.cream.copy(alpha = 0.55f), style = Stroke(110f, join = StrokeJoin.Round))
     }
@@ -266,8 +272,8 @@ internal fun DrawScope.striker(ink: RoseInk, seat: Int, x: Float, y: Float, size
     withTransform({ translate(x, y); scale(size, size, Offset.Zero) }) {
         drawCircle(ink.discs[seat.coerceIn(0, 3)], S, Offset.Zero, alpha = alpha)
         drawCircle(Color.White.copy(alpha = 0.92f * alpha), S * 0.8f, Offset.Zero, style = RING)
-        drawCircle(Color.Black.copy(alpha = 0.18f * alpha), S * 0.7f, Offset.Zero, style = GROOVE)
-        seatShape(seat, Offset.Zero, S * 0.36f, Color.White.copy(alpha = 0.95f * alpha))
+        drawCircle(Color.Black.copy(alpha = 0.18f * alpha), S * 0.71f, Offset.Zero, style = GROOVE)
+        seatShape(seat, Offset.Zero, S * 0.46f, Color.White.copy(alpha = 0.95f * alpha))
         drawArc(Color.White.copy(alpha = 0.55f * alpha), 200f, 62f, false, Offset(-S * 0.92f, -S * 0.92f), Size(S * 1.84f, S * 1.84f), style = SHINE)
         if (dark > 0f) drawCircle(Color.Black.copy(alpha = dark * alpha), S, Offset.Zero)
     }

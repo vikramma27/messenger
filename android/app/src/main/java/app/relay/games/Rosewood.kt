@@ -36,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -69,10 +71,13 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.relay.R
 import app.relay.ui.Btn
 import app.relay.ui.Button
+import app.relay.ui.IconBtn
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Tap
@@ -235,7 +240,7 @@ internal fun roseReach(side: Int, seat: Int, table: RoseTable, place: Float): Li
     }.sortedWith(compareBy({ if (mine(it.first) && it.first != 0) 0 else if (it.first == 0) 1 else 2 }, { it.second })).map { it.first }
 }
 
-private val strengths = listOf("Gentle" to 24, "Medium" to 52, "Hard" to 88)
+private val strengths = listOf("Soft" to 24, "Firm" to 52, "Hard" to 88)
 
 @Composable
 fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> Unit, header: @Composable () -> Unit, hints: Boolean = false) {
@@ -353,7 +358,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (!table.on[0]) append(if (table.covered) "The queen is covered by ${within(nameAt(names, table.net[0]))}." else if (table.net[0] >= 0) "The queen waits to be covered by ${within(nameAt(names, table.net[0]))}." else "")
     }
     val actions = if (!ready) emptyList() else reachable.map { i ->
-        CustomAccessibilityAction("Shoot at ${roseCoin(i)} ${roseWhere(side, table.xy[2 * i], table.xy[2 * i + 1])}, medium") { if (aimAt(i)) shoot(hand.right, hand.ahead, strengths[1].second); true }
+        CustomAccessibilityAction("Shoot at ${roseCoin(i)} ${roseWhere(side, table.xy[2 * i], table.xy[2 * i + 1])}, firm") { if (aimAt(i)) shoot(hand.right, hand.ahead, strengths[1].second); true }
     }
 
     // The opening: when the cloth is gone the coins roll out of the corners and lie down as the rose of the middle.
@@ -512,6 +517,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val whole = maxWidth
             val unit = whole / (2 * WHOLE)
             val sides = remember(seats, side) { (0..3).map { rel -> (0 until seats).firstOrNull { (sideOf(it, seats) - side + 4) % 4 == rel } ?: -1 } }
+            Spacer(Modifier.fillMaxSize().drawBehind { val k = size.width / (2 * WHOLE); withTransform({ translate(size.width / 2, size.height / 2); scale(k, k, Offset.Zero) }) { boardShadow(ink) } })
             // The board under its lamp: drawn once and kept as a picture, whatever moves on it.
             Spacer(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
                 val k = size.width / (2 * WHOLE)
@@ -595,11 +601,12 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             val aiming = target >= 0 && ready
             val next: (Int) -> Unit = { by -> if (reachable.isNotEmpty()) { val at = reachable.indexOf(target); aimAt(reachable[(at + by + reachable.size) % reachable.size]); tap.play(Tap.PICK) } }
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
-                if (!slim) Row(Modifier.fillMaxWidth().weight(1f).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                if (!slim) Row(Modifier.fillMaxWidth().weight(1f).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = if (aiming) 2.dp else 12.dp), Arrangement.spacedBy(if (aiming) 0.dp else 10.dp), Alignment.CenterVertically) {
                     if (aiming) {
-                        Button("Left", kind = Btn.TEXT, small = true, enabled = reachable.size > 1) { next(-1) }
-                        Say("${roseCoin(target).replaceFirstChar { it.uppercase() }}, ${reachable.indexOf(target) + 1} of ${reachable.size}", Type.titleSmall, Modifier.weight(1f), lines = 1, align = androidx.compose.ui.text.style.TextAlign.Center)
-                        Button("Right", kind = Btn.TEXT, small = true, enabled = reachable.size > 1) { next(1) }
+                        IconBtn(R.drawable.ic_close, "Cancel") { target = -1 }
+                        Say("Coin ${reachable.indexOf(target) + 1} of ${reachable.size}", Type.titleSmall, Modifier.weight(1f), lines = 1, align = TextAlign.Center)
+                        IconBtn(R.drawable.ic_chevron_right, "Left", Modifier.rotate(180f), enabled = reachable.size > 1) { next(-1) }
+                        IconBtn(R.drawable.ic_chevron_right, "Right", enabled = reachable.size > 1) { next(1) }
                     } else {
                         val seat = if (shownTurn >= 0) shownTurn else maxOf(me, 0)
                         Canvas(Modifier.size(30.dp)) { val r = size.minDimension / (2.5f * S_UNITS); withTransform({ translate(size.width / 2, size.height / 2); scale(r, r, Offset.Zero) }) { striker(ink, seat, 0f, 0f) } }
@@ -609,9 +616,9 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 }
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (aiming) {
-                        if (slim) Button("Next", Modifier.weight(0.9f), Btn.TEXT, enabled = reachable.size > 1) { next(1) }
-                        for ((name, power) in strengths) Button(name, Modifier.weight(1f), if (power == 52) Btn.TONAL else Btn.OUTLINE) { shoot(hand.right, hand.ahead, power) }
-                        if (!slim) Button("Cancel", Modifier.weight(1f), Btn.TEXT) { target = -1 }
+                        if (slim) IconBtn(R.drawable.ic_close, "Cancel") { target = -1 }
+                        for ((name, power) in strengths) Button(name, Modifier.weight(1f), if (power == 52) Btn.TONAL else Btn.OUTLINE, small = slim) { shoot(hand.right, hand.ahead, power) }
+                        if (slim) IconBtn(R.drawable.ic_chevron_right, "Next coin", enabled = reachable.size > 1) { next(1) }
                     } else {
                         if (twist) Button(if (dusted) "Powder: on" else "Powder", Modifier.weight(1f), if (dusted) Btn.PRIMARY else Btn.TONAL, enabled = ready && legal?.flag("powder") == true && hold != Hold.GONE) { dusted = !dusted; tap.play(Tap.PICK) }
                         Button("Aim at", Modifier.weight(1f), Btn.TONAL, enabled = ready && reachable.isNotEmpty() && hold != Hold.GONE) { aimAt(reachable.first()); tap.play(Tap.PICK) }
@@ -775,13 +782,13 @@ private fun DrawScope.glitter(ms: Long, plan: RosePlan, side: Int, ink: RoseInk)
 private fun DrawScope.powder(ms: Long, plan: RosePlan, ink: RoseInk) {
     val gone = span(ms, plan.restAt, plan.restAt + 260)
     if (gone >= 1f) return
-    for (n in 0 until 150) {
+    for (n in 0 until 260) {
         val u = span(ms, plan.dustAt + (noise(n + 0.5f) * 260).toLong(), plan.dustAt + 300 + (noise(n + 7.5f) * 320).toLong())
         if (u <= 0f) continue
         val e = out3(u)
         val x = (noise(n * 1.3f) * 2 - 1f) * 35_500f + sin(e * 5f + n) * 900f * (1 - e)
         val y = (noise(n * 2.1f + 4f) * 2 - 1f) * 35_500f - (1 - e) * 7000f
-        drawCircle(LINE.copy(alpha = (0.75f - 0.4f * e) * (1 - gone)), 240f + 260f * noise(n + 2f) + 500f * (1 - e), Offset(x, y))
+        drawCircle(LINE.copy(alpha = (0.75f - 0.4f * e) * (1 - gone)), 90f + 230f * noise(n + 2f) * noise(n + 11f) + 260f * (1 - e), Offset(x, y))
     }
     drawRect(Color.White.copy(alpha = 0.10f * span(ms, plan.dustAt, plan.dustAt + DUST) * (1 - gone)), Offset(-37_000f, -37_000f), Size(74_000f, 74_000f))
 }

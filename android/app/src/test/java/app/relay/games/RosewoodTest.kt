@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,7 +68,7 @@ class RosewoodTest {
     private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
     private var clock by mutableStateOf<ClockNow?>(null)
     private val sent = ArrayList<JsonObject>()
-    private val told = ArrayList<Pair<Long, Int>>()
+    private val heard = ArrayList<Pair<Long, Int>>()
 
     private fun namesOf(t: Table) = List(t.seats?.size ?: 2) { if (it == t.you) "You" else listOf("Host", "Contact", "Guest", "Player")[it] }
 
@@ -77,7 +78,7 @@ class RosewoodTest {
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
             CompositionLocalProvider(
                 LocalHaptics provides false, LocalSigns provides signs, LocalTurnClock provides clock,
-                LocalTell provides { what, v -> if (what == "flick") told += rule.mainClock.currentTime to v },
+                LocalTell provides { what, v -> if (what == "flick") heard += rule.mainClock.currentTime to v },
             ) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
                     TopBar("Rosewood", {})
@@ -95,12 +96,14 @@ class RosewoodTest {
     }
 
     private fun moving() { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.mainClock.autoAdvance = false }
-    private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    /** What was just changed must be told to the page before time goes on: this clock moves only when it is told to. */
+    private fun told() { rule.runOnUiThread { Snapshot.sendApplyNotifications() }; rule.waitForIdle() }
+    private fun pass(ms: Long) { told(); rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     /** Shows a table from its beginning. */
     private fun open(t: Table, isDark: Boolean = false) {
         shown = null; if (rule.mainClock.autoAdvance) rule.waitForIdle() else pass(100)
         dark = isDark; shown = t
-        if (rule.mainClock.autoAdvance) rule.waitForIdle() else { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        if (rule.mainClock.autoAdvance) rule.waitForIdle() else { told(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
     }
     private fun picture(name: String) = captureScreenRoboImage("build/shots/boards/rose-$name.png")
     private fun has(m: SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes(false).isNotEmpty()
@@ -210,7 +213,7 @@ class RosewoodTest {
 
     // ---- the hand sends what it means
 
-    private fun ready(name: String = "middle", hand: () -> Unit) { moving(); rule.setContent { Stage(false) }; rested(name); sent.clear(); told.clear(); hand() }
+    private fun ready(name: String = "middle", hand: () -> Unit) { moving(); rule.setContent { Stage(false) }; rested(name); sent.clear(); heard.clear(); hand() }
     private fun touch(what: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("rosewood").performTouchInput(what); pass(50) }
     private fun placeOf(name: String = "middle") = nearestFree(rose(name).view.objs("legal")[0].ints("free"), 0f)
 
@@ -316,7 +319,7 @@ class RosewoodTest {
         assertTrue("$sent", sent.isEmpty())
         assertTrue(shots().isEmpty())
         assertFalse(has(androidx.compose.ui.test.hasTestTag("striker")))
-        assertTrue(told.isEmpty())
+        assertTrue(heard.isEmpty())
         assertTrue(sees("is choosing a shot") || sees("touched nothing"))
     }
 
@@ -368,7 +371,7 @@ class RosewoodTest {
         press("Aim at")
         val seen = everything()
         assertTrue("$seen", seen.any { it.startsWith("A pale coin") && it.endsWith("Choose how hard to shoot.") })
-        assertTrue("$seen", seen.any { Regex("A pale coin, 1 of \\d+").matches(it) })
+        assertTrue("$seen", seen.any { Regex("Coin 1 of \\d+").matches(it) })
         press("Right"); press("Left"); press("Hard")
         val a = sent.single()
         assertEquals(88, a.int("power"))
@@ -380,8 +383,8 @@ class RosewoodTest {
     }
 
     @Test fun aimingCanBeGivenUp() = ready {
-        press("Aim at"); assertTrue(canSee("Gentle"))
-        press("Cancel"); assertFalse(canSee("Gentle"))
+        press("Aim at"); assertTrue(canSee("Soft"))
+        press("Cancel"); assertFalse(canSee("Soft"))
         assertTrue("$sent", sent.isEmpty())
     }
     private fun canSee(s: String) = has(hasText(s))
@@ -390,8 +393,8 @@ class RosewoodTest {
         val t = RoseTable(rose("middle").view)
         val i = roseReach(0, 0, t, placeOf()).first()
         touch { down(Offset(width / 2f + t.xy[2 * i] * width / (2 * WHOLE), height / 2f + t.xy[2 * i + 1] * width / (2 * WHOLE))); up() }
-        assertTrue("${everything()}", canSee("Gentle"))
-        press("Gentle")
+        assertTrue("${everything()}", canSee("Soft"))
+        press("Soft")
         assertEquals(i, firstHit("middle", sent.single()))
     }
 
@@ -402,7 +405,7 @@ class RosewoodTest {
         assertEquals(n, lying, Regex("(The queen|A pale coin|A dark coin) (by|on|at|near|upper|lower)").findAll(n).count())
         assertTrue(n, "Pale coins are yours" in n)
         val a = shots()
-        assertTrue("${a.map { it.label }}", a.isNotEmpty() && a.all { it.label.startsWith("Shoot at ") && it.label.endsWith(", medium") })
+        assertTrue("${a.map { it.label }}", a.isNotEmpty() && a.all { it.label.startsWith("Shoot at ") && it.label.endsWith(", firm") })
         // the striker can be moved step by step and set anywhere
         val was = place()
         val steps = rule.onNodeWithTag("striker").fetchSemanticsNode().config[SemanticsActions.CustomActions]
@@ -440,12 +443,12 @@ class RosewoodTest {
     @Test fun myAimIsToldLive() = ready {
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(20f))) }
         repeat(20) { rule.onNodeWithTag("rosewood").performTouchInput { moveBy(Offset(dp(if (it % 2 == 0) 6f else -3f), dp(3f))) }; pass(100) }
-        assertTrue("${told.size} in two seconds", told.size in 4..9)
-        assertTrue(told.zipWithNext().all { (a, b) -> b.first - a.first >= 250 })
-        assertTrue("$told", told.all { it.second in 0..32767 } && flickStrength(told.last().second) > 0.3f)
-        val n = told.size
+        assertTrue("${heard.size} in two seconds", heard.size in 4..9)
+        assertTrue(heard.zipWithNext().all { (a, b) -> b.first - a.first >= 250 })
+        assertTrue("$heard", heard.all { it.second in 0..32767 } && flickStrength(heard.last().second) > 0.3f)
+        val n = heard.size
         touch { up() }; busy = true; pass(2000)
-        assertTrue("${told.size} after $n", told.size <= n + 1)
+        assertTrue("${heard.size} after $n", heard.size <= n + 1)
     }
 
     // ---- without movement

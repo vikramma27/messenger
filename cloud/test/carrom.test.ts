@@ -536,7 +536,7 @@ describe("at a table of the service", () => {
       a!.take("live");
       for (const v of [32767, -1, 32768, -2, 0.5]) b!.frame({ t: "tell", room: rm.id, what: "flick", value: v });
       await new Promise((ok) => setTimeout(ok, 200));
-      assert.deepEqual(a!.take("live").map((f) => f.raw.value), [32767, -1]);
+      assert.deepEqual(a!.take("live").map((f) => f.value), [32767, -1]);
 
       const alone = (await a!.do("POST", "/v1/rooms", { kind: "carrom" })).json;
       const own = `/v1/rooms/${alone.id}`;
