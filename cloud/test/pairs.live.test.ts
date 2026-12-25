@@ -11,10 +11,20 @@ interface Table { s: Server; all: Phone[]; path: string; act: (p: Phone, cell: n
 
 async function table(people: number, vars: Record<string, string>, set: Record<string, unknown> = {}, bots = 0): Promise<Table> {
   const s = await Server.start({ vars });
+  try {
+    return await seated(s, people, set, bots);
+  } catch (e) {
+    await s.stop(); // a service that is left running would keep the whole test from ending
+    throw e;
+  }
+}
+
+async function seated(s: Server, people: number, set: Record<string, unknown>, bots: number): Promise<Table> {
   const all: Phone[] = [];
   for (let i = 0; i < people; i++) all.push(await joined(s, `guest_${"abcdef"[i]}`));
-  const rm = (await all[0]!.do("POST", "/v1/rooms", { kind: "pairs", clock: 0, ...set })).json;
+  const rm = (await all[0]!.do("POST", "/v1/rooms", { kind: "pairs", clock: 0 })).json;
   const path = `/v1/rooms/${rm.id}`;
+  if (Object.keys(set).length > 0) await all[0]!.want(200, all[0]!.do("POST", `${path}/set`, set));
   for (const p of all.slice(1)) await p.want(200, p.do("POST", `${path}/join`, { secret: rm.secret }));
   for (let i = 0; i < bots; i++) await all[0]!.want(200, all[0]!.do("POST", `${path}/addBot`, none));
   await all[0]!.want(200, all[0]!.do("POST", `${path}/start`, none));
@@ -185,7 +195,7 @@ describe("Twofold at the table", () => {
   });
 
   it("people whose time runs out: the app turns any cloth for them, and the whole game comes to its end", async () => {
-    const t = await table(2, { ...fastClock, LOOK_MS: "1", BOT_DELAY_MS: "1" }, { clock: 5 }, 1); // the computer keeps the table from resting for good
+    const t = await table(2, { ...fastClock, LOOK_MS: "1", BOT_DELAY_MS: "1" }, { clock: 10 }, 1); // the computer keeps the table from resting for good
     try {
       const a = t.all[0]!;
       const end = Date.now() + 60000;
