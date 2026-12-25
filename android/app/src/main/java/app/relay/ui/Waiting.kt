@@ -121,7 +121,6 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
             Chip("Tomorrow ${clock(c, at(1440 + 480))}", chosen == 1440 + 480) { go(1440 + 480) }
             val saturday = Math.floorMod(Calendar.SATURDAY - today.get(Calendar.DAY_OF_WEEK), 7).let { if (it < 2) it + 7 else it } * 1440 + 540
             Chip("${android.text.format.DateFormat.format("EEE", at(saturday))} ${clock(c, at(saturday))}", chosen == saturday) { go(saturday) }
-            Chip("Type a time", icon = R.drawable.ic_edit) { type() }
         }
         val days = rememberLazyListState()
         LaunchedEffect(dayOf) { if (days.layoutInfo.visibleItemsInfo.none { it.index == dayOf && it.offset >= 0 && it.offset + it.size <= days.layoutInfo.viewportEndOffset }) days.animateScrollToItem((dayOf - 1).coerceAtLeast(0)) }
@@ -146,7 +145,8 @@ fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClos
                     Text(big, Modifier.alignByBaseline().clearAndSetSemantics { }, style = Type.numeral, maxLines = 1, softWrap = false)
                     if (time.length > big.length) Text(time.removePrefix(big).trim(), Modifier.alignByBaseline().clearAndSetSemantics { }, color = Ui.c.text2, style = Type.titleSmall)
                 }
-                Say("Pull the thread, or type a time.", Type.caption, color = Ui.c.text2)
+                Say("Pull the thread, or", Type.caption, color = Ui.c.text2)
+                Button("Type a time", Modifier.padding(top = 6.dp), kind = Btn.OUTLINE, small = true, icon = R.drawable.ic_edit) { type() }
             }
             val step = with(density) { 1.dp.toPx() } // one minute for each dp
             val decay = remember(density) { splineBasedDecay<Float>(density) }
