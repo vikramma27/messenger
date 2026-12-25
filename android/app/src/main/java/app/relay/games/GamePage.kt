@@ -585,7 +585,7 @@ private const val fourWhat = "One word after the other. Both of you look for it 
 
 /** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
 private fun hintOf(kind: String) = when (kind) {
-    FOUR -> "How many everyday words still fit the word in your hand, and once a game a lamp that shows both of you one letter for one of the shared rows."
+    FOUR -> "How many everyday words still fit, and once a game a lamp that shows both of you one letter for one of the shared rows."
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."

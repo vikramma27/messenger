@@ -352,6 +352,21 @@ describe("Hushword for two: the computer player and the timer", () => {
     });
   });
 
+  it("between two words no timer runs, and with the next one everybody's time begins anew", async () => {
+    await run({ ...SLOW, LOOK_MS: "300", CLOCK_ALLOWANCE_MS: "0" }, async (s) => {
+      const t = await seated(s, [true, true], { clock: 30, start: false });
+      await there(t);
+      await t.op(0, "start");
+      await pause(1500);
+      const before = (await t.see(1)).timeLeft;
+      assert.ok(before > 20000 && before < 28700, `the second one has thought for a while: ${before}`);
+      for (const word of plain.slice(0, 7)) assert.equal((await t.guess(0, 0, word)).status, 200);
+      for (const i of [0, 1]) { const v = await t.see(i); assert.deepEqual([v.game.phase, v.timeLeft], ["between", undefined]); }
+      await until("the next word", async () => (await t.see(1)).game.at === 1);
+      for (const i of [0, 1]) { const left = (await t.see(i)).timeLeft; assert.ok(left > 29000 && left <= 30000, `a whole new time for ${i}: ${left}`); }
+    });
+  });
+
   it("both are away: the table rests; one has stopped and the other is away: the app brings it to its end", async () => {
     await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", LOOK_MS: "1", CLOCK_SECOND_MS: "8", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
       const t = await seated(s, [true, true], { clock: 10, start: false });
