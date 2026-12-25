@@ -419,7 +419,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
   private info(): Response {
     return json(200, {
-      name: this.cfg.name, version: this.cfg.version, protocol: 1, openSignup: this.openSignupNow(),
+      name: this.cfg.name, version: this.cfg.version, protocol: this.cfg.protocol, openSignup: this.openSignupNow(),
       maxBlob: this.cfg.maxBlob, blobDays: Math.floor(this.cfg.blobLifeMs / 86400000), turn: relayOpen(this.env, this.cfg, this.store),
       powDifficulty: this.cfg.powDifficulty,
     });
@@ -1203,6 +1203,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
     if (req.method === "POST" && p === "/admin/test/damage" && this.cfg.testHooks) { // a stored table that cannot be read any more
       const { id, text } = (await new Response(req.body).json()) as { id: string; text: string };
       this.store.saveRoom(id, text);
+      return json(200, {});
+    }
+    if (req.method === "POST" && p === "/admin/test/old" && this.cfg.testHooks) { // every sign-in has run out; {schema}: written by another version
+      const schema = (await readJson(req, 1 << 10)).int("schema");
+      if (schema > 0) this.store.setSetting("schema", new TextEncoder().encode(String(schema)));
+      else this.ctx.storage.sql.exec("UPDATE devices SET token_expires=1");
       return json(200, {});
     }
     if (req.method === "POST" && p === "/admin/test/miss" && this.cfg.testHooks) { // the next reports of a finished file do not arrive

@@ -26,6 +26,8 @@ export function standInGoogle() {
     refuseKey: false,
     /** The place where Google gives access tokens does not answer. */
     signInDown: false,
+    /** What Google says to the next wake-ups instead of delivering them, one after the other. */
+    answers: [] as { status: number; body?: unknown }[],
     /** So long Google takes to answer (ms). */
     slow: 0,
     onWake: (_w: Wake): void => undefined,
@@ -47,6 +49,8 @@ export function standInGoogle() {
       }
       if (url.hostname === "fcm.googleapis.com") {
         if (g.down) return new Response("unavailable", { status: 503 });
+        const said = g.answers.shift();
+        if (said) return Response.json(said.body ?? {}, { status: said.status });
         if (req.headers.get("authorization") !== "Bearer standin-access") return Response.json({ error: { status: "UNAUTHENTICATED" } }, { status: 401 });
         if (url.pathname !== "/v1/projects/standin-project/messages:send") return Response.json({ error: { status: "NOT_FOUND" } }, { status: 404 });
         const body = (await req.json()) as any;

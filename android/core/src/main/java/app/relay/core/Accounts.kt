@@ -35,7 +35,8 @@ class Accounts internal constructor(private val e: Engine) {
     suspend fun join(server: ServerRef, handle: String, name: String, mark: String = "", invite: Invite? = null): Me {
         check(e.me.value == null) { "already_joined" }
         val a = api(server)
-        val s = open(a, a.info(), handle, invite?.code.orEmpty()) { forgetAccount(); e.crypto.createIdentity() }
+        val info = a.info()
+        val s = open(a, info, handle, invite?.code.orEmpty()) { forgetAccount(); e.crypto.createIdentity() }
         e.setServerTime(s.serverTime)
         val m = Me(s.accountId, s.deviceId, server.copy(name = info.name), s.handle, name.trim().take(60), mark = Mark.checked(mark))
         e.tx { settle(m) }

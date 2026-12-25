@@ -2,7 +2,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
-import { Phone, Server, b64, joined, randomData, solve } from "./harness.ts";
+import { Phone, Server, authText, b64, joined, randomData, sign, solve } from "./harness.ts";
+import { LOGIN_NONCE_LIFE_MS, SIGNUP_NONCE_LIFE_MS, issueNonce, readNonce } from "../src/pow.ts";
 
 const none = {};
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -85,6 +86,146 @@ describe("limits hit nobody else", () => {
     } finally {
       await s.stop();
     }
+  });
+});
+
+describe("the same moment, too late, too often, too new", () => {
+  it("two sign-ups in the same moment: one invitation is good for one, and one name belongs to one", async () => {
+    const closed = await Server.start({ vars: { OPEN_SIGNUP: "false" } });
+    try {
+      const code = await closed.invite(true);
+      const got = await Promise.all(["guest_one", "guest_two", "guest_three"].map((h) => new Phone(closed).register(h, code)));
+      assert.deepEqual(got.sort(), [200, 403, 403]);
+      assert.equal((await closed.stats()).accounts, 1);
+    } finally {
+      await closed.stop();
+    }
+    const s = await Server.start();
+    try {
+      const got = await Promise.all([1, 2, 3].map(() => new Phone(s).register("the_same_name")));
+      assert.deepEqual(got.sort(), [200, 409, 409]);
+      assert.equal((await s.stats()).accounts, 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a sign-in that ran out is refused and a new one goes on; a riddle that is too old, or from tomorrow, is no riddle", async () => {
+    const s = await Server.start();
+    try {
+      const a = await joined(s, "host_one");
+      await a.want(200, a.do("GET", "/v1/accounts/me"));
+      await s.admin("POST", "/admin/test/old", { schema: 0 });
+      await a.fails(401, "unauthorized", "GET", "/v1/accounts/me");
+      const n = await a.nonce();
+      const t = await a.do("POST", "/v1/auth/token", { accountId: a.account, deviceId: a.device, nonce: n, signature: b64(sign(a.auth.priv, authText("token", n, a.account, a.device))) });
+      assert.equal(t.status, 200);
+      a.tok = t.json.token;
+      await a.want(200, a.do("GET", "/v1/accounts/me"));
+    } finally {
+      await s.stop();
+    }
+    const key = await crypto.subtle.importKey("raw", new Uint8Array(32).fill(7), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const real = Date.now;
+    try {
+      for (const [purpose, life] of [["login", LOGIN_NONCE_LIFE_MS], ["signup", SIGNUP_NONCE_LIFE_MS]] as const) {
+        const { nonce } = await issueNonce(key, purpose, "1.2.3.4", 4);
+        const at = real();
+        const read = (ms: number) => { Date.now = () => at + ms; return readNonce(key, nonce, purpose, "1.2.3.4"); };
+        assert.ok(await read(life - 5_000), purpose);
+        assert.equal(await read(life + 5_000), null, `${purpose}, too old`);
+        assert.equal(await read(-120_000), null, `${purpose}, from later than now`);
+        Date.now = real;
+      }
+    } finally {
+      Date.now = real;
+    }
+  });
+
+  it("whoever tries sign-ins at random is stopped, and nobody else is", async () => {
+    const s = await Server.start({ vars: { NO_LIMITS: "false" } });
+    try {
+      const a = await joined(s, "host_one");
+      const bad = new Phone(s);
+      const answers: number[] = [];
+      for (let i = 0; i < 130; i++) {
+        bad.tok = `${a.account}.1.guess-${i}`;
+        answers.push((await bad.do("GET", "/v1/accounts/me")).status);
+      }
+      assert.equal(answers[0], 401);
+      assert.equal(answers.at(-1), 429);
+      await a.want(200, a.do("GET", "/v1/accounts/me"));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("nonsense over the line is left out, and the next message comes all the same", async () => {
+    const s = await Server.start();
+    try {
+      const [a, b] = [await joined(s, "host_one"), await joined(s, "guest_one")];
+      await b.connect();
+      for (const x of ["{ not even", "null", "[]", "7", "\"text\"", "{}", JSON.stringify({ t: "nothing" }), JSON.stringify({ t: "ack", ids: "all" }), JSON.stringify({ t: "ack", ids: [1.5, -1, "2"] }),
+        JSON.stringify({ t: "ack", ids: [] }), JSON.stringify({ t: "got" }), JSON.stringify({ t: "at", room: 7 }), JSON.stringify({ t: "tell" }), JSON.stringify({ t: "send" })]) b.ws!.send(x);
+      b.ws!.send(new Uint8Array([0, 255, 7, 200]));
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("after-nonsense-1", b, "x")] }));
+      assert.deepEqual((await b.next("msgs")).msgs.map((m: any) => m.guid), ["after-nonsense-1"]);
+      assert.equal(b.closeCode, null);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("odd pieces of a file, and more of it than was said", async () => {
+    const s = await Server.start({ vars: { MAX_BLOB_MB: "4" } });
+    try {
+      const a = await joined(s, "host_one");
+      const data = randomData(300);
+      const path = `/v1/blobs/${(await a.do("POST", "/v1/blobs", { size: data.length })).json.id}`;
+      const r = await a.raw("PATCH", path, Buffer.concat([data, randomData(100)]), { "Upload-Offset": "0" });
+      assert.deepEqual([r.status, r.json.received, r.json.complete], [200, 300, true]);
+      const part = async (range: string) => { const x = await a.raw("GET", path, undefined, { Range: range }); return [x.status, x.bytes.equals(data)]; };
+      assert.ok((await a.raw("GET", path)).bytes.equals(data), "only what was said");
+      for (const none of ["bytes=5-2", "bytes=-0", "bytes=300-"]) assert.equal((await part(none))[0], 416, none);
+      for (const all of ["abc", "bytes=-", "bytes=0-9,20-29", "bytes=0-", "bytes=-9999"]) assert.equal((await part(all))[1], true, all);
+      // The service restarts in the middle of a bigger one, and the phone goes on where it was.
+      const big = randomData(3_000_000);
+      const id = (await a.do("POST", "/v1/blobs", { size: big.length })).json.id;
+      const half = await begin(s, a, `/v1/blobs/${id}`, big, 1_300_000);
+      await s.restart();
+      half.destroy();
+      await a.want(200, a.raw("HEAD", `/v1/blobs/${id}`));
+      const from = Number(a.header.get("Upload-Offset"));
+      await a.want(200, a.raw("PATCH", `/v1/blobs/${id}`, big.subarray(from), { "Upload-Offset": String(from) }));
+      assert.ok((await a.raw("GET", `/v1/blobs/${id}`)).bytes.equals(big));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("data of a newer version is never touched by an older one", async () => {
+    const s = await Server.start();
+    try {
+      await joined(s, "host_one");
+      const newer = { schema: 9_999, tables: {}, settings: {} };
+      const r = await s.admin("POST", "/admin/restore", newer);
+      assert.equal(r.status, 409);
+      assert.match(String(r.json.detail), /newer/);
+      await s.admin("POST", "/admin/test/old", { schema: 9_999 });
+      await s.restart();
+      const x = await new Phone(s).do("GET", "/v1/server").then((y) => y.status, () => 500);
+      assert.ok(x >= 500, `it does not work on it: ${x}`);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  /** Sends [bytes] of a file and then nothing more, as a phone whose network went. */
+  const begin = (s: Server, p: Phone, path: string, data: Buffer, bytes: number) => new Promise<ReturnType<typeof httpRequest>>((ok) => {
+    const r = httpRequest(s.url + path, { method: "PATCH", headers: { Authorization: `Bearer ${p.tok}`, "Upload-Offset": "0", "Content-Length": String(data.length) } });
+    r.on("error", () => undefined);
+    r.on("response", (x) => x.resume());
+    r.write(data.subarray(0, bytes), () => setTimeout(() => ok(r), 1500));
   });
 });
 

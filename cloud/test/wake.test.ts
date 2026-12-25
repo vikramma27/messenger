@@ -159,6 +159,47 @@ describe("wake-ups through Google", () => {
     }
   });
 
+  it("every no of Google is understood: a sign-in that ran out, too many, another project's address, a wrong one", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      const put = (n: number) => b.want(200, b.do("PUT", "/v1/wake", { address: `address-of-b-010${n}` }));
+      const phones = async () => ((await s.stats()) as any).wakePhones;
+      const come = async () => { b.eager = true; await b.connect(); await b.next("msgs"); await settle(); b.close(); await b.closed(); await settle(); };
+      await put(1);
+      const signIns = g.tokens;
+      g.answers.push({ status: 401 }); // the hour of the access token is over: a new one, and once more
+      await send(a, b, "token-ran-out-1");
+      await settle();
+      assert.deepEqual([g.wakes.length, g.tokens], [1, signIns + 1]);
+      await come();
+      g.answers.push({ status: 429 }); // too many for the moment: a little later, and the address stays
+      await send(a, b, "too-many-now-1");
+      await settle();
+      assert.deepEqual([g.wakes.length, await phones()], [1, 1]);
+      await new Promise((r) => setTimeout(r, 2_500));
+      assert.equal(g.wakes.length, 2);
+      await come();
+      let n = 1;
+      for (const no of [{ status: 403, body: { error: { status: "PERMISSION_DENIED", details: [{ errorCode: "SENDER_ID_MISMATCH" }] } } }, { status: 400, body: { error: { status: "INVALID_ARGUMENT" } } }]) {
+        g.answers.push(no);
+        await send(a, b, `not-for-us-${n}-guid`);
+        await settle();
+        assert.equal(await phones(), 0, `an address that can never work is forgotten (${no.status})`);
+        await come();
+        await put(++n);
+      }
+      g.answers.push({ status: 403, body: { error: { status: "PERMISSION_DENIED" } } }); // the key, not the address
+      await send(a, b, "key-no-more-guid");
+      await settle();
+      assert.equal(await phones(), 1);
+      b.eager = false;
+      await b.connect();
+      assert.equal((await b.next("wake")).raw.known, false, "the phone keeps its own line");
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("Google was not reached for a moment: the wake-up is tried again by itself", async () => {
     const { g, s, a, b } = await world();
     try {

@@ -516,6 +516,39 @@ class TalkTest {
         until("try again sends it") { a.state(big) == SendState.DELIVERED }
     }
 
+    /** The service is busy, or has a fault: the message waits and goes by itself. A sign-in that ran out is renewed without a word. */
+    @Test fun aBusyServiceIsAskedAgainAndAnOldSignInIsRenewed() = runBlocking {
+        val (a, b) = pair()
+        quiet(a)
+        for (x in listOf(Refused(429, "rate_limited"), Refused(500, "internal"))) {
+            var refuse = 1
+            a.e.beforeSend = { if (refuse > 0) { refuse--; throw x } }
+            val g = a.e.chats.send(b.id, "waits for ${x.status}")
+            until("goes by itself after ${x.status}", 30) { a.state(g) == SendState.DELIVERED }
+            assertEquals(0, refuse)
+        }
+        a.e.net().token = "${a.id}.1.of-yesterday"
+        assertEquals(1, a.e.net().devices().devices.size)
+        assertTrue(a.e.net().token != "${a.id}.1.of-yesterday")
+    }
+
+    /** The service speaks a newer language than this app: said as that, and nothing is opened. */
+    @Test fun aServiceThatIsNewerThanTheAppSaysSo() = runBlocking {
+        val r = Relay()
+        try {
+            r.down()
+            val f = java.io.File(r.dir, "config.json")
+            f.writeText(f.readText().trimEnd().dropLast(1) + ",\"vars\":{\"PROTOCOL\":\"2\"}}")
+            r.up()
+            val p = Phone("Guest phone")
+            try {
+                val x = runCatching { p.e.account.join(r.door(), "guest_one", "Guest") }.exceptionOrNull()
+                assertEquals("old_app", (x as Refused).code)
+                assertNull(p.e.me.value); assertEquals(0, r.count("accounts"))
+            } finally { p.close() }
+        } finally { r.close() }
+    }
+
     @Test fun aMessageToAnAccountThatNoLongerExistsFails() = runBlocking {
         val (a, b) = pair()
         b.e.net().deleteAccount() // without a word to anybody, as when the service loses it

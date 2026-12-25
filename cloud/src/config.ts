@@ -46,6 +46,8 @@ export interface Env {
   HAND_MS?: string;
   NO_LIMITS?: string;
   TEST_HOOKS?: string;
+  /** What the service says it speaks; only tests of older apps change it. */
+  PROTOCOL?: string;
 }
 
 export interface Config {
@@ -83,6 +85,7 @@ export interface Config {
   handMs: number;
   noLimits: boolean;
   testHooks: boolean;
+  protocol: number;
 }
 
 function num(v: string | undefined, def: number, min = 0): number {
@@ -135,6 +138,7 @@ export function loadConfig(env: Env): Config {
     handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
     noLimits: flag(env.NO_LIMITS, false),
     testHooks: flag(env.TEST_HOOKS, false),
+    protocol: Math.floor(num(env.PROTOCOL, 1, 1)),
   };
 }
 
