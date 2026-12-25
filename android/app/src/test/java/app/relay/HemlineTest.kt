@@ -370,7 +370,7 @@ class HemlineTest {
         assertEquals("a line without a number", 0L, with(ev("line", 1, "{}")).length)
         begin(); shown = t.copy(events = listOf(ev("line", 1, """{"edge":900}"""), ev("close", 1, """{"box":900,"run":3}"""), ev("close", 1, "{}"), ev("close", 1, """{"box":2}"""))); still = false
         repeat(10) { pass(200) }
-        says("row 1, patch 1")
+        says("Row 1, patch 1")
     }
 
     // ---- pictures
@@ -711,7 +711,7 @@ class HemlineTest {
         val q = Quilt(2); sit(q.table()); val g = geo(5)
         hand { down(middle(g, 0)) }; pass(32)
         shown = Quilt(4).table("second"); pass(400)
-        hand { up() }; pass(400); sent.clear()
+        hand { up() }; assertTrue("the finger was on the other cloth: $sent", sent.isEmpty()); repeat(8) { pass(500) } // the opening
         touch(middle(geo(6), 40)); assertEquals(listOf(line(40)), sent.toList())
     }
 
