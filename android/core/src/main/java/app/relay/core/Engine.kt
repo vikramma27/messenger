@@ -275,6 +275,7 @@ class Engine(
     private suspend fun afterConnect() {
         tx { retryAll(); with(finder) { tick(now()) } }
         senderWake.trySend(Unit)
+        chats.hereAgain()
         media.resume()
         media.tell()
         attempt { account.syncDevices() }

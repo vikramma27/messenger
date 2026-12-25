@@ -475,17 +475,33 @@ class Chats internal constructor(private val e: Engine) {
 
     /** Asks a contact's phone whether it is there, and says that this one is. */
     fun hereIAm(who: Collection<String>, online: Boolean = true) {
-        if (e.settings.value.presence) e.whisper(who, Presence(online, if (online) 0 else e.now()))
+        val to = synchronized(told) { if (online) { told += who; who } else (told + who).also { told.clear() } }
+        if (e.settings.value.presence) e.whisper(to, Presence(online, if (online) 0 else e.now()))
+    }
+
+    /** Who was told since the person came. What is said before a connection stands is lost, and a break wipes what this phone knew of them. */
+    private val told = LinkedHashSet<String>()
+
+    /** With every new connection, for as long as the person is there: both sides see each other again at once, and typing shows. */
+    internal suspend fun hereAgain() {
+        val who = synchronized(told) { told.toList() }.ifEmpty { return }
+        hereIAm(e.tx { who.filter { id -> contact(id)?.let { it.bond != Bond.BLOCKED } == true } }) // whoever was blocked meanwhile hears nothing more
     }
 
     private val answered = HashMap<String, Long>()
+    private val owed = HashSet<String>()
 
-    internal fun answerPresence(who: String) = synchronized(answered) {
+    /** At most one answer in five seconds. Who asks again sooner had a break and forgot the last one: theirs comes when the time is over. */
+    internal fun answerPresence(who: String): Unit = synchronized(answered) {
+        if (!e.settings.value.presence) return
         val t = e.now()
-        if (e.settings.value.presence && t - (answered[who] ?: 0) > 5_000) {
-            answered[who] = t
-            e.whisper(listOf(who), Presence(true, t)) // "seen" is set: this is an answer and needs none itself
+        val wait = (answered[who] ?: 0) + 5_000 - t
+        if (wait in 1..5_000) {
+            if (owed.add(who)) e.scope.launch { delay(wait + 1); synchronized(answered) { owed -= who }; if (e.open.value != null) answerPresence(who) }
+            return
         }
+        answered[who] = t
+        e.whisper(listOf(who), Presence(true, t)) // "seen" is set: this is an answer and needs none itself
     }
 
     // ---- chat settings
