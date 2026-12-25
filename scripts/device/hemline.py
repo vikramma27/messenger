@@ -37,8 +37,8 @@ def sew(patches, at, side, drawn=False):
     x1, y1, x2, y2 = {'top': (l, t, r, t), 'bottom': (l, b, r, b), 'left': (l, t, l, b), 'right': (r, t, r, b)}[side]
     sh(f'input swipe {x1} {y1} {x2} {y2} 350' if drawn else f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
 def mine(s):
-    """The words below the cloth, or the seat: in a call the keys are small and only the seat says it."""
-    return 'Your turn' in s or 'Sew another line' in s or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
+    """The words below the cloth, or the seat: in a call the keys are small, and while the call is on hold the seats are covered."""
+    return any(x in s for x in ('Your turn', 'Sew another line', 'Touch between two pins')) or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
 def turn(s=40):
     """Waits until this phone may sew or the game is over; gives the cloth then, or None."""
     end = time.time() + s
@@ -121,7 +121,7 @@ def call():
     try:
         for k in range(3):
             for p, n in ((A, 'a'), (B, 'b')): front(p); time.sleep(1.5); small = ' '.join(_pinned()); assert line(k, drawn=k == 1), 'no line in the call'; time.sleep(.6); shot(f'h-call-{k}{n}')
-        faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
+        front(A); time.sleep(1.5); faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing' # on the other end the call is on hold, and that covers the faces
     finally:
         small = ''; front(A); time.sleep(1); aside()
         if not tapif('End the call'): callpage(A); press('End')
