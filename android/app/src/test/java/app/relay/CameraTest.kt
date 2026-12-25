@@ -9,6 +9,8 @@ import android.provider.MediaStore
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
+import app.relay.calls.Stage
 import app.relay.core.FileKind
 import app.relay.core.FileState
 import app.relay.core.Phone
@@ -107,6 +109,18 @@ class CameraTest {
         rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
     }
 
+    /** A picture with nothing in it cannot become a sticker: that is said, and the page and the photo stay. */
+    @Test fun anEmptyPictureThatShallBeAStickerStaysOnThePage() {
+        val f = Taken.fresh(app, video = false, vault = false)
+        app.contentResolver.openOutputStream(Uri.fromFile(f))!!.use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 90, it) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id, Uri.fromFile(f).toString())) }
+        rule.tap("Send as sticker")
+        rule.see("This picture is empty, so it cannot be a sticker.")
+        rule.see("Send as sticker")
+        assertTrue("the photo is still here", f.exists() && f.length() > 0)
+        assertTrue("nothing went", rule.work { e.dao.latest(b.id, 5).none { e.dao.files(it.message.guid).isNotEmpty() } })
+    }
+
     @Test fun aPhoneWithoutACameraAppSaysSo() {
         shadowOf(app).checkActivities(true) // as Android does it: an intent nobody takes is refused
         rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
@@ -131,7 +145,7 @@ class CameraTest {
     }
 
     @Test fun aVideoCallThatUsesTheCameraIsNamed() {
-        val c = app.relay.calls.Call("c1", b.id, false, true, e.me.value!!.id, "Contact", null, e.now(), true).also { it.stage = app.relay.calls.Stage.ON; it.camera = true }
+        val c = Call("c1", b.id, false, true, e.me.value!!.id, "Contact", null, e.now(), true).also { it.stage = Stage.ON; it.camera = true }
         rule.runOnUiThread { app.graph.calls.now.value = c }
         try {
             rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }

@@ -111,6 +111,62 @@ class ProofsVaultTest {
         rule.gone("Papers")
     }
 
+    /** What Android's picker was asked for; the person is still choosing. */
+    private fun chosen(): Intent {
+        var i: Intent? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+        return i!!
+    }
+    private fun comes(i: Intent, u: Uri) { rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(u)) }; rule.waitForIdle() }
+    private fun shelf() = Shelf.also { it.files.clear(); it.broken = false; org.robolectric.Robolectric.setupContentProvider(Shelf::class.java, "shelf.test") }
+
+    /** Choosing took so long that the vault locked itself: nothing goes in, and it is said. */
+    @Test fun whatIsChosenAfterTheVaultLockedItselfIsNotTakenAndItIsSaid() {
+        rule.tap("Add"); rule.tap("Documents")
+        val i = chosen()
+        rule.work { vault.close() }
+        rule.see("digits entered")
+        comes(i, Uri.fromFile(words("late.pdf")))
+        rule.see("The vault locked itself meanwhile")
+        rule.work { vault.unlock("481516") }
+        rule.see("Nothing here yet")
+        assertTrue(items().isEmpty())
+    }
+
+    /** The place for the readable copy was chosen after the vault had locked itself: the empty file Android made there goes again. */
+    @Test fun aReadableCopyIntoALockedVaultLeavesNoEmptyFile() {
+        val s = shelf()
+        add("Documents", words("deed.pdf"))
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy")
+        val i = chosen()
+        rule.work { vault.close() }
+        rule.see("digits entered")
+        s.files += "deed.pdf" // Android makes it before it answers
+        comes(i, Uri.parse("content://shelf.test/deed.pdf"))
+        rule.see("The vault locked itself meanwhile")
+        waitFor("the empty file is gone") { s.files.isEmpty() }
+    }
+
+    @Test fun aReadableCopyThatFailsHalfWayIsRemoved() {
+        val s = shelf(); s.broken = true
+        add("Documents", words("deed.pdf"))
+        rule.tap("deed.pdf"); rule.tap("More"); rule.tap("Save a readable copy")
+        val i = chosen()
+        s.files += "deed.pdf"
+        comes(i, Uri.parse("content://shelf.test/deed.pdf"))
+        waitFor("the cut file is gone") { s.files.isEmpty() }
+        assertTrue("and nobody says it was saved: ${rule.words()}", "A readable copy is saved" !in rule.words())
+        rule.shot("vault-copy-failed")
+    }
+
+    /** Some camera apps keep a second copy in the gallery, where everybody finds it: said before the photo is taken. */
+    @Test fun theVaultsCameraNamesTheCopyInTheGallery() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.CAMERA)
+        rule.tap("Add"); rule.tap("Take a photo or video")
+        rule.see("gallery")
+        rule.shot("vault-camera")
+    }
+
     /** 190: a minute without a touch closes it; a touch starts the minute anew. */
     @Test fun itLocksByItselfWhenNothingHappens() {
         rule.mainClock.advanceTimeBy(40_000)
@@ -142,4 +198,23 @@ class ProofsVaultTest {
         rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(Page.Settings("privacy")) }
         rule.see("This hides the way in. It does not add encryption.")
     }
+}
+
+/** A place for documents, as another app offers it; with [broken] nothing can be written there. */
+class Shelf : android.content.ContentProvider() {
+    companion object { val files = java.util.concurrent.CopyOnWriteArraySet<String>(); @Volatile var broken = false }
+    override fun onCreate() = true
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor? = null
+    override fun getType(u: Uri) = "application/octet-stream"
+    override fun openFile(u: Uri, mode: String): android.os.ParcelFileDescriptor {
+        val f = File(context!!.cacheDir, "shelf-" + u.lastPathSegment).apply { createNewFile() }
+        return android.os.ParcelFileDescriptor.open(f, if (broken) android.os.ParcelFileDescriptor.MODE_READ_ONLY else android.os.ParcelFileDescriptor.MODE_READ_WRITE)
+    }
+    override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? {
+        if (method == "android:deleteDocument") @Suppress("DEPRECATION") files -= extras!!.getParcelable<Uri>("uri")!!.lastPathSegment!!
+        return android.os.Bundle()
+    }
+    override fun insert(u: Uri, v: android.content.ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
 }
