@@ -114,7 +114,12 @@ internal fun poseOf(s: Story, fw: Float, fh: Float, ft: Float, sw: Float, sh: Fl
     fun pose(ax: Float, ay: Float, mx: Float, my: Float, ma: Float, tx: Float, ty: Float, ta: Float, gx: Float = tx, gy: Float = ty, gr: Float = 0f, nx: Float = 24 * dp, ny: Float = low - 20 * dp, nk: Float = 1f, depth: Float = 0f) =
         Pose(ax, ay, mx, my, ma, tx, ty, ta, gx, gy, gr, nx, ny, nk, depth, ph, ft)
     return when (s.chapter) {
-        Chapter.BEGIN -> pose(left, ft + 0.40f * avail, 0.40f * fw, ft + 0.20f * avail, -8f, 0.76f * fw, ft + 0.50f * avail, 128f)
+        Chapter.BEGIN -> {
+            // Between the clock and the name. On a low phone little is left there: the thread runs across it, and never through the letters.
+            val free = low - 20 * dp - words - (if (s.who != null) (24 * dp * fs).coerceAtMost(40 * dp) else 0f) - ft
+            if (free < 0.5f * avail + 48 * dp) pose(left, ft + 0.12f * free, 0.40f * fw, ft + 0.42f * free, 3f, 0.72f * fw, ft + 0.22f * free, -4f)
+            else pose(left, ft + 0.40f * avail, 0.40f * fw, ft + 0.20f * avail, -8f, 0.76f * fw, ft + 0.50f * avail, 128f)
+        }
         Chapter.INVITE, Chapter.PASTE -> pose(left, ft + 0.16f * avail, 0.34f * fw, ft + 0.30f * avail, 38f, 0.54f * fw, fh + 40 * dp, 90f, depth = 150 * dp)
         Chapter.MARK -> {
             val tagTop = ft + 34 * dp

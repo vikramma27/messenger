@@ -27,6 +27,7 @@ import app.relay.ui.REASONS
 import app.relay.ui.Story
 import app.relay.ui.Turns
 import app.relay.ui.dotShare
+import app.relay.ui.poseOf
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -70,6 +71,18 @@ class OnboardingLooksTest {
         Triple("reach-later", reach.copy(station = 3), reach.copy(station = 4, allowed = listOf(true, false, true, false))),
         Triple("land", reach.copy(station = 4), reach.copy(chapter = Chapter.LAND, station = 4)),
     )
+
+    /** On a low phone the thread of the first page ran through the letters of the app's name. */
+    @Test fun theThreadNeverRunsThroughTheName() {
+        val d = 2f; val ft = 24 * d; val sw = 320 * d
+        for (who in listOf(null, "Contact")) for (fs in listOf(1f, 1.3f, 2f)) for (h in 480..1000 step 20) {
+            val sh = h * d; val p = poseOf(Story(Chapter.BEGIN, who = who), sw, (sh - 408 * d).coerceAtLeast(sh * 0.22f), ft, sw, sh, d, fs)
+            val name = p.ny - minOf(64 * fs, 128f) * d - (if (who != null) minOf(24 * fs, 40f) * d else 0f)
+            if (name - ft < 16 * d) continue // the name stands right under the clock: there the thread is only a line at the edge
+            val lowest = listOf(p.ay, p.my, p.ty + (if (kotlin.math.abs(p.ta) > 45) 45 else 8) * d).max() // the loose end hangs down where it points down
+            assertTrue("$h dp, letters $fs, $who: the thread down to ${lowest / d}, the name from ${name / d}", lowest <= name + 1)
+        }
+    }
 
     private var shown by mutableStateOf<Story?>(null)
     private var dark = false
