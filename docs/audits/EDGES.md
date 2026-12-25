@@ -1,0 +1,30 @@
+# Edge cases: every feature, every rare situation
+
+The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
+goes wrong is repaired. It holds until the app is finished.
+
+**225 cases, 135 of them open.**
+
+| List | What it covers | Cases | Open |
+|---|---|---|---|
+| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 55 | 32 |
+| EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 50 | 24 |
+| EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 69 | 37 |
+| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 51 | 42 |
+
+## What closes a case
+
+- A test that triggers it, named in the row, or a step on the virtual phone (`module:step`, files in `scripts/device`).
+- `PHONE:` with the reason, when only a real phone can show it. `CANNOT:` with the reason, when it cannot be triggered at all.
+- Reading the code closes nothing. `scripts/checks/edge_cases.py` counts, and it fails when a named test is gone or the numbers above are not true.
+
+## The situations each feature is held against
+
+1. Normal use, from start to end. 2. Nothing there yet, one, very many. 3. Very long, very short, other scripts, emoji, only spaces. 4. The same thing
+twice at once, by a double touch or from two phones. 5. Taken back or left half way. 6. No network, and network lost half way. 7. The app is ended
+half way; the phone restarts. 8. A permission is refused, or taken away later. 9. The storage is full. 10. The other person has blocked, left, deleted
+the account, or has an older app. 11. A second phone on the same account. 12. The clock or the time zone changes, daylight saving. 13. Large text,
+small phone, tablet, turned, half a screen. 14. Screen reader. 15. Dark, and movement switched off. 16. A call, a lock or a notification comes in
+between. 17. Limits: size, number, time. 18. Damaged or foreign data.
+
+A new or changed feature brings its cases and their tests along. A test that fails now and then is a fault until its cause is known.
