@@ -574,9 +574,10 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
             // Their face stands in the middle of what is left between the name and the panel below, also while somebody writes above the keyboard.
             val free = room - head - foot
             val from by androidx.compose.animation.core.animateDpAsState(foot.coerceIn(0.dp, room), Motion.snappy(true), label = "face")
-            Box(Modifier.fillMaxSize().cloth(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxSize().cloth(Ui.dye.cloth).padding(top = head, bottom = from), Alignment.Center) {
+                val clear = if (c.camera) (maxWidth - 240.dp).coerceAtLeast(56.dp) else maxWidth // on a narrow phone it stays clear of one's own picture, 96 wide and 16 from the edge
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Avatar(c.key, c.name, c.face, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp, Modifier.testTag("film-face"), group = c.group) // also until the first picture is there
+                    Avatar(c.key, c.name, c.face, minOf(clear, if (free < 150.dp) 56.dp else if (free < 260.dp) 88.dp else if (seen) 96.dp else 120.dp), Modifier.testTag("film-face"), group = c.group) // also until the first picture is there
                     if (!seen && free >= 190.dp) Say(if (s.camera) "The picture is coming" else "Camera off", Type.body, color = Ui.dye.onCloth)
                 }
             }
