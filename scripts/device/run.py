@@ -4,7 +4,7 @@ import os, sys, time, traceback
 import emu, e2e, games, new, proofs, album, minds, measure
 from emu import adb, sh, shot, words, crashes
 
-emu.start(6144 if 'minds:' in os.environ.get('STEPS', '') else 3072) # a language model needs a phone with 4 GB or more
+emu.start(memory=6144 if 'minds:' in os.environ.get('STEPS', '') else 3072) # a language model needs a phone with 4 GB or more
 size, _, dpi = os.environ.get('SIZE', '1080x2340/450').partition('/')
 sh(f"wm size {size}; wm density {dpi or 450}; cmd uimode night {'yes' if os.environ.get('DARK') == 'true' else 'no'}; svc power stayon true; settings put system accelerometer_rotation 0; settings put global hide_error_dialogs 1")
 e2e.install()
