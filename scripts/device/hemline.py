@@ -121,7 +121,7 @@ def call():
     try:
         for k in range(3):
             for p, n in ((A, 'a'), (B, 'b')): front(p); time.sleep(1.5); small = ' '.join(_pinned()); assert line(k, drawn=k == 1), 'no line in the call'; time.sleep(.6); shot(f'h-call-{k}{n}')
-        faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
+        front(A); time.sleep(1.5); faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing' # on the other end the call is on hold, and that covers the faces
     finally:
         small = ''; front(A); time.sleep(1); aside()
         if not tapif('End the call'): callpage(A); press('End')
