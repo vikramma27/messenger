@@ -1,7 +1,7 @@
 """Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
 import sys, time, re
 import emu
-from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes
+from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes, write
 import e2e
 from e2e import A, B, home, front, maybe
 from games import play, at, hints, invite, word, keys

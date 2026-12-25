@@ -1,6 +1,6 @@
 package app.relay
 
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.MODELS
 import app.relay.core.Phone

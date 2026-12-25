@@ -4,7 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.os.Bundle
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
