@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -230,15 +231,18 @@ fun NotePage(l: ListRow) {
     fun name(id: String) = everyone.find { it.id == id }?.shown
     // What is typed stays while the words of others arrive; it goes out after a short pause and when the page closes.
     var text by rememberSaveable(l.id) { mutableStateOf(l.body) }
-    var base by remember(l.id) { mutableStateOf(l.bodyAt) }
-    var typed by remember { mutableStateOf(false) }
+    var grew by rememberSaveable(l.id) { mutableStateOf(l.body) } // the words that were here when the typing began
+    var typed by rememberSaveable(l.id) { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
-    LaunchedEffect(l.bodyAt) { if (!typed || l.bodyAt != base) { if (!typed) text = l.body; base = l.bodyAt } }
-    LaunchedEffect(text, typed) { if (typed) { kotlinx.coroutines.delay(900); val t = text; a.run { engine.together.write(l.id, t) }; typed = false } }
+    LaunchedEffect(l.bodyAt) { if (!typed) { text = l.body; grew = l.body } }
+    fun keep() { if (!typed) return; val t = text; val was = grew; typed = false; grew = t; a.run { engine.together.write(l.id, t, grew = was) } }
+    LaunchedEffect(text, typed) { if (typed) { kotlinx.coroutines.delay(900); keep() } }
+    // Whatever ends the page, the arrow, the back gesture or the app's lock: the last letters are written down.
+    DisposableEffect(l.id) { onDispose { if (typed) { val t = text; val was = grew; a.graph.scope.launch { runCatching { a.engine.together.write(l.id, t, grew = was) } } } } }
     val who = if (l.bodyWho == me?.id) "you" else name(l.bodyWho) ?: "somebody"
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(l.title, { if (typed) { val t = text; a.run { engine.together.write(l.id, t) } }; nav.back() }, note = if (l.chat == me?.id) "Only you" else "Shared with ${names[l.chat] ?: "a chat"}") {
+        TopBar(l.title, { keep(); nav.back() }, note = if (l.chat == me?.id) "Only you" else "Shared with ${names[l.chat] ?: "a chat"}") {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { nav.talk(l.chat) }, MenuItem("Delete the note", R.drawable.ic_delete, true) { gone = true }))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
@@ -248,8 +252,8 @@ fun NotePage(l: ListRow) {
                 Say("$by changed this note at the same time${if (l.otherAt > 0) ", ${moment(c, l.otherAt)}" else ""}. These lines are only in that version:", Type.bodySmall, color = Ui.c.text2)
                 Say(l.other, Type.body, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).padding(12.dp))
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    Button("Take them in", Modifier.weight(1f), small = true) { val t = (text.trimEnd() + "\n" + l.other).trim(); text = t; typed = false; a.run { engine.together.write(l.id, t, settle = true) } }
-                    Button("Leave them out", Modifier.weight(1f), kind = Btn.OUTLINE, small = true) { val t = text; typed = false; a.run { engine.together.write(l.id, t, settle = true) } }
+                    Button("Take them in", Modifier.weight(1f), small = true) { val t = (text.trimEnd() + "\n" + l.other).trim(); text = t; grew = t; typed = false; a.run { engine.together.write(l.id, t, settle = true) } }
+                    Button("Leave them out", Modifier.weight(1f), kind = Btn.OUTLINE, small = true) { val t = text; grew = t; typed = false; a.run { engine.together.write(l.id, t, settle = true) } }
                 }
             }
             Field(text, { text = it.take(app.relay.core.Together.NOTE); typed = true }, "", Modifier.heightIn(min = 240.dp), hint = "Write here", single = false, lines = 40, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -297,7 +301,8 @@ fun NudgePage(chat: String, id: String?) {
         if (n?.gone == true) { a.say("The reminder was stopped."); nav.back() }
     }
     // In a chat of two the other person is chosen at first: that is what reminders between two people are for.
-    LaunchedEffect(x?.chat?.id) { if (id == null && x != null && x.chat.kind == ChatKind.DIRECT && folk.isEmpty()) folk = listOf(chat) }
+    var first by rememberSaveable { mutableStateOf(true) } // once: "Both" stays chosen when the app was locked meanwhile
+    LaunchedEffect(x?.chat?.id) { if (x != null && first) { first = false; if (id == null && x.chat.kind == ChatKind.DIRECT) folk = listOf(chat) } }
     val editable = n == null || n.maker == self || n.forMe(self)
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (n == null) "New reminder" else "Reminder", { nav.back() }, note = if (mine) "For you" else x?.shown) {

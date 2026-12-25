@@ -28,9 +28,11 @@ import app.relay.work.Pusher
 import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Notifier
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -61,7 +63,13 @@ val Context.graph: Graph get() = (applicationContext as App).graph
 open class Graph(val app: Application) {
     /** The one service this app speaks to. It is built in: nobody types an address or runs anything. */
     open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
+
+    /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */
+    open fun fault(x: Throwable) { x.printStackTrace(); Diary.note(Diary.Kind.BACKGROUND_FAILED, x) }
+
+    /** Sentences from parts of the app that have no page of their own; the page in front shows them. */
+    val words = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     sealed interface State {
         data object Opening : State
@@ -139,7 +147,12 @@ open class Graph(val app: Application) {
         net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
         })
-        scope.launch(Dispatchers.IO) { Taken.tidy(app) }
+        scope.launch(Dispatchers.IO) {
+            Taken.tidy(app)
+            // A recording that was cut off with the app: nobody can send it any more, and it must not lie there readable.
+            val began = System.currentTimeMillis()
+            app.cacheDir.listFiles { f -> f.name.startsWith("voice") && f.name.endsWith(".ogg") && f.lastModified() < began - 5_000 }?.forEach { it.delete() }
+        }
         notifier.start(e)
         calls.start(e)
         tables.start(e)

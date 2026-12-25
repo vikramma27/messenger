@@ -538,6 +538,7 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val on = now?.takeIf { it.file.id == f.id }
     val at = on?.at ?: marks[f.id]
+    val long = f.millis.takeIf { it > 0 } ?: on?.file?.millis ?: 0 // of some files only the player knows it
     val quiet = if (mine) c.bubbleOutMeta else c.text2
     val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
     var text by remember(f.id) { mutableStateOf<String?>(null) }
@@ -551,18 +552,18 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
-            val left = if (f.millis > 0) 1f - (at ?: 0L).toFloat() / f.millis else 1f
+            val left = if (long > 0) 1f - (at ?: 0L).toFloat() / long else 1f
             Bobbin(left, on?.playing == true, on?.speed ?: 1f, if (mine) Ui.c.onBubbleOut else Ui.dye.solid, ink, Modifier.size(44.dp).clip(Shape.full).clickable(onClickLabel = if (on?.playing == true) "Pause" else "Play") { t.onPlay(x, f) }) {
                 if (f.state != FileState.READY) Loading(f, false, ink) else Glyph(if (on?.playing == true) R.drawable.ic_pause else R.drawable.ic_play_arrow, tint = ink, label = if (on?.playing == true) "Pause" else "Play")
             }
             Column(Modifier.weight(1f)) {
                 if (f.kind == FileKind.AUDIO && f.name.isNotEmpty()) Say(f.name, Type.titleSmall, lines = 1)
                 // Drag along the yarn to choose where it plays from, also before the first play.
-                YarnLine(f.wave, f.millis, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
+                YarnLine(f.wave, long, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
             }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(if (at != null && at > 0) "${length(at)} / ${length(f.millis)}" else length(f.millis), color = quiet, style = Type.meta)
+            Text(if (at != null && at > 0) "${length(at)} / ${length(long)}" else length(long), color = quiet, style = Type.meta)
             if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             if (on?.ear == true) Glyph(R.drawable.ic_phone, size = 16.dp, tint = quiet, label = "Through the earpiece")
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)

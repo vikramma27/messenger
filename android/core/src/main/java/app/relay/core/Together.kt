@@ -36,15 +36,23 @@ class Together internal constructor(private val e: Engine) {
 
     /**
      * New words for a note. With [settle] what was kept aside from a version written at the same time goes: it was taken in or
-     * left out. Written over the version on this phone.
+     * left out. Written over the version on this phone. [grew]: the words that were in front of the person when they began to
+     * type. Lines that somebody else has put in since then are kept beside the note instead of being written over.
      */
-    suspend fun write(id: String, text: String, settle: Boolean = false) = e.tx {
+    suspend fun write(id: String, text: String, settle: Boolean = false, grew: String? = null) = e.tx {
         val l = list(id) ?: error("gone")
         check(!l.gone) { "gone" }
+        val body = text.take(NOTE)
+        if (body == l.body && l.bodyAt > 0 && !settle) return@tx
         val c = open(l.chat)
         val t = maxOf(e.now(), l.bodyAt + 1)
-        val n = l.copy(body = text.take(NOTE), bodyAt = t, bodyWho = e.need().id, versions = withVersion(l.versions, t),
-            other = if (settle) "" else l.other, otherWho = if (settle) "" else l.otherWho, otherAt = if (settle) 0 else l.otherAt)
+        val new = if (grew == null || settle || l.body == grew) emptyList() else {
+            val had = (grew.lines() + body.lines()).mapTo(HashSet()) { it.trim() }
+            l.body.lines().filter { it.isNotBlank() && it.trim() !in had }
+        }
+        val aside = if (settle) "" else (l.other.lines().filter { it.isNotBlank() } + new).distinct().joinToString("\n").take(NOTE)
+        val n = l.copy(body = body, bodyAt = t, bodyWho = e.need().id, versions = withVersion(l.versions, t), other = aside,
+            otherWho = if (settle) "" else if (new.isEmpty()) l.otherWho else l.bodyWho, otherAt = if (settle) 0 else if (new.isEmpty()) l.otherAt else l.bodyAt)
         put(n)
         with(e.chats) { say(c, NoteState(id, n.body, t, l.bodyAt, n.other, n.otherWho, n.otherAt)) }
     }
@@ -307,7 +315,9 @@ class Together internal constructor(private val e: Engine) {
         liveNudges().forEach { n ->
             val ring = rings(n, me)
             val after = maxOf(slotAt(now, zone), n.rang)
-            val s = if (ring) Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, after) else null
+            // Due and not rung yet, because Android was late with the alarm: it stays, or it would never ring.
+            val due = n.slot.takeIf { ring && n.next in 1..now && it > n.rang && Nudges.instant(it, zone) <= now && Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, it - 1) == it }
+            val s = if (ring) due ?: Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, after) else null
             val next = s?.let { Nudges.instant(it, zone) } ?: 0
             if (next != n.next || (s ?: 0) != n.slot) put(n.copy(next = next, slot = s ?: 0))
         }
@@ -339,6 +349,8 @@ class Together internal constructor(private val e: Engine) {
     /** After it rang (or was too late to ring): the next time is worked out. */
     suspend fun rung(d: Due, shown: Boolean, now: Long, zone: ZoneId = ZoneId.systemDefault()) = e.tx {
         val n = nudge(d.nudge.id) ?: return@tx
+        // Nobody saw it here: it is among the missed ones, which the app tells of when it is opened.
+        if (!shown) put(Reminder(text = n.text, at = Nudges.instant(d.slot, zone), chat = n.chat, missed = Missed.UNTOLD))
         val after = maxOf(slotAt(now, zone), d.slot)
         val s = Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, after)
         rang(n, d.slot, shown, s?.let { Nudges.instant(it, zone) } ?: 0, s ?: 0)

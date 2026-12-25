@@ -64,8 +64,8 @@ object Rings {
                 val mine = d.nudge.maker == e.me.value?.id
                 ringWords(s.preview, chat?.locked == true, mine, maker, chat?.takeIf { it.kind == ChatKind.GROUP }?.title, d.nudge.text, if (late > 120_000) clock(c, due) else null)
             }
-            val shown = can && late <= TOO_LATE && n.post(tag(d.nudge.id), build(c, d.nudge.id, d.slot, d.nudge.chat, words))
-            e.together.rung(d, shown, now, zone)
+            val shown = can && late <= TOO_LATE && Timers.once("${d.nudge.id}-$due") { n.post(tag(d.nudge.id), build(c, d.nudge.id, d.slot, d.nudge.chat, words)) }
+            Timers.unlessFull { e.together.rung(d, shown, now, zone) }
         }
     }
 

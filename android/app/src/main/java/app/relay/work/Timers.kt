@@ -26,11 +26,12 @@ object Timers {
     suspend fun plan(c: Context, e: Engine) {
         val ahead = e.now() - System.currentTimeMillis()
         if (e.me.value != null) { // reminders of chats: worked out again on this clock and zone; the others hear when this phone cannot ring
-            e.together.plan(System.currentTimeMillis())
-            e.together.canRing(exact(c), e.settings.value.notify && c.graph.notifier.allowed(Rings.CHANNEL.also { Rings.channel(c) }))
+            unlessFull { e.together.plan(System.currentTimeMillis()) }
+            unlessFull { e.together.canRing(exact(c), e.settings.value.notify && c.graph.notifier.allowed(Rings.CHANNEL.also { Rings.channel(c) })) }
             Rings.tidy(c, e)
         }
         val next = e.tx { listOfNotNull(nextReminder(), nextLater()?.minus(ahead), nextNudge()).minOrNull() }
+            ?.let { if (stuck) maxOf(it, System.currentTimeMillis() + 15 * 60_000L) else it }
         val alarms = c.getSystemService(AlarmManager::class.java)
         val go = PendingIntent.getBroadcast(c, 0, Intent(c, DueReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         when {
@@ -45,6 +46,7 @@ object Timers {
      * tells about it at the next opening. Its words follow what notifications may show; a hidden chat gives nothing away.
      */
     suspend fun remind(c: Context, e: Engine) {
+        stuck = false
         Rings.ring(c, e)
         val s = e.settings.value
         val n = c.graph.notifier
@@ -57,9 +59,20 @@ object Timers {
         }
         for ((r, hidden, where) in due) {
             val (title, text) = reminderWords(s.preview, hidden, where, r.text)
-            val shown = can && n.post("m-${r.id}", n.base(Notifier.REMIND, title, text, r.chat))
-            e.tx { reminder(r.id)?.let { put(if (shown) it.copy(done = true) else it.copy(missed = Missed.UNTOLD)) } }
+            val shown = can && once("m-${r.id}-${r.at}") { n.post("m-${r.id}", n.base(Notifier.REMIND, title, text, r.chat)) }
+            unlessFull { e.tx { reminder(r.id)?.let { put(if (shown) it.copy(done = true) else it.copy(missed = Missed.UNTOLD)) } } }
         }
+    }
+
+    /**
+     * A full phone cannot write down that something was shown. It is still shown once and not at every look, and the next look is a
+     * quarter of an hour later instead of at once again and again.
+     */
+    @Volatile private var stuck = false
+    private val said = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+    internal fun once(key: String, show: () -> Boolean): Boolean = key in said || show().also { if (it) said += key }
+    internal suspend fun unlessFull(write: suspend () -> Unit) {
+        try { write() } catch (x: Exception) { if (app.relay.core.Trouble.of(x) != app.relay.core.Trouble.FULL) throw x; stuck = true }
     }
 
     /** Title and text of a reminder's notification. */

@@ -454,7 +454,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     // A call or another app that takes the sound ends the recording: what was said waits as a draft.
     private val audio = c.getSystemService(android.media.AudioManager::class.java)
     private val hold = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-        .setOnAudioFocusChangeListener { if (it < 0 && active) acts.say("The recording stopped for another sound, such as a call. " + if (review()) "It waits here as a draft." else "It was too short to keep.") }.build()
+        .setOnAudioFocusChangeListener { if (it < 0 && active) acts.say("The recording stopped for another sound, such as a call. " + if (review()) "It waits here as a draft." else if (why == LOST) "Nothing of it could be kept." else "It was too short to keep.") }.build()
     private fun letGo() { runCatching { audio?.abandonAudioFocusRequest(hold) } }
 
     /** [lock]: hands free from the start, as after a tap. */
@@ -504,22 +504,27 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     fun finish() {
         val x = r ?: return
         r = null
+        val long = x.millis >= Recorder.SHORTEST
         val done = x.finish()
         clear()
-        if (done == null) return acts.say(SHORT)
+        if (done == null) return acts.say(if (long) LOST else SHORT)
         val g = acts.graph
         acts.run {
             // Sealed as a draft first: if it cannot go (left the group, no longer connected), it waits in the chat instead of being lost.
             val d = withContext(Dispatchers.IO) { val (f, ms, wave) = done; VoiceDraft(chat, ms, wave, Recorder.MIME, f.readBytes()).also { f.delete() } }
             try { onDone(engine.media.prepare(FileKind.VOICE, d.mime, millis = d.millis, wave = d.wave) { it.write(d.bytes) }) }
-            catch (x: Exception) { if (x !is kotlinx.coroutines.CancellationException) { g.voice.drafts.put(d); if (step == Step.IDLE) { draft = d; step = Step.DRAFT } }; throw x }
+            catch (x: Exception) { if (x !is kotlinx.coroutines.CancellationException) { if (step == Step.IDLE) { draft = d; step = Step.DRAFT }; runCatching { g.voice.drafts.put(d) } }; throw x }
         }
     }
 
-    /** Stops and keeps what was said as a draft, to hear before it goes. False when it was too short for that. */
+    /** Why the last [review] kept nothing. */
+    private var why = SHORT
+
+    /** Stops and keeps what was said as a draft, to hear before it goes. False when nothing could be kept, see [why]. */
     fun review(): Boolean {
         val x = r ?: return false
         r = null
+        why = if (x.millis >= Recorder.SHORTEST) LOST else SHORT
         val done = x.finish()
         letGo()
         level = 0f; slide = Offset.Zero; paused = false
@@ -530,7 +535,8 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
             val d = withContext(Dispatchers.IO) { val (f, ms, wave) = done; VoiceDraft(chat, ms, wave, Recorder.MIME, f.readBytes()).also { f.delete() } }
             if (step != Step.DRAFT) return@launch // thrown away meanwhile
             if (draft == null) draft = d
-            g.voice.drafts.put(d) // outlives this page
+            try { g.voice.drafts.put(d) } // outlives this page
+            catch (_: java.io.IOException) { acts.say("This phone is full, so the draft cannot be kept. Send it now, or free up space first.") }
         }
         return true
     }
@@ -549,7 +555,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     }
 
     /** "Stop and listen". */
-    fun listen() { if (active && !review()) acts.say(SHORT) }
+    fun listen() { if (active && !review()) acts.say(why) }
 
     /** The person leaves the chat or the app: what is being said waits as a draft. */
     fun keep() { if (active) review() }
@@ -577,6 +583,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     companion object {
         const val LONGEST = 15 * 60_000L; const val TAP = 300L
         private const val SHORT = "That was too short. Hold to record and let go to send, or tap to record hands free."
+        private const val LOST = "The recording could not be kept. This phone may be full, or another app took the microphone."
     }
 }
 

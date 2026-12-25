@@ -246,7 +246,8 @@ fun RemindersPage() {
         }
         if (all?.isNotEmpty() == true) Fab(R.drawable.ic_add, "New reminder", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }
     }
-    if (new) Words2("Remind me of", "", 200, { new = false }) { t -> new = false; askTime(c, System.currentTimeMillis() + 3_600_000) { save(Reminder(text = t, at = it)) } }
+    // The words stay until a time is chosen: whoever closes the calendar is back at them.
+    if (new) Words2("Remind me of", "", 200, { new = false }) { t -> askTime(c, System.currentTimeMillis() + 3_600_000) { if (it > System.currentTimeMillis()) new = false; save(Reminder(text = t, at = it)) } }
 }
 
 // ---- choosing chats: sharing from other apps, forwarding, new lists
@@ -298,7 +299,8 @@ fun SharePage(id: Int) {
     var picked by kept::value
     // Picked in Android's share sheet: chosen already, unless it is hidden or closed by now.
     LaunchedEffect(x?.chat) { x?.chat?.let { id -> if (a.engine.tx { chat(id) }?.let { !it.locked && !it.left } == true) picked = setOf(id) } }
-    var words by rememberSaveable { mutableStateOf(x?.text.orEmpty()) }
+    var words by rememberSaveable { mutableStateOf(x?.text.orEmpty().take(app.relay.core.Chats.MAX_TEXT)) }
+    LaunchedEffect(x) { if ((x?.text?.length ?: 0) > app.relay.core.Chats.MAX_TEXT) a.say("The shared text is longer than a message can be. The end was left out.") }
     var one by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(x) { if (x == null) { a.say("The app was closed meanwhile. Share it again from the other app."); nav.back() } } // the other app's files are out of reach now
@@ -308,15 +310,25 @@ fun SharePage(id: Int) {
         TopBar("Send to", { nav.back() }, note = if (x.files.isEmpty()) null else if (x.files.size == 1) "1 file" else "${x.files.size} files")
         ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
         Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(10.dp)) {
-            Field(words, { words = it.take(4000) }, if (x.files.isEmpty()) "Message" else "Add words", single = false, lines = 4)
+            Field(words, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); words = it.take(app.relay.core.Chats.MAX_TEXT) }, if (x.files.isEmpty()) "Message" else "Add words", single = false, lines = 4)
             Button(if (picked.size > 1) "Send to ${picked.size} chats" else "Send", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && (x.files.isNotEmpty() || words.isNotBlank()), busy = busy) {
                 if (x.files.isNotEmpty() && picked.size == 1) one = true // with a last look, as from inside the app
                 else {
                     busy = true
-                    a.run({ if (picked.size == 1) nav.talk(picked.first()) else { nav.back(); a.say("Sent to ${picked.size} chats") } }) {
+                    a.run {
                         try {
                             val files = x.files.map { Attach.file(c, engine, Attach.look(c, it)) }
-                            picked.forEachIndexed { i, chat -> chats.send(chat, words.trim(), if (i == 0) files else files.map { engine.media.copy(it) }) }
+                            // One chat that takes nothing any more must not stop the others, and those that have it are not asked again.
+                            val sent = ArrayList<String>(); var why: Exception? = null
+                            for (chat in picked) try { chats.send(chat, words.trim(), if (sent.isEmpty()) files else files.map { engine.media.copy(it) }); sent += chat }
+                                catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { why = x }
+                            val left = picked - sent.toSet()
+                            why?.let { if (sent.isEmpty()) throw it }
+                            when {
+                                left.isNotEmpty() -> { picked = left; say("Sent to ${plural(sent.size, "chat")}. ${plural(left.size, "chat")} did not take it: ${why?.let { explain(it) }.orEmpty()}") }
+                                sent.size == 1 -> nav.talk(sent.first())
+                                else -> { nav.back(); say("Sent to ${sent.size} chats") }
+                            }
                         } finally { busy = false }
                     }
                 }

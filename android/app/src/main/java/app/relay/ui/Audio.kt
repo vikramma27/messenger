@@ -81,6 +81,8 @@ interface Sound {
     fun pause()
     fun seek(at: Long)
     val at: Long
+    /** How long it is, once it can start; 0 when nobody knows. */
+    val long: Long get() = 0
     fun release()
 }
 
@@ -101,6 +103,7 @@ class Speaker(private val c: Context) : Sound {
     override fun pause() { p?.takeIf { it.isPlaying }?.pause() }
     override fun seek(at: Long) { p?.seekTo(at, MediaPlayer.SEEK_CLOSEST) }
     override val at: Long get() = runCatching { p?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+    override val long: Long get() = runCatching { p?.duration?.toLong() ?: 0L }.getOrDefault(0L).coerceAtLeast(0)
     override fun release() { p?.release(); p = null }
 
     companion object {
@@ -166,7 +169,7 @@ object Rig {
 /** Plays voice messages, audio files and voice drafts. Goes on while the person moves through the app, with the screen off and outside it. */
 class Voice(private val c: Context, private val scope: CoroutineScope) {
     /** [ear]: through the earpiece; [more]: another one follows by itself. */
-    data class Now(val file: FileRow, val chat: String, val name: String, val playing: Boolean, val at: Long, val speed: Float, val ear: Boolean = false, val more: Boolean = false)
+    data class Now(val file: FileRow, val chat: String, val name: String, val playing: Boolean, val at: Long, val speed: Float, val ear: Boolean = false, val more: Boolean = false, /** How often somebody moved the place by hand. */ val jumps: Int = 0)
 
     /** [gone]: true once the message or its file went, deleted here or by the sender; it stops then. */
     private class Track(val file: FileRow, val chat: String, val name: String, val open: () -> MediaDataSource, val gone: kotlinx.coroutines.flow.Flow<Boolean>? = null, val next: suspend (FileRow) -> Track?)
@@ -212,7 +215,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
         if (f.kind != FileKind.AUDIO || f.wave.isNotEmpty() || f.state != FileState.READY || !measured.add(f.id)) return
         scope.launch(Dispatchers.Default) {
             val wave = one.withLock { runCatching { ChannelSource { e.media.seek(f) }.use { Rig.listen(it) } }.getOrNull() } ?: return@launch
-            e.tx { fileWave(f.id, wave) }
+            runCatching { e.tx { fileWave(f.id, wave) } } // on a full phone it stays an even yarn
         }
     }
 
@@ -221,8 +224,17 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     private fun go(t: Track) {
         val n = now.value
         if (n?.file?.id == t.file.id && sound != null) { if (n.playing) pause() else resume(); return }
-        begin(t)
+        if (!inCall()) begin(t)
     }
+
+    /** During a call nothing is played over it: both would be heard at once, and the call would hold itself. */
+    private fun inCall(): Boolean = c.graph.calls.busy.value.also { if (it) c.graph.words.tryEmit("End the call first. Then you can listen.") }
+
+    /** The sound is asked for; a phone call or an alarm may not give it. */
+    private fun mayPlay(): Boolean = manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_FAILED
+    private fun taken() { pause(); c.graph.words.tryEmit("Another app uses the sound right now, such as a phone call.") }
+
+    private fun broken() { stop(); c.graph.words.tryEmit("This recording cannot be played. It may be damaged.") }
 
     private fun begin(t: Track) {
         release(true)
@@ -246,14 +258,16 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
         val s = Rig.sound(c)
         sound = s; ready = false; wanted = from.takeIf { it > 0 }
         try {
-            s.open(t.open(), toEar, ready = { if (sound === s) prepared(s) }, done = { if (sound === s) finished(t) }, failed = { if (sound === s) stop() })
-        } catch (_: Exception) { stop() }
+            s.open(t.open(), toEar, ready = { if (sound === s) prepared(s) }, done = { if (sound === s) finished(t) }, failed = { if (sound === s) broken() })
+        } catch (_: Exception) { broken() }
     }
 
     private fun prepared(s: Sound) {
         ready = true
         wanted?.let(s::seek); wanted = null
-        if (now.value?.playing == true) { manager.requestAudioFocus(focus); s.start(speed); follow() }
+        // Some sound files come without their length: the player knows it now.
+        now.value?.let { n -> if (n.file.millis <= 0 && s.long > 0) now.value = n.copy(file = n.file.copy(millis = s.long)) }
+        if (now.value?.playing == true) { if (!mayPlay()) return taken(); s.start(speed); follow() }
     }
 
     private fun finished(t: Track) {
@@ -279,18 +293,24 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
 
     fun resume() {
         val s = sound ?: return
+        if (inCall()) return
         now.value = now.value?.copy(playing = true)
         listen(true)
-        if (ready) { manager.requestAudioFocus(focus); s.start(speed); follow() }
+        if (ready) { if (!mayPlay()) return taken(); s.start(speed); follow() }
     }
+
+    /** To this moment of what plays or is paused, as from the bar in Android's media controls. */
+    fun to(at: Long) { val f = now.value?.file ?: return; if (f.millis > 0) seek(f, at.toFloat() / f.millis) }
 
     /** Moves the play position of [f] to [share] of its length, playing or not. */
     fun seek(f: FileRow, share: Float) {
-        val at = (f.millis * share.coerceIn(0f, 1f)).toLong()
+        val long = f.millis.takeIf { it > 0 } ?: now.value?.file?.takeIf { it.id == f.id }?.millis ?: 0
+        if (long <= 0) return // nobody knows yet how long it is: better no jump than one to the beginning
+        val at = (long * share.coerceIn(0f, 1f)).toLong()
         val s = sound
         if (now.value?.file?.id == f.id && s != null) {
             if (ready) s.seek(at) else wanted = at
-            now.value = now.value?.copy(at = at)
+            now.value = now.value?.let { it.copy(at = at, jumps = it.jumps + 1) }
         } else marks.value = if (at <= 0) marks.value - f.id else marks.value + (f.id to at)
     }
 
@@ -477,12 +497,16 @@ class Recorder(private val c: Context) : Mic {
         val t = millis
         val ok = runCatching { r?.stop() }.isSuccess
         r?.release(); r = null; since = 0
-        if (!ok || t < 700) { file.delete(); return null }
+        // A phone that filled up meanwhile cannot end the file, yet what was said until then is in it (this format needs no end).
+        val whole = ok || Build.VERSION.SDK_INT >= 29 && file.length() > 2_000
+        if (!whole || t < SHORTEST) { file.delete(); return null }
         return Triple(file, t, wave(loud))
     }
     override fun cancel() { runCatching { r?.stop() }; r?.release(); r = null; since = 0; file.delete() }
 
     companion object {
+        /** What is shorter was a slip of the finger. */
+        const val SHORTEST = 700L
         /** Two and a half measures for each second, within these bounds: a short word is not a flat line, a long talk still fits into its message. */
         private val BARS = 24..110
         /** What a recording of this format is called. */

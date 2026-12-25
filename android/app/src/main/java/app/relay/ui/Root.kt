@@ -124,6 +124,7 @@ fun Root(host: MainActivity, state: Graph.State) {
 fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     val playing = acts.engine.open.collectAsStateWithLifecycle().value?.startsWith("game/") == true
     val host = remember { SnackbarHostState() }
+    LaunchedEffect(acts) { acts.graph.words.collect { acts.say(it) } }
     val n = acts.note
     LaunchedEffect(n) {
         if (n == null) return@LaunchedEffect
@@ -271,7 +272,8 @@ object Outside {
     /** [chat]: picked in Android's share sheet. */
     class Parcel(val text: String, val files: List<android.net.Uri>, val chat: String? = null)
     private val all = HashMap<Int, Parcel>()
-    fun keep(text: String, files: List<android.net.Uri>, chat: String? = null): Int = (all.size + 1).also { all[it] = Parcel(text, files, chat) }
+    /** The number is by chance: one that counts from 1 in every process would find the chats chosen for something shared before. */
+    fun keep(text: String, files: List<android.net.Uri>, chat: String? = null): Int = kotlin.random.Random.nextInt(1, Int.MAX_VALUE).also { all[it] = Parcel(text, files, chat) }
     operator fun get(id: Int) = all[id]
 }
 
