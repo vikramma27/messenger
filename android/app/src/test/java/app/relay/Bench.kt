@@ -272,3 +272,12 @@ class FakeGrant : app.relay.work.Grant {
     override suspend fun forget(pass: String) = Unit
     override suspend fun giveBack(mail: String) { back = mail }
 }
+
+/** The keys of Hushword that are not whole on the glass, or lower than [least] dp; or a word about it when some of the 28 are missing. */
+fun halfKeys(keys: List<androidx.compose.ui.semantics.SemanticsNode>, density: Float, least: Float): List<String> {
+    fun name(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull().orEmpty()
+    val k = keys.filter { name(it).length == 1 && name(it)[0] in 'A'..'Z' || name(it) == "Send the guess" || name(it) == "Delete the last letter" }
+    val bad = k.filter { it.boundsInRoot.height < it.size.height - 1 || it.boundsInRoot.width < it.size.width - 1 || it.size.height < least * density - 1 }
+        .map { "${name(it)}: ${it.boundsInRoot.height / density} of ${it.size.height / density} dp" }
+    return if (k.size == 28) bad else bad + "${k.size} keys of 28"
+}

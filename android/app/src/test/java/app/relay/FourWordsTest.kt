@@ -1,7 +1,5 @@
 package app.relay
 
-import androidx.compose.ui.test.swipeDown
-import androidx.test.core.app.ApplicationProvider
 import android.provider.Settings.Global
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,20 +28,27 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Duel
 import app.relay.core.GameEvent
+import app.relay.core.Room as Table
 import app.relay.core.Seat
 import app.relay.core.Theme
 import app.relay.core.json
+import app.relay.games.ClockNow
 import app.relay.games.Draft
 import app.relay.games.EndScore
 import app.relay.games.FourGeo
 import app.relay.games.FourWords
+import app.relay.games.LocalCallStrip
 import app.relay.games.LocalDrafts
 import app.relay.games.LocalHere
 import app.relay.games.LocalTell
+import app.relay.games.LocalTurnClock
 import app.relay.games.cloths
 import app.relay.games.lettersOf
 import app.relay.games.score
@@ -49,7 +56,9 @@ import app.relay.games.tellOf
 import app.relay.ui.AppTheme
 import app.relay.ui.Button
 import app.relay.ui.LocalHaptics
+import app.relay.ui.Say
 import app.relay.ui.TopBar
+import app.relay.ui.Type
 import app.relay.ui.Ui
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.serialization.json.Json
@@ -64,7 +73,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import app.relay.core.Room as Table
 
 /** Four words as the service would send them, woven here from the hidden words and the rows: a row is "seat:word", or "seat@place" for the lamp. */
 internal object Woven {
@@ -134,11 +142,16 @@ class FourWordsTest {
     private val sent = ArrayList<String>()
     private val told = ArrayList<Pair<String, Int>>()
 
+    /** The height that a real phone keeps for itself, in dp: its bar, the line of news above the game, and the bar at the foot. */
+    private var bars by mutableStateOf(0 to 0)
+    private var offer by mutableStateOf(false)
+    private var clock by mutableStateOf<ClockNow?>(null)
+
     private fun page(still: Boolean = true) = rule.setContent {
         val t = shown ?: return@setContent
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
-            CompositionLocalProvider(LocalHaptics provides false, LocalDrafts provides drafts, LocalHere provides here, LocalTell provides { a, b -> told += a to b }) {
-                Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
+            CompositionLocalProvider(LocalHaptics provides false, LocalDrafts provides drafts, LocalHere provides here, LocalTell provides { a, b -> told += a to b }, LocalTurnClock provides clock, LocalCallStrip provides if (offer) theOffer else null) {
+                Column(Modifier.fillMaxSize().background(Ui.c.bg).padding(top = bars.first.dp, bottom = bars.second.dp)) {
                     TopBar("Hushword", {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         FourWords(t, names, busy, { sent += it.toString() }, { if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(androidx.compose.ui.unit.Dp(8f))) { t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()) }; Button("Play again") {} } }, true)
@@ -201,6 +214,26 @@ class FourWordsTest {
         rule.onNodeWithTag("loom").performTouchInput { swipeDown() }; rule.waitForIdle(); if (name in listOf("half", "small-large-text")) shot("$name-rolled-back")
         show(Woven.table(12, Woven.game(Woven.END, over = true))); shot("$name-end")
         assertEquals("$name, at the end", emptyList<String>(), rule.crookedHere() + cut())
+    }
+
+    /** Seen on a phone that lies down: under its bars, the title and the line of news the last row of keys was cut in half, with Enter in it. */
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun lyingDownUnderTheBarsOfARealPhone() = underBars("real", 34f)
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi") @Test fun lyingDownOnAShortPhone() = underBars("real-short", 34f)
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun lyingDownUnderTheBarsWithTheLargestText() = underBars("real-large-text", 27f)
+
+    private fun underBars(name: String, least: Float) {
+        bars = 64 to 24
+        page()
+        for ((k, now) in listOf(null, null, ClockNow(30_000, 12_000, true, "You")).withIndex()) {
+            offer = k > 0; clock = now; show(Woven.table(41 + k, Woven.game(Woven.MIDDLE), id = "bars$k"), Draft(1, "su")); val what = "$name-${listOf("alone", "offer", "clock")[k]}"; shot(what)
+            assertEquals(what, emptyList<String>(), halfKeys(rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)).fetchSemanticsNodes(false), rule.density.density, least))
+            assertEquals(what, emptyList<String>(), rule.crookedHere() + rule.stumblesHere() + cut())
+            val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+            val cells = rule.onAllNodes(hasContentDescription("Word ", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab)).fetchSemanticsNodes(false).map { it.boundsInRoot }
+            assertEquals("$what: all four words are there", 4, cells.size)
+            for (x in cells) assertTrue("$what: $x is inside of $board", x.left >= board.left - 1 && x.right <= board.right + 1 && x.top >= board.top - 1 && x.bottom <= board.bottom + 1)
+            assertTrue("$what: the points are there", rule.onAllNodes(hasContentDescription("You, circle, 26 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        }
     }
 
     /** At no size does one part of the board stand on another, and a letter on the loom never becomes unreadable. */
@@ -434,3 +467,5 @@ class FourWordsTest {
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.crookedHere() = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.stumblesHere() = stumblesIn(onAllNodes(SemanticsMatcher("can be tapped") { it.config.getOrNull(SemanticsActions.OnClick) != null && it.config.getOrNull(SemanticsProperties.Disabled) == null }).fetchSemanticsNodes(false))
 }
+
+private val theOffer: @Composable () -> Unit = { Say("Talk while you play", Type.caption) }

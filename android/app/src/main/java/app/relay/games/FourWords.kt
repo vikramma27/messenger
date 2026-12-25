@@ -25,9 +25,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +38,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -105,6 +109,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.relay.core.Room as Table
 import app.relay.ui.Dye
 import app.relay.ui.Say
 import app.relay.ui.Shape
@@ -116,17 +121,16 @@ import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.haptics
 import app.relay.ui.knot
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import app.relay.core.Room as Table
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 
 // Hushword for two: four hidden words hang in the weaver's room at once, and both weave at all of them. The word in hand is on the
 // loom, large, with the rows both share; all four hang beside it (or above it, where the room is high) as small cloths that go on
@@ -388,17 +392,25 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         }.focusable(),
     ) {
         // Half a screen: all of the height goes to the words. The points stand beside them, and what happens is said over the board for a moment.
-        val low = maxHeight < 340.dp && maxWidth < 584.dp
+        // The same on a phone that lies down as soon as the column beside the board has no room for points, news and whole keys.
         val inCall = LocalCallRoom.current != null
         val clock = LocalTurnClock.current.let { it != null && it.total > 0 }
-        val keyHeight = if (low) 34.dp else if (maxHeight < 600.dp) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
+        val most = if (maxHeight < 600.dp) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
+        val lying = maxWidth > maxHeight && maxWidth >= 584.dp
+        val news = if (clock) statusHigh + 8.dp else 0.dp
+        val full = sideKeys(maxHeight, (if (inCall) 8.dp else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)) + statusHigh + 8.dp, most)
+        val cramped = lying && (!full.second || full.first < 36.dp)
+        val low = cramped || maxHeight < 340.dp && maxWidth < 584.dp
+        val side = if (cramped) sideKeys(maxHeight, news, most) else full
+        val keyHeight = if (lying) side.first else if (low) 34.dp else most
+        val fewest = if (cramped) 126.dp + news + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 250.dp
         val asking = if (asked == 1 && lampOk || asked == 2 && playing) asked else 0
         var row by remember { mutableStateOf(Rect.Zero) } // where the two places with the points stand, in the page
         val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
         val ended = over && t.status == "done"
         // Lower than that it does not get smaller any more: the page is moved with a finger.
-        Box(if (maxHeight < 250.dp && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(250.dp) else Modifier.fillMaxSize()) { GameStage(
+        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.second }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
             kind = "words",
             opening = if (words.all { it.rows.isEmpty() } && !over) t.id else null,
             cast = players.indices.map { it to nameAt(names, it) },
@@ -428,7 +440,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
                     low, if (inCall) null else { { SmallPoints(players.indices.map { shownPoints.getOrElse(it) { 0 } }, names, { if (players[it].flag("out")) ", left" else if (players[it].flag("done") && !over) ", stopped" else "" }, Modifier.onGloballyPositioned { row = it.boundsInRoot() }) } },
                 )
             },
-        ) }
+        ) } }
     }
 }
 

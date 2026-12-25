@@ -9,11 +9,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -59,16 +60,16 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -78,17 +79,17 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -99,6 +100,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.relay.core.Room as Table
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Dye
@@ -117,17 +119,16 @@ import app.relay.ui.haptics
 import app.relay.ui.knot
 import app.relay.ui.rememberPluck
 import app.relay.ui.thread
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
-import kotlin.math.cos
-import kotlin.math.min
-import app.relay.core.Room as Table
 
 // Hushword: everybody looks for the same hidden word of five letters at once.
 // Each guess is woven into a small cloth: five warp threads hang from a beam, every row is one pass of the weft.
@@ -319,13 +320,16 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         }.focusable(),
     ) {
         val compact = maxHeight < 600.dp
-        val keyHeight = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
+        val most = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
+        val lying = maxWidth > maxHeight && maxWidth >= 584.dp // then the keys stand beside the board, and have to be whole there
+        val beside = sideKeys(maxHeight, statusHigh + 16.dp, most)
+        val keyHeight = if (lying) beside.first else most
         val playing = mine != null && !over && !done
         val ended = t.status == "done" || over
         // The found word has its scene first; the card with its name comes when that is nearly over, so that it never covers the row that is shown.
         val carded by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= CARD } }
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
-        GameStage(
+        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.second }) { GameStage(
             kind = "words",
             opening = if (rows.isEmpty() && events.none { it.seat == me } && !over) t.id else null,
             cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
@@ -392,7 +396,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     }
                 }
             },
-        )
+        ) }
     }
 }
 

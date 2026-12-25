@@ -350,10 +350,26 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 @Composable
 private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { maxOf(s.lineHeight.toDp(), s.fontSize.toDp() * (s.lineHeight.value / s.fontSize.value)) }
 
+/** The room of [StatusLine]. */
+internal val statusHigh: Dp @Composable get() = lineHigh(Type.bodySmall) * 2 + 4.dp
+
+/**
+ * On a phone that lies down the keys stand beside the board, and under Android's bars, the title and the line of news hardly 200 dp are left:
+ * how high each of three rows of keys can be there, [most] at the best, and whether the offer to call has room above them. [rest]: what else
+ * stands in that column, with its gaps.
+ */
+@Composable
+internal fun sideKeys(high: Dp, rest: Dp, most: Dp): Pair<Dp, Boolean> {
+    val room = high - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp - rest - 8.dp - 12.dp // the edges, the gap above the keys and those between them
+    val offered = if (LocalCallStrip.current != null) (room - STRIP - 8.dp) / 3 else room / 3
+    val keeps = LocalCallStrip.current == null || offered >= min(34.dp, most)
+    return (if (keeps) offered else room / 3).coerceIn(27.dp, most) to keeps
+}
+
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = lineHigh(Type.bodySmall) * 2 + 4.dp
+    val h = statusHigh
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {

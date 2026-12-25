@@ -2,6 +2,7 @@ package app.relay
 
 import android.provider.Settings.Global
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,26 +20,27 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import androidx.compose.foundation.layout.Arrangement
 import app.relay.core.Duel
 import app.relay.core.GameEvent
-import app.relay.games.EndScore
-import app.relay.games.score
-import app.relay.ui.Button
+import app.relay.core.Room as Table
 import app.relay.core.Seat
 import app.relay.core.Theme
+import app.relay.games.EndScore
 import app.relay.games.Hushword
+import app.relay.games.LocalCallStrip
 import app.relay.games.Shades
+import app.relay.games.score
 import app.relay.ui.AppTheme
+import app.relay.ui.Button
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Say
 import app.relay.ui.Shape
@@ -57,7 +59,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import app.relay.core.Room as Table
 
 /** Shades with the new cards and Hushword, drawn from hand-written tables as the service sends them: pictures in build/shots/cards. */
 @RunWith(RobolectricTestRunner::class)
@@ -321,6 +322,19 @@ class CardsAndWordsTest {
         }
     }
 
+    /** On a phone that lies down, under its bars and the line of news, also with the offer to call: no key of Hushword is cut. */
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun theKeysStayWholeLyingDown() = keysUnderBars("real", 34f)
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun theKeysStayWholeLyingDownWithTheLargestText() = keysUnderBars("real-large", 27f)
+
+    private fun keysUnderBars(name: String, least: Float) {
+        var offer by mutableStateOf(false)
+        rule.setContent { Box(Modifier.fillMaxSize().padding(top = 64.dp, bottom = 24.dp)) { CompositionLocalProvider(LocalCallStrip provides if (offer) theOffer else null) { Stage(true) } } }
+        for (o in listOf(false, true)) {
+            offer = o; show(hush().toMap().getValue("middle")); captureScreenRoboImage("build/shots/cards/hush-$name-$o.png")
+            assertEquals("$name, offer $o", emptyList<String>(), halfKeys(nodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button), false), rule.density.density, least))
+        }
+    }
+
     /** The reveal of today's game as a row of moments: a guess of one's own, and the one that is the word. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun aRevealMomentByMoment() {
@@ -419,3 +433,5 @@ class CardsAndWordsTest {
         assertEquals("and sent by itself: ${said()}", listOf("stone", "crane", "light"), guesses())
     }
 }
+
+private val theOffer: @Composable () -> Unit = { Say("Talk while you play", Type.caption) }
