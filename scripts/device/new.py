@@ -80,6 +80,22 @@ def sounds():
     print(sh("dumpsys notification | grep -E 'NotificationChannel.*messages\\.' | head -3")[:700]); shot('s-3')
 def scores():
     play(A); shot('d-play'); print([w for w in words() if 'lead' in w or 'won' in w or 'Head' in w])
+def yarn():
+    """Recording and hearing, as rows of pictures: a voice message is spoken and heard, then a song, whose loudness the phone finds out by itself."""
+    import threading, album
+    album.setup()
+    home(A); tap('Contact', exact=True); b = see('Record a voice message', 20)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    h = threading.Thread(target=lambda: sh(f'input swipe {x} {y} {x} {y} 7000')); h.start(); time.sleep(1.2)
+    for i in range(4): shot(f'yarn-spoken-{i}')
+    h.join(); time.sleep(3); shot('yarn-sent')
+    def heard(name):
+        tap('Play', exact=True)
+        for i in range(6): shot(f'yarn-{name}-{i}')
+        print(name, [w for w in words() if 'Pause' in w or 'Play' in w or 'speed' in w.lower()])
+    home(B); tap('Local User', exact=True); time.sleep(4); shot('yarn-arrived'); heard('voice')
+    album.push('tune'); album.attach('Audio'); album.file_of('Morning tune'); maybe('Send', 5); time.sleep(5); shot('yarn-song-sent')
+    b = [n for n in nodes() if 'Play' in (n[1], n[2])]; assert b, words(); at(b[-1][3])
+    for i in range(6): shot(f'yarn-song-{i}')
 def invited():
     """A copies the invitation, as its page does for somebody who has no app yet. B is started for the first time and finds it by itself."""
     sh(f"pm clear {B}"); front(A); tap("Invite"); see('Copy', 30, True); time.sleep(1.5); tap('Copy', exact=True); time.sleep(1)
