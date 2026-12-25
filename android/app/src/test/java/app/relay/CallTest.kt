@@ -10,6 +10,7 @@ import app.relay.calls.Place
 import app.relay.calls.Route
 import app.relay.calls.Saver
 import app.relay.calls.Stage
+import app.relay.calls.UNHEARD
 import app.relay.calls.callTable
 import app.relay.calls.liveLine
 import app.relay.calls.setTable
@@ -159,6 +160,23 @@ class CallTest {
         b.calls.mute(true)
         wait("muted is shown") { a.call!!.seats[0].muted }
         assertFalse(b.studio.mic)
+    }
+
+    @Test fun whoCannotBeHeardIsToldAndTheCallGoesOn() {
+        connect()
+        b.studio.unheard(true) // another app holds the microphone
+        wait("it is said") { b.call!!.note == UNHEARD }
+        assertTrue(a.call!!.stage == Stage.ON && b.call!!.stage == Stage.ON)
+        b.studio.unheard(false)
+        wait("and taken back when it is there") { b.call!!.note.isEmpty() }
+    }
+
+    @Test fun aCallThatCannotBePlayedEndsAndSaysWhy() {
+        connect()
+        val c = b.call!!
+        b.studio.silent()
+        wait("over for both") { c.stage == Stage.OVER && a.free() }
+        assertTrue(c.note, "could not play the sound" in c.note)
     }
 
     @Test fun theButtonsStayOnHoldAndForAScreenReader() {

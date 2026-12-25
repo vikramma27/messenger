@@ -79,6 +79,8 @@ class FakeStudio : Studio {
     override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
+    override var unheard: (Boolean) -> Unit = {}
+    override var silent: () -> Unit = {}
     override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 

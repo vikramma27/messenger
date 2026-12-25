@@ -146,6 +146,10 @@ interface Studio {
     val self: Any?
     /** Called when the camera fails or is taken away while it films. */
     var lost: () -> Unit
+    /** Called with true when the microphone cannot be had, because another app holds it, and with false when it is there after all. */
+    var unheard: (Boolean) -> Unit
+    /** Called when this phone cannot play the sound of the call. */
+    var silent: () -> Unit
     fun close()
 }
 
@@ -378,11 +382,11 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         leaveCall(c)
     }
 
-    private fun leaveCall(c: Call) {
+    private fun leaveCall(c: Call, note: String = "") {
         val there = c.seats.filter { it.place != Place.GONE }.map { it.who }
         scope.launch { send(c, there, signal(c, "hangup")) }
         missed(c)
-        end(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.UNANSWERED, "")
+        end(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.UNANSWERED, note)
     }
 
     /** The second call: the caller hears "busy". */
@@ -735,6 +739,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
             r.mic(!c.muted)
             r.thrift(c.saving)
             r.lost = { scope.launch { cameraLost() } }
+            r.unheard = { yes -> scope.launch { if (c.stage != Stage.OVER) { if (yes) c.note = UNHEARD else if (c.note == UNHEARD) c.note = "" } } }
+            r.silent = { scope.launch { if (now.value === c && c.stage != Stage.OVER && c.stage != Stage.ASKING) leaveCall(c, "This phone could not play the sound of the call.") } }
             if (c.camera && !r.camera(true, c.front)) c.camera = false
         }
         clock?.cancel()
@@ -890,6 +896,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
 /** Pictures at a table are asked for in steps of this many pixels. */
 internal const val FIT_STEP = 120
+
+internal const val UNHEARD = "Another app is using the microphone. The others cannot hear you yet."
 
 /** The size a "small" signal asks for: its number, a middle size for the older "yes", nothing for the call page. */
 internal fun wantOf(words: String): Int = when { words.isEmpty() -> 0; else -> words.toIntOrNull()?.coerceIn(FIT_STEP, 4_000) ?: 480 }

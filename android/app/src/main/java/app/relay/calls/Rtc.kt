@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.media.projection.MediaProjection
+import android.os.Handler
+import android.os.Looper
 import android.view.TextureView
 import app.relay.core.Ice
 import app.relay.core.Turn
@@ -38,6 +40,7 @@ import org.webrtc.VideoSink
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -52,6 +55,20 @@ class RtcStudio(private val app: Context) : Studio {
     private var screenCap: VideoCapturer? = null
     private var thrifty = false
     override var lost: () -> Unit = {}
+    override var unheard: (Boolean) -> Unit = {}
+    override var silent: () -> Unit = {}
+    private val main = Handler(Looper.getMainLooper())
+    private var missing = false
+    private val ear = Ear({ gone -> main.post { microphone(gone) } }, { main.post { if (!closed) silent() } })
+    /** WebRTC asks for the microphone when a voice starts to be sent, so the voices are stopped and started anew until it is there. */
+    private val again = object : Runnable {
+        override fun run() {
+            if (closed || !missing) return
+            wires.forEach { it.speak(false) }
+            wires.forEach { it.speak(true) }
+            main.postDelayed(this, 3_000)
+        }
+    }
     private var helper: SurfaceTextureHelper? = null
     private var isFront = true
     private val wires = ArrayList<RtcWire>()
@@ -62,7 +79,9 @@ class RtcStudio(private val app: Context) : Studio {
 
     override suspend fun open() = withContext(Dispatchers.Default) {
         synchronized(Companion) { if (!ready) { PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app).createInitializationOptions()); ready = true } }
-        module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()).createAudioDeviceModule()
+        module = JavaAudioDeviceModule.builder(app).setUseHardwareAcousticEchoCanceler(JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()).setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
+            .setAudioRecordErrorCallback(ear).setAudioRecordStateCallback(ear).setAudioTrackErrorCallback(ear).createAudioDeviceModule()
+        ear.module = module
         factory = PeerConnectionFactory.builder().setAudioDeviceModule(module).setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext)).createPeerConnectionFactory()
         voice = factory.createAudioTrack("voice", factory.createAudioSource(MediaConstraints()))
         film = factory.createVideoSource(false)
@@ -70,6 +89,14 @@ class RtcStudio(private val app: Context) : Studio {
     }
 
     override fun wire(turn: Turn?, relayOnly: Boolean, on: Wire.Events): Wire = RtcWire(factory, voice, look, turn, relayOnly, listening, on) { wires -= it }.also { wires += it }
+
+    private fun microphone(gone: Boolean) {
+        if (closed || gone == missing) return
+        missing = gone
+        main.removeCallbacks(again)
+        if (gone) main.postDelayed(again, 3_000)
+        unheard(gone)
+    }
 
     override fun mic(on: Boolean) { if (!closed) voice.setEnabled(on) }
     override fun sound(on: Boolean) { listening = on; wires.forEach { it.sound(on) } }
@@ -151,6 +178,7 @@ class RtcStudio(private val app: Context) : Studio {
     override fun close() {
         if (closed || !::look.isInitialized) return
         closed = true
+        main.removeCallbacks(again)
         self = null
         wires.toList().forEach { it.close() }
         stopLens()
@@ -161,6 +189,31 @@ class RtcStudio(private val app: Context) : Studio {
         private var ready = false
         val egl: EglBase by lazy { EglBase.create() }
     }
+}
+
+/**
+ * Hears from WebRTC how the microphone and the loudspeaker are doing. Another app can hold the microphone; before Android 10 only
+ * one app gets it. WebRTC then asks a second time and trips over its own mark "called twice", which would end the app. The mark is
+ * taken back here, so that every further try is a first one. [gone]: true when the microphone is refused, false when it runs.
+ */
+internal class Ear(private val gone: (Boolean) -> Unit, private val silent: () -> Unit) : JavaAudioDeviceModule.AudioRecordErrorCallback, JavaAudioDeviceModule.AudioRecordStateCallback, JavaAudioDeviceModule.AudioTrackErrorCallback {
+    @Volatile var module: JavaAudioDeviceModule? = null
+
+    private fun unmark(name: String) {
+        runCatching {
+            val input = JavaAudioDeviceModule::class.java.getField("audioInput").get(module)
+            (input.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(input) as AtomicBoolean).set(false)
+        }.onFailure { android.util.Log.w("calls", "microphone: ${it.javaClass.simpleName}") }
+    }
+
+    override fun onWebRtcAudioRecordInitError(why: String?) { unmark("nativeCalledInitRecording"); gone(true) }
+    override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode?, why: String?) { unmark("nativeCalledStartRecording"); gone(true) }
+    override fun onWebRtcAudioRecordError(why: String?) = gone(true)
+    override fun onWebRtcAudioRecordStart() = gone(false)
+    override fun onWebRtcAudioRecordStop() = Unit
+    override fun onWebRtcAudioTrackInitError(why: String?) = silent()
+    override fun onWebRtcAudioTrackStartError(code: JavaAudioDeviceModule.AudioTrackStartErrorCode?, why: String?) = silent()
+    override fun onWebRtcAudioTrackError(why: String?) = silent()
 }
 
 private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: VideoTrack, turn: Turn?, relayOnly: Boolean, private var listening: Boolean, private val on: Wire.Events, private val onClose: (RtcWire) -> Unit) : Wire {
@@ -233,6 +286,12 @@ private class RtcWire(factory: PeerConnectionFactory, voice: AudioTrack, look: V
     private fun flush() { described = true; waiting.forEach(::put); waiting.clear() }
     private fun put(x: Ice) { if (!closed) pc.addIceCandidate(IceCandidate(x.mid, x.line, x.sdp)) }
     override fun add(x: Ice) { if (described) put(x) else waiting += x }
+
+    /** Stops sending the own voice, or starts it anew. */
+    fun speak(on: Boolean) {
+        if (closed) return
+        pc.senders.filter { it.track()?.kind() == MediaStreamTrack.AUDIO_TRACK_KIND }.forEach { s -> runCatching { val p = s.parameters; p.encodings.forEach { it.active = on }; s.setParameters(p) } }
+    }
 
     fun sound(on: Boolean) { listening = on; if (!closed) pc.receivers.forEach { (it.track() as? AudioTrack)?.setEnabled(on) } }
 

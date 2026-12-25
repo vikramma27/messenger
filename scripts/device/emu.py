@@ -77,8 +77,13 @@ def write(label, text):
     b = min(f, key=lambda n: abs(n[3][1] - (l[3][1] if l else 0)))[3]
     sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.4)
     want = text.replace("'", "")
+    parts = re.findall(r'.{1,24}(?:\s|$)|.{1,24}', want) # Android throws keys away that wait longer than 10 s for a busy app, so they come in small parts
     for again in (False, True):
-        sh("input text '" + want.replace(' ', '%s') + "'")
+        so = ''
+        for part in parts[:-1]:
+            sh("input text '" + part.replace(' ', '%s') + "'"); so += part; end = time.time() + 20
+            while time.time() < end and not any(so.strip() in h for h in [n[1] or '' for n in nodes() if 'EditText' in (n[4] or '')]): time.sleep(.4)
+        sh("input text '" + parts[-1].replace(' ', '%s') + "'")
         end = time.time() + 90; since = time.time(); was = None
         while time.time() < end and time.time() - since < (6 if not again else 14): # a busy phone types slowly: it is over when nothing more comes
             have = [n[1] for n in nodes() if 'EditText' in (n[4] or '')]
