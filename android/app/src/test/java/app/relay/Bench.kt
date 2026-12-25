@@ -19,6 +19,8 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleInitializer
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import androidx.startup.InitializationProvider
@@ -66,7 +68,7 @@ class BenchApp : App() {
         // Robolectric does not run the start-up provider as a phone does. Without it the app never knows that it is on screen.
         WorkManagerTestInitHelper.initializeTestWorkManager(this)
         Robolectric.buildContentProvider(InitializationProvider::class.java).create()
-        nothingIsOpen()
+        aNewProcess(this)
         wakeTheScreen()
         phone = Phone("Local User phone", start = false, context = this)
         return BenchGraph(this, phone)
@@ -74,16 +76,21 @@ class BenchApp : App() {
 }
 
 /**
- * Every test is an app started anew, but the count of the open pages, by which the app knows that it was left, lives as long as the
- * process of its test class. A page that a test before did not close would keep the apps after it "on screen" for ever.
+ * Every test is an app started anew. What knows whether the app is on screen lives as long as the process, though, and the start-up
+ * provider sets it up only once in it: every test after the first of its class would never hear that the app was left. So it begins afresh.
  */
-private fun nothingIsOpen() {
-    val left = pagesOpen()
-    if (left != "0 started, 0 resumed") println("a test before left pages open: $left")
-    for (n in PAGES) ProcessLifecycleOwner::class.java.getDeclaredField(n).apply { isAccessible = true }.setInt(ProcessLifecycleOwner.get(), 0)
+private var begun = false
+private fun aNewProcess(app: Application) {
+    if (begun) {
+        val owner = ProcessLifecycleOwner.get()
+        fun field(name: String) = ProcessLifecycleOwner::class.java.getDeclaredField(name).apply { isAccessible = true }
+        for (n in listOf("startedCounter", "resumedCounter")) field(n).setInt(owner, 0)
+        for (n in listOf("pauseSent", "stopSent")) field(n).setBoolean(owner, true)
+        field("registry").set(owner, LifecycleRegistry(owner)) // the apps of the tests before are gone and hear nothing more
+        ProcessLifecycleInitializer().create(app)
+    }
+    begun = true
 }
-private val PAGES = listOf("startedCounter", "resumedCounter")
-fun pagesOpen(): String = PAGES.map { n -> ProcessLifecycleOwner::class.java.getDeclaredField(n).apply { isAccessible = true }.getInt(ProcessLifecycleOwner.get()) }.let { (s, r) -> "$s started, $r resumed" }
 
 /**
  * Compose hands work for the screen to one dispatcher that lives as long as the process. It remembers that it has asked the main thread
