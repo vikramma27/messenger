@@ -1,6 +1,6 @@
 // Films a page picture by picture, so that every picture is there however slow the computer is. No window, no screen recorder: a hidden
 // Chrome whose clock stands still between two pictures, and ffmpeg, which only packs the pictures into a film.
-//   node record.mjs PAGE OUT.mp4 1080x1920 [--fps 30] [--from S] [--to S] [--sound FILE.wav] [--part 2/4] [--still 1.5,4] [--drive FILE.js]
+//   node record.mjs PAGE OUT.mp4 1080x1920 [--fps 30] [--from S] [--to S] [--sound FILE.wav] [--part 2/4] [--still 1.5,4] [--drive FILE.js] [--cues FILE.json]
 // A page of this folder says how long it is and draws any moment of itself: window.film = { seconds, at(t) }.
 // A page that runs by itself (the website) gets a driver (--drive): the same two words, laid over the page; its clock is ours too.
 import { spawn } from "node:child_process"; import fs from "node:fs"; import http from "node:http"; import os from "node:os"; import path from "node:path"; import { fileURLToPath } from "node:url";
@@ -40,9 +40,10 @@ await run("Promise.all([document.fonts.ready, window.film?.ready].filter(Boolean
 const seconds = await run("window.film.seconds"), all = Math.round(seconds * fps);
 const picture = async (quality = 96) => Buffer.from((await ask("Page.captureScreenshot", { format: "jpeg", quality, optimizeForSpeed: false })).result.data, "base64");
 
+if (given.cues) { fs.writeFileSync(given.cues, JSON.stringify(await run("({ seconds: film.seconds, cues: film.cues })"), null, 1)); if (!given.still && size === "cues") await end(0); }
 if (given.still) {
   fs.mkdirSync(out, { recursive: true }); console.log("seconds:", seconds);
-  for (const s of given.still.split(",").map(Number)) { await run(`film.at(${s})`); fs.writeFileSync(path.join(out, `${String(s).padStart(5, "0")}.jpg`), await picture(80)); }
+  for (const s of given.still.split(",").map(Number)) { await run(`film.at(${s})`); fs.writeFileSync(path.join(out, `${s.toFixed(2).padStart(6, "0")}.jpg`), await picture(80)); }
   await end(bad ? 1 : 0);
 }
 const [part, parts] = (given.part || "1/1").split("/").map(Number);

@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Trailer</title><body><script src="../kit.js"></script><script>
+// A film trailer that takes itself far too seriously.
+film({ name: "trailer", make(s) {
+  const r = seed(7), dust = Array.from({ length: 90 }, () => [r() * W, r() * H, r() * 2.6 + .6, r() * 40 + 14, r() * TAU]);
+  const slabs = [["PHONE NUMBER", s.world.at + 1.9], ["E-MAIL", s.mail.at + .1], ["DATE OF BIRTH", s.shoe.at + .1], ["SHOE SIZE", s.shoe.at + s.shoe.seconds * .62]], fall = s.shoe.end + .45, seconds = s.rated.end + 1.7;
+  const cues = [{ at: 0, fx: "drone", gain: .8, long: fall }, { at: .25, fx: "braam", gain: .8 }, ...slabs.map(([, at], i) => ({ at: at + .16, fx: "slam", gain: 1, pitch: 1 - i * .06 })), { at: fall, fx: "whoosh" }, { at: fall + .55, fx: "crash", gain: .8 },
+    { at: s.one.at - .3, fx: "shimmer", gain: .5 }, ...[..."Captain Noodle"].map((_, i) => ({ at: s.captain.at + .25 + i * .06, fx: "key", gain: .45 })), { at: s.even.at + .1, fx: "braam", gain: .6 }, { at: s.title.at - .35, fx: "whoosh" }, { at: s.title.at + .1, fx: "braam", gain: 1 }, { at: s.title.at + .85, fx: "pluck", gain: .9 }];
+  function slab(g, t, i) { // a form as heavy as a gravestone
+    const [name, at] = slabs[i], u = part(t, at - .1, at + .16), gone = t - fall - i * .05; if (t < at - .1) return; const y = 470 + i * 235, k = into(u);
+    g.save(); g.translate(W / 2, y + (gone > 0 ? 1500 * gone * gone : 0)); g.rotate((gone > 0 ? gone * (i % 2 ? 1.1 : -1.3) : 0) + ring(t - at - .16, 8, 6) * .012); const z = mix(3.2, 1, k); g.scale(z, z); g.globalAlpha = clamp(u * 2);
+    const f = g.createLinearGradient(0, -95, 0, 95); f.addColorStop(0, "#4B4A4C"); f.addColorStop(.1, "#2D2C2F"); f.addColorStop(1, "#131215"); card(g, -430, -95, 860, 190, 18, f, .8);
+    g.strokeStyle = "rgba(255,255,255,.14)"; g.lineWidth = 2; g.beginPath(); g.roundRect(-429, -94, 858, 188, 18); g.stroke();
+    const size = fit(g, name, 620, { size: 92 }); say(g, name, -390, 20, { size, align: "left", color: "#CFCBC4" }); say(g, "* required", -390, 68, { size: 34, wide: false, weight: 520, align: "left", color: "#FF5A3C" }); say(g, "*", 372, 72, { size: 170, color: "#FF5A3C" }); g.restore();
+  }
+  return { seconds, cues, draw(g, t) {
+    const shaken = slabs.reduce((v, [, at]) => v + ring(t - at - .16, 13, 7), 0) + ring(t - s.title.at - .1, 12, 5) * 1.6, light0 = s.one.at - .4;
+    g.fillStyle = "#050506"; g.fillRect(0, 0, W, H); g.save(); g.translate(shaken * 16, shaken * 22);
+    if (t < light0) { // cold light from above
+      const f = g.createRadialGradient(W / 2, -100, 60, W / 2, 300, 1500); f.addColorStop(0, "rgba(120,150,200,.55)"); f.addColorStop(.5, "rgba(50,62,92,.28)"); f.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = f; g.fillRect(-60, -60, W + 120, H + 120);
+      for (let i = 0; i < 4; i++) { const x = W * (.2 + i * .2) + Math.sin(t * .3 + i) * 40; g.fillStyle = `rgba(160,190,240,${.035 + .015 * Math.sin(t + i)})`; g.beginPath(); g.moveTo(x - 30, -20); g.lineTo(x + 30, -20); g.lineTo(x + 330, H); g.lineTo(x - 130, H); g.fill(); }
+      for (let i = 0; i < slabs.length; i++) slab(g, t, i);
+    } else { // one warm light, and a thread
+      const u = t - light0, warm = soft(part(u, 0, 1.4)); g.save(); g.globalAlpha = warm; ground(g, "madder", t * .6, { x: .5, y: .3 }); g.fillStyle = "rgba(5,5,6,.35)"; g.fillRect(-60, -60, W + 120, H + 120); g.restore();
+      const pts = curve([[W / 2, -80], [W / 2 + Math.sin(t * 1.7) * 26, 260], [W / 2 + Math.sin(t * 1.7 - .6) * 34, 560]], 80); cord(g, pts, 34, { to: out(part(u, .1, 1.1)) });
+      const tag = part(u, .8, 1.3); if (tag > 0) { const x = W / 2 + Math.sin(t * 1.7 - .6) * 34; g.save(); g.translate(x, 560); g.rotate(Math.cos(t * 1.7 - .6) * .045); g.scale(over(tag), over(tag)); card(g, -400, 0, 800, 330, 34, PAPER); g.fillStyle = tone(DYE.madder[0], "#000000", .25); g.beginPath(); g.arc(0, 44, 15, 0, TAU); g.fill();
+        say(g, "Your name", -340, 120, { size: 44, align: "left", wide: false, weight: 540, color: "#6B665D" }); const n = Math.floor(clamp((t - s.captain.at - .25) / .06, 0, 14)), typed = "Captain Noodle".slice(0, n); say(g, typed, -340, 214, { size: 74, align: "left", color: INK });
+        if (n < 14 || t % 1 < .5) { g.fillStyle = DYE.madder[0]; g.fillRect(-334 + wide(g, typed, { size: 74 }), 154, 6, 72); } g.fillStyle = "#7C776D"; g.fillRect(-340, 252, 680, 4); g.restore(); }
+    }
+    for (const [x, y, z, v, a] of dust) { g.fillStyle = `rgba(255,240,220,${.12 + .12 * Math.sin(t * .8 + a)})`; g.beginPath(); g.arc((x + Math.sin(t * .3 + a) * 40 + W) % W, (y - t * v % H + H) % H, z, 0, TAU); g.fill(); }
+    g.restore();
+    if (t < s.title.at - .1) { g.fillStyle = "#000"; g.fillRect(0, 0, W, 150); g.fillRect(0, H - 150, W, 150); }
+    spoken(g, t, { y: 1440, size: 88, words: 5 });
+    if (closing(g, t, s.title.at - .35)) { const u = part(t, s.rated.at, s.rated.at + .3); if (u) { g.save(); g.translate(W / 2 - 30, 1540); g.rotate(-.05); g.scale(mix(2, 1, into(u)), mix(2, 1, into(u))); g.globalAlpha = u; card(g, -250, -70, 500, 132, 12, "#0B0A09"); g.strokeStyle = CREAM; g.lineWidth = 6; g.strokeRect(-236, -56, 472, 104); say(g, "Rated F: for free", 0, 13, { size: 46 }); g.restore(); } }
+  } };
+} });
+</script>

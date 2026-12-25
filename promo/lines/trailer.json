@@ -1,0 +1,11 @@
+[
+ { "id": "world", "voice": "am_onyx", "speed": 0.82, "gap": 1.1, "say": "In a world, where every app wants your phone number." },
+ { "id": "mail", "voice": "am_onyx", "speed": 0.82, "gap": 0.55, "say": "Your e-mail." },
+ { "id": "shoe", "voice": "am_onyx", "speed": 0.82, "gap": 0.5, "say": "Your birthday. Probably your shoe size." },
+ { "id": "one", "voice": "am_onyx", "speed": 0.8, "gap": 1.2, "say": "One messenger, asked for a name." },
+ { "id": "any", "voice": "am_onyx", "speed": 0.85, "gap": 0.7, "say": "Any name." },
+ { "id": "captain", "voice": "af_bella", "speed": 1.05, "gap": 0.5, "say": "Even Captain Noodle?" },
+ { "id": "even", "voice": "am_onyx", "speed": 0.8, "gap": 0.55, "say": "Even, Captain Noodle.", "show": "Even Captain Noodle." },
+ { "id": "title", "voice": "am_onyx", "speed": 0.8, "gap": 1.3, "say": "Wagtongue.", "show": "" },
+ { "id": "rated", "voice": "am_onyx", "speed": 0.9, "gap": 0.9, "say": "Rated F. For free.", "show": "" }
+]
