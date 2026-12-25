@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -222,7 +223,8 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        val h = if (call) maxOf(face + 10.dp, if (two) 40.dp * fs else 48.dp * fs) else if (two) 40.dp * fs else 48.dp * fs
+        val high = maxOf((if (two) 40.dp else 48.dp) * fs, lineHigh(Type.labelSmall) + lineHigh(Type.meta) + 7.dp) // the note stays above the light of the turn, with the largest letters too
+        val h = if (call) maxOf(face + 10.dp, high) else high
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(
@@ -309,10 +311,14 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
     }
 }
 
+/** How high one line of [s] is. Large sizes grow less than small ones, but a line stays as high as its letters ask for. */
+@Composable
+private fun lineHigh(s: TextStyle): Dp = with(LocalDensity.current) { s.fontSize.toDp() } * (s.lineHeight.value / s.fontSize.value)
+
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = with(LocalDensity.current) { Type.bodySmall.fontSize.toDp() * (Type.bodySmall.lineHeight.value / Type.bodySmall.fontSize.value) * 2 } + 4.dp // with large text a line stays as high as its letters ask for
+    val h = lineHigh(Type.bodySmall) * 2 + 4.dp
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
