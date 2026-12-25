@@ -52,10 +52,17 @@ class DeliveryTest {
     }
 
     private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) =
-        try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: line ${LinkService.on}, google ${delivery.viaGoogle.value}, wake phones ${relay.count("wakePhones")}", x) }
+        try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: line ${LinkService.on}, google ${delivery.viaGoogle.value}, wake phones ${relay.count("wakePhones")}, app on screen ${bench.graph.visible.value}, held ${delivery.holding.value}, call ${bench.graph.calls.busy.value}, line wanted ${e.wanted.value}, line ${e.online.value}", x) }
 
-    /** The app's own clock goes on; the test machine does not move it by itself. */
-    private fun time(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+    /** The app's own clock goes on; the test machine does not move it by itself. In one step: drawing every picture in between takes longer than the time itself. */
+    private fun time(ms: Long) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(ms)); shadowOf(android.os.Looper.getMainLooper()).idle() }
+
+    /** The app is left; the line closes after a moment. */
+    private fun leave() {
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        until("the app has noticed that it was left") { time(1_000); !bench.graph.visible.value }
+        until("the line is closed", 40) { time(2_000); e.online.value == Online.OFF }
+    }
 
     private var line: org.robolectric.android.controller.ServiceController<LinkService>? = null
 
@@ -75,8 +82,7 @@ class DeliveryTest {
         assertFalse("no permanent notification", permanent())
         // The app is left: the line closes after a moment; a message from somebody wakes the phone through Google.
         val c = contact()
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        until("the line is closed", 40) { time(500); e.online.value == Online.OFF }
+        leave()
         rule.work { c.e.chats.send(bench.phone.id, "are you there") }
         until("woken through Google") { relay.wakes() == listOf("address-local-user") }
         bench.graph.delivery.hold(Delivery.AFTER_WAKE); e.kick() // what the wake-up does on the phone
@@ -159,8 +165,7 @@ class DeliveryTest {
         assertTrue("no permanent notification because Google is silent for a moment", delivery.viaGoogle.value && !LinkService.on)
         push.address = "address-second"; delivery.newAddress()
         val c = contact()
-        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        until("the line is closed", 40) { time(500); e.online.value == Online.OFF }
+        leave()
         rule.work { c.e.chats.send(bench.phone.id, "to the new address") }
         until("woken at the new address") { relay.wakes() == listOf("address-second") }
     }

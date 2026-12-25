@@ -38,11 +38,18 @@ class InviteArrivesTest {
 
     private fun invitation() = rule.work { other.e.account.friendCode(door = false) }
 
-    /** What the page of the invitation does; then the app comes to the front. */
+    /** What the page of the invitation does; then the app comes to the front, told to the window as Android tells it. */
     private fun copyAndCome(text: String) {
-        clips.setPrimaryClip(ClipData.newPlainText("", text))
-        for (front in listOf(false, true)) { rule.runOnUiThread { rule.activity.window.decorView.dispatchWindowFocusChanged(front) }; rule.waitForIdle() }
+        val clip = ClipData.newPlainText("", text)
+        clip.description.javaClass.getMethod("setTimestamp", Long::class.java).invoke(clip.description, ++copies) // Android notes when something was copied
+        clips.setPrimaryClip(clip)
+        for (front in listOf(false, true)) {
+            rule.runOnUiThread { rule.activity.window.decorView.parent.let { w -> w.javaClass.getMethod("windowFocusChanged", Boolean::class.java).invoke(w, front) } }
+            rule.waitForIdle()
+            assertEquals("the page knows whether it is in front", front, rule.activity.hasWindowFocus())
+        }
     }
+    private var copies = 0L
 
     private fun joinsAndIsConnected() {
         rule.see("Contact will be your first contact")
@@ -68,6 +75,8 @@ class InviteArrivesTest {
         repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
         rule.see("Begin")
         assertEquals("Milk, bread, https://example.com/#h=else", copied)
+        copyAndCome(invitation().web()) // it did look: what is copied next is found
+        rule.see("Contact will be your first contact")
     }
 
     @Test fun theWebAddressOfAnInvitationOpensInTheApp() {
