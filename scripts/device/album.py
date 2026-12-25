@@ -295,6 +295,7 @@ def onboarding():
 
 def connect():
     def go():
+        e2e.heartbeat()  # Google's own line of this phone may have died unseen meanwhile
         for attempt in (1, 2, 3):  # the paste on the emulator sometimes brings nothing
             front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); take('people-invitation', 'Copy', private=True)
             sh('logcat -c', ok=False); tap('Copy', exact=True); time.sleep(2)
@@ -718,12 +719,13 @@ def settings():
         section('Privacy'); take('settings-privacy', 'What others see'); up(); up(); take('settings-privacy-more', pause=1)
     do('settings-privacy settings-privacy-more', privacy)
 
-    for key, name, word in (('settings-chats', 'Chats', 'Disappearing messages'), ('settings-connection', 'Connection', 'Stay connected'), ('settings-assistant', 'Assistant', 'Assistant'), ('settings-about', 'About', 'Open-source')):
+    for key, name, word in (('settings-chats', 'Chats', 'Disappearing messages'), ('settings-connection', 'Connection', 'Without Google'), ('settings-assistant', 'Assistant', 'Assistant'), ('settings-about', 'About', 'Open-source')):
         do(key, lambda: (section(name), take(key, word)))
 
     def look():
         section('Text size and look'); take('settings-look', 'Text size'); press('Night'); time.sleep(2); home(A); take('settings-night', 'Contact')
-        section('Text size and look'); press('Device'); press('Wallpaper'); time.sleep(2); take('settings-wallpaper', 'Plain weave')
+        section('Text size and look'); press('Wallpaper', exact=False); time.sleep(2); take('settings-wallpaper', 'Plain weave')
+        section('Text size and look'); emu.swipe(540, 800, 540, 1900, 300); time.sleep(1); tap('Device', exact=True)
     do('settings-look settings-night settings-wallpaper', look)
 
 
