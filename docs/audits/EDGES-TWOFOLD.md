@@ -9,8 +9,8 @@ the service, so those cases come first; then the hand, what is seen and said, th
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
 | Somebody reads everything the service sends, in every phase, from every seat | a pattern is there only while its cloth lies open or was found | pairs.test.ts: a pattern under a folded cloth is in no view, no event and no list, whatever happens |
-| The two that folded back, looked for afterwards in every answer: page, list, action, connection | in none | pairs.live.test.ts: the patterns of the two that folded back are in no answer afterwards: page opened, list, action, connection |
-| Somebody who is not at the table, or has left it, asks for it | not found, also while two lie open | pairs.live.test.ts: a person who is not at the table sees nothing, and whoever left neither |
+| The two that folded back, looked for afterwards in every answer: page, list, action, connection | in none | pairs_live.test.ts: the patterns of the two that folded back are in no answer afterwards: page opened, list, action, connection |
+| Somebody who is not at the table, or has left it, asks for it | not found, also while two lie open | pairs_live.test.ts: a person who is not at the table sees nothing, and whoever left neither |
 | The computer player could look | it plays the same when what it has not seen is exchanged under its hands | pairs.test.ts: a computer player knows only what was shown: exchanging what it has not seen or has forgotten changes nothing it does |
 | A draught says which two change places | the places alone; both may have the same pattern, or it would tell that they differ | pairs.test.ts: a draught takes any two folded cloths, also two of the same pattern: it tells nothing |
 | The phone itself knows more than it shows | it is told nothing, at any step of a whole game | `TwofoldTableTest.aWholeGameAgainstTheApp` |
@@ -21,16 +21,16 @@ the service, so those cases come first; then the hand, what is seen and said, th
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| A third touch, by the same person or another | refused by the service; the screen sends nothing | pairs.live.test.ts: while two that differ lie open nobody can turn a third; then they fold back and the next person has the turn; `TwofoldTest.nothingIsTurnedWhileTwoLieOpen` |
+| A third touch, by the same person or another | refused by the service; the screen sends nothing | pairs_live.test.ts: while two that differ lie open nobody can turn a third; then they fold back and the next person has the turn; `TwofoldTest.nothingIsTurnedWhileTwoLieOpen` |
 | Touches during the lock, and then the turn is mine again | they are forgotten, nothing opens by itself | `TwofoldTest.nothingIsTurnedWhileTwoLieOpen` |
 | No word comes that they folded back | the screen folds them at their time, asks for the table a few times, and stops asking | `TwofoldTest.theLockEndsByItself` |
 | Movement is switched off during the lock | it ends all the same | `TwofoldTest.withoutMovementTheLockEndsToo` |
 | The connection breaks during the lock | folded back here, and the game goes on when it is back | `TwofoldTableTest.theLockEndsWithoutAConnection` |
 | The app was ended during the lock and is opened without a connection | the two are not shown again as if they had just been turned | `TwofoldTest.openedAgainLater` |
-| The service starts anew during the lock | they are still open, and fold back at the time that was set | pairs.live.test.ts: the service is restarted while two lie open: they are still open, and fold back at their time |
+| The service starts anew during the lock | they are still open, and fold back at the time that was set | pairs_live.test.ts: the service is restarted while two lie open: they are still open, and fold back at their time |
 | App and service both start anew | nobody is locked out | `TwofoldTableTest.everythingStartedAnewInTheMiddle` |
 | The table is opened by somebody while two lie there | both are seen until they fold back | `TwofoldTableTest.openedWhileTwoLieOpen` |
-| Whoever turned them leaves during the lock | they fold at once, the next one goes on; another one leaving does not make the moment longer | pairs.live.test.ts: the person who missed leaves while two lie open: they fold at once and the next one goes on; another one leaving changes nothing about the moment |
+| Whoever turned them leaves during the lock | they fold at once, the next one goes on; another one leaving does not make the moment longer | pairs_live.test.ts: the person who missed leaves while two lie open: they fold at once and the next one goes on; another one leaving changes nothing about the moment |
 | Three touches in the same moment, from several hands or phones | two cloths, never three | `TwofoldTableTest.threeTouchesAtOnceAreTwoCloths` |
 
 ## The rules, at the service
@@ -43,9 +43,9 @@ the service, so those cases come first; then the hand, what is seen and said, th
 | Whole games at every size, thousands of them | they end, every pair is found once | pairs.test.ts: whole games: they always end, the pairs add up, nothing is lost |
 | A saved game contradicts itself | refused instead of played on | pairs.test.ts: a snapshot that does not fit together is refused |
 | Saved and read again after every single touch | goes on exactly there | pairs.test.ts: a snapshot goes on exactly where it was, in every phase |
-| The same touch arrives twice, the first answer was lost on the way | one cloth | pairs.live.test.ts: the same touch sent twice turns one cloth |
-| Nobody at the table touches anything any more | the app turns any folded cloth, and the game comes to its end | pairs.live.test.ts: people whose time runs out: the app turns any cloth for them, and the whole game comes to its end |
-| Alone with a timer switched on | nobody is hurried, nobody is waited for | pairs.live.test.ts: computer players finish a table by themselves, and alone there is neither a clock nor anybody to wait for |
+| The same touch arrives twice, the first answer was lost on the way | one cloth | pairs_live.test.ts: the same touch sent twice turns one cloth |
+| Nobody at the table touches anything any more | the app turns any folded cloth, and the game comes to its end | pairs_live.test.ts: people whose time runs out: the app turns any cloth for them, and the whole game comes to its end |
+| Alone with a timer switched on | nobody is hurried, nobody is waited for | pairs_live.test.ts: computer players finish a table by themselves, and alone there is neither a clock nor anybody to wait for |
 | A misbehaving source of chance | no crash, no endless search | pairs.test.ts: a misbehaving source of chance does no harm |
 
 ## The hand
