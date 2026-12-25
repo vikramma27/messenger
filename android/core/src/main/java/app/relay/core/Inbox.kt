@@ -9,6 +9,7 @@ internal class Inbox(private val e: Engine) {
     suspend fun take(f: Frame, socket: Api.Socket) {
         when (f.type) {
             "msgs" -> {
+                val was = e.caughtUp.value
                 e.caughtUp.value = false
                 for (d in f.msgs) open(d)
                 if (owed.isNotEmpty()) {
@@ -17,6 +18,7 @@ internal class Inbox(private val e: Engine) {
                     e.tx { with(e) { all.forEach { (to, ids) -> post(Receipts(false, ids), listOf(to.first), group = to.second) } } }
                 }
                 f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
+                if (was) e.caughtUp.value = true // the service says "idle" only after what had waited there, not after each message on the open line
             }
             "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))); socket.fresh() }
             "live" -> if (f.id.isNotEmpty() && f.seat >= 0) e.emit(Event.Signal(f.id, f.seat, f.what, f.value))

@@ -132,6 +132,19 @@ class WakeTest {
         }
     }
 
+    /** A woken phone sleeps again as soon as it is up to date. It used to wait out its eight seconds once a message had come over the open line. */
+    @Test fun aMessageOnTheOpenLineLeavesThePhoneUpToDate() = runBlocking {
+        val (a, b) = pair()
+        until("up to date after getting to know each other") { b.e.caughtUp.value }
+        repeat(3) { n ->
+            a.e.chats.send(b.id, "message $n")
+            until("it arrives") { b.text(a.id).any { it.body == "message $n" } }
+            until("up to date again", 5) { b.e.caughtUp.value }
+        }
+        again(b)
+        until("and after a new line", 10) { b.e.caughtUp.value }
+    }
+
     @Test fun aLineThatLivesIsLeftAlone() = runBlocking {
         val (_, b) = pair()
         until("caught up") { b.e.caughtUp.value }
