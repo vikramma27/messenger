@@ -332,17 +332,18 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
     }
 }
 
-/** A round button with its name under it, so that nobody has to guess. */
+/** A round button with its name under it, so that nobody has to guess. The name keeps clear of the round corners, which would cut its last letter. */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, onLong: (() -> Unit)? = null, actions: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) = Column(
-    Modifier.widthIn(min = 64.dp).clip(Shape.m)
+private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, modifier: Modifier = Modifier.widthIn(min = 64.dp), onLong: (() -> Unit)? = null, actions: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) = Column(
+    modifier.clip(Shape.s)
         .then(if (onLong == null) Modifier.clickable(onClickLabel = name, role = Role.Button, onClick = onClick) else Modifier.combinedClickable(onClickLabel = name, role = Role.Button, onLongClick = onLong, onClick = onClick))
-        .semantics { if (actions.isNotEmpty()) customActions = actions.map { (n, act) -> androidx.compose.ui.semantics.CustomAccessibilityAction(n) { act(); true } } },
+        .semantics { if (actions.isNotEmpty()) customActions = actions.map { (n, act) -> androidx.compose.ui.semantics.CustomAccessibilityAction(n) { act(); true } } }
+        .padding(bottom = 6.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
     Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
-    Say(name, Type.caption, color = label, lines = 1)
+    Say(name, Type.caption, color = label, lines = 2, align = TextAlign.Center) // the second line only where the first is too narrow
 }
 
 @Composable
@@ -531,19 +532,20 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
     val looks = listOf("Front camera" to { lens(true) }, "Back camera" to { lens(false) }, (if (c.sharing) "Stop sharing your screen" else "Share your screen") to { onShare(!c.sharing) })
     Column(Modifier.fillMaxWidth().widthIn(max = 560.dp).clip(Shape.sheet).background(p.bg).padding(top = 18.dp).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceEvenly) {
-            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            val share = Modifier.weight(1f) // five equal parts, or the last one is squeezed on a narrow phone
+            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, modifier = share, onClick = act)
             flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", c.muted) { calls.mute(!c.muted) }
             flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
             // A long press chooses what the others see; the screen is shared from there, out of the way. Screen readers get the same as actions.
-            Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text,
+            Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text, modifier = share,
                 onLong = { tick.play(app.relay.ui.Tap.LONG); seen = true }, actions = looks) { onCamera(!c.camera) }
             flat(R.drawable.ic_more_vert, "More", false) { more = true }
-            Round(R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger) { calls.hangUp() }
+            Round(R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger, modifier = share) { calls.hangUp() }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(12.dp))
     }
     if (seen) Sheet({ seen = false }) {
         Say("What the others see", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
