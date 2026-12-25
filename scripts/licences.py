@@ -52,7 +52,7 @@ def licence(group, name, version, depth=0):
 
 
 BRAIN = ROOT / "android/app/src/main/java/app/relay/ai/Brain.kt"
-MODEL = re.compile(r'Model\("([^"]+)", "([^"]+)", "[^"]*", "(https://huggingface\.co/([^/]+)/([^/]+)/[^"]+)",\s*([\d_]+), "[0-9a-f]{64}", (\d+), [\d_]+(?:, (?:licence = )?"([^"]+)")?(?:, [^)]*)?\)')
+MODEL = re.compile(r'Model\("([^"]+)", "([^"]+)", (?:"[^"]*"|[A-Z_]+), "(https://huggingface\.co/([^/]+)/([^/]+)/[^"]+)",\s*([\d_]+), "[0-9a-f]{64}", (\d+), [\d_]+(?:, (?:licence = )?"([^"]+)")?(?:, [^)]*)?\)')
 MAKERS = {"Qwen": "Alibaba Cloud (Qwen team)", "Gemma": "Google DeepMind", "Whisper": "OpenAI"}
 LICENCES = {"apache-2.0": ("Apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0"), "mit": ("MIT", "https://opensource.org/license/mit")}
 
@@ -65,6 +65,8 @@ def models():
         short, link = LICENCES.get(lic.lower(), (lic, ""))
         maker = next((v for k, v in MAKERS.items() if name.startswith(k)), "")
         found.append((name, maker, f"{size / 1e9:.2f} GB", f"[{house}/{repo}](https://huggingface.co/{house}/{repo})", f"[{short}]({link})" if link else short))
+    if len(found) != len(re.findall(r'Model\("[^"]+", "', BRAIN.read_text(encoding="utf-8"))):
+        sys.exit("A model in " + str(BRAIN) + " is written in a way this script does not read")
     if not found:
         sys.exit("No model found in " + str(BRAIN))
     notes = (ROOT / "scripts/licence-notes.txt").read_text(encoding="utf-8")
