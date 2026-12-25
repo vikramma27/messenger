@@ -425,6 +425,33 @@ class TalkTest {
         until("runs out without a word", 40) { b.e.live.value[a.id]?.online == false }
     }
 
+    /**
+     * A break in the connection wipes what a phone knows of the others, and what is said before the new one stands is lost. Both must see
+     * each other again within seconds, or neither "online" nor "typing" shows for a minute after every change of network.
+     */
+    @Test fun aNewConnectionFindsBothThereAgain() = runBlocking {
+        val (a, b) = pair()
+        b.e.open.value = a.id
+        a.e.chats.hereIAm(listOf(b.id))
+        until("both there") { a.e.live.value[b.id]?.online == true && b.e.live.value[a.id]?.online == true }
+        a.e.wanted.value = false
+        until("the connection is gone") { a.e.online.value == Online.OFF && a.e.live.value.isEmpty() }
+        a.e.chats.hereIAm(listOf(b.id)) // the person comes back: said before the connection stands
+        a.e.wanted.value = true
+        until("the other is seen again", 12) { a.e.live.value[b.id]?.online == true }
+        a.e.chats.typed(b.id)
+        until("and typing arrives") { (b.e.live.value[a.id]?.typingUntil ?: 0) > b.e.now() }
+        // Who left the screen stays away, also when a connection comes and goes behind it.
+        a.e.chats.hereIAm(listOf(b.id), online = false)
+        until("gone") { b.e.live.value[a.id]?.online == false }
+        a.e.wanted.value = false
+        until("gone too") { a.e.online.value == Online.OFF }
+        a.e.wanted.value = true
+        until("connected") { a.e.online.value == Online.ON }
+        delay(2_500)
+        assertEquals("nobody is said to be there", false, b.e.live.value[a.id]?.online)
+    }
+
     private suspend fun quiet(p: Phone) = until("nothing waits") { p.e.dao.outboxFlow().first() == 0 }
 
     @Test fun aRefusedMessageSaysWhyAndTryAgainSendsIt() = runBlocking {

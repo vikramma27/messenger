@@ -42,13 +42,17 @@ class StrandAppTest {
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message")
         rule.work { other.e.chats.hereIAm(listOf(me)); until("both there") { other.e.live.value[me]?.online == true && e.live.value[other.id]?.online == true } }
     }
+    /** Writes like a person, key after key, until it is seen here: a single sign may fall into the moment of a new connection. */
+    private fun types(seen: String) = rule.waitUntil(20_000) {
+        other.e.chats.typed(me)
+        rule.onAllNodes(hasText(seen, substring = true) or hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+    }
     private fun moving() { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
     private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
 
     @Test fun whoWritesIsSaidOnceAndRunsOutByItself() {
         talk()
-        rule.work { other.e.chats.typed(me) }
-        rule.see("Contact is typing")
+        types("Contact is typing")
         rule.see("typing…")
         rule.work { other.e.chats.making(me, Writes.VOICE) }
         rule.see("Contact is recording a voice message")
@@ -61,8 +65,7 @@ class StrandAppTest {
         rule.work { other.e.chats.send(me, "hello there") }
         rule.see("hello there")
         talk(); rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see("Chats")
-        rule.work { other.e.chats.typed(me) }
-        rule.see("typing…")
+        types("typing…")
     }
 
     @Test fun theThreadBecomesTheMessageWithoutAJump() {
@@ -70,7 +73,7 @@ class StrandAppTest {
         rule.work { other.e.chats.send(me, "the first one") }
         talk()
         rule.see("the first one")
-        rule.work { other.e.chats.typed(me) }
+        types("Contact is typing")
         val strand = rule.see("Contact is typing").fetchSemanticsNode().boundsInRoot
         rule.mainClock.autoAdvance = false
         repeat(40) { rule.mainClock.advanceTimeByFrame() } // the row has grown
