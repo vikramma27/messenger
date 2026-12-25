@@ -1,8 +1,12 @@
 package app.relay
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Bond
 import app.relay.core.Invite
@@ -23,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 
 /** The first minutes of a new person, and all that can come in between: a name that is taken, no network, a wrong link, the app ended half way. */
@@ -103,6 +108,30 @@ class StartEdgesTest {
         rule.tap("Continue")
         rule.see("Let it reach you")
         assertEquals("local_user_typed", e.me.value!!.handle)
+    }
+
+    /** Refused, and refused again: the page says where it can be changed, sees the change when the person comes back, and never stands in the way. */
+    @Test fun refusedNotificationsLeadToTheSettingsAndNothingStandsInTheWay() {
+        rule.work { e.account.join(relay.door(), "local_user", "Local User") }
+        rule.see("1 of 4")
+        rule.tap("Allow")
+        val asked = shadowOf(rule.activity).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), asked.requestedPermissions.toList())
+        rule.runOnUiThread { rule.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED)) }
+        rule.see("Open settings")
+        rule.shot("start-notifications-refused")
+        rule.tap("Open settings")
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, generateSequence { shadowOf(app).nextStartedActivity }.map { it.action }.lastOrNull())
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS) // done on Android's page
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.gone("Let it reach you \u00b7 1 of 4") // seen by itself
+        repeat(4) { if ("Not now" in rule.words()) { rule.tap("Not now"); rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle() } }
+        rule.see("The rest, when you first need them")
+        rule.shot("start-the-rest")
+        rule.tap("Start")
+        rule.see("No threads yet", 40)
     }
 
     /** Whatever the service refuses is told in words of its own, never as a code. The codes are read from the service's source. */

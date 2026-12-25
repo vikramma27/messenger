@@ -9,23 +9,23 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 
 | case | what happens now | verdict | what was done |
 |---|---|---|---|
-| Handle taken at sign-up | `Refused handle_taken`; a made-up handle gets new digits, an own one is marked (ui/Onboarding.kt:179) | right | - |
-| No connection at sign-up | "No connection to the service..." (ui/Words.kt:58); nothing half made: the account is written only after `register` (core/Accounts.kt:49-52) | right | - |
-| 20 sign-ups a day per address | `signup_today` (cloud/src/home.ts:456) explained with a way out: "tomorrow, or over mobile data" (ui/Words.kt:33) | right | - |
-| Service full | `signup_full` and `quota_exceeded` each have a sentence (ui/Words.kt:35,38) | right | - |
-| Invitation opened before sign-up | kept in `invited` (saveable), goes to the mark (ui/Onboarding.kt:118-124); the inviter becomes the first contact after joining (core/Accounts.kt:55-56) | right | - |
-| Invitation opened after sign-up, intro not finished | the door waits and is handled once the chats show (ui/Root.kt:95,139) | right | - |
-| Device code of another phone opened with the camera app before sign-up | nothing happened: `take` ignored it (ui/Onboarding.kt:124) | wrong | linking starts as if scanned in the app (ui/Onboarding.kt, LaunchedEffect(link)); emulator step 3 |
-| Device code opened on a phone that has an account | "This link is not an invitation, or it is damaged." | better | says "This code links a device. Open it on the new phone" (ui/Root.kt:139) |
-| A link that is no invitation, opened before sign-up | nothing said | wrong | "That is not an invitation..." on the first page |
-| Invitation of another service | sheet "This invitation is not for this app" (ui/Onboarding.kt:215) | right | - |
+| Handle taken at sign-up | `Refused handle_taken`; a made-up handle gets new digits, an own one is marked (ui/Onboarding.kt:179) | right | PeopleEdgesTest.aHandleThatIsTakenIsRefusedAndAnotherOneIsFree, StartEdgesTest.aHandleThatIsTakenIsSaidAndAnotherOneGoes |
+| No connection at sign-up | "No connection to the service..." (ui/Words.kt:58); nothing half made: the account is written only after `register` (core/Accounts.kt:49-52) | right | PeopleEdgesTest.aSignUpWithoutAConnectionLeavesNothingHalfMade, StartEdgesTest.withoutAConnectionNothingIsLostAndTheSecondTryWorks |
+| 20 sign-ups a day per address | `signup_today` (cloud/src/home.ts:456) explained with a way out: "tomorrow, or over mobile data" (ui/Words.kt:33) | right | StartEdgesTest.everyRefusalOfTheServiceHasASentence; cloud.test.ts: an address may sign up only a few times a day, also after a restart or eviction |
+| Service full | `signup_full` and `quota_exceeded` each have a sentence (ui/Words.kt:35,38) | right | StartEdgesTest.everyRefusalOfTheServiceHasASentence; cloud.test.ts: the account ceiling closes sign-up, but an owner invitation still works |
+| Invitation opened before sign-up | kept in `invited` (saveable), goes to the mark (ui/Onboarding.kt:118-124); the inviter becomes the first contact after joining (core/Accounts.kt:55-56) | right | InviteArrivesTest.theWebAddressOfAnInvitationOpensInTheApp |
+| Invitation opened after sign-up, intro not finished | the door waits and is handled once the chats show (ui/Root.kt:95,139) | right | StartEdgesTest.anInvitationOpenedBeforeTheStartIsFinishedWaitsForItsEnd |
+| Device code of another phone opened with the camera app before sign-up | nothing happened: `take` ignored it (ui/Onboarding.kt:124) | wrong | linking starts as if scanned in the app (ui/Onboarding.kt, LaunchedEffect(link)); emulator step 3; PeopleAppTest.aDeviceCodeFromOutsideStartsLinkingAndHearsStop |
+| Device code opened on a phone that has an account | "This link is not an invitation, or it is damaged." | better | says "This code links a device. Open it on the new phone" (ui/Root.kt:139); PeopleAppTest.aDeviceCodeOnAPhoneWithAnAccountSaysWhereItBelongs |
+| A link that is no invitation, opened before sign-up | nothing said | wrong | "That is not an invitation..." on the first page; StartEdgesTest.aLinkThatIsNoInvitationIsSaid |
+| Invitation of another service | sheet "This invitation is not for this app" (ui/Onboarding.kt:215) | right | StartEdgesTest.anInvitationOfAnotherServiceIsSaid |
 | Rotation during sign-up / restore / linking | the activity handles configuration changes itself (AndroidManifest.xml:80), nothing restarts | right | - |
-| App killed during sign-up | typed name, handle and mark survive (rememberSaveable); an account made just before the end goes on to permissions (ui/Onboarding.kt:128) | right | - |
+| App killed during sign-up | typed name, handle and mark survive (rememberSaveable); an account made just before the end goes on to permissions (ui/Onboarding.kt:128) | right | StartEdgesTest.whatWasTypedIsThereAgainWhenAndroidEndedTheApp |
 | App killed or connection lost while a linked phone gets its chats | the phone was linked but stayed without its chats for good: one try only (core/Accounts.kt link) | wrong | the copy is remembered and fetched again at the next connection; `PeopleEdgesTest.aLinkedPhoneGetsItsChatsAfterABreak` |
-| Permissions refused, refused for good | button turns to "Settings" (ui/Onboarding.kt:332), read again on return (`rememberAccess`) | right | - |
-| First start in aeroplane mode | sign-up says "No connection"; restore works offline and leaves the phone signed out with readable chats (core/Accounts.kt:240-252) | right | needs a real phone for the look |
-| Wrong phone clock | all times follow the service's clock (core/Engine.kt:127-143); invitation codes count days by it too | right | - |
-| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | not checked again here |
+| Permissions refused, refused for good | button turns to "Settings" (ui/Onboarding.kt:332), read again on return (`rememberAccess`) | right | StartEdgesTest.refusedNotificationsLeadToTheSettingsAndNothingStandsInTheWay |
+| First start in aeroplane mode | sign-up says "No connection"; restore works offline and leaves the phone signed out with readable chats (core/Accounts.kt:240-252) | right | needs a real phone for the look; StartEdgesTest.withoutAConnectionNothingIsLostAndTheSecondTryWorks, MoveTest.aBackupOpensWithoutTheService |
+| Wrong phone clock | all times follow the service's clock (core/Engine.kt:127-143); invitation codes count days by it too | right | TalkTest.aMovedClockDoesNotMoveMessages |
+| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | not checked again here; MigrationTest.everyOlderDatabaseBecomesTheOneOfToday |
 
 ## Contacts, requests, blocking, invitations
 
@@ -35,35 +35,35 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | "Remove contact": the question says "The chat stays until you delete it" | the chat and all its messages were erased (core/Chats.kt remove) | wrong (lost data) | the chat stays readable; `PeopleEdgesTest.aRemovedContactsChatStaysReadable` |
 | Unblocking a contact | became a stranger: the chat was dead and they had to ask again, though they were never told (core/Chats.kt block) | wrong | the friendship comes back; a "Bye" sent meanwhile is kept in mind; `PeopleEdgesTest.unblockingAContactKeepsTheFriendship` |
 | Blocking a group admin ("You stay in shared groups") | every packet of the blocked person was dropped, also the group's news: who was removed kept getting this phone's messages (core/Inbox.kt:65) | wrong (privacy) | group news and leaving still count, content stays out; `PeopleEdgesTest.aBlockedAdminStillChangesWhoIsInTheGroup` |
-| Blocked person writes, calls, sees status | dropped (core/Inbox.kt), status only to friends (core/Chats.kt postStory) | right | - |
-| Tapping "Connect" twice / for a friend | friend: only marks verified (core/Chats.kt:492); busy flag on the button | right | - |
-| Request while they also asked me | both ways meet: `accept` (core/Chats.kt:493) | right | - |
-| Handle search, not found or not allowed | "Nobody with this handle can be found..." (ui/People.kt:87) | right | - |
-| Report a person | no such action: there is no moderator behind the service | decided | none: there is no moderator; Block is the honest action, and no text promises a report |
+| Blocked person writes, calls, sees status | dropped (core/Inbox.kt), status only to friends (core/Chats.kt postStory) | right | PeopleEdgesTest.nothingOfABlockedPersonComesThrough, CallTest.aBlockedPersonsCallRingsNowhere |
+| Tapping "Connect" twice / for a friend | friend: only marks verified (core/Chats.kt:492); busy flag on the button | right | PeopleEdgesTest.askingAgainChangesNothing |
+| Request while they also asked me | both ways meet: `accept` (core/Chats.kt:493) | right | PeopleEdgesTest.bothAskAtTheSameMomentAndAreConnected |
+| Handle search, not found or not allowed | "Nobody with this handle can be found..." (ui/People.kt:87) | right | PeopleEdgesTest.aHandleIsFoundOnlyWhileItsOwnerAllowsIt |
+| Report a person | no such action: there is no moderator behind the service | decided | none: there is no moderator; Block is the honest action, and no text promises a report; CANNOT: the action does not exist, by decision; blocking is tested in PeopleEdgesTest |
 | Invitation answered on the inviter's second phone | that phone has no copy of the code and shows a request until the first phone's answer arrives | wrong | codes and their use travel to the other phones (SyncLooks); whichever is on connects (core/Accounts.kt redeem) - GroupEdgesTest.theSecondPhoneAnswersAnInvitationWhileTheFirstIsOff |
 
 ## Groups
 
 | case | what happens now | verdict | what was done |
 |---|---|---|---|
-| Last admin leaves | every phone picks the same new admin (core/Chats.kt memberLeft) | right | - |
-| Removed while writing | the next news marks the chat left; writing fails with "You are no longer in this group." | right | - |
-| More than 50 | refused with "A group can have up to 50 people." in all three ways (create, add, let in) | right | - |
-| Two admins change at once | `rev` decides, the later news wins on every phone (core/Inbox.kt groupState) | right | - |
-| Join link renewed or switched off | old asks are ignored (core/Joins.kt asked) | right | - |
+| Last admin leaves | every phone picks the same new admin (core/Chats.kt memberLeft) | right | PeopleEdgesTest.whenTheLastAdminLeavesEveryPhoneNamesTheSameNewOne |
+| Removed while writing | the next news marks the chat left; writing fails with "You are no longer in this group." | right | PeopleEdgesTest.whoWasRemovedWhileWritingReachesNobody |
+| More than 50 | refused with "A group can have up to 50 people." in all three ways (create, add, let in) | right | PeopleEdgesTest.aGroupHoldsFiftyPeopleAndNotOneMore |
+| Two admins change at once | `rev` decides, the later news wins on every phone (core/Inbox.kt groupState) | right | PeopleEdgesTest.twoAdminsChangingTheGroupAtOnceEndWithOneName |
+| Join link renewed or switched off | old asks are ignored (core/Joins.kt asked) | right | JoinTest.aNewLinkEndsTheOldOneAndALinkCanBeSwitchedOff |
 | Only admins write | not there | better | switch "Only admins write" for admins (ui/Info.kt); the others see why; every receiving phone leaves new messages from others aside; reactions and votes stay (core/Chats.kt setQuiet, core/Inbox.kt) - GroupEdgesTest.onlyAdminsWriteAndEveryPhoneKeepsToIt |
-| Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | wrong | the link names the other admins; asks and answers travel between all admins (GroupDoor), and to who becomes admin or inherits; letting in wins over a decline - GroupEdgesTest (3 tests) |
+| Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | wrong | the link names the other admins; asks and answers travel between all admins (GroupDoor), and to who becomes admin or inherits; letting in wins over a decline - GroupEdgesTest (3 tests); GroupEdgesTest.anAdminWhoCameLaterAndAnAdminWhoLeftAreNoObstacle |
 
 ## Several phones, recovery, account
 
 | case | what happens now | verdict | what was done |
 |---|---|---|---|
-| Phone removed | signed out at once, chats stay readable, can be linked again (core/Accounts.kt removed) | right | - |
-| One phone offline for weeks | messages wait 30 days on the service, then "Not delivered" (core/Engine.kt:532) | right | - |
-| Five devices | "Five devices are linked already" (ui/Devices.kt:77) | right | - |
+| Phone removed | signed out at once, chats stay readable, can be linked again (core/Accounts.kt removed) | right | MoveTest.aRemovedPhoneStopsKeepsItsChatsAndCanBeLinkedAgain |
+| One phone offline for weeks | messages wait 30 days on the service, then "Not delivered" (core/Engine.kt:532) | right | TalkTest.notDeliveredInThirtyDays |
+| Five devices | "Five devices are linked already" (ui/Devices.kt:77) | right | MoveTest.fivePhonesAreLinkedAndTheSixthIsToldWhy |
 | "Stop" on the old phone while linking | the new phone waits out its five minutes | better | the old phone leaves a one-byte stop in the pairing box; the new phone says so at once, no service change - GroupEdgesTest.stopOnTheOldPhoneIsHeardAtOnce, PeopleAppTest |
-| Delete the account offline | nothing deleted, "No connection" | right | - |
-| Restore a backup without the service knowing the account | chats readable, "open again" offered (core/Accounts.kt reopen) | right | - |
+| Delete the account offline | nothing deleted, "No connection" | right | PeopleEdgesTest.deletingTheAccountWithoutAConnectionDeletesNothing |
+| Restore a backup without the service knowing the account | chats readable, "open again" offered (core/Accounts.kt reopen) | right | MoveTest.aBackupOpensWithoutTheService |
 
 ## Settings
 
@@ -76,13 +76,13 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | case | what happens now | verdict | what was done |
 |---|---|---|---|
 | A model is here, another one is downloading (perhaps waiting days for Wi-Fi) | "This needs a language model": the one on the phone was not used (ai/Assistant.kt wake) | wrong | the model that is here answers meanwhile; `AssistantTest.aModelThatIsHereAnswersWhileAnotherComes` |
-| Phone full when "Get it" is tapped | the note about the model was written without a catch: the app could end (ai/Brain.kt:118) | wrong (crash) | "There is not enough free space on this phone." on the list; not testable in Robolectric |
-| "Look again" after Gemini Nano failed to start | the empty answer was kept until a restart (ai/Assistant.kt:119,126) | wrong | looks really again |
-| Rewrite a Tamil or Tanglish text while the chip says English | came back in English (ui/AssistantTab.kt:133) | wrong | stays in the text's own language; "Shorter" keeps the language of the answer |
-| Ask about / draft a reply for a chat with no written message | an empty text went to the model, which could invent | wrong | says there is no written message to read |
-| Assistant switched off | every entry point checks it; downloads stop | right | - |
-| Download broken, app killed | continues from the part file, every byte checked (ai/Brain.kt:123-146) | right | - |
-| Download failed while the Assistant tab is open | the reason shows only on the settings list | better | small, in a screen file app-motion changes |
-| Half a download | cannot be removed from the app | better | small: a "Remove" for the part file |
-| HTTP 429 from the model site | read as "no longer offered" (work/ModelWork.kt:52) | wrong | only 401, 403, 404, 410 mean gone; the rest is tried again |
-| Too little memory, Nano busy, recogniser never answers | needs a real phone | - | - |
+| Phone full when "Get it" is tapped | the note about the model was written without a catch: the app could end (ai/Brain.kt:118) | wrong (crash) | "There is not enough free space on this phone." on the list; not testable in Robolectric; AssistantTest.aFullPhoneSaysSoWhenAModelIsFetched |
+| "Look again" after Gemini Nano failed to start | the empty answer was kept until a restart (ai/Assistant.kt:119,126) | wrong | looks really again; AssistantTest.aRefusedStartOfTheBuiltInModelIsTriedAgain |
+| Rewrite a Tamil or Tanglish text while the chip says English | came back in English (ui/AssistantTab.kt:133) | wrong | stays in the text's own language; "Shorter" keeps the language of the answer; AssistantTest.aRewriteStaysInTheLanguageOfTheText |
+| Ask about / draft a reply for a chat with no written message | an empty text went to the model, which could invent | wrong | says there is no written message to read; AssistantTest.aChatWithoutWrittenMessagesIsNotGuessedAbout |
+| Assistant switched off | every entry point checks it; downloads stop | right | AssistantTest.staysSilentWhenOff |
+| Download broken, app killed | continues from the part file, every byte checked (ai/Brain.kt:123-146) | right | AssistantTest.downloadGoesOnAndIsChecked |
+| Download failed while the Assistant tab is open | the reason shows only on the settings list | better | small, in a screen file app-motion changes; PeopleAppTest.theAssistantTabSaysWhyADownloadFailed |
+| Half a download | cannot be removed from the app | better | small: a "Remove" for the part file; PeopleAppTest.aHalfDownloadedModelCanBeRemoved |
+| HTTP 429 from the model site | read as "no longer offered" (work/ModelWork.kt:52) | wrong | only 401, 403, 404, 410 mean gone; the rest is tried again; AssistantTest.aBusyModelSiteIsTriedAgain |
+| Too little memory, Nano busy, recogniser never answers | needs a real phone | - | PHONE: the built-in model and the recogniser of the phone's maker exist on real phones only |

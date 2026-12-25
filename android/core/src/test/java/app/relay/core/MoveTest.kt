@@ -171,6 +171,28 @@ class MoveTest {
         assertEquals(2, a.e.account.devices().devices.size)
     }
 
+    @Test fun fivePhonesAreLinkedAndTheSixthIsToldWhy() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val more = (2..5).map { i -> phone("Phone $i").also { link(a, it); it.online() } }
+        assertEquals(5, a.e.account.devices().devices.size)
+        b.e.chats.send(a.id, "to all five")
+        until("all five have it") { (more + a).all { p -> p.text(b.id).any { it.body == "to all five" } } }
+
+        val n = phone("Phone 6")
+        val code = a.e.account.openLink()
+        val joining = async { runCatching { n.e.account.link(code) {} } }
+        a.e.account.admit(code, a.e.account.awaitNewcomer(code)!!, history = false)
+        assertEquals("too_many_devices", (joining.await().exceptionOrNull() as? Refused)?.code)
+        assertNull("no account half made", n.e.me.value)
+        n.down(); n.up() // ended and started again
+        assertNull("and none after a new start", n.e.me.value)
+        assertEquals(5, a.e.account.devices().devices.size)
+
+        a.e.account.removeDevice(more.last().e.me.value!!.device) // one goes, and there is room again
+        link(a, n); n.online()
+        assertEquals(a.id, n.id)
+    }
+
     @Test fun aBackupOpensWithoutTheService() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val g = a.e.chats.send(b.id, "kept")

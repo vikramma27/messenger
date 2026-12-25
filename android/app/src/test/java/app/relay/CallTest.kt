@@ -299,6 +299,22 @@ class CallTest {
         } finally { c.phone.close() }
     }
 
+    /** Who is blocked rings nowhere, and is not told why: for them it is a call nobody takes. */
+    @Test fun aBlockedPersonsCallRingsNowhere() {
+        work { b.phone.e.chats.block(a.phone.id, true) }
+        a.ring(b.phone.id, false)
+        val from = System.nanoTime()
+        wait("a few seconds of ringing") { assertTrue("it rings at who blocked", b.free()); System.nanoTime() - from > 4_000_000_000 }
+        a.calls.hangUp()
+        wait("over") { a.call == null || a.call?.stage == Stage.OVER }
+        assertTrue("no missed call is shown either", work { b.phone.e.dao.callsFlow().first() }.isEmpty())
+        work { b.phone.e.chats.block(a.phone.id, false) }
+        wait("free again") { a.free() }
+        a.ring(b.phone.id, false)
+        wait("after unblocking it rings") { b.call?.stage == Stage.ASKING }
+        b.calls.decline()
+    }
+
     // ---- three phones
 
     /** A third phone, a group of all three made by A, and the test. B and C know each other only when [friends]. */
