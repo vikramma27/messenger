@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -593,6 +592,9 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
 
     val result = game.obj("result")
     val winners = if (over) result?.ints("winners").orEmpty() else emptyList()
+    // It can end in the middle: everybody but one has left. Then nothing is finished, and nobody is told so.
+    val cut = over && edges.any { it < 0 }
+    val gone = players.filter { it.flag("out") }.map { it.int("seat") }
     val fresh = plan.pinsAt >= 0
     val shownTurn = if (reel.playing && !plan.mine) (events.firstOrNull { it.seat >= 0 }?.seat ?: turn) else turn
     val mineNow = myTurn && live
@@ -603,7 +605,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         light = if (!over && shownTurn >= 0) seatColor(shownTurn) else c.text2,
         opening = if (fresh) t.id else null,
         cast = players.map { it.int("seat") to who(it.int("seat")) },
-        ending = if (over && t.status == "done") finishOf("boxes", newest.obj("result"), names, me, if (me in winners) "${hemlinePoints(won)}, sewn into one quilt." else "The quilt is finished.") else null,
+        ending = if (over && t.status == "done") finishOf("boxes", newest.obj("result"), names, me, if (cut) (if (gone.size == 1) "${who(gone[0])} left." else "The others left.") + (if (me in winners) " The cloth is yours." else "") else if (me in winners) "${hemlinePoints(won)}, sewn into one quilt." else "The quilt is finished.") else null,
         ready = !reel.playing,
         header = header,
         controlsHeight = 112.dp,
@@ -621,13 +623,13 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 .pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); hand.value(this, down) } }) {
                 // How far the cloth has become a quilt: 0 in the hoop, 1 finished. Read while drawing only.
                 fun lifted(ms: Long) = if (!over) 0f else if (ms == REST || plan.quiltAt < 0) 1f else inOut(span(ms, plan.quiltAt, plan.quiltAt + QUILT))
-                // Beside the keys the banner comes down over the cloth: the quilt gives way and lies whole below it.
-                val under = LocalUnderBanner.current
-                val aside by animateFloatAsState(if (over && t.status == "done" && !reel.playing) 1f else 0f, tween(if (still) 0 else 620, if (still) 0 else 120), label = "under the banner")
+                // The banner comes down over the cloth and the result rises from below: the quilt gives way and lies whole between them.
+                val clear = if (over && t.status == "done" && !reel.playing) LocalClear.current else null
+                val share by animateFloatAsState(clear?.share ?: 1f, tween(if (still) 0 else 620), label = "the quilt gives way")
+                val toX by animateFloatAsState(clear?.x?.value ?: 0f, tween(if (still) 0 else 620), label = "to the side")
+                val toY by animateFloatAsState(clear?.y?.value ?: 0f, tween(if (still) 0 else 620), label = "up or down")
                 Box(Modifier.fillMaxSize().graphicsLayer {
-                    if (under == null) return@graphicsLayer
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    scaleX = 1f - (1f - under.share) * aside; scaleY = scaleX; translationX = under.shift.toPx() * aside
+                    scaleX = share; scaleY = share; translationX = toX.dp.toPx(); translationY = toY.dp.toPx()
                 }.testTag("cloth").graphicsLayer {
                     if (!over) return@graphicsLayer
                     val ms = reel.ms
@@ -785,7 +787,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 if (!slim) Row(Modifier.fillMaxWidth().weight(1f).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     val s = (if (over && winners.isNotEmpty()) winners[0] else if (shownTurn >= 0) shownTurn else me).coerceIn(0, 3)
                     Canvas(Modifier.size(28.dp)) { swatch(s, look) }
-                    Say(if (over) "The quilt is finished" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
+                    Say(if (cut) "The game is over" else if (over) "The quilt is finished" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
                     Say(open, Type.bodySmall, color = c.text2, lines = 1)
                 }
                 Tally(players, ::pointsOf, boxes.size + 2 * gold.size, look, open.takeIf { slim }, Modifier.fillMaxWidth().then(if (slim) Modifier.fillMaxHeight() else Modifier.height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))))

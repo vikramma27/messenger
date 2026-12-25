@@ -8,14 +8,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,7 +66,10 @@ import app.relay.games.SHOWN_MAX
 import app.relay.games.SeatChip
 import app.relay.games.Sign
 import app.relay.games.TableWithRoom
+import app.relay.games.Clear
 import app.relay.games.besideOf
+import app.relay.games.betweenCards
+import app.relay.games.underBanner
 import app.relay.games.about
 import app.relay.games.hemlineRules
 import app.relay.games.hemlineScript
@@ -244,8 +250,8 @@ class HemlineTest {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), "boxes", false) {
                             Hemline(t, names, busy, { sent += it.toString() }, {
-                                if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                                    t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()) }
+                                if (t.status == "done") Column(Modifier.fillMaxWidth().testTag("result"), Arrangement.spacedBy(8.dp)) {
+                                    t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()); Spacer(Modifier.height(34.dp)) } // the page has a line with the points there
                                     Button("Play again") {}
                                 }
                             }, hints)
@@ -425,25 +431,46 @@ class HemlineTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun tablet() = every("tablet", few())
     /** In the end the quilt is seen whole: no card lies on it, and it stays on the screen. */
-    private fun quiltIsFree() {
+    private fun quiltIsFree(prefix: String) {
         fun at(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         begin()
         sit(HemScenes.early().table()); assertEquals("while it is played the cloth is as large as the board", board(), at("cloth"))
         for (won in listOf(true, false)) {
             sit(HemScenes.end(2, won).table())
+            if (won) shot("$prefix-free")
             val cloth = at("cloth"); val stage = at("stage")
             val banner = rule.onNodeWithText(if (won) "You won" else "Contact won", substring = true).fetchSemanticsNode().boundsInRoot
-            val again = rule.onNodeWithText("Play again").fetchSemanticsNode().boundsInRoot
             assertFalse("the quilt $cloth lies under the banner $banner", cloth.overlaps(banner))
-            assertFalse("the quilt $cloth lies under the result $again", cloth.overlaps(again))
+            assertFalse("the quilt $cloth lies under the result ${at("result")}", cloth.overlaps(at("result")))
             assertTrue("the quilt $cloth is inside $stage", cloth.left >= stage.left && cloth.right <= stage.right && cloth.bottom <= stage.bottom)
-            assertTrue("it is still a quilt to look at: $cloth on $stage", cloth.height > stage.height * 0.45f)
+            assertTrue("it is still a quilt to look at: $cloth on ${board()}", cloth.height > board().height * 0.5f)
         }
     }
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
-    @Test fun lyingDownTheQuiltIsFree() = quiltIsFree()
+    @Test fun lyingDownTheQuiltIsFree() = quiltIsFree("land")
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
-    @Test fun onATabletTheQuiltIsFree() = quiltIsFree()
+    @Test fun onATabletTheQuiltIsFree() = quiltIsFree("tablet")
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun uprightTheQuiltIsFree() = quiltIsFree("phone")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun onANarrowPhoneTheQuiltIsFree() = quiltIsFree("narrow")
+
+    @Test fun theQuiltMovesOnlyWhenItMust() {
+        assertEquals("free already", null, betweenCards(300.dp, 200.dp, 156.dp, 520.dp))
+        assertEquals("no place worth it", null, betweenCards(300.dp, 100.dp, 156.dp, 260.dp))
+        assertEquals("it only moves", Clear(1f, 0.dp, 56.dp), betweenCards(300.dp, 100.dp, 156.dp, 520.dp))
+        assertEquals("it gets smaller between two cards", Clear(0.5f, 0.dp, (-19).dp), betweenCards(300.dp, 100.dp, 156.dp, 306.dp))
+        assertEquals("beside the keys it stands on its foot", (720.dp - 572.dp) / 2, underBanner(1280.dp, 736.dp, 720.dp, 8.dp, 434.dp, 1f)?.y)
+    }
+
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun whoWinsBecauseTheOthersLeftIsToldSo() {
+        begin()
+        sit(HemScenes.early().leave(1).table()); shot("phone-left-won")
+        says("You won"); says("Contact left. The cloth is yours."); quiet("sewn into one quilt"); quiet("The quilt is finished")
+        sit(HemScenes.four().leave(1).leave(2).leave(3).table()); says("The others left. The cloth is yours.")
+        sit(HemScenes.early().leave(0).table()); says("Well played."); quiet("The quilt is finished")
+    }
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() = every("large", few(), listOf(false))
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
