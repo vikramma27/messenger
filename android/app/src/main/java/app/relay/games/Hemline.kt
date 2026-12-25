@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -620,7 +621,14 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 .pointerInput(Unit) { awaitEachGesture { hand.value(this) } }) {
                 // How far the cloth has become a quilt: 0 in the hoop, 1 finished. Read while drawing only.
                 fun lifted(ms: Long) = if (!over) 0f else if (ms == REST || plan.quiltAt < 0) 1f else inOut(span(ms, plan.quiltAt, plan.quiltAt + QUILT))
+                // Beside the keys the banner comes down over the cloth: the quilt gives way and lies whole below it.
+                val under = LocalUnderBanner.current
+                val aside by animateFloatAsState(if (over && t.status == "done" && !reel.playing) 1f else 0f, tween(if (still) 0 else 620, if (still) 0 else 120), label = "under the banner")
                 Box(Modifier.fillMaxSize().graphicsLayer {
+                    if (under == null) return@graphicsLayer
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                    scaleX = 1f - (1f - under.share) * aside; scaleY = scaleX; translationX = under.shift.toPx() * aside
+                }.testTag("cloth").graphicsLayer {
                     if (!over) return@graphicsLayer
                     val ms = reel.ms
                     val k = lifted(ms)

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -423,6 +424,26 @@ class HemlineTest {
     @Test fun lyingDown() = every("land", few())
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun tablet() = every("tablet", few())
+    /** In the end the quilt is seen whole: no card lies on it, and it stays on the screen. */
+    private fun quiltIsFree() {
+        fun at(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        begin()
+        sit(HemScenes.early().table()); assertEquals("while it is played the cloth is as large as the board", board(), at("cloth"))
+        for (won in listOf(true, false)) {
+            sit(HemScenes.end(2, won).table())
+            val cloth = at("cloth"); val stage = at("stage")
+            val banner = rule.onNodeWithText(if (won) "You won" else "Contact won", substring = true).fetchSemanticsNode().boundsInRoot
+            val again = rule.onNodeWithText("Play again").fetchSemanticsNode().boundsInRoot
+            assertFalse("the quilt $cloth lies under the banner $banner", cloth.overlaps(banner))
+            assertFalse("the quilt $cloth lies under the result $again", cloth.overlaps(again))
+            assertTrue("the quilt $cloth is inside $stage", cloth.left >= stage.left && cloth.right <= stage.right && cloth.bottom <= stage.bottom)
+            assertTrue("it is still a quilt to look at: $cloth on $stage", cloth.height > stage.height * 0.45f)
+        }
+    }
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun lyingDownTheQuiltIsFree() = quiltIsFree()
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun onATabletTheQuiltIsFree() = quiltIsFree()
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() = every("large", few(), listOf(false))
     @Config(qualifiers = "w360dp-h780dp-xhdpi")

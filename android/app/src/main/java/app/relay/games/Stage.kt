@@ -120,6 +120,23 @@ internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "b
 /** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 
+/** How high the banner of the finale hangs into the stage: its cords and its cloth, grown with large text. */
+internal fun bannerHigh(fs: Float): Dp = 22.dp + 126.dp * fs
+
+/**
+ * Where the board lies beside the keys, the banner of the finale hangs over its top. A board that wants to be seen whole in the end
+ * becomes [share] of its size, stands on its own foot and moves its middle by [shift].
+ */
+internal class UnderBanner(val share: Float, val shift: Dp)
+internal val LocalUnderBanner = compositionLocalOf<UnderBanner?> { null }
+/** On a stage of [w] by [h]: a board of the size [side] whose top is at [top] and whose middle is at [middle]. */
+internal fun underBanner(w: Dp, h: Dp, side: Dp, top: Dp, middle: Dp, fs: Float): UnderBanner? {
+    val free = maxOf(top + side - bannerHigh(fs) - 8.dp, side * 0.4f)
+    if (free >= side) return null
+    val banner = if (w > h * 1.3f) 12.dp + min(520.dp, (w - 40.dp) / 2) / 2 else middle
+    return UnderBanner(free / side, maxOf(banner, free / 2 + 8.dp) - middle)
+}
+
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
 internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "boxes") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
@@ -384,11 +401,13 @@ fun GameStage(
         // Beside the board only where that makes it larger: a low place (under a large face, in half a screen) is not a wide screen yet.
         val wide = maxWidth >= 720.dp || maxWidth > maxHeight && min(maxWidth - sideWidth - 28.dp, maxHeight - 16.dp) > maxHeight - slimHeight * fs - AROUND * fs - taken
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
+        val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
         if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                val under = if (square) underBanner(across, high, side, 8.dp + (maxHeight - side) / 2, 8.dp + maxWidth / 2, fs) else null
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalUnderBanner provides under) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -631,7 +650,9 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
             .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) }; scope.launch { rain.snapTo(1f) } } }
             .drawBehind {
                 val k = out3(span(ms(), 0, 600))
-                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = 0.92f * k)), 0f, size.height))
+                // The quilt lies whole beside the result there: it is not faded.
+                val foot = if (kind == "boxes" && size.width > size.height * 1.3f) 0.2f else 0.92f
+                drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = foot * k)), 0f, size.height))
             },
     ) {
         if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
@@ -706,7 +727,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean) {
             drawLine(cordColor, Offset(a, -size.height * 6), Offset(a, size.height), 2.5.dp.toPx(), StrokeCap.Round)
             drawLine(cordColor, Offset(b, -size.height * 6), Offset(b, size.height), 2.5.dp.toPx(), StrokeCap.Round)
         }
-        Box(Modifier.fillMaxWidth().height(126.dp * fs).clip(Shape.l)) {
+        Box(Modifier.fillMaxWidth().height(bannerHigh(fs) - 22.dp).clip(Shape.l)) {
             when {
                 draw -> Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight().cloth(e.dye.cloth))
