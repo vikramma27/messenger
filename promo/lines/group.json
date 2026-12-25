@@ -1,0 +1,10 @@
+[
+ { "id": "intro", "voice": "af_bella", "speed": 1.08, "gap": 0.35, "say": "People you meet in every group chat." },
+ { "id": "novel", "voice": "af_bella", "speed": 1.08, "gap": 0.6, "say": "The novelist. Eleven messages. One sentence." },
+ { "id": "ghost", "voice": "af_bella", "speed": 1.05, "gap": 0.7, "say": "The ghost. Reads everything. Says nothing. Since March." },
+ { "id": "short", "voice": "am_puck", "speed": 1.1, "gap": 0.8, "say": "It's only a short one!" },
+ { "id": "pod", "voice": "af_bella", "speed": 1.08, "gap": 0.25, "say": "The podcaster. Fourteen minutes." },
+ { "id": "late", "voice": "af_bella", "speed": 1.08, "gap": 0.7, "say": "The one who answers last Tuesday's question." },
+ { "id": "who", "voice": "af_bella", "speed": 1.08, "gap": 0.7, "say": "And the one who starts a game at one in the morning." },
+ { "id": "you", "voice": "af_bella", "speed": 0.98, "gap": 0.7, "say": "That's you, isn't it?" }
+]

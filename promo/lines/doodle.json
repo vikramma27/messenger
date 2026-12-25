@@ -1,0 +1,10 @@
+[
+ { "id": "you", "voice": "bf_emma", "speed": 1.0, "gap": 0.5, "say": "This is you. And this is your friend." },
+ { "id": "cake", "voice": "bf_emma", "speed": 1.0, "gap": 0.5, "say": "You write: the cake is ready." },
+ { "id": "lock", "voice": "bf_emma", "speed": 1.0, "gap": 0.6, "say": "Your phone puts it in a box. And locks it." },
+ { "id": "only", "voice": "bf_emma", "speed": 1.0, "gap": 0.45, "say": "Only the phones in the chat can open it." },
+ { "id": "carry", "voice": "bf_emma", "speed": 1.0, "gap": 0.6, "say": "The service carries the box. It sees who sends to whom, when, and how much." },
+ { "id": "not", "voice": "bf_emma", "speed": 0.95, "gap": 0.45, "say": "Not the cake." },
+ { "id": "open", "voice": "bf_emma", "speed": 1.0, "gap": 0.7, "say": "Your friend's phone opens it." },
+ { "id": "runs", "voice": "bf_emma", "speed": 0.95, "gap": 0.7, "say": "And your friend runs." }
+]

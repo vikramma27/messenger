@@ -1,0 +1,8 @@
+[
+ { "id": "one", "voice": "af_heart", "speed": 1.05, "gap": 0.35, "say": "Only one word fits." },
+ { "id": "ten", "voice": "af_heart", "speed": 1.05, "gap": 0.2, "say": "You have ten seconds." },
+ { "id": "hint", "voice": "af_heart", "speed": 1.05, "gap": 5.0, "say": "Hint: grandmothers make them." },
+ { "id": "up", "voice": "af_heart", "speed": 1.05, "gap": 3.2, "say": "Time's up!" },
+ { "id": "quilt", "voice": "af_heart", "speed": 0.95, "gap": 1.5, "say": "Quilt." },
+ { "id": "dare", "voice": "af_heart", "speed": 1.05, "gap": 0.45, "say": "Got it? Then play somebody who didn't." }
+]

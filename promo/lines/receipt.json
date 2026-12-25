@@ -1,0 +1,10 @@
+[
+ { "id": "one", "voice": "am_michael", "speed": 1.0, "gap": 0.9, "say": "One messenger. Let's see." },
+ { "id": "phone", "voice": "am_michael", "speed": 1.0, "gap": 0.6, "say": "Phone number? We don't take those." },
+ { "id": "mail", "voice": "am_michael", "speed": 1.0, "gap": 0.5, "say": "E-mail, no. Password, no." },
+ { "id": "ads", "voice": "am_michael", "speed": 1.0, "gap": 0.5, "say": "Adverts. We're out. We never had any." },
+ { "id": "games", "voice": "am_michael", "speed": 1.0, "gap": 0.5, "say": "Seven games. Those are included." },
+ { "id": "sum", "voice": "am_michael", "speed": 0.95, "gap": 0.8, "say": "That comes to... nothing." },
+ { "id": "want", "voice": "am_michael", "speed": 1.0, "gap": 0.9, "say": "Do you want the receipt?" },
+ { "id": "late", "voice": "am_michael", "speed": 0.95, "gap": 1.7, "say": "Too late." }
+]

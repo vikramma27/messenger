@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>What is your number?</title><body><script src="../kit.js"></script><script>
+// A story told in a chat. Each message grows out of the thread the moment it is said.
+film({ name: "number", make(s) {
+  const L = Object.values(s), end = s.b5.end + 1.1, card0 = s.b3.end + .15, tap = card0 + .75, X = 96, R = W - 130;
+  const cues = L.flatMap(l => [{ at: l.at - .06, fx: l.id[0] === "a" ? "bubble" : "pop", gain: .8 }]); cues.push({ at: card0, fx: "whoosh", gain: .6 }, { at: tap, fx: "tick" }, { at: tap + .12, fx: "pluck", gain: 1 }, { at: tap + .2, fx: "shimmer", gain: .5 }, { at: s.b2.end + .1, fx: "crickets", gain: 1.6, long: .9 }, { at: s.b5.end + .15, fx: "boing", gain: .8 }, { at: s.b5.end + .3, fx: "heart", gain: .8 }, { at: end, fx: "whoosh" }, { at: end + 1.05, fx: "pluck" });
+  const T = { size: 56, weight: 560, wide: false, lead: 1.2 }, items = []; let y = 0;
+  return { seconds: end + 3.6, cues, draw(g, t) {
+    if (!items.length) { for (const l of L) { const rows = wrap(g, l.show ?? l.say, 640, T), h = rows.length * 67 + 58, w = Math.max(...rows.map(r => wide(g, r, T))) + 76; items.push({ l, rows, h, w, y }); y += h + 26; if (l.id === "b3") { items.push({ card: true, y, h: 330 }); y += 356; } } }
+    g.fillStyle = "#F2F2E9"; g.fillRect(0, 0, W, H); g.fillStyle = "rgba(71,112,27,.05)"; for (let i = 0; i < W; i += 8) g.fillRect(i, 0, 3, H);
+    let shown = 0; for (const i of items) { const at = i.card ? card0 : i.l.at - .12; shown += (i.h + 26) * out(part(t, at, at + .3)); } const lift = Math.max(0, shown - 1000), top = 330 - lift;
+    const sway = u => 54 + Math.sin(u * .006 + t * 1.5) * 5; cord(g, Array.from({ length: 90 }, (_, i) => [sway(i * 22), i * 22 - 20]), 16, { one: "#759D53", two: "#47701B", shade: false });
+    for (const i of items) {
+      const at = i.card ? card0 : i.l.at - .12, k = part(t, at, at + .28); if (k <= 0) continue; const yy = top + i.y, z = over(k); 
+      if (i.card) { g.save(); g.translate(R, yy); g.scale(z, z); g.translate(-660, 0); card(g, 0, 0, 660, i.h, 40, DYE.madder[0], .25); g.save(); g.beginPath(); g.roundRect(0, 0, 660, i.h, 40); g.clip(); const tied = out(part(t, tap + .1, tap + .8)); g.translate(110, 0); g.scale(.41, .41); knot(g, 540, 232, 140, 42, .001 + .999 * Math.max(.22, tied)); g.restore();
+        const pressed = part(t, tap - .12, tap) * (1 - part(t, tap, tap + .15)); say(g, t > tap + .5 ? "You are connected" : "Join me on Wagtongue", 330, 252 - 20, { size: 46 }); g.fillStyle = tone(CREAM, "#000000", pressed * .25); g.beginPath(); g.roundRect(170, 254, 320, 58, 29); g.fill(); say(g, t > tap + .5 ? "Say hello" : "Connect", 330, 294, { size: 36, color: INK });
+        if (t > tap - .5 && t < tap + .5) { const u = part(t, tap - .5, tap); g.globalAlpha = 1 - part(t, tap + .2, tap + .5); g.fillStyle = "rgba(255,255,255,.55)"; g.strokeStyle = "rgba(0,0,0,.4)"; g.lineWidth = 4; g.beginPath(); g.arc(mix(620, 360, out(u)), mix(520, 286, out(u)), 34 - pressed * 8, 0, TAU); g.fill(); g.stroke(); } g.restore(); continue; }
+      const mine = i.l.id[0] === "b", x = mine ? R - i.w : X, now = t >= i.l.at && t < i.l.end; g.save(); g.translate(mine ? R : X, yy + i.h); g.scale(z, z); g.translate(-(mine ? R : X), -yy - i.h); if (now) g.translate(0, -Math.abs(Math.sin((t - i.l.at) * 11)) * 5);
+      card(g, x, yy, i.w, i.h, 44, mine ? "#1E1C17" : "#DDE4CB", .16); if (!mine) { g.fillStyle = "#47701B"; g.beginPath(); g.arc(54, yy + 48, 13, 0, TAU); g.fill(); }
+      // the words come as they are said
+      let n = i.l.words.filter(w => t >= i.l.at + w.a - .04).length, k2 = 0; if (!i.at) { i.at = []; } i.rows.forEach((r, q) => { let xx = x + 38; for (const w of r.split(" ")) { say(g, w, xx, yy + 82 + q * 67, { ...T, align: "left", color: mine ? CREAM : INK, alpha: k2 < n ? 1 : .18 }); xx += wide(g, w + " ", T); k2++; } }); g.restore();
+    }
+    // the one who writes next
+    const f = g.createLinearGradient(0, 0, 0, 260); f.addColorStop(0, "#F2F2E9"); f.addColorStop(.75, "#F2F2E9"); f.addColorStop(1, "rgba(242,242,233,0)"); g.fillStyle = f; g.fillRect(0, 0, W, 260);
+    g.fillStyle = "#47701B"; g.beginPath(); g.arc(150, 196, 36, 0, TAU); g.fill(); say(g, "N", 150, 212, { size: 44 }); say(g, "Somebody nice", 208, 212, { size: 48, align: "left", color: INK });
+    if (t < 3.4) { g.save(); g.globalAlpha = 1 - part(t, 3, 3.4); card(g, 90, 1380, 860, 190, 40, INK, .3); say(g, "“What's your number?”", 520, 1470, { size: 60 }); say(g, "(it did not go as planned)", 520, 1536, { size: 42, wide: false, weight: 520, color: GOLD }); g.restore(); }
+    if (t > s.b5.end) { const u = t - s.b5.end; for (let i = 0; i < 9; i++) { const v = u - i * .07; if (v > 0) { g.save(); g.translate(820 - i * 72 + Math.sin(v * 5 + i) * 26, top + items[items.length - 1].y - v * 620); g.scale(1.3 + (i % 3) * .5, 1.3 + (i % 3) * .5); g.fillStyle = i % 2 ? "#BF3D24" : "#E1715A"; g.beginPath(); g.moveTo(0, 14); g.bezierCurveTo(-34, -12, -14, -34, 0, -14); g.bezierCurveTo(14, -34, 34, -12, 0, 14); g.fill(); g.restore(); } } }
+    closing(g, t, end, { dye: "moss" });
+  } };
+} });
+</script>

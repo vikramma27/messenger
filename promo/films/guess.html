@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Guess the word</title><body><script src="../kit.js"></script><script>
+// A word to guess before the thread has burnt down. BREAD, NIGHT and UNTIL leave one word of the 8839 that the game knows: QUILT.
+film({ name: "guess", make(s) {
+  const rows = [["BREAD", "-----"], ["NIGHT", "-y--g"], ["UNTIL", "y-yyy"]], from = s.ten.end + .1, to = s.up.at - .1, reveal = s.up.end + .2, end = s.dare.end + .15, C = 168, GAP = 16, X = (W - 5 * C - 4 * GAP) / 2 - 26, Y = 320;
+  const cues = []; rows.forEach((_, r) => [0, 1, 2, 3, 4].forEach(i => cues.push({ at: .15 + r * .35 + i * .06, fx: "stitch", gain: .8, pitch: 1 + i * .05, pan: (i - 2) * .2 })));
+  for (let i = 0; i < 10; i++) cues.push({ at: from + i * (to - from) / 10, fx: i > 6 ? "heart" : "wood", gain: i > 6 ? 1 : .5, pitch: i % 2 ? 1.2 : 1 });
+  [0, 1, 2, 3, 4].forEach(i => cues.push({ at: reveal + i * .24, fx: "pluck", gain: .9, pitch: [1, 1.125, 1.25, 1.5, 2][i], pan: (i - 2) * .25 })); cues.push({ at: to, fx: "gong", gain: .5 }, { at: reveal + 1.3, fx: "cheer", gain: .5 }, { at: end, fx: "whoosh" }, { at: end + 1.05, fx: "pluck" });
+  function cell(g, x, y, c, m, k, o = 1) { // a square of cloth that turns over
+    if (o <= 0) return; g.save(); g.globalAlpha *= clamp(o * 2); g.translate(x + C / 2, y + C / 2); const side = Math.abs(Math.cos(k * Math.PI)), told = k > .5; g.scale(over(clamp(o)), over(clamp(o)) * Math.max(.02, side));
+    const fill = !told ? "#F8F6F1" : m === "g" ? "#3C8A4E" : m === "y" ? "#D9982A" : "#3B3A45"; card(g, -C / 2, -C / 2, C, C, 26, fill, .3); g.strokeStyle = told ? "rgba(255,255,255,.5)" : "rgba(23,21,15,.3)"; g.lineWidth = 3.5; g.setLineDash([13, 9]); g.beginPath(); g.roundRect(-C / 2 + 11, -C / 2 + 11, C - 22, C - 22, 17); g.stroke(); g.setLineDash([]);
+    if (c) say(g, c, 0, 40, { size: 112, color: told ? CREAM : INK }); g.restore();
+  }
+  return { seconds: end + 3.6, cues, draw(g, t) {
+    ground(g, "indigo", t); const late = part(t, to - 3, to) * (t < to ? 1 : 0), sh = late * Math.sin(t * 47) * 5; g.save(); g.translate(sh, 0);
+    say(g, "GUESS THE WORD", W / 2 - 26, 262, { size: 74, alpha: part(t, 0, .3) });
+    rows.forEach(([w, m], r) => [...w].forEach((c, i) => { const b = .1 + r * .35 + i * .06; cell(g, X + i * (C + GAP), Y + r * (C + GAP), c, m[i], soft(part(t, b + .25, b + .55)), part(t, b, b + .3)); }));
+    const y = Y + 3 * (C + GAP) + 14; [..."QUILT"].forEach((c, i) => { const at = reveal + i * .24, k = part(t, at - .1, at + .25), hop = t > reveal + 1.25 ? Math.max(0, Math.sin((t - reveal - 1.25 - i * .07) * 9)) * Math.exp(-(t - reveal - 1.25) * 2.2) * 46 : 0; cell(g, X + i * (C + GAP), y - hop, t >= at + .05 ? c : "", "g", t >= at - .1 ? soft(k) : 0, part(t, 1.3 + i * .05, 1.6 + i * .05)); if (t < at - .1 && t > 1.7) say(g, "?", X + i * (C + GAP) + C / 2, y + C / 2 + 34, { size: 96, color: "#B9B4A8", scale: 1 + .06 * Math.sin(t * 5 + i) }); });
+    // what the colours mean
+    const L = [["#3C8A4E", "right place"], ["#D9982A", "other place"], ["#3B3A45", "not in it"]], a = part(t, 1.4, 1.8); L.forEach(([c, n], i) => { g.globalAlpha = a; card(g, X + i * 310, y + C + 46, 40, 40, 9, c, 0); g.globalAlpha = 1; say(g, n, X + 54 + i * 310, y + C + 79, { size: 36, wide: false, weight: 560, align: "left", alpha: a }); });
+    // the clock is a thread that burns
+    const left = 1 - part(t, from, to), fy = y + C + 190; if (t > from - .5 && t < reveal) { const p = Array.from({ length: 120 }, (_, i) => [X + i / 119 * (5 * C + 4 * GAP), fy + Math.sin(i * .16 + t * 2) * 9]); g.globalAlpha = part(t, from - .5, from) * (1 - part(t, to + .1, to + .5)); cord(g, p, 26, { to: Math.max(.004, left) }); const k = p[Math.floor(left * 119)]; light(g, k[0], k[1], 90 + 26 * Math.sin(t * 40), left > 0 ? 1 : 0, "#FFB347"); g.globalAlpha = 1;
+      const n = Math.ceil(left * 10); if (t > from && n > 0) say(g, String(n), X + (5 * C + 4 * GAP) / 2, fy + 158, { size: 136 * (1 + .22 * Math.exp(-((1 - left) * 10 % 1) * 6)), color: n < 4 ? "#FF7A5C" : GOLD }); }
+    g.restore(); if (!(t > from && t < to) || t >= s.hint.at - .1 && t < s.hint.end + .3) spoken(g, t, { y: t < from || t > to ? 1360 : 1476, size: t < from || t > to ? 84 : 60, words: 6 });
+    if (t > reveal + 1.2) { const r = seed(3); for (let i = 0; i < 70; i++) { const u = t - reveal - 1.2, x = W / 2 + (r() - .5) * 1500 * out(clamp(u / 1.4)), v = r() * 1500 + 500, yy = y - v * u + 1500 * u * u; g.save(); g.translate(x, yy); g.rotate(r() * 6 + u * (r() * 12 - 6)); g.fillStyle = [GOLD, CREAM, "#E1715A", "#7BD69C"][i % 4]; g.fillRect(-16, -5, 32, 10); g.restore(); } }
+    closing(g, t, end, { dye: "indigo", line: "Hushword: one of seven games in the app." });
+  } };
+} });
+</script>

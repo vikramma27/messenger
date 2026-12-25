@@ -1,0 +1,12 @@
+[
+ { "id": "a1", "voice": "af_bella", "speed": 1.08, "gap": 0.5, "say": "It was so nice to meet you! What's your number?" },
+ { "id": "b1", "voice": "am_puck", "speed": 1.0, "gap": 0.9, "say": "I don't give that out." },
+ { "id": "a2", "voice": "af_bella", "speed": 1.08, "gap": 0.5, "say": "Oh. Your e-mail, then?" },
+ { "id": "b2", "voice": "am_puck", "speed": 1.0, "gap": 0.6, "say": "Nope." },
+ { "id": "a3", "voice": "af_bella", "speed": 0.95, "gap": 0.9, "say": "Are you a spy?" },
+ { "id": "b3", "voice": "am_puck", "speed": 1.05, "gap": 0.5, "say": "No! Just tap this." },
+ { "id": "a4", "voice": "af_bella", "speed": 1.08, "gap": 1.5, "say": "Wait. That's it? It didn't ask me anything." },
+ { "id": "b4", "voice": "am_puck", "speed": 1.0, "gap": 0.4, "say": "Only what to call you." },
+ { "id": "a5", "voice": "af_bella", "speed": 1.05, "gap": 0.8, "say": "So. Do you want to play a game?" },
+ { "id": "b5", "voice": "am_puck", "speed": 0.9, "gap": 0.7, "say": "Marry me." }
+]

@@ -75,7 +75,7 @@ function card(g, x, y, w, h, r, fill, shade = .35) { g.save(); if (shade) { g.sh
 
 // ---- speech: lines/NAME.json says what is said, voices/NAME.json how long each word takes (made by voice.py at GitHub); without it the words are guessed
 const speech = {};
-/** What is said at this moment, big and word by word; the word that is being said is gold. o: y, size, max, words (at most in one picture) */
+/** What is said at this moment, big and word by word; the word that is being said is gold. o: y, size, max, words (at most in one picture), paper (dark letters, for a light page) */
 function spoken(g, t, o = {}) {
   const l = Object.values(speech).find(l => t >= l.at - .05 && t < l.end + .25); if (!l || l.show === "") return;
   const most = o.words || 4, words = l.words; let k = words.findIndex(w => t < l.at + w.b); if (k < 0) k = words.length - 1;
@@ -84,7 +84,7 @@ function spoken(g, t, o = {}) {
   const now = groups.find(x => x.includes(k)) || [k], size = o.size || 92, y = o.y ?? H * .68, max = o.max || 860, rows = [[]]; let long = 0; face(g, { size, weight: 700 }); const gap = size * .26;
   for (const i of now) { const w = g.measureText(words[i].w).width; if (long && long + w > max) { rows.push([]); long = 0; } rows[rows.length - 1].push([i, w]); long += w + gap; }
   const born = l.at + words[now[0]].a, pop = over(part(t, born - .04, born + .16));
-  rows.forEach((row, r) => { let x = (o.x ?? W / 2 - 30) - (row.reduce((s, [, w]) => s + w + gap, -gap)) / 2; for (const [i, w] of row) { g.save(); g.translate(x + w / 2, y + r * size * 1.12); g.scale(mix(.8, 1, pop), mix(.8, 1, pop)); g.lineWidth = size * .2; g.lineJoin = "round"; g.strokeStyle = "rgba(10,8,6,.82)"; face(g, { size, weight: 700 }); g.textAlign = "center"; g.strokeText(words[i].w, 0, 0); g.fillStyle = i === k && t < l.end ? GOLD : i <= k ? CREAM : "rgba(248,246,241,.55)"; g.fillText(words[i].w, 0, 0); g.restore(); x += w + gap; } });
+  rows.forEach((row, r) => { let x = (o.x ?? W / 2 - 30) - (row.reduce((s, [, w]) => s + w + gap, -gap)) / 2; for (const [i, w] of row) { g.save(); g.translate(x + w / 2, y + r * size * 1.12); g.scale(mix(.8, 1, pop), mix(.8, 1, pop)); g.lineWidth = size * .2; g.lineJoin = "round"; g.strokeStyle = "rgba(10,8,6,.82)"; face(g, { size, weight: 700 }); g.textAlign = "center"; if (!o.paper) g.strokeText(words[i].w, 0, 0); g.fillStyle = i === k && t < l.end ? (o.paper ? "#BF3D24" : GOLD) : o.paper ? (i <= k ? INK : "rgba(23,21,15,.32)") : i <= k ? CREAM : "rgba(248,246,241,.55)"; g.fillText(words[i].w, 0, 0); g.restore(); x += w + gap; } });
 }
 
 /** The end of every film: the knot is tied, the name, what it is. from: when it begins; it needs three seconds. */
@@ -114,3 +114,23 @@ async function start(o) {
   return { seconds: f.seconds, cues, at(t) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H); f.draw(g, t); } };
 }
 function film(o) { window.film = { ready: start(o).then(f => { Object.assign(window.film, f); if (/[?&]play\b/.test(location.search)) { const b = performance.now(), go = () => { f.at((performance.now() - b) / 1000 % f.seconds); requestAnimationFrame(go); }; go(); } else f.at(0); }) }; }
+
+// ---- people made of yarn, and a pen
+/** A ball of yarn with a face. o: dye, eyes (0 closed, 1 open), look [-1..1, -1..1], mouth (-1 sad, 0 flat, 1 glad), talk (0..1 open), squash, turn, brow */
+function ball(g, x, y, R, o = {}) {
+  const [lit, deep] = DYE[o.dye || "madder"], q = o.squash || 0; g.save(); g.translate(x, y); g.fillStyle = "rgba(0,0,0,.2)"; g.beginPath(); g.ellipse(0, R * (1.02 - q * .1), R * (.85 + q * .3), R * .13, 0, 0, TAU); g.fill(); g.translate(0, R * q * .4); g.scale(1 + q * .4, 1 - q * .4);
+  g.save(); g.rotate(o.turn || 0); const f = g.createRadialGradient(-R * .35, -R * .42, R * .1, 0, 0, R * 1.05); f.addColorStop(0, tone(lit, "#ffffff", .32)); f.addColorStop(.55, lit); f.addColorStop(1, tone(lit, deep, .72)); g.fillStyle = f; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill(); g.clip();
+  g.lineWidth = R * .035; for (const [a, n, k] of [[.5, 9, .3], [-.75, 9, .22], [1.5, 7, .16]]) { g.save(); g.rotate(a); for (let i = -n; i <= n; i++) { g.strokeStyle = i & 1 ? `rgba(0,0,0,${k})` : `rgba(255,255,255,${k * .7})`; g.beginPath(); g.ellipse(0, i * R * .115 * 1.9 / 2, R * 1.1, R * .42, 0, Math.PI * .08, Math.PI * .92); g.stroke(); } g.restore(); } g.restore();
+  const [lx, ly] = o.look || [0, 0], eye = o.eyes ?? 1; for (const s of [-1, 1]) { const ex = s * R * .3 + lx * R * .06, ey = -R * .12 + ly * R * .05; g.fillStyle = CREAM; g.beginPath(); g.ellipse(ex, ey, R * .185, Math.max(R * .02, R * .225 * eye), 0, 0, TAU); g.fill(); if (eye > .2) { g.save(); g.clip(); g.fillStyle = INK; g.beginPath(); g.arc(ex + lx * R * .08, ey + ly * R * .09, R * .1, 0, TAU); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(ex + lx * R * .08 - R * .035, ey + ly * R * .09 - R * .04, R * .032, 0, TAU); g.fill(); g.restore(); } if (o.brow) { g.strokeStyle = tone(deep, "#000000", .3); g.lineWidth = R * .06; g.lineCap = "round"; g.beginPath(); g.moveTo(ex - R * .15, -R * .43 - s * o.brow * R * .08); g.lineTo(ex + R * .15, -R * .43 + s * o.brow * R * .08); g.stroke(); } }
+  const m = o.mouth ?? .6, k = o.talk || 0, mx = lx * R * .05, my = R * .3; g.lineCap = "round"; g.strokeStyle = g.fillStyle = tone(deep, "#000000", .45); g.lineWidth = R * .055; g.beginPath(); if (k > .05) { g.ellipse(mx, my + R * .02, R * .15, R * .04 + R * .16 * k, 0, 0, TAU); g.fill(); g.fillStyle = "#E1715A"; g.beginPath(); g.ellipse(mx, my + R * .1 * k + R * .03, R * .08, R * .05 * k, 0, 0, TAU); g.fill(); } else { g.moveTo(mx - R * .2, my - m * R * .05); g.quadraticCurveTo(mx, my + m * R * .2, mx + R * .2, my - m * R * .05); g.stroke(); } g.restore();
+}
+const blink = (t, n = 0) => { const u = (t + n * 1.37) % 3.1; return u < .13 ? Math.abs(u - .065) / .065 : 1; };
+/** How wide a mouth stands while line l is said: from its words. */
+const talking = (l, t) => { if (!l || t < l.at || t > l.end) return 0; const w = l.words.find(w => t < l.at + w.b); return w && t >= l.at + w.a ? .35 + .65 * Math.abs(Math.sin((t - l.at - w.a) * 17)) : 0; };
+/** A line by hand: it is drawn while u goes from 0 to 1 and trembles a little, eight times a second. */
+function pen(g, pts, u, t, o = {}) {
+  if (u <= 0) return; const r = seed((o.id || 1) * 77 + Math.floor(t * 7) % 3), w = o.w || 9, j = o.shake ?? 3; const p = curve(o.closed ? [...pts, pts[0]] : pts, Math.max(24, pts.length * 9)); if (o.straight) p.splice(0, p.length, ...pts.flatMap((a, i) => { const b = pts[i + 1] || (o.closed ? pts[0] : null); return b ? Array.from({ length: 9 }, (_, k) => [mix(a[0], b[0], k / 9), mix(a[1], b[1], k / 9)]) : [a]; }), ...(o.closed ? [pts[0]] : []));
+  const n = Math.max(2, Math.ceil(p.length * u)); g.save(); g.lineCap = g.lineJoin = "round"; g.strokeStyle = o.color || INK; g.lineWidth = w; g.beginPath(); let dx = 0, dy = 0; for (let i = 0; i < n; i++) { if (i % 5 === 0) { dx = (r() - .5) * j * 2; dy = (r() - .5) * j * 2; } g.lineTo(p[i][0] + dx, p[i][1] + dy); } if (o.fill && u >= 1) { g.fillStyle = o.fill; g.fill(); } g.stroke(); g.restore();
+}
+const oval = (x, y, a, b = a, n = 12, s = -1.5) => Array.from({ length: n }, (_, i) => [x + a * Math.cos(s + i / n * TAU), y + b * Math.sin(s + i / n * TAU)]);
+const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
