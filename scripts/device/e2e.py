@@ -140,6 +140,9 @@ def connect():
     heartbeat(); front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
     sh('logcat -c', ok=False); tap('Copy', exact=True); time.sleep(1)
     accept()
+def connected():
+    """Both ends know of it, also when the page was closed in between."""
+    for p, n in ((B, 'Local User'), (A, 'Contact')): home(p); see(n, 90); tap(n, exact=True); see('You are connected', 60)
 def talk():
     home(A); tap('Contact'); write('Message', 'Hello from the first phone'); tap('Send'); time.sleep(2); shot('a-talk')
     home(B); see('Hello from the first phone', 30); shot('b-home'); tap('Local User'); write('Message', 'Got it. This is the second one'); tap('Send'); time.sleep(2); shot('b-talk')

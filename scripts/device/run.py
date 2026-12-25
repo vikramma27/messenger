@@ -11,10 +11,20 @@ if os.environ.get('STEPS', '').startswith('older:'): older.fetch(os.environ['STE
 e2e.install()
 emu.calm()
 bad = []
+def androids():
+    """Android 8.0 ends an app when a screen reader (or the tool that reads the screen here) comes or goes while a window closes; repaired by Google in 8.1. Only this one fault counts apart."""
+    if sh('getprop ro.build.version.sdk', ok=False).strip() != '26': return 0, 0
+    falls = adb('logcat', '-d', '-b', 'crash').split('FATAL EXCEPTION')[1:]
+    return len(falls), sum('ViewRootImpl$AccessibilityInteractionConnectionManager.onAccessibilityStateChanged' in f for f in falls)
+AGAIN = {'e2e:connect': e2e.connected} # what is looked at after such an end, instead of the whole step
 def step(name, f):
     t = time.time(); print('==', name, flush=True)
     try: f(); print('   ok', round(time.time() - t), 's', flush=True)
     except BaseException as x:
+        if name in AGAIN and emu.find('Open app again') and len(set(androids())) == 1 and androids()[0]:
+            print('   ended by Android 8.0 itself, opened again', flush=True); emu.tap('Open app again'); time.sleep(4)
+            try: AGAIN[name](); print('   ok', round(time.time() - t), 's', flush=True); return
+            except BaseException: print('   not right after that either', flush=True)
         bad.append(name); traceback.print_exc(limit=3); shot('FAIL-' + name.replace(':', '-')); print('   there is:', words()[:40], flush=True)
 for n in ('joinA', 'joinB'): step('e2e:' + n, getattr(e2e, n))
 for part in os.environ.get('STEPS', '').split():
@@ -22,6 +32,9 @@ for part in os.environ.get('STEPS', '').split():
     for n in l.split(','): step(f'{m}:{n}', getattr({'e2e': e2e, 'games': games, 'new': new, 'proofs': proofs, 'album': album.run, 'minds': minds, 'measure': measure, 'keyboard': keyboard, 'fourwords': fourwords, 'rosewood': rosewood, 'twofold': twofold, 'hemline': hemline, 'older': older}[m], n))
 for p in (e2e.A, e2e.B): step('wipe ' + p, lambda: e2e.wipe(p))
 c = [l for l in crashes() if 'relay' in l or e2e.A in l]
+falls, own = androids()
+if own: print('ended by Android 8.0 itself:', own, 'of', falls)
+if own and own == falls: c = []
 slow = emu.stuck(e2e.A)
 print('stuck:', len(slow)); print('\n'.join(slow[:110]))
 print('crashes:', len(c)); print('\n'.join(c[:30]))
