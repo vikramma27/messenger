@@ -76,10 +76,15 @@ class BackupsTest {
         assertNull(Backups.health(running, true, now))
         assertNull("one failed night is not yet a problem", Backups.health(running.copy(backupError = "write"), true, now + Engine.DAY))
         assertEquals("four days later", Health.LATE, Backups.health(running, true, now + 4 * Engine.DAY))
+        // The phone's clock was years ahead when the last one was written: no reason to say for years that all is well.
+        assertEquals(Health.LATE, Backups.health(running, true, now - 400 * Engine.DAY))
+        assertEquals(Health.LATE, Backups.health(Settings(attic = true, atticLast = now), true, now - 400 * Engine.DAY))
+        assertNull("a clock that was put right by an hour is no matter", Backups.health(running, true, now - Engine.HOUR))
         assertEquals("a folder that refuses", Health.FOLDER, Backups.health(running.copy(backupError = "folder"), true, now))
         val c = ApplicationProvider.getApplicationContext<android.content.Context>()
-        assertTrue(backupLine(Health.LATE, now, c).startsWith("Not running since "))
+        assertTrue(backupLine(Health.LATE, now, c, now + 4 * Engine.DAY).startsWith("Not running since "))
         assertEquals("Not running", backupLine(Health.NONE, 0, c))
+        assertEquals("never since a day that is still to come", "Not running", backupLine(Health.LATE, now, c, now - 400 * Engine.DAY))
     }
 
     @Test fun oneQuietNotificationUntilABackupWorksAgain() = runBlocking {

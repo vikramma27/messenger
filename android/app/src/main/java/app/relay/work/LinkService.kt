@@ -90,6 +90,7 @@ class Check(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         if (!g.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(applicationContext) // Android may have stopped it
         withTimeoutOrNull(30_000) { e.online.first { it == Online.ON }; e.caughtUp.first { it }; delay(2_000) }
         Timers.remind(applicationContext, e)
+        Timers.plan(applicationContext, e)
         return Result.success()
     }
 }

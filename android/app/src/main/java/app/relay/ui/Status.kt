@@ -314,8 +314,9 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
                     IconBtn(R.drawable.ic_mood, "More reactions", tint = Color.White) { feel = !feel }
                     IconBtn(if (loved) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (loved) "Take back the heart" else "React with a heart", tint = if (loved) Ui.c.danger else Color.White) { react(LOVE, !loved) }
                 } else Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send") {
-                    val t = words.trim(); words = ""; focus.clearFocus() // sent: the status goes on
-                    a.run({ a.say("Sent to ${person.shown}") }) { chats.send(person.id, t, reply = quoted(s)) }
+                    val t = words.trim(); if (t.isEmpty()) return@clickable // a second touch before the page is drawn again
+                    words = ""; focus.clearFocus() // sent: the status goes on
+                    a.run({ a.say("Sent to ${person.shown}") }) { try { chats.send(person.id, t, reply = quoted(s)) } catch (x: Exception) { if (words.isBlank()) words = t; throw x } } // nothing typed is lost
                 }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
             }
         }

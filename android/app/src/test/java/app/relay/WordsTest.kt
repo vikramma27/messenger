@@ -6,7 +6,9 @@ import app.relay.core.Invite
 import app.relay.core.Refused
 import app.relay.core.ServerRef
 import app.relay.ui.explain
+import app.relay.ui.forms
 import app.relay.ui.invitation
+import app.relay.ui.links
 import app.relay.ui.notSent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,17 @@ class WordsTest {
         }
         assertEquals("This account no longer exists.", notSent(Engine.WHY_GONE))
         assertEquals("Not delivered: the phone was not reached for 30 days.", notSent(Engine.WHY_UNDELIVERED))
+    }
+
+    /** A long text can hold thousands of bold words. Each of them once searched the whole text for addresses again while the chat was being drawn. */
+    @Test fun aLongTextFullOfBoldWordsIsDrawnAtOnce() {
+        val address = "https://service.example/*not*bold"
+        val text = "$address " + "*a* ".repeat(25_000)
+        val from = System.nanoTime()
+        val found = forms(text, links(text).map { it.range }.toList())
+        val took = (System.nanoTime() - from) / 1_000_000
+        assertEquals("every bold word, and nothing inside the address", 25_000, found.size)
+        assertTrue("$took ms", took < 3_000)
     }
 
     @Test fun theSharedInvitationCanBeTapped() {

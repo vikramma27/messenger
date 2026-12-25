@@ -122,6 +122,18 @@ class TableEdgesTest {
     // ---- what is said of a table
 
     /** The app is ended and starts anew, or the line comes back: the service tells of every table again, the person hears nothing twice. */
+    /** Called back to the table, but the game was over before the person came: nobody waits there any more, and nothing says so. */
+    @Test fun aCallBackGoesWhenTheGameIsOver() {
+        val t = game()
+        until("it began") { "Your turn" in titles() }
+        fun tell(r: Room) { rule.work { e.events.emit(Event.Table(r)) }; rule.waitForIdle() }
+        val called = rule.work { e.net().room(t.id) }.copy(calledAt = System.currentTimeMillis())
+        tell(called)
+        until("they wait") { "The others are waiting for you at the table" in titles() }
+        tell(called.copy(status = "done", turnAt = 0))
+        until("nobody waits any more") { "The others are waiting for you at the table" !in titles() }
+    }
+
     @Test fun aTurnIsSaidOnceAlsoAfterANewStart() {
         val t = game()
         rule.work { mine(0, t.id); theirs(1, t.id) }

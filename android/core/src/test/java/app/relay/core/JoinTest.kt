@@ -31,6 +31,7 @@ class JoinTest {
         val a = person("Host"); val c = person("Contact"); befriend(a, c)
         val g = a.e.chats.createGroup("Family group", listOf(c.id))
         until("the group is there") { c.e.dao.chat(g) != null }
+        assertEquals("being added counts like a message", 1, c.e.dao.chat(g)!!.unread)
         val b = person("Guest") // knows nobody in the group
 
         val i = shared(a.e.joins.make(g))
@@ -38,6 +39,7 @@ class JoinTest {
         b.e.joins.ask(i, "From the school")
         until("the admin sees who asks") { a.e.joins.asking(g).first().singleOrNull()?.let { it.who == b.id && it.note == "From the school" } == true }
         assertTrue("and is told in the group", a.e.dao.latest(g, 50).any { it.message.kind == MessageKind.NOTICE && "joinAsk" in it.message.extra })
+        assertEquals("which counts like a message: somebody waits", 1, a.e.dao.chat(g)!!.unread)
         assertNull("not in before an admin lets them in", b.e.dao.chat(g))
 
         a.e.joins.approve(g, b.id)

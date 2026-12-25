@@ -58,17 +58,20 @@ object Backups {
             s.atticError == Attic.ASK -> Health.ASK
             s.atticError == Attic.FULL -> Health.FULL
             s.atticError == Attic.CODE -> Health.CODE
-            if (s.atticLast == 0L) s.atticError.isNotEmpty() else now - s.atticLast > LATE -> Health.LATE
+            if (s.atticLast == 0L) s.atticError.isNotEmpty() else older(s.atticLast, now, LATE) -> Health.LATE
             else -> if (s.backupError == "folder") Health.FOLDER else null
         }
         !keyed -> null // "Make a recovery key" is its own reminder
         s.backupFolder.isEmpty() || s.backupLast == 0L -> if (s.backupError == "folder") Health.FOLDER else Health.NONE // until the first file exists
         s.backupError == "folder" -> Health.FOLDER
-        now - s.backupLast > LATE -> Health.LATE
+        older(s.backupLast, now, LATE) -> Health.LATE
         else -> null
     }
 
     const val LATE = 3 * Engine.DAY
+
+    /** Longer ago than [than]. A time still to come was written while this phone's clock was wrong: it says nothing, and must not keep every warning quiet until that day. */
+    fun older(last: Long, now: Long, than: Long) = now - last !in -Engine.DAY..than
 
     /** When the last copy was made that somebody relies on. */
     fun last(s: Settings) = if (s.attic) s.atticLast else s.backupLast

@@ -95,7 +95,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.delay
 
@@ -129,17 +133,24 @@ internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 internal fun bannerHigh(fs: Float): Dp = 22.dp + 126.dp * fs
 
 /**
- * Where the board lies beside the keys, the banner of the finale hangs over its top. A board that wants to be seen whole in the end
- * becomes [share] of its size, stands on its own foot and moves its middle by [shift].
+ * The cards of the finale lie over the board. A board that wants to be seen whole in the end
+ * becomes [share] of its size and moves its middle by [x] and [y]: then it lies free between them.
  */
-internal class UnderBanner(val share: Float, val shift: Dp)
-internal val LocalUnderBanner = compositionLocalOf<UnderBanner?> { null }
-/** On a stage of [w] by [h]: a board of the size [side] whose top is at [top] and whose middle is at [middle]. */
-internal fun underBanner(w: Dp, h: Dp, side: Dp, top: Dp, middle: Dp, fs: Float): UnderBanner? {
+internal data class Clear(val share: Float, val x: Dp, val y: Dp)
+internal val LocalClear = compositionLocalOf<Clear?> { null }
+/** Beside the keys only the banner hangs over it. On a stage of [w] by [h]: a board of the size [side] whose top is at [top] and whose middle is at [middle]. */
+internal fun underBanner(w: Dp, h: Dp, side: Dp, top: Dp, middle: Dp, fs: Float): Clear? {
     val free = maxOf(top + side - bannerHigh(fs) - 8.dp, side * 0.4f)
     if (free >= side) return null
     val banner = if (w > h * 1.3f) 12.dp + min(520.dp, (w - 40.dp) / 2) / 2 else middle
-    return UnderBanner(free / side, maxOf(banner, free / 2 + 8.dp) - middle)
+    return Clear(free / side, maxOf(banner, free / 2 + 8.dp) - middle, (side - free) / 2)
+}
+/** Upright the banner hangs above it and the result rises from below: only what lies between [from] and [to] is free. Null: it lies free already, or there is no place worth it. */
+internal fun betweenCards(side: Dp, top: Dp, from: Dp, to: Dp): Clear? {
+    val free = min(to - from, side)
+    if (top >= from && top + side <= to || free < side * 0.4f) return null
+    val middle = top + side / 2
+    return Clear(free / side, 0.dp, minOf(maxOf(middle, from + free / 2), to - free / 2) - middle)
 }
 
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
@@ -405,7 +416,11 @@ fun GameStage(
     val ended = ending != null && ready
     val seen by animateFloatAsState(if (ended) 0f else 1f, tween(if (Ui.still || !ended) 0 else 240), label = "step back")
     val back = Modifier.graphicsLayer { alpha = seen }.then(if (ended) Modifier.clearAndSetSemantics { } else Modifier)
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
+    // Where the board lies, and how high the result of the finale is, in pixels: a board that wants to be seen whole goes by it.
+    var stageAt by remember { mutableFloatStateOf(0f) }
+    var boardAt by remember { mutableFloatStateOf(0f) }
+    var card by remember { mutableIntStateOf(0) }
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("stage").onGloballyPositioned { stageAt = it.positionInRoot().y }.then(if (light.isSpecified || kind.isNotEmpty()) Modifier.world(kind, light) else Modifier)) {
         val strip = LocalCallStrip.current
         val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
         val inCall = LocalCallRoom.current != null
@@ -421,7 +436,7 @@ fun GameStage(
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
                 val under = if (square) underBanner(across, high, side, 8.dp + (maxHeight - side) / 2, 8.dp + maxWidth / 2, fs) else null
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalUnderBanner provides under) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides under) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
@@ -435,14 +450,16 @@ fun GameStage(
             if (seats != null) Box(Modifier.widthIn(max = 720.dp)) { seats() }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
-                Box(Modifier.testTag("board").then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { board(); Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
+                val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                val clear = if (!square || !ended || across > high * 1.3f) null else with(LocalDensity.current) { betweenCards(side, (boardAt - stageAt).toDp(), bannerHigh(fs) + 8.dp, high - foot - card.toDp()) }
+                Box(Modifier.testTag("board").onGloballyPositioned { boardAt = it.positionInRoot().y }.then(if (square) Modifier.size(side) else Modifier.fillMaxSize())) { CompositionLocalProvider(LocalClear provides clear) { board() }; Box(Modifier.fillMaxSize().padding(8.dp), Alignment.BottomCenter) { over() } }
             }
             if (status != null) Box(Modifier.widthIn(max = 720.dp).then(back)) { status() }
             Box(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
         }
     }
     if (cast.isNotEmpty()) Cheers(cast.map { it.first }, cast.firstOrNull { it.second == "You" }?.first ?: -1) { s -> cast.firstOrNull { it.first == s }?.second ?: "Player" }
-    if (ending != null) Finale(kind, ending, ready, header)
+    if (ending != null) Finale(kind, ending, ready) { Box(Modifier.onSizeChanged { card = it.height }) { header() } }
     if (opening != null && kind.isNotEmpty()) Opening(kind, opening, cast)
 } }
 

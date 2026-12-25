@@ -85,13 +85,14 @@ fun GiveCardPage(chat: String) {
     val scope = rememberCoroutineScope()
     val kept = rememberKept("card/$chat", PersonCard.serializer().nullable) { null } // what is being filled in waits through the lock
     var card by kept::value
+    var busy by remember { mutableStateOf(false) }
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(null)
     val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> a.graph.lock.returned(r.data?.data != null); r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
     androidx.activity.compose.BackHandler(card != null) { card = null }
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
-        if (k != null) return@Column CardForm(k, { card = it }) { done -> a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { chats.sendCard(chat, done) } }
+        if (k != null) return@Column CardForm(k, { card = it }, busy) { done -> if (!busy) { busy = true; a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { try { chats.sendCard(chat, done) } finally { busy = false } } } }
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -106,7 +107,7 @@ fun GiveCardPage(chat: String) {
 }
 
 @Composable
-private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, onSend: (PersonCard) -> Unit) {
+private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, busy: Boolean, onSend: (PersonCard) -> Unit) {
     val name = k.name
     val phone = k.phones.firstOrNull().orEmpty()
     val mail = k.mails.firstOrNull().orEmpty()
@@ -116,7 +117,7 @@ private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, onSend: (Per
         Field(name, { onChange(k.copy(name = it.take(80))) }, "Name")
         Field(phone, { onChange(k.copy(phones = listOf(it.take(40)))) }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))
         Field(mail, { onChange(k.copy(mails = listOf(it.take(120)))) }, "Email", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
-        Button("Send", Modifier.fillMaxWidth(), enabled = done.name.isNotEmpty() && (done.phones.isNotEmpty() || done.mails.isNotEmpty() || done.person != null)) { onSend(done) }
+        Button("Send", Modifier.fillMaxWidth(), enabled = done.name.isNotEmpty() && (done.phones.isNotEmpty() || done.mails.isNotEmpty() || done.person != null), busy = busy) { onSend(done) }
     }
 }
 
@@ -197,6 +198,8 @@ fun MeetingPage(chat: String, guid: String?) {
         MeetDraft(Meet(o?.title.orEmpty(), o?.from ?: nextGoodHour(), 0, o?.where.orEmpty(), o?.note.orEmpty(), o?.place), o?.takeIf { it.to > 0 }?.let { (it.to - it.from) / 3_600_000 } ?: 0)
     }
     fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
+    var busy by remember { mutableStateOf(false) }
+    fun once(block: suspend Acts.() -> Unit) { if (!busy) { busy = true; a.run({ nav.done(Page.Meeting(chat, guid)) }) { try { block() } finally { busy = false } } } }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
     if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -210,11 +213,11 @@ fun MeetingPage(chat: String, guid: String?) {
             Field(note, { t -> change { it.copy(m = it.m.copy(note = t.take(500))) } }, "Anything to know?", hint = "What to bring, how to get there…", single = false, lines = 5)
             val good = title.isNotBlank() && from > System.currentTimeMillis()
             if (!good && title.isNotBlank()) Say("Choose a time that is still to come.", Type.bodySmall, color = Ui.c.danger)
-            Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good) {
+            Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good, busy = busy) {
                 val m = Meet(title.trim(), from, if (last > 0) from + last * 3_600_000 else 0, where.trim(), note.trim(), place)
-                a.run({ nav.done(Page.Meeting(chat, guid)) }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
+                once { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
             }
-            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.done(Page.Meeting(chat, guid)) }) { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
+            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) { once { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
         }
     }
 }
