@@ -57,9 +57,14 @@ def shoot(n, held=None):
         shot(f'r-lost-{n}'); print('a shot was not taken:', n, words()[:20], flush=True); k = turn(); pull(k, 0, .2); assert gone(before), 'two shots were not taken'
     return True
 
+def waiting(p):
+    """From anywhere back to the table that waits: it stands above the games."""
+    home(p); page(p); time.sleep(1); shot('r-waits')
+    b = next(x[3] for x in nodes() if 'Rosewood' in x[1] + x[2]); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(3)
+
 def play():
     """A whole game against the app, with the app left, ended, turned and offline in the middle of it."""
-    page(A); shot('r-page'); tap('Rosewood', exact=True); time.sleep(1.5); shot('r-new'); tap('Play against the app'); see('Powder'); time.sleep(1); shot('r-lobby')
+    page(A); down('Rosewood'); time.sleep(.5); shot('r-page'); tap('Rosewood', exact=True); time.sleep(1.5); shot('r-new'); tap('Play against the app'); see('Powder'); time.sleep(1); shot('r-lobby')
     down('do not see your hints'); start_game()
     for i in range(8): shot(f'r-open-{i}') # the cloth, the coins rolling into the rose
     k = turn(); time.sleep(1); shot('r-start')
@@ -77,8 +82,7 @@ def play():
         if n == 7: # left and opened again
             sh('input keyevent 3'); time.sleep(3); front(A); assert turn(); shot('r-back')
         if n == 9: # ended by Android and started anew: the same board
-            before = look()[1]; sh(f'am force-stop {A}'); time.sleep(1.5); home(A); page(A); time.sleep(1); shot('r-waits')
-            b = next(x[3] for x in nodes() if 'Rosewood' in x[1] + x[2]); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(3) # the waiting table stands above the games
+            before = look()[1]; sh(f'am force-stop {A}'); time.sleep(1.5); waiting(A)
             assert turn(); after = look()[1]; assert before == after, f'another board after the start: {before} {after}'; shot('r-anew')
         if n == 11: # turned to its side and back
             sh('settings put system user_rotation 1'); time.sleep(3); shot('r-side'); assert shoot(n); time.sleep(1); shot('r-side-shot'); sh('settings put system user_rotation 0'); time.sleep(3); n += 1; continue
@@ -99,14 +103,16 @@ def pair():
     invite('Rosewood'); time.sleep(4); shot('r-pair-start')
     for n in range(4):
         for p in (A, B):
-            front(p)
-            if look()[0]: shoot(3 * n + 1); time.sleep(1)
+            front(p); end = time.time() + 9 # the other's shot may still be running here
+            while time.time() < end:
+                if look()[0]: shoot(3 * n + 1); time.sleep(1); break
+                time.sleep(.5)
     time.sleep(6); front(A); time.sleep(2); a = look()[1]; front(B); time.sleep(2); b = look()[1]
     count = lambda s: (s.count('ale coin '), s.count('ark coin '))
     assert count(a) == count(b), f'the two phones show different boards: {a} {b}'
     side(); time.sleep(3); shot('r-side-by-side') # both at one table, on one wide screen
     k = next(x for x in nodes() if (x[2] or '').startswith('Your striker')); pull(k[3], -.1, .2, 'r-aim-seen'); [shot(f'r-seen-{i}') for i in range(5)]
-    alone_again(); front(B); time.sleep(1); tap('More', exact=True); tap('Resign'); time.sleep(1.5); shot('r-pair-resign'); tapif('Resign', exact=True); time.sleep(2)
+    alone_again(); waiting(B); tap('More', exact=True); tap('Resign'); time.sleep(1.5); shot('r-pair-resign'); tapif('Resign', exact=True); time.sleep(2)
     front(A); see('You won', 20); time.sleep(3); shot('r-pair-won'); print(words()[:16])
 
 def call():
