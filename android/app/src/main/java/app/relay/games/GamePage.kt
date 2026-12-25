@@ -293,7 +293,7 @@ fun GamePage(room: String, secret: String) {
         val playing = t.status == "playing"
         Ask(
             if (playing) "Resign this game?" else "Leave this table?",
-            if (playing) resigning(t.seats.count { !it.left }) else "You can join again from the invitation while it has a free seat.",
+            if (playing) resigning(t.seats.orEmpty().count { !it.left }) else "You can join again from the invitation while it has a free seat.",
             if (playing) "Resign" else "Leave",
             onNo = { leaving = false },
         ) { leaving = false; leave() }
