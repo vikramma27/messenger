@@ -195,53 +195,6 @@ def s_call(th):
  </div>
 </div>{gesture()}'''
 
-def s_game(th):
-    cx=cy=164; R1,R2=150,122; N=40
-    svg=[]
-    for i in range(N):
-        a0=math.radians(i*360/N-90+1.2); a1=math.radians((i+1)*360/N-90-1.2)
-        def pt(r,a): return f"{cx+r*math.cos(a):.2f} {cy+r*math.sin(a):.2f}"
-        start = i%10==0
-        safe = i%10==5
-        fill = ["var(--p1)","var(--p2)","var(--p3)","var(--p4)"][i//10] if start else ("var(--surface3)" if safe else "var(--surface)")
-        op = ' fill-opacity=".9"' if start else ''
-        svg.append(f'<path d="M{pt(R1,a0)}A{R1} {R1} 0 0 1 {pt(R1,a1)}L{pt(R2,a1)}A{R2} {R2} 0 0 0 {pt(R2,a0)}Z" fill="{fill}"{op} stroke="var(--line)" stroke-width="1"/>')
-        if safe:
-            am=(a0+a1)/2; r=(R1+R2)/2
-            svg.append(f'<path d="M{cx+r*math.cos(am):.1f} {cy+r*math.sin(am)-5:.1f}l5 5-5 5-5-5z" fill="none" stroke="var(--text3)" stroke-width="1.4"/>')
-    # home lanes: spokes inward from each start
-    for p in range(4):
-        a=math.radians(p*90-90+4.5)
-        for k in range(5):
-            r=108-k*17
-            svg.append(f'<circle cx="{cx+r*math.cos(a):.1f}" cy="{cy+r*math.sin(a):.1f}" r="7.2" fill="var(--surface)" stroke="var(--p{p+1})" stroke-width="2"/>')
-    svg.append(f'<circle cx="{cx}" cy="{cy}" r="22" fill="var(--surface)" stroke="var(--lineStrong)" stroke-width="1.4"/>')
-    svg.append(f'<circle cx="{cx}" cy="{cy}" r="5" fill="var(--text3)"/>')
-    def tok(p,x,y,s=11):
-        col=f"var(--p{p})"; o='stroke="var(--surface)" stroke-width="2.2"'
-        if p==1: return f'<circle cx="{x}" cy="{y}" r="{s}" fill="{col}" {o}/>'
-        if p==2: return f'<rect x="{x-s*.9}" y="{y-s*.9}" width="{s*1.8}" height="{s*1.8}" rx="2.5" fill="{col}" {o}/>'
-        if p==3: return f'<path d="M{x} {y-s*1.05}L{x+s*1.05} {y+s*.85}H{x-s*1.05}z" fill="{col}" {o} stroke-linejoin="round"/>'
-        return f'<path d="M{x} {y-s*1.15}L{x+s*1.15} {y}L{x} {y+s*1.15}L{x-s*1.15} {y}z" fill="{col}" {o} stroke-linejoin="round"/>'
-    def onring(i,r=136):
-        a=math.radians((i+.5)*360/N-90); return cx+r*math.cos(a), cy+r*math.sin(a)
-    for p,i in [(1,3),(1,17),(2,13),(3,24),(4,36),(2,29)]:
-        x,y=onring(i); svg.append(tok(p,round(x,1),round(y,1)))
-    a=math.radians(-90+4.5); svg.append(tok(1,round(cx+91*math.cos(a),1),round(cy+91*math.sin(a),1),8))
-    # move hint ring around a token
-    x,y=onring(17); svg.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="17" fill="none" stroke="var(--primary)" stroke-width="2" stroke-dasharray="3 4"/>')
-    x2,y2=onring(22); svg.append(f'<circle cx="{x2:.1f}" cy="{y2:.1f}" r="6" fill="none" stroke="var(--primary)" stroke-width="2"/>')
-    shapes={1:'<circle cx="8" cy="8" r="6" fill="var(--p1)"/>',2:'<rect x="2.5" y="2.5" width="11" height="11" rx="2" fill="var(--p2)"/>',3:'<path d="M8 1.8L14.4 13.6H1.6z" fill="var(--p3)"/>',4:'<path d="M8 1L15 8 8 15 1 8z" fill="var(--p4)"/>'}
-    pl="".join(f'<div class="plr{" turn" if p==1 else ""}"><svg width="16" height="16" viewBox="0 0 16 16">{shapes[p]}</svg><span class="small">{n}</span><span class="meta t3">{s}</span></div>' for p,n,s in [(1,"You","2 home"),(2,"Contact","1 home"),(3,"Guest","0"),(4,"Host","away")])
-    die='<svg width="52" height="52" viewBox="0 0 52 52"><rect x="2" y="2" width="48" height="48" rx="12" fill="var(--surface)" stroke="var(--lineStrong)" stroke-width="1.5"/>'+"".join(f'<circle cx="{x}" cy="{y}" r="4.2" fill="var(--text)"/>' for x,y in [(15,15),(37,15),(15,37),(37,37),(26,26)])+'</svg>'
-    return f'''{statusbar()}
-<div class="tb">{ic("back")}<div class="ct"><div class="titleS">Homeward</div><div class="cap t2">Weekend group · no timer</div></div><span class="sp"></span>{ic("chats")}{ic("more")}</div>
-<div class="players">{pl}</div>
-<div class="board"><svg width="328" height="328" viewBox="0 0 328 328">{"".join(svg)}</svg></div>
-<div class="turn"><div class="row gap12">{die}<div><div class="titleS">You rolled 5</div><div class="small t2">Move a piece 5 spaces. The dashed ring shows the best move.</div></div></div>
-<div class="row gap8 mt12"><button class="btn tonal grow">Other piece</button><button class="btn primary grow">Move here</button></div></div>
-<div class="gfoot"><span class="chip">Rules</span><span class="chip">{ic("chats",16)} Chat</span><span class="sp"></span><span class="cap t3">Resign in the menu</span></div>{gesture()}'''
-
 def s_vault(th):
     dots="".join(f'<i class="{"f" if k<3 else ""}"></i>' for k in range(6))
     keys="".join(f'<span class="key">{k}</span>' if k not in ("fp","bk") else (f'<span class="key ghost">{ic("finger",28,1.6)}</span>' if k=="fp" else f'<span class="key ghost">{ic("backspace",26,1.6)}</span>') for k in ["1","2","3","4","5","6","7","8","9","fp","0","bk"])
@@ -257,7 +210,7 @@ def s_vault(th):
 </div>{gesture()}'''
 
 SCREENS=[("01","Opening and sign-in",s_opening),("02","Join with an invitation",s_invite),("03","Permissions",s_perms),("04","Chat list",s_list),
-         ("05","Conversation",s_conv),("06","Incoming call",s_call),("07","Games table",s_game),("08","Vault",s_vault)]
+         ("05","Conversation",s_conv),("06","Incoming call",s_call),("08","Vault",s_vault)]
 
 def vars_css(th):
     t=T[th]; return ";".join(f"--{k}:{v}" for k,v in t.items())
