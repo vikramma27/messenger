@@ -18,6 +18,7 @@ import app.relay.calls.rates
 import app.relay.core.Bond
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
+import app.relay.core.CallSignal
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -666,6 +667,33 @@ class CallTest {
         wait("said for a moment") { answerWords(a.call!!) == null }
         assertTrue("the answer itself is kept", a.call!!.answers.values.single())
         assertTrue(a.call!!.table?.mine == true && b.call?.stage == Stage.ON)
+    }
+
+    /** Somebody who comes into the call after the ask is asked to the same table. */
+    @Test fun whoJoinsLaterIsAskedToTheTableToo() = three(friends = false) { c, _ ->
+        connect()
+        val room = setTable("ludo")
+        a.calls.add(listOf(c.phone.id))
+        wait("C rings") { c.call?.stage == Stage.ASKING }
+        assertNull("nobody is asked to a table while it rings", c.call!!.table)
+        c.calls.answer(false)
+        wait("all three", 30) { talking(a, b, c) }
+        wait("C is asked too") { c.call?.table?.let { it.room == room && !it.mine } == true }
+    }
+
+    /** A newer app may say something this one does not know, and an older one never answers an ask: the call goes on either way. */
+    @Test fun wordsOfANewerAppDoNotDisturbTheCall() {
+        connect()
+        work { a.phone.e.express(listOf(b.phone.id), CallSignal(a.call!!.id, "a word of tomorrow", sdp = "something"), null) }
+        a.calls.mute(true)
+        wait("what comes after it is heard") { b.call!!.seats[0].muted }
+        assertTrue("both still talk", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        // asked to a table, the older app is silent: the asker waits without an answer, and the call can still be ended
+        setTable("ludo")
+        tick(300)
+        assertTrue(a.call!!.answers.isEmpty() && answerWords(a.call!!) == null && a.call?.stage == Stage.ON)
+        a.calls.hangUp()
+        wait("over") { a.free() && b.free() }
     }
 
     /** The one who asked leaves the table before anybody came: the ask is taken back on the other phone. The call ending takes it away too. */

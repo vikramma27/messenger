@@ -10,11 +10,14 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Typeface
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.text.SpannableString
+import android.text.style.StyleSpan
 import android.webkit.MimeTypeMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -255,7 +258,7 @@ class ProofsAppTest {
     }
 
     @Test fun wordsWithAStyleAreSharedAsWords() {
-        val styled = android.text.SpannableString("In bold letters").apply { setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 3, 7, 0) }
+        val styled = SpannableString("In bold letters").apply { setSpan(StyleSpan(Typeface.BOLD), 3, 7, 0) }
         rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, styled as CharSequence).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, b.id))
         rule.see("Send to")
         rule.tap("Send")

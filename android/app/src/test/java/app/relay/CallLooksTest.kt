@@ -212,6 +212,25 @@ class CallLooksTest {
 
     /** Sharing the screen sits out of the way: not in More, but behind a long press on Video, and as actions for screen readers. Stopping is always in sight. */
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    /** Android refused the camera or the microphone, for good or during the call: the page says so and leads to the settings; the call goes on. */
+    @Test fun aRefusedCameraOrMicrophoneIsSaidWithTheWayToTheSettings() {
+        val c = call()
+        app.graph.calls.now.value = c
+        for ((what, words) in listOf("camera" to "Android is not allowing the camera", "microphone" to "Android is not allowing the microphone")) {
+            c.denied = what
+            show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+            rule.see(words)
+            rule.shot("call-refused-$what")
+            rule.tap("Open settings")
+            val i = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, i?.action)
+            assertEquals("package:${app.packageName}", i?.data.toString())
+            rule.tap("Not now")
+            assertFalse("closed: ${rule.words()}", rule.words().contains(words))
+            assertEquals(Stage.ON, c.stage)
+        }
+    }
+
     @Test fun theScreenIsSharedFromALongPressOnVideo() {
         val c = call()
         app.graph.calls.now.value = c

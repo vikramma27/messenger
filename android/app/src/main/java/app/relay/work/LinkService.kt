@@ -105,7 +105,8 @@ class BootReceiver : BroadcastReceiver() {
                 if (e.me.value != null) { if (!c.graph.delivery.viaGoogle.value && e.settings.value.stayConnected) LinkService.start(c) else LinkService.check(c) }
                 Timers.remind(c, e)
                 Timers.plan(c, e)
-                if (i.action == Intent.ACTION_BOOT_COMPLETED) c.graph.notifier.restore(e)
+                // Android forgets every notification when the phone starts, and those of an app that is updated.
+                if (i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED) c.graph.notifier.restore(e)
             }
             done.finish()
         }

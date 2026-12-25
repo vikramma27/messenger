@@ -1,0 +1,269 @@
+package app.relay
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Intent
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Bundle
+import android.os.Vibrator
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
+import app.relay.calls.Call
+import app.relay.calls.CallService
+import app.relay.calls.PhoneOutside
+import app.relay.calls.Place
+import app.relay.calls.Seat
+import app.relay.calls.Stage
+import app.relay.core.CallEnd
+import app.relay.core.CallRow
+import app.relay.core.Mention
+import app.relay.core.Phone
+import app.relay.core.Preview
+import app.relay.core.Relay
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.work.BootReceiver
+import app.relay.work.LinkService
+import app.relay.work.Notifier
+import app.relay.work.Voice
+import kotlinx.coroutines.delay
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
+
+/** The real phone around a call and around the messages, in its rare moments: a second call, a sound that is gone, silence, an app or a phone started again. */
+@RunWith(RobolectricTestRunner::class)
+class OutsideEdgesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val shade get() = bench.getSystemService(NotificationManager::class.java)
+    private val audio get() = bench.getSystemService(AudioManager::class.java)
+    @Suppress("DEPRECATION") private val shaker get() = shadowOf(bench.getSystemService(Vibrator::class.java))
+    private lateinit var relay: Relay
+    private lateinit var b: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+        b = rule.work { relay.join("Host", "host_one") }
+        rule.work { befriend(bench.phone, b) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() {
+        bench.graph.calls.now.value = null; bench.graph.calls.waiting.value = null
+        ShadowMediaPlayer.resetStaticState()
+        b.close(); bench.phone.close(); relay.close()
+    }
+
+    private fun waitFor(what: String, ok: () -> Boolean) = try { rule.waitUntil(20_000) { rule.waitForIdle(); ok() } } catch (x: Throwable) {
+        throw AssertionError("$what. Shown: ${shade.activeNotifications.map { "${it.tag} ${it.id}: " + said(it.notification) }}", x)
+    }
+
+    /** Every piece of text a notification carries, also inside its people and messages. */
+    private fun said(n: Notification): String {
+        fun all(x: Any?): List<String> = when (x) {
+            is CharSequence -> listOf(x.toString())
+            is android.app.Person -> listOf(x.name.toString())
+            is Bundle -> x.keySet().flatMap { all(@Suppress("DEPRECATION") x.get(it)) }
+            is Array<*> -> x.flatMap(::all)
+            is Iterable<*> -> x.flatMap(::all)
+            else -> emptyList()
+        }
+        return all(n.extras).joinToString(" | ")
+    }
+    private fun shown(tag: String?, id: Int) = shade.activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
+    private fun level(preview: Int, hidden: Boolean) = rule.work { e.save { it.copy(preview = preview) }; e.chats.change(b.id) { it.copy(locked = hidden) } }
+    private fun call(id: String, stage: Stage, video: Boolean = false) = Call(id, b.id, false, false, b.id, "Host", null, e.now(), video).also { it.seats += Seat(b.id, "Host", null); it.stage = stage; if (stage == Stage.ON) it.seats[0].place = Place.ON }
+
+    /** A second call rings softly inside the first: named as far as the level allows, never for a hidden chat, and never on a locked screen. */
+    @Test fun aWaitingCallNamesNobodyOnALockedScreen() {
+        val out = PhoneOutside(bench.graph)
+        rule.work { bench.graph.code.set("2580") }
+        for (hidden in listOf(false, true)) for (level in listOf(Preview.ALL, Preview.NAME, Preview.NOTHING)) {
+            level(level, hidden)
+            val second = call("second-$hidden-$level", Stage.ASKING)
+            rule.runOnUiThread { bench.graph.calls.waiting.value = second; out.waiting(second) }
+            waitFor("the second call, hidden $hidden, level $level") { shade.activeNotifications.any { "Calling while you are in a call" in said(it.notification) } }
+            val n = shade.activeNotifications.first { "Calling while you are in a call" in said(it.notification) }.notification
+            assertEquals("hidden $hidden, level $level: ${said(n)}", !hidden && level != Preview.NOTHING, "Host" in said(n))
+            assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
+            assertNotNull("a version for the locked screen", n.publicVersion)
+            assertFalse("the locked screen: ${said(n.publicVersion)}", "Host" in said(n.publicVersion))
+            rule.runOnUiThread { bench.graph.calls.waiting.value = null; out.waiting(null) }
+            waitFor("gone with the call") { shade.activeNotifications.none { "Calling while you are in a call" in said(it.notification) } }
+        }
+    }
+
+    /** Android wants the call's sign at once, before the app can ask its database: until then it names nobody. A hidden chat stays unnamed. */
+    @Test fun theFirstSignOfACallNamesNobody() {
+        rule.work { bench.graph.code.set("2580") }
+        for (hidden in listOf(true, false)) {
+            level(Preview.ALL, hidden)
+            bench.graph.calls.now.value = call("now-$hidden", Stage.ON)
+            val s = Robolectric.buildService(CallService::class.java).create()
+            rule.runOnUiThread { s.startCommand(0, 1) }
+            val first = shadowOf(s.get()).lastForegroundNotification
+            assertNotNull("Android has its sign at once", first)
+            assertFalse("the first one: ${said(first)}", "Host" in said(first))
+            waitFor("the full one, hidden $hidden") { shown(null, Notifier.CALL)?.let { ("Host" in said(it)) == !hidden && "Call in progress" in said(it) } == true }
+            assertFalse("the locked screen", "Host" in said(shown(null, Notifier.CALL)!!.publicVersion))
+            assertFalse(shadowOf(s.get()).isStoppedBySelf)
+            bench.graph.calls.now.value = null
+            rule.runOnUiThread { s.startCommand(0, 2) }
+            assertTrue("without a call the service ends by itself", shadowOf(s.get()).isStoppedBySelf)
+            rule.runOnUiThread { s.destroy() }
+        }
+    }
+
+    @Test fun aMissedCallNamesNobodyWhereNothingMayBeSaid() {
+        val out = PhoneOutside(bench.graph)
+        rule.work { bench.graph.code.set("2580") }
+        val tag = "m-${b.id}"
+        fun missed(id: String, video: Boolean) = out.missed(CallRow(id, b.id, b.id, false, video, e.now(), end = CallEnd.MISSED), "Host")
+        for (hidden in listOf(false, true)) for (level in listOf(Preview.ALL, Preview.NAME, Preview.NOTHING)) {
+            level(level, hidden)
+            missed("m-$hidden-$level", level == Preview.NAME)
+            waitFor("the missed call, hidden $hidden, level $level") { shown(tag, Notifier.MESSAGE) != null }
+            val n = shown(tag, Notifier.MESSAGE)!!
+            assertTrue(said(n), (if (level == Preview.NAME) "Missed video call" else "Missed call") in said(n))
+            assertEquals("hidden $hidden, level $level: ${said(n)}", !hidden && level != Preview.NOTHING, "Host" in said(n))
+            if (n.visibility != Notification.VISIBILITY_PUBLIC) assertFalse("the locked screen", n.publicVersion?.let { "Host" in said(it) } == true)
+            shade.cancelAll()
+        }
+        // a muted person's call is not shouted about; the list of calls still has it
+        level(Preview.ALL, false)
+        rule.work { e.chats.change(b.id) { it.copy(mutedUntil = Long.MAX_VALUE) } }
+        missed("muted", false); rule.work { delay(1_500) }
+        assertNull("muted", shown(tag, Notifier.MESSAGE))
+        rule.work { e.chats.change(b.id) { it.copy(mutedUntil = 0) }; e.save { it.copy(notify = false) } }
+        missed("off", false); rule.work { delay(1_500) }
+        assertNull("notifications are off", shown(tag, Notifier.MESSAGE))
+    }
+
+    /** What a ringing call plays: the chosen tone; the app's own voice when that one was deleted from the phone; nothing where the person wants silence. */
+    @Test fun aCallIsHeardWhenItsToneIsGoneAndSilentWhereSilenceIsWanted() {
+        val gone = Uri.parse("content://media/external/audio/media/404"); val there = Uri.parse("content://media/external/audio/media/7")
+        val lost = setOf(DataSource.toDataSource(bench, gone), DataSource.toDataSource(bench, gone, null), DataSource.toDataSource(bench, gone, null, null))
+        ShadowMediaPlayer.setMediaInfoProvider { d -> if (d in lost) null else ShadowMediaPlayer.MediaInfo(60_000, 0) }
+        val made = java.util.concurrent.CopyOnWriteArrayList<MediaPlayer>()
+        ShadowMediaPlayer.setCreateListener { p, _ -> made += p }
+        fun playing() = made.filter { runCatching { it.isPlaying }.getOrDefault(false) }.map { shadowOf(it).sourceUri.toString() }
+        shaker.setHasVibrator(true)
+        val out = PhoneOutside(bench.graph)
+        fun rings(tone: String, look: () -> Unit) {
+            rule.work { e.save { it.copy(ringTone = tone) } }
+            val c = call("rings-${made.size}-$tone", Stage.ASKING)
+            rule.runOnUiThread { bench.graph.calls.now.value = c; out.incoming(c) }
+            look()
+            rule.runOnUiThread { c.stage = Stage.OVER; out.ended(c, CallEnd.MISSED); bench.graph.calls.now.value = null }
+            assertEquals("quiet once it is over", emptyList<String>(), playing())
+            assertFalse(shaker.isVibrating)
+        }
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        rings(there.toString()) { assertEquals("the chosen tone", listOf(there.toString()), playing()); assertTrue(shaker.isVibrating) }
+        rings(gone.toString()) { assertEquals("the tone is gone: the app's own voice", 1, playing().size); assertTrue("${playing()}", playing().single().startsWith("android.resource://")) }
+        rings(Voice.RAIN.key) { assertTrue("${playing()}", playing().single().endsWith("/r_rain")) }
+        rings("silent") { assertEquals("no tone, but it shakes", emptyList<String>(), playing()); assertTrue(shaker.isVibrating) }
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        rings(there.toString()) { assertEquals("the phone only shakes", emptyList<String>(), playing()); assertTrue(shaker.isVibrating) }
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        rings(there.toString()) { assertEquals("the phone is silent", emptyList<String>(), playing()); assertFalse(shaker.isVibrating) }
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        shade.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        rings(there.toString()) { assertEquals("do not disturb", emptyList<String>(), playing()); assertFalse(shaker.isVibrating) }
+        shade.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+    }
+
+    /** An ordinary call of the phone rings or runs: this app knows, and rings softly instead (what follows from it: CallTest.duringAPhoneCallItRingsSoftly). */
+    @Test fun anOrdinaryCallOfThePhoneIsNoticed() {
+        val out = PhoneOutside(bench.graph)
+        for ((mode, busy) in listOf(AudioManager.MODE_NORMAL to false, AudioManager.MODE_RINGTONE to true, AudioManager.MODE_IN_CALL to true, AudioManager.MODE_IN_COMMUNICATION to false)) {
+            audio.mode = mode
+            assertEquals("mode $mode", busy, out.sim)
+        }
+        audio.mode = AudioManager.MODE_NORMAL
+    }
+
+    /** Too many people, or a screen Android does not hand over: the page says why nothing is shared, and the call goes on. */
+    @Test fun sharingThatCannotBeginIsSaid() {
+        val c = call("share", Stage.ON)
+        bench.graph.calls.now.value = c
+        rule.runOnUiThread { bench.graph.calls.share("a yes that Android took back") }
+        assertEquals("Your screen cannot be shared at the moment", c.note)
+        assertFalse(c.sharing)
+        repeat(4) { n -> c.seats += Seat("guest-$n", "Guest $n", null).also { it.place = Place.ON } }
+        rule.runOnUiThread { bench.graph.calls.share("yes") }
+        assertEquals("Sharing works with up to 4 people", c.note)
+        assertFalse(c.sharing)
+        assertEquals(Stage.ON, c.stage)
+    }
+
+    /** A muted group stays silent until somebody names this person; the same for a group that may only speak up when they are named. */
+    @Test fun aMutedGroupSpeaksUpOnlyWhenNamed() {
+        val g = rule.work { b.e.chats.createGroup("Club", listOf(bench.phone.id)).also { g -> until("the group") { e.dao.chat(g) != null } } }
+        fun says(words: String, named: Boolean) = rule.work {
+            b.e.chats.send(g, words, mentions = if (named) listOf(Mention(bench.phone.id, 0, 11)) else emptyList())
+            until(words) { e.dao.latest(g, 10).any { it.message.body == words } }
+        }
+        waitFor("the invitation's own notification may be there") { e.dao.chat(g) != null }
+        fun quietThenNamed(why: String, n: Int) {
+            rule.work { delay(1_000) }; shade.cancelAll()
+            says("Plain words $n", false); rule.work { delay(1_500) }
+            assertNull("$why: nothing for plain words", shown(g, Notifier.MESSAGE))
+            says("@Local User come $n", true)
+            waitFor("$why: named") { shown(g, Notifier.MESSAGE)?.let { "come $n" in said(it) } == true }
+        }
+        rule.work { e.chats.change(g) { it.copy(mutedUntil = Long.MAX_VALUE) } }
+        quietThenNamed("muted", 1)
+        rule.work { e.chats.change(g) { it.copy(mutedUntil = 0) }; e.save { it.copy(groupMentionsOnly = true) } }
+        quietThenNamed("only when named", 2)
+    }
+
+    /** Android forgets every notification when the phone starts, and also when the app is updated. Both times the unread chats come back, quietly. */
+    @Test fun unreadChatsAreShownAgainAfterARestartAndAfterAnUpdate() {
+        rule.work { b.e.chats.send(bench.phone.id, "Still unread"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body == "Still unread" } } }
+        waitFor("shown") { shown(b.id, Notifier.MESSAGE) != null }
+        fun began(action: String) { shade.cancelAll(); bench.sendBroadcast(Intent(bench, BootReceiver::class.java).setAction(action)) }
+        for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) {
+            began(action)
+            waitFor("shown again after $action") { shown(b.id, Notifier.MESSAGE)?.let { "Still unread" in said(it) } == true }
+        }
+        assertTrue("the check every quarter of an hour is set up", WorkManager.getInstance(bench).getWorkInfosForUniqueWork(LinkService.CHECK).get().isNotEmpty())
+        // a new time or time zone forgets nothing, so nothing is shown twice; a word that is not Android's does nothing at all
+        for (action in listOf(Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "somebody.else.SAYS")) {
+            began(action); rule.work { delay(1_500) }
+            assertNull(action, shown(b.id, Notifier.MESSAGE))
+        }
+    }
+
+    /** Hidden: out of Android's share sheet and launcher at once, and a new message does not bring the chat back there. */
+    @Test fun aHiddenChatLeavesTheShareSheet() {
+        fun offered() = ShortcutManagerCompat.getShortcuts(bench, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).any { it.id == b.id }
+        rule.work { b.e.chats.send(bench.phone.id, "Hello"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body == "Hello" } } }
+        waitFor("offered") { offered() }
+        rule.work { bench.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
+        waitFor("hidden, so gone") { !offered() }
+        rule.work { b.e.chats.send(bench.phone.id, "Again"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body == "Again" } }; delay(1_500) }
+        assertFalse("a new message does not bring it back", offered())
+        rule.work { e.chats.change(b.id) { it.copy(locked = false) } }
+        waitFor("open again, offered again") { offered() }
+    }
+}
