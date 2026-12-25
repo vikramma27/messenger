@@ -305,7 +305,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
                 val told = answerWords(c).takeIf { controls && !timed }
                 if (slim || tight && note.isEmpty()) Since(c, "", ink.copy(alpha = 0.85f))
                 else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
-                else if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                else if (note.isNotEmpty() && tileH >= 88.dp) Whole(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), least = 0.7f)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
         }

@@ -325,8 +325,8 @@ class TableRoomTest {
             show(t); shoot("narrow-name-${androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.configuration.screenHeightDp}-$name")
             val cut = rule.onAllNodes(SemanticsMatcher("a text") { SemanticsActions.GetTextLayoutResult in it.config }, useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n ->
                 ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
-            }.filter { l -> l.layoutInput.text.text == "You" && (0 until l.lineCount).any { l.isLineEllipsized(it) } }
-            assertTrue("$name: my name is cut", cut.isEmpty())
+            }.filter { l -> Regex("You|(Pale|Dark) \\d.*|\\d+ (home|points?).*").matches(l.layoutInput.text.text) && (0 until l.lineCount).any { l.isLineEllipsized(it) } }
+            assertEquals("$name: my name or what I have is cut", emptyList<String>(), cut.map { it.layoutInput.text.text })
             fun at(l: String) = rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false).single().boundsInRoot
             assertTrue("$name: the name and the button lie on each other", !at("Open the call page").overlaps(at("End the call")))
         }
