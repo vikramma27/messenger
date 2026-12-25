@@ -5,6 +5,7 @@ import { COIN, COINS, DISC, HALF, HOLE, IN_COIN, IN_DISC, POCKET, STRIKER, simul
 import { ErrBadAction, ErrIllegal, ErrNotYourTurn, ErrOver } from "../src/games/types.ts";
 import type { GameEvent } from "../src/games/types.ts";
 import { kept, shots, written } from "./carromshots.ts";
+import { keptTables, seedsOf, tables, writtenTables } from "./carromtables.ts";
 import { Phone, Server, joined } from "./harness.ts";
 import { Splitmix, apply, evTypes, hasEvent, legalAccepted, reject, simulate as simulateGames, snap } from "./gamehelp.ts";
 
@@ -138,6 +139,11 @@ describe("the board", () => {
     const now = shots();
     assert.ok(now.length >= 60 && now.some((x) => x.fell.length > 1) && now.some((x) => x.fell.includes(STRIKER)) && now.some((x) => x.shot[5] === 1));
     assert.equal(kept(), written(now), "after a change of the simulation: node cloud/test/carromshots.ts, and the same change in RosewoodSim.kt");
+  });
+
+  test("the tables the phone's tests draw are the service's own", () => {
+    const now = keptTables();
+    assert.equal(now, writtenTables(tables(seedsOf(now))), "after a change of the rules: node cloud/test/carromtables.ts");
   });
 });
 
