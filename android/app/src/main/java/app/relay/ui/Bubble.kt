@@ -194,7 +194,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                 drawLine(tie, Offset(x0, y), Offset(33.dp.toPx() + shift.value, y), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x0, y), tie, ground, 6.dp.toPx() * grow.value)
             }
-            .padding(start = 32.dp, end = 14.dp, top = if (run.first) 12.dp else 3.dp),
+            .padding(start = 32.dp, end = 14.dp, top = if (!run.first) 3.dp else if (named) 9.dp else 12.dp),
     ) {
         val pull = (abs(shift.value) / far).coerceAtMost(1f)
         if (pull > 0) Box(Modifier.align(if (m.mine) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
@@ -202,10 +202,10 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
             BoxWithConstraints(Modifier.weight(1f, false)) {
                 val room = minOf(maxWidth * 0.86f, 480.dp)
                 Column(Modifier.graphicsLayer { rotationZ = hang.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
-                    if (named && run.first) Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Who is this") { t.onWho(m.sender) }.padding(end = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                    if (named && run.first) Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Who is this") { t.onWho(m.sender) }.heightIn(min = 28.dp).padding(end = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                         Avatar(m.sender, t.name(m.sender), t.picture(m.sender), 22.dp); Say(t.name(m.sender), Type.captionBold, color = tie, lines = 1)
                     }
-                    Box(if (named && run.first) Modifier.padding(top = 4.dp) else Modifier) {
+                    Box(if (named && run.first) Modifier.padding(top = 1.dp) else Modifier) {
                         val big = 20.dp; val small = Shape.tie
                         val shape = if (m.mine) RoundedCornerShape(big, if (run.first) small else big, big, big) else RoundedCornerShape(if (run.first) small else big, big, big, big)
                         val sticker = !m.deleted && x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()

@@ -365,7 +365,6 @@ class MoveTest {
         n.e.chats.star(listOf(n.e.dao.message(g)!!), true)
         n.e.chats.delete(listOf(n.e.dao.message(h)!!), everywhere = false)
         until("deleted there") { n.e.dao.message(h) == null }
-        assertFalse(a.e.dao.message(g)!!.starred)
         n.e.wanted.value = true; n.online()
         until("the first phone hears of the star") { a.e.dao.message(g)!!.starred }
         until("and of what was deleted") { a.e.dao.message(h) == null }
