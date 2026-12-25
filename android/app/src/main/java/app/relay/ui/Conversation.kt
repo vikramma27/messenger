@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +71,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.style.TextOverflow
 import app.relay.R
 import app.relay.calls.rememberCaller
 import app.relay.core.Chats
@@ -310,7 +312,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
     val status = when {
         x.chat.kind == ChatKind.SELF -> "Only on your devices"
         writing.isNotEmpty() -> writingLine(writing, group)
-        group -> "Encrypted · ${plural(members.size, "member")}" + if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else ""
+        group -> plural(members.size, "member") + (if (x.chat.until > 0) " · until ${moment(context, x.chat.until)}" else "") + " · Encrypted" // what matters most first: on a narrow phone the end is cut
         else -> (if (s.presence) seen(context, x.contact ?: Contact(""), live[x.chat.id]?.online == true) else "").replaceFirstChar(Char::uppercase).ifEmpty { "Encrypted" }
     }
     TopBar("", { nav.back() }, line = false, actions = {
@@ -318,7 +320,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
             if (x.chat.kind == ChatKind.SELF) Box(Modifier.size(40.dp).clip(Shape.full).background(Ui.dye.tint), Alignment.Center) { Glyph(R.drawable.ic_edit_note, size = 22.dp, tint = Ui.dye.solid) } else if (!group) StatusRing(x.chat.id, 40.dp, Modifier.padding(start = 4.dp)) { Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full)) } // their ring while they have a status
             else Avatar(x.chat.id, x.shown, x.avatar, 40.dp, Modifier.shared(Travel.face(x.chat.id), Shape.full), group = group)
             Column {
-                Say(x.shown, Type.title.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 1)
+                Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
                     Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1)

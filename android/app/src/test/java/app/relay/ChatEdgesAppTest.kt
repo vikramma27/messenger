@@ -9,7 +9,10 @@ import android.webkit.MimeTypeMap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTouchInput
@@ -144,6 +147,16 @@ class ChatEdgesAppTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.see("Confirm that it is you.")
         assertFalse(rule.words().contains("Only for you"))
+    }
+
+    /** On a phone of the usual width the name of a group is read whole above the chat; it gets smaller before it is cut. */
+    @Test @org.robolectric.annotation.Config(qualifiers = "w412dp-h892dp-420dpi") fun theNameOfAGroupIsReadWhole() {
+        val g = rule.work { e.chats.createGroup("Weekend circle", listOf(other.id)) }
+        rule.runOnUiThread { rule.activity.nav!!.talk(g) }
+        rule.see("2 members · Encrypted")
+        val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onAllNodesWithText("Weekend circle", useUnmergedTree = true).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(laid) }
+        assertFalse("the name is cut", laid.single().hasVisualOverflow || laid.single().isLineEllipsized(0))
     }
 
     @Test fun aFoundWordIsSeenInALongTextWithoutSpaces() {
