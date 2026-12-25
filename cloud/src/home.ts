@@ -380,7 +380,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   // ---- open pages
 
   private page(): Response {
-    const { html, csp } = invitationPage(this.cfg.name, this.cfg.scheme);
+    const { html, csp } = invitationPage(this.cfg.name, this.cfg.scheme, this.cfg.download);
     return new Response(html, { headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp } });
   }
 

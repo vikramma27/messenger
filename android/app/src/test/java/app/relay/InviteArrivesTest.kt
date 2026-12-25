@@ -1,0 +1,77 @@
+package app.relay
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.net.toUri
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Bond
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.join
+import app.relay.core.until
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Somebody without the app opens an invitation, gets the app from its page and starts it for the first time: the invitation is there, and connects. */
+@RunWith(RobolectricTestRunner::class)
+class InviteArrivesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val clips get() = app.getSystemService(ClipboardManager::class.java)
+    private val copied get() = clips.primaryClip?.getItemAt(0)?.text?.toString()
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() { relay = Relay(); other = runBlocking { relay.join("Contact", "contact_one") }; app.graph.home = relay.door(); rule.see("Begin") }
+    @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
+
+    private fun invitation() = rule.work { other.e.account.friendCode(door = false) }
+
+    /** What the page of the invitation does; then the app comes to the front. */
+    private fun copyAndCome(text: String) {
+        clips.setPrimaryClip(ClipData.newPlainText("", text))
+        for (front in listOf(false, true)) { rule.runOnUiThread { rule.activity.window.decorView.dispatchWindowFocusChanged(front) }; rule.waitForIdle() }
+    }
+
+    private fun joinsAndIsConnected() {
+        rule.see("Contact will be your first contact")
+        rule.write("Your name", "Local User")
+        rule.tap("Continue")
+        rule.see("Let it reach you")
+        rule.work { until("both are connected without another touch") { other.e.dao.contact(e.me.value!!.id)?.bond == Bond.FRIEND && e.dao.contact(other.id)?.bond == Bond.FRIEND } }
+    }
+
+    @Test fun theInvitationThatLedToTheAppIsPickedUpAtTheFirstStart() {
+        copyAndCome(invitation().web())
+        joinsAndIsConnected()
+        assertNull("used: it does not stay on the clipboard", copied?.ifEmpty { null })
+    }
+
+    @Test fun theWholeMessageMayHaveBeenCopied() {
+        copyAndCome("Look! " + invitation().message("the app") + ".")
+        joinsAndIsConnected()
+    }
+
+    @Test fun anythingElseThatWasCopiedIsLeftAlone() {
+        copyAndCome("Milk, bread, https://example.com/#h=else")
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
+        rule.see("Begin")
+        assertEquals("Milk, bread, https://example.com/#h=else", copied)
+    }
+
+    @Test fun theWebAddressOfAnInvitationOpensInTheApp() {
+        val i = Intent(Intent.ACTION_VIEW, invitation().web().toUri(), app, MainActivity::class.java)
+        rule.arrives(i)
+        joinsAndIsConnected()
+    }
+}

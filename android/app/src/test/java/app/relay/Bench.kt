@@ -3,6 +3,7 @@ package app.relay
 import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.async
 import android.app.Application
+import android.content.Intent
 import android.provider.Settings.Global
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.room.Room
 import androidx.startup.InitializationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.WorkManagerTestInitHelper
 import app.relay.ai.Assistant
 import app.relay.ai.Catalogue
@@ -111,6 +113,16 @@ fun Rule.see(text: String, seconds: Int = 20): SemanticsNodeInteraction {
     val m = hasText(text, substring = true) or hasContentDescription(text, substring = true)
     try { waitUntil(seconds * 1000L) { onAllNodes(m).fetchSemanticsNodes(false).isNotEmpty() } } catch (x: Throwable) { throw AssertionError("not on screen: \"$text\". There is: ${words()}", x) }
     return onAllNodes(m).onLast()
+}
+
+/** Something from outside for the app that is open: a link, or a share. */
+fun Rule.arrives(i: Intent) {
+    runOnUiThread {
+        val began = activity.intent
+        InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, i)
+        activity.intent = began // the test knows its activity by the intent it began with, and would wait for ever for this one to close
+    }
+    waitForIdle()
 }
 
 fun Rule.gone(text: String, seconds: Int = 20) = waitUntil(seconds * 1000L) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes(false).isEmpty() }

@@ -89,6 +89,16 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="${scheme}"/>
             </intent-filter>
+            <!-- The web address of an invitation opens here at once, without the browser in between. Android asks the service first whether
+                 address and app belong together: /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="${host}"/>
+                <data android:path="/"/>
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>

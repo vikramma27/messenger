@@ -22,7 +22,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import app.relay.calls.PhoneOutside
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
@@ -220,7 +219,7 @@ class ProofsAppTest {
         waitFor("offered to the share sheet") { ShortcutManagerCompat.getDynamicShortcuts(app).any { it.id == b.id && Notifier.SHARE in it.categories.orEmpty() } }
         val share = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, "From another app").putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, b.id)
-        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, share) }
+        rule.arrives(share)
         rule.see("Send to")
         rule.tap("Send")
         waitFor("sent to the chosen chat") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "From another app" } }

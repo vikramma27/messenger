@@ -35,6 +35,10 @@ class PartsTest {
         assertEquals(i, Invite.parse(web, "relayapp"))
         assertEquals("the same link arrives inside the sentence that is shared", i, Invite.parse(i.message("Wagtongue").substringAfter(": "), "relayapp"))
         assertTrue(i.message("Wagtongue").startsWith("I would like to talk to you on Wagtongue. Open this on your phone: https://"))
+        // Found in the whole sentence too, and between other addresses.
+        assertEquals(web, Invite.find("See https://example.com/ first. " + i.message("Wagtongue") + ".", "relayapp"))
+        assertEquals(i.link("relayapp"), Invite.find("(" + i.link("relayapp") + ")", "relayapp"))
+        for (none in listOf("", "milk and bread", "https://example.com/#h=", "x://" + "y".repeat(9000))) assertNull(none.take(40), Invite.find(none, "relayapp"))
     }
 
     // ---- message padding

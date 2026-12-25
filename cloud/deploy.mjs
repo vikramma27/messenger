@@ -80,7 +80,7 @@ if (wish && wish !== sub) {
 }
 const host = `${WORKER}.${sub}.workers.dev`;
 
-wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `PUBLIC_HOST:${host}`]);
+wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `DOWNLOAD:${value("download")}`, `APP_ID:${value("id")}`, `APP_CERT:${value("cert")}`, `PUBLIC_HOST:${host}`]);
 
 const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "BACKUP_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));

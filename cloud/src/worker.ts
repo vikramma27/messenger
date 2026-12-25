@@ -35,6 +35,12 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/healthz" && (req.method === "GET" || req.method === "HEAD")) return reply(200, { status: "ok" });
+    // Android reads this when the app is installed: it proves that this address and the app belong together, and invitations open in the app at once.
+    if (url.pathname === "/.well-known/assetlinks.json" && (req.method === "GET" || req.method === "HEAD")) {
+      const c = loadConfig(env);
+      if (!c.appId || !/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(c.appCert)) return reply(404, { error: "not_found" });
+      return reply(200, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: c.appId, sha256_cert_fingerprints: [c.appCert] } }]);
+    }
 
     // Headers that start with x-relay- are ours alone: whatever the caller sent is dropped.
     const h = new Headers(req.headers);

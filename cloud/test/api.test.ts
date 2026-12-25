@@ -875,6 +875,49 @@ describe("page, headers, pairing", () => {
     }
   });
 
+  it("the invitation page for somebody without the app: the way to it, and the invitation goes along", async () => {
+    const download = "https://example.org/files/app.apk";
+    const s = await Server.start({ vars: { NAME: "Wagtongue", SCHEME: "wagtongue", DOWNLOAD: download } });
+    try {
+      const r = await fresh(s).do("GET", "/");
+      const page = r.bytes.toString();
+      for (const words of [`href="${download}"`, "Get Wagtongue", "It finds this invitation by itself.", "I have the app: Open in Wagtongue", "clipboard.writeText", "Copy"]) assert.ok(page.includes(words), words);
+      assert.ok(!page.includes("Ask the person who invited you for it"), "nobody has to ask for the app any more");
+      assert.ok(!/server/i.test(page), "no word server");
+      // What stands in the page's script is a script: a quote too many would leave a page whose buttons do nothing.
+      new Function(/<script nonce="[^"]+">([\s\S]*)<\/script>/.exec(page)![1]!);
+    } finally {
+      await s.stop();
+    }
+    const odd = await Server.start({ vars: { DOWNLOAD: 'javascript:alert(1)//"><b>' } });
+    try {
+      const page = (await fresh(odd).do("GET", "/")).bytes.toString();
+      assert.ok(!page.includes("alert(1)"), "only a web address is taken");
+      assert.ok(page.includes("Ask the person who invited you for it"));
+    } finally {
+      await odd.stop();
+    }
+  });
+
+  it("the proof for Android that address and app belong together", async () => {
+    const cert = Array.from({ length: 32 }, (_, i) => (i + 160).toString(16)).join(":");
+    const s = await Server.start({ vars: { APP_ID: "app.example", APP_CERT: cert } });
+    try {
+      const r = await fresh(s).do("GET", "/.well-known/assetlinks.json");
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("content-type"), "application/json");
+      assert.deepEqual(r.json, [{ relation: ["delegate_permission/common.handle_all_urls"], target: { namespace: "android_app", package_name: "app.example", sha256_cert_fingerprints: [cert.toUpperCase()] } }]);
+    } finally {
+      await s.stop();
+    }
+    const none = await Server.start();
+    try {
+      assert.equal((await fresh(none).do("GET", "/.well-known/assetlinks.json")).status, 404);
+    } finally {
+      await none.stop();
+    }
+  });
+
   it("whether an account still exists, asked without an account", async () => {
     const s = await Server.start();
     try {

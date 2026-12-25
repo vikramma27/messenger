@@ -14,6 +14,9 @@ export interface Env {
   NAME?: string;
   VERSION?: string;
   SCHEME?: string;
+  DOWNLOAD?: string; // where the app can be downloaded; without it the invitation page only says whom to ask
+  APP_ID?: string; // package name and signing certificate (SHA-256) of the app: Android then opens invitations in it at once
+  APP_CERT?: string;
   PUBLIC_HOST?: string;
   OPEN_SIGNUP?: string;
   ACCOUNT_CEILING?: string;
@@ -46,6 +49,9 @@ export interface Config {
   name: string;
   version: string;
   scheme: string;
+  download: string;
+  appId: string;
+  appCert: string;
   publicHost: string;
   openSignup: boolean;
   accountCeiling: number;
@@ -89,6 +95,9 @@ export function loadConfig(env: Env): Config {
     name: env.NAME || "Private relay",
     version: env.VERSION || "dev",
     scheme: env.SCHEME || "relayapp",
+    download: /^https:\/\/[^\s"'<>]+$/.test(env.DOWNLOAD ?? "") ? env.DOWNLOAD! : "",
+    appId: env.APP_ID ?? "",
+    appCert: (env.APP_CERT ?? "").toUpperCase(),
     publicHost: env.PUBLIC_HOST ?? "",
     openSignup: flag(env.OPEN_SIGNUP, true),
     accountCeiling: Math.floor(num(env.ACCOUNT_CEILING, 2000, 1)),

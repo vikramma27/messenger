@@ -84,6 +84,7 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_VIEW if u != null -> when (u.scheme) {
                 "open" -> Door.Open(u.schemeSpecificPart)
                 BuildConfig.SCHEME -> Door.Link(u.toString())
+                "https" -> if (u.fragment.isNullOrEmpty()) null else Door.Link(u.toString()) // the web address of an invitation
                 else -> null
             }
             Intent.ACTION_SEND -> Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))

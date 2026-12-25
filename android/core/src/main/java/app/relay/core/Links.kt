@@ -44,6 +44,12 @@ data class Invite(
         internal val HOST = Regex("""([A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,45}])(:\d{1,5})?""")
         private val TOKEN = Regex("[A-Za-z0-9_-]{8,128}")
 
+        private val LINK = Regex("""\b[A-Za-z][A-Za-z0-9+.-]*://\S+""")
+
+        /** The first invitation inside a text, such as the whole message somebody was sent. Null when there is none. */
+        fun find(text: String, scheme: String): String? =
+            LINK.findAll(text.take(8000)).map { it.value.trimEnd('.', ',', ';', '!', ')', '"', '\u201D') }.firstOrNull { parse(it, scheme) != null }
+
         /** Accepts the app link and the web page that wraps it. Null when it is anything else. */
         fun parse(text: String, scheme: String): Invite? = runCatching {
             val uri = URI(text.trim())

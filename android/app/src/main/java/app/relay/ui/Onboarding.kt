@@ -2,6 +2,8 @@ package app.relay.ui
 
 import android.annotation.SuppressLint
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -37,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -127,6 +131,27 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         if (!take(link)) Accounts.LinkCode.parse(link, BuildConfig.SCHEME)?.let { if (code == null && check == null) { go(Chapter.LINK); code = it } } ?: run { typed = link; go(Chapter.PASTE); problem = "That is not an invitation. Ask for a new link or code." }
         onLinkTaken()
     }
+    // Somebody without the app opened an invitation: its page led to the app and put the invitation on the clipboard, where it is found here.
+    // Only on the first page, while there is no account, and each thing copied once: from Android 12 on the phone says that the app looked.
+    val focused = LocalWindowInfo.current.isWindowFocused // before that Android shows an empty clipboard
+    var seen by rememberSaveable { mutableLongStateOf(-1) }
+    var handed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(focused, chapter) {
+        if (!focused || joined || link != null || invited != null || chapter != Chapter.BEGIN) return@LaunchedEffect
+        val clips = context.getSystemService(ClipboardManager::class.java)
+        val about = clips.primaryClipDescription ?: return@LaunchedEffect
+        if (about.timestamp == seen || !about.hasMimeType("text/*")) return@LaunchedEffect
+        seen = about.timestamp
+        val found = runCatching { clips.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()?.let { Invite.find(it, BuildConfig.SCHEME) } ?: return@LaunchedEffect
+        if (Invite.parse(found, BuildConfig.SCHEME)?.server?.host == graph.home.host && take(found)) handed = true
+    }
+    /** The invitation is for one person: once used, it does not stay on the clipboard. Whatever was copied since then does. */
+    fun forget() {
+        val clips = context.getSystemService(ClipboardManager::class.java)
+        if (!handed || clips.primaryClipDescription?.timestamp != seen) return
+        handed = false
+        if (Build.VERSION.SDK_INT >= 28) clips.clearPrimaryClip() else clips.setPrimaryClip(ClipData.newPlainText("", ""))
+    }
     LaunchedEffect(name) { if (!own) handle = if (name.isBlank()) "" else handleFor(name) }
     LaunchedEffect(busy) { slow = false; if (busy) { delay(5_000); slow = true } }
     // An account made in another way (or before the process ended) goes straight on to the permissions.
@@ -180,12 +205,13 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             scope.launch {
                 try {
                     e.account.join(graph.home, handle, name, Mark.of(dye, Mark.lines("$dye|$drawn")), invite)
+                    forget()
                     tap.play(Tap.SEND); sound?.play(dye); station = -1; chapter = Chapter.REACH
                 } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = x; if ((x as? Refused)?.code == "handle_taken" && !own) handle = handleFor(name) } finally { busy = false }
             }
         },
         typed = { typed = it; problem = null },
-        paste = { problem = if (take(typed)) null else "That is not an invitation. Ask for a new link or code." },
+        paste = { problem = if (take(Invite.find(typed, BuildConfig.SCHEME) ?: typed)) null else "That is not an invitation. Ask for a new link or code." },
         readCode = { problem = if (take(it)) null else "That is not an invitation. Ask for a new link or code." },
         choose = { pick.launch(arrayOf("*/*")) },
         key = { key = it; problem = null },

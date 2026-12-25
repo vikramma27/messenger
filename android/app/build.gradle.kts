@@ -37,6 +37,7 @@ android {
         buildConfigField("String", "SERVER", "\"${providers.gradleProperty("server").getOrElse(brand("server"))}\"")
         buildConfigField("String", "SERVER_PIN", "\"${providers.gradleProperty("serverPin").getOrElse("")}\"")
         manifestPlaceholders["scheme"] = brand("scheme")
+        manifestPlaceholders["host"] = brand("server").substringBefore(':')
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {

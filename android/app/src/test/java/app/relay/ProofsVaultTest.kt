@@ -87,7 +87,7 @@ class ProofsVaultTest {
         assertTrue("nothing readable lies in the vault", stored.none { "VERYPRIVATEWORDS" in it.readBytes().decodeToString() })
 
         val out = File(app.cacheDir, "copy.pdf")
-        rule.tap("notes.pdf"); rule.tap("Save a readable copy"); answer(Uri.fromFile(out))
+        rule.tap("notes.pdf"); rule.tap("More"); rule.tap("Save a readable copy"); answer(Uri.fromFile(out))
         rule.see("A readable copy is saved")
         assertArrayEquals("the copy is the document", doc.readBytes(), out.readBytes())
     }
@@ -97,7 +97,7 @@ class ProofsVaultTest {
         rule.tap("More"); rule.tap("New folder"); rule.write("Name of the folder", "Taxes"); rule.tap("Save")
         rule.see("Taxes")
         add("Documents", words("form.pdf"))
-        rule.tap("form.pdf"); rule.tap("Move to a folder"); rule.tap("Taxes")
+        rule.tap("form.pdf"); rule.tap("More"); rule.tap("Move to a folder"); rule.tap("Taxes")
         waitFor("moved") { items().single().folder != 0L }
         rule.gone("form.pdf")
         rule.tap("Taxes")
@@ -114,6 +114,7 @@ class ProofsVaultTest {
     @Test fun itLocksByItselfWhenNothingHappens() {
         rule.mainClock.advanceTimeBy(40_000)
         rule.onRoot().performTouchInput { click(center) }
+        rule.waitForIdle() // the screen takes note of the touch; the hand-moved clock alone would not let it
         rule.mainClock.advanceTimeBy(40_000)
         assertEquals("touched in between", Vault.State.OPEN, vault.state.value)
         rule.mainClock.advanceTimeBy(30_000)
@@ -127,7 +128,8 @@ class ProofsVaultTest {
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         val end = System.currentTimeMillis() + 10_000
         while (vault.state.value != Vault.State.LOCKED && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1)); Thread.sleep(50) }
-        assertEquals(Vault.State.LOCKED, vault.state.value)
+        val process = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState
+        assertEquals("the app on screen: ${app.graph.visible.value}, its process $process, waits for a picker: ${app.graph.vaultStays}", Vault.State.LOCKED, vault.state.value)
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.see("digits entered")
     }
