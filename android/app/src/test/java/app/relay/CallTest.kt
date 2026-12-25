@@ -99,7 +99,7 @@ class CallTest {
         wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
     }
 
-    private fun Side.rows() = runBlocking { phone.e.dao.callsFlow().first().map { it.call } }
+    private fun Side.rows() = runBlocking { phone.e.dao.callsFlow(50).first().map { it.call } }
     private fun Side.ring(chat: String, video: Boolean) { graph.scope.launch { calls.ring(chat, video) } }
 
     @Test fun meetAgainAndAgain() = repeat((System.getenv("MEET_ROUNDS") ?: "0").toInt()) { r ->
@@ -308,7 +308,7 @@ class CallTest {
         wait("a few seconds of ringing") { assertTrue("it rings at who blocked", b.free()); System.nanoTime() - from > 4_000_000_000 }
         a.calls.hangUp()
         wait("over") { a.call == null || a.call?.stage == Stage.OVER }
-        assertTrue("no missed call is shown either", work { b.phone.e.dao.callsFlow().first() }.isEmpty())
+        assertTrue("no missed call is shown either", work { b.phone.e.dao.callsFlow(50).first() }.isEmpty())
         work { b.phone.e.chats.block(a.phone.id, false) }
         wait("free again") { a.free() }
         a.ring(b.phone.id, false)

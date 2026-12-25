@@ -49,7 +49,7 @@ class SafetyTest {
 
         fun shown() = runBlocking {
             listOf(a.e.chats.search("beach").size, a.e.dao.starredFlow().first().size, a.e.dao.listsFlow(null).first().size, a.e.dao.laterFlow(null).first().size,
-                a.e.dao.callsFlow().first().size, a.e.dao.missedFlow().first(), a.e.dao.remindersFlow().first().size, a.e.dao.linksFlow(null).first().size,
+                a.e.dao.callsFlow(9).first().size, a.e.dao.missedFlow().first(), a.e.dao.remindersFlow().first().size, a.e.dao.linksFlow(null, 9).first().size,
                 a.e.dao.gallery(null, kinds).all().size, a.e.dao.sizesFlow(false).first().size, a.e.dao.heavyFlow(null, 0, 0).first().size, a.e.dao.shareFlow(10).first().count { it.id == b.id })
         }
         assertEquals("all there before", listOf(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1), shown())
@@ -64,7 +64,7 @@ class SafetyTest {
         // Inside the chat, reached through the lock, everything is there.
         assertEquals("search in the chat finds it", 1, a.e.chats.search("beach", b.id).size)
         assertEquals(1, a.e.dao.gallery(b.id, kinds).all().size)
-        assertEquals(1, a.e.dao.linksFlow(b.id).first().count { it.guid == link })
+        assertEquals(1, a.e.dao.linksFlow(b.id, 9).first().count { it.guid == link })
         assertEquals(1, a.e.dao.listsFlow(b.id).first().size)
         assertEquals(1, a.e.dao.laterFlow(b.id).first().size)
         assertEquals(listOf(b.id), a.e.dao.sizesFlow(true).first().map { it.chat })

@@ -27,7 +27,9 @@ import app.relay.ai.Model
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.Chats
+import app.relay.core.Everyone
 import app.relay.core.FileKind
+import app.relay.core.FileRow
 import app.relay.core.FileState
 import app.relay.core.Message
 import app.relay.core.Phone
@@ -117,7 +119,7 @@ class PagesEdgesTest {
     }
 
     @Test fun oneChatThatTakesNothingDoesNotStopTheOthers() {
-        val g = rule.work { other.e.chats.createGroup("Choir", listOf(me)).also { g -> other.e.chats.setQuiet(g, true); until("the group, where only admins write") { e.dao.chat(g)?.let { app.relay.core.Everyone.quiet(it.everyone) } == true } } }
+        val g = rule.work { other.e.chats.createGroup("Choir", listOf(me)).also { g -> other.e.chats.setQuiet(g, true); until("the group, where only admins write") { e.dao.chat(g)?.let { Everyone.quiet(it.everyone) } == true } } }
         share("Rehearsal at eight"); rule.see("Send to")
         rule.tap("Choir"); rule.tap("My notes"); rule.tap("Contact")
         rule.tap("Send to 3 chats")
@@ -289,7 +291,7 @@ class PagesEdgesTest {
 
     @Test fun longListsHaveMoreAndSaySo() {
         rule.work { e.tx {
-            repeat(60) { i -> add(Message(guid = "f$i", chat = other.id, sender = other.id, mine = false, at = 1_000_000L + i, body = "")); add(app.relay.core.FileRow(message = "f$i", kind = FileKind.FILE, mime = "application/pdf", name = "report-$i.pdf", size = 100, key = "", state = FileState.REMOTE)) }
+            repeat(60) { i -> add(Message(guid = "f$i", chat = other.id, sender = other.id, mine = false, at = 1_000_000L + i, body = "")); add(FileRow(message = "f$i", kind = FileKind.FILE, mime = "application/pdf", name = "report-$i.pdf", size = 100, key = "", state = FileState.REMOTE)) }
             repeat(305) { i -> add(Message(guid = "l$i", chat = other.id, sender = other.id, mine = false, at = 2_000_000L + i, body = "https://example.org/page$i")) }
             repeat(505) { i -> put(CallRow("c$i", other.id, other.id, false, false, 3_000_000L + i * 60_000, 3_000_000L + i * 60_000, 3_000_000L + i * 60_000 + 5_000, CallEnd.DONE)) }
         } }

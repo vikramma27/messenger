@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -187,7 +188,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     // Typing is local. A refused guess keeps its letters; the next own row clears them.
     // A sent word leaves the typing row at once, so the next one can be typed while it travels;
     // if the service refuses it, it comes back.
-    var typed by remember { mutableStateOf("") }
+    var typed by rememberSaveable { mutableStateOf("") } // also when the app lock closes over the table
     TellOnChange("typing", typed.length, true)
     var travelling by remember { mutableStateOf<String?>(null) }
     var sentAt by remember { mutableIntStateOf(-1) }

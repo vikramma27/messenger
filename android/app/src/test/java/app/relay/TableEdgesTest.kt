@@ -2,6 +2,8 @@ package app.relay
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.pm.ActivityInfo
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -13,7 +15,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Stage
 import app.relay.core.Event
 import app.relay.core.Kv
 import app.relay.core.Online
@@ -33,9 +37,14 @@ import app.relay.games.myTurn
 import app.relay.ui.Page
 import app.relay.work.Notifier
 import java.io.File
+import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -53,6 +62,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** The rare moments around a game table, with the real service: restarts, two phones, lost ways back, refusals. */
@@ -321,6 +331,85 @@ class TableEdgesTest {
         rule.runOnUiThread { said.start(e) }
         rule.work { mine(0, t.id); theirs(1, t.id) }
         until("still said") { "Your turn" in titles() }
+    }
+
+    /** The app is ended while a move waits for the connection: nothing of the move is kept, it is still my turn, and the next move counts once. */
+    @Test fun anAppEndedWhileAMoveWaitsKeepsTheTurn() {
+        val t = game()
+        val rev = tables()[t.id]!!.rev
+        relay.down()
+        until("no connection") { e.online.value != Online.ON }
+        val process = Job()
+        CoroutineScope(process + Dispatchers.Main).launch { runCatching { mine(2, t.id) } }
+        until("the move waits") { t.id in app.graph.tables.pending.value }
+        rule.runOnUiThread { process.cancel() }
+        until("it is gone with the app") { app.graph.tables.pending.value.isEmpty() }
+        val anew = Tables(app.graph)
+        rule.runOnUiThread { anew.start(e) }
+        until("the table is there without a connection, and it is my turn") { anew.rooms.value[t.id]?.myTurn() == true }
+        relay.up(); e.kick(); rule.work { app.phone.online() }
+        assertEquals("the service never had the move", rev, rule.work { e.net().room(t.id) }.rev)
+        rule.work { anew.act(t.id, drop(4)) }
+        assertEquals("one move", rev + 1, rule.work { e.net().room(t.id) }.rev)
+    }
+
+    /** No room to write down a table, a score or what was said: the game goes on, and is written down once there is room. */
+    @Test fun aFullPhoneDoesNotStopTheGame() {
+        val t = game()
+        go(Page.Game(t.id)); until("the board") { offers().any { it.startsWith("Drop on") } }
+        rule.work { e.tx { e.db.openHelper.writableDatabase.execSQL("CREATE TEMP TRIGGER full BEFORE INSERT ON Kv WHEN NEW.k LIKE 'games/%' BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END") } }
+        rule.work { mine(0, t.id); theirs(1, t.id); Tally.refresh(e) }
+        until("my turn again") { tables()[t.id]!!.myTurn() }
+        rule.work { e.tx { e.db.openHelper.writableDatabase.execSQL("DROP TRIGGER full") } }
+        rule.work { mine(0, t.id) }
+        val rev = tables()[t.id]!!.rev
+        until("written down") { runBlocking { e.tx { kv("games/tables") } }?.v?.decodeToString()?.contains("\"rev\":$rev") == true }
+    }
+
+    // ---- something comes over the table
+
+    /** Half a word is typed when the app lock closes over the table, and when the phone is turned: it is still there. While locked, this person is not at the table. */
+    @Test fun aHalfTypedWordStaysThroughTheLockAndATurnedPhone() {
+        val t = game("words")
+        go(Page.Game(t.id))
+        for (x in listOf("R", "I", "V")) rule.tap(x)
+        rule.see("typing: R I V")
+        until("at the table") { runBlocking { other.e.net().room(t.id) }.here == listOf(0) }
+        app.graph.lock.shown.value = true; rule.waitForIdle()
+        until("not at the table while it is locked") { runBlocking { other.e.net().room(t.id) }.here.isEmpty() }
+        app.graph.lock.shown.value = false; rule.waitForIdle()
+        rule.see("typing: R I V")
+        until("back at the table") { runBlocking { other.e.net().room(t.id) }.here == listOf(0) }
+        val kept = app.packageManager.getActivityInfo(rule.activity.componentName, 0).configChanges
+        assertTrue("Android leaves the page alone when the phone is turned", kept and ActivityInfo.CONFIG_ORIENTATION != 0 && kept and ActivityInfo.CONFIG_SCREEN_SIZE != 0)
+        RuntimeEnvironment.setQualifiers("w892dp-h412dp-land")
+        rule.runOnUiThread { val c = app.resources.configuration; rule.activity.onConfigurationChanged(c); rule.activity.window.decorView.dispatchConfigurationChanged(c) }
+        rule.see("typing: R I V")
+    }
+
+    /** Somebody calls during a game: the board can be used until the call lies over it, then this person is away, and comes back to the same game. */
+    @Test fun aCallOverTheTableTakesNothingFromTheGame() {
+        val far = BenchGraph(app, other).also { it.state.value = Graph.State.Open(other.e); it.calls.start(other.e) }
+        val t = game()
+        go(Page.Game(t.id)); until("the board") { offers().any { it.startsWith("Drop on") } }
+        rule.runOnUiThread { far.scope.launch { far.calls.ring(e.me.value!!.id, false) } }
+        until("it rings") { app.graph.calls.now.value?.stage == Stage.ASKING }
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("the game goes on while it rings") { tables()[t.id]!!.myTurn() }
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED) // the page of the call lies over the app
+        try {
+            val end = System.nanoTime() + 20_000_000_000L
+            while (runBlocking { other.e.net().room(t.id) }.here.isNotEmpty()) {
+                check(System.nanoTime() < end) { "still said to be at the table" }
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(50)
+            }
+            rule.runOnUiThread { app.graph.calls.decline() }
+        } finally { rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED) }
+        until("back at the table") { runBlocking { other.e.net().room(t.id) }.here == listOf(0) }
+        until("the board waits for me") { offers().any { it.startsWith("Drop on") } }
+        val rev = tables()[t.id]!!.rev
+        rule.work { mine(3, t.id) }
+        assertEquals(rev + 1, rule.work { e.net().room(t.id) }.rev)
     }
 
     /** The scores without a connection: what the service told last. */
