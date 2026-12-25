@@ -130,7 +130,9 @@ def accept():
     front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1); hide()
     tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); t = time.time()
-    if OWN and not appears('You are connected', 6): front(A); time.sleep(6); front(B)
+    for n in range(4): # a service of its own cannot wake a phone: the app that shall answer has to be in front, and a busy machine takes its time
+        if not OWN or appears('You are connected', 6): break
+        front(A); time.sleep(6 + 4 * n); front(B)
     if not appears('You are connected', 12): shot('b-waiting'); see('Waiting for Local User', 5); see('You are connected', 150)
     print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():
@@ -157,6 +159,15 @@ def answer():
             if b: return sh(f'input tap {(b[3][0]+b[3][2])//2} {(b[3][1]+b[3][3])//2}') # touched where it was seen: looking again can be too late
         time.sleep(0.4)
     see('\u2068Answer', 1)
+def ring(kind='Video call'):
+    """A calls out of the open chat, B takes the call from its notification. Without a push service B may have to come to the front to hear it."""
+    if OWN: front(B); time.sleep(3); front(A)
+    tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5)
+    try: answer()
+    except AssertionError:
+        if not OWN: raise
+        print('   the call was not heard behind the other app: B comes to the front', flush=True); sh('cmd statusbar collapse'); front(B); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer()
+    time.sleep(6)
 def callpage(pkg):
     """The page of the running call: from the line at the top of the app, when it is not in front."""
     front(pkg)
