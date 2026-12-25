@@ -367,6 +367,16 @@ class PagesEdgesTest {
         rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper")
     }
 
+    /** The app's short messages stand at the bottom of the page, behind an open sheet: the sheet says them, too. */
+    @Test fun whatIsSaidWhileASheetIsOpenIsSeen() {
+        val g = rule.work { e.chats.createGroup("Circle", listOf(other.id)) }
+        fun said(t: String) = rule.onAllNodes(hasText(t)).fetchSemanticsNodes(false).size
+        rule.runOnUiThread { nav.go(Page.Info(g)) }
+        rule.tap("Link"); rule.tap("Make a link"); rule.tap("Copy")
+        rule.holds("on the page and on the sheet") { said("Copied") == 2 }; rule.shot("sheet-said")
+        rule.tap("Close"); rule.holds("only on the page") { said("Copied") <= 1 }
+    }
+
     @Test fun twoQuickTouchesOnTheArrowCloseOnePage() {
         rule.runOnUiThread { nav.go(Page.Settings()); nav.go(Page.Settings("look")) }
         rule.see("Wallpaper")
