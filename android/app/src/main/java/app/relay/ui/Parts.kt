@@ -115,6 +115,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectableGroup
 import app.relay.R
@@ -314,8 +315,11 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 /** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
 fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
-    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines,
+    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).let { if (lines > 1) it.closer() else it }.copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
+
+/** Lines that come closer when the letters get smaller. With large text Android enlarges a small size by more than a big one: a line height in sp then stays as high as before, and two lines never fit. */
+private fun TextStyle.closer() = if (lineHeight.isSp && fontSize.isSp) copy(lineHeight = (lineHeight.value / fontSize.value).em) else this
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
 /** The arrow of a page that is already leaving is still under the finger: a second quick touch must not close the next page too. */

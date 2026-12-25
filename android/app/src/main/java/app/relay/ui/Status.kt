@@ -139,9 +139,9 @@ fun NewStatusPage(camera: Boolean) {
                     BasicTextField(words, { words = it.take(700) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Words of your status" }, textStyle = Type.headline.written().copy(color = Color.White, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { wordsSize(words.length).dp.toSp() }, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified, textAlign = TextAlign.Center), cursorBrush = SolidColor(if (words.isEmpty()) Color.Transparent else Color.White))
                     if (words.isEmpty()) Say("Write something", Type.headline, color = Color.White.copy(alpha = 0.6f))
                 }
-                if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(4.dp)) { // large words need the whole width
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Reach() }
-                    Button("Share", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && primed, busy = busy, small = true) { post() }
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) Column(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(12.dp)) { // large words need the whole width
+                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { Reach() }
+                    Button("Share", Modifier.fillMaxWidth(), enabled = words.isNotBlank() && primed, busy = busy) { post() }
                 } else Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Reach()
                     Box(Modifier.weight(1f))

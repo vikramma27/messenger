@@ -284,6 +284,11 @@ class BoardLooksTest {
                 val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                 for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
             }
+        // The sentence above the buttons, too: with large letters "Contact played Marigold 3. Guest's turn." ended in "G…", though there was room for a second line.
+        for (n in rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("status")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes(false)) {
+            val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            for (l in out) assertTrue("$where: \"${l.layoutInput.text}\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
+        }
     }
 
     /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */
