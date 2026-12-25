@@ -67,6 +67,8 @@ import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /*
  * The call sits down at the table: in a call, a game table shows the live pictures (or the faces, with a ring that
@@ -165,6 +167,9 @@ private fun SmallWindow(c: Call?) {
     LaunchedEffect(small, c == null) { if (small && c == null) host.moveTaskToBack(true) }
 }
 
+/** The tables whose page is there now, by room: how often. */
+private val tables = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
 /**
  * Around a game table: during a call the table is a room with everybody in the call in it ([LocalCallRoom]): their live
  * pictures, or their faces with a ring that moves with the voice, above the table (beside it on a wide screen) from the lobby
@@ -184,12 +189,15 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
     val seen = awake()
 
     // Sitting down: the others send pictures no larger than the table shows, and the voices are read for the rings.
+    DisposableEffect(room) { tables.merge(room, 1, Int::plus); onDispose { tables.computeIfPresent(room) { _, n -> if (n > 1) n - 1 else null } } }
     LaunchedEffect(c, seen) { if (c != null && seen) { calls.sitAt(room); calls.watched = true } }
     DisposableEffect(room) {
         onDispose {
             val x = calls.now.value ?: return@onDispose
             val a = context.activity()
             if (x.atTable != room || a?.isChangingConfigurations == true) return@onDispose
+            // The app's lock lies over the table: the person still sits there, and nothing may open over the lock.
+            if (graph.lock.shown.value) { calls.watched = false; graph.scope.launch { graph.lock.shown.first { !it }; delay(1_000); if (tables[room] == null && calls.now.value?.atTable == room) calls.sitAt(null) }; return@onDispose }
             calls.sitAt(null)
             calls.watched = false
             // Leaving the table: the call page comes back and the call goes on. Not when the whole app is closed.

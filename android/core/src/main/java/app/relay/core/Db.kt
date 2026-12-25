@@ -451,6 +451,7 @@ interface Dao {
     // calls, stories, lists, folders, reminders
     @Upsert fun put(x: CallRow)
     @Query("SELECT * FROM CallRow WHERE id=:id") fun call(id: String): CallRow?
+    @Query("SELECT * FROM CallRow WHERE endedAt=0") fun openCalls(): List<CallRow>
     @Query("""SELECT CallRow.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
         FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id WHERE h.locked=0 ORDER BY startedAt DESC LIMIT :most""") fun callsFlow(most: Int): Flow<List<CallItem>>
     @Query("SELECT COUNT(*) FROM CallRow WHERE seen=0 AND chat $SHOWN") fun missedFlow(): Flow<Int>

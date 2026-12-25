@@ -53,12 +53,16 @@ class Route {
     val ways = MutableStateFlow<List<Way>>(emptyList())
     val now = MutableStateFlow<Way?>(null)
     internal var pick: (Way) -> Unit = {}
-    fun choose(w: Way) = pick(w)
+    /** The person has chosen: the app moves the sound by itself no more in this call. */
+    private var chosen = false
+    fun choose(w: Way) { chosen = true; pick(w) }
+    /** A new call begins. */
+    internal fun fresh() { chosen = false }
 
     /** Holding a phone in front of the face needs the loudspeaker; a headset always stays. */
     fun prefer(video: Boolean) {
-        if (now.value?.kind == Kind.WIRED || now.value?.kind == Kind.BLUETOOTH) return
-        ways.value.find { it.kind == if (video) Kind.SPEAKER else Kind.EARPIECE }?.let(::choose)
+        if (chosen || now.value?.kind == Kind.WIRED || now.value?.kind == Kind.BLUETOOTH) return
+        ways.value.find { it.kind == if (video) Kind.SPEAKER else Kind.EARPIECE }?.let(pick)
     }
 }
 
