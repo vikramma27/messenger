@@ -88,3 +88,4 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | Half a download | cannot be removed from the app | better | small: a "Remove" for the part file; PeopleAppTest.aHalfDownloadedModelCanBeRemoved |
 | HTTP 429 from the model site | read as "no longer offered" (work/ModelWork.kt:52) | wrong | only 401, 403, 404, 410 mean gone; the rest is tried again; AssistantTest.aBusyModelSiteIsTriedAgain |
 | Too little memory, Nano busy, recogniser never answers | needs a real phone | - | PHONE: the built-in model and the recogniser of the phone's maker exist on real phones only |
+| Two admins remove each other in the same millisecond | the service gave both changes the same time, so each phone took its own for the first | wrong | every message has a time of its own; `GroupsAtOnceTest.twoAdminsRemoveEachOtherAtTheSameMoment`, `twoAdminsRemoveEachOtherTheFirstOneCounts` |

@@ -59,6 +59,8 @@ import app.relay.ui.face
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Everything the app says while it is not on screen. By default nothing private shows on a locked phone. */
 class Notifier(private val graph: Graph) {
@@ -137,27 +139,34 @@ class Notifier(private val graph: Graph) {
         // One event that cannot be shown must not end all notifications after it.
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
-        graph.scope.launch { e.dao.seenFlow().collect { forget(it) } }
+        graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
     }
 
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
-    private fun forget(all: List<Seen>) = runCatching {
+    private suspend fun forget(e: Engine, all: List<Seen>) = runCatching {
         val keep = all.filter { !it.hidden }.map { it.id }.toSet()
         val known = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }
         val gone = known.filter { it !in keep }
-        if (gone.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(app, gone)
-        // A chat that has just been hidden takes its reactions along; later ones show without a name.
+        if (gone.isNotEmpty()) offering.withLock { ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
+        // A chat that has just been hidden takes its reactions along, and what stands there of its messages loses name and words; later ones show without a name.
         val now = all.filter { it.hidden }.map { it.id }.toSet()
-        (now - (hidden ?: now)).forEach { manager.cancel("r-$it", MESSAGE) }
+        val fresh = now - (hidden ?: now)
         hidden = now
+        fresh.forEach { manager.cancel("r-$it", MESSAGE); again(e, it) }
     }
+
+    /** Drawing a picture takes a moment, and the chat may be hidden meanwhile: it is looked at once more right before it is offered. */
+    private suspend fun offer(e: Engine, x: ShortcutInfoCompat) = offering.withLock {
+        if (e.tx { chat(x.id).let { it != null && !it.locked && !(it.kind == ChatKind.DIRECT && contact(it.id)?.bond == Bond.BLOCKED) } }) ShortcutManagerCompat.pushDynamicShortcut(app, x)
+    }
+    private val offering = Mutex()
     @Volatile private var hidden: Set<String>? = null
 
     /** The most recent chats appear in Android's share sheet; picking one opens it with what was shared. Never a hidden one. */
     private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
-        for (x in chats) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
+        for (x in chats) offer(e, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
             .setIntent(intent("chat/${x.id}")).setIcon(face(e, x.avatar, x.id, x.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
     }
 
@@ -339,7 +348,7 @@ class Notifier(private val graph: Graph) {
     /** Lets Android show the chat as a conversation, with its own settings. Holds no message text; never for a hidden chat. */
     private suspend fun shortcut(e: Engine, chat: Chat, title: String, who: Contact) = runCatching {
         if (chat.locked) return@runCatching
-        ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, chat.id).setLongLived(true).setShortLabel(title.ifBlank { "Chat" }).setIntent(intent("chat/${chat.id}"))
+        offer(e, ShortcutInfoCompat.Builder(app, chat.id).setLongLived(true).setShortLabel(title.ifBlank { "Chat" }).setIntent(intent("chat/${chat.id}"))
             .setIcon(face(e, if (chat.kind == ChatKind.GROUP) chat.avatar else who.avatar, chat.id, chat.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
     }
 

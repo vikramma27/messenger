@@ -133,8 +133,11 @@ class StartEdgesTest {
         assertTrue("what was typed: ${rule.words()}", key.take(12) in rule.words().replace("-", ""))
         rule.write("Recovery key", key)
         rule.tap("Restore")
-        rule.see("This is not a backup made by this app, or it is damaged.")
+        rule.see("If the key is right, the file is damaged.") // so small that its only piece is cut: nothing can tell the two apart
         rule.shot("start-restore-damaged")
+        choose("Change", File(app.cacheDir, "other").apply { writeText("a letter to somebody ".repeat(20)) })
+        rule.tap("Restore")
+        rule.see("This is not a backup made by this app, or it is damaged.")
         choose("Change", whole)
         rule.write("Recovery key", other.e.account.newRecoveryKey())
         rule.tap("Restore")

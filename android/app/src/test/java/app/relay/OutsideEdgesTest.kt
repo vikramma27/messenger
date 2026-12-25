@@ -193,6 +193,7 @@ class OutsideEdgesTest {
         shade.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
         rings(there.toString()) { assertEquals("do not disturb", emptyList<String>(), playing()); assertFalse(shaker.isVibrating) }
         shade.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        rule.work { delay(1_000) } // the signs of the calls are still being drawn
     }
 
     /** An ordinary call of the phone rings or runs: this app knows, and rings softly instead (what follows from it: CallTest.duringAPhoneCallItRingsSoftly). */
@@ -212,7 +213,7 @@ class OutsideEdgesTest {
         rule.runOnUiThread { bench.graph.calls.share("a yes that Android took back") }
         assertEquals("Your screen cannot be shared at the moment", c.note)
         assertFalse(c.sharing)
-        repeat(4) { n -> c.seats += Seat("guest-$n", "Guest $n", null).also { it.place = Place.ON } }
+        repeat(4) { n -> c.seats += Seat("guest-$n", "Guest $n", null).also { it.place = Place.ON; it.device = 1 } }
         rule.runOnUiThread { bench.graph.calls.share("yes") }
         assertEquals("Sharing works with up to 4 people", c.note)
         assertFalse(c.sharing)
@@ -283,6 +284,7 @@ class OutsideEdgesTest {
         waitFor("offered") { offered() }
         rule.work { bench.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
         waitFor("hidden, so gone") { !offered() }
+        waitFor("what stands there says neither who nor what") { shown(b.id, Notifier.MESSAGE)?.let { n -> said(n).let { "Host" !in it && "Hello" !in it } } != false }
         rule.work { b.e.chats.send(bench.phone.id, "Again"); until("it arrives") { e.dao.latest(b.id, 10).any { it.message.body == "Again" } }; delay(1_500) }
         assertFalse("a new message does not bring it back", offered())
         rule.work { e.chats.change(b.id) { it.copy(locked = false) } }

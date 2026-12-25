@@ -106,6 +106,9 @@ class Wire(private val relay: Relay) : AutoCloseable {
     private val died = java.util.concurrent.atomic.AtomicInteger()
     /** Who connects now is let in and never hears a word, as behind a network that swallows everything. */
     @Volatile var deaf = false
+    /** There is no network: what is connected ends, and nobody gets through until it is false again. */
+    @Volatile var shut = false
+        set(x) { field = x; if (x) drop() }
     /** What the service says does not arrive any more, on the connections there are: it hears the phone, the phone does not hear it. */
     @Volatile var mute = false
     /** How many bytes went through, both ways together. */
@@ -121,6 +124,7 @@ class Wire(private val relay: Relay) : AutoCloseable {
             runCatching {
                 while (true) {
                     val phone = door.accept()
+                    if (shut) { phone.close(); continue }
                     if (deaf) { ends += phone; continue }
                     val service = java.net.Socket("127.0.0.1", relay.host.substringAfter(':').toInt())
                     ends += phone; ends += service
@@ -138,7 +142,7 @@ class Wire(private val relay: Relay) : AutoCloseable {
                 val n = from.getInputStream().read(part)
                 if (n < 0) break
                 if (died.get() == born && !(back && mute)) { to.getOutputStream().write(part, 0, n); carried.addAndGet(n.toLong()) }
-                if (left.get() >= 0 && left.addAndGet(-n.toLong()) < 0) if (silent) die() else drop()
+                if (left.get() >= 0 && left.addAndGet(-n.toLong()) < 0) { if (silent) die() else { Thread.sleep(1_000); drop() } } // the service has read by then what was already on its way
             }
         }
         if (died.get() == born) { runCatching { from.close() }; runCatching { to.close() } }

@@ -73,7 +73,7 @@ private fun plain(x: Throwable): String = when (x) {
         "too_many" -> "A group can have up to 50 people."
         "empty" -> "There is nothing to send yet."
         "too_long" -> "This text is too long for one message."
-        "wrong_key" -> "That key does not open this backup. Check each group."
+        "wrong_key" -> "That key does not open this backup. Check each group. If the key is right, the file is damaged."
         "wrong_file" -> "This is not a backup made by this app, or it is damaged."
         "newer_app" -> "This backup was made by a newer version. Update the app first."
         "damaged" -> "The copy arrived damaged. Try again."

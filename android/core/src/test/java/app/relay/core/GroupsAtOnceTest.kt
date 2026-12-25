@@ -21,11 +21,16 @@ class GroupsAtOnceTest {
     private val phones = ArrayList<Phone>()
 
     @Before fun up() { relay = Relay() }
-    @After fun down() { phones.forEach { it.close() }; relay.close() }
+    @After fun down() { phones.forEach { it.close() }; wires.values.forEach { it.close() }; relay.close() }
 
-    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
-    private suspend fun off(p: Phone) { p.e.wanted.value = false; until("no connection") { p.e.online.value == Online.OFF } }
-    private fun on(p: Phone) { p.e.wanted.value = true }
+    /** Everybody has a wire of their own: without it a phone sends nothing and hears nothing, as in flight mode. */
+    private val wires = HashMap<Phone, Wire>()
+    private suspend fun person(name: String): Phone {
+        val wire = Wire(relay)
+        return Phone(name).also { phones += it; wires[it] = wire; it.e.account.join(wire.door(), name.lowercase(), name); it.online() }
+    }
+    private suspend fun off(p: Phone) { wires.getValue(p).shut = true; until("no connection") { p.e.online.value != Online.ON } }
+    private fun on(p: Phone) { wires.getValue(p).shut = false; p.e.kick() }
     private suspend fun people(p: Phone, g: String) = p.e.tx { members(g).toSet() }
     private suspend fun admin(p: Phone, g: String, who: String) = p.e.tx { member(g, who)?.admin }
 
@@ -166,11 +171,24 @@ class GroupsAtOnceTest {
         assertTrue(b.e.dao.chat(g)!!.left && !c.e.dao.chat(g)!!.left && people(a, g) == setOf(a.id, c.id))
     }
 
+    /** Both have a connection and touch "Remove" in the same moment, often in the same millisecond: everywhere the same one is out. */
+    @Test fun twoAdminsRemoveEachOtherAtTheSameMoment() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        repeat(6) { round ->
+            val g = club(a, b, c).also { a.e.chats.setAdmin(it, c.id, true) }
+            until("three admins") { admin(b, g, c.id) == true && admin(c, g, c.id) == true }
+            listOf(async { runCatching { b.e.chats.removePerson(g, c.id) } }, async { runCatching { c.e.chats.removePerson(g, b.id) } }).forEach { it.await() }
+            suspend fun out() = listOf(b, c).filter { it.e.dao.chat(g)!!.left }
+            until("one of the two is out, on every phone (round $round)") { out().size == 1 && people(a, g) == setOf(a.id, b.id, c.id) - out().single().id && (listOf(b, c) - out().toSet()).all { people(it, g) == people(a, g) } }
+            delay(700)
+            assertEquals("and it stays", 1, out().size)
+        }
+    }
+
     /** The service had it, its answer was lost with the connection: this phone's own change still stands before what came to the service later. */
     @Test fun aLostAnswerDoesNotTurnTheOrderRound() = runBlocking {
-        val a = person("Host"); val b = person("Guest")
-        Wire(relay).use { wire ->
-            val c = Phone("Contact").also { phones += it; it.e.account.join(wire.door(), "contact", "Contact"); it.online() }
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        wires.getValue(c).let { wire ->
             val g = club(a, b, c)
             a.e.chats.setAdmin(g, c.id, true)
             until("three admins") { admin(b, g, c.id) == true && admin(c, g, c.id) == true }

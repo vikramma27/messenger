@@ -511,6 +511,8 @@ export class Store {
   }
 
   /** Ids grow with time, so no index is needed to keep a queue in order and ids are never reused. */
+  private lastTs = 0;
+
   private nextMessageId(account: string, device: number): number {
     const m = this.one("SELECT MAX(id) AS m FROM messages WHERE account=? AND device=?", account, device);
     const id = Math.max(Date.now() * 1000, this.lastMsgId + 1, int(m?.m) + 1);
@@ -552,7 +554,9 @@ export class Store {
    */
   enqueue(sender: string, senderDevice: number, envs: Envelope[], opt: SendOptions = {}): { mismatch: Mismatch[]; ts: number; passed: Passed[] } {
     const { perDay = Infinity, mailQuota = Infinity, blobs = [], live = () => false } = opt;
-    const ts = Date.now();
+    // Every message has a time of its own: by it the phones decide which of two changes of a group came first, and two in the same
+    // millisecond had the same one. Each of the two phones then took its own for the first.
+    const ts = (this.lastTs = Math.max(Date.now(), this.lastTs + 1));
     const added = new Map<string, number>();
     const passed: Passed[] = [];
     const taken: Envelope[] = [];

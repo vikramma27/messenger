@@ -3,14 +3,14 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**249 cases, 0 of them open.**
+**257 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
-| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 56 | 0 |
+| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 59 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 68 | 0 |
-| EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 72 | 0 |
-| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 53 | 0 |
+| EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 76 | 0 |
+| EDGES-PEOPLE.md | the start, contacts, groups, several phones, settings, assistant | 54 | 0 |
 
 ## What closes a case
 

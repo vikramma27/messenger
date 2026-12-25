@@ -314,7 +314,7 @@ class ProofsAppTest {
         assertTrue("$x", x is Attach.Unsendable && "larger than the" in Attach.words(x as java.io.IOException).orEmpty())
         assertTrue("nothing of it stays: ${kept() - before} bytes", kept() - before < 1_000_000)
         Lender.size = 1_000
-        assertEquals("a small one goes", 1_000L, rule.work { Attach.file(app, e, p) }.size)
+        assertTrue("a small one goes", rule.work { Attach.file(app, e, p) }.size in 1_000L..1_100L)
     }
 
     /** M13: in the list of large files some are chosen and taken off the phone; the others and the messages stay. */

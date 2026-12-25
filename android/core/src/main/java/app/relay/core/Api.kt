@@ -252,6 +252,7 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             val body = object : RequestBody() {
                 override fun contentType() = BYTES
                 override fun contentLength() = minOf(size - start, CHUNK)
+                override fun isOneShot() = true // else the library sends all of it once more from the old place when the connection breaks
                 override fun writeTo(sink: BufferedSink) {
                     RandomAccessFile(file, "r").use { f ->
                         f.seek(start)
@@ -276,7 +277,13 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
                 if (++again > 5) throw IOException("its place keeps changing")
                 kotlinx.coroutines.delay(again * 500L)
                 place()
+            } catch (x: IOException) {
+                // Broken off in the middle: what has arrived is asked for over a new connection. Without a network that question fails too, and the message waits.
+                if (++again > 5) throw x
+                kotlinx.coroutines.delay(again * 500L)
+                place()
             }
+            if (offset > start) again = 0
         }
     }
 

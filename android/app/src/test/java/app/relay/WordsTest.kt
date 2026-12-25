@@ -29,7 +29,7 @@ class WordsTest {
             java.net.UnknownHostException("service") to network,
             java.net.SocketTimeoutException() to network,
             Refused(507, "quota_exceeded") to "The free service has reached its limit for now. Try again later.",
-            IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group.",
+            IllegalArgumentException("wrong_key") to "That key does not open this backup. Check each group. If the key is right, the file is damaged.",
         )) assertEquals(x.toString(), words, explain(x))
     }
 

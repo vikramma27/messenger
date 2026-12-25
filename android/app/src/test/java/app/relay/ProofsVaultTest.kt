@@ -133,6 +133,19 @@ class ProofsVaultTest {
         assertTrue(items().isEmpty())
     }
 
+    /** Locked and opened again while Android's list of files was still there: what is chosen goes into the vault that is open now. */
+    @Test fun whatIsChosenGoesIntoTheVaultThatWasOpenedAgain() {
+        rule.tap("Add"); rule.tap("Documents")
+        val i = chosen()
+        rule.work { vault.close() }
+        rule.see("digits entered")
+        rule.work { vault.unlock("481516") }
+        rule.see("Nothing here yet")
+        comes(i, Uri.fromFile(words("again.pdf")))
+        rule.see("again.pdf")
+        assertEquals("again.pdf", items().single().title)
+    }
+
     /** The place for the readable copy was chosen after the vault had locked itself: the empty file Android made there goes again. */
     @Test fun aReadableCopyIntoALockedVaultLeavesNoEmptyFile() {
         val s = shelf()

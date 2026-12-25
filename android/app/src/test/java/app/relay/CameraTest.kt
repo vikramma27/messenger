@@ -139,7 +139,8 @@ class CameraTest {
         rule.runOnUiThread { rule.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED)) }
         rule.see("Android is not allowing the camera.")
         rule.shot("camera-refused")
-        assertNull("no camera app is asked", shadowOf(rule.activity).nextStartedActivityForResult)
+        val started = generateSequence { shadowOf(rule.activity).nextStartedActivityForResult?.intent?.action }.toList() // Android's own question is one of them
+        assertTrue("no camera app is asked: $started", started.none { it == MediaStore.ACTION_IMAGE_CAPTURE || it == MediaStore.ACTION_VIDEO_CAPTURE })
         rule.tap("Open settings")
         assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app).nextStartedActivity?.action)
     }

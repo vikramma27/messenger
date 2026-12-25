@@ -198,9 +198,10 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     LaunchedEffect(all) { if (all != null) { if (all.isEmpty()) nav.back() else show(if (at < 0) all.indexOfFirst { !it.seen }.coerceAtLeast(0) else spot) } }
     val s = all?.getOrNull(spot)
     LaunchedEffect(mine, s?.guid) { if (mine) a.run { engine.tx { MyLook.mark(this, engine.now()) } } } // what was seen until now is no news any more
-    val files by remember(s?.guid) { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(emptyList())
-    val f = files.firstOrNull()
-    val ready = f == null || f.path != null
+    // Null until it is known whether this part has a picture, and whether that is here: until then nothing counts as shown or seen.
+    val files = androidx.compose.runtime.key(s?.guid) { remember { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(null).value }
+    val f = files?.firstOrNull()
+    val ready = files != null && (f == null || f.path != null)
     val video = f?.kind == FileKind.VIDEO && ready
     LaunchedEffect(s?.guid, ready) { if (s != null && !s.seen && ready) a.run { chats.seenStory(s) } } // seen when it could be seen
     LaunchedEffect(f?.id, ready) { if (f != null && !ready) a.run { engine.media.fetch(f.id) } }
@@ -263,7 +264,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
         }, Alignment.Center) {
             if (s != null) androidx.compose.runtime.key(s.guid) {
                 if (video) StoryVideo(f!!, s, paused, muted, { done, whole -> scope.launch { share.snapTo(if (whole > 0) (done.toFloat() / whole).coerceIn(0f, 1f) else 0f) } }) { move(1) }
-                else Part(s, f, ready, "part ${spot + 1} of ${all.orEmpty().size}")
+                else if (files != null) Part(s, f, ready, "part ${spot + 1} of ${all.orEmpty().size}")
             }
         }
         if (mine && s != null) Refused("story:${s.guid}", Color.White)

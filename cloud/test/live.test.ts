@@ -310,6 +310,17 @@ describe("files leave once everybody has them", () => {
     }
   });
 
+  it("no two messages have the same time, also when they come in the same millisecond", async () => {
+    const { s, a, b } = await pair();
+    try {
+      const sent = await Promise.all(Array.from({ length: 30 }, (_, i) => a.do("POST", "/v1/messages", { envelopes: [a.env(`guid-moment-${i}`, b, "news")], blobs: [] })));
+      assert.deepEqual([...new Set(sent.map((r) => r.status))], [200]);
+      assert.equal(new Set(sent.map((r) => r.json.ts)).size, 30);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("a message sent twice, or later to somebody else, keeps the list right", async () => {
     const { s, a, b } = await pair();
     try {

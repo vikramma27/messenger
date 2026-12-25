@@ -131,9 +131,9 @@ class PlaceEdgesTest {
 
     @Test fun locationSwitchedOffWhileSharingIsSaid() {
         share()
-        rule.runOnUiThread { shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, false) }
+        rule.runOnUiThread { shadowOf(places).setLocationEnabled(false); shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, false) }
         waitFor("said in the notification: ${title()}") { title() == "Your location is switched off" }
-        rule.runOnUiThread { shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, true) }
+        rule.runOnUiThread { shadowOf(places).setLocationEnabled(true); shadowOf(places).setProviderEnabled(LocationManager.GPS_PROVIDER, true) }
         waitFor("and that it goes on: ${title()}") { title() == "Sharing your location" }
         assertFalse(over())
     }
