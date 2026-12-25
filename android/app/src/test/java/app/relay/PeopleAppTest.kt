@@ -3,11 +3,13 @@ package app.relay
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.MODELS
+import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.ui.Page
 import app.relay.ui.Spot
 import app.relay.core.Relay
 import app.relay.core.join
+import app.relay.core.until
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -31,6 +33,25 @@ class PeopleAppTest {
     @After fun tearDown() { old.close(); app.phone.close(); relay.close() }
 
     private fun open(text: String) = rule.runOnUiThread { rule.activity.door.value = Door.Link(text) }
+
+    /** The invitation was taken, but the phone it came from sleeps: the list says what it waits for, until the chat opens by itself. */
+    @Test fun whoWaitsForAnAnswerSeesItInTheList() {
+        rule.work { e.account.join(relay.door(), "contact_one", "Contact"); e.save { it.copy(introDone = true) } }
+        rule.see("No threads yet")
+        rule.work {
+            val code = old.e.account.friendCode(door = false)
+            old.e.wanted.value = false; until("the other phone sleeps") { old.e.online.value == Online.OFF }
+            e.chats.ask(code.user!!, code.who, key = code.key, secret = code.secret)
+        }
+        rule.see("Waiting for Local User")
+        rule.shot("waiting-for-an-answer")
+        rule.tap("Waiting for Local User")
+        rule.see("Waiting for their answer"); rule.see("Take back")
+        rule.runOnUiThread { rule.activity.nav!!.home() }
+        old.e.wanted.value = true
+        rule.gone("Waiting for Local User")
+        rule.see("Local User")
+    }
 
     /** The new phone reads the old one's code with the camera app: linking starts, and "Stop" over there is told here at once. */
     @Test fun aDeviceCodeFromOutsideStartsLinkingAndHearsStop() {
