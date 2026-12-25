@@ -33,6 +33,7 @@ import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
+import app.relay.ui.OnTheWay
 import app.relay.ui.Page
 import app.relay.ui.WebCard
 import org.junit.After
@@ -260,7 +261,7 @@ class ChatRowsEdgesTest {
     }
 
     @Test fun whatIsOnItsWayStandsBeforeTheDraft() {
-        val g = app.relay.ui.OnTheWay()
+        val g = OnTheWay()
         assertEquals("typed", g.with("a", "typed"))
         g.put("a", "one"); g.put("a", "two"); g.put("b", "other")
         assertEquals("one\ntwo\ntyped", g.with("a", "typed")); assertEquals("one\ntwo", g.with("a", ""))
