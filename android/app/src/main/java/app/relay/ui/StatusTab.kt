@@ -400,8 +400,10 @@ private fun Few(text: String, style: androidx.compose.ui.text.TextStyle, wide: D
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
     val room = with(androidx.compose.ui.platform.LocalDensity.current) { wide.toPx() }
     val words = text.take(80).trim(); val whole = style.forText(words)
-    val fit = remember(words, whole, room) { val most = words.split(Regex("\\s+")).maxOf { measure.measure(it, whole, softWrap = false).size.width }; (room / (most + 1f)).coerceIn(0.5f, 1f) }
-    Say(words, whole.copy(fontSize = whole.fontSize * fit, lineHeight = whole.lineHeight * fit), Modifier.padding(4.dp).width(wide), Color.White, lines = lines, align = androidx.compose.ui.text.style.TextAlign.Center)
+    // Measured again at each size: the gaps between letters and the rounding of small letters do not shrink evenly.
+    fun sized(k: Float) = if (k == 1f) whole else whole.copy(fontSize = whole.fontSize * k, lineHeight = whole.lineHeight * k, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
+    val fit = remember(words, whole, room) { val each = words.split(Regex("\\s+")); var k = 1f; while (k > 0.4f && each.any { measure.measure(it, sized(k), softWrap = false).size.width > room }) k -= 0.05f; k }
+    Say(words, sized(fit), Modifier.padding(4.dp).width(wide), Color.White, lines = lines, align = androidx.compose.ui.text.style.TextAlign.Center)
 }
 
 @Composable

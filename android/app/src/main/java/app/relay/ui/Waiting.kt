@@ -293,7 +293,7 @@ fun WaitingPage(chat: String?) {
     fun close() { opened = null; part = "" }
     Column(Modifier.fillMaxSize()) {
         val list = all
-        TopBar("Sends later", { nav.back() })
+        TopBar("Scheduled messages", { nav.back() })
         if (list == null) Skeleton()
         else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", scene = Bare.CLOCK)
         else {

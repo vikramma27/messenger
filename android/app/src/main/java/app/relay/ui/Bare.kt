@@ -75,6 +75,8 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
     val rest = ((share - 0.55f) / 0.45f).coerceIn(0f, 1f)
     fun soft(color: Color) = color.copy(alpha = color.alpha * rest)
 
+    val others = listOf(4, 1, 2).map { c.dyes[it].solid }.filter { it != dye } // several people are several colours, whatever the page has
+
     when (what) {
         Bare.LOOP -> {
             val wide = right; val s = 7 * e * sway
@@ -86,7 +88,7 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
                 bend(p(-116f, 154f), p(-76f, 152f), p(-60f, 142f)); bend(p(-40f, 128f), p(-45f, 98f), p(-41f, 76f)); bend(p(-36f, 26f), p(36f, 26f), p(41f, 76f))
                 bend(p(45f, 98f), p(40f, 128f), p(60f, 142f)); go(p(-52f, 142f))
             })
-            if (rest > 0f) knot(p(10 * sway, 160f), dye, c.bg, 9 * e * rest, ring = 2 * e)
+            if (rest > 0f) knot(p(10 * sway, 153f), dye, c.bg, 9 * e * rest, ring = 2 * e)
         }
         // One line without lifting it: a star.
         Bare.STAR -> rotate(4 * sway, p(0f, 96f)) {
@@ -183,7 +185,7 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
         }
         // Several conversations, one answer.
         Bare.BRAID -> {
-            val colors = listOf(dye, c.dyes[4].solid, c.dyes[1].solid); val steps = 150; val end = x0 + 128 * e
+            val colors = listOf(dye) + others.take(2); val steps = 150; val end = x0 + 128 * e
             val starts = listOf(26f, 96f, 164f)
             fun at(i: Int, k: Int): Pair<Offset, Float> {
                 val u = k / steps.toFloat(); val x = edge + (end - edge) * u
@@ -212,8 +214,8 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
         }
         Bare.MEET -> {
             val m = p(0f, 96f + 5 * sway)
-            run(Path().apply { moveTo(right - edge, 20 * e); cubicTo(x0 + 120 * e, 16 * e, x0 + 60 * e, 60 * e, m.x, m.y) }, 0f, 1f, c.dyes[4].solid)
-            run(Path().apply { moveTo(right - edge, 172 * e); cubicTo(x0 + 130 * e, 176 * e, x0 + 64 * e, 132 * e, m.x, m.y) }, 0f, 1f, c.dyes[1].solid)
+            run(Path().apply { moveTo(right - edge, 20 * e); cubicTo(x0 + 120 * e, 16 * e, x0 + 60 * e, 60 * e, m.x, m.y) }, 0f, 1f, others[0])
+            run(Path().apply { moveTo(right - edge, 172 * e); cubicTo(x0 + 130 * e, 176 * e, x0 + 64 * e, 132 * e, m.x, m.y) }, 0f, 1f, others[1])
             run(from(60f) { bend(p(-140f, 52f), p(-70f, 110f), m) })
             if (rest > 0f) { knot(m, c.ink, c.bg, 17 * e * rest, ring = 4 * e); drawCircle(c.onInk, 5 * e * rest, m) }
         }

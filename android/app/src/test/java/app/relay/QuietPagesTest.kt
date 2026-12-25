@@ -75,7 +75,7 @@ class QuietPagesTest {
         go(Page.Starred); both("starred", "No stars yet")
         go(Page.Lists); both("lists", "No lists yet")
         go(Page.Reminders); both("reminders", "Nothing to remember")
-        go(Page.Waiting(null)); both("waiting", "Nothing waiting")
+        go(Page.Waiting(null)); both("waiting", "Scheduled messages", "Nothing waiting")
         go(Page.Asked); both("asked", "No requests")
         go(Page.Archive()); both("archive", "Nothing archived")
         go(Page.Gallery(null)); rule.see("from your chats"); go(Page.Gallery(other!!.id)); both("gallery-photos", "Photos and videos from this chat")
