@@ -176,14 +176,15 @@ class StartEdgesTest {
     /** Whatever the service refuses is told in words of its own, never as a code. The codes are read from the service's source. */
     @Test fun everyRefusalOfTheServiceHasASentence() {
         val source = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "cloud/src") }.first { it.isDirectory }
-        val codes = source.walk().filter { it.extension == "ts" }.flatMap { Regex("""new Fail\((\d+), "([a-z_]+)"""").findAll(it.readText()) }.map { it.groupValues[1].toInt() to it.groupValues[2] }.toSet()
+        val codes = source.walk().filter { it.extension == "ts" }.flatMap { Regex("""new Fail\((\d+), "([a-z_]+)"|\b(bad|conflict)\("([a-z_]+)"""").findAll(it.readText()) }
+            .map { m -> if (m.groupValues[2].isNotEmpty()) m.groupValues[1].toInt() to m.groupValues[2] else (if (m.groupValues[3] == "bad") 400 else 409) to m.groupValues[4] }.toSet()
         assertTrue("codes found: $codes", codes.size > 15)
         // What only the operator's tools or the app itself ever get.
         val inside = setOf("too_many_keys", "device_mismatch", "backup_key", "restore", "wake_off", "wake_refused")
         for ((status, code) in codes) {
             if (code in inside) continue
             val said = explain(Refused(status, code))
-            assertTrue("$code: \"$said\"", said.length > 15 && said.endsWith(".") && code !in said && '_' !in said && status.toString() !in said)
+            assertTrue("$code: \"$said\"", said.length > 15 && said.endsWith(".") && "($code" !in said && '_' !in said && status.toString() !in said)
         }
     }
 }

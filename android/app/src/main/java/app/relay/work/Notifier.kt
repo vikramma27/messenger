@@ -385,6 +385,8 @@ class Notifier(private val graph: Graph) {
     /** What was said of a table last, by the service's times; [done]: how many had finished where all play at once. */
     @Serializable private data class Said(val turn: Long = 0, val nudge: Long = 0, val call: Long = 0, val done: Int = 0)
 
+    private var said: Map<String, Said>? = null
+
     /**
      * The service tells of every table again on each connection, so the phone keeps what it has said, also when the app is ended.
      * Each turn, each nudge and each call back is said once; what the person sees because the table is open counts as said.
@@ -395,11 +397,11 @@ class Notifier(private val graph: Graph) {
         val mine = r.turnAt > 0 && r.status == "playing" && !r.left // where all play at once: everybody who still guesses
         val done = if (mine && r.kind == "words") (r.game?.get("players") as? JsonArray).orEmpty().count { ((it as? JsonObject)?.get("done") as? JsonPrimitive)?.booleanOrNull == true } else 0
         val now = Said(if (mine) r.turnAt else 0, if (mine) r.nudgeAt else 0, r.calledAt, done)
-        val was = e.tx {
-            val all = kv(SAID)?.let { runCatching { json.decodeFromString(SAID_OF, it.decodeToString()) }.getOrNull() }.orEmpty()
-            if (all[r.id] != now) put(Kv(SAID, json.encodeToString(SAID_OF, (all - r.id + (r.id to now)).filterValues { it != Said() }.entries.toList().takeLast(50).associate { it.toPair() }).encodeToByteArray()))
-            all[r.id] ?: Said()
-        }
+        val all = said ?: runCatching { e.tx { kv(SAID) }?.let { json.decodeFromString(SAID_OF, it.decodeToString()) } }.getOrNull().orEmpty()
+        val was = all[r.id] ?: Said()
+        val next = (all - r.id + (r.id to now)).filterValues { it != Said() }.entries.toList().takeLast(50).associate { it.toPair() }
+        said = next
+        if (next != all) runCatching { e.tx { put(Kv(SAID, json.encodeToString(SAID_OF, next).encodeToByteArray())) } } // a full phone still hears of its turn
         val looking = e.open.value == "game/${r.id}" && graph.visible.value
         if (looking || !mine && r.calledAt == 0L) return manager.cancel(key, MESSAGE)
         val (title, text) = when {

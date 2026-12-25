@@ -104,6 +104,7 @@ import app.relay.ui.Tap
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Page
 import app.relay.ui.explain
 import app.relay.ui.gameName
 import app.relay.ui.haptics

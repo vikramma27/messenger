@@ -1,0 +1,344 @@
+package app.relay
+
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Event
+import app.relay.core.Kv
+import app.relay.core.Online
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Room
+import app.relay.core.Seat
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.online
+import app.relay.core.until
+import app.relay.games.Tables
+import app.relay.games.Tally
+import app.relay.games.action
+import app.relay.games.closing
+import app.relay.games.myTurn
+import app.relay.ui.Page
+import app.relay.work.Notifier
+import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** The rare moments around a game table, with the real service: restarts, two phones, lost ways back, refusals. */
+@RunWith(RobolectricTestRunner::class)
+class TableEdgesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val nav get() = rule.activity.nav!!
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = runBlocking { relay.join("Contact", "contact_one") }
+        runBlocking {
+            until("engine") { e.ready.value }
+            e.wanted.value = true
+            e.account.join(relay.door(), "local_user", "Local User")
+            app.phone.online()
+            befriend(app.phone, other)
+            e.save { it.copy(introDone = true) }
+        }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { other.close(); app.phone.close(); relay.close() }
+
+    private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) =
+        try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${tables()}. There is: ${rule.words()}", x) }
+    private fun tables() = app.graph.tables.rooms.value
+    private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
+    private fun home() { rule.runOnUiThread { nav.home() }; rule.see("Chats") }
+    private fun titles() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
+    private fun swipe() = app.getSystemService(NotificationManager::class.java).cancelAll()
+    /** The service with short waits, before anybody has a table. */
+    private fun timers(vararg v: Pair<String, String>) {
+        relay.down()
+        val f = File(relay.dir, "config.json")
+        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        f.writeText(JsonObject(o + ("vars" to JsonObject(v.associate { it.first to JsonPrimitive(it.second) }))).toString())
+        relay.up(); e.kick(); other.e.kick()
+        runBlocking { app.phone.online(); other.online() }
+    }
+    /** A running game of two, this person begins; opened over the service, with no page in front. */
+    private fun game(kind: String = "beads"): Room = rule.work {
+        val t = app.graph.tables.create(kind)
+        other.e.net().joinRoom(t.id, t.secret)
+        app.graph.tables.op(t.id, "start")
+        e.net().room(t.id)
+    }
+    private fun drop(col: Int) = action("drop") { put("col", col) }
+    private suspend fun mine(col: Int, id: String) = app.graph.tables.act(id, drop(col))
+    private suspend fun theirs(col: Int, id: String) { other.e.net().play(id, drop(col)) }
+
+    // ---- what is said of a table
+
+    /** The app is ended and starts anew, or the line comes back: the service tells of every table again, the person hears nothing twice. */
+    @Test fun aTurnIsSaidOnceAlsoAfterANewStart() {
+        val t = game()
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("my turn is said") { "Your turn" in titles() }
+        swipe()
+        val before = e.connects.value
+        relay.down(); relay.up(); e.kick()
+        until("a new line") { e.connects.value > before && e.online.value == Online.ON }
+        val anew = Notifier(app.graph)
+        rule.runOnUiThread { anew.start(e) }
+        rule.waitForIdle()
+        val now = rule.work { e.net().room(t.id) }
+        rule.work { e.events.emit(Event.Table(now)); kotlinx.coroutines.delay(500) }
+        rule.waitForIdle()
+        assertTrue("nothing twice: ${titles()}", titles().isEmpty())
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("the next turn is said") { "Your turn" in titles() }
+    }
+
+    /** The other phone of this person makes the move: "Your turn" goes here too. */
+    @Test fun aMoveOnTheOtherPhoneTakesYourTurnAway() {
+        val t = game()
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("my turn is said") { "Your turn" in titles() }
+        rule.work { e.net().play(t.id, drop(0)) } // not through this phone's own table keeper
+        until("it is gone") { titles().isEmpty() }
+    }
+
+    /** Nudged in one turn and again in a later one: both are heard. The service begins to count anew each turn. */
+    @Test fun aNudgeInALaterTurnIsHeardToo() {
+        timers("NUDGE_AFTER_MS" to "1200")
+        val t = game()
+        repeat(2) { round ->
+            until("Contact may nudge ($round)") { rule.work { other.e.net().room(t.id) }.canNudge }
+            rule.work { other.e.net().roomOp(t.id, "nudge") }
+            until("nudge $round is heard") { "The others are waiting for your move" in titles() }
+            swipe()
+            rule.work { mine(round, t.id); theirs(6, t.id) }
+            until("my turn again") { tables()[t.id]!!.myTurn() }
+        }
+    }
+
+    /** Called back while this phone has no connection: it hears of it when it is back. */
+    @Test fun aCallBackWaitsForThePhone() {
+        val t = game()
+        rule.work { mine(0, t.id) } // Contact's turn: nothing else is news
+        until("quiet") { titles().isEmpty() }
+        e.wanted.value = false
+        until("no connection") { e.online.value != Online.ON }
+        rule.work { other.e.net().roomOp(t.id, "call", 0) }
+        e.wanted.value = true; e.kick()
+        until("the call back is heard", 40) { "The others are waiting for you at the table" in titles() }
+        swipe()
+        rule.work { other.e.net().at(t.id); kotlinx.coroutines.delay(700) }
+        rule.waitForIdle()
+        assertTrue("once: ${titles()}", titles().isEmpty())
+    }
+
+    /** Where all guess at once it is always everybody's turn: the start is news, and that somebody has finished; a guess is not. */
+    @Test fun inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone() {
+        val t = game("words")
+        until("the start is news") { "Your turn" in titles() }
+        swipe()
+        rule.work { other.e.net().play(t.id, action("guess") { put("word", "stone") }); kotlinx.coroutines.delay(700) }
+        rule.waitForIdle()
+        assertTrue("a guess is no news: ${titles()}", titles().isEmpty())
+        rule.work { other.e.net().play(t.id, action("stop")) }
+        until("somebody is done") { titles().any { it == "The others are waiting for your word" } || tables()[t.id]?.status == "done" }
+    }
+
+    /** The person has turned the app's notifications off in Android: the game goes on without them. */
+    @Test fun withoutTheRightToNotifyTheGameGoesOn() {
+        shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        val t = game()
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("my turn") { tables()[t.id]!!.myTurn() }
+        assertTrue(titles().isEmpty())
+    }
+
+    // ---- leaving
+
+    /** Left on another phone of this person: the table goes here without a word, and leaving it again is no error. */
+    @Test fun aTableLeftOnTheOtherPhoneGoesQuietly() {
+        val t = game()
+        until("the table") { t.id in tables() }
+        rule.work { e.net().leaveRoom(t.id) } // as the other phone does it
+        until("gone here") { t.id !in tables() }
+        assertTrue("not called closed: ${app.graph.tables.closed.value}", app.graph.tables.closed.value.isEmpty())
+        assertFalse("no turn is waited for any more: ${titles()}", "Your turn" in titles())
+        rule.work { app.graph.tables.leave(t.id) }
+    }
+
+    /** The invitation cannot be sent: no empty table stays behind. */
+    @Test fun noEmptyTableStaysWhenTheInvitationFails() {
+        val failed = rule.work { runCatching { app.graph.tables.open("beads") { error("not sent") } } }
+        assertEquals("not sent", failed.exceptionOrNull()?.message)
+        assertTrue("nothing here", tables().isEmpty())
+        assertTrue("nothing at the service", rule.work { e.net().rooms().rooms }.isEmpty())
+    }
+
+    // ---- the way between pages
+
+    /** From one table straight to another, as a notification does it: this person is at the second one. */
+    @Test fun fromOneTableToTheOther() {
+        val a = game(); val b = game("words")
+        go(Page.Game(a.id)); until("at the first") { e.open.value == "game/${a.id}" }
+        rule.runOnUiThread { nav.home(); nav.go(Page.Game(b.id)) }
+        rule.waitForIdle(); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        assertEquals("game/${b.id}", e.open.value)
+        until("the others see it") { rule.work { other.e.net().room(b.id) }.here.contains(0) }
+        home()
+        until("left") { e.open.value == null }
+    }
+
+    /** Back in the same moment as "Play against the app": the person stays where they went, and the table is one touch away. */
+    @Test fun goingBackWhileATableIsOpened() {
+        go(Page.NewGame("beads"))
+        rule.see("Play against the app")
+        val m = hasText("Play against the app", substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        val tap = rule.onAllNodes(m).fetchSemanticsNodes(false).first().config[SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { tap(); nav.back() }
+        rule.see("Your table is open. You find it under Play.")
+        assertFalse("not pulled to the table: ${nav.stack}", nav.stack.any { it is Page.Game })
+        rule.tap("Open")
+        rule.see("Start the game")
+    }
+
+    /** The chat over the table is read like any chat: what comes is read at once and rings nowhere. */
+    @Test fun whatComesIntoTheChatOverTheTableIsRead() {
+        go(Page.NewGame("words", other.id))
+        rule.tap("Open a table")
+        rule.see("The others do not see your hints")
+        rule.tap("Open chat")
+        until("the chat is in front") { e.beside.value == other.id }
+        rule.work { other.e.chats.send(e.me.value!!.id, "I am on my way") }
+        rule.see("I am on my way")
+        until("read") { runBlocking { e.tx { unread(other.id) } }.isEmpty() }
+        assertTrue("no notification: ${titles()}", titles().none { it == "Contact" })
+        assertTrue("still at the table: ${e.open.value}", e.open.value?.startsWith("game/") == true)
+        rule.runOnUiThread { nav.home() }
+        until("the chat is not in front any more") { e.beside.value == null }
+    }
+
+    // ---- at the board
+
+    /** The opening cloth is touched away: nothing can be moved before the common count-in is over, then it can. */
+    @Test fun noMoveDuringTheCountIn() {
+        timers("COUNT_IN_MS" to "6000")
+        val t = rule.work { app.graph.tables.create("beads", 30).also { other.e.net().joinRoom(it.id, it.secret) } }
+        go(Page.Game(t.id)); other.e.net().at(t.id)
+        until("both here") { tables()[t.id]?.here == listOf(0, 1) }
+        rule.tap("Start the game")
+        until("the count-in") { (tables()[t.id]?.startsIn ?: 0) > 0 }
+        val cloth = rule.onAllNodes(hasTestTag("opening"))
+        if (cloth.fetchSemanticsNodes(false).isNotEmpty()) cloth.onFirst().performTouchInput { click() }
+        rule.see("Get ready: the game begins in")
+        assertTrue("nothing to do yet: ${offers()}", offers().none { it.startsWith("Drop on") })
+        until("now it can") { offers().any { it.startsWith("Drop on") } }
+        assertFalse("nothing was refused", "has not begun yet" in rule.words())
+    }
+    private fun offers() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes(false)
+        .flatMap { it.config.getOrNull(SemanticsActions.CustomActions).orEmpty() }.map { it.label }
+
+    /** Two quick touches: one move goes, the second is dropped and not said to be an error. */
+    @Test fun aSecondQuickTouchIsNoSecondMove() {
+        val t = game()
+        val rev = tables()[t.id]!!.rev
+        rule.work { coroutineScope { listOf(async { mine(2, t.id) }, async { mine(3, t.id) }).awaitAll() } }
+        assertEquals("one move", rev + 1, rule.work { e.net().room(t.id) }.rev)
+        until("nothing on its way") { app.graph.tables.pending.value.isEmpty() }
+    }
+
+    /** Somebody this person has blocked sits at the table: the game itself goes on, and the table can be left at any time. */
+    @Test fun aBlockedContactAtTheTable() {
+        val t = game()
+        rule.work { e.chats.block(other.id, true); mine(0, t.id); theirs(1, t.id) }
+        until("their move is here") { tables()[t.id]!!.myTurn() }
+        go(Page.Game(t.id))
+        until("the board") { offers().any { it.startsWith("Drop on") } }
+        rule.work { app.graph.tables.leave(t.id) }
+        until("left") { t.id !in tables() }
+    }
+
+    /** A table of the game that was taken out says so and offers nothing else. */
+    @Test fun aTableOfTheGameThatWasTakenOut() {
+        until("the list") { app.graph.tables.fresh.value }
+        rule.runOnUiThread { app.graph.tables.keep(Room("oldroom1", "santhai", "s", 0, "playing", 1, listOf(Seat(e.me.value!!.id)), 0, 2, 4), null) }
+        go(Page.Game("oldroom1"))
+        rule.see("This game is no longer part of the app")
+    }
+
+    // ---- what the phone keeps
+
+    /** What was written down is damaged: it is left out, and the service's list fills the page. */
+    @Test fun damagedSavedTablesAreLeftOut() {
+        val t = game()
+        rule.work { e.tx { put(Kv("games/tables", "{broken".encodeToByteArray())); put(Kv("games/said", "[1".encodeToByteArray())); put(Kv("games/scores", "x".encodeToByteArray())) } }
+        val anew = Tables(app.graph)
+        rule.runOnUiThread { anew.start(e) }
+        rule.work { anew.refresh() }
+        assertEquals(setOf(t.id), anew.rooms.value.keys)
+        assertNull(rule.work { Tables.lastScores(e) })
+        val said = Notifier(app.graph)
+        rule.runOnUiThread { said.start(e) }
+        rule.work { mine(0, t.id); theirs(1, t.id) }
+        until("still said") { "Your turn" in titles() }
+    }
+
+    /** The scores without a connection: what the service told last. */
+    @Test fun scoresWithoutAConnection() {
+        val t = game("words")
+        rule.work { other.e.net().play(t.id, action("stop")); e.net().play(t.id, action("stop")) }
+        rule.work { Tally.refresh(e) }
+        val kept = rule.work { Tables.lastScores(e) }
+        assertNotNull(kept); assertTrue("$kept", kept!!.any { it.with == other.id && it.kind == "words" })
+        relay.down()
+        rule.work { Tally.refresh(e) }
+        go(Page.HeadToHead(other.id))
+        rule.see("1 round played")
+    }
+
+    /** Two days before a table goes for being forgotten it says when; before that, and for a table that stays, nothing. */
+    @Test fun aForgottenTableSaysWhenItGoes() {
+        val now = 1_800_000_000_000L; val day = 86_400_000L
+        val t = Room("r", "beads", "s", 0, "playing", 1, emptyList(), 0, 2, 2)
+        assertNull(closing(app, t, now))
+        assertNull(closing(app, t.copy(until = now + 2 * day + 1), now))
+        assertTrue(closing(app, t.copy(until = now + 2 * day), now)!!.contains("The table will be removed"))
+        assertTrue(closing(app, t.copy(until = now + 1000), now)!!.contains("unless somebody plays"))
+    }
+}
