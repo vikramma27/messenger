@@ -281,3 +281,15 @@ html:not(.js) .k { background: var(--thread); }
 .btn { display: inline-block; margin-top: 18px; padding: 14px 22px; border-radius: 18px; background: var(--ink); color: var(--on-ink); font-weight: 600; text-decoration: none; }
 .lost-mark .kn { fill: var(--thread); stroke: var(--bg); stroke-width: 3.5; }
 .lost { overflow-x: clip; }
+
+/* ---------- A page of plain text (privacy) ---------- */
+.plain-head { padding-bottom: clamp(36px, 7vw, 72px); }
+.plain-head h1 { margin-top: clamp(20px, 5vw, 56px); font-size: clamp(44px, 9vw, 104px); line-height: 1; font-stretch: 122%; font-weight: 620; }
+.plain-head p { margin: 16px 0 0; max-width: 34ch; font-size: clamp(19px, 2vw, 23px); color: var(--on-cloth2); }
+.plain { padding-block: clamp(32px, 6vw, 72px); }
+.plain > * { max-width: 68ch; }
+.plain h2 { margin: 1.9em 0 .5em; font-size: clamp(25px, 3vw, 34px); line-height: 1.12; font-stretch: 112%; scroll-margin-top: 24px; }
+.plain ul { margin: 0 0 1em; padding: 0; list-style: none; border-left: 3px solid var(--thread); }
+.plain li { position: relative; padding: .28em 0 .28em 24px; }
+.plain li::before { content: ""; position: absolute; left: -8px; top: .62em; width: 13px; height: 13px; border-radius: 50%; background: var(--thread); border: 3px solid var(--bg); }
+.plain a { color: inherit; text-underline-offset: 3px; }
