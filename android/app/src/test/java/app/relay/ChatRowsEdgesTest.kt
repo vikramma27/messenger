@@ -72,6 +72,7 @@ class ChatRowsEdgesTest {
 
     /** The finger goes this many dp to the side over the message, and lets go. */
     private fun pull(text: String, dp: Int) { rule.see(text).performTouchInput { val by = dp * density; swipe(center.copy(x = center.x - by / 2), center.copy(x = center.x + by / 2), 250) }; rule.waitForIdle() }
+    private fun side(text: String) = rule.see(text).fetchSemanticsNode().positionInRoot.x
     private val top get() = rule.activity.nav!!.stack.lastOrNull()
     private fun answering(text: String) = rule.see("Replying to").let { rule.words().split(text).size > 2 } // in the chat, and over the field
 
@@ -80,11 +81,13 @@ class ChatRowsEdgesTest {
         val theirs = hears("Shall we meet at six"); val mine = says("Six is fine for me")
         talk()
         for ((text, guid) in listOf("Shall we meet at six" to theirs, "Six is fine for me" to mine)) {
-            pull(text, 40); rule.gone("Replying to") // half the way is nothing
-            pull(text, -40); assertTrue("still in the chat", top !is Page.Forward)
-            pull(text, 130); assertTrue("$text stands over the field", answering(text)); rule.shot("swipe-right"); rule.tap("Cancel"); rule.gone("Replying to")
+            val at = side(text)
+            fun back() = assertEquals("$text slides back to its place", at, side(text), 1f) // once it stayed pushed aside, and the next pull did nothing
+            pull(text, 40); rule.gone("Replying to"); back() // half the way is nothing
+            pull(text, -40); assertTrue("still in the chat", top !is Page.Forward); back()
+            pull(text, 130); assertTrue("$text stands over the field", answering(text)); rule.shot("swipe-right"); rule.tap("Cancel"); rule.gone("Replying to"); back()
             pull(text, -130); assertEquals(Page.Forward(listOf(guid)), top); rule.shot("swipe-left")
-            rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see(text)
+            rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see(text); rule.waitForIdle(); back()
         }
         // the answer really carries the message
         pull("Shall we meet at six", 130); rule.write("Message", "Yes, at six"); rule.tap("Send")
@@ -114,7 +117,7 @@ class ChatRowsEdgesTest {
         hears("Bring the lamp"); says("I bring the lamp")
         talk()
         press("I bring the lamp"); rule.see("Delete")
-        for (w in listOf("React with 👍", "More reactions", "Reply", "Copy", "Forward", "Pin for everybody", "Edit", "Star", "Remind me", "Details", "Select")) rule.see(w)
+        for (w in listOf("👍", "🙏", "More reactions", "Reply", "Copy", "Forward", "Pin for everybody", "Edit", "Star", "Remind me", "Details", "Select")) rule.see(w)
         rule.shot("press-mine"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.gone("More reactions")
         press("Bring the lamp"); rule.see("Delete")
         for (w in listOf("Reply", "Copy", "Forward", "Star", "Remind me", "Select")) rule.see(w)
@@ -308,21 +311,14 @@ class ChatRowsEdgesTest {
 
     private fun slide(text: String, by: Float) { rule.see(text).performTouchInput { swipe(center, center + Offset(by * density, 0f), 300) }; rule.waitForIdle() }
 
-    @Test fun aMessageIsSlidInTheDirectionOfReading() {
-        hears("Slide me"); talk()
-        slide("Slide me", -160f)
-        assertFalse("against it: nothing", "Replying to" in rule.words())
-        slide("Slide me", 160f)
-        rule.see("Replying to")
-    }
-
     /** The app speaks English and lies the same way round on every phone: it is slid as everywhere, and nothing is mirrored by half. */
     @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
     @Test fun onAPhoneReadFromTheRightItIsSlidAsEverywhere() {
         hears("Slide me"); talk()
         assertEquals("the page itself runs from the left", android.view.View.LAYOUT_DIRECTION_LTR, rule.activity.window.decorView.layoutDirection)
         slide("Slide me", -160f)
-        assertFalse("the other way: nothing", "Replying to" in rule.words())
+        assertTrue("to the left it is sent on, here too", top is Page.Forward)
+        rule.runOnUiThread { rule.activity.nav!!.back() }; rule.see("Message")
         slide("Slide me", 160f)
         rule.see("Replying to")
         rule.shot("chat-edge-right-to-left")

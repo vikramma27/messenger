@@ -6,6 +6,7 @@ import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -160,8 +162,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val m = x.message
     val c = Ui.c
     val tap = haptics()
-    val scope = rememberCoroutineScope()
-    val shift = remember { Animatable(0f) }
+    val shift = remember { mutableFloatStateOf(0f) } // set at once with the finger: a step that waits in line would come after the finger is gone and stop the way back
     val wash = remember { Animatable(0f) }
     LaunchedEffect(lit) { if (lit) { wash.snapTo(1f); wash.animateTo(0f, tween(1_600)) } }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -171,9 +172,9 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val sends = canReply && forwards(m) && x.files.none { it.once }
     // The same on every message, whoever wrote it: to the right it is answered, to the left it is sent on. Where one of them cannot be, it does not move that way.
     val drag = rememberDraggableState { d ->
-        val was = abs(shift.value) >= far
-        val next = (shift.value + d).coerceIn(if (sends) -far * 1.15f else 0f, if (answers) far * 1.15f else 0f)
-        scope.launch { shift.snapTo(next) }
+        val was = abs(shift.floatValue) >= far
+        val next = (shift.floatValue + d).coerceIn(if (sends) -far * 1.15f else 0f, if (answers) far * 1.15f else 0f)
+        shift.floatValue = next
         if (!was && abs(next) >= far) tap.play(Tap.THRESHOLD)
     }
     val said = say(x, t)
@@ -189,18 +190,22 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
         Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
-            .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = { val to = shift.value; if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m); shift.animateTo(0f, Motion.soft()) }) else Modifier)
+            .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = {
+                val to = shift.floatValue
+                if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m)
+                drag.drag { animate(to, 0f, animationSpec = Motion.soft()) { at, _ -> dragBy(at - shift.floatValue) } } // a new finger on it takes over
+            }) else Modifier)
             .drawBehind {
                 if (m.mine || !run.first) return@drawBehind
                 val y = (12.dp + tieAt).toPx(); val x0 = 10.dp.toPx() + t.sway(m.guid)
-                drawLine(tie, Offset(x0, y), Offset(33.dp.toPx() + shift.value, y), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(tie, Offset(x0, y), Offset(33.dp.toPx() + shift.floatValue, y), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x0, y), tie, ground, 6.dp.toPx() * grow.value)
             }
             .padding(start = 32.dp, end = 14.dp, top = if (!run.first) 3.dp else if (named) 9.dp else 12.dp),
     ) {
-        val pull = (abs(shift.value) / far).coerceAtMost(1f)
-        if (pull > 0) Box(Modifier.align(if (shift.value < 0) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(if (shift.value < 0) R.drawable.ic_forward else R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
-        Row(Modifier.fillMaxWidth().offset { IntOffset(shift.value.roundToInt(), 0) }, if (m.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
+        val pull = (abs(shift.floatValue) / far).coerceAtMost(1f)
+        if (pull > 0) Box(Modifier.align(if (shift.floatValue < 0) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(if (shift.floatValue < 0) R.drawable.ic_forward else R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
+        Row(Modifier.fillMaxWidth().offset { IntOffset(shift.floatValue.roundToInt(), 0) }, if (m.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
             BoxWithConstraints(Modifier.weight(1f, false)) {
                 val room = minOf(maxWidth * 0.86f, 480.dp)
                 Column(Modifier.graphicsLayer { rotationZ = hang.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {

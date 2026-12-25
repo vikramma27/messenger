@@ -51,6 +51,7 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 |---|---|---|
 | Pulled to the right or to the left, an own message or one of somebody else | the same everywhere: right answers, left sends on; before, each message moved one way only and both meant "answer" | `ChatRowsEdgesTest.aSwipeToTheRightAnswersAndToTheLeftSendsOn` |
 | Let go half-way | it goes back and nothing happens | `ChatRowsEdgesTest.aSwipeToTheRightAnswersAndToTheLeftSendsOn` |
+| Let go in the very moment of the last movement | the message stayed pushed aside, and the next pull on it did nothing; now it always slides back to its place | `ChatRowsEdgesTest.aSwipeToTheRightAnswersAndToTheLeftSendsOn` |
 | Switched off in the settings, or messages are being picked, or the message is deleted, or nothing can be written in this chat | it does not move; in a closed chat it can still be sent on | `ChatRowsEdgesTest.whatCannotBeAnsweredOrSentOnDoesNotMove` |
 | Held | the menu has everything that fits the message, for an own one also Edit and Details | `ChatRowsEdgesTest.theLongPressOffersEverythingThatFits` |
 
@@ -58,5 +59,5 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 
 | Case | What happens | Closed by |
 |---|---|---|
-| The app lock closes while somebody types in a sheet (a name for a contact, a new list, a reminder) | the sheet came back empty; now every sheet and every question keeps its words with the page | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
+| The app lock closes while somebody types in a sheet (a name for a contact, a new list, a folder, the name of a note, a reminder) | the sheet came back empty or not at all; now every sheet with words comes back with them | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
 | The app lock is switched on again with a code set long ago | it took the old code without asking, and who had forgotten it was locked out for good; now it asks for the code first | `LockTest.theCodeStaysForHiddenChats` |

@@ -136,7 +136,7 @@ fun ChatList() {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var searching by rememberSaveable { mutableStateOf(false) }
     val fresh = rememberHub() // the sheet of new things comes back with back from the page it opened
-    var folder by remember { mutableStateOf<Long?>(null) } // 0: a new one
+    var folder by rememberSaveable { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
     val list = rememberLazyListState()
     val lifted by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
@@ -440,8 +440,8 @@ fun MuteSheet(onClose: () -> Unit, onPick: (Long) -> Unit) = Sheet(onClose) {
 @Composable
 private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: Set<String>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
-    var name by remember { mutableStateOf(f?.name.orEmpty()) }
-    var chosen by remember { mutableStateOf(if (f == null) emptySet() else inside) }
+    var name by rememberSaveable { mutableStateOf(f?.name.orEmpty()) }
+    var chosen by rememberSaveable { mutableStateOf(if (f == null) emptySet() else inside) }
     Column(Modifier.padding(horizontal = 20.dp)) {
         Say(if (f == null) "New folder" else "Folder", Type.title, Modifier.padding(bottom = 12.dp))
         Field(name, { name = it.take(24) }, "Name", hint = "Family")
