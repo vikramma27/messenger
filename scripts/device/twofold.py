@@ -123,7 +123,7 @@ def lies(c, s=12):
 def pair():
     """Two people: what one unfolds lies open on the other's phone too; one leaves in the middle and the other has won."""
     invite('Twofold'); time.sleep(4); shot('t-pair-start'); heads = {A: Head(), B: Head()}
-    for k in range(4):
+    for k in range(3): # not longer: the tray must not be empty when one leaves
         for p, o, n in ((A, B, 'a'), (B, A, 'b')):
             front(p); t = turn(heads[p]); assert t
             c = heads[p].new(hidden(t), k); what = unfold(heads[p], c); front(o); there = lies(c); shot(f't-pair-{k}{n}'); assert there == f'{what}, turned', f'{c} is {what} here and {there} there'
