@@ -1,5 +1,5 @@
 """Measurements of the release app on the emulator, each with a limit: a run whose numbers get worse than the limit fails.
-Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,idle,memory,table"  (memory takes ten minutes).
+Steps for run.py: STEPS="e2e:connect,talk measure:size,start,scroll,idle,leaks,memory,table"  (memory takes ten minutes).
 The numbers go to OUT/measurements.json and as one table to OUT/measurements.md (and the job summary).
 The emulator has no real graphics chip and shares the machine: its numbers are higher than a phone's; the limits allow for that."""
 import json, os, re, statistics, time
@@ -17,6 +17,8 @@ LIMITS = {
     'processor, idle in front': (3.0, '% of one core'),
     'processor, idle in the background': (1.0, '% of one core'),
     'memory after ten minutes of use': (300.0, 'MB'),
+    'closed screens still in memory': (1, 'pieces'),
+    'memory grown by opening and closing 12 times': (40.0, 'MB'),
 }
 got = {}
 
@@ -84,6 +86,30 @@ def memory():
     sh(f'am send-trim-memory {pid} RUNNING_LOW', ok=False); time.sleep(5)
     m = re.search(r'TOTAL PSS:\s+(\d+)', sh(f'dumpsys meminfo {A}')) or re.search(r'TOTAL\s+(\d+)', sh(f'dumpsys meminfo {A}'))
     keep('memory after ten minutes of use', int(m.group(1)) / 1024, 'PSS after ten minutes of moving between pages')
+
+def held():
+    """What the app holds after it has cleaned up: its memory in MB, and how many of its screens (activities and their windows) exist."""
+    pid = e2e.pid(A).split()[0]
+    for _ in range(3): sh(f'su 0 kill -10 {pid}', ok=False); time.sleep(2)  # asks the app's own memory cleaner to run
+    m = sh(f'dumpsys meminfo {A}')
+    pss = re.search(r'TOTAL PSS:\s+(\d+)', m) or re.search(r'TOTAL\s+(\d+)', m)
+    return int(pss.group(1)) / 1024, int(re.search(r'Activities:\s+(\d+)', m).group(1)), int(re.search(r'ViewRootImpl:\s+(\d+)', m).group(1))
+
+def leaks():
+    """The app is opened and closed again and again, each time with a chat, its details and the settings: what was closed must leave the memory."""
+    def round_():
+        e2e.home(A); emu.tap('Contact'); time.sleep(0.8); e2e.hide(); back(); time.sleep(0.4)
+        if find('Settings'): emu.tap('Settings'); time.sleep(0.8); back(); time.sleep(0.4)
+        sh(f'am start -n {A}{MAIN} --activity-clear-task'); time.sleep(1.5)  # closes the screen for good and makes a new one; the process stays
+    for _ in range(3): round_()
+    before, _, _ = held()
+    pid = e2e.pid(A)
+    for _ in range(12): round_()
+    after, screens, windows = held()
+    if e2e.pid(A) != pid: raise AssertionError('the app was ended and started anew in between: nothing was measured')
+    print(f'   {before:.0f} MB before, {after:.0f} MB after; {screens} screens and {windows} windows in memory', flush=True)
+    keep('closed screens still in memory', max(screens, windows) - 1, f'{screens} screens and {windows} windows exist after opening and closing 12 times; one of each is open')
+    keep('memory grown by opening and closing 12 times', max(0.0, after - before), f'{before:.0f} MB before, {after:.0f} MB after')
 
 def table():
     rows = ['| Measurement | Value | Limit | Note |', '|---|---|---|---|']
