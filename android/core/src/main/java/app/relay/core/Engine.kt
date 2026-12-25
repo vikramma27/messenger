@@ -410,6 +410,7 @@ class Engine(
         tx {
             val first = sent(row.wire) == null
             put(Sent(row.wire, row.guid, row.packet, row.targets, row.chat, now()))
+            (packet.body as? GroupState)?.let { b -> packet.group?.let { with(chats) { reached(it, b.rev, ts) } } }
             val lost = pushed.gone.filter { it != need().id }
             lost.forEach { accountGone(it) }
             if (row.shows) {

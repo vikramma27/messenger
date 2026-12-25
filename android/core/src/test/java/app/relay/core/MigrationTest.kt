@@ -70,6 +70,7 @@ class MigrationTest {
                     for (f in tables[table]!!["fields"]!!.jsonArray.map { it.jsonObject }) {
                         if (f["notNull"]?.jsonPrimitive?.content != "true") continue
                         val column = f["columnName"]!!.jsonPrimitive.content
+                        if (tables[table]!!["primaryKey"]!!.jsonObject.let { it["autoGenerate"]?.jsonPrimitive?.content == "true" && it["columnNames"]!!.jsonArray.single().jsonPrimitive.content == column }) continue // numbered by itself
                         when (f["affinity"]!!.jsonPrimitive.content) { "TEXT" -> v.put("`$column`", ""); "BLOB" -> v.put("`$column`", ByteArray(0)); else -> v.put("`$column`", 0) }
                     }
                     for ((k, x) in said) if (x is String) v.put("`$k`", x) else v.put("`$k`", (x as Number).toLong())

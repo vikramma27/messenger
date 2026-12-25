@@ -73,7 +73,7 @@ class StartEdgesTest {
     }
 
     @Test fun aLinkThatIsNoInvitationIsSaid() {
-        rule.runOnUiThread { rule.activity.door.value = Door.Link("https://${relay.host}/#h=nothing") }
+        rule.runOnUiThread { rule.activity.door.value = Door.Link("https://${relay.host}/#nothing") }
         rule.see("That is not an invitation")
         rule.shot("start-no-invitation")
         assertNull(e.me.value)
@@ -121,7 +121,7 @@ class StartEdgesTest {
         rule.see("Open settings")
         rule.shot("start-notifications-refused")
         rule.tap("Open settings")
-        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, generateSequence { shadowOf(app).nextStartedActivity }.map { it.action }.lastOrNull())
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(app).nextStartedActivity?.action)
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS) // done on Android's page
@@ -140,7 +140,7 @@ class StartEdgesTest {
         val codes = source.walk().filter { it.extension == "ts" }.flatMap { Regex("""new Fail\((\d+), "([a-z_]+)"""").findAll(it.readText()) }.map { it.groupValues[1].toInt() to it.groupValues[2] }.toSet()
         assertTrue("codes found: $codes", codes.size > 15)
         // What only the operator's tools or the app itself ever get.
-        val inside = setOf("device_mismatch", "backup_key", "restore", "wake_off", "wake_refused")
+        val inside = setOf("too_many_keys", "device_mismatch", "backup_key", "restore", "wake_off", "wake_refused")
         for ((status, code) in codes) {
             if (code in inside) continue
             val said = explain(Refused(status, code))

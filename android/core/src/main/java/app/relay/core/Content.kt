@@ -124,6 +124,7 @@ data class GroupState(
     /** Who made the group; no later admin can remove them or take their right. Empty in groups from older apps. */ val creator: String = "",
     /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int? = null,
     /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean? = null,
+    /** The revisions its writer knew, see [Groups]. Null from an older app: it replaces everything before it. */ val knows: List<Long>? = null,
 ) : Content
 
 /**

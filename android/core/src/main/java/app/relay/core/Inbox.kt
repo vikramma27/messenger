@@ -74,7 +74,7 @@ internal class Inbox(private val e: Engine) {
             // Blocking leaves the shared groups as they are: who is in them must stay true, or what is written there reaches people
             // who were removed. A blocked person who ends the friendship is not a friend again after unblocking.
             if (p.group != null && (b is GroupState || b is Leave)) {
-                if (b is GroupState) return with(e.joins) { groupState(m, d.from, false, p.group, b); joined(p.group) }
+                if (b is GroupState) return with(e.joins) { groupState(m, d.from, false, p.group, b, d.ts); joined(p.group) }
                 return with(e.chats) { memberLeft(p.group, d.from, p.id, d.ts) }
             }
             if (b is Bye && p.group == null) dropKv(Chats.BLOCKED_FROM + d.from)
@@ -86,7 +86,7 @@ internal class Inbox(private val e: Engine) {
         if (b is Moved) return with(e.moves) { heard(d.from, b) }
         if (b is Resend) return resend(d, b)
         if (p.group != null) {
-            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from, b), p.group, b); joined(p.group) }
+            if (b is GroupState) return with(e.joins) { groupState(m, d.from, c?.bond == Bond.FRIEND || waiting(p.group, d.from, b), p.group, b, d.ts); joined(p.group) }
             val chat = chat(p.group)
             if (chat?.left == true) return
             if (chat == null || member(p.group, d.from) == null) {
@@ -119,7 +119,7 @@ internal class Inbox(private val e: Engine) {
             is Resend -> resend(d, b)
             is Want -> with(e.finder) { wanted(m.id, d.fromDevice, null, null, b) }
             is Have -> with(e.finder) { found(m.id, d.fromDevice, b) }
-            is GroupState -> groupState(m, d.from, true, p.group ?: return, b)
+            is GroupState -> groupState(m, d.from, true, p.group ?: return, b, d.ts)
             else -> p.chat?.let { chat ->
                 if (p.group == null && contact(chat) == null && chat != m.id) return
                 val story = b is StoryPost || chat == m.id && b is Delete
@@ -329,50 +329,98 @@ internal class Inbox(private val e: Engine) {
         }
     }
 
-    private fun Tx.groupState(m: Me, from: String, friend: Boolean, id: String, b: GroupState) {
+    /** News about a group; the service got it [at] this time. See [Groups] for what happens when two admins write at once. */
+    private fun Tx.groupState(m: Me, from: String, friend: Boolean, id: String, b: GroupState, at: Long) {
+        if (b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null) return
         val old = chat(id)
-        val active = old != null && !old.left
-        // An admin of the group as this phone knows it may send news, also news that ends their own right; a newcomer only hears from a friend who is admin in it.
-        val allowed = from == m.id || (if (active) member(id, from)?.admin == true else friend) && b.people.any { it.id == from && (it.admin || active) }
-        // A group this phone left counts too: news written before leaving cannot bring it back, only a new addition.
-        if (!allowed || b.people.size > Engine.MAX_GROUP || id.length !in 16..64 || contact(id) != null || old != null && b.rev <= old.rev) return
+        val all = with(e.chats) { known(id) }
+        val told = with(e.chats) { Known(from, b.bare()) }
+        val knows = b.knows.orEmpty()
+        fun GroupState.admin(who: String) = people.any { it.id == who && it.admin }
+        if (old == null || old.left) {
+            // A newcomer only hears from a friend who is admin in it. A group this phone left counts too: news written before leaving
+            // cannot bring it back, nor news of an admin who does not know yet that this person is out, only a new addition.
+            if (from != m.id && !(friend && b.admin(from)) || old != null && b.rev <= old.rev) return
+            val out = all.lastOrNull()?.takeIf { x -> x.by == m.id || x.state.people.none { it.id == m.id } }
+            if (old != null && out != null && knows.isNotEmpty()) {
+                val unaware = if (out.by == m.id) knows.max() < out.rev && knows.all { k -> k < all.first().rev || all.any { it.rev == k } } else out.rev !in knows && out.rev > knows.min()
+                if (unaware) return
+            }
+            return take(m, from, id, b, old, false, b.rev, listOf(told))
+        }
+        if (all.any { it.rev == b.rev } || b.people.none { it.id == from }) return
+        // What this phone changed and the service did not have yet when it got this news: for everybody else this news came first.
+        val waiting = all.filter { it.mine && (it.sent == 0L || it.sent > at) }
+        val sure = all - waiting.toSet()
+        val before = if (waiting.isEmpty()) null else sure.lastOrNull()?.let { it.view ?: it.state }
+        // An admin of the group may send news, also news that ends their own right.
+        if (!(before?.admin(from) ?: (member(id, from)?.admin == true))) return
+        // It ends this person's right to change the group: what this phone changed since then counts nowhere, so not here either.
+        val void = before != null && from != m.id && (sure.lastOrNull { it.rev in knows }?.state ?: before).admin(m.id) && !b.admin(m.id)
+        val line = if (void) sure else all
+        val top = if (void) sure.last().rev else old.rev
+        val missed = if (knows.isEmpty()) emptyList() else line.filter { it.rev !in knows && it.rev > knows.min() }
+        val base = line.lastOrNull { it.rev in knows }
+        if (b.rev > top && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told)
+        if (b.rev < top && (base == null || line.any { b.rev in it.state.knows.orEmpty() })) return // older than what was made of it
+        // Two who changed the group without knowing of each other: both changes count.
+        val start = base!!.view?.takeIf { missed.none { x -> x.rev < base.rev } } ?: base.state
+        val now = if (void) before!! else with(e.chats) { asItIs(old) }
+        val both = if (b.rev > top) Groups.merge(start, b, now) else Groups.merge(start, now, b)
+        val next = (line + told).sortedBy { it.rev }
+        take(m, from, id, both, old, true, maxOf(b.rev, top), next.dropLast(1) + next.last().copy(view = with(e.chats) { both.bare() }))
+        // Somebody who came in with one of the two has not heard of the other: the writer of the later one sends both together.
+        val then = with(e.chats) { asItIs(chat(id)!!) }
+        if (next.last().mine && then.copy(rev = 0) != now.copy(rev = 0) && then.admin(m.id)) {
+            val out = (b.people + now.people).map { it.id }.distinct() - members(id).toSet()
+            with(e.chats) { publish(chat(id)!!, also = out) }
+        }
+    }
+
+    /** The group is from now on as [b] says; what is different from [old] is [from]'s doing. [active]: this person was in it. */
+    private fun Tx.take(m: Me, from: String, id: String, b: GroupState, old: Chat?, active: Boolean, rev: Long, known: List<Known>) {
         // Nobody but the creator removes the creator or takes away their right; they can still leave.
         val creator = old?.creator?.ifEmpty { null } ?: b.creator.take(64)
         if (active && creator.isNotEmpty() && from != creator) member(id, creator)?.let { was ->
             val now = b.people.find { it.id == creator }
             if (now == null || was.admin && !now.admin) return
         }
+        with(e.chats) { keep(id, known) }
         val ts = e.now()
         with(e.chats) {
             if (b.people.none { it.id == m.id }) {
-                if (active) { put(old.copy(left = true, rev = b.rev)); notice(id, Notice("removedMe", listOf(from))) }
+                if (active) { put(old!!.copy(left = true, rev = rev)); notice(id, Notice("removedMe", listOf(from))) }
                 return
             }
             val before = if (active) members(id).toSet() else emptySet()
             for (x in b.people) if (x.id != m.id) {
                 val c = contact(x.id)
                 if (c == null) put(Contact(x.id, x.name.take(60), x.handle.take(24)))
-                e.crypto.learn(x.id, x.key.unb64())
+                if (x.key.isNotEmpty()) e.crypto.learn(x.id, x.key.unb64())
             }
             dropMembers(id)
             b.people.forEach { put(Member(id, it.id, it.admin)) }
             val base = old ?: Chat(id, ChatKind.GROUP, lastAt = ts)
+            // The same picture as before: what this phone shows stays, which may be a new one that is still on its way up.
+            val same = kv("picture/$id")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()).hash } == b.avatar?.hash
+            if (!same) if (b.avatar == null) dropKv("picture/$id") else put(Kv("picture/$id", json.encodeToString(FileRef.serializer(), b.avatar).encodeToByteArray()))
             // A setting the sender's app does not know arrives as null and stays as it was.
             val was = old != null && Everyone.quiet(old.everyone)
             val quiet = b.quiet ?: was
             val naming = b.everyone?.let { if (it == Everyone.ADMINS) Everyone.ADMINS else Everyone.ALL } ?: old?.let { Everyone.naming(it.everyone) } ?: Everyone.ALL
-            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye?.let { d -> d.takeIf { it in 0..7 } ?: -1 } ?: old?.hue ?: -1, rev = b.rev, left = false, avatar = if (b.avatar == null) null else base.avatar,
+            put(base.copy(title = b.title.take(80), about = b.about.take(500), timer = b.timer, until = b.until, hue = b.dye?.let { d -> d.takeIf { it in 0..7 } ?: -1 } ?: old?.hue ?: -1, rev = rev, left = false, avatar = if (same || b.avatar != null) base.avatar else null,
                 creator = creator, everyone = naming or (if (quiet) Everyone.QUIET else 0)))
-            if (quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, b.rev.toString().encodeToByteArray()))
+            if (quiet && (!was || !active)) put(Kv(Chats.QUIET_AT + id, rev.toString().encodeToByteArray()))
             if (!quiet) dropKv(Chats.QUIET_AT + id)
             if (active && was != quiet) notice(id, Notice(if (quiet) "quiet" else "loud", listOf(from)))
-            after { e.media.fetchGroupPicture(id, b.avatar); e.upkeep() }
+            if (b.avatar != null && (!same || base.avatar == null)) after { e.media.fetchGroupPicture(id, b.avatar) }
+            after { e.upkeep() }
             val now = b.people.map { it.id }.toSet()
             with(e.joins) { inside(id, now) }
             if (!active) { notice(id, Notice("added", listOf(from, m.id))); if (from != m.id) with(e.together) { askFor(from, id) } } else { // what is shared in it comes from who added me
                 (now - before).toList().ifEmpty { null }?.let { notice(id, Notice("added", listOf(from) + it)) }
                 (before - now).toList().ifEmpty { null }?.let { notice(id, Notice("removed", listOf(from) + it)) }
-                if (old.title != b.title) notice(id, Notice("title", listOf(from), b.title))
+                if (old!!.title != b.title) notice(id, Notice("title", listOf(from), b.title))
                 if (old.about != b.about) notice(id, Notice("about", listOf(from)))
                 if (old.timer != b.timer) notice(id, Notice("timer", listOf(from), b.timer.toString()))
             }

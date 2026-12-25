@@ -1,0 +1,178 @@
+package app.relay.core
+
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Several admins change one group without knowing of each other: at the same moment, or one of them without a connection. */
+@RunWith(RobolectricTestRunner::class)
+class GroupsAtOnceTest {
+    private lateinit var relay: Relay
+    private val phones = ArrayList<Phone>()
+
+    @Before fun up() { relay = Relay() }
+    @After fun down() { phones.forEach { it.close() }; relay.close() }
+
+    private suspend fun person(name: String) = relay.join(name, name.lowercase()).also { phones += it }
+    private suspend fun off(p: Phone) { p.e.wanted.value = false; until("no connection") { p.e.online.value == Online.OFF } }
+    private fun on(p: Phone) { p.e.wanted.value = true }
+    private suspend fun people(p: Phone, g: String) = p.e.tx { members(g).toSet() }
+    private suspend fun admin(p: Phone, g: String, who: String) = p.e.tx { member(g, who)?.admin }
+
+    /** A group of [all], made by the first one; the second one is admin too. Everybody knows everybody. */
+    private suspend fun club(vararg all: Phone): String {
+        for (i in all.indices) for (j in i + 1 until all.size) befriend(all[i], all[j])
+        val g = all[0].e.chats.createGroup("Club", all.drop(1).map { it.id })
+        until("all are in") { all.all { it.e.dao.chat(g) != null } }
+        all[0].e.chats.setAdmin(g, all[1].id, true)
+        until("two admins") { all.all { admin(it, g, all[1].id) == true } }
+        return g
+    }
+
+    // ---- the rule by itself
+
+    private fun state(title: String, vararg people: String, about: String = "") = GroupState(1, title, people.map { Person(it.trimEnd('!'), "", "", "", it.endsWith('!')) }, about)
+    private fun GroupState.who() = people.map { it.id + if (it.admin) "!" else "" }.toSet()
+
+    @Test fun twoAdminsNeverMakeTheSameRevision() {
+        for (now in 1_000L..1_200L) {
+            val all = (0 until Engine.MAX_GROUP).map { Groups.revision(5, now, it) }
+            assertEquals("each place its own at $now", all.size, all.toSet().size)
+            assertTrue("later than now, and hardly", all.all { it >= now && it < now + 64 })
+        }
+        assertEquals("always later than what was there", 8_001L, Groups.revision(8_000, 20, 1))
+    }
+
+    @Test fun whatEachOfTheTwoChangedCounts() {
+        val base = state("Club", "a!", "b!", "c", about = "old")
+        val m = Groups.merge(base, state("New name", "a!", "b!", "c", about = "old"), state("Club", "a!", "b!", "d", about = "new"))
+        assertEquals("New name", m.title); assertEquals("new", m.about); assertEquals(setOf("a!", "b!", "d"), m.who())
+        assertEquals("both changed the same: the later one", "Late", Groups.merge(base, base.copy(title = "Late"), base.copy(title = "Early")).title)
+        assertEquals("a right given and somebody added", setOf("a!", "b!", "c!", "d"), Groups.merge(base, state("Club", "a!", "b!", "c", "d"), state("Club", "a!", "b!", "c!")).who())
+        assertEquals("a right taken away stays taken away", setOf("a!", "b", "c"), Groups.merge(base, base.copy(title = "x"), state("Club", "a!", "b", "c")).who())
+        assertEquals("both removed the same person", setOf("a!", "b!"), Groups.merge(base, state("Club", "a!", "b!"), state("Club", "a!", "b!")).who())
+    }
+
+    @Test fun aGroupKeepsAnAdminAndItsLimit() {
+        val base = state("Club", "a!", "b!", "c")
+        assertTrue("both gave up their right at once", Groups.merge(base, state("Club", "a!", "b", "c"), state("Club", "a", "b!", "c")).people.any { it.admin })
+        val many = Array(Engine.MAX_GROUP - 1) { if (it == 0) "p0!" else "p$it" }
+        val m = Groups.merge(state("Club", *many), state("Club", *many, "late"), state("Club", *many, "early")).who()
+        assertEquals(Engine.MAX_GROUP, m.size); assertTrue("late" in m); assertFalse("early" in m)
+    }
+
+    @Test fun settingsAnOlderAppDoesNotKnowStay() {
+        val base = state("Club", "a!", "b!").copy(dye = 3, quiet = true, everyone = Everyone.ADMINS)
+        val m = Groups.merge(base, state("Other", "a!", "b!"), base.copy(about = "new"))
+        assertEquals(3, m.dye); assertEquals(true, m.quiet); assertEquals(Everyone.ADMINS, m.everyone); assertEquals("new", m.about)
+    }
+
+    // ---- with phones
+
+    @Test fun savingAtTheSameMomentEndsWithOneNameEverywhere() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        repeat(4) { round ->
+            listOf(async { a.e.chats.editGroup(g, "From the host $round", "") }, async { b.e.chats.editGroup(g, "From the guest $round", "") }).forEach { it.await() }
+            suspend fun names() = listOf(a, b, c).map { it.e.dao.chat(g)!!.title }.toSet()
+            until("the same name everywhere") { names().let { it.size == 1 && it.single().endsWith("$round") } }
+            delay(700)
+            assertEquals("and it stays", 1, names().size)
+        }
+    }
+
+    @Test fun anAdminWithoutConnectionDoesNotUndoWhatTheOtherChanged() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val d = person("Player")
+        val g = club(a, b, c); befriend(a, d)
+        off(b)
+        a.e.chats.addPeople(g, listOf(d.id)); a.e.chats.editGroup(g, "Club", "Every Friday")
+        until("the new one is in") { d.e.dao.chat(g)?.about == "Every Friday" && d.id in people(c, g) }
+        b.e.chats.editGroup(g, "Friday club", "")
+        on(b)
+        val all = listOf(a, b, c, d)
+        until("both changes everywhere: ${all.map { it.e.dao.chat(g)?.title to it.e.dao.chat(g)?.about }}") {
+            all.all { p -> p.e.dao.chat(g)!!.let { it.title == "Friday club" && it.about == "Every Friday" && !it.left } && people(p, g) == all.map { it.id }.toSet() }
+        }
+        delay(1_000)
+        assertTrue("and it stays", all.all { p -> people(p, g).size == 4 && p.e.dao.chat(g)!!.title == "Friday club" })
+        d.e.chats.send(g, "hello all")
+        until("who was added is heard by everybody") { listOf(a, b, c).all { p -> p.text(g).any { it.body == "hello all" } } }
+    }
+
+    @Test fun whoWasRemovedStaysOutWhenAnAdminDidNotKnowYet() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val d = person("Player"); val g = club(a, b, c, d)
+        off(b)
+        a.e.chats.removePerson(g, c.id)
+        until("out") { c.e.dao.chat(g)!!.left && c.id !in people(d, g) }
+        b.e.chats.editGroup(g, "Friday club", "")
+        on(b)
+        until("the new name, without the one who is out") { listOf(a, b, d).all { p -> p.e.dao.chat(g)!!.title == "Friday club" && c.id !in people(p, g) } }
+        delay(1_500)
+        assertTrue("they are not brought back", c.e.dao.chat(g)!!.left)
+        assertTrue(listOf(a, b, d).all { p -> c.id !in people(p, g) })
+        a.e.chats.addPeople(g, listOf(c.id))
+        until("a new addition counts") { !c.e.dao.chat(g)!!.left && c.e.dao.chat(g)!!.title == "Friday club" && c.id in people(b, g) }
+    }
+
+    @Test fun whoLeftStaysOutWhenAnAdminDidNotKnowYet() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val d = person("Player"); val g = club(a, b, c, d)
+        off(b)
+        c.e.chats.leave(g)
+        until("the others know") { c.id !in people(a, g) && c.id !in people(d, g) }
+        b.e.chats.editGroup(g, "Friday club", "")
+        on(b)
+        until("the new name, without the one who left") { listOf(a, b, d).all { p -> p.e.dao.chat(g)!!.title == "Friday club" && c.id !in people(p, g) } }
+        delay(1_500)
+        assertTrue("they stay out", c.e.dao.chat(g)!!.left && listOf(a, b, d).all { p -> c.id !in people(p, g) })
+        b.e.chats.addPeople(g, listOf(c.id))
+        until("a new addition counts") { !c.e.dao.chat(g)!!.left && c.id in people(a, g) }
+    }
+
+    @Test fun whatSomebodyChangedAfterLosingTheRightCountsNowhere() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        off(b)
+        a.e.chats.setAdmin(g, b.id, false)
+        until("known") { admin(c, g, b.id) == false }
+        b.e.chats.editGroup(g, "Mine now", "")
+        assertEquals("Mine now", b.e.dao.chat(g)!!.title)
+        on(b)
+        until("everybody sees the same") { listOf(a, b, c).all { p -> p.e.dao.chat(g)!!.title == "Club" && admin(p, g, b.id) == false } }
+        delay(1_000)
+        assertTrue(listOf(a, b, c).all { p -> p.e.dao.chat(g)!!.title == "Club" })
+        a.e.chats.editGroup(g, "Friday club", "")
+        until("and the group goes on") { listOf(b, c).all { p -> p.e.dao.chat(g)!!.title == "Friday club" } }
+    }
+
+    @Test fun twoAdminsRemoveEachOtherTheFirstOneCounts() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        a.e.chats.setAdmin(g, c.id, true)
+        until("three admins") { admin(b, g, c.id) == true && admin(c, g, c.id) == true }
+        off(b)
+        b.e.chats.removePerson(g, c.id)
+        c.e.chats.removePerson(g, b.id)
+        until("the host knows") { b.id !in people(a, g) }
+        on(b)
+        until("who was removed first is out on every phone") { b.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) } }
+        delay(1_500)
+        assertTrue(b.e.dao.chat(g)!!.left && !c.e.dao.chat(g)!!.left && people(a, g) == setOf(a.id, c.id))
+    }
+
+    @Test fun aChangeOfOlderAppsReplacesEverythingAsBefore() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        val was = c.e.dao.chat(g)!!.rev
+        a.e.tx {
+            val people = members(g).map { Person(it, "", "", "", member(g, it)!!.admin) }
+            with(a.e) { post(GroupState(a.e.now() + 500, "From an older app", people, creator = a.id), listOf(b.id, c.id), group = g) }
+        }
+        until("it counts") { listOf(b, c).all { it.e.dao.chat(g)!!.title == "From an older app" } }
+        assertNotEquals(was, c.e.dao.chat(g)!!.rev)
+    }
+}

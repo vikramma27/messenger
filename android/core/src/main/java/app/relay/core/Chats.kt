@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.builtins.ListSerializer
 
 /** Everything a person does with chats, people, groups, stories and lists. */
 class Chats internal constructor(private val e: Engine) {
@@ -100,7 +101,7 @@ class Chats internal constructor(private val e: Engine) {
         guids(id).forEach { erase(it) }
         laterOf(id).forEach { dropLater(it.guid); erase(it.guid) }
         if (whole) {
-            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id)
+            dropMembers(id); dropItems(id); dropLists(id); dropSeenOf(id); dropNudgesOf(id); dropCallsOf(id); dropRemindersOf(id); dropParked(id); dropFoldersOf(id); dropKv(NAMES + id); dropKv(KNOWN + id)
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
@@ -643,7 +644,9 @@ class Chats internal constructor(private val e: Engine) {
         val me = e.need()
         check(checked || member(c.id, me.id)?.admin == true) { "admin_only" }
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
-        val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone, rev = maxOf(now.rev + 1, e.now()))
+        val past = known(c.id)
+        val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone,
+            rev = Groups.revision(maxOf(now.rev, past.lastOrNull()?.rev ?: 0), e.now(), members(c.id).sorted().indexOf(me.id)))
         put(next)
         val people = members(c.id).map { who ->
             val admin = member(c.id, who)!!.admin
@@ -651,7 +654,9 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
-        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, Everyone.naming(next.everyone), Everyone.quiet(next.everyone))
+        val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, Everyone.naming(next.everyone), Everyone.quiet(next.everyone),
+            past.map { it.rev }.ifEmpty { listOf(now.rev) }.filter { it > 0 }.ifEmpty { null })
+        keep(c.id, past + Known(me.id, state.bare(), mine = true))
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
         if (picture != null) { // the picture has to be on the server before the news about it
@@ -659,6 +664,21 @@ class Chats internal constructor(private val e: Engine) {
             after { e.media.resume() }
         }
     }
+
+    /** The last changes of a group, the newest last. A group from before there was this memory begins with how it is now. */
+    internal fun Tx.known(id: String): List<Known> = kv(KNOWN + id)?.let { json.decodeFromString(ListSerializer(Known.serializer()), it.decodeToString()) }.orEmpty()
+
+    internal fun Tx.keep(id: String, all: List<Known>) = put(Kv(KNOWN + id, json.encodeToString(ListSerializer(Known.serializer()), all.sortedBy { it.rev }.takeLast(Groups.KEEP)).encodeToByteArray()))
+
+    /** Without what every phone has of the people anyway. */
+    internal fun GroupState.bare() = copy(people = people.map { Person(it.id, "", "", "", it.admin) }, avatar = avatar?.copy(thumb = ""))
+
+    /** How a group is on this phone. */
+    internal fun Tx.asItIs(c: Chat, rev: Long = c.rev) = GroupState(rev, c.title, members(c.id).map { Person(it, "", "", "", member(c.id, it)!!.admin) }, c.about,
+        kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }, c.timer, c.until, c.hue, c.creator, Everyone.naming(c.everyone), Everyone.quiet(c.everyone))
+
+    /** The service has taken this phone's change of a group: from now on it stands before whatever comes later. */
+    internal fun Tx.reached(id: String, rev: Long, at: Long) = known(id).let { all -> if (all.any { it.rev == rev && it.mine && it.sent == 0L }) keep(id, all.map { if (it.rev == rev && it.mine) it.copy(sent = at) else it }) }
 
     suspend fun editGroup(id: String, title: String, about: String, picture: FileRow? = null, dropPicture: Boolean = false, hue: Int? = null) = e.tx {
         require(title.isNotBlank()) { "empty" }
@@ -733,18 +753,29 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Leave)
         dropMember(id, e.need().id)
         notice(id, Notice("left", listOf(e.need().id)))
-        // No news written before this moment may put this phone back: only a new addition.
-        chat(id)!!.let { put(it.copy(left = true, rev = maxOf(it.rev, e.now()))) }
+        // No news written before this moment may put this phone back, nor what an admin writes who has not heard of it: only a new
+        // addition. The others file the leaving under the service's time, which may be a little earlier than this phone's.
+        chat(id)!!.let { x ->
+            known(id).let { all -> keep(id, all + Known(me, asItIs(x, maxOf(x.rev + 1, (all.lastOrNull()?.rev ?: 0) + 1, e.now() - 5_000)))) }
+            put(x.copy(left = true, rev = maxOf(x.rev, e.now())))
+        }
     }
 
     internal fun Tx.memberLeft(chat: String, who: String, guid: String, at: Long) {
         if (chat(chat)?.kind != ChatKind.GROUP) return
         dropMember(chat, who)
         notice(chat, Notice("left", listOf(who)), guid, at)
-        if (who == e.need().id) return chat(chat)!!.let { put(it.copy(left = true, rev = maxOf(it.rev, at))) }
+        val all = known(chat)
+        if (who == e.need().id) return chat(chat)!!.let { keep(chat, all + Known(who, asItIs(it, at))); put(it.copy(left = true, rev = maxOf(it.rev, at))) }
         // A group must not be left without somebody who can change it. Every phone picks the same person.
         val left = members(chat).sorted()
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
+        // An admin who has not heard of it does not bring them back with the next change.
+        val now = asItIs(chat(chat)!!)
+        if (all.any { it.rev == at }) return
+        if (all.none { it.rev > at }) return keep(chat, all + Known(who, now.copy(rev = at)))
+        val before = (all.lastOrNull { it.rev < at }?.state ?: now).let { s -> s.copy(rev = at, knows = null, people = s.people.filter { it.id != who }) }
+        keep(chat, all.dropLast(1) + all.last().copy(view = now) + Known(who, before))
     }
 
     // ---- status
@@ -940,6 +971,7 @@ class Chats internal constructor(private val e: Engine) {
         const val EDIT_TIME = 24 * 3_600_000L
         /** Before a group id: from when on only admins write, in the time of the service. */
         internal const val QUIET_AT = "quietAt/"
+        /** What this phone knows of the last changes of a group, see [Groups]. */ internal const val KNOWN = "known/"
         internal const val NAMES = "draftNames/"
         /** A planned message whose time came without a connection: it goes once there is one. */
         const val OFFLINE = "offline"

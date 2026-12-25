@@ -1,6 +1,5 @@
 package app.relay.core
 
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -211,20 +210,5 @@ class PeopleEdgesTest {
         assertEquals(Engine.MAX_GROUP, a.e.tx { members(g) }.size)
         assertEquals("too_many", runCatching { a.e.chats.addPeople(g, many.takeLast(1)) }.exceptionOrNull()?.message)
         assertEquals("the group is as it was", Engine.MAX_GROUP, a.e.tx { members(g) }.size)
-    }
-
-    @Test fun twoAdminsChangingTheGroupAtOnceEndWithOneName() = runBlocking {
-        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
-        befriend(a, b); befriend(a, c)
-        val g = a.e.chats.createGroup("Club", listOf(b.id, c.id))
-        until("all are in") { b.e.dao.chat(g) != null && c.e.dao.chat(g) != null }
-        a.e.chats.setAdmin(g, b.id, true)
-        until("two admins") { b.e.tx { member(g, b.id)?.admin == true } && c.e.tx { member(g, b.id)?.admin == true } }
-        repeat(3) { round ->
-            listOf(async { a.e.chats.editGroup(g, "From the host $round", "") }, async { b.e.chats.editGroup(g, "From the guest $round", "") }).forEach { it.await() }
-            until("the same name everywhere") { listOf(a, b, c).map { it.e.dao.chat(g)!!.title }.toSet().let { it.size == 1 && it.single().endsWith("$round") } }
-            kotlinx.coroutines.delay(700)
-            assertEquals("and it stays", 1, listOf(a, b, c).map { it.e.dao.chat(g)!!.title }.toSet().size)
-        }
     }
 }

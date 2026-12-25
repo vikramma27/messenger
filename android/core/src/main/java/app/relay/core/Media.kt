@@ -279,7 +279,15 @@ class Media internal constructor(private val e: Engine) {
             val body = when (val b = p.body) {
                 is Text -> b.copy(files = b.files.map { it.sent() })
                 is StoryPost -> b.copy(file = b.file?.sent())
-                is GroupState -> b.copy(avatar = b.avatar?.sent()).also { put(Kv("picture/${p.group}", json.encodeToString(FileRef.serializer(), it.avatar!!).encodeToByteArray())); forgetRows(row.guid) }
+                is GroupState -> b.copy(avatar = b.avatar?.sent()).also {
+                    // Unless another picture was chosen meanwhile, or none. What changed in the group since then went out without this one: once more, with it.
+                    val c = chat(p.group!!)?.takeIf { x -> files(row.guid).any { f -> x.avatar == "${f.path}:${f.key}" } }
+                    if (c != null) {
+                        put(Kv("picture/${p.group}", json.encodeToString(FileRef.serializer(), it.avatar!!).encodeToByteArray()))
+                        if (c.rev > b.rev && !c.left && member(c.id, e.need().id)?.admin == true) with(e.chats) { publish(c) }
+                    }
+                    forgetRows(row.guid)
+                }
                 is ProfileCard -> b.copy(avatar = b.avatar?.sent()).also { with(e) { saveMe(need().copy(avatar = it.avatar)) }; forgetRows(row.guid) }
                 else -> b
             }
@@ -428,8 +436,9 @@ class Media internal constructor(private val e: Engine) {
     }
 
     internal fun fetchGroupPicture(id: String, r: FileRef?) = picture(r) { p ->
-        chat(id)?.let { put(it.copy(avatar = p)) }
-        if (r == null) dropKv("picture/$id") else put(Kv("picture/$id", json.encodeToString(FileRef.serializer(), r).encodeToByteArray()))
+        // Another one may have come while this one was on its way.
+        val now = kv("picture/$id")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
+        if (now?.hash == r?.hash) chat(id)?.let { put(it.copy(avatar = p)) }
     }
 
     private fun picture(r: FileRef?, save: Tx.(String?) -> Unit) {
