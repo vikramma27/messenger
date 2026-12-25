@@ -155,5 +155,6 @@ RUNS = [
 
 
 def file_name(key):
+    if key.startswith('site-'): return key + '.png'  # for the website, not for the album
     n, area, name, _, _ = BY_NAME[key]
     return f'{n:03d}-{area}-{name}.png'

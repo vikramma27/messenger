@@ -484,7 +484,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         "ai" -> return app.relay.ui.AssistSheet(m, onClose) { t -> onClose(); onInsert(t) }
     }
     val saver = rememberSaver()
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         if (open && !self && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
             (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6).forEach { e ->
                 Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }, Alignment.Center) { Text(e, fontSize = 26.sp) }

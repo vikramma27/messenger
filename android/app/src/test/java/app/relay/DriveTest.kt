@@ -57,7 +57,7 @@ class DriveTest {
     private fun HttpExchange.say(code: Int, text: String = "", vararg head: Pair<String, String>) { head.forEach { (k, v) -> responseHeaders.add(k, v) }; val b = text.toByteArray(); sendResponseHeaders(code, if (b.isEmpty()) -1 else b.size.toLong()); if (b.isNotEmpty()) responseBody.write(b) }
     private fun one(f: Lying) = """{"id":"${f.id}","name":"${f.name}","size":"${f.bytes.size}"}"""
 
-    private fun answer(x: HttpExchange) = synchronized(this) {
+    private fun answer(x: HttpExchange): Unit = synchronized(this) {
         val q = (x.requestURI.rawQuery ?: "").split("&").associate { it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
         val path = x.requestURI.path
         if (x.requestHeaders.getFirst("Authorization")?.removePrefix("Bearer ") !in passes) { x.requestBody.readBytes(); return x.say(401, """{"error":{"code":401,"errors":[{"reason":"authError"}]}}""") }

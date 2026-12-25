@@ -385,7 +385,7 @@ internal fun phoneFree(c: android.content.Context): Long? = runCatching { androi
 
 /** Chats by the room they take, or files to choose and take off this phone. */
 @Composable
-private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val c = LocalContext.current
     when (l) {
@@ -451,7 +451,7 @@ private fun AboutPart() {
     }
     if (record) EventRecord { record = false }
     Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-    if (parts) Sheet({ parts = false }, full = true) {
+    if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val text = remember { c.assets.open("licences.txt").use { it.readBytes().decodeToString() } }
         LazyColumn(contentPadding = PaddingValues(20.dp)) { item { Say(text, Type.bodySmall, color = Ui.c.text2) } }

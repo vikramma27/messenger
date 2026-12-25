@@ -147,7 +147,7 @@ fun NewStatusPage(camera: Boolean) {
             }
         }
     }
-    if (who) Sheet({ who = false }) {
+    if (who) Sheet({ who = false }, own = true) {
         Say("Who can see it", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LazyColumn(Modifier.weight(1f, false)) { items(friends, { it.id }) { p -> Toggle(p.shown, null, p.id !in hidden) { on -> if (on) hidden -= p.id else hidden += p.id } } }
         if (friends.isEmpty()) Say("Your status reaches people you are connected with. There is nobody yet.", Type.body, Modifier.padding(24.dp), Ui.c.text2)
@@ -275,7 +275,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             if (f?.path != null) IconBtn(R.drawable.ic_download, "Save to the phone", tint = Color.White) { saver.save(listOf(f)) }
             IconBtn(R.drawable.ic_delete, "Delete this part for everybody", tint = Color.White) { dropping = true }
             if (dropping) Ask("Delete this part?", "Nobody can see it any more, also those who have not seen it yet.", "Delete", onNo = { dropping = false }) { dropping = false; a.run { chats.deleteStory(s) } }
-            if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }) {
+            if (sheet && seen.isNotEmpty()) Sheet({ seenList.close() }, own = true) {
                 Say("Seen by", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 LazyColumn(Modifier.weight(1f, false)) { items(seen, { it.contact.id }) { p ->
                     val (t, e) = felt[p.contact.id] ?: (0L to null)

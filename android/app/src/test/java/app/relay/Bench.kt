@@ -30,9 +30,11 @@ import app.relay.ai.Assistant
 import app.relay.ai.Catalogue
 import app.relay.calls.Calls
 import app.relay.core.Engine
+import app.relay.core.FolderShelf
 import app.relay.core.Phone
 import app.relay.core.Vault
 import app.relay.core.VaultDb
+import app.relay.work.Attics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
@@ -118,8 +120,8 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val pusher = FakePush()
     /** The person's Google Drive is a folder of this computer. A test says whether this phone has Google at all. */
     val google = FakeGrant()
-    val cloud = app.relay.core.FolderShelf(File(phone.root, "cloud"))
-    override val attics by lazy { app.relay.work.Attics(app, google) { cloud } }
+    val cloud = FolderShelf(File(phone.root, "cloud"))
+    override val attics by lazy { Attics(app, google) { cloud } }
     /** How often the app would have ended itself; here that would end the tests. */
     @Volatile var ended = 0
     override fun end() { ended++ }

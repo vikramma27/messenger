@@ -20,9 +20,9 @@ Further models that the app finds on the site's list show their licence as the s
 | Licence | Parts |
 | --- | --- |
 | AGPL-3.0 | 2 |
-| Android SDK licence | 4 |
-| Apache-2.0 | 207 |
-| BSD-3-Clause | 2 |
+| Android SDK licence | 12 |
+| Apache-2.0 | 233 |
+| BSD-3-Clause | 3 |
 | ML Kit Terms of Service | 3 |
 
 ## App: every part in the release build
@@ -99,6 +99,19 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.cursoradapter:cursoradapter | 1.0.0 | Apache-2.0 |
 | androidx.customview:customview | 1.0.0 | Apache-2.0 |
 | androidx.customview:customview-poolingcontainer | 1.0.0 | Apache-2.0 |
+| androidx.datastore:datastore | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-android | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-core | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-core-android | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-core-okio | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-core-okio-jvm | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-preferences | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-preferences-android | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-preferences-core | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-preferences-core-android | 1.1.7 | Apache-2.0 |
+| androidx.datastore:datastore-preferences-external-protobuf | 1.1.7 | BSD-3-Clause |
+| androidx.datastore:datastore-preferences-proto | 1.1.7 | Apache-2.0 |
+| androidx.documentfile:documentfile | 1.0.0 | Apache-2.0 |
 | androidx.drawerlayout:drawerlayout | 1.0.0 | Apache-2.0 |
 | androidx.emoji2:emoji2 | 1.7.0 | Apache-2.0 |
 | androidx.emoji2:emoji2-emojipicker | 1.7.0 | Apache-2.0 |
@@ -109,6 +122,7 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.graphics:graphics-shapes | 1.0.1 | Apache-2.0 |
 | androidx.graphics:graphics-shapes-android | 1.0.1 | Apache-2.0 |
 | androidx.interpolator:interpolator | 1.0.0 | Apache-2.0 |
+| androidx.legacy:legacy-support-core-utils | 1.0.0 | Apache-2.0 |
 | androidx.lifecycle:lifecycle-common | 2.11.1 | Apache-2.0 |
 | androidx.lifecycle:lifecycle-common-java8 | 2.11.1 | Apache-2.0 |
 | androidx.lifecycle:lifecycle-common-jvm | 2.11.1 | Apache-2.0 |
@@ -134,6 +148,7 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.lifecycle:lifecycle-viewmodel-savedstate | 2.11.1 | Apache-2.0 |
 | androidx.lifecycle:lifecycle-viewmodel-savedstate-android | 2.11.1 | Apache-2.0 |
 | androidx.loader:loader | 1.0.0 | Apache-2.0 |
+| androidx.localbroadcastmanager:localbroadcastmanager | 1.0.0 | Apache-2.0 |
 | androidx.media3:media3-common | 1.11.2 | Apache-2.0 |
 | androidx.media3:media3-container | 1.11.2 | Apache-2.0 |
 | androidx.media3:media3-database | 1.11.2 | Apache-2.0 |
@@ -159,6 +174,7 @@ Further models that the app finds on the site's list show their licence as the s
 | androidx.paging:paging-compose-android | 3.5.3 | Apache-2.0 |
 | androidx.paging:paging-runtime | 3.5.3 | Apache-2.0 |
 | androidx.paging:paging-runtime-ktx | 3.5.3 | Apache-2.0 |
+| androidx.print:print | 1.0.0 | Apache-2.0 |
 | androidx.profileinstaller:profileinstaller | 1.4.0 | Apache-2.0 |
 | androidx.recyclerview:recyclerview | 1.2.1 | Apache-2.0 |
 | androidx.resourceinspection:resourceinspection-annotation | 1.0.1 | Apache-2.0 |
@@ -196,23 +212,36 @@ Further models that the app finds on the site's list show their licence as the s
 | com.google.ai.edge.litert:litert-gpu | 2.5.0 | Apache-2.0 |
 | com.google.ai.edge.litert:litert-ynnpack | 2.5.0 | Apache-2.0 |
 | com.google.ai.edge.litertlm:litertlm-android | 0.21.0 | Apache-2.0 |
-| com.google.android.datatransport:transport-api | 2.2.1 | Apache-2.0 |
-| com.google.android.datatransport:transport-backend-cct | 2.3.3 | Apache-2.0 |
-| com.google.android.datatransport:transport-runtime | 2.2.6 | Apache-2.0 |
+| com.google.android.datatransport:transport-api | 5.0.0 | Apache-2.0 |
+| com.google.android.datatransport:transport-backend-cct | 5.0.0 | Apache-2.0 |
+| com.google.android.datatransport:transport-runtime | 5.0.0 | Apache-2.0 |
 | com.google.android.gms:play-services-auth | 22.0.0 | Android SDK licence |
-| com.google.android.gms:play-services-base | 18.5.0 | Android SDK licence |
-| com.google.android.gms:play-services-basement | 18.9.0 | Android SDK licence |
-| com.google.android.gms:play-services-tasks | 18.2.0 | Android SDK licence |
+| com.google.android.gms:play-services-auth-api-phone | 18.0.2 | Android SDK licence |
+| com.google.android.gms:play-services-auth-base | 18.0.10 | Android SDK licence |
+| com.google.android.gms:play-services-base | 18.9.0 | Android SDK licence |
+| com.google.android.gms:play-services-basement | 18.10.0 | Android SDK licence |
+| com.google.android.gms:play-services-cloud-messaging | 17.4.0 | Android SDK licence |
+| com.google.android.gms:play-services-fido | 20.0.1 | Android SDK licence |
+| com.google.android.gms:play-services-stats | 17.0.2 | Android SDK licence |
+| com.google.android.gms:play-services-tasks | 18.4.1 | Android SDK licence |
 | com.google.auto.value:auto-value-annotations | 1.6.3 | Apache-2.0 |
 | com.google.code.findbugs:jsr305 | 3.0.2 | Apache-2.0 |
 | com.google.code.gson:gson | 2.14.0 | Apache-2.0 |
 | com.google.crypto.tink:tink-android | 1.24.0 | Apache-2.0 |
 | com.google.dagger:dagger | 2.59 | Apache-2.0 |
 | com.google.errorprone:error_prone_annotations | 2.50.0 | Apache-2.0 |
-| com.google.firebase:firebase-annotations | 16.0.0 | Apache-2.0 |
-| com.google.firebase:firebase-components | 16.1.0 | Apache-2.0 |
-| com.google.firebase:firebase-encoders | 16.1.0 | Apache-2.0 |
-| com.google.firebase:firebase-encoders-json | 17.1.0 | Apache-2.0 |
+| com.google.firebase:firebase-annotations | 18.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-common | 23.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-components | 20.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-datatransport | 21.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-encoders | 18.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-encoders-json | 19.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-encoders-proto | 17.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-iid-interop | 17.1.0 | Android SDK licence |
+| com.google.firebase:firebase-installations | 20.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-installations-interop | 18.0.0 | Apache-2.0 |
+| com.google.firebase:firebase-measurement-connector | 19.0.0 | Android SDK licence |
+| com.google.firebase:firebase-messaging | 26.0.3 | Apache-2.0 |
 | com.google.guava:failureaccess | 1.0.3 | Apache-2.0 |
 | com.google.guava:guava | 33.7.2-android | Apache-2.0 |
 | com.google.guava:listenablefuture | 9999.0-empty-to-avoid-conflict-with-guava | Apache-2.0 |
@@ -231,8 +260,12 @@ Further models that the app finds on the site's list show their licence as the s
 | javax.inject:javax.inject | 1 | Apache-2.0 |
 | net.zetetic:sqlcipher-android | 4.22.0 | BSD-3-Clause |
 | org.jetbrains:annotations | 23.0.0 | Apache-2.0 |
+| org.jetbrains.kotlin:kotlin-android-extensions-runtime | 1.9.22 | Apache-2.0 |
+| org.jetbrains.kotlin:kotlin-parcelize-runtime | 1.9.22 | Apache-2.0 |
 | org.jetbrains.kotlin:kotlin-reflect | 2.4.0 | Apache-2.0 |
 | org.jetbrains.kotlin:kotlin-stdlib | 2.5.0 | Apache-2.0 |
+| org.jetbrains.kotlin:kotlin-stdlib-jdk7 | 2.1.21 | Apache-2.0 |
+| org.jetbrains.kotlin:kotlin-stdlib-jdk8 | 2.1.21 | Apache-2.0 |
 | org.jetbrains.kotlinx:atomicfu | 0.28.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:atomicfu-jvm | 0.28.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.11.0 | Apache-2.0 |
@@ -240,6 +273,7 @@ Further models that the app finds on the site's list show their licence as the s
 | org.jetbrains.kotlinx:kotlinx-coroutines-core | 1.11.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm | 1.11.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-coroutines-guava | 1.11.0 | Apache-2.0 |
+| org.jetbrains.kotlinx:kotlinx-coroutines-play-services | 1.11.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-serialization-bom | 1.13.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-serialization-core | 1.13.0 | Apache-2.0 |
 | org.jetbrains.kotlinx:kotlinx-serialization-core-jvm | 1.13.0 | Apache-2.0 |

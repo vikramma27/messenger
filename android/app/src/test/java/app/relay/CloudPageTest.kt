@@ -6,6 +6,7 @@ import app.relay.core.Attic
 import app.relay.core.FileKind
 import app.relay.core.Relay
 import app.relay.core.ShelfTrouble
+import app.relay.core.join
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.work.Backups
@@ -61,8 +62,8 @@ class CloudPageTest {
         rule.see("In your Drive since"); rule.see("The chats, and 1 photo or file"); rule.shot("cloud-on")
         assertEquals(1, cloud.names("f-").size); assertEquals(1, cloud.names("key").size)
         // Left out, photos leave the Drive as well; back again, they return.
-        rule.tap("With photos, videos and files"); rule.holds("gone there") { cloud.names("f-").isEmpty() && e.attic.now.value == null }
-        rule.tap("With photos, videos and files"); rule.holds("back") { cloud.names("f-").size == 1 && e.attic.now.value == null }
+        rule.tap("Photos, videos and files, too"); rule.holds("gone there") { cloud.names("f-").isEmpty() && e.attic.now.value == null }
+        rule.tap("Photos, videos and files, too"); rule.holds("back") { cloud.names("f-").size == 1 && e.attic.now.value == null }
         note("One more"); rule.tap("Copy now"); rule.holds("the last two") { cloud.names("chats-").size == 2 && e.attic.now.value == null }
     }
 
@@ -75,7 +76,7 @@ class CloudPageTest {
         rule.tap("From my Google Drive"); rule.see("Your code of six digits")
         type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("cloud-wrong")
         type("482915"); rule.holds("the account is here") { e.me.value?.id == id }
-        rule.see("Notifications"); assertTrue(rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); assertTrue(e.settings.value.attic)
+        rule.see("Notifications"); assertTrue("the chats are here", rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("this phone goes on with the copy") { e.settings.value.attic }
     }
 
     @Test fun whoForgotTheCodeTypesTheKey() {

@@ -130,9 +130,9 @@ internal fun rememberWords(c: Call): Words {
     val locked by a.graph.lock.shown.collectAsStateWithLifecycle()
     val open = !c.shut && !c.veiled && !locked && x?.chat?.locked == false
     val near = rememberNear(!c.camera && c.others.none { it.camera })
-    val me = a.engine.me.value?.id
+    val me = a.engine.me.collectAsStateWithLifecycle().value?.id
     var admin by remember { mutableStateOf(false) }
-    LaunchedEffect(x?.chat?.everyone) { admin = me != null && a.engine.tx { member(c.chat, me)?.admin == true } }
+    LaunchedEffect(x?.chat?.everyone, me) { admin = me != null && a.engine.tx { member(c.chat, me)?.admin == true } }
     val chat = x?.chat
     val writable = chat != null && !chat.left && (chat.kind != ChatKind.DIRECT || x?.contact?.bond == Bond.FRIEND) && (admin || !Everyone.quiet(chat.everyone))
 
