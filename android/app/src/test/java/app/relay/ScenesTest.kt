@@ -47,12 +47,12 @@ class ScenesTest {
     private val e get() = app.phone.e
     private val nav get() = rule.activity.nav!!
     private val games = listOf("Hushword", "Beadfall", "Homeward", "Shades", "Rosewood", "Hemline", "Twofold")
-    /** The names of games that end in dots because there is no room for them. */
+    /** The names of games that need more width than they have: they end in dots. */
     private fun shortened() = games.filter { name ->
         rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
             val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
             n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
-            laid.any { l -> (0 until l.lineCount).any(l::isLineEllipsized) || l.didOverflowWidth }
+            laid.any { l -> l.multiParagraph.intrinsics.maxIntrinsicWidth.also { println("$name needs $it and has ${l.size.width}, in ${l.lineCount} lines") } > l.size.width + 1 }
         }
     }
     private lateinit var relay: Relay

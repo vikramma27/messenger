@@ -151,6 +151,7 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (temporary) "Temporary group" else "New group", { nav.back() }) {
             Button("Create", small = true, enabled = title.isNotBlank() && picked.isNotEmpty(), busy = busy, modifier = Modifier.padding(end = 12.dp)) {
+                if (busy) return@Button
                 busy = true
                 a.run { try { nav.talk(chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0, dye = dye)) } finally { busy = false } }
             }
@@ -288,14 +289,14 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
             Avatar(group, invite.title, null, 72.dp, group = true)
             Say(invite.title.ifEmpty { "A group" }, Type.headline, align = TextAlign.Center)
             Say("${invite.who.ifEmpty { "An admin" }} invites you to this group. You are in once an admin lets you in.", color = Ui.c.text2, align = TextAlign.Center)
-            Button("Ask to join", busy = busy) { busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
+            Button("Ask to join", busy = busy) { if (busy) return@Button; busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
         }
         else {
             // Two people, two threads: the ends reach for each other, and are tied when you say yes.
             androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides LocalLooks.current.meeting(who, invite.mark)) { TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy) }
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline, align = TextAlign.Center)
             Say("wants to connect with you", color = Ui.c.text2)
-            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
+            Button("Connect", busy = busy) { if (busy) return@Button; busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
         Button("Close", kind = Btn.TEXT, onClick = onClose)
     }

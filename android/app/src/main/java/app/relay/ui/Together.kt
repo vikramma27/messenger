@@ -376,12 +376,13 @@ fun NudgePage(chat: String, id: String?) {
             Button(if (n == null) "Set the reminder" else "Save", Modifier.fillMaxWidth(), enabled = editable && text.isNotBlank() && !busy, busy = busy) {
                 val wall = if (repeat == Repeat.ONCE) Nudges.instant(Nudges.slot(start, times.max()), ZoneId.systemDefault()) else Long.MAX_VALUE
                 if (wall <= System.currentTimeMillis()) return@Button a.say("Choose a time that is still to come.")
+                if (busy) return@Button
                 busy = true
                 a.run({ nav.back(); a.say(if (n == null) "Reminder set" else "Reminder changed") }) {
                     try {
                         engine.together.remind(chat, text, folk, times, repeat, days, start, end, id)
                         app.relay.work.Timers.plan(c, engine)
-                    } finally { busy = false }
+                    } catch (x: Throwable) { busy = false; throw x } // set: a second touch must not close the page behind it too
                 }
             }
         }
