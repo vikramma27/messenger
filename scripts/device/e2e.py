@@ -109,7 +109,11 @@ def appears(t, s):
     return False
 def google():
     """What Google's own part of the phone says about its line and the wake-ups for the app."""
-    print(sh(f"dumpsys activity service com.google.android.gms/.gcm.GcmService | grep -iE 'connect|heartbeat|{A}' | head -30", ok=False)[:3000])
+    print(sh(f"dumpsys activity service com.google.android.gms/.gcm.GcmService | grep -E 'net=1|{A}' | tail -30", ok=False)[-3000:])
+def heartbeat():
+    """The network around these emulators drops a line after four quiet minutes without telling; Google notices it only at its next
+    heartbeat, up to nine minutes later (a real phone learns the pace its network needs). Asked for now, so that the app is measured, not that."""
+    for x in ('GTALK', 'MCS'): sh(f'am broadcast -a com.google.android.intent.action.{x}_HEARTBEAT', ok=False)
 def accept():
     """B opens the invitation with the link that A copied."""
     front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
@@ -119,7 +123,7 @@ def accept():
     print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():
     """A copies the invitation, B opens it as a link: the way it goes through another messenger."""
-    front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
+    heartbeat(); front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
     sh('logcat -c'); tap('Copy', exact=True); time.sleep(1)
     accept()
 def talk():
@@ -220,26 +224,33 @@ def asleep():
     """Google's wake-up signal (needs the two secrets): no permanent notification; A in the background, the phone in Doze, and a
     message and a call from B still arrive. Then nothing permanent is left in the notification panel."""
     lasting = lambda: sh(f"dumpsys notification --noredact | grep -c 'Ready to receive'", ok=False).strip() or '0'
-    front(A); time.sleep(4)
+    heartbeat(); front(A); time.sleep(4)
     if lasting() != '0': raise AssertionError('the permanent notification is there: is the wake-up signal set up?')
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: A's message would drop down over B's call button
+    try: sleeping()
+    except BaseException: google(); print(sh("ss -tno state all | head -20; dumpsys activity processes | grep -E 'Proc #.*wagtongue|isFrozen' | head -8", ok=False)[:2500]); raise
+    finally: sh('dumpsys deviceidle unforce; dumpsys battery reset; settings put global heads_up_notifications_enabled 1')
+    if lasting() != '0': raise AssertionError('a permanent notification came back')
+def rings(pkg):
+    """An incoming call of this app is in the notifications; the caller's own note of the running call is not meant."""
+    return any(f'pkg={pkg} ' in n and re.search(r'android\.callType=\w+ \(1\)', n) for n in sh('dumpsys notification --noredact', ok=False).split('NotificationRecord(')[1:])
+def sleeping():
     sh('input keyevent 3'); time.sleep(25) # A is left; its line closes after a short while
     home(B); tap('Local User', exact=True); time.sleep(1); write('Message', 'Sent while you slept')
     print(sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)); t = time.time()
     tap('Send', exact=True)
     while 'Sent while you slept' not in sh('dumpsys notification --noredact', ok=False):
-        if time.time() - t > 90: google(); raise AssertionError('no notification of the message on the sleeping phone')
+        if time.time() - t > 90: raise AssertionError('no notification of the message on the sleeping phone')
         time.sleep(0.5)
     print(f'message shown after {time.time() - t:.1f}s (Doze: {sh("dumpsys deviceidle get deep", ok=False).strip()})')
     sh('dumpsys deviceidle force-idle'); t = time.time()
     tap('Voice call'); time.sleep(0.5)
-    while 'android.callType' not in sh('dumpsys notification --noredact', ok=False):
-        if time.time() - t > 45: google(); raise AssertionError('the sleeping phone did not ring')
+    while not rings(A):
+        if time.time() - t > 45: shot('b-asleep-calling'); raise AssertionError('the sleeping phone did not ring')
         time.sleep(0.3)
     print(f'rings after {time.time() - t:.1f}s'); shot('a-asleep-ringing')
     callpage(B); press('End'); time.sleep(4)
-    google(); print('after the call:', sh("dumpsys notification --noredact | grep -c 'android.callType'", ok=False).strip(), 'call notifications')
-    sh('dumpsys deviceidle unforce; dumpsys battery reset')
-    if lasting() != '0': raise AssertionError('a permanent notification came back')
+    google(); assert not rings(A), 'it still rings after the caller hung up'
 
 def later():
     """A message for in some minutes; the app is left and Android may end it; the message must arrive, at its time."""
