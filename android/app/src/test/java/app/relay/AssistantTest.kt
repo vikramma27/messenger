@@ -308,6 +308,36 @@ class AssistantTest {
         } finally { server.stop(0) }
     }
 
+    /** With poor reception one of twenty questions fails: the model must not be gone for a day because of it. */
+    @Test fun aModelIsNotLostBecauseOneQuestionFailed() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val fails = java.util.concurrent.atomic.AtomicInteger(1); val lists = java.util.concurrent.atomic.AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { x ->
+                if (x.requestMethod == "HEAD") {
+                    if ("Qwen3-1.7B" in x.requestURI.path && fails.getAndUpdate { maxOf(0, it - 1) } > 0) x.sendResponseHeaders(503, -1)
+                    else { x.responseHeaders.add("X-Linked-Size", "977184032"); x.responseHeaders.add("X-Linked-ETag", "\"" + "a".repeat(64) + "\""); x.sendResponseHeaders(302, -1) }
+                } else { lists.incrementAndGet(); val b = AssistantTest::class.java.getResource("/models.json")!!.readBytes(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
+                x.close()
+            }
+            start()
+        }
+        try {
+            java.io.File(app.noBackupFilesDir, "models/list.json").delete()
+            var now = System.currentTimeMillis()
+            fun look() = runBlocking { Catalogue(app, "http://127.0.0.1:${server.address.port}") { now }.look() }.map { it.id }
+            assertTrue("asked again at once", "Qwen3-1.7B" in look())
+            // It fails for good this time: what was known before stays, and the site is asked again after a while, not only tomorrow.
+            now += 90_000_000; fails.set(1_000)
+            val asked = lists.get()
+            assertTrue("known before", "Qwen3-1.7B" in look()); assertEquals(asked + 1, lists.get())
+            look(); assertEquals("not at every look", asked + 1, lists.get())
+            now += 11 * 60_000; fails.set(0)
+            assertTrue("Qwen3-1.7B" in look()); assertEquals("not only tomorrow", asked + 2, lists.get())
+            now += 11 * 60_000; look(); assertEquals("whole again: once a day", asked + 2, lists.get())
+        } finally { server.stop(0) }
+    }
+
     private class Built(override val id: String, var now: Own.Status) : Own {
         override val name = "Gemini Nano 4"; override val reach = 6_000; var fetched = 0
         override suspend fun status() = now
