@@ -203,4 +203,55 @@ class ChatEdgesTest {
         assertNull("an unknown signal nobody sees stays unseen", packetOf(bytes("""{"id":"x2","at":5,"body":{"t":"hologramSync"}}""")))
         assertTrue("what this app sends to be seen is marked so", Packet("x3", 1, Text("hi"), shows = true).toBytes().decodeToString().contains("\"shows\":true"))
     }
+
+    /** Closed is closed: here, on the other phones, and for a vote that was on its way when it happened. */
+    @Test fun aClosedPollTakesNoMoreVotes() = runBlocking {
+        val (a, b) = pair()
+        a.e.chats.sendPoll(b.id, Poll("Tea or coffee?", listOf("Tea", "Coffee")))
+        until("the poll arrives") { b.e.dao.latest(a.id, 20).any { it.message.kind == MessageKind.POLL } }
+        fun poll(p: Phone, chat: String) = p.e.dao.latest(chat, 20).first { it.message.kind == MessageKind.POLL }.message
+        fun votes(p: Phone) = p.e.db.openHelper.readableDatabase.query("SELECT picks FROM Ballot ORDER BY picks").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        val g = poll(a, b.id).guid
+        b.e.chats.vote(poll(b, a.id), listOf(1))
+        until("the vote counts") { votes(a) == listOf("1") }
+
+        a.e.chats.closePoll(poll(a, b.id))
+        // An older vote that comes only now, as from a phone that had no connection.
+        b.e.tx { with(b.e) { post(Vote(g, listOf(0)), listOf(a.id), chat = a.id) } }
+        until("closed on the other phone") { b.e.chats.closed(b.e.dao.message(g)!!) }
+        assertEquals("closed", said { b.e.chats.vote(b.e.dao.message(g)!!, listOf(0)) })
+        kotlinx.coroutines.delay(1_500)
+        assertEquals("the answers stand as they were", listOf("1"), votes(a))
+        assertEquals(listOf("1"), votes(b))
+        a.e.chats.closePoll(a.e.dao.message(g)!!) // once more changes nothing
+        b.e.chats.closePoll(b.e.dao.message(g)!!) // and whoever did not ask cannot
+        assertTrue(a.e.chats.closed(a.e.dao.message(g)!!))
+    }
+
+    @Test fun pinningADeletedMessageDoesNothing() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "gone in a moment")
+        until("it arrives") { b.e.dao.message(g) != null }
+        val seen = b.e.dao.message(g)!!
+        a.e.chats.pin(a.e.dao.message(g)!!, true)
+        until("pinned on both") { b.e.dao.message(g)!!.pinned > 0 }
+        a.e.chats.delete(listOf(a.e.dao.message(g)!!), everywhere = true)
+        until("deleted on both") { b.e.dao.message(g)?.deleted != false }
+        assertTrue("a deleted message is not pinned any more", (b.e.dao.message(g)?.pinned ?: 0) == 0L)
+        val lines = b.e.dao.latest(a.id, 50).size
+        b.e.chats.pin(seen, true); b.e.chats.pin(seen, false) // from a page that still showed it
+        assertTrue((b.e.dao.message(g)?.pinned ?: 0) == 0L)
+        assertEquals("and no line says it was pinned", lines, b.e.dao.latest(a.id, 50).size)
+    }
+
+    @Test fun theLongestTextArrivesWholeAndOneLetterMoreIsRefused() = runBlocking {
+        val (a, b) = pair()
+        val most = "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd ".repeat(Chats.MAX_TEXT / 6 + 1).take(Chats.MAX_TEXT) // three bytes a letter
+        assertEquals("too_long", said { a.e.chats.send(b.id, "$most.") })
+        assertEquals("empty", said { a.e.chats.send(b.id, " \n\t ") })
+        assertTrue("nothing was filed", a.text(b.id).isEmpty())
+        a.e.chats.send(b.id, most)
+        until("it arrives") { b.text(a.id).isNotEmpty() }
+        assertEquals(most, b.text(a.id).single().body)
+    }
 }

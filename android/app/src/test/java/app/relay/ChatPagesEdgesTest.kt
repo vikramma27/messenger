@@ -1,0 +1,217 @@
+package app.relay
+
+import android.app.AlarmManager
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Chats
+import app.relay.core.Engine
+import app.relay.core.FileKind
+import app.relay.core.Meet
+import app.relay.core.Missed
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Reminder
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.Wallcloth
+import app.relay.ui.Walls
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** More edges of the chat pages: searching, emoji, reminders, lists, wallpaper, limits, and what the other person takes away meanwhile. */
+@RunWith(RobolectricTestRunner::class)
+class ChatPagesEdgesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) }; befriend(bench.phone, other) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { other.close(); bench.phone.close(); relay.close() }
+
+    private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.go(p) }; rule.waitForIdle() }
+    private fun talk() { rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Message") }
+    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+    private fun hears(text: String) = rule.work { other.e.chats.send(me, text).also { g -> until("it arrives") { e.dao.message(g) != null } } }
+    private fun picture(color: Int) = Bitmap.createBitmap(320, 480, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+    private fun jpg() = ByteArrayOutputStream().also { picture(Color.BLUE).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+
+    @Test fun searchSaysNothingFoundOnlyOnceItHasLooked() {
+        hears("The cake is in the kitchen")
+        rule.tap("Search")
+        rule.see("The service cannot search them")
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("kitchen")
+        repeat(5) { rule.mainClock.advanceTimeBy(20); assertFalse("said before it has looked", "Nothing found" in rule.words()) }
+        rule.mainClock.autoAdvance = true
+        rule.see("The cake is in the")
+        rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("quixotic")
+        rule.see("Nothing found")
+        rule.see("Try a shorter word")
+    }
+
+    @Test fun backClosesTheEmojiBeforeTheChat() {
+        talk()
+        rule.tap("Emoji")
+        rule.see("Stickers")
+        back()
+        rule.gone("Stickers")
+        rule.see("Message") // still in the chat
+        back()
+        rule.see("Chats")
+    }
+
+    @Test fun aReminderForAnEventIsMovedAndNeverDoubled() {
+        val g = rule.work { other.e.chats.sendMeet(me, Meet("Dinner at eight", e.now() + 2 * Engine.DAY)).also { g -> until("it arrives") { e.dao.message(g) != null } } }
+        talk()
+        rule.see("Dinner at eight")
+        rule.tap("Remind me")
+        rule.work { until("one reminder") { e.dao.remindersOf(g).size == 1 } }
+        repeat(3) { rule.tap("Remind me") }
+        rule.work { quiet() }
+        assertEquals("still one", 1, rule.work { e.tx { remindersOf(g) } }.size)
+    }
+
+    /** With Android's own pages for the day and the time, as a person sets it. */
+    @Test fun aMissedReminderGivenAnotherTimeRingsThen() {
+        rule.work { e.tx { put(Reminder(text = "Call the Host", at = System.currentTimeMillis() - 3_600_000, missed = Missed.TOLD)) } }
+        go(Page.Reminders)
+        rule.see("Missed")
+        assertNull("nothing is planned for it", rule.work { e.tx { nextReminder() } })
+        rule.tap("Another time")
+        val tomorrow = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1); set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 30); set(java.util.Calendar.SECOND, 0) }
+        rule.runOnUiThread {
+            val day = ShadowDialog.getLatestDialog() as DatePickerDialog
+            day.updateDate(tomorrow[java.util.Calendar.YEAR], tomorrow[java.util.Calendar.MONTH], tomorrow[java.util.Calendar.DAY_OF_MONTH])
+            day.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        rule.waitForIdle()
+        rule.runOnUiThread {
+            val time = ShadowDialog.getLatestDialog() as TimePickerDialog
+            time.updateTime(9, 30)
+            time.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        }
+        rule.work { until("planned") { e.tx { nextReminder() } != null } }
+        val at = rule.work { e.tx { nextReminder() } }!!
+        assertTrue("tomorrow at half past nine", kotlin.math.abs(at - tomorrow.timeInMillis) < 1_000)
+        rule.gone("Missed")
+        rule.waitUntil(10_000) { shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at } }
+    }
+
+    @Test fun whatWasTypedForAListComesBackWhenItCannotGo() {
+        val l = rule.work { e.chats.createList(other.id, "Groceries") }
+        go(Page.OneList(l))
+        rule.see("Nothing on it yet")
+        rule.write("Add something", "Oat milk")
+        rule.work { e.chats.remove(other.id) }
+        rule.tap("Add")
+        rule.see("You are not connected with this person any more.")
+        assertTrue("the words are back in the field: ${rule.words()}", "Oat milk" in rule.words())
+        assertTrue("and not on the list", rule.work { e.tx { allItems(l) } }.isEmpty())
+    }
+
+    @Test fun aListTheOtherPersonDeletesClosesItsPageAndSaysSo() {
+        val l = rule.work { other.e.chats.createList(me, "Groceries").also { l -> until("it arrives") { e.dao.list(l) != null } } }
+        go(Page.OneList(l))
+        rule.see("Nothing on it yet")
+        rule.work { other.e.chats.changeList(other.e.dao.list(l)!!.copy(gone = true)) }
+        rule.see("The list was deleted.")
+        rule.gone("Nothing on it yet")
+    }
+
+    @Test fun aPhotoThatOpensOnceOffersNoForwarding() {
+        hears("An ordinary message")
+        rule.work { other.e.chats.send(me, "", listOf(other.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(jpg()) })).also { g -> until("it arrives") { e.dao.files(g).isNotEmpty() } } }
+        talk()
+        rule.see("An ordinary message").performTouchInput { longClick() }
+        rule.see("Forward")
+        back(); rule.gone("Forward")
+        rule.see("Tap to open once").performTouchInput { longClick() }
+        rule.see("Delete"); rule.see("Reply")
+        assertFalse("it is for one look by one person", "Forward" in rule.words())
+    }
+
+    @Test fun aTextAboveTheLimitIsRefusedWithWordsAndStaysInTheField() {
+        talk()
+        val long = "word ".repeat(Chats.MAX_TEXT / 5) + "end"
+        rule.write("Message", long)
+        rule.tap("Send")
+        rule.see("This text is too long for one message.")
+        rule.waitUntil(10_000) { "word word word" in rule.words() }
+        assertTrue("nothing went", rule.work { e.dao.latest(other.id, 20) }.none { "word word" in it.message.body })
+        rule.write("Message", long.takeLast(Chats.MAX_TEXT)) // the longest one that goes
+        rule.tap("Send")
+        rule.work { until("whole on the other phone") { other.text(me).any { it.body.length >= Chats.MAX_TEXT - 1 } } }
+    }
+
+    @Test fun theBarOfAnAnswerGoesWhenItsMessageIsDeleted() {
+        val g = hears("Never mind this")
+        talk()
+        rule.see("Never mind this").performTouchInput { longClick() }
+        rule.tap("Reply")
+        rule.see("Replying to")
+        rule.work { other.e.chats.delete(listOf(other.e.dao.message(g)!!), everywhere = true) }
+        rule.waitUntil(20_000) { rule.waitForIdle(); "Replying to" !in rule.words() }
+        rule.write("Message", "An answer of its own")
+        rule.tap("Send")
+        rule.work { until("it goes without a quote") { other.text(me).any { it.body == "An answer of its own" && it.reply.isEmpty() } } }
+    }
+
+    @Test fun thePhotoOfAllChatsBecomesThisChatsOwn() {
+        val walls = Walls.of(bench)
+        rule.work { walls.set("", Wallcloth.PHOTO, picture(Color.rgb(40, 110, 150))) }
+        go(Page.Info(other.id))
+        rule.tap("Wallpaper")
+        rule.tap("Set for this chat")
+        rule.waitUntil(20_000) { rule.waitForIdle(); walls.choice.value[other.id]?.weave == Wallcloth.PHOTO }
+        assertNotNull("its own photo, not an empty page", rule.work { walls.photo(other.id) })
+        rule.work { walls.clear("") }
+        assertNotNull("also when the one for all chats goes", rule.work { walls.photo(other.id) })
+    }
+
+    @Test fun aWallpaperThatCannotBeSavedSaysSoAndLeavesTheOldOne() {
+        val walls = Walls.of(bench)
+        rule.work { walls.set(other.id, Wallcloth.PHOTO, picture(Color.RED)); walls.set("", Wallcloth.PHOTO, picture(Color.GREEN)) }
+        val dir = File(bench.filesDir, "wallpaper")
+        val before = dir.listFiles()!!.associate { it.name to it.readBytes().toList() }
+        // As on a full phone: nothing new can be written there.
+        for (n in before.keys) File(dir, "$n.new/x").mkdirs()
+        val why = rule.work { runCatching { walls.set(other.id, Wallcloth.PHOTO, picture(Color.BLUE)) } }
+        assertTrue("it is not said to be done", why.isFailure)
+        assertEquals("the old photos are whole", before, dir.listFiles()!!.filter { it.isFile }.associate { it.name to it.readBytes().toList() })
+        assertNotNull(rule.work { walls.photo(other.id) })
+    }
+
+    private suspend fun quiet() = kotlinx.coroutines.delay(700)
+}

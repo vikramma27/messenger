@@ -142,6 +142,45 @@ class VoiceRecordTest {
         drafted()
     }
 
+    /** Android ends a recording when the screen goes dark; hands free it can take minutes without a touch. */
+    @Test fun theScreenStaysOnWhileRecordingHandsFree() {
+        fun lit(v: android.view.View): Boolean = v.keepScreenOn || v is android.view.ViewGroup && (0 until v.childCount).any { lit(v.getChildAt(it)) }
+        open()
+        val page = rule.activity.window.decorView
+        assertFalse("not while nothing is recorded", rule.runOnUiThread<Boolean> { lit(page) })
+        tapToRecord()
+        assertTrue(rule.runOnUiThread<Boolean> { lit(page) })
+        rule.tap("Stop and listen")
+        rule.see("Send the voice message")
+        assertFalse("and it may go dark again", rule.runOnUiThread<Boolean> { lit(page) })
+    }
+
+    /** The other person ends the connection while something is being said: sending fails, the voice does not get lost. */
+    @Test fun aVoiceMessageThatCannotGoWaitsAsADraft() {
+        open()
+        tapToRecord()
+        rule.mainClock.autoAdvance = false // the page has not heard of it yet
+        rule.work { e.chats.remove(other.id) }
+        rule.onNode(hasContentDescription("Send")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.autoAdvance = true
+        drafted()
+        assertNotNull(rule.work { voice.drafts.get(other.id) })
+        assertTrue("nothing went", rule.work { e.dao.latest(other.id, 20) }.none { it.files.isNotEmpty() })
+    }
+
+    @Test fun duringACallNothingIsRecordedAndItIsSaid() {
+        open()
+        rule.mainClock.autoAdvance = false // the chat is still on screen when the call begins
+        app.graph.scope.launch { app.graph.calls.ring(other.id, false) }
+        val end = System.currentTimeMillis() + 20_000
+        while (!app.graph.calls.busy.value) { rule.waitForIdle(); Thread.sleep(20); check(System.currentTimeMillis() < end) { "no call" } }
+        rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.autoAdvance = true
+        rule.see("End the call first. Then you can record.")
+        assertTrue(voice.drafts.chats.value.isEmpty())
+        rule.runOnUiThread { app.graph.calls.hangUp() }
+    }
+
     @Test fun leavingTheAppKeepsTheRecording() {
         open()
         tapToRecord()
