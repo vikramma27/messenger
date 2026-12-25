@@ -273,6 +273,13 @@ class HemlineTest {
     private fun offers(): Map<String, CustomAccessibilityAction> = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions), useUnmergedTree = true).fetchSemanticsNodes(false)
         .flatMap { n -> val at = n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull().orEmpty(); if (!at.startsWith("Row ")) emptyList() else n.config[SemanticsActions.CustomActions].map { at.substringBefore(":") + " / " + it.label to it } }.toMap()
 
+    /** How the one text with these [words] in it stands on the screen. */
+    private fun laid(words: String): TextLayoutResult {
+        val seen = ArrayList<TextLayoutResult>()
+        rule.onNode(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(seen)
+        return seen.single()
+    }
+
     private fun board(): Rect = rule.onNodeWithTag("board", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     private fun geo(n: Int) = HemGeo(board().width, n)
     private fun hand(act: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput(act); rule.waitForIdle() }
@@ -460,6 +467,7 @@ class HemlineTest {
             var now = 0L
             for ((moment, at) in listOf("third" to 22_000L, "rush" to 27_700L, "up" to 30_250L)) { pass(at - now); now = at; shot("clock-${if (mine) "mine" else "theirs"}-$moment") }
             assertEquals("the clock moves nothing", before, bounds())
+            assertEquals("the words stay below the clock's thread", 1, laid(if (mine) "Contact sewed the" else "is looking for a line").lineCount)
         }
         clock = null
         val q = HemScenes.early(theirs = true)
@@ -635,11 +643,11 @@ class HemlineTest {
         begin()
         val q = HemScenes.early(); sit(q.table()); says("Contact sewed the "); says("Your turn.")
         sit(HemScenes.row(1).table()); says("Sew another line.")
-        sit(HemScenes.row(3, 1).table()); says("Contact closed "); says("patches in a row. They sew again.")
-        sit(HemScenes.double().sew(HemScenes.between).table()); says("You closed 2 patches in a row.")
+        sit(HemScenes.row(3, 1).table()); says("Contact closed "); says(" in a row. They sew again.")
+        sit(HemScenes.double().sew(HemScenes.between).table()); says("You closed 2 in a row. Sew another line.")
         val gold = Quilt(2, listOf(12)).also { g -> for (e in sidesOf(5, 12).drop(1)) g.edges[e] = 1; g.sew(sidesOf(5, 12)[0]) }
-        sit(gold.table()); says("a gold patch, which counts three"); says("You 3 points, Contact 0 points")
-        sit(HemScenes.four().leave(2).table()); says("Guest left the game. Their patches stay on the cloth.")
+        sit(gold.table()); says("Gold: three points. Sew another line."); says("You 3 points, Contact 0 points")
+        sit(HemScenes.four().leave(2).table()); says("Guest left. Their patches stay. Your turn.")
         sit(HemScenes.end(2, true).table()); says("You won"); says("sewn into one quilt.")
         sit(HemScenes.end(2, false).table()); says("Contact won"); says("Well played.")
         sit(HemScenes.even().table()); says("A draw")
@@ -664,14 +672,12 @@ class HemlineTest {
     @Test fun theWordsAreShortWithLargeText() {
         begin()
         fun whole(words: String) {
-            says(words)
-            val seen = ArrayList<TextLayoutResult>()
-            rule.onNode(hasText(words), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(seen)
-            assertTrue("\"$words\" is cut off", seen.isNotEmpty() && seen.none { it.isLineEllipsized(it.lineCount - 1) })
+            says(words); val laid = laid(words)
+            assertFalse("\"$words\" is cut off", laid.isLineEllipsized(laid.lineCount - 1))
         }
         sit(HemScenes.early().table()); whole("Contact sewed a line")
         sit(HemScenes.row(1).table()); whole("Closed. Sew again.")
-        sit(HemScenes.row(3).table()); whole("3 patches in a row")
+        sit(HemScenes.row(3).table()); whole("3 in a row")
         sit(HemScenes.row(1, 1).table()); whole("Contact closed one")
         sit(Quilt(2).table()); whole("Tap between two pins")
         sit(Quilt(2).also { it.turn = 1 }.table()); whole("Looking for a line")

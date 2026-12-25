@@ -548,6 +548,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     fun who(seat: Int) = nameAt(names, seat)
     fun place(line: Int): String { val (b, s) = besideOf(n, line); return "the ${sideNames[s]} of row ${b / n + 1}, patch ${b % n + 1}" }
     val left = edges.count { it < 0 }
+    val timed = LocalTurnClock.current != null
     val said = run {
         val closing = events.filter { it.type == "close" }
         val last = events.lastOrNull { it.type == "close" || it.type == "line" || it.type == "forfeit" } ?: return@run null
@@ -555,14 +556,14 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val mine = last.seat == me
         when {
             brief && last.type == "forfeit" -> "$name left."
-            brief && closing.isNotEmpty() -> closing.last().d.int("run", 1).let { many -> if (many > 1) "$many patches in a row" else if (closing.any { it.d.int("points", 1) > 1 }) "A gold patch: three" else if (mine) "Closed. Sew again." else "$name closed one" }
+            brief && closing.isNotEmpty() -> closing.last().d.int("run", 1).let { many -> if (many > 1) "$many in a row" else if (closing.any { it.d.int("points", 1) > 1 }) "A gold patch: three" else if (mine) "Closed. Sew again." else "$name closed one" }
             brief && !mine -> "$name sewed a line"
-            last.type == "forfeit" -> "$name left the game. Their patches stay on the cloth."
+            last.type == "forfeit" -> "$name left. Their patches stay."
             closing.isNotEmpty() -> {
                 val many = closing.last().d.int("run", 1)
                 val golden = closing.any { it.d.int("points", 1) > 1 }
-                val what = if (many > 1) "$many patches in a row" else if (golden) "a gold patch, which counts three" else "a patch"
-                (if (mine) "You closed $what." else "$name closed $what.") + if (over) "" else if (mine) " Sew another line." else " They sew again."
+                val what = if (many > 1) "$many in a row" else if (golden) "a gold patch" else "a patch"
+                if (mine) (if (golden && many == 1) "Gold: three points." else "You closed $what.") + (if (over) "" else " Sew another line.") else "$name closed $what." + if (over) "" else " They sew again."
             }
             mine -> null
             else -> "$name sewed ${place(last.d.int("edge"))}."
@@ -573,7 +574,8 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         risky -> if (brief) "That gives one away." else "This leaves a patch with only one side open."
         over -> said ?: ""
         said == null && turn == me && me >= 0 -> if (brief) "Tap between two pins" else "Touch between two pins, or draw from pin to pin."
-        myTurn && live && said != null && !plan.mine && !brief -> "$said Your turn."
+        // The turn clock runs above these words: there they keep to one line, and the bar says whose turn it is.
+        myTurn && live && said != null && !plan.mine && !brief && (!timed || said.length < 34) -> "$said Your turn."
         said != null -> said
         turn >= 0 -> if (brief) "Looking for a line" else "${who(turn)} is looking for a line."
         else -> ""
