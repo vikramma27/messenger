@@ -230,6 +230,15 @@ def alarm():
     _stop(); assert not _alarm(), 'the alarm outlived the stop: this step proves nothing on this Android'
     front(B); time.sleep(8); assert _alarm(), 'after the stop the reminder has no alarm any more'
 
+def sounds():
+    """Android finds the sounds of the app by their names, which the shrinker does not see used: they must still stand in the finished app."""
+    import glob, zipfile
+    names = zipfile.ZipFile(e2e.REL).read('resources.arsc')
+    want = [os.path.basename(f)[:-4] for f in glob.glob(os.path.join(os.path.dirname(__file__), '../../android/app/src/main/res/raw/*.ogg')) if re.match(r'[vr]_|turn', os.path.basename(f))]
+    gone = [n for n in want if n.encode() not in names and n.encode('utf-16-le') not in names]
+    assert len(want) >= 17 and not gone, f'{len(want)} sounds, not in the finished app: {gone}'
+    print('sounds of the channels:', sorted(set(re.findall(r'android\.resource://' + re.escape(A) + r'/raw/\w+', sh('dumpsys notification', ok=False)))))
+
 # ---- what lies on the phone
 
 def _bytes(path):
