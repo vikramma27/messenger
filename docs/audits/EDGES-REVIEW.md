@@ -88,3 +88,5 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Large letters in "Photos and files" | "Voice" was three dots and "Links" was outside the screen, out of reach; now the row can be pushed | `QuietPagesTest.largeLettersBreakNothing` |
 | Large letters on the assistant's page | "Transl / ate a text"; now the tasks stand one below the other | `QuietPagesTest.largeLettersBreakNothing` |
 | Large letters in the bar at the foot | "Assistan"; now the names there end at a size at which the longest one fits | `QuietPagesTest.largeLettersBreakNothing` |
+| A colour is chosen in Shades on a narrow phone, or the boards are used with large letters | "Ma…", "Draw a …", "Giv…"; now the letters get smaller until the word on a button is whole | `BoardLooksTest.narrow`, `BoardLooksTest.largeText` |
+| The clock runs while the line above the buttons has two lines of words | its thread lay over the first line; now it runs in the gap above | `BoardLooksTest.clockTablet`, its picture looked at |

@@ -309,10 +309,10 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 
 // ---- layout pieces
 
-/** One line that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
+/** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
-fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f) =
-    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = 1,
+fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
+    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
