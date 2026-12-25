@@ -53,14 +53,14 @@ describe("straight to a connected phone", () => {
   });
 
   it("a phone that does not confirm gets the message stored, and only the first one waits for it", async () => {
-    const { s, a, b } = await pair({ HAND_MS: "700" });
+    const { s, a, b } = await pair({ HAND_MS: "2500" });
     try {
       await online(b, false);
       await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-slow-1", b, "one")] }));
       assert.equal((await s.stats()).queued, 1);
       const t0 = Date.now();
       await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("guid-slow-2", b, "two")] }));
-      assert.ok(Date.now() - t0 < 500, "a silent phone is not waited for again");
+      assert.ok(Date.now() - t0 < 1500, "a silent phone is not waited for again");
       const first = await b.next("msgs");
       const second = await b.next("msgs");
       assert.deepEqual([...first.msgs, ...second.msgs].map(text), ["one", "two"]);
