@@ -350,7 +350,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         hold == Hold.GONE -> "The striker is on its way."
         hold == Hold.PULL -> "Let go to shoot, or go back to stop."
         hold == Hold.SLIDE -> "Slide the striker along the line."
-        target >= 0 -> "${roseCoin(target).replaceFirstChar { it.uppercase() }} ${roseWhere(side, table.xy[2 * target], table.xy[2 * target + 1])}. How hard?"
+        target >= 0 -> if (large) "How hard?" else "${roseCoin(target).replaceFirstChar { it.uppercase() }} ${roseWhere(side, table.xy[2 * target], table.xy[2 * target + 1])}. How hard?"
         over -> said
         mineNow && dusted -> "Powder: this shot runs much further."
         said.isNotEmpty() && !(mineNow && events.any { it.type == "miss" }) -> said + if (live && left in 1..6) " ${shotsLeft(left)}" else ""
@@ -370,6 +370,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     val spoken = buildString {
         append("The board of Rosewood, my side at the bottom. ")
         if (seats == 2 && me in 0..1) append("${if (me == 0) "Pale" else "Dark"} coins are yours. ")
+        if (target >= 0) append("You aim at ${roseCoin(target)} ${roseWhere(side, table.xy[2 * target], table.xy[2 * target + 1])}. ")
         for (i in 0 until ROSE_COINS) if (table.on[i]) append("${roseCoin(i).replaceFirstChar { it.uppercase() }} ${roseWhere(side, table.xy[2 * i], table.xy[2 * i + 1])}. ")
         if (!table.on[0]) append(if (table.covered) "The queen is covered by ${within(nameAt(names, table.net[0]))}." else if (table.net[0] >= 0) "The queen waits to be covered by ${within(nameAt(names, table.net[0]))}." else "")
     }

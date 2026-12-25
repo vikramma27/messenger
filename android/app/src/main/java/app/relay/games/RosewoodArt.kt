@@ -94,9 +94,9 @@ private fun DrawScope.woven(path: Path, w: Float, ink: RoseInk) {
 
 /** What the board throws on the table: soft, and more of it below than above. Drawn under the board, because the board's own picture ends at its edge. */
 internal fun DrawScope.boardShadow(ink: RoseInk) {
-    for (n in 0..7) {
-        val o = n * 420f
-        drawRoundRect(Color.Black.copy(alpha = if (ink.dark) 0.085f else 0.045f), Offset(-WHOLE + 700f - o, -WHOLE + 1500f - o), Size(2 * WHOLE - 1400f + 2 * o, 2 * WHOLE - 1000f + 2 * o), CornerRadius(3600f + o))
+    for (n in 0..15) {
+        val o = n * n * 13f + n * 30f // closer together near the board, so no single step is seen
+        drawRoundRect(Color.Black.copy(alpha = if (ink.dark) 0.05f else 0.024f), Offset(-WHOLE + 500f - o, -WHOLE + 1100f - o), Size(2 * WHOLE - 1000f + 2 * o, 2 * WHOLE - 600f + 2 * o), CornerRadius(3400f + o))
     }
 }
 
@@ -206,7 +206,7 @@ internal fun DrawScope.roseBoard(ink: RoseInk, sides: List<Int>, seats: Int) {
     }
 
     // The lamp's light on the varnish.
-    drawRect(Brush.radialGradient(0f to Color(0xFFFFEBC4).copy(alpha = if (ink.dark) 0.26f else 0.36f), 0.5f to Color(0xFFFFE0AA).copy(alpha = if (ink.dark) 0.07f else 0.10f), 1f to Color.Black.copy(alpha = if (ink.dark) 0.30f else 0.12f), center = Offset(-3000f, -9000f), radius = WHOLE * 1.35f), Offset(-WHOLE, -WHOLE), all)
+    drawRoundRect(Brush.radialGradient(0f to Color(0xFFFFEBC4).copy(alpha = if (ink.dark) 0.26f else 0.36f), 0.5f to Color(0xFFFFE0AA).copy(alpha = if (ink.dark) 0.07f else 0.10f), 1f to Color.Black.copy(alpha = if (ink.dark) 0.30f else 0.12f), center = Offset(-3000f, -9000f), radius = WHOLE * 1.35f), Offset(-WHOLE, -WHOLE), all, corner)
 }
 
 private fun dyeAt(ink: RoseInk, seat: Int) = ink.dyes[seat.coerceIn(0, 3)]
