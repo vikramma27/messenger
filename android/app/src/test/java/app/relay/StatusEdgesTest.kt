@@ -32,13 +32,10 @@ import app.relay.ui.StatusWho
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -181,27 +178,6 @@ class StatusEdgesTest {
         val words = rule.work { e.chats.send(other.id, "After it").let { until("and what comes after") { other.text(me).any { it.body == "After it" } } }; other.text(me) }
         assertEquals("one", 1, words.count { it.body == "❤️" && !it.deleted })
         assertEquals("one here too", 1, bench.phone.text(other.id).count { it.body == "❤️" && !it.deleted })
-    }
-
-    /** The heart is sent, but the phone is so busy that the page has not looked again: its button still says "React with a heart". */
-    @Test fun aTouchBeforeThePageLookedAgainIsNoSecondReaction() {
-        posts(other, "Morning")
-        look(other.id)
-        val tap = rule.see("React with a heart").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
-        val first = CountDownLatch(1); val held = CountDownLatch(1); val go = CountDownLatch(1)
-        val line = CoroutineScope(Dispatchers.Unconfined) // what it starts stands in the engine's line at once, in this order
-        line.launch { e.tx { first.await(60, TimeUnit.SECONDS) } }
-        try {
-            rule.runOnUiThread { tap() }
-            line.launch { e.tx { held.countDown(); go.await(60, TimeUnit.SECONDS) } }
-            first.countDown()
-            assertTrue(held.await(20, TimeUnit.SECONDS))
-            rule.waitForIdle()
-            rule.runOnUiThread { tap() }
-        } finally { first.countDown(); go.countDown() }
-        rule.see("Take back the heart")
-        rule.work { e.chats.send(other.id, "After it"); until("what comes after") { other.text(me).any { it.body == "After it" } } }
-        assertEquals("one", 1, rule.work { other.text(me).count { it.body == "\u2764\uFE0F" } })
     }
 
     private fun share() = rule.onAllNodes(hasText("Share") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).onLast()

@@ -293,20 +293,12 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             var going by remember(s.guid) { mutableStateOf(false) } // a second quick tap waits for the first: never two reactions
             fun react(e: String) {
                 if (going) return
-                val back = sent?.body == e // the same once more takes it back, in both chats: a touch does what the button said
+                val was = sent
                 feel = false
                 going = true
-                if (!back) burst = e
-                a.run {
-                    try {
-                        val was = engine.tx { Stories.myReaction(this, person.id, s.guid) } // what is stored: this page may not have looked again since the last touch
-                        if (was?.body == e) { if (back) chats.delete(listOf(was), everywhere = true) } else if (!back) {
-                            if (was != null) chats.delete(listOf(was), everywhere = true)
-                            chats.send(person.id, e, reply = quoted(s)); a.say("Reaction sent to ${person.shown}")
-                        }
-                        tick++
-                    } finally { going = false }
-                }
+                if (was?.body == e) { a.run { try { chats.delete(listOf(was), everywhere = true); tick++ } finally { going = false } }; return } // the same once more takes it back, in both chats
+                burst = e
+                a.run { try { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") } finally { going = false } }
             }
             if (feel) Feelings(sent?.body, ::react)
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -315,8 +307,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
                     IconBtn(R.drawable.ic_mood, "More reactions", tint = Color.White) { feel = !feel }
                     IconBtn(if (sent?.body == LOVE) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (sent?.body == LOVE) "Take back the heart" else "React with a heart", tint = if (sent?.body == LOVE) Ui.c.danger else Color.White) { react(LOVE) }
                 } else Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send") {
-                    val t = words.trim(); if (t.isEmpty()) return@clickable // a second touch before the page is drawn again
-                    words = ""; focus.clearFocus() // sent: the status goes on
+                    val t = words.trim(); words = ""; focus.clearFocus() // sent: the status goes on
                     a.run({ a.say("Sent to ${person.shown}") }) { try { chats.send(person.id, t, reply = quoted(s)) } catch (x: Exception) { if (words.isBlank()) words = t; throw x } } // nothing typed is lost
                 }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
             }
