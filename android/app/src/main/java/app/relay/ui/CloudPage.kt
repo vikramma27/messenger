@@ -89,6 +89,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var other by rememberSaveable { mutableStateOf<Attic.Found?>(null) }
     var off by remember { mutableStateOf(false) }
+    var stuck by remember { mutableStateOf<String?>(null) }
     val held by produceState(0 to 0L, going == null, s.atticLast) { value = e.attic.held() }
     val owner by produceState<Drive.Owner?>(null, s.attic, s.atticError) { if (s.attic) value = attics.owner(e) }
     val connect = rememberDrive(attics.grant, { busy = false; if (it != null) a.say(it) }) {
@@ -135,7 +136,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
             Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your Drive.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
             Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
             Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
-            Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { off = true }
+            Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { stuck = null; off = true }
         }
         Button("Copy now", Modifier.fillMaxWidth(), busy = at != null, enabled = !busy && enabled) { copy(a) }
     }
@@ -147,10 +148,14 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Switch the copy off?", Type.title)
             Say("Nothing new goes to your Drive any more. What is there can stay, and still opens with your code or the recovery key.", Type.body, color = Ui.c.text2)
+            stuck?.let { Say("The copy is still there. $it", Type.body, color = Ui.c.danger) }
             Button("Switch off and leave it there", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { off = false; a.run { engine.attic.end(null, erase = false) } }
             Button("Delete it from my Drive", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) {
-                busy = true
-                a.run({ off = false; a.say("The copy is gone from your Google Drive") }) { try { eraseCloud(a) } finally { busy = false } }
+                busy = true; stuck = null
+                a.run {
+                    try { eraseCloud(a); off = false; say("The copy is gone from your Google Drive") }
+                    catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false }
+                }
             }
         }
     }

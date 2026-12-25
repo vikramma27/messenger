@@ -32,6 +32,8 @@ def take(name, *must, keys=False, private=False, pause=1.0):
         see(m, 15)
     if not keys:
         hide()
+    if name.startswith('site-'):
+        tidy_bar()
     time.sleep(pause)
     path = emu.OUT + file_name(name)
     if not (private and _console(path)):
@@ -294,15 +296,19 @@ def push(kind):
     sh(f"touch '{far}'; content call --uri content://media --method scan_volume --arg external_primary", ok=False); time.sleep(2)
 
 
+def tidy_bar():
+    """Half past nine, a full battery, no signs of notifications: Android's own demo mode. A call or a restart of the bar can end it."""
+    sh('settings put global sysui_demo_allowed 1', ok=False)
+    for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4', 'notifications -e visible false'):
+        sh(f'am broadcast -a com.android.systemui.demo -e command {c}', ok=False)
+
+
 def setup():
     """A quiet status bar, the rights the features need, and the drawn things on the phone."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS'):
             sh(f'pm grant {p} android.permission.{r}', ok=False)
-    sh('settings put global sysui_demo_allowed 1', ok=False)
-    for c in ('enter', 'clock -e hhmm 0930', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4'):
-        sh(f'am broadcast -a com.android.systemui.demo -e command {c}', ok=False)
-    sh('am broadcast -a com.android.systemui.demo -e command notifications -e visible false', ok=False)
+    tidy_bar()
     for k in ('paper', 'tune', 'lake'):
         try: push(k)
         except Exception as x: print('could not make', k, x, flush=True)
@@ -782,7 +788,8 @@ def site():
     do('site-talk', talk)
 
     def table():
-        _ring(True); _pick_up(); _accept(); e2e.callpage(A); maybe('Back to this call', 2); e2e.press('More'); time.sleep(1.5); tap('Play a game together'); time.sleep(1.5); tap('Homeward'); time.sleep(4)
+        # without the camera: a virtual phone films only a test picture
+        _ring(False); _pick_up(); _accept(); e2e.callpage(A); maybe('Back to this call', 2); e2e.press('More'); time.sleep(1.5); tap('Play a game together'); time.sleep(1.5); tap('Homeward'); time.sleep(4)
         front(B); time.sleep(1.5); tap('Join', 30, True); time.sleep(5)
         for i in range(6):
             for p in (A, B):
@@ -804,6 +811,9 @@ def site():
         tap('Sum up a chat', 10); time.sleep(1); tap('Contact'); time.sleep(9); take('site-assistant', 'Days and times')
     do('site-assistant', assistant_)
 
+
+def site2():
+    """The rest of them, in a visit of its own: one run has no time for all."""
     def race():
         _start('Homeward', 'Play against the app')
         if not find('Roll', exact=True): games.start_game(); time.sleep(2)
@@ -829,6 +839,6 @@ def site():
     do('site-chats', list_)
 
 
-STEPS = {'setup': setup, 'site': site, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+STEPS = {'setup': setup, 'site': site, 'site2': site2, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
