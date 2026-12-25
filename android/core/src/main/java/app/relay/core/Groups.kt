@@ -27,6 +27,15 @@ internal object Groups {
      */
     fun revision(after: Long, now: Long, place: Int): Long = maxOf(after + 1, now).let { it + Math.floorMod(place - it, 64L) }
 
+    /**
+     * The place of [me] in the group as it was [before] the change, which is the same list for everybody who changes it now. Counted
+     * after the change it was not: of two who removed each other each found a shorter list, and both could have the same place in it.
+     */
+    fun place(me: String, before: Collection<String>): Int = before.sorted().indexOf(me).coerceAtLeast(0)
+
+    /** The order of changes, the same on every phone: by their time, and by the writer should two have the same one after all. */
+    val ORDER: Comparator<Known> = compareBy({ it.rev }, { it.by })
+
     /** What [base] became when one writer made [late] of it and another one [early], neither knowing of the other. */
     fun merge(base: GroupState, late: GroupState, early: GroupState): GroupState {
         // What an older app does not know arrives as null: it was not changed.

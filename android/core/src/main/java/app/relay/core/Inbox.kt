@@ -349,7 +349,7 @@ internal class Inbox(private val e: Engine) {
             }
             return take(m, from, id, b, old, false, b.rev, listOf(told))
         }
-        if (all.any { it.rev == b.rev } || b.people.none { it.id == from }) return
+        if (all.any { it.rev == b.rev && it.by == from } || b.people.none { it.id == from }) return
         // What this phone changed and the service did not have yet when it got this news: for everybody else this news came first.
         val waiting = all.filter { it.mine && (it.sent == 0L || it.sent > at) }
         val sure = all - waiting.toSet()
@@ -362,13 +362,14 @@ internal class Inbox(private val e: Engine) {
         val top = if (void) sure.last().rev else old.rev
         val missed = if (knows.isEmpty()) emptyList() else line.filter { it.rev !in knows && it.rev > knows.min() }
         val base = line.lastOrNull { it.rev in knows }
-        if (b.rev > top && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told)
-        if (b.rev < top && (base == null || line.any { b.rev in it.state.knows.orEmpty() })) return // older than what was made of it
+        val later = b.rev > top || b.rev == top && line.lastOrNull { it.rev == top }.let { it == null || Groups.ORDER.compare(told, it) > 0 }
+        if (later && (missed.isEmpty() || base == null)) return take(m, from, id, b, old, true, b.rev, line + told)
+        if (!later && (base == null || line.any { b.rev in it.state.knows.orEmpty() })) return // older than what was made of it
         // Two who changed the group without knowing of each other: both changes count.
         val start = base!!.view?.takeIf { missed.none { x -> x.rev < base.rev } } ?: base.state
         val now = if (void) before!! else with(e.chats) { asItIs(old) }
-        val both = if (b.rev > top) Groups.merge(start, b, now) else Groups.merge(start, now, b)
-        val next = (line + told).sortedBy { it.rev }
+        val both = if (later) Groups.merge(start, b, now) else Groups.merge(start, now, b)
+        val next = (line + told).sortedWith(Groups.ORDER)
         take(m, from, id, both, old, true, maxOf(b.rev, top), next.dropLast(1) + next.last().copy(view = with(e.chats) { both.bare() }))
         // Somebody who came in with one of the two has not heard of the other: the writer of the later one sends both together.
         val then = with(e.chats) { asItIs(chat(id)!!) }

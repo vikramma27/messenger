@@ -646,7 +646,7 @@ class Chats internal constructor(private val e: Engine) {
         val now = chat(c.id) ?: c // counters may have moved since [c] was read
         val past = known(c.id)
         val next = now.copy(title = c.title, about = c.about, avatar = c.avatar, timer = c.timer, until = c.until, everyone = c.everyone,
-            rev = Groups.revision(maxOf(now.rev, past.lastOrNull()?.rev ?: 0), e.now(), members(c.id).sorted().indexOf(me.id)))
+            rev = Groups.revision(maxOf(now.rev, past.lastOrNull()?.rev ?: 0), e.now(), Groups.place(me.id, past.lastOrNull()?.let { it.view ?: it.state }?.people?.map { it.id } ?: (members(c.id) + also).distinct())))
         put(next)
         val people = members(c.id).map { who ->
             val admin = member(c.id, who)!!.admin
@@ -668,7 +668,7 @@ class Chats internal constructor(private val e: Engine) {
     /** The last changes of a group, the newest last. A group from before there was this memory begins with how it is now. */
     internal fun Tx.known(id: String): List<Known> = kv(KNOWN + id)?.let { json.decodeFromString(ListSerializer(Known.serializer()), it.decodeToString()) }.orEmpty()
 
-    internal fun Tx.keep(id: String, all: List<Known>) = put(Kv(KNOWN + id, json.encodeToString(ListSerializer(Known.serializer()), all.sortedBy { it.rev }.takeLast(Groups.KEEP)).encodeToByteArray()))
+    internal fun Tx.keep(id: String, all: List<Known>) = put(Kv(KNOWN + id, json.encodeToString(ListSerializer(Known.serializer()), all.sortedWith(Groups.ORDER).takeLast(Groups.KEEP)).encodeToByteArray()))
 
     /** Without what every phone has of the people anyway. */
     internal fun GroupState.bare() = copy(people = people.map { Person(it.id, "", "", "", it.admin) }, avatar = avatar?.copy(thumb = ""))
@@ -757,7 +757,8 @@ class Chats internal constructor(private val e: Engine) {
         // addition. The others file the leaving under the service's time, which may be a little earlier than this phone's.
         chat(id)!!.let { x ->
             known(id).let { all -> keep(id, all + Known(me, asItIs(x, maxOf(x.rev + 1, (all.lastOrNull()?.rev ?: 0) + 1, e.now() - 5_000)))) }
-            put(x.copy(left = true, rev = maxOf(x.rev, e.now())))
+            // A revision may be a few milliseconds ahead of the clock (see [Groups.revision]): leaving is always later than what was there.
+            put(x.copy(left = true, rev = maxOf(x.rev + 1, e.now())))
         }
     }
 

@@ -147,9 +147,10 @@ class Notifier(private val graph: Graph) {
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
     private suspend fun forget(e: Engine, all: List<Seen>) = runCatching {
         val keep = all.filter { !it.hidden }.map { it.id }.toSet()
-        val known = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }
-        val gone = known.filter { it !in keep }
-        if (gone.isNotEmpty()) offering.withLock { ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
+        offering.withLock { // one that is being offered right now is there afterwards, and goes too
+            val gone = ShortcutManagerCompat.getShortcuts(app, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED).map { it.id }.filter { it !in keep }
+            if (gone.isNotEmpty()) { ShortcutManagerCompat.removeDynamicShortcuts(app, gone); ShortcutManagerCompat.removeLongLivedShortcuts(app, gone) }
+        }
         // A chat that has just been hidden takes its reactions along, and what stands there of its messages loses name and words; later ones show without a name.
         val now = all.filter { it.hidden }.map { it.id }.toSet()
         val fresh = now - (hidden ?: now)

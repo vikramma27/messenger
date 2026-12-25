@@ -201,7 +201,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     // Null until it is known whether this part has a picture, and whether that is here: until then nothing counts as shown or seen.
     val files = androidx.compose.runtime.key(s?.guid) { remember { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(null).value }
     val f = files?.firstOrNull()
-    val ready = files != null && (f == null || f.path != null)
+    val ready = files != null && (f == null || f.state == FileState.READY) // it has its place on the phone as soon as it begins to come, so that says nothing
     val video = f?.kind == FileKind.VIDEO && ready
     LaunchedEffect(s?.guid, ready) { if (s != null && !s.seen && ready) a.run { chats.seenStory(s) } } // seen when it could be seen
     LaunchedEffect(f?.id, ready) { if (f != null && !ready) a.run { engine.media.fetch(f.id) } }
@@ -209,7 +209,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     val next = all?.getOrNull(spot + 1)
     LaunchedEffect(next?.guid) {
         val net = c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        if (next != null && !net.isActiveNetworkMetered) runCatching { a.engine.tx { files(next.guid) }.firstOrNull { it.path == null }?.let { a.engine.media.fetch(it.id) } }
+        if (next != null && !net.isActiveNetworkMetered) runCatching { a.engine.tx { files(next.guid) }.firstOrNull { it.state != FileState.READY }?.let { a.engine.media.fetch(it.id) } }
     }
 
     fun move(by: Int) {

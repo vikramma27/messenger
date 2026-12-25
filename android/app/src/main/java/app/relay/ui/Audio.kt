@@ -209,7 +209,7 @@ class Voice(private val c: Context, private val scope: CoroutineScope) {
     private val one = kotlinx.coroutines.sync.Mutex()
     /** Hears through a sound file that came without a measure, once and one at a time, so that its yarn is as thick as it is loud. What cannot be read stays an even yarn. */
     fun measure(e: Engine, f: FileRow) {
-        if (f.kind != FileKind.AUDIO || f.wave.isNotEmpty() || f.path == null || !measured.add(f.id)) return
+        if (f.kind != FileKind.AUDIO || f.wave.isNotEmpty() || f.state != FileState.READY || !measured.add(f.id)) return
         scope.launch(Dispatchers.Default) {
             val wave = one.withLock { runCatching { ChannelSource { e.media.seek(f) }.use { Rig.listen(it) } }.getOrNull() } ?: return@launch
             e.tx { fileWave(f.id, wave) }

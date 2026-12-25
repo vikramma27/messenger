@@ -185,10 +185,10 @@ class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone
     override fun close() { runCatching { down() }; root.deleteRecursively() }
 }
 
-/** Waits for what other phones and the server do in their own time. */
-suspend fun until(what: String, seconds: Int = 20, ok: suspend () -> Boolean) = withContext(Dispatchers.IO) {
+/** Waits for what other phones and the server do in their own time. [why]: what a failure adds, so that its cause can be read. */
+suspend fun until(what: String, seconds: Int = 20, why: suspend () -> String = { "" }, ok: suspend () -> Boolean) = withContext(Dispatchers.IO) {
     val end = System.currentTimeMillis() + seconds * 1000
-    while (!ok()) { check(System.currentTimeMillis() < end) { "timed out: $what" }; delay(30) }
+    while (!ok()) { if (System.currentTimeMillis() >= end) error("timed out: $what ${runCatching { why() }.getOrElse { it.toString() }}"); delay(30) }
 }
 
 suspend fun Phone.online() = withTimeout(20_000) { e.online.first { it == Online.ON } }

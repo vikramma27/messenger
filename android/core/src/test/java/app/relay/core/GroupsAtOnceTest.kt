@@ -34,6 +34,13 @@ class GroupsAtOnceTest {
     private suspend fun people(p: Phone, g: String) = p.e.tx { members(g).toSet() }
     private suspend fun admin(p: Phone, g: String, who: String) = p.e.tx { member(g, who)?.admin }
 
+    /** What every phone knows of the group: for a failure. */
+    private suspend fun told(g: String) = phones.map { p ->
+        val c = p.e.dao.chat(g)
+        "\n${p.name} ${p.id.take(4)}: left ${c?.left} rev ${c?.rev} in ${people(p, g).map { it.take(4) }} waits ${p.e.dao.outboxFlow().first()} ${p.e.online.value} caught up ${p.e.caughtUp.value}" +
+            p.e.tx { with(p.e.chats) { known(g) } }.joinToString("") { "\n    ${it.rev} by ${it.by.take(4)} mine ${it.mine} sent ${it.sent}: ${it.state.people.map { x -> x.id.take(4) + if (x.admin) "!" else "" }}" }
+    }.joinToString("")
+
     /** A group of [all], made by the first one; the second one is admin too. Everybody knows everybody. */
     private suspend fun club(vararg all: Phone): String {
         for (i in all.indices) for (j in i + 1 until all.size) befriend(all[i], all[j])
@@ -56,6 +63,16 @@ class GroupsAtOnceTest {
             assertTrue("later than now, and hardly", all.all { it >= now && it < now + 64 })
         }
         assertEquals("always later than what was there", 8_001L, Groups.revision(8_000, 20, 1))
+    }
+
+    /** Each removes the other in the same moment: whoever is first in the list, their two changes have different revisions. */
+    @Test fun twoWhoRemoveEachOtherHaveTheirOwnRevisions() {
+        for (all in listOf(listOf("a", "b", "c"), listOf("b", "a", "c"), listOf("c", "b", "a"))) for (now in 1_000L..1_070L) {
+            val (x, y) = all.drop(1)
+            assertNotEquals("$all at $now", Groups.revision(5, now, Groups.place(x, all)), Groups.revision(5, now, Groups.place(y, all)))
+        }
+        val (x, y) = listOf("b", "a").map { Known(it, state("Club").copy(rev = 7)) }
+        assertEquals("the same time after all: the same order everywhere", listOf(y, x), listOf(x, y).sortedWith(Groups.ORDER))
     }
 
     @Test fun whatEachOfTheTwoChangedCounts() {
@@ -142,6 +159,22 @@ class GroupsAtOnceTest {
         until("a new addition counts") { !c.e.dao.chat(g)!!.left && c.id in people(a, g) }
     }
 
+    /** Leaving in the very moment of a change, whose revision is a little ahead of the clock: news of an older app from just before does not bring this person back. */
+    @Test fun whoLeavesInTheMomentOfAChangeIsOut() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
+        val ahead = c.e.now() + 40
+        c.e.tx { put(chat(g)!!.copy(rev = ahead)) }
+        c.e.chats.leave(g)
+        assertTrue("later than what was there", c.e.dao.chat(g)!!.rev > ahead)
+        a.e.tx {
+            val people = listOf(a, b, c).map { Person(it.id, it.name, it.name.lowercase(), if (it === a) a.e.crypto.identityKey.b64() else a.e.crypto.identityOf(it.id)!!.b64(), it !== c) }
+            with(a.e) { post(GroupState(ahead + 1, "Club", people, creator = a.id), listOf(c.id), newId(), g, g) }
+        }
+        a.e.chats.send(c.id, "after it")
+        until("what came after it is here") { c.text(a.id).any { it.body == "after it" } }
+        assertTrue("still out", c.e.dao.chat(g)!!.left)
+    }
+
     @Test fun whatSomebodyChangedAfterLosingTheRightCountsNowhere() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Contact"); val g = club(a, b, c)
         off(b)
@@ -166,7 +199,7 @@ class GroupsAtOnceTest {
         c.e.chats.removePerson(g, b.id)
         until("the host knows") { b.id !in people(a, g) }
         on(b)
-        until("who was removed first is out on every phone") { b.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) } }
+        until("who was removed first is out on every phone", why = { told(g) }) { b.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) } }
         delay(1_500)
         assertTrue(b.e.dao.chat(g)!!.left && !c.e.dao.chat(g)!!.left && people(a, g) == setOf(a.id, c.id))
     }
@@ -179,7 +212,7 @@ class GroupsAtOnceTest {
             until("three admins") { admin(b, g, c.id) == true && admin(c, g, c.id) == true }
             listOf(async { runCatching { b.e.chats.removePerson(g, c.id) } }, async { runCatching { c.e.chats.removePerson(g, b.id) } }).forEach { it.await() }
             suspend fun out() = listOf(b, c).filter { it.e.dao.chat(g)!!.left }
-            until("one of the two is out, on every phone (round $round)") { out().size == 1 && people(a, g) == setOf(a.id, b.id, c.id) - out().single().id && (listOf(b, c) - out().toSet()).all { people(it, g) == people(a, g) } }
+            until("one of the two is out, on every phone (round $round)", why = { told(g) }) { out().size == 1 && people(a, g) == setOf(a.id, b.id, c.id) - out().single().id && (listOf(b, c) - out().toSet()).all { people(it, g) == people(a, g) } }
             delay(700)
             assertEquals("and it stays", 1, out().size)
         }
@@ -202,7 +235,7 @@ class GroupsAtOnceTest {
             until("the news of the one who was removed is out") { b.e.dao.outboxFlow().first() == 0 }
             assertTrue("the answer has not come", c.e.dao.outboxFlow().first() > 0)
             wire.drop(); wire.mute = false
-            until("the same on every phone", 30) { b.e.dao.chat(g)!!.left && c.e.dao.outboxFlow().first() == 0 && c.e.caughtUp.value }
+            until("the same on every phone", 30, { told(g) }) { b.e.dao.chat(g)!!.left && c.e.dao.outboxFlow().first() == 0 && c.e.caughtUp.value }
             delay(1_500)
             assertTrue("removed second, so not at all", !c.e.dao.chat(g)!!.left && listOf(a, c).all { p -> people(p, g) == setOf(a.id, c.id) })
         }

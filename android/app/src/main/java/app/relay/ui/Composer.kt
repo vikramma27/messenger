@@ -454,7 +454,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     // A call or another app that takes the sound ends the recording: what was said waits as a draft.
     private val audio = c.getSystemService(android.media.AudioManager::class.java)
     private val hold = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-        .setOnAudioFocusChangeListener { if (it < 0 && active) { review(); acts.say("The recording stopped for another sound, such as a call. It waits here as a draft.") } }.build()
+        .setOnAudioFocusChangeListener { if (it < 0 && active) acts.say("The recording stopped for another sound, such as a call. " + if (review()) "It waits here as a draft." else "It was too short to keep.") }.build()
     private fun letGo() { runCatching { audio?.abandonAudioFocusRequest(hold) } }
 
     /** [lock]: hands free from the start, as after a tap. */
@@ -506,7 +506,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         r = null
         val done = x.finish()
         clear()
-        if (done == null) return acts.say("That was too short. Hold to record and let go to send, or tap to record hands free.")
+        if (done == null) return acts.say(SHORT)
         val g = acts.graph
         acts.run {
             // Sealed as a draft first: if it cannot go (left the group, no longer connected), it waits in the chat instead of being lost.
@@ -516,14 +516,14 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         }
     }
 
-    /** Stops and keeps what was said as a draft, to hear before it goes. */
-    fun review() {
-        val x = r ?: return
+    /** Stops and keeps what was said as a draft, to hear before it goes. False when it was too short for that. */
+    fun review(): Boolean {
+        val x = r ?: return false
         r = null
         val done = x.finish()
         letGo()
         level = 0f; slide = Offset.Zero; paused = false
-        if (done == null) { clear(); return }
+        if (done == null) { clear(); return false }
         step = Step.DRAFT
         val g = acts.graph
         saving = g.scope.launch {
@@ -532,6 +532,7 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
             if (draft == null) draft = d
             g.voice.drafts.put(d) // outlives this page
         }
+        return true
     }
 
     /** The draft goes out as a voice message. */
@@ -546,6 +547,9 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
             graph.scope.launch { graph.voice.drafts.drop(chat) }
         }
     }
+
+    /** "Stop and listen". */
+    fun listen() { if (active && !review()) acts.say(SHORT) }
 
     /** The person leaves the chat or the app: what is being said waits as a draft. */
     fun keep() { if (active) review() }
@@ -570,7 +574,10 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         }
     }
 
-    companion object { const val LONGEST = 15 * 60_000L; const val TAP = 300L }
+    companion object {
+        const val LONGEST = 15 * 60_000L; const val TAP = 300L
+        private const val SHORT = "That was too short. Hold to record and let go to send, or tap to record hands free."
+    }
 }
 
 @Composable
@@ -635,7 +642,7 @@ private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().pa
     Text(length(r.millis), color = if (r.paused) c.text2 else c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
     Spinning(r.loud, r.count, r.level, r.millis, r.paused, 0f, if (r.paused) c.text3 else c.ink, c.bg, c.danger, Modifier.weight(1f).height(36.dp).padding(horizontal = 6.dp))
     IconBtn(if (r.paused) R.drawable.ic_mic else R.drawable.ic_pause, if (r.paused) "Go on recording" else "Pause") { r.hold() }
-    IconBtn(R.drawable.ic_stop, "Stop and listen") { r.review() }
+    IconBtn(R.drawable.ic_stop, "Stop and listen") { r.listen() }
     Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
 }
 

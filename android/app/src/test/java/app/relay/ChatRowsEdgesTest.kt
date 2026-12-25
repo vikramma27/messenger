@@ -226,6 +226,7 @@ class ChatRowsEdgesTest {
     /** A call of the phone, an alarm, another app: Android takes the sound away while something is being said. */
     @Test fun anotherSoundWhileRecordingLeavesADraft() {
         shadowOf(bench).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        quietRig()
         talk()
         rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
         rule.see("Delete the recording")
@@ -234,6 +235,23 @@ class ChatRowsEdgesTest {
         rule.see("It waits here as a draft")
         rule.see("Send the voice message")
         rule.idleUntil(10_000) { bench.graph.voice.drafts.chats.value == setOf(other.id) }
+    }
+
+    /** The other sound comes in the first moment: there is nothing worth keeping, and the app does not say that there is. */
+    @Test fun anotherSoundInTheFirstMomentLeavesNothing() {
+        shadowOf(bench).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        quietRig()
+        app.relay.ui.Rig.mic = { c -> object : app.relay.ui.Mic by FakeMic(c) { override fun finish(): Triple<java.io.File, Long, String>? = null } } // as the real one within its first 0.7 seconds
+        talk()
+        rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.see("Delete the recording")
+        rule.runOnUiThread { shadowOf(bench.getSystemService(AudioManager::class.java)).lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS) }
+        rule.see("It was too short to keep")
+        rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.tap("Stop and listen")
+        rule.see("That was too short.")
+        rule.see("Record a voice message")
+        assertEquals(emptySet<String>(), bench.graph.voice.drafts.chats.value)
     }
 
     private fun slide(text: String, by: Float) { rule.see(text).performTouchInput { swipe(center, center + Offset(by * density, 0f), 300) }; rule.waitForIdle() }
@@ -282,9 +300,9 @@ class ChatRowsEdgesTest {
     @Test fun whatIsPinnedIsNamedByItsKind() {
         talk()
         fun pinned(expected: String, send: suspend () -> Unit) {
-            rule.work { send(); e.chats.pin(e.dao.latest(other.id, 1).single().message, true) }
+            val m = rule.work { send(); e.dao.latest(other.id, 1).single().message.also { e.chats.pin(it, true) } } // pinning writes a line of its own below it
             rule.waitUntil(10_000) { rule.waitForIdle(); val w = rule.words(); "Pinned \u00b7 You" in w && expected in w }
-            rule.work { e.chats.pin(e.dao.latest(other.id, 1).single().message, false) }
+            rule.work { e.chats.pin(m, false) }
             rule.waitUntil(10_000) { rule.waitForIdle(); "Pinned \u00b7 You" !in rule.words() }
         }
         pinned("Poll: Which day?") { e.chats.sendPoll(other.id, Poll("Which day?", listOf("Friday", "Saturday"))) }

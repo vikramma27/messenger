@@ -452,7 +452,7 @@ private fun Woven(card: StatusCard, on: StatusActs, picture: @Composable (FileRo
             }
             Box(Modifier.width(60.dp).height(80.dp).clip(Shape.s).background(if (card.file == null) paperOf(card.style) else Color.Black.copy(alpha = 0.15f)), Alignment.Center) {
                 val f = card.file
-                when { f?.path != null && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f); else -> Say(card.text.take(30), Type.meta, Modifier.padding(4.dp), Color.White, lines = 4) }
+                when { f?.state == FileState.READY && f.kind == FileKind.IMAGE -> picture(f); f != null -> Thumb(f); else -> Say(card.text.take(30), Type.meta, Modifier.padding(4.dp), Color.White, lines = 4) }
                 if (card.video) { Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 22.dp); Length(f!!.millis, Modifier.align(Alignment.BottomStart)) }
             }
         }

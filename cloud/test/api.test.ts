@@ -1145,14 +1145,13 @@ describe("when the app plays for everybody", () => {
       const turn = v.game.turn as number;
       const other = 1 - turn;
       // back in the middle of somebody else's turn: it does not touch that one's time
+      let asked = Date.now(); // the last time it was still the other one's turn
       let w = (await op(other, "back")).json;
       assert.ok(!auto(w, other) && auto(w, turn) && w.resting === undefined, JSON.stringify(w.seats));
       const again = (await op(other, "back")).json;
       // the app may have moved for the one on turn meanwhile; a second "back" itself changes nothing
       assert.ok(!(again.events ?? []).some((e: any) => e.type === "back") || again.rev === w.rev, "back twice is back once: " + JSON.stringify(again.events));
       // the one on turn is still played for: the app moves for them, then it is the returner's turn with full time
-      w = await see(other);
-      let asked = Date.now(); // the last time it was still the other one's turn
       const mine = await (async () => { for (;;) { const t = Date.now(); const x = await see(other); if (x.game.turn === other) return x; asked = t; await wait(10); } })();
       assert.ok(fullTime(mine.timeLeft, asked), "the returner's own full time: " + mine.timeLeft);
       await act(other, { type: "drop", col: 3 });
