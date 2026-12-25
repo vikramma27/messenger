@@ -20,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Stage
 import app.relay.core.Event
 import app.relay.core.Kv
+import app.relay.core.mono
 import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
@@ -312,6 +313,24 @@ class TableEdgesTest {
         until("the board") { offers().any { it.startsWith("Drop on") } }
         rule.work { app.graph.tables.leave(t.id) }
         until("left") { t.id !in tables() }
+    }
+
+    /** What was asked about a table, or sent, just before it is left comes after the leaving: the table does not come back. Sitting down again does. */
+    @Test fun wordFromBeforeTheLeavingDoesNotBringTheTableBack() {
+        val t = game()
+        val old = tables()[t.id]!!; val before = mono()
+        rule.work { app.graph.tables.leave(t.id) }
+        app.graph.tables.keep(old, before)
+        assertTrue("an answer that comes late", t.id !in tables())
+        app.graph.tables.keep(old, null)
+        assertTrue("what the service had sent by itself", t.id !in tables())
+        app.graph.tables.take(listOf(old), before)
+        assertTrue("the whole list, asked for before", t.id !in tables())
+        Thread.sleep(5)
+        app.graph.tables.keep(old, mono())
+        assertTrue("asked for afterwards, as when somebody sits down again", t.id in tables())
+        app.graph.tables.keep(old.copy(rev = old.rev + 1), null)
+        assertEquals("and what the service says from then on counts", old.rev + 1, tables()[t.id]!!.rev)
     }
 
     /** A table of the game that was taken out says so and offers nothing else. */

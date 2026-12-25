@@ -25,6 +25,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Hushword: others are done while I still guess | not said anywhere; now it is | `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
 | Half a word is typed when the app lock closes over the table | the letters were gone | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
 | A table is left in the list while "Your turn" stands outside the app | the notification stayed | `TableEdgesTest.aTableLeftOnTheOtherPhoneGoesQuietly` |
+| A table is left while an answer about it, or a word the service had sent before, is still on its way | the table came back into the list | `TableEdgesTest.wordFromBeforeTheLeavingDoesNotBringTheTableBack` |
 
 ## What was right and had no test
 

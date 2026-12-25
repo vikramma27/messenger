@@ -127,6 +127,11 @@ class Tables(private val graph: Graph) {
     private val keptAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** When the service last told of each table by itself, by [mono]. */
     private val pushedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** When this person left each table, by [mono]. */
+    private val leftAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** What was asked before a table was left, or sent just before and comes now, is about a table that is not this person's any more. */
+    private fun late(id: String, asked: Long?) = leftAt[id]?.let { (asked ?: (mono() - STRAY)) <= it } == true
 
     /**
      * Whether what this phone has of a table stays although an answer says otherwise. Who is at a table changes without a new
@@ -140,7 +145,8 @@ class Tables(private val graph: Graph) {
      * opened, joined, or pushed while the answer was on its way) is newer than the list and stays: it is neither dropped nor
      * said to be closed.
      */
-    internal fun take(list: List<Table>, asked: Long) {
+    internal fun take(told: List<Table>, asked: Long) {
+        val list = told.filter { !late(it.id, asked) }
         val ids = list.mapTo(HashSet()) { it.id }
         val before = all.value
         val newer = { id: String -> (keptAt[id] ?: 0L) >= asked }
@@ -160,7 +166,7 @@ class Tables(private val graph: Graph) {
     /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
     internal fun keep(answer: Table, asked: Long?) {
         val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
-        if (r.left) { all.update { it - r.id }; forget(r.id); graph.notifier.left(r.id); return } // left on another phone of this person: no news to them
+        if (r.left) { leftAt[r.id] = mono(); all.update { it - r.id }; forget(r.id); graph.notifier.left(r.id); return } // left on another phone of this person: no news to them
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
             val me = graph.engine.me.value?.id
@@ -170,6 +176,8 @@ class Tables(private val graph: Graph) {
             }
             return
         }
+        if (late(r.id, asked)) return
+        leftAt.remove(r.id) // sat down there again
         all.update { m -> if (stays(m[r.id], r, asked)) m else m + (r.id to r) }
         val now = mono()
         keptAt[r.id] = now
@@ -227,6 +235,7 @@ class Tables(private val graph: Graph) {
 
     suspend fun leave(id: String) {
         try { net().leaveRoom(id) } catch (x: Refused) { if (x.status != 404) throw x } // not there any more, or left on another phone: that is what was wanted
+        leftAt[id] = mono()
         all.update { it - id }
         forget(id)
         graph.notifier.left(id)
@@ -247,6 +256,8 @@ class Tables(private val graph: Graph) {
         private const val SCORES = "games/scores"
         private const val CLOCK = "games/clock"
         private const val OLD = 3_000L
+        /** So long after a table was left, word of it that the service sent before may still arrive. */
+        private const val STRAY = 5_000L
         /** The seconds a turn timer may have. */
         val CLOCKS = listOf(10, 15, 30, 60)
 
