@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -433,7 +434,7 @@ private fun Talking(c: Call, filmed: Boolean, onCamera: (Boolean) -> Unit, onSha
         val wide = maxWidth > maxHeight
         val voiceRoom = if (wide || writing) 48.dp else 84.dp // the thread of whoever speaks, between the buttons and what is written
         if (filmed) {
-            Films(c, live, wide)
+            Films(c, live, wide, if (writing) maxHeight else low) // while somebody writes, their own picture goes to the top and leaves the room to the words
             // One other person: their voice runs under their whole picture, just above the buttons, or at its foot when those have stepped aside.
             val foot by androidx.compose.animation.core.animateDpAsState(if (bars) low + 6.dp else 30.dp, Motion.snappy(true), label = "voice")
             live.singleOrNull()?.let { VoiceThread(it.voice, filmDye(c.key), Color.White, Modifier.align(Alignment.BottomCenter).padding(bottom = foot).fillMaxWidth().height(voiceRoom).testTag("call-voice"), who = c.name, thick = 3.5.dp) }
@@ -556,7 +557,7 @@ private fun People(c: Call) = androidx.compose.foundation.layout.FlowRow(Modifie
 internal fun Film(t: Any?, mirror: Boolean, modifier: Modifier) = AndroidView({ VideoView(it) }, modifier, update = { it.show(t as? VideoTrack, mirror) }, onRelease = { it.show(null, false) })
 
 @Composable
-private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
+private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp) {
     val mine = LocalActs.current.graph.calls.room?.self
     val film = LocalFilm.current
     if (live.size <= 1) {
@@ -564,7 +565,7 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
         if (s != null && s.camera && s.picture != null) {
             Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) { Avatar(c.key, c.name, c.face, 96.dp, group = c.group) } // until the first picture is there
             film(s.picture, false, Modifier.fillMaxSize().semantics { contentDescription = "Video of ${s.name}" })
-            if (c.camera) Corner {
+            if (c.camera) Corner(under) {
                 film(mine, c.front, Modifier.fillMaxSize().semantics { contentDescription = "Your own video" })
                 VoiceThread(c.voice, filmDye("me"), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).testTag("own-voice"), thick = 2.dp)
             }
@@ -586,16 +587,22 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean) {
     } } } }
 }
 
-/** This phone's own picture: drag it to any corner. */
+/** This phone's own picture: drag it to any corner. [under] is how high the buttons at the bottom stand; it keeps above them, and goes along when they grow or the page is turned. */
 @Composable
-private fun Corner(content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+private fun Corner(under: Dp, content: @Composable BoxScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
     val scope = rememberCoroutineScope()
     val d = androidx.compose.ui.platform.LocalDensity.current
-    val most = with(d) { Offset((maxWidth - 96.dp).toPx(), (maxHeight - 128.dp - 172.dp).toPx()) }
+    val foot = with(d) { androidx.compose.foundation.layout.WindowInsets.safeDrawing.getBottom(this).toDp() } // the buttons count from the edge of the screen, this from the edge that can be seen
     val top = with(d) { 52.dp.toPx() }
-    val at = remember(maxWidth) { Animatable(Offset(most.x, top), Offset.VectorConverter) }
+    // On a phone that lies down there may be no lower place at all: then it stays at the top.
+    val most = with(d) { Offset((maxWidth - 96.dp).toPx().coerceAtLeast(0f), (maxHeight - 128.dp - (under - foot).coerceAtLeast(0.dp)).toPx().coerceAtLeast(top)) }
+    val at = remember { Animatable(Offset(most.x, top), Offset.VectorConverter) }
+    var left by remember { mutableStateOf(false) }
+    var low by remember { mutableStateOf(false) }
+    fun home() = Offset(if (left) 0f else most.x, if (low) most.y else top)
+    LaunchedEffect(most) { if (at.value != home()) at.animateTo(home(), Motion.soft()) }
     Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.size(96.dp, 128.dp).clip(Shape.m).background(Color.Black).pointerInput(most) {
-        detectDragGestures(onDragEnd = { scope.launch { at.animateTo(Offset(if (at.value.x > most.x / 2) most.x else 0f, if (at.value.y > (most.y + top) / 2) most.y else top), Motion.soft()) } }) { x, by -> x.consume(); scope.launch { at.snapTo(Offset((at.value.x + by.x).coerceIn(0f, most.x), (at.value.y + by.y).coerceIn(top, most.y))) } }
+        detectDragGestures(onDragEnd = { left = at.value.x <= most.x / 2; low = at.value.y > (most.y + top) / 2; scope.launch { at.animateTo(home(), Motion.soft()) } }) { x, by -> x.consume(); scope.launch { at.snapTo(Offset((at.value.x + by.x).coerceIn(0f, most.x), (at.value.y + by.y).coerceIn(top, most.y))) } }
     }) { content() }
 }
 

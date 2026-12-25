@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -125,6 +126,20 @@ class CallWordsTest {
         rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
         rule.tap("Write to Contact"); rule.see(t)
         assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
+    }
+
+    /** One's own small picture, pulled down to the buttons, would stand where the words are. */
+    @Test fun onesOwnPictureLeavesTheRoomToTheWords() {
+        val c = call(); show(c)
+        fun own() = rule.onAllNodes(hasContentDescription("Your own video")).onFirst()
+        fun at() = own().fetchSemanticsNode().boundsInRoot
+        val start = at()
+        own().performTouchInput { down(center); repeat(20) { moveBy(Offset(-150f, 150f)) }; up() }; rule.waitForIdle()
+        val low = at(); assertTrue("pulled down: $low", low.top > start.bottom && low.left < start.left)
+        rule.tap("Write to Contact"); rule.see("Back to the buttons"); rule.keyboard(300); rule.shot("words-own-picture")
+        assertEquals("at the top while one writes", start.top, at().top, 1f)
+        rule.keyboard(0); rule.tap("Back to the buttons"); rule.see("End")
+        assertEquals("and back at its corner", low, at())
     }
 
     @Test fun aTouchOnTheWordsLeadsToTheAnswer() {
