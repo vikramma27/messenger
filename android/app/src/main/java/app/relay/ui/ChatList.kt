@@ -13,11 +13,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -258,26 +261,36 @@ fun ConnectionBanner() {
     val full by a.engine.noRoom.collectAsStateWithLifecycle()
     if (full) {
         val c = LocalContext.current
-        Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Glyph(R.drawable.ic_storage, size = 16.dp, tint = Ui.c.text)
-            Say("This phone is full. New messages wait at the service until there is room.", Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
-            Button("Free up space", kind = Btn.TEXT, small = true) { freeSpace(c) }
-        }
+        Snag(R.drawable.ic_storage, "This phone is full. New messages wait at the service until there is room.", "Free up space") { freeSpace(c) }
         return
     }
     if (!late) return
     val reach by a.graph.net.reach.collectAsStateWithLifecycle()
     val c = LocalContext.current
-    Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_wifi_off, size = 16.dp, tint = Ui.c.text)
-        Say(when (reach) {
-            Reach.NONE -> "Waiting for the network. Messages will go when it is back."
-            Reach.SIGN_IN -> "This Wi-Fi wants you to sign in first. Messages will go after that."
-            Reach.SILENT -> "This network has no internet at the moment. Messages will go when it is back."
-            Reach.OPEN -> "The service cannot be reached. Messages will go when it is back."
-        }, Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
-        if (reach == Reach.SIGN_IN) Button("Open Wi-Fi", kind = Btn.TEXT, small = true) { runCatching { c.startActivity(Intent(ACTION_WIFI_SETTINGS)) } } // Android offers the page to sign in there
-        else if (reach != Reach.NONE) Button("Retry", kind = Btn.TEXT, small = true) { a.engine.kick() }
+    val words = when (reach) {
+        Reach.NONE -> "Waiting for the network. Messages will go when it is back."
+        Reach.SIGN_IN -> "This Wi-Fi wants you to sign in first. Messages will go after that."
+        Reach.SILENT -> "This network has no internet at the moment. Messages will go when it is back."
+        Reach.OPEN -> "The service cannot be reached. Messages will go when it is back."
+    }
+    when (reach) {
+        Reach.NONE -> Snag(R.drawable.ic_wifi_off, words)
+        Reach.SIGN_IN -> Snag(R.drawable.ic_wifi_off, words, "Open Wi-Fi") { runCatching { c.startActivity(Intent(ACTION_WIFI_SETTINGS)) } } // Android offers the page to sign in there
+        else -> Snag(R.drawable.ic_wifi_off, words, "Retry") { a.engine.kick() }
+    }
+}
+
+/** What is wrong, above the chats, and the key that helps: beside the words, or below them where both have no room in one line. */
+@Composable
+private fun Snag(@DrawableRes icon: Int, words: String, key: String? = null, onKey: () -> Unit = {}) = BoxWithConstraints(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp), Alignment.CenterStart) {
+    val below = key != null && maxWidth / LocalDensity.current.fontScale < 300.dp
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (key == null || below) 20.dp else 0.dp), Arrangement.spacedBy(10.dp), if (below) Alignment.Top else Alignment.CenterVertically) {
+        Glyph(icon, Modifier.padding(top = if (below) 10.dp else 0.dp), 16.dp, Ui.c.text)
+        Column(Modifier.weight(1f)) {
+            Say(words, Type.caption, Modifier.padding(top = 8.dp, bottom = if (below) 0.dp else 8.dp), Ui.c.text)
+            if (key != null && below) Button(key, Modifier.offset(x = (-14).dp), Btn.TEXT, small = true, onClick = onKey) // its word stands in line with the words
+        }
+        if (key != null && !below) Button(key, kind = Btn.TEXT, small = true, onClick = onKey)
     }
 }
 

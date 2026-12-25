@@ -324,9 +324,10 @@ private fun Count(old: Int, now: Int, roll: () -> Float, style: TextStyle, color
  * The score of one game between this person and [them]. [fresh]: the newest game has just ended here, so the card
  * starts from the score before it, pulls the knot, rolls the number and hangs the new game on the thread (about 1.5 s;
  * a tap ends it). [onCloth]: woven in the game's colour, for the end of a game; otherwise a quiet card.
+ * [low]: the small form for a small phone, without the thread of the last games; [note] then stands in the last line.
  */
 @Composable
-fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modifier, fresh: Boolean = false, onCloth: Boolean = true) {
+fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modifier, fresh: Boolean = false, onCloth: Boolean = true, low: Boolean = false, note: String = "") {
     val c = Ui.c
     val dye: Dye = gameDye(kind)
     val ink = if (onCloth) dye.onCloth else dye.solid
@@ -370,8 +371,8 @@ fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modif
     Column(
         modifier.fillMaxWidth().then(ground)
             .pointerInput(play) { if (play) detectTapGestures { if (moving) skip() } }
-            .clearAndSetSemantics { contentDescription = spoken(kind, them, now); if (onCloth) liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .clearAndSetSemantics { contentDescription = spoken(kind, them, now) + if (note.isEmpty()) "" else " $note"; if (onCloth) liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 18.dp, vertical = if (low) 10.dp else 16.dp),
         Arrangement.spacedBy(2.dp),
     ) {
         Row(Modifier.fillMaxWidth()) {
@@ -380,12 +381,12 @@ fun ScoreCard(kind: String, them: String, now: Score, modifier: Modifier = Modif
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
             Count(old?.won ?: now.won, now.won, { roll.value }, Type.number, text)
-            Rope({ lean.value }, ink, Modifier.weight(1f).height(72.dp), { if (moving) pluck else null }, tie = { tie.value })
+            Rope({ lean.value }, ink, Modifier.weight(1f).height(if (low) 48.dp else 72.dp), { if (moving) pluck else null }, tie = { tie.value })
             Count(old?.lost ?: now.lost, now.lost, { roll.value }, Type.number, text)
         }
-        if (now.past.isNotEmpty()) Games(now.past, 10, ink, Modifier.fillMaxWidth().height(26.dp).padding(top = 2.dp), { drop.value }, { bind.value })
-        Say(lead(shown, them), Type.title, Modifier.fillMaxWidth().padding(top = 6.dp), text, align = TextAlign.Center)
-        Say(under(kind, shown, them), Type.bodySmall, Modifier.fillMaxWidth(), soft, align = TextAlign.Center)
+        if (now.past.isNotEmpty() && !low) Games(now.past, 10, ink, Modifier.fillMaxWidth().height(26.dp).padding(top = 2.dp), { drop.value }, { bind.value })
+        Say(lead(shown, them), Type.title, Modifier.fillMaxWidth().padding(top = if (low) 0.dp else 6.dp), text, align = TextAlign.Center)
+        Say(note.ifEmpty { under(kind, shown, them) }, Type.bodySmall, Modifier.fillMaxWidth(), soft, align = TextAlign.Center)
     }
 }
 
@@ -436,12 +437,12 @@ fun tableScores(t: Table, names: List<String>): List<Pair<String, Score>> {
 
 /** The big moment at the end of a game between two people; it plays once per finished game on this phone. */
 @Composable
-fun EndScore(t: Table, them: String, s: Score, modifier: Modifier = Modifier) {
+fun EndScore(t: Table, them: String, s: Score, modifier: Modifier = Modifier, note: String = "") {
     val context = LocalContext.current
     val key = "${t.id}:${t.duels.orEmpty().joinToString(",") { "${it.with}.${it.won}.${it.lost}.${it.drawn}" }}"
     val fresh = remember(key) { Seen.take(context, key) }
     LaunchedEffect(key) { t.duels?.let(Tally::merge) }
-    ScoreCard(t.kind, them, s, modifier, fresh = fresh, onCloth = true)
+    ScoreCard(t.kind, them, s, modifier, fresh = fresh, onCloth = true, low = LocalLow.current, note = note)
 }
 
 /** Before the round: the standing score with whoever is seated. */

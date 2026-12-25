@@ -416,8 +416,10 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
     if (heads.size == 1 && (t.seats?.size ?: 0) == 2) {
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            EndScore(t, heads[0].first, heads[0].second)
-            if (scores.size == 2 && !t.fourWords) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + scoreWords(t.kind, scores[seat]) }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
+            val points = if (scores.size == 2 && !t.fourWords) result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + scoreWords(t.kind, scores[seat]) } else ""
+            val low = LocalLow.current // on a small phone the points stand in the card, not in a line of their own
+            EndScore(t, heads[0].first, heads[0].second, note = if (low) points else "")
+            if (points.isNotEmpty() && !low) Say(points, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
             AnotherRound(t, names, host, busy, ask, again)
         }
         return
