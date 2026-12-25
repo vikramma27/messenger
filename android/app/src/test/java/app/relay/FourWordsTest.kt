@@ -88,10 +88,11 @@ internal object Woven {
         return String(m)
     }
 
-    fun game(rows: List<List<String>>, words: List<String> = WORDS, seat: Int = 0, over: Boolean = false, stopped: List<Int> = emptyList(), hints: Boolean = true, out: List<Int> = emptyList(), between: Boolean = false): String {
-        fun shut(k: Int) = rows.getOrElse(k) { emptyList() }.let { x -> x.size >= 7 || x.any { it.drop(2) == words[k] } }
+    fun game(rows: List<List<String>>, words: List<String> = WORDS, seat: Int = 0, over: Boolean = false, stopped: List<Int> = emptyList(), hints: Boolean = true, out: List<Int> = emptyList(), between: Boolean = false, people: Int = 2): String {
+        val tries = if (people > 4) 9 else if (people > 2) 8 else 7
+        fun shut(k: Int) = rows.getOrElse(k) { emptyList() }.let { x -> x.size >= tries || x.any { it.drop(2) == words[k] } }
         val done = words.indices.takeWhile { shut(it) }.size; val now = if (over || between) (done - 1).coerceAtLeast(rows.indexOfLast { it.isNotEmpty() }).coerceIn(0, 3) else done.coerceAtMost(3)
-        val points = IntArray(2); val placed = IntArray(2); val letters = IntArray(2); val found = IntArray(2)
+        val points = IntArray(people); val placed = IntArray(people); val letters = IntArray(people); val found = IntArray(people)
         val cloths = words.mapIndexed { k, word ->
             val at = IntArray(5) { -1 }; val near = ArrayList<Pair<Char, Int>>(); val known = HashMap<Char, Int>(); var by = -1
             val told = rows.getOrElse(k) { emptyList() }.map { r ->
@@ -108,22 +109,23 @@ internal object Woven {
                 points[who] += n
                 """{"by":$who,"word":"$g","marks":"$m","finds":"${String(f)}","points":$n}"""
             }
-            val shut = by >= 0 || told.size >= 7
+            val shut = by >= 0 || told.size >= tries
             val open = known.flatMap { (ch, n) -> val left = n - (0 until 5).count { word[it] == ch && at[it] != -1 }; near.filter { it.first == ch }.takeLast(left.coerceAtLeast(0)) }.sortedBy { near.indexOf(it) }
             """{"state":"${if (by >= 0) "found" else if (shut) "closed" else if (over) "left" else if (k > now) "coming" else "open"}","by":$by,"rows":[${told.joinToString(",")}],""" +
                 """"places":[${(0 until 5).joinToString(",") { """{"letter":"${if (at[it] != -1 || shut || over) word[it] else ""}","by":${at[it]}}""" }}],"near":[${open.joinToString(",") { """{"letter":"${it.first}","by":${it.second}}""" }}]""" +
                 (if (shut || over) ""","answer":"$word"""" else if (hints && k == now) ""","fit":${maxOf(1, 2300 shr (2 * told.size))},"lamp":${told.none { it.startsWith("""{"by":$seat,"pos"""") }}""" else "") + "}"
         }
-        val win = when { out.isNotEmpty() -> listOf(1 - out[0]); points[0] * 10 + found[0] == points[1] * 10 + found[1] -> listOf(0, 1); points[0] * 10 + found[0] > points[1] * 10 + found[1] -> listOf(0); else -> listOf(1) }
-        return """{"kind":"words4","turn":${if (over) -1 else seat},"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":7,"cloths":[${cloths.joinToString(",")}],
-            "players":[${(0..1).joinToString(",") { """{"seat":$it,"out":${it in out},"done":${over || it in stopped},"words":${found[it]},"placed":${placed[it]},"letters":${letters[it]},"points":${points[it]}}""" }}],
-            "legal":[${if (over || seat in stopped) "" else """{"type":"stop"}"""}],"result":${if (over) """{"winner":${win[0]},"ranks":[${win[0]},${1 - win[0]}],"scores":[${points[0]},${points[1]}],"places":[${if (0 in win) 1 else 2},${if (1 in win) 1 else 2}],"winners":[${win.joinToString(",")}]}""" else "null"}}"""
+        val left = (0 until people).filter { it !in out }.ifEmpty { listOf(0) }; val worth = { i: Int -> points[i] * 10 + found[i] }
+        val win = left.filter { worth(it) == left.maxOf(worth) }; val ranks = (left.sortedByDescending(worth) + out).distinct()
+        return """{"kind":"words4","turn":${if (over) -1 else seat},"phase":"${if (over) "over" else if (between) "between" else "play"}","at":$now,"seat":$seat,"twist":$hints,"tries":$tries,"cloths":[${cloths.joinToString(",")}],
+            "players":[${(0 until people).joinToString(",") { """{"seat":$it,"out":${it in out},"done":${over || it in stopped},"words":${found[it]},"placed":${placed[it]},"letters":${letters[it]},"points":${points[it]}}""" }}],
+            "legal":[${if (over || seat in stopped) "" else """{"type":"stop"}"""}],"result":${if (over) """{"winner":${win[0]},"ranks":[${ranks.joinToString(",")}],"scores":[${points.joinToString(",")}],"places":[${(0 until people).joinToString(",") { i -> "${1 + left.count { worth(it) > worth(i) }}" }}],"winners":[${win.joinToString(",")}]}""" else "null"}}"""
     }
 
-    fun table(rev: Long, game: String, events: List<GameEvent> = emptyList(), bot: Boolean = false, id: String = "four$rev", you: Int = 0): Table {
+    fun table(rev: Long, game: String, events: List<GameEvent> = emptyList(), bot: Boolean = false, id: String = "four$rev", you: Int = 0, people: Int = 2): Table {
         val over = "\"phase\":\"over\"" in game; val between = "\"phase\":\"between\"" in game
-        return Table(id, "words4", "", 0, if (over) "done" else "playing", rev, List(2) { Seat("a$it", bot = bot && it > 0, online = true, four = true) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
-            duels = if (over) listOf(Duel("a1", "words", 4, 2, 1, "wldwlww")) else null, here = listOf(0, 1), four = true, settlesIn = if (between) 3000 else 0, got = if (between) app.relay.core.mono() else 0)
+        return Table(id, "words4", "", 0, if (over) "done" else "playing", rev, List(people) { Seat("a$it", bot = bot && it > 0, online = true, four = true) }, you, 1, 6, 0, game = Json.parseToJsonElement(game).jsonObject, events = events,
+            duels = if (over && people == 2) listOf(Duel("a1", "words", 4, 2, 1, "wldwlww")) else null, here = List(people) { it }, four = true, settlesIn = if (between) 3000 else 0, got = if (between) app.relay.core.mono() else 0)
     }
     /** The next word begins. */
     fun next(k: Int) = listOf(GameEvent("next", -1, Json.parseToJsonElement("""{"cloth":$k}""")))
@@ -145,7 +147,8 @@ internal object Woven {
 class FourWordsTest {
     @get:Rule val rule = createComposeRule()
 
-    private val names = listOf("You", "Contact")
+    private val all = listOf("You", "Contact", "Host", "Guest", "Player 5", "Player 6")
+    private val names get() = all.take(shown?.seats?.size ?: 2)
     private var shown by mutableStateOf<Table?>(null)
     private var dark by mutableStateOf(false)
     private var drafts by mutableStateOf(emptyMap<Int, Int>())
@@ -234,6 +237,44 @@ class FourWordsTest {
         }
     }
 
+    /** Several at the table: each has a strip with their points and the letters they are typing, all of them whole and none too small to be read. */
+    private fun crowds(name: String, vararg sizes: Int) {
+        page()
+        val rows = listOf(listOf("0:react", "1:carol", "2:crate", "1:crane"), listOf("1:apple", "2:super"), emptyList(), emptyList())
+        for (n in sizes) {
+            val t = Woven.table(71L + n, Woven.game(rows, people = n), people = n)
+            here = List(n) { it }; show(t); drafts = (1 until n).associateWith { Draft(1, listOf("vip", "gourd", "", "wh", "salty")[it - 1]).number }; rule.waitForIdle()
+            type("pap"); shot("$name-$n")
+            assertEquals("$name, $n people", emptyList<String>(), rule.crookedHere() + cut() + rule.stumblesHere())
+            for (i in 1 until n) {
+                val word = listOf("vip", "gourd", "", "wh", "salty")[i - 1]; val said = "${names[i]}, ${app.relay.games.shapeNames[i]}, "
+                val node = rule.onAllNodes(hasContentDescription(said, substring = true)).fetchSemanticsNodes(false).single()
+                val spoken = node.config[SemanticsProperties.ContentDescription].single()
+                assertEquals("$name, $n people: $spoken", word.isNotEmpty(), spoken.endsWith("typing ${word.uppercase().toList().joinToString(" ")}"))
+                assertTrue("$name, $n people: ${names[i]} is cut: ${node.boundsInRoot} of ${node.size}", node.boundsInRoot.height >= node.size.height - 1 && node.boundsInRoot.width >= node.size.width - 1)
+            }
+            // Their letters: each on one line, at least as large as the smallest text of the app where there is room for strips.
+            if (rule.onAllNodes(hasTestTag("hands")).fetchSemanticsNodes(false).isNotEmpty()) for (l in letterHeights()) assertTrue("$name, $n people: a letter of ${l / rule.density.density} dp", l >= 9.5f * rule.density.density)
+            val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+            assertTrue("$name, $n people: the board has room: $board", board.height >= 150 * rule.density.density || rule.onAllNodes(hasTestTag("hands")).fetchSemanticsNodes(false).isEmpty())
+        }
+        val n = sizes.last(); val end = listOf(rows[0], listOf("1:apple", "2:super", "0:paper"), listOf("0:lunch", "2:bunch"), listOf("1:motor", "0:about", "0@4", "1:youth", "2:tooth"))
+        show(Woven.table(81, Woven.game(listOf(rows[0], emptyList(), emptyList(), emptyList()), between = true, people = n), id = "crowd", people = n)); shot("$name-$n-between")
+        assertEquals("$name, between", emptyList<String>(), rule.crookedHere() + cut())
+        show(Woven.table(82, Woven.game(end, over = true, people = n), people = n)); shot("$name-$n-end")
+        assertEquals("$name, the end", emptyList<String>(), rule.crookedHere() + cut())
+    }
+    /** How large the letters in the strips are. */
+    private fun letterHeights() = rule.onNodeWithTag("hands", true).fetchSemanticsNode().let { h ->
+        val out = ArrayList<Float>(); fun go(n: androidx.compose.ui.semantics.SemanticsNode) { n.children.forEach { go(it) }; n.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text?.takeIf { it.length == 1 && it[0] in 'A'..'Z' }?.let { ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { l -> n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(l) }.firstOrNull()?.let { l -> out += with(l.layoutInput.density) { l.layoutInput.style.fontSize.toPx() } } } }
+        go(h); out
+    }
+    @Config(qualifiers = "w360dp-h740dp-xhdpi") @Test fun severalPeopleOnAPhone() = crowds("crowd", 3, 4, 6)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun severalPeopleOnTheSmallestPhone() = crowds("crowd-small", 3, 6)
+    @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun severalPeopleWithTheLargestText() = crowds("crowd-large-text", 3, 6)
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun severalPeopleLyingDown() = crowds("crowd-land", 3, 6)
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun severalPeopleOnATablet() = crowds("crowd-tablet", 5)
+
     private fun sizes(name: String) {
         page()
         val t = Woven.table(11, Woven.game(Woven.MIDDLE))
@@ -279,7 +320,7 @@ class FourWordsTest {
     @Test fun nothingOverlapsAtAnySize() {
         // A page lower than the board needs is moved with a finger: no board is ever lower than 110 dp ([inHalfAScreenWithATimer]).
         for (low in listOf(false, true)) for (w in 280..1000 step 20) for (h in if (low) 110..220 step 10 else 150..1100 step 25) for (under in 0..1) {
-            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), 7, under, low); val what = "$w x $h${if (low) ", low" else ""}"
+            val g = FourGeo(Size(w.toFloat(), h.toFloat()), Density(1f), if (under == 1) 7 else 9, under, low, under == 0); val what = "$w x $h${if (low) ", low" else ""}"
             for (at in listOf(0f, 1f, 1.4f, 3f)) {
                 val all = List(4) { g.cell(it, at) } + g.tools + Rect(g.x(0) - 0.8f * g.r, g.beam, g.right + 0.8f * g.r, g.end)
                 for (i in all.indices) for (j in 0 until i) { val o = all[i].intersect(all[j]); assertFalse("$what: $i and $j overlap: ${all[i]} ${all[j]}", o.width > 1f && o.height > 1f) }
@@ -293,7 +334,7 @@ class FourWordsTest {
             if (w >= 320) assertTrue("$what: even there a letter is ${g.r} dp", g.r >= 14f)
             if (low && w >= 300 && h >= 150) assertTrue("$what: on a narrow board that is low a letter is ${g.r} dp", g.r >= 22f)
             // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
-            for (used in 1..7 + under) { g.roll = g.rolled(used); assertTrue("$what: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
+            for (used in 1..(if (under == 1) 8 else 9)) { g.roll = g.rolled(used); assertTrue("$what: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
         }
     }
 

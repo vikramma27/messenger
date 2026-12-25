@@ -99,7 +99,7 @@ export class Room {
   gone = false;
   clock = 0; // seconds for a turn; 0: no timer at all, nobody is ever hurried
   twist = true; // helpers and a twist, or the plain rules; only for kinds that have both
-  four = true; // Hushword with exactly two seats: four words, one after the other (the host may choose the one word instead)
+  four = true; // Hushword with two or more seats: four words, one after the other (the host may choose the one word instead)
   play = ""; // the game that is played now when it is not the table's own kind (FOUR)
 
   seatOf(account: string): number {
@@ -515,7 +515,7 @@ export class Rooms {
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
-    if (r.kind === "words") v.four = r.four; // what is played when exactly two sit here and both apps know it
+    if (r.kind === "words") v.four = r.four; // what is played when two or more sit here and all their apps know it
     v.clock = r.clock;
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
@@ -746,8 +746,8 @@ export class Rooms {
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
         if (rm.seats.length < k.minSeats) throw conflict("need_players");
-        // Hushword for exactly two: four words, unless the host chose the one word or somebody's app does not know it.
-        rm.play = rm.kind === "words" && rm.four && rm.seats.length === 2 && rm.seats.every((x) => x.bot || x.four) ? FOUR : "";
+        // Hushword for two and more: four words, unless the host chose the one word or somebody's app does not know it.
+        rm.play = rm.kind === "words" && rm.four && rm.seats.length >= 2 && rm.seats.every((x) => x.bot || x.four) ? FOUR : "";
         rm.game = newGame(rm.play || rm.kind, rm.seats.length, cryptoRNG, rm.twist);
         rm.status = "playing";
         {

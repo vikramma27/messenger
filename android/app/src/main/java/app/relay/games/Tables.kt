@@ -270,7 +270,7 @@ class Tables(private val graph: Graph) {
     suspend fun op(id: String, op: String, seat: Int = 0) { ask { net().roomOp(id, op, seat) } }
 
     suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
-    /** The host chooses for Hushword between two: four words one after the other, or one. */
+    /** The host chooses for Hushword with several players: four words one after the other, or one. */
     suspend fun four(id: String, on: Boolean) { ask { net().setFour(id, on) } }
     /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
     suspend fun clock(id: String, seconds: Int) {

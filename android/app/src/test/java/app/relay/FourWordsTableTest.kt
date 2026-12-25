@@ -23,7 +23,9 @@ import app.relay.games.Draft
 import app.relay.games.action
 import app.relay.games.cloths
 import app.relay.games.int
+import app.relay.games.nameAt
 import app.relay.games.objs
+import app.relay.games.seatNames
 import app.relay.games.str
 import app.relay.ui.Page
 import kotlinx.coroutines.delay
@@ -46,7 +48,7 @@ import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Hushword for two with the real service as referee: one plays by touch, the other over their own connection. */
+/** Hushword together with the real service as referee: one plays by touch, the other over their own connection. */
 @RunWith(RobolectricTestRunner::class)
 class FourWordsTableTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -152,6 +154,24 @@ class FourWordsTableTest {
         rule.tap("Play again")
         rule.see("Four words in a row")
         assertEquals("the next round is Hushword in its lobby", "words", now(t.id).plays)
+    }
+
+    /** Two computers at the table: everybody has a strip, and the letters of each are seen there while they type; all three guess the same word. */
+    @Test fun withTwoComputersTheLettersOfEachAreSeen() {
+        val t = rule.work { app.graph.tables.create("words").also { app.graph.tables.op(it.id, "addBot"); app.graph.tables.op(it.id, "addBot") } }
+        go(Page.Game(t.id)); rule.see("Four words in a row"); rule.tap("Start the game")
+        until("it has begun") { now(t.id).let { it.fourWords && mono() > it.got + it.startsIn } }
+        assertEquals("three share eight rows", 8, now(t.id).game!!.int("tries"))
+        val typing = HashSet<Int>()
+        until("each of them types, letter by letter", 60) {
+            for (i in 1..2) if (described("Computer").any { ", typing " in it && it.startsWith(nameAt(seatNames(now(t.id)), i)) }) typing += i
+            typing.size == 2
+        }
+        rule.shot("four-three")
+        until("and both have sent a word", 60) { cloths(now(t.id).game!!).flatMap { it.rows }.map { it.by }.containsAll(listOf(1, 2)) }
+        // One of them may find the word in this very moment: then the letters go with it, and the next word takes them.
+        until("my own letters are among them, as the others see them") { if ("You are typing: nothing yet." in loom()) type("s"); described("You, ").any { it.endsWith("typing S") } }
+        assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
     }
 
     /** Against the app: it shows what it types before it sends it, and what it sends is that. */
