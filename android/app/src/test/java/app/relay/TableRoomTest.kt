@@ -295,13 +295,22 @@ class TableRoomTest {
     @Config(qualifiers = "w320dp-h568dp-xhdpi")
     @Test fun everyButtonIsWholeOnTheNarrowestPhone() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 36f)
 
-    private fun whole(labels: List<String>, least: Float) {
+    /** The other's face made large leaves a narrow strip for mine: hanging up was gone from it altogether. */
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun everyButtonStaysWhileAFaceIsLarge() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 32f, "a1")
+    @Config(qualifiers = "w392dp-h836dp-xhdpi")
+    @Test fun everyButtonStaysWhileAFaceIsLargeOnATallPhone() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f, "a1")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun everyButtonStaysWhileAFaceIsLargeLyingDown() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f, "a1")
+
+    private fun whole(labels: List<String>, least: Float, large: String? = null) {
         acts = RoomActs(route = {})
+        grown.value = large
         rule.setContent { Page() }
         val screen = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.widthPixels
         for ((name, t) in scenes()) {
             show(t)
-            shoot("four-buttons-$screen-$name")
+            shoot("four-buttons-$screen${if (large != null) "-large" else ""}-$name")
             val at = (labels + "Open the call page").associateWith { l ->
                 val n = rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false)
                 assertEquals("$name: $l", 1, n.size)
