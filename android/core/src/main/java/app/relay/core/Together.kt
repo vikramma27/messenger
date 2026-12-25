@@ -314,10 +314,9 @@ class Together internal constructor(private val e: Engine) {
         val me = e.me.value?.id ?: return
         liveNudges().forEach { n ->
             val ring = rings(n, me)
-            val after = maxOf(slotAt(now, zone), n.rang)
             // Due and not rung yet, because Android was late with the alarm: it stays, or it would never ring.
             val due = n.slot.takeIf { ring && n.next in 1..now && it > n.rang && Nudges.instant(it, zone) <= now && Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, it - 1) == it }
-            val s = if (ring) due ?: Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, after) else null
+            val s = if (ring) due ?: Nudges.upcoming(n, n.rang, now, zone) else null
             val next = s?.let { Nudges.instant(it, zone) } ?: 0
             if (next != n.next || (s ?: 0) != n.slot) put(n.copy(next = next, slot = s ?: 0))
         }
@@ -351,14 +350,11 @@ class Together internal constructor(private val e: Engine) {
         val n = nudge(d.nudge.id) ?: return@tx
         // Nobody saw it here: it is among the missed ones, which the app tells of when it is opened.
         if (!shown) put(Reminder(text = n.text, at = Nudges.instant(d.slot, zone), chat = n.chat, missed = Missed.UNTOLD))
-        val after = maxOf(slotAt(now, zone), d.slot)
-        val s = Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, after)
+        val s = Nudges.upcoming(n, d.slot, now, zone)
         rang(n, d.slot, shown, s?.let { Nudges.instant(it, zone) } ?: 0, s ?: 0)
     }
 
     data class Due(val nudge: Nudge, val slot: Long, val again: Boolean)
-
-    private fun slotAt(now: Long, zone: ZoneId): Long { val z = Instant.ofEpochMilli(now).atZone(zone); return Nudges.slot(z.toLocalDate().toEpochDay(), z.hour * 60 + z.minute) }
 
     companion object {
         const val TITLE = 120
@@ -416,7 +412,17 @@ object Nudges {
         return null
     }
 
-    /** The moment of a slot in [zone]; a time that a change to summer time skips rings at the first moment after it. */
+    /**
+     * The first slot after [rang] whose moment is still to come. By the moment and not by the clock's face: when the clock jumps
+     * from two to three, both 2:10 and 2:40 ring later than they say, and neither may be passed over because the clock shows more.
+     */
+    fun upcoming(n: Nudge, rang: Long, now: Long, zone: ZoneId): Long? {
+        val z = Instant.ofEpochMilli(now).atZone(zone)
+        var s = maxOf(rang, slot(z.toLocalDate().toEpochDay() - 1, z.hour * 60 + z.minute))
+        while (true) { s = next(n.repeat, n.days, n.start, n.end, n.clock, s) ?: return null; if (instant(s, zone) > now) return s }
+    }
+
+    /** The moment of a slot in [zone]; a time that a change to summer time skips rings as much later as the clock jumped. */
     fun instant(slot: Long, zone: ZoneId): Long = ZonedDateTime.of(LocalDate.ofEpochDay(day(slot)).atTime(minute(slot) / 60, minute(slot) % 60), zone).toInstant().toEpochMilli()
 
     fun weekday(d: DayOfWeek) = 1 shl (d.value - 1)

@@ -267,7 +267,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                     val fresh = remember(m.message.guid) { i == 0 && m.message.at >= opened && woven.add(m.message.guid) }
                     Column(woven().fillMaxWidth().arrive(m.message.mine, fresh)) { // the others make room without a jump; a taken-back one is unpicked
                         if (newDay) DayMark(m.message.at)
-                        if (mark) NewMark(start.fresh, if (s.ai && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
+                        if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
                         else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x) && (admin || !Everyone.quiet(x.chat.everyone)))
                     }
@@ -334,7 +334,7 @@ private fun TalkBar(x: ChatItem, members: List<Contact>, me: String, call: (Stri
         val muted = x.chat.mutedUntil > now
         Menu(listOfNotNull(
             MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
-            if (s.ai) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
+            if (s.ai && !x.chat.locked) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
             if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Lists, notes and reminders", R.drawable.ic_alarm) { nav.go(Page.Together(x.chat.id)) },
             MenuItem("Sends later", R.drawable.ic_later) { nav.go(Page.Waiting(x.chat.id)) },

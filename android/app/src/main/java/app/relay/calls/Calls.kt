@@ -218,7 +218,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     /** The app was killed during a call: the history keeps it, and the other phone hears at once that it is over. */
     private suspend fun closeOpen() = runCatching {
-        val open = e.dao.callsFlow().first().map { it.call }.filter { it.endedAt == 0L && it.id != now.value?.id }
+        val open = e.dao.callsFlow(500).first().map { it.call }.filter { it.endedAt == 0L && it.id != now.value?.id }
         for (r in open) {
             e.chats.saveCall(r.copy(endedAt = maxOf(r.answeredAt, r.startedAt), end = if (r.answeredAt > 0) CallEnd.DONE else CallEnd.FAILED))
             if (e.tx { chat(r.chat) }?.kind != ChatKind.GROUP) runCatching { e.express(listOf(r.chat), CallSignal(r.id, "hangup")) }

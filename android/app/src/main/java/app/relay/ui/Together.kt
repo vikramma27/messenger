@@ -50,6 +50,7 @@ import app.relay.core.Nudges
 import app.relay.core.Repeat
 import app.relay.core.Shared
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -293,12 +294,14 @@ fun NudgePage(chat: String, id: String?) {
     var start by rememberSaveable { mutableStateOf(today) }
     var end by rememberSaveable { mutableStateOf(0L) }
     var loaded by rememberSaveable { mutableStateOf(id == null) }
+    var there by remember { mutableStateOf(false) } // it was here: its chat may be erased while the page is open
     var stop by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val n = old
     LaunchedEffect(n) {
         if (n != null && !loaded) { text = n.text; folk = n.folk; times = n.clock; repeat = n.repeat; days = n.days; start = n.start; end = n.end; loaded = true }
-        if (n?.gone == true) { a.say("The reminder was stopped."); nav.back() }
+        if (n != null) there = true
+        if (n?.gone == true || n == null && there) { a.say("The reminder was stopped."); nav.back() }
     }
     // In a chat of two the other person is chosen at first: that is what reminders between two people are for.
     var first by rememberSaveable { mutableStateOf(true) } // once: "Both" stays chosen when the app was locked meanwhile

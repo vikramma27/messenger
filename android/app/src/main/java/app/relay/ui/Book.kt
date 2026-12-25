@@ -149,8 +149,7 @@ fun FileLook(file: Long) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val row by remember(file) { a.dao.fileFlow(file) }.collectAsStateWithLifecycle(null)
-    val f = row ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg))
+    val f = rememberFile(file) { (it as? Page.Look)?.file == file } ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg))
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.REMOTE) a.run { engine.media.fetch(f.id) } }
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
     if (f.state != FileState.READY) return Box(Modifier.fillMaxSize().background(Ui.c.bg), Alignment.Center) { Spinner(40.dp) }

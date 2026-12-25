@@ -307,6 +307,14 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 // ---- layout pieces
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
+/** The arrow of a page that is already leaving is still under the finger: a second quick touch must not close the next page too. */
+@Composable
+fun rememberOnce(go: () -> Unit): () -> Unit {
+    val last = remember { longArrayOf(0) }
+    val now = androidx.compose.runtime.rememberUpdatedState(go)
+    return remember { { val t = android.os.SystemClock.uptimeMillis(); if (t - last[0] > 500 || last[0] == 0L) { last[0] = t; now.value() } } }
+}
+
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Modifier, line: Boolean = false, note: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val c = Ui.c
@@ -315,7 +323,7 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).heightIn(min = 64.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = onBack) else Spacer(Modifier.size(14.dp))
+        if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) else Spacer(Modifier.size(14.dp))
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { Say(title, if (onBack == null) Type.tab else if (title.length > 17 || !note.isNullOrEmpty()) Type.title else Type.headline, Modifier.semantics { heading() }, lines = 1); if (!note.isNullOrEmpty()) Say(note, Type.caption, color = c.text3, lines = 1) }
         actions()
     }

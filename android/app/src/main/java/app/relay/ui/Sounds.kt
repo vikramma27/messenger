@@ -134,12 +134,14 @@ private fun rememberPicker(listen: Listen, ring: Boolean, use: (String) -> Unit)
     val a = LocalActs.current
     val pick = rememberLauncherForActivityResult(StartActivityForResult()) { r ->
         @Suppress("DEPRECATION") val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        a.graph.lock.returned(uri != null)
         if (uri != null) if (listen.play(uri.toString(), ring)) use(uri.toString()) else a.say("This sound cannot be read. Pick another one.")
     }
     return { tone ->
         listen.stop()
         val now = tone.takeIf { it.startsWith("content:") }?.let(Uri::parse)
         runCatching {
+            a.graph.lock.trip()
             pick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, if (ring) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false).putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)

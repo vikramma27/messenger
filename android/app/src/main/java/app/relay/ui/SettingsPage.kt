@@ -355,8 +355,8 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         a.run {
             val before = engine.now() - 30 * 86_400_000L
             val all = engine.tx { bigFiles(before) }
-            engine.media.free(all)
-            say(if (all.isEmpty()) "There is nothing older than 30 days." else "${size(c, all.sumOf { it.size })} freed")
+            val gone = engine.media.free(all)
+            say(if (gone == 0L) "There is nothing older than 30 days." else "${size(c, gone)} freed")
         }
     }
 }
@@ -414,7 +414,7 @@ private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> U
                 ask = false
                 val files = chosen.map { it.file }
                 picked = emptySet()
-                a.run { engine.media.free(files); say("${size(c, files.sumOf { it.size })} freed") }
+                a.run { val gone = engine.media.free(files); say(if (gone == 0L) "These files are still to be sent, so they stay." else "${size(c, gone)} freed") }
             }
         }
     }

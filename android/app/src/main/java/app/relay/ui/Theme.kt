@@ -181,7 +181,9 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     }
     val context = LocalContext.current
     val saver = saving()
-    val still = reduceMotion || saver || remember { Global.getFloat(context.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    var off by remember { mutableStateOf(movementOff(context)) } // Android's own switch; it may be turned while the app waits in the background
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { off = movementOff(context) }
+    val still = reduceMotion || saver || off
     val d = LocalDensity.current
     val large = d.fontScale * textScale >= 1.3f
     if (Type.tight != large) SideEffect { Type.tight = large }

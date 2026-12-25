@@ -42,18 +42,28 @@ import app.relay.work.ShareProvider
 import java.io.InputStream
 import java.nio.channels.SeekableByteChannel
 
+internal const val DELETED = "This was deleted."
+
+/** The file a page was opened on. When it goes meanwhile, deleted by its sender or run out, the page says so and closes ([mine]: whether it is in front). */
+@Composable
+internal fun rememberFile(id: Long, mine: (androidx.navigation3.runtime.NavKey?) -> Boolean): app.relay.core.FileRow? {
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    val now by remember(id) { a.dao.fileFlow(id).map { listOf(it) } }.collectAsStateWithLifecycle(null)
+    val gone = now != null && now!!.single() == null
+    LaunchedEffect(gone) { if (gone && mine(nav.stack.lastOrNull())) { a.say(DELETED); nav.back() } }
+    return now?.single()
+}
+
 /** One photo or video, held to the light, with the others of the same chat on the thread below. View-once files stand alone. */
 @Composable
 fun Viewer(file: Long, chat: String?) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    val row by remember(file) { a.dao.fileFlow(file) }.collectAsStateWithLifecycle(null)
-    val f = row
-    if (f == null) return Box(Modifier.fillMaxSize().background(Ui.c.bg))
-    if (chat == null) return Once(f)
+    if (chat == null) return Once(rememberFile(file) { (it as? Page.Viewer)?.file == file } ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg)))
     val all by remember(chat) { a.dao.looksFlow(chat) }.collectAsStateWithLifecycle(null)
     val list = all ?: return Box(Modifier.fillMaxSize().background(Ui.c.bg))
-    if (list.isEmpty()) { LaunchedEffect(Unit) { nav.back() }; return }
+    if (list.isEmpty()) { LaunchedEffect(Unit) { a.say(DELETED); nav.back() }; return }
     val start = remember { list.indexOfFirst { it.file.id == file }.coerceAtLeast(0) }
     val pager = rememberPagerState(start) { list.size }
     Lightbox(

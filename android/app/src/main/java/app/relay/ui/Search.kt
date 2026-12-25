@@ -61,7 +61,8 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     // Each answer knows what it was looked for with: "Nothing found" only once the words on screen were searched, never while that runs.
     var most by remember(text) { mutableIntStateOf(200) }
     val found by produceState("" to emptyList<Hit>(), text, most) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.chats.search(text, most = most + 1) }.getOrDefault(emptyList()) } }
-    val filed by produceState("" to emptyList<FileItem>(), text) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.engine.tx { findFiles(text.trim()) } }.getOrDefault(emptyList()) } }
+    var mostFiles by remember(text) { mutableIntStateOf(50) }
+    val filed by produceState("" to emptyList<FileItem>(), text, mostFiles) { value = if (text.isBlank()) text to emptyList() else { delay(120); text to runCatching { a.engine.tx { findFiles(text.trim(), mostFiles + 1) } }.getOrDefault(emptyList()) } }
     val hits = found.second; val files = filed.second
     val searched = found.first == text && filed.first == text
     val people = if (text.isBlank()) emptyList() else chats.filter { x -> x.shown.contains(text.trim(), true) || x.contact?.handle?.contains(text.trim().removePrefix("@"), true) == true }
@@ -86,8 +87,9 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
-                item { Section("Files") }
-                items(files, { "f" + it.file.id }) { f -> Box(woven()) { FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } } }
+                item { Section(if (files.size > mostFiles) "Files, the newest $mostFiles" else "Files") }
+                items(files.take(mostFiles), { "f" + it.file.id }) { f -> Box(woven()) { FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } } }
+                if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())
             if (text.isNotBlank() && none && (searched || part == 1)) item { Empty("Nothing found", "Try a shorter word, or another spelling.", Modifier.heightIn(max = 360.dp)) }

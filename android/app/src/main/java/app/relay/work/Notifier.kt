@@ -104,6 +104,16 @@ class Notifier(private val graph: Graph) {
         old.forEach { manager.deleteNotificationChannel(it.id) }
     }
 
+    /** A sound that was picked and then deleted from the phone would leave messages silent: the app's own takes its place, and the person is told. */
+    suspend fun lost(e: Engine, chat: Chat? = null) = withContext(Dispatchers.IO) {
+        for (k in listOf(MESSAGES, GROUPS, CALLS)) if (Tone.gone(app, e.settings.value.tone(k))) {
+            e.save { it.withTone(k, Voice.LOOM.key) }
+            if (k != CALLS) voiced(k, e.settings.value)
+            graph.words.tryEmit("The sound you chose for ${when (k) { CALLS -> "calls"; GROUPS -> "groups"; else -> "messages" }} is no longer on this phone. ${Voice.LOOM.title} plays instead.")
+        }
+        for (c in chat?.let(::listOf) ?: e.tx { chats() }) if (Tone.gone(app, c.tone)) e.chats.change(c.id) { it.copy(tone = Voice.LOOM.key, toneRound = it.toneRound + 1) }
+    }
+
     /** Whether Android's own settings have the last word: another sound, or no sound at all. */
     fun changed(kind: String, s: Settings): Boolean {
         val c = manager.getNotificationChannel(channel(kind, s)) ?: return false
@@ -144,6 +154,7 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { e.settings.map { it.messageRound to it.groupRound }.distinctUntilChanged().collect { voiced(MESSAGES, e.settings.value); voiced(GROUPS, e.settings.value) } }
         // One event that cannot be shown must not end all notifications after it.
         graph.scope.launch { e.events.collect { try { handle(e, it) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { x.printStackTrace() } } }
+        graph.scope.launch { lost(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
@@ -234,7 +245,8 @@ class Notifier(private val graph: Graph) {
         if (onScreen(e, m.chat) || m.kind == MessageKind.NOTICE) return
         val t = talkOf(e, m.chat, m.sender) ?: return
         if (t.list.isEmpty() || !heard(e, t.chat, mention)) return
-        post(e, t, quiet = false)
+        lost(e, t.chat)
+        post(e, talkOf(e, m.chat, m.sender) ?: return, quiet = false)
     }
 
     /**

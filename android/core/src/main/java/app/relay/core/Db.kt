@@ -384,10 +384,10 @@ interface Dao {
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
         WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND (:chat IS NULL AND m.chat $SHOWN OR m.chat=:chat) AND f.kind IN (:kinds) ORDER BY m.at DESC""") fun gallery(chat: String?, kinds: List<Int>): PagingSource<Int, FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message JOIN Chat h ON h.id=m.chat
-        WHERE m.deleted=0 AND f.once=0 AND h.locked=0 AND f.name LIKE '%' || :text || '%' ORDER BY m.at DESC LIMIT 50""") fun findFiles(text: String): List<FileItem>
+        WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND h.locked=0 AND INSTR(LOWER(f.name), LOWER(:text))>0 ORDER BY m.at DESC LIMIT :most""") fun findFiles(text: String, most: Int): List<FileItem>
     @Query("""SELECT f.*, m.at at, m.chat chat, m.sender sender, m.body body FROM FileRow f JOIN Message m ON m.guid=f.message
-        WHERE m.deleted=0 AND f.once=0 AND m.chat=:chat AND f.kind IN (0,1) ORDER BY m.at, f.id""") fun looksFlow(chat: String): Flow<List<FileItem>>
-    @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT 300") fun linksFlow(chat: String?): Flow<List<Message>>
+        WHERE m.deleted=0 AND m.away=0 AND f.once=0 AND m.chat=:chat AND f.kind IN (0,1) ORDER BY m.at, f.id""") fun looksFlow(chat: String): Flow<List<FileItem>>
+    @Query("SELECT * FROM Message WHERE (:chat IS NULL AND chat $SHOWN OR chat=:chat) AND deleted=0 AND $HERE AND kind=0 AND body LIKE '%http%://%' ORDER BY at DESC LIMIT :most") fun linksFlow(chat: String?, most: Int): Flow<List<Message>>
     @Query("SELECT h.* FROM Chat h JOIN Member m ON m.chat=h.id WHERE m.who=:who AND h.`left`=0 AND h.locked=0") fun groupsWith(who: String): Flow<List<Chat>>
     @Query("SELECT * FROM FileRow WHERE id=:id") fun fileFlow(id: Long): Flow<FileRow?>
     @Query("SELECT COALESCE(SUM(size),0) FROM FileRow WHERE path IS NOT NULL AND state=2") fun storageFlow(): Flow<Long>
@@ -451,7 +451,7 @@ interface Dao {
     @Upsert fun put(x: CallRow)
     @Query("SELECT * FROM CallRow WHERE id=:id") fun call(id: String): CallRow?
     @Query("""SELECT CallRow.*, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
-        FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id WHERE h.locked=0 ORDER BY startedAt DESC LIMIT 500""") fun callsFlow(): Flow<List<CallItem>>
+        FROM CallRow JOIN Chat h ON h.id=CallRow.chat LEFT JOIN Contact c ON c.id=h.id WHERE h.locked=0 ORDER BY startedAt DESC LIMIT :most""") fun callsFlow(most: Int): Flow<List<CallItem>>
     @Query("SELECT COUNT(*) FROM CallRow WHERE seen=0 AND chat $SHOWN") fun missedFlow(): Flow<Int>
     @Query("UPDATE CallRow SET seen=1") fun callsSeen()
     @Query("DELETE FROM CallRow") fun dropCalls()

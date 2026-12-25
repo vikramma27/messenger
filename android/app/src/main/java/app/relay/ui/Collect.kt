@@ -145,7 +145,8 @@ fun ListPage(id: String) {
     val list = l
     if (list?.kind == app.relay.core.Shared.NOTE) return NotePage(list)
     val bucket = list?.kind == app.relay.core.Shared.BUCKET
-    LaunchedEffect(list?.gone) { if (list?.gone == true) { a.say("The list was deleted."); nav.back() } }
+    var there by remember { mutableStateOf(false) } // it was here: its chat may be erased while the page is open
+    LaunchedEffect(list == null, list?.gone) { if (list != null) there = true; if (list?.gone == true || list == null && there) { a.say("The list was deleted."); nav.back() } }
     fun add() {
         val t = text.trim().take(500)
         if (t.isEmpty() || list == null) return

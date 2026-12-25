@@ -180,6 +180,7 @@ internal class Needle(private val cap: Int, seed: Int) {
 /** One thread on the stage: who, their needle, and how it ends. */
 private class Slot {
     var id: String? = null
+    var dye: Dye? = null
     var kind = Writes.TEXT
     var heard = 0L
     var heardAt = SOON // frame time when [heard] changed
@@ -216,9 +217,11 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
     var frame by remember { mutableLongStateOf(0L) }
     var used by remember { mutableIntStateOf(0) }
     val height = remember { Animatable(0f) }
-    val dyes = (0 until MAX).map { i -> writers.getOrNull(i)?.let { if (group) dyeOf(it.id) else Ui.dye } ?: Ui.dye }
+    // Everybody keeps their colour as long as they write, whoever gave the last sign.
+    val own = Ui.dye
+    val dyes = writers.associate { it.id to if (group) dyeOf(it.id) else own }
     val ground = Ui.dye.ground
-    val tint = if (group && writers.isNotEmpty()) dyeOf(writers[0].id).tint else Ui.dye.tint
+    val tint = if (group && writers.isNotEmpty()) dyeOf(writers.minOf { it.id }).tint else Ui.dye.tint
 
     // Who is on the stage: new threads come in, those gone leave (drawn back) or are taken by their message.
     @Suppress("UNUSED_VARIABLE") val takes = hand.taken.size // read here, so a taken thread is seen at once
@@ -233,6 +236,7 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
                 it.id = w.id; it.bornAt = SOON; it.heardAt = SOON; it.heard = w.heard; it.seed = (w.id.hashCode() and 0xffff) / 65535f
                 it.needle = Needle(CAP, w.id.hashCode() xor w.heard.toInt()).also { n -> if (still) n.fill(11) }
             } ?: return@forEach
+            s.dye = dyes[w.id]
             s.leftAt = -1L; s.kind = w.kind; s.needle.pace = w.pace; s.needle.undo = w.undo && !still
             if (s.heard != w.heard) { s.heard = w.heard; s.heardAt = SOON }
         }
@@ -277,7 +281,7 @@ fun TypingBubble(writers: List<Writer>, group: Boolean, hand: Handover = remembe
             val t = if (still) Long.MAX_VALUE / 4 + used else frame
             stage.size(this)
             clipRect(top = size.height - tall().dp.toPx() - 2.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
-                if (rtl) scale(-1f, 1f) { stage.draw(this, slots, dyes, tint, ground, c.dark, t, still) } else stage.draw(this, slots, dyes, tint, ground, c.dark, t, still)
+                if (rtl) scale(-1f, 1f) { stage.draw(this, slots, own, tint, ground, c.dark, t, still) } else stage.draw(this, slots, own, tint, ground, c.dark, t, still)
             }
         }
         if (names.isNotEmpty()) Say(names, Type.caption, Modifier.align(Alignment.TopStart).padding(start = LEFT + W + 10.dp, top = TOP + 10.dp).graphicsLayer { alpha = (tall() / ROW.value).coerceIn(0f, 1f) }, dyes[0].solid, 1)
@@ -311,7 +315,7 @@ private class Stage {
 
     private val start get() = Offset(LEFT.value * d, TIE_Y.value * d)
 
-    fun draw(s: DrawScope, slots: Array<Slot>, dyes: List<Dye>, tint: Color, ground: Color, dark: Boolean, t: Long, still: Boolean) = with(s) {
+    fun draw(s: DrawScope, slots: Array<Slot>, own: Dye, tint: Color, ground: Color, dark: Boolean, t: Long, still: Boolean) = with(s) {
         translate(0f, size.height - ROW.toPx()) {
             var any = 0
             slots.forEach { if (it.used()) any++ }
@@ -324,7 +328,7 @@ private class Stage {
             var k = 0
             slots.forEachIndexed { i, sl ->
                 if (!sl.used()) return@forEachIndexed
-                val dye = dyes[i].solid
+                val dye = (sl.dye ?: own).solid
                 val pull = if (sl.leftAt < 0) 0f else ((t - sl.leftAt) / 300f).coerceIn(0f, 1f)
                 val grow = if (still) 1f else if (sl.bornAt == SOON) 0f else ((t - sl.bornAt) / 260f).coerceIn(0f, 1f)
                 lead(this, knotAt, k, any, dye, grow, if (sl.kind != Writes.TEXT && sl.leftAt >= 0) 1f - pull else 1f)
@@ -334,7 +338,7 @@ private class Stage {
                 }
                 k++
             }
-            knot(knotAt, dyes[0].solid, ground, open = true)
+            knot(knotAt, (slots.firstOrNull { it.used() }?.dye ?: own).solid, ground, open = true)
         }
     }
 

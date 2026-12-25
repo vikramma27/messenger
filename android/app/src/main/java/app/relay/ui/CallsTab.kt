@@ -15,8 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,12 +37,16 @@ import app.relay.core.CallEnd
 import app.relay.core.CallItem
 import app.relay.core.CallNote
 
+/** So many calls are read at once. */
+internal const val MANY_CALLS = 500
+
 @Composable
 fun CallsTab() {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val all by remember { a.dao.callsFlow() }.collectAsStateWithLifecycle(null)
+    var most by rememberSaveable { mutableIntStateOf(MANY_CALLS) }
+    val all by remember(most) { a.dao.callsFlow(most + 1) }.collectAsStateWithLifecycle(null)
     val call = rememberCaller()
     var missed by remember { mutableStateOf(false) }
     var new by remember { mutableStateOf(false) }
@@ -64,7 +70,7 @@ fun CallsTab() {
                 all!!.isEmpty() && open.isNotEmpty() -> Unit
                 all!!.isEmpty() -> Empty("No calls yet", "Voice and video calls go straight from phone to phone, encrypted.", action = "New call") { new = true }
                 list.isEmpty() -> Empty("Nothing missed", "Calls you did not answer appear here.")
-                else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list, { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } } }
+                else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { items(list.take(most), { it.call.id }) { x -> CallLine(x, moment(c, x.call.startedAt), { nav.go(Page.Info(x.call.chat)) }) { call(x.call.chat, x.call.video) } }; if (all!!.size > most) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += MANY_CALLS } } }
             }
         }
         if (all?.isNotEmpty() == true) Fab(R.drawable.ic_call, "New call", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }

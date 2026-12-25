@@ -53,10 +53,13 @@ internal object Export {
                         f.once -> words += "(a view-once ${what(f)}, not exported)"
                         f.state != FileState.READY || f.path == null -> { left++; words += "(${what(f)} not on this phone)" }
                         else -> {
+                            // A file that cannot be read is named among those that are missing; it does not stop the others.
+                            val from = runCatching { e.media.open(f) }.getOrNull()
+                            if (from == null) { left++; words += "(${what(f)} could not be read)"; continue }
                             n++
                             val name = "media/%04d-%s".format(n, safe(f))
                             zip.putNextEntry(ZipEntry(name))
-                            e.media.open(f).use { it.copyTo(zip, 1 shl 16) }
+                            from.use { it.copyTo(zip, 1 shl 16) }
                             zip.closeEntry()
                             words += "<$name>"
                         }
@@ -94,7 +97,8 @@ internal fun ExportItem(chat: String) {
         a.graph.lock.returned(u != null)
         if (u != null) a.run {
             say("The chat is being exported.")
-            val left = withContext(Dispatchers.IO) { c.contentResolver.openOutputStream(u)!!.use { Export.write(engine, chat, it) } }
+            val left = try { withContext(Dispatchers.IO) { c.contentResolver.openOutputStream(u)!!.use { Export.write(engine, chat, it) } } }
+                catch (x: Exception) { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }; throw x } // half a zip helps nobody
             say(if (left == 0) "The chat was exported." else "The chat was exported. $left files were not on this phone and are not in it.")
         }
     }

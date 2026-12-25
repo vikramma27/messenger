@@ -131,6 +131,9 @@ abstract class Playback {
     var loop by mutableStateOf(false); protected set
     var muted by mutableStateOf(false); protected set
 
+    /** Something else has the sound for a moment, such as a short call: it goes on after it, unless the page was left or somebody paused it. */
+    var hushed = false
+
     abstract fun play()
     abstract fun pause()
     abstract fun seek(to: Long)
@@ -142,7 +145,7 @@ abstract class Playback {
     open suspend fun frame(at: Long, side: Int): Bitmap? = null
     abstract fun release()
 
-    fun toggle() { if (playing) pause() else play() }
+    fun toggle() { hushed = false; if (playing) pause() else play() }
     fun skip(by: Long) = seek((at + by).coerceIn(0L, length.coerceAtLeast(0L)))
 }
 
@@ -231,7 +234,10 @@ object Resume {
         if (at < 3_000 || length in 1..at + 3_000) e.remove(key) else e.putLong(key, at)
         // Only the newest ones: a small list, not a history.
         val all = prefs(c).all
-        if (all.size > 200) all.keys.take(all.size - 200).forEach(e::remove)
+        val times = c.getSharedPreferences("films.at", Context.MODE_PRIVATE)
+        val t = times.edit().putLong(key, System.currentTimeMillis())
+        if (all.size > 200) all.keys.filter { it != key }.sortedBy { times.getLong(it, 0) }.take(all.size - 200).forEach { e.remove(it); t.remove(it) }
+        t.apply()
         e.apply()
     }
 }
@@ -293,7 +299,7 @@ fun VideoStage(
     fun note() { if (keep != null && pb.ready) Resume.keep(c, keep, if (pb.ended) pb.length else pb.at, pb.length) }
     LaunchedEffect(pb.playing, pb.ended) { if (!pb.playing) note() }
     DisposableEffect(Unit) { onDispose { note() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (pb.playing) pb.pause() } // not on pause: the small window keeps playing
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { pb.hushed = false; if (pb.playing) pb.pause() } // not on pause: the small window keeps playing
     if (pb.playing) KeepScreenOn()
     MediaHooks(pb, front && pb.ready, title)
     FullScreen(full && front, pb.aspect)
@@ -660,21 +666,20 @@ private fun MediaHooks(pb: Playback, on: Boolean, title: String) {
 
 private class Hooks(private val c: Context, private val pb: Playback, title: String) {
     private val sound = c.getSystemService(AudioManager::class.java)
-    private var back = false
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
         .setWillPauseWhenDucked(false)
         .setOnAudioFocusChangeListener { when (it) {
-            AudioManager.AUDIOFOCUS_LOSS -> { back = false; pb.pause() }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { back = pb.playing; pb.pause() }
-            AudioManager.AUDIOFOCUS_GAIN -> { if (back) pb.play(); back = false }
+            AudioManager.AUDIOFOCUS_LOSS -> { pb.hushed = false; pb.pause() }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> { pb.hushed = pb.playing; pb.pause() }
+            AudioManager.AUDIOFOCUS_GAIN -> { if (pb.hushed) pb.play(); pb.hushed = false }
         } }.build()
     private var holding = false
     private val session = runCatching { MediaSession(c, "film").apply {
         setCallback(object : MediaSession.Callback() {
             override fun onPlay() = pb.play()
-            override fun onPause() = pb.pause()
-            override fun onStop() = pb.pause()
+            override fun onPause() { pb.hushed = false; pb.pause() }
+            override fun onStop() { pb.hushed = false; pb.pause() }
             override fun onSeekTo(pos: Long) = pb.seek(pos)
             override fun onFastForward() = pb.skip(10_000)
             override fun onRewind() = pb.skip(-10_000)

@@ -79,7 +79,14 @@ class Turn(val task: Task, val shown: String, val source: String, val chat: Stri
     var job: Job? = null
 }
 
-private object Talk { val turns = mutableStateListOf<Turn>() } // survives a change of tab, is gone with the app
+internal object Talk { // survives a change of tab, is gone with the app
+    val turns = mutableStateListOf<Turn>()
+    /** What was said about chats that are hidden or gone by now goes with them. */
+    fun forget(gone: (String) -> Boolean) {
+        turns.filter { it.chat?.let(gone) == true }.forEach { it.job?.cancel(); turns -= it }
+        turns.forEach { t -> if (t.found.any { gone(it.message.chat) }) t.found = t.found.filterNot { gone(it.message.chat) } }
+    }
+}
 
 /** What to say when no answer came. */
 internal fun refusal(x: Exception) = when ((x as? Own.Refused)?.why) {
@@ -112,8 +119,8 @@ fun AssistantTab() {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val mind by brain.mind.collectAsStateWithLifecycle()
     val scope by brain.scope.collectAsStateWithLifecycle()
-    var text by remember { mutableStateOf("") }
-    var task by remember { mutableStateOf(Task.ASK) }
+    var text by rememberSaveable { mutableStateOf("") } // waits through the lock and a visit to the settings
+    var task by rememberSaveable { mutableStateOf(Task.ASK) }
     var pick by remember { mutableStateOf<Task?>(null) }
     val turns = Talk.turns
     val at = rememberLazyListState()
@@ -167,7 +174,7 @@ fun AssistantTab() {
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.canHear) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
+                Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
                 if (last?.busy == true) IconBtn(R.drawable.ic_close, "Stop", tint = Ui.c.ink) { last.job?.cancel() }
                 else Box(Modifier.padding(start = 8.dp, bottom = 3.dp).size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface3 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Send") { send(task, text.trim(), scope.takeIf { task == Task.ASK }); text = "" }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
@@ -218,17 +225,21 @@ private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (Stri
 /** Where an answer comes from. A tap opens the message in its chat. */
 @Composable
 private fun Found(all: List<Hit>) {
+    val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
     var more by remember(all) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(start = 32.dp), Arrangement.spacedBy(6.dp)) {
         Say(if (all.size == 1) "From one message" else "From ${all.size} messages", Type.captionBold, color = Ui.c.text2)
-        (if (more) all else all.take(3)).forEach { h ->
+        (if (more) all else all.take(3)).forEach { h -> androidx.compose.runtime.key(h.message.id) {
+            // Read again: a message that was deleted or changed since does not stay readable here.
+            val now by remember(h.message.guid) { a.dao.messageFlow(h.message.guid) }.collectAsStateWithLifecycle(null, minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+            val body = now?.message?.let { if (it.deleted || it.away > 0) "Message deleted" else it.body }.orEmpty()
             Column(Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface2).clickable(onClickLabel = "Open the message") { nav.talk(h.message.chat, h.message.guid) }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
                 Say(listOfNotNull(h.title, (if (h.message.mine) "You" else h.senderName)?.takeIf { it != h.title }, dayAndTime(c, h.message.at)).joinToString(" · "), Type.caption, color = Ui.c.text2, lines = 1)
-                Say(h.message.body, Type.bodySmall, lines = 2)
+                Say(body, Type.bodySmall, lines = 2)
             }
-        }
+        } }
         if (all.size > 3) Chip(if (more) "Fewer" else "All ${all.size}", false) { more = !more }
     }
 }

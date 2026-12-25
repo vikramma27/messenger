@@ -86,7 +86,7 @@ fun GiveCardPage(chat: String) {
     val kept = rememberKept("card/$chat", PersonCard.serializer().nullable) { null } // what is being filled in waits through the lock
     var card by kept::value
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(null)
-    val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
+    val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> a.graph.lock.returned(r.data?.data != null); r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
     androidx.activity.compose.BackHandler(card != null) { card = null }
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -96,7 +96,7 @@ fun GiveCardPage(chat: String) {
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
-                try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
+                a.graph.lock.trip(); try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
             } }
             item { Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } }
             if (friends.isNotEmpty()) item { Section("People you know") }

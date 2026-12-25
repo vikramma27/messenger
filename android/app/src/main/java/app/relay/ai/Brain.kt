@@ -155,6 +155,9 @@ class Models(c: Context, private val http: OkHttpClient = OkHttpClient.Builder()
     /** Every model whose file is complete. */
     fun here(): List<Model> = dir.list().orEmpty().filter { it.endsWith(".litertlm") }.mapNotNull { find(it.removeSuffix(".litertlm")) }
 
+    /** Every model that was begun and is not complete, also one that is on no list any more. */
+    fun begun(): List<Model> = dir.list().orEmpty().filter { it.endsWith(".part") }.mapNotNull { find(it.removeSuffix(".part")) }
+
     suspend fun fetch(m: Model, onShare: (Float) -> Unit) = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val part = File(dir, "${m.id}.part")

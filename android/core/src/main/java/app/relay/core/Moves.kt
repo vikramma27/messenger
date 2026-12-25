@@ -71,6 +71,9 @@ internal class Moves(private val e: Engine) {
             swap("UPDATE CallRow SET chat=? WHERE chat=?")
             swap("UPDATE CallRow SET caller=? WHERE caller=?")
             swap("UPDATE ListRow SET chat=? WHERE chat=?")
+            swap("UPDATE OR REPLACE InFolder SET chat=? WHERE chat=?")
+            // The people a reminder is for, one after the other with commas between.
+            execSQL("UPDATE Nudge SET people=TRIM(REPLACE(','||people||',', ','||?||',', ','||?||','), ',') WHERE INSTR(','||people||',', ','||?||',')>0", arrayOf<Any>(old, new, old))
             swap("UPDATE ListItem SET who=? WHERE who=?")
             swap("UPDATE ListRow SET bodyWho=? WHERE bodyWho=?")
             swap("UPDATE Nudge SET chat=? WHERE chat=?")

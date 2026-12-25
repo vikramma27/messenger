@@ -156,7 +156,15 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
-        scope.launch { e.events.collect { if (it is Event.Emptied) voice.drafts.drop(it.chat) } } // a voice draft goes with the chat
+        scope.launch { e.events.collect { if (it is Event.Emptied) { // a voice draft goes with the chat, and its wallpaper when it is gone altogether
+            voice.drafts.drop(it.chat)
+            if (e.tx { chat(it.chat) } == null) app.relay.ui.Walls.of(app).clear(it.chat)
+        } } }
+        scope.launch { e.dao.seenFlow().collect { all ->
+            val open = all.filter { !it.hidden }.mapTo(HashSet()) { it.id }
+            app.relay.ui.Talk.forget { it !in open }
+            if (assistant.scope.value?.first?.let { it !in open } == true) assistant.scope.value = null
+        } }
         delivery.start(e)
         // Connected while the app is on screen (and a moment after), during calls, uploads, live location and after a wake-up.
         // In the background only when Google does not wake this phone and the person wants messages at once: the own line.

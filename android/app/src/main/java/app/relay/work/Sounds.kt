@@ -43,6 +43,10 @@ object Tone {
     /** A sound picked on this phone may be deleted later, or belong to another phone when a backup comes back. */
     fun readable(c: Context, tone: String) = !tone.startsWith("content:") || runCatching { c.contentResolver.openAssetFileDescriptor(Uri.parse(tone), "r")!!.close() }.isSuccess
 
+    /** It was picked on this phone and is not there any more. One this app merely may not read is another matter: Android itself may still play it. */
+    fun gone(c: Context, tone: String): Boolean = tone.startsWith("content:") && try { c.contentResolver.openAssetFileDescriptor(Uri.parse(tone), "r")?.close(); false }
+        catch (_: java.io.FileNotFoundException) { true } catch (_: Exception) { false }
+
     fun title(c: Context, tone: String, ring: Boolean): String = when (tone) {
         SILENT -> "Silent"
         PHONE -> if (ring) "The phone's ringtone" else "The phone's sound"

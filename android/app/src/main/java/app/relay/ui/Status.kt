@@ -105,7 +105,7 @@ fun NewStatusPage(camera: Boolean) {
         if (new.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.addAll(StatusWho.hidden(w, new) - hidden.toSet()); known.addAll(new) } // as chosen under "Who sees my status"
         primed = true
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) { files.clear(); files.addAll(it) } }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { a.graph.lock.returned(it.isNotEmpty()); if (it.isNotEmpty()) { files.clear(); files.addAll(it) } }
     var gone by remember { mutableStateOf(false) }
     fun leave(keep: Boolean = false) { if (gone) return; gone = true; if (!keep) files.forEach(::drop); nav.back() } // what is sent is still being made from the camera's file
     @Composable
@@ -131,7 +131,7 @@ fun NewStatusPage(camera: Boolean) {
                     IconBtn(R.drawable.ic_close, "Close", tint = Color.White) { leave() }
                     Say("New status", Type.titleSmall, Modifier.weight(1f), Color.White)
                     IconBtn(R.drawable.ic_palette, "Another colour", tint = Color.White) { style = (style + 1) % Day.dyes.size }
-                    IconBtn(R.drawable.ic_photo_library, "Choose photos or videos", tint = Color.White) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+                    IconBtn(R.drawable.ic_photo_library, "Choose photos or videos", tint = Color.White) { a.graph.lock.trip(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                     IconBtn(R.drawable.ic_photo_camera, "Camera", tint = Color.White) { shoot = true }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(28.dp), Alignment.Center) {

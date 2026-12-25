@@ -74,7 +74,7 @@ fun ModelList(s: Settings) {
     val best = remember(all) { Catalogue.best(all, brain.memory) }
     val here = remember(mind, all) { (brain.models.here() + all.filter { brain.models.has(it) }).distinctBy { it.id } }
     // Half downloaded and stopped: shown with a way to remove what is there.
-    val begun = remember(mind, all) { all.filter { m -> here.none { it.id == m.id } && busy?.id != m.id && brain.models.started(m) > 0 } }
+    val begun = remember(mind, all) { (all + brain.models.begun()).distinctBy { it.id }.filter { m -> here.none { it.id == m.id } && busy?.id != m.id && brain.models.started(m) > 0 } }
     val (fits, big) = all.filter { m -> here.none { it.id == m.id } && begun.none { it.id == m.id } }.partition { it.memory <= brain.memory }
     here.forEach { ModelRow(it, it.name == name, true, it.id == best?.id, true, busy, { drop = it }) { a.run { brain.choose(it.id) } } }
     begun.forEach { m -> ModelRow(m, false, false, m.id == best?.id, m.memory <= brain.memory, busy, { drop = m }, begun = true) { load = m } }

@@ -360,10 +360,12 @@ private fun Links(chat: String?) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    val all by remember { a.dao.linksFlow(chat) }.collectAsStateWithLifecycle(emptyList())
-    val rows = remember(all) { all.flatMap { m -> links(m.body).map { it.value to m } } }
+    var most by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(300) }
+    val all by remember(most) { a.dao.linksFlow(chat, most + 1) }.collectAsStateWithLifecycle(emptyList())
+    val rows = remember(all) { all.take(most).flatMap { m -> links(m.body).map { it.value to m } } }
     if (rows.isEmpty()) Empty("Nothing yet", "Links from this chat appear here.")
-    else LazyColumn(Modifier.fillMaxSize()) { items(rows) { (url, m) ->
+    else LazyColumn(Modifier.fillMaxSize()) { items(rows + if (all.size > most) listOf(null) else emptyList()) { row ->
+        val (url, m) = row ?: return@items Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 300 }
         Item(url.substringAfter("://").trimEnd('/'), dayAndTime(c, m.at), R.drawable.ic_link, onLong = { nav.talk(m.chat, m.guid) }, end = { IconBtn(R.drawable.ic_chat_bubble, "Show in chat", tint = Ui.c.text3, size = 20.dp) { nav.talk(m.chat, m.guid) } }) {
             if (runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.isFailure) a.say("There is no browser on this phone.")
         }
