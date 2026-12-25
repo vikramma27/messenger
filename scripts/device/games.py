@@ -262,7 +262,7 @@ def tablewindow():
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
     def end():
         front(A)
-        if find('End the call'): press('End the call') # at the table the call's buttons are on my own picture
+        if find('End the call'): tap('End the call') # at the table the call's buttons are on my own picture
         else: callpage(A); press('End')
         time.sleep(4)
     call('Video call')
