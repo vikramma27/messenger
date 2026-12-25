@@ -6,6 +6,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -147,6 +152,8 @@ private fun BottomBar(nav: Nav) {
     val at by animateFloatAsState(spots.indexOf(nav.tab).coerceAtLeast(0).toFloat(), Motion.sag(still), label = "sag")
     val pluck = rememberPluck()
     LaunchedEffect(nav.tab) { if (!still) { delay(200); pluck.go() } }
+    val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } / spots.size
+    val letters = letters(room - 8.dp)
     Row(
         Modifier.fillMaxWidth().background(c.bg).drawBehind {
             val x = size.width * (2 * at + 1) / (2 * spots.size)
@@ -161,13 +168,14 @@ private fun BottomBar(nav: Nav) {
             drawCircle(c.ink, f(3.5f), Offset(x, f(9.5f)))
         }.navigationBarsPadding().height(BAR).selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
-    ) { spots.forEach { s -> Place(s, nav.tab == s, n[s], Modifier.weight(1f).fillMaxHeight()) { nav.tab = s } } }
+    ) { spots.forEach { s -> Place(s, nav.tab == s, n[s], letters, Modifier.weight(1f).fillMaxHeight()) { nav.tab = s } } }
 }
 
 @Composable
 fun Rail(nav: Nav) {
     val c = Ui.c
     val n = signs()
+    val letters = letters(72.dp)
     val tops = remember { mutableStateMapOf<Spot, Float>() }
     val y by animateFloatAsState(tops[nav.tab] ?: 0f, Motion.sag(Ui.still), label = "sag")
     Column(
@@ -180,26 +188,42 @@ fun Rail(nav: Nav) {
     ) {
         Fab(R.drawable.ic_edit, "New chat") { nav.tab = Spot.CHATS; nav.go(Page.NewChat) }
         Spacer(Modifier.height(8.dp))
-        spots().forEach { s -> Place(s, nav.tab == s, n[s], Modifier.width(80.dp).height(68.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = s } }
+        spots().forEach { s -> Place(s, nav.tab == s, n[s], letters, Modifier.width(80.dp).height(68.dp).onGloballyPositioned { tops[s] = it.positionInRoot().y + it.size.height / 2f }) { nav.tab = s } }
         Spacer(Modifier.weight(1f))
         MyFace(40) { nav.go(Page.You) }
     }
 }
 
+private fun placeStyle(size: TextUnit, on: Boolean) = Type.labelSmall.copy(fontSize = size, lineHeight = size * 1.35f, fontWeight = FontWeight(if (on) 680 else 500), textAlign = TextAlign.Center)
+
+/** One size for all the places: the bar keeps its height at every text size, and the longest word stays clear of its neighbour and of the edge. */
 @Composable
-private fun Place(d: Spot, on: Boolean, sign: Sign?, modifier: Modifier, onClick: () -> Unit) {
+private fun letters(room: Dp): TextUnit {
+    val d = LocalDensity.current
+    val measure = rememberTextMeasurer()
+    val spots = spots()
+    return remember(d, room, spots) {
+        with(d) {
+            val px = minOf(13.sp.toPx(), 15.dp.toPx())
+            val widest = spots.maxOf { measure.measure(it.label, placeStyle(px.toSp(), true), maxLines = 1, softWrap = false).size.width }
+            (px * minOf(1f, room.toPx() / widest)).toSp()
+        }
+    }
+}
+
+@Composable
+private fun Place(d: Spot, on: Boolean, sign: Sign?, letters: TextUnit, modifier: Modifier, onClick: () -> Unit) {
     val c = Ui.c
     val n = sign?.n ?: 0
     val said = d.label + when { n > 0 -> ", $n new"; sign?.dot != null -> ", ${sign.dot}"; else -> "" }
     val tap = haptics()
-    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 15.dp.toPx()).toSp() } // the bar keeps its height at every text size, and "Assistant" its last letter
     Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 30.dp), Alignment.Center) {
             Glyph(if (on) d.on else d.icon, tint = if (on) c.text else c.text2)
             if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(0.dp, (-4).dp).clip(Shape.full).background(c.bg).padding(2.dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Shape.full).background(c.ink).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics { }, color = c.onInk, style = Type.meta.copy(fontSize = px * 0.88f, fontWeight = FontWeight(650))) }
             if (sign?.dot != null) Box(Modifier.align(Alignment.TopEnd).offset((-12).dp, 1.dp).size(9.dp).clip(Shape.full).background(c.dyes[0].solid))
         }
-        Whole(d.label, Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500), textAlign = TextAlign.Center), Modifier.clearAndSetSemantics { }, if (on) c.text else c.text2)
+        Whole(d.label, placeStyle(letters, on), Modifier.clearAndSetSemantics { testTag = "place" }, if (on) c.text else c.text2)
     }
 }
 

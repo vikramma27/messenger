@@ -37,6 +37,7 @@ import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.Spot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -249,4 +250,15 @@ class EvenTest {
         go(Page.GiveCard(other.id)); rule.see("From your address book"); rule.see("Type it in"); rule.shot("even-give-card")
         even("both ways to give a card", box("From your address book").left, box("Type it in").left)
     }
+
+    /** With large letters on a narrow phone the last name touched the edge of the screen. All five have one size and air on both sides. */
+    private fun air(scale: Float) {
+        rule.work { e.save { it.copy(textScale = scale) } }; rule.waitForIdle(); rule.shot("even-bar-$scale")
+        val wide = rule.activity.window.decorView.width / dense
+        val names = rule.onAllNodes(hasTestTag("place"), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.inDp() }.sortedBy { it.left }
+        assertEquals("$names", 5, names.size)
+        assertTrue("the edges, $scale: $names", names.first().left >= 3f && names.last().right <= wide - 3f)
+        names.zipWithNext { a, b -> assertTrue("$scale: $a beside $b", b.left - a.right >= 4f); even("one size", a.height, b.height) }
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theNamesInTheBarKeepAirToTheEdge() { air(1f); air(2f); rule.runOnUiThread { rule.activity.nav!!.tab = Spot.ASSISTANT }; air(2f) }
 }
