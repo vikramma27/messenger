@@ -524,8 +524,8 @@ class Media internal constructor(private val e: Engine) {
             after { e.files.drop(now.path) }
             message(now.message)?.takeIf { !it.mine }?.let { m ->
                 val group = chat(m.chat)?.takeIf { it.kind == ChatKind.GROUP }?.id
-                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group) }
-                with(e.chats) { sync(OnceOpened(m.guid)) }
+                // With the chat it belongs to: only so do this person's other phones hear it too, and take their copy away.
+                with(e) { post(OnceOpened(m.guid), listOf(m.sender), group = group, chat = m.chat) }
             }
             bytes
         }

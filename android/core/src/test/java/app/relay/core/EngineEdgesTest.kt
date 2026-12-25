@@ -97,11 +97,30 @@ class EngineEdgesTest {
         assertTrue("now it can go", a.e.media.free(a.e.dao.files(g)) > 0)
     }
 
+    private suspend fun Phone.once() = e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(ByteArray(3_000) { 7 }) }
+
+    @Test fun aPhotoToBeSeenOnceIsSeenOnceOnAllPhonesTogether() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c); befriend(b, c)
+        val n = phone("Tablet"); link(b, n); n.online()
+        val group = a.e.chats.createGroup("Family group", listOf(b.id, c.id))
+        until("everybody is in it") { listOf(b, n, c).all { it.e.dao.chat(group) != null } }
+        for (chat in listOf(b.id, group)) {
+            val g = a.e.chats.send(chat, "", listOf(a.once()))
+            until("on both phones") { listOf(b, n).all { it.e.dao.files(g).isNotEmpty() } }
+            for (p in listOf(b, n)) assertEquals(FileState.READY, p.e.media.fetch(p.e.dao.files(g).single().id))
+            val there = n.e.dao.files(g).single()
+            assertNotNull(b.e.media.lookOnce(b.e.dao.files(g).single()))
+            until("the tablet lets go of it") { n.e.dao.files(g).single().let { it.opened && it.state == FileState.GONE && it.path == null } }
+            assertNull(n.e.media.lookOnce(there))
+            until("the sender reads Opened") { a.e.dao.files(g).single().opened }
+        }
+    }
+
     /** It is still on its way to the tablet while it is opened, and burned, on the phone. */
     @Test fun aPhotoToBeSeenOnceIsNotReadableAgainOnTheOtherPhone() = runBlocking {
         val (a, b) = pair()
         val n = phone("Tablet"); link(b, n); n.online()
-        val g = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(ByteArray(3_000) { 7 }) }))
+        val g = a.e.chats.send(b.id, "", listOf(a.once()))
         until("on both phones") { listOf(b, n).all { it.e.dao.files(g).isNotEmpty() } }
         val id = n.e.dao.files(g).single().id
         val at = CompletableDeferred<Unit>(); val go = java.util.concurrent.CountDownLatch(1)
