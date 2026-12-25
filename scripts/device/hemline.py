@@ -37,8 +37,8 @@ def sew(patches, at, side, drawn=False):
     x1, y1, x2, y2 = {'top': (l, t, r, t), 'bottom': (l, b, r, b), 'left': (l, t, l, b), 'right': (r, t, r, b)}[side]
     sh(f'input swipe {x1} {y1} {x2} {y2} 350' if drawn else f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
 def mine(s):
-    """The words below the cloth, or the seat: in a call the keys are small and only the seat says it."""
-    return 'Your turn' in s or 'Sew another line' in s or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
+    """The words below the cloth, or the seat: in a call the keys are small, and while the call is on hold the seats are covered."""
+    return any(x in s for x in ('Your turn', 'Sew another line', 'Touch between two pins')) or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
 def turn(s=40):
     """Waits until this phone may sew or the game is over; gives the cloth then, or None."""
     end = time.time() + s
