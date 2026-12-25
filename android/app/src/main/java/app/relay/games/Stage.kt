@@ -491,7 +491,7 @@ fun GameStage(
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                seats?.invoke()
+                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp) away else Modifier)) { seats() } // on a phone on its side the result covers them
                 if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }

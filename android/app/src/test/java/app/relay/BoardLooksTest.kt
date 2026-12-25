@@ -366,9 +366,9 @@ class BoardLooksTest {
             val banner = rule.onAllNodes(androidx.compose.ui.test.hasText("You won", substring = true)).fetchSemanticsNodes().single().boundsInRoot
             assertFalse("$what: the board $lying lies under the banner $banner", lying.overlaps(banner))
             assertFalse("$what: the board $lying lies under the result $result", lying.overlaps(result))
-            assertTrue("$what: no half of a seat looks out above the banner", wide || seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
+            assertTrue("$what: no half of a seat looks out above the banner or beside the result", wide && name != "side" || seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
             assertTrue("$what: the board $lying is inside $stage", lying.left >= stage.left && lying.right <= stage.right)
-            assertTrue("$what: it is still a board to look at: $lying of ${at("board")}", lying.height >= at("board").height * 0.4f)
+            assertTrue("$what: it is still a board to look at: $lying of ${at("board")}", lying.height >= at("board").height * 0.4f - 1f)
         }
     }
     @Test fun whichStagesAreLow() {

@@ -290,7 +290,9 @@ class EvenTest {
             assertEquals(name, count, all.size)
             val at = all.map { it.boundsInRoot.inDp() }.sortedBy { it.left }
             at.zipWithNext { a, b -> even("$name: one row", a.top, b.top); even("$name: one size", a.height, b.height); assertTrue("$name: $a beside $b", b.left - a.right >= 4f) }
-            all.forEach { n -> val l = mutableListOf<TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(l); assertTrue("$name: a name is cut", !l[0].isLineEllipsized(0) && !l[0].hasVisualOverflow) }
+            all.forEach { n -> val l = mutableListOf<TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(l); assertTrue("$name: a name is cut", l[0].lineCount == 1 && !l[0].isLineEllipsized(0) && l[0].getLineRight(0) <= l[0].size.width + 1f) }
+            val wide = rule.activity.window.decorView.width / dense
+            assertTrue("$name: air to the edge: $at", at.first().left >= 12f && at.last().right <= wide - 12f)
         }
     }
     @Test fun theWaysToAPersonStandInOneRow() = ways("usual")

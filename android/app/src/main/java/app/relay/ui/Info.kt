@@ -100,7 +100,7 @@ private class Reach(val icon: Int, val name: String, val go: () -> Unit)
 
 /** The ways to a person or a group, all in one row: with large letters the names get smaller together, so that none is cut and none falls into a row of its own. */
 @Composable
-private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
+private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), Alignment.Center) {
     val here = LocalDensity.current; val measure = rememberTextMeasurer(); val plain = Type.caption; val names = all.map { it.name }; val most = maxWidth / all.size
     val long = remember(names, here, plain) { names.maxOf { measure.measure(it, plain, maxLines = 1, softWrap = false).size.width } }
     val size = with(here) { (plain.fontSize.toPx() * minOf(1f, (most - 8.dp).toPx() / long)).toSp() }
