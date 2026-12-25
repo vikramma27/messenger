@@ -26,10 +26,14 @@ def check():
     if conf.get("observability", {}).get("enabled"):
         found.append((wrangler, 1, "logs are kept: they count against a limit and hold addresses"))
     for path in tracked(".github/workflows"):
+        before = ""
         for n, line in lines(path):
             m = re.match(r"\s*runs-on:\s*(.+?)\s*$", line)
-            if m and m.group(1) != "ubuntu-latest":
-                found.append((path, n, f"'{m.group(1)}': only ubuntu-latest is known to be free"))
+            # GitHub's Windows computers are free for a public repository; for a private one they use up the free minutes faster.
+            public = m and m.group(1) == "windows-latest" and "if: ${{ !github.event.repository.private }}" in before
+            if m and m.group(1) != "ubuntu-latest" and not public:
+                found.append((path, n, f"'{m.group(1)}': only ubuntu-latest is known to be free, and windows-latest while the repository is public"))
+            before = line
     table = text(COSTS)
     for path in tracked("android/app", "android/core", "cloud/src"):
         if not re.match(r"android/[^/]+/src/main/|cloud/src/", path) or text(path) is None:

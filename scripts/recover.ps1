@@ -15,6 +15,8 @@ if ($Backup) {
     $Backup = (Resolve-Path $Backup).Path; $PrivateKey = (Resolve-Path $PrivateKey).Path
 }
 Set-Location (Join-Path $PSScriptRoot '..\cloud')
+# Windows PowerShell takes a line on the error stream of a silenced program for a reason to stop; gh writes its ordinary words there.
+function Test-Quiet([scriptblock]$what) { $ErrorActionPreference = 'Continue'; & $what *> $null; $LASTEXITCODE -eq 0 }
 function Invoke-Node { & node @args; if ($LASTEXITCODE) { throw "Stopped at: node $args" } }
 
 if (-not $env:CLOUDFLARE_API_TOKEN) {
@@ -33,16 +35,16 @@ if (-not $env:BACKUP_KEY -and $PrivateKey) {
 & node integrations.mjs; if ($LASTEXITCODE) { 'Put the part marked BAD right, or leave its value empty, then run this again. Nothing was changed.'; exit 1 }
 '3/5 Types'; & npm.cmd run check --silent; if ($LASTEXITCODE) { exit 1 }
 '4/5 Deploy, secrets and the stored part'; Invoke-Node deploy.mjs
-$hostName = ((Get-Content ..\brand.properties) -match '^server=' -replace '^server=', '') | Select-Object -First 1
+$hostName = (@(Get-Content ..\brand.properties) -match '^server=' -replace '^server=', '') | Select-Object -First 1
 Invoke-Node recovery.mjs check $hostName
 if ($Backup) { '5/5 The backup'; Invoke-Node recovery.mjs restore $Backup $PrivateKey $hostName } else { '5/5 No backup given: the service starts empty.' }
 
 $gh = Get-Command gh -ErrorAction SilentlyContinue
-if ($gh) { & gh auth status *> $null; $signedIn = ($LASTEXITCODE -eq 0) } else { $signedIn = $false }
+$signedIn = $gh -and (Test-Quiet { & gh auth status })
 if ($signedIn) {
     foreach ($k in 'CLOUDFLARE_API_TOKEN', 'ADMIN_TOKEN', 'TURN_KEY_ID', 'TURN_KEY_TOKEN', 'BACKUP_KEY') {
         $v = [Environment]::GetEnvironmentVariable($k)
-        if ($v) { $v | & gh secret set $k *> $null; if ($LASTEXITCODE -eq 0) { "repository secret $k set" } }
+        if ($v -and (Test-Quiet { $v | & gh secret set $k })) { "repository secret $k set" }
     }
 } elseif ($madeAdmin) {
     'A new operator token was made. Keep it in your password manager and set it as the repository secret ADMIN_TOKEN:'
