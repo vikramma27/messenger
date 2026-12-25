@@ -32,10 +32,33 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
 
+/**
+ * A test that stands still says where. Three minutes after its app has started, if no other has started since, the place of every thread is
+ * written to build/shots/stuck-*.txt (kept with the pictures), and the test is woken up: where it waits, it fails instead of holding up all others.
+ */
+object Stuck {
+    private const val MINUTES = 3L
+    private val round = java.util.concurrent.atomic.AtomicInteger()
+    fun watch() {
+        val mine = round.incrementAndGet()
+        val test = Thread.currentThread()
+        kotlin.concurrent.thread(isDaemon = true, name = "stuck?") {
+            Thread.sleep(MINUTES * 60_000)
+            if (round.get() != mine || !test.isAlive) return@thread
+            val all = Thread.getAllStackTraces().entries.sortedByDescending { it.key == test }
+            val text = all.joinToString("\n\n") { (t, s) -> "${t.name} (${t.state})\n" + s.joinToString("\n") { "    at $it" } }
+            File("build/shots").mkdirs()
+            File("build/shots/stuck-${System.currentTimeMillis()}.txt").writeText(text)
+            test.interrupt()
+        }
+    }
+}
+
 /** The app with the security chip in software and an unencrypted database: Robolectric has neither chip nor SQLCipher. */
 class BenchApp : App() {
     lateinit var phone: Phone
     override fun createGraph(): Graph {
+        Stuck.watch()
         Global.putFloat(contentResolver, Global.ANIMATOR_DURATION_SCALE, 0f) // no movement: pictures and clicks are the same every time
         // Robolectric does not run the start-up provider as a phone does. Without it the app never knows that it is on screen.
         WorkManagerTestInitHelper.initializeTestWorkManager(this)

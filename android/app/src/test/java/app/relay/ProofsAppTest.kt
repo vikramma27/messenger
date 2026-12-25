@@ -173,7 +173,7 @@ class ProofsAppTest {
         rule.write("Words for this one", "The second")
         rule.tap("Send")
         fun sent() = e.dao.latest(b.id, 10).filter { it.message.mine && it.files.isNotEmpty() }.reversed()
-        waitFor("two pictures, made") { sent().size == 2 && sent().all { it.files.single().width > 0 } }
+        waitFor("two pictures, made") { sent().size == 2 && sent().all { it.files.single().path != null } } // until then a stand-in with the size of the small preview
         assertEquals("in the new order, each with its own words", listOf("The first" to 400, "The second" to 500), sent().map { it.message.body to it.files.single().width })
     }
 
