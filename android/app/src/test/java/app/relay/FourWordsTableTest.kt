@@ -116,23 +116,27 @@ class FourWordsTableTest {
 
     // ---- a whole game
 
-    /** From the lobby to the end: letters are seen while they are typed, both ways; both play at once; the points are the service's; the closing page says who found what; and another round is four words again. */
+    /** From the lobby to the end: letters are seen while they are typed, both ways; both play at once, one word after the other; the points are the service's; the closing page says who found what; and another round is four words again. */
     @Test fun aWholeGameBetweenTwo() {
         val t = game()
         rule.shot("four-start")
-        runBlocking { other.e.net().tell(t.id, "draft", Draft(2, "cr").number) }
-        until("their letters") { cloth(3).endsWith("Contact is typing here") }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(0, "cr").number) }
+        until("their letters") { cloth(1).endsWith("Contact is typing") && "Contact is typing: C R." in loom() }
         rule.shot("four-typing")
         type("sto")
         until("mine are told") { heard.any { it.room == t.id && it.what == "draft" && it.value == Draft(0, "sto").number } }
         repeat(3) { press("Delete the last letter") }
-        var n = 0
+        var n = 0; var last = 0
         while (now(t.id).status == "playing" && n < 30) {
+            // After each word everybody sees it for a moment; then the next one begins without a touch.
+            until("a word is open, or it is over") { now(t.id).status != "playing" || cloths(now(t.id).game!!).any { it.open } }
             val k = cloths(now(t.id).game!!).firstOrNull { it.open }?.n ?: break
+            if (k > last) { rule.waitForIdle(); assertTrue("word ${k + 1} came by itself: ${loom()}", loom().startsWith("Word ${k + 1} on the loom")); if (k == 1) rule.shot("four-second"); last = k }
             val rev = now(t.id).rev
-            if (n % 2 == 0) { press("Word ${k + 1}: "); type(fit(now(t.id), k, n)); press("Send the guess") } else runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", k); put("word", fit(now(t.id), k, n)) }) }
+            if (n % 2 == 0) { type(fit(now(t.id), k, n)); press("Send the guess") } else runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", k); put("word", fit(now(t.id), k, n)) }) }
             until("the row is there") { now(t.id).rev > rev }
-            if (n == 5) rule.shot("four-middle")
+            if (n == 2) rule.shot("four-middle")
+            if (cloths(now(t.id).game!!).getOrNull(k)?.open == false && k == 0) { until("what it brought") { described("Word 1 was").isNotEmpty() }; rule.shot("four-between") }
             n++
         }
         until("the end") { now(t.id).status == "done" }
@@ -146,15 +150,15 @@ class FourWordsTableTest {
         rule.shot("four-end")
         assertEquals("counted between the two as Hushword", listOf("words"), now(t.id).duels!!.map { it.kind })
         rule.tap("Play again")
-        rule.see("Four words at once")
+        rule.see("Four words in a row")
         assertEquals("the next round is Hushword in its lobby", "words", now(t.id).plays)
     }
 
     /** Against the app: it shows what it types before it sends it, and what it sends is that. */
     @Test fun theComputerTypesWhereOneCanSeeIt() {
         go(Page.NewGame("words"))
-        rule.see("Four words at once, on shared rows")
-        rule.tap("Play against the app"); rule.see("Four words at once"); rule.tap("Start the game")
+        rule.see("Four words, one after the other, on shared rows")
+        rule.tap("Play against the app"); rule.see("Four words in a row"); rule.tap("Start the game")
         until("it has begun") { tables().values.any { it.fourWords } }
         val id = tables().values.first { it.fourWords }.id
         var typed: Draft? = null
@@ -173,18 +177,18 @@ class FourWordsTableTest {
         val t = game()
         type("cra")
         until("mine are told") { heard.any { it.value == Draft(0, "cra").number } }
-        runBlocking { other.e.net().tell(t.id, "draft", Draft(3, "li").number) }
-        until("theirs are seen") { cloth(4).endsWith("Contact is typing here") }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(0, "li").number) }
+        until("theirs are seen") { cloth(1).endsWith("Contact is typing") }
         relay.down()
         rule.see("Offline. The game goes on when you are back.")
-        until("nothing is said of what is not heard") { "typing" !in cloth(4) }
+        until("nothing is said of what is not heard") { "typing" !in cloth(1) }
         type("n")
         heard.clear()
         relay.up(); e.kick(); other.e.kick()
         until("mine are told anew", 40) { other.e.net().at(t.id); heard.any { it.value == Draft(0, "cran").number } }
         until("and theirs are asked for", 40) { heard.any { it.what == "draft" && it.value == -1 } }
-        runBlocking { other.e.net().tell(t.id, "draft", Draft(3, "lig").number) }
-        until("theirs are seen again") { cloth(4).endsWith("Contact is typing here") }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(0, "lig").number) }
+        until("theirs are seen again") { cloth(1).endsWith("Contact is typing") }
         assertTrue(loom(), loom().endsWith("You are typing: C R A N."))
     }
 
@@ -231,10 +235,10 @@ class FourWordsTableTest {
     /** The other one's page is closed: their letters go at once; they are back when the page is opened again. */
     @Test fun lettersOfSomebodyWhoClosesTheTableGo() {
         val t = game()
-        runBlocking { other.e.net().tell(t.id, "draft", Draft(1, "sho").number) }
-        until("theirs") { cloth(2).endsWith("Contact is typing here") }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(0, "sho").number) }
+        until("theirs") { cloth(1).endsWith("Contact is typing") }
         other.e.net().at("")
-        until("gone") { "typing" !in cloth(2) }
+        until("gone") { "typing" !in cloth(1) }
     }
 
     @Test fun theOtherOneLeavesAndThisPersonHasWon() {
@@ -268,7 +272,7 @@ class FourWordsTableTest {
         until("one word") { now(t.id).status == "playing" }
         assertEquals("words", now(t.id).plays)
         rule.see("Send the guess")
-        assertTrue("today's board: ${rule.words()}", described("in your hand").isEmpty())
+        assertTrue("today's board: ${rule.words()}", described("on the loom").isEmpty())
     }
 
     // ---- the clock

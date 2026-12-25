@@ -322,14 +322,14 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         val compact = maxHeight < 600.dp
         val most = if (compact) 40.dp else if (maxHeight < 760.dp) 46.dp else 52.dp
         val lying = maxWidth > maxHeight && maxWidth >= 584.dp // then the keys stand beside the board, and have to be whole there
-        val beside = sideKeys(maxHeight, statusHigh + 16.dp, most)
-        val keyHeight = if (lying) beside.first else most
+        val beside = sideKeys(maxHeight, 0.dp, statusHigh, most)
+        val keyHeight = if (lying) beside.keys else most
         val playing = mine != null && !over && !done
         val ended = t.status == "done" || over
         // The found word has its scene first; the card with its name comes when that is nearly over, so that it never covers the row that is shown.
         val carded by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= CARD } }
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
-        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.second }) { GameStage(
+        CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.offer }) { GameStage(
             kind = "words",
             opening = if (rows.isEmpty() && events.none { it.seat == me } && !over) t.id else null,
             cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
@@ -344,7 +344,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             seats = { CallFaces(t.seats.orEmpty().map { it.account }, players.map { it.int("seat") }, -1, me, names) },
             square = false,
             controlsHeight = (keyHeight * 3 + 12.dp) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f), // the keys do not grow with the size of text: what they do not need is the board's
-            status = { StatusLine(if (done && shown) "" else status) },
+            status = { StatusLine(if (done && shown) "" else status, if (lying) Modifier.height(beside.news) else Modifier) },
             controls = {
                 if (playing || mine != null && !over && !shown) Keys(states, keyHeight, canGuess || busy, typed.length == FIVE, { hand.letter(it) }, { hand.enter() }, { hand.back() })
                 else if (others.isNotEmpty() && !over) Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {

@@ -69,10 +69,12 @@ export interface Game {
   typing?(seat: number): number | null;
   /** How long a computer player thinks while people still play, in units of the shortest pause; without it the usual time. */
   pace?(): number;
-  /** Only where the table itself does something after a moment (two cards that differ fold back): whether it is waiting for that. Nobody acts until then. */
+  /** Only where the table itself does something after a moment (two cards that differ fold back, the next word begins): whether it is waiting for that. Nobody acts until then. */
   settling?(): boolean;
   /** What the table does when that moment is over. */
   settle?(): GameEvent[];
+  /** How long that moment is, in units of the usual one; without it one. */
+  moments?(): number;
   /** Remove a seat that left for good. */
   forfeit(seat: number): GameEvent[];
   /** null while the game is running. */

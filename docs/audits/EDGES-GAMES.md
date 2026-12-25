@@ -33,6 +33,26 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A table is left in the list while "Your turn" stands outside the app | the notification stayed | `TableEdgesTest.aTableLeftOnTheOtherPhoneGoesQuietly` |
 | A table is left while an answer about it, or a word the service had sent before, is still on its way | the table came back into the list | `TableEdgesTest.wordFromBeforeTheLeavingDoesNotBringTheTableBack` |
 
+## Hushword together: one word after the other (26 December 2026)
+
+What holds for the four words themselves is in `EDGES-FOURWORDS.md`; here is what came with their order.
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| A guess for a word that is still to come, also when it hits it by chance | refused, nothing is told by it | words4.test.ts: one word after the other: a found word is looked at for a moment in which nobody guesses, then the next begins for all at once |
+| Somebody is quicker than the others with the next word | nobody can guess in the moment between two words; the next one begins for all in the same second | words4_live.test.ts: a race for the last row: one takes it, the other is told that the word is closed; the next word begins for both at once |
+| The service starts anew in that moment | the next word begins all the same | words4_live.test.ts: the next word begins by itself, also when the service was started anew in that moment |
+| The timer | none runs between two words; with the next one everybody has a whole new time | words4_live.test.ts: between two words no timer runs, and with the next one everybody's time begins anew |
+| The computer types when somebody else finds the word | what it typed is forgotten, and nothing of it is seen at the next word | words4.test.ts: a computer player types what it then sends, and thinks again when that has become useless; `FourWordsTest.whatTheOtherOneTypesIsThereAndGoesWhenItIsSent` |
+| A guess waits for the connection, and its word is done meanwhile | it says so and never counts for the next word | `FourWordsTest.aGuessThatWaitedForAWordThatIsDoneIsNotSent` |
+| A word that is done is looked at again while the others go on | a touch or a swipe takes it; a letter typed, or the next word, leads back | `FourWordsTest.aWordThatIsDoneCanBeLookedAtAgain` |
+| A word that is still to come is touched | it says after which word it comes; nothing changes | `FourWordsTest.aGuessGoesToTheWordOnTheLoom` |
+| Somebody types while the next word is still being strung | the letter stands there at once | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
+| What a word brought, on every size of screen and text | it takes the place of the keys and is whole there | `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.inHalfAScreen` |
+| The points in the narrow place of a phone that lies down, with double text | the second person's number was cut in half; now it is as large as its place allows | `FourWordsTest.lyingDownUnderTheBarsWithTheLargestText` |
+| Hardly any height (a third of a screen) and a timer | the page counts the line of news when it says how low it can get, and is moved with a finger below that; before, the board got too low to be read | `FourWordsTest.inHalfAScreenWithATimer` |
+| Three to six people (the service's rules) | more rows; who leaves drops out and the others play on; whoever stays last has won | words4.test.ts: three to six people: the same game with a few more rows; whoever leaves drops out, the others play on; the last one left has won |
+
 ## What was right and had no test
 
 | Case | What happened before, or what holds | Closed by |

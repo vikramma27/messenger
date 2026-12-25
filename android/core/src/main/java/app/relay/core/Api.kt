@@ -103,7 +103,7 @@ fun mono(): Long = System.nanoTime() / 1_000_000L
 @Serializable data class Seat(val account: String = "", val bot: Boolean = false, val left: Boolean = false, val online: Boolean = false, val played: Int = 0, val again: Boolean = false,
     /** The app plays for this person at once (three turns ran out) until they are back: a touch of the table, or a move. */
     val auto: Boolean = false,
-    /** At a table of Hushword: this person's app knows four words at once. */
+    /** At a table of Hushword: this person's app knows the game with four words. */
     val four: Boolean = false)
 @Serializable data class GameEvent(val type: String, val seat: Int = -1, val data: JsonElement = JsonNull)
 /** What two people have made of one game so far, from this side. [past]: the last results (at most 20), the newest at the end: w, l or d. */
@@ -139,7 +139,7 @@ data class Room(
     val settlesIn: Long = 0,
     /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft], [startsIn] and [settlesIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
-    /** Hushword: whether two play for four words at once (the host chooses before the start); null from a service that does not know it. */
+    /** Hushword: whether two play four words, one after the other (the host chooses before the start); null from a service that does not know it. */
     val four: Boolean? = null,
 ) {
     /**

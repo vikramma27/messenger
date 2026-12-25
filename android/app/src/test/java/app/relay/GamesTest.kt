@@ -213,7 +213,7 @@ open class GamesTest {
         rule.tap("Hints")
         until("no hints") { !e.settings.value.gameHints }
         assertEquals("four words are the rule for two", true, table().four)
-        rule.tap("Four words at once") // the host chooses the game with one word
+        rule.tap("Four words in a row") // the host chooses the game with one word
         until("one word") { table().four == false }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }

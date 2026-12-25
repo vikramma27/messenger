@@ -360,17 +360,27 @@ internal val seatHigh: Dp @Composable get() = lineHigh(Type.labelSmall) + lineHi
 /** The room of [StatusLine]. */
 internal val statusHigh: Dp @Composable get() = lineHigh(Type.bodySmall) * 2 + 4.dp
 
+/** The column beside a board with keys: how high a row of [keys] is, whether the [offer] to call has room above them, and how high the line of [news] is. */
+internal class SideKeys(val keys: Dp, val offer: Boolean, val news: Dp)
+
+/** A key lower than this is hard to hit; the news gives it room before that. */
+private val HANDY = 34.dp
+
 /**
  * On a phone that lies down the keys stand beside the board, and under Android's bars, the title and the line of news hardly 200 dp are left:
  * how high each of three rows of keys can be there, [most] at the best, and whether the offer to call has room above them. [rest]: what else
- * stands in that column, with its gaps.
+ * stands in that column, with its gaps. [news]: the room of the [StatusLine], 0 without one; two lines of the largest text would take a third
+ * of all there is, so it gives way until the keys can be hit: its words are then smaller, never smaller than in the usual size of text.
  */
 @Composable
-internal fun sideKeys(high: Dp, rest: Dp, most: Dp): Pair<Dp, Boolean> {
-    val room = high - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp - rest - 8.dp - 12.dp // the edges, the gap above the keys and those between them
-    val offered = if (LocalCallStrip.current != null) (room - STRIP - 8.dp) / 3 else room / 3
-    val keeps = LocalCallStrip.current == null || offered >= min(34.dp, most)
-    return (if (keeps) offered else room / 3).coerceIn(27.dp, most) to keeps
+internal fun sideKeys(high: Dp, rest: Dp, news: Dp, most: Dp): SideKeys {
+    val keyGaps = 12.dp
+    val column = high - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp - 8.dp - keyGaps - rest - if (news > 0.dp) 8.dp else 0.dp // the edges of the page and the gaps between what stands there
+    val offered = if (LocalCallStrip.current != null) (column - news - STRIP - 8.dp) / 3 else (column - news) / 3
+    val keeps = LocalCallStrip.current == null || offered >= min(HANDY, most)
+    if (keeps && offered >= min(HANDY, most)) return SideKeys(offered.coerceAtMost(most), true, news)
+    val line = if (news > 0.dp) (column - min(HANDY, most) * 3).coerceIn(min(news, 46.dp), news) else 0.dp // 46: two lines of the usual size
+    return SideKeys(((column - line) / 3).coerceIn(27.dp, most), keeps, line)
 }
 
 /** One line of what is happening, in a room for two lines that never grows. */

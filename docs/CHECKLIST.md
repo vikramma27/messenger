@@ -82,7 +82,7 @@ Updated with every step of the work. Three columns, because they are different t
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
 | Hushword, Beadfall, Homeward, Shades, Rosewood: rules | yes | yes | yes | in the service |
-| Hushword for two: four words at once, shared rows, points, letters seen while they are typed | yes | yes | no | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md` |
+| Hushword for two: four words one after the other, shared rows, points, letters seen while they are typed | yes | yes | no | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md` |
 | Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn; it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
 | Chat and calls during a game | yes | yes | part | `GamesTest.theChatOpensInsideAGame`, `CallTest.theCallGoesToTheTableAndBack`; the call screen offers "Play a game together" |
 
@@ -102,7 +102,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->345<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->349<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -205,10 +205,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->345<!--/n--> | `cloud/test`, `npm test` |
+| Service | <!--n:service-->349<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->295<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->1066<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1706<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->1069<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1713<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

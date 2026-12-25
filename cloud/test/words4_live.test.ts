@@ -10,7 +10,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Words that may be guessed but are never hidden: no test here finds a word by chance and then goes another way than usual. */
 const plain = MORE.match(/[a-z]{5}/g)!;
 const [ONE, TWO, THREE] = plain as [string, string, string];
-const SLOW = { BOT_DELAY_MS: "3000", COUNT_IN_MS: "0" }; // computer players that do not come in between
+const SLOW = { BOT_DELAY_MS: "3000", COUNT_IN_MS: "0", LOOK_MS: "1" }; // computer players that do not come in between
 
 interface Seated { all: Phone[]; rm: any; path: string; act: (i: number, action: object, key?: string) => Promise<any>; see: (i: number) => Promise<any>; op: (i: number, op: string, body?: object) => Promise<any>; guess: (i: number, cloth: number, word: string) => Promise<any> }
 
@@ -120,8 +120,8 @@ describe("Hushword for two: who plays four words", () => {
   });
 });
 
-describe("Hushword for two: both at once", () => {
-  it("what one types is seen by the other, on which word, at once; it is never kept", async () => {
+describe("Hushword for two: one word after the other", () => {
+  it("what one types is seen by the other at once, letter by letter; it is never kept", async () => {
     await run(SLOW, async (s) => {
       const t = await seated(s, [true, true], { start: false });
       const [a, b] = t.all as [Phone, Phone];
@@ -143,7 +143,7 @@ describe("Hushword for two: both at once", () => {
       await pause(1000);
       for (const x of [DRAFTS + 1, -2, 1.5, "crane"]) tell(b, x);
       await pause(200);
-      assert.equal(a.take("live").length, 0, "only letters on one of the four words");
+      assert.equal(a.take("live").length, 0, "only letters at one of the four words");
       const v = await t.see(0);
       assert.ok(!JSON.stringify(v).includes("draft") && !JSON.stringify(v).includes("\"cra\""));
     });
@@ -167,35 +167,54 @@ describe("Hushword for two: both at once", () => {
       assert.deepEqual(two.map((r) => r.status), [200, 200]);
       const v = await t.see(0);
       assert.deepEqual(v.game.cloths[0].rows.map((r: any) => `${r.word} ${r.by}`).sort(), [`${ONE} 0`, `${TWO} 1`].sort());
-      const same = await Promise.all([t.guess(0, 1, THREE), t.guess(1, 1, THREE)]);
+      const same = await Promise.all([t.guess(0, 0, THREE), t.guess(1, 0, THREE)]);
       const [ok, no] = same[0]!.status === 200 ? same : [same[1], same[0]];
       assert.equal(ok!.status, 200);
       assert.equal(no!.json.error, "already_tried");
       const w = await t.see(1);
-      assert.equal(w.game.cloths[1].rows.length, 1);
-      assert.equal(w.game.cloths[1].rows[0].by, same[0]!.status === 200 ? 0 : 1);
+      assert.equal(w.game.cloths[0].rows.length, 3);
+      assert.equal(w.game.cloths[0].rows[2].by, same[0]!.status === 200 ? 0 : 1);
     });
   });
 
-  it("a race for the last row: one takes it, the other is told that the word is closed and keeps everything else", async () => {
-    await run(SLOW, async (s) => {
+  it("a race for the last row: one takes it, the other is told that the word is closed; the next word begins for both at once", async () => {
+    await run({ ...SLOW, LOOK_MS: "300" }, async (s) => {
       const t = await seated(s, [true, true]);
+      await there(t);
       for (const word of plain.slice(0, 6)) assert.equal((await t.guess(0, 0, word)).status, 200);
       const left = plain.slice(6, 8);
       const [x, y] = await Promise.all([t.guess(0, 0, left[0]!), t.guess(1, 0, left[1]!)]);
       assert.deepEqual([x, y].map((r) => r!.status).sort(), [200, 409]);
       assert.equal([x, y].find((r) => r!.status === 409)!.json.error, "word_closed");
-      const c = (await t.see(1)).game.cloths[0];
+      const v = [x, y].find((r) => r!.status === 200)!.json;
+      const c = v.game.cloths[0];
       assert.ok(c.rows.length === 7 && c.answer.length === 5 && c.state === "closed");
-      assert.equal((await t.guess(1, 1, left[1]!)).status, 200, "the letters can go on another word");
+      assert.ok(v.game.phase === "between" && v.settlesIn > 300 && v.settlesIn <= 660, `everybody sees it for a moment: ${v.settlesIn}`);
+      assert.equal((await t.guess(1, 1, left[1]!)).json.error, "illegal_action", "nobody begins before the others");
+      const began = t.all.map(async (p) => { for (;;) { const f = await p.next("room"); if (f.room.events?.[0]?.type === "next") return f.room; } });
+      for (const room of await Promise.all(began)) assert.deepEqual([room.game.phase, room.game.at, room.game.cloths.map((k: any) => k.state), room.settlesIn], ["play", 1, ["closed", "open", "coming", "coming"], undefined]);
+      assert.equal((await t.guess(1, 0, left[1]!)).json.error, "word_closed", "it was on its way for the word before");
+      assert.equal((await t.guess(1, 1, left[1]!)).status, 200, "the letters can go on the next word");
+    });
+  });
+
+  it("the next word begins by itself, also when the service was started anew in that moment", async () => {
+    await run({ ...SLOW, LOOK_MS: "700" }, async (s) => {
+      const t = await seated(s, [true, true]);
+      for (const word of plain.slice(0, 7)) assert.equal((await t.guess(0, 0, word)).status, 200);
+      assert.equal((await t.see(1)).game.phase, "between");
+      await s.restart();
+      const v = await until("the second word", async () => { const x = await t.see(1); return x.game.at === 1 && x; });
+      assert.deepEqual([v.game.phase, v.game.cloths[1].rows], ["play", []]);
+      assert.equal((await t.guess(1, 1, ONE)).status, 200);
     });
   });
 
   it("the same guess sent again after a lost answer counts once", async () => {
     await run(SLOW, async (s) => {
       const t = await seated(s, [true, true]);
-      for (let i = 0; i < 2; i++) assert.equal((await t.act(0, { type: "guess", cloth: 3, word: ONE }, "key-1")).status, 200);
-      assert.equal((await t.see(1)).game.cloths[3].rows.length, 1);
+      for (let i = 0; i < 2; i++) assert.equal((await t.act(0, { type: "guess", cloth: 0, word: ONE }, "key-1")).status, 200);
+      assert.equal((await t.see(1)).game.cloths[0].rows.length, 1);
     });
   });
 
@@ -213,8 +232,8 @@ describe("Hushword for two: both at once", () => {
       await u.act(0, { type: "stop" });
       const f = await u.all[1]!.next("room");
       assert.deepEqual([f.room.events[0].type, f.room.status, f.room.game.players[0].done], ["stopped", "playing", true]);
-      assert.equal((await u.guess(0, 1, ONE)).json.error, "not_your_turn");
-      assert.equal((await u.guess(1, 1, ONE)).status, 200);
+      assert.equal((await u.guess(0, 0, ONE)).json.error, "not_your_turn");
+      assert.equal((await u.guess(1, 0, ONE)).status, 200);
 
       const w = await seated(s, [true, true], { prefix: "third" });
       await w.all[1]!.want(200, w.all[1]!.do("DELETE", "/v1/accounts/me"));
@@ -227,20 +246,20 @@ describe("Hushword for two: both at once", () => {
     await run(SLOW, async (s) => {
       const t = await seated(s, [true, true]);
       await t.guess(0, 0, ONE);
-      await t.guess(1, 2, TWO);
+      await t.guess(1, 0, TWO);
       const before = (await t.see(0)).game;
       await s.restart();
       const after = await t.see(0);
       assert.deepEqual([after.kind, after.game], ["words4", before]);
-      assert.equal((await t.guess(1, 0, TWO)).status, 200);
+      assert.equal((await t.guess(1, 0, THREE)).status, 200);
       await there(t);
-      t.all[0]!.frame({ t: "tell", room: t.rm.id, what: "draft", value: draftOf(1, "h") });
-      assert.equal((await t.all[1]!.next("live")).raw.value, draftOf(1, "h"), "typing is seen again after the restart");
+      t.all[0]!.frame({ t: "tell", room: t.rm.id, what: "draft", value: draftOf(0, "h") });
+      assert.equal((await t.all[1]!.next("live")).raw.value, draftOf(0, "h"), "typing is seen again after the restart");
     });
   });
 
   it("with both at the table it begins for both in the same second, also without a timer; nobody can guess before", async () => {
-    await run({ BOT_DELAY_MS: "3000", COUNT_IN_MS: "700" }, async (s) => {
+    await run({ BOT_DELAY_MS: "3000", COUNT_IN_MS: "700", LOOK_MS: "1" }, async (s) => {
       const t = await seated(s, [true, true], { start: false });
       await there(t);
       const v = (await t.op(0, "start")).json;
@@ -256,7 +275,7 @@ describe("Hushword for two: both at once", () => {
 
 describe("Hushword for two: the computer player and the timer", () => {
   it("the computer types, then sends exactly that; whoever comes to the table meanwhile is told its letters too", async () => {
-    await run({ BOT_DELAY_MS: "40", COUNT_IN_MS: "0" }, async (s) => {
+    await run({ BOT_DELAY_MS: "40", COUNT_IN_MS: "0", LOOK_MS: "20" }, async (s) => {
       const t = await seated(s, [true], { bots: 1, start: false });
       await there(t);
       const [a] = t.all as [Phone];
@@ -279,7 +298,7 @@ describe("Hushword for two: the computer player and the timer", () => {
   });
 
   it("the person has stopped: the computer goes on quickly and the game comes to its end; nobody looks: it types for nobody", async () => {
-    await run({ BOT_DELAY_MS: "5", COUNT_IN_MS: "0" }, async (s) => {
+    await run({ BOT_DELAY_MS: "5", COUNT_IN_MS: "0", LOOK_MS: "20" }, async (s) => {
       const t = await seated(s, [true], { bots: 1 });
       const v = await until("the computer plays without anybody looking", async () => { const x = await t.see(0); return x.game.cloths.some((c: any) => c.rows.length) && x; });
       assert.ok(v.game.players[1].points >= 0);
@@ -290,7 +309,7 @@ describe("Hushword for two: the computer player and the timer", () => {
   });
 
   it("a restart while the computer types: it sends what it had begun", async () => {
-    await run({ BOT_DELAY_MS: "300", COUNT_IN_MS: "0" }, async (s) => {
+    await run({ BOT_DELAY_MS: "300", COUNT_IN_MS: "0", LOOK_MS: "1" }, async (s) => {
       const t = await seated(s, [true], { bots: 1, start: false });
       await there(t);
       await t.op(0, "start");
@@ -301,7 +320,7 @@ describe("Hushword for two: the computer player and the timer", () => {
   });
 
   it("the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone", async () => {
-    await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", CLOCK_SECOND_MS: "30", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
+    await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", LOOK_MS: "1", CLOCK_SECOND_MS: "30", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
       const t = await seated(s, [true, true], { clock: 10, start: false });
       await there(t);
       await t.op(0, "start");
@@ -333,8 +352,23 @@ describe("Hushword for two: the computer player and the timer", () => {
     });
   });
 
+  it("between two words no timer runs, and with the next one everybody's time begins anew", async () => {
+    await run({ ...SLOW, LOOK_MS: "300", CLOCK_ALLOWANCE_MS: "0" }, async (s) => {
+      const t = await seated(s, [true, true], { clock: 30, start: false });
+      await there(t);
+      await t.op(0, "start");
+      await pause(1500);
+      const before = (await t.see(1)).timeLeft;
+      assert.ok(before > 20000 && before < 28700, `the second one has thought for a while: ${before}`);
+      for (const word of plain.slice(0, 7)) assert.equal((await t.guess(0, 0, word)).status, 200);
+      for (const i of [0, 1]) { const v = await t.see(i); assert.deepEqual([v.game.phase, v.timeLeft], ["between", undefined]); }
+      await until("the next word", async () => (await t.see(1)).game.at === 1);
+      for (const i of [0, 1]) { const left = (await t.see(i)).timeLeft; assert.ok(left > 29000 && left <= 30000, `a whole new time for ${i}: ${left}`); }
+    });
+  });
+
   it("both are away: the table rests; one has stopped and the other is away: the app brings it to its end", async () => {
-    await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", CLOCK_SECOND_MS: "8", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
+    await run({ BOT_DELAY_MS: "1", COUNT_IN_MS: "0", LOOK_MS: "1", CLOCK_SECOND_MS: "8", CLOCK_ALLOWANCE_MS: "0", CLOCK_GRACE_MS: "0" }, async (s) => {
       const t = await seated(s, [true, true], { clock: 10, start: false });
       await there(t);
       await t.op(0, "start");

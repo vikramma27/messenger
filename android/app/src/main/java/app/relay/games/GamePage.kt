@@ -290,7 +290,7 @@ fun GamePage(room: String, secret: String) {
             Say("How to play ${gameName(t.kind)}", Type.title)
             if (t.fourNow()) fourRules.forEach { Say(it, Type.body) } else {
                 rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
-                if (t.four == true && t.status == "lobby") Say("When exactly two of you play, it is four words at once, on rows you share.", Type.body)
+                if (t.four == true && t.status == "lobby") Say("When exactly two of you play, it is four words, one after the other, on rows you share.", Type.body)
             }
             Say("Turn timer", Type.titleSmall, Modifier.padding(top = 6.dp))
             Say("${clockWords(t.clock)}. ${clockNote(if (t.fourNow()) FOUR else t.kind, t.clock)}", Type.body)
@@ -366,8 +366,8 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
             if (t.four != null) {
                 Section("With two players")
                 Card {
-                    if (host) Toggle("Four words at once", fourWhat, t.four == true, !busy) { onFour(it) }
-                    else Item(if (t.four == true) "Four words at once" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    if (host) Toggle("Four words in a row", fourWhat, t.four == true, !busy) { onFour(it) }
+                    else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     // Said only where it matters: two sit here, and one of them would not see it.
                     val old = if (t.four == true && seats.size == 2) seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].four } else null
                     if (old != null) Say("The app of ${nameAt(names, old)} is older and does not know four words. You play for one word.", Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
@@ -588,11 +588,11 @@ private fun twistOf(kind: String) = when (kind) {
 /** Whether this table plays four words, or will when it starts as it is now. */
 private fun Table.fourNow() = fourWords || status == "lobby" && four == true && seats.orEmpty().let { s -> s.size == 2 && s.all { it.bot || it.four } }
 
-private const val fourWhat = "Four hidden words at the same time, on rows you share. Whoever finds something first gets the points for it."
+private const val fourWhat = "One word after the other. Both of you look for it at the same time, on rows you share, and see each other's letters as they are typed."
 
 /** What the hints of a game are. Off until a person turns them on; they stay on that phone and change nothing for the others. */
 private fun hintOf(kind: String) = when (kind) {
-    FOUR -> "How many everyday words still fit the word in your hand, and once a game a lamp that shows both of you one letter for one of the shared rows."
+    FOUR -> "How many everyday words still fit, and once a game a lamp that shows both of you one letter for one of the shared rows."
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
@@ -666,6 +666,8 @@ private fun GameSounds(t: Table, reel: Reel?, skipped: (Long) -> Boolean) {
             "pull" -> { play(R.raw.bead, 0.7f); delay(220); play(R.raw.bead, 0.9f, 0.5f) }
             "guess" -> if (t.fourWords || x.seat == t.you) guess(x.d.str("marks"), x.d.str("finds").takeIf { t.fourWords }, x.seat == t.you)
             "lamp" -> if (t.fourWords || x.seat == t.you) play(R.raw.pluck, 2f, 0.6f)
+            // The cloth that is done is folded away, and the next one is strung, thread by thread.
+            "next" -> { play(R.raw.fold, 1f, 0.6f); if (!still) delay(330); repeat(if (still) 1 else 5) { play(R.raw.pluck, 0.9f + 0.09f * it, 0.3f); delay(77) } }
             "closed" -> { delay(if (still) 0 else 300); play(R.raw.ended, 1f, 0.6f) }
             "missed" -> if (x.seat == t.you) play(R.raw.ended)
             "four" -> { delay(700); play(if (x.seat == t.you) R.raw.won else R.raw.ended) }
@@ -696,14 +698,15 @@ private fun chime(context: Context) {
     }
 }
 
-/** Hushword for two: four words at once. */
+/** Hushword together: four words, one after the other. */
 internal val fourRules = listOf(
-    "Four everyday words of five letters are hidden. Both of you look for all four at the same time, without turns, and may change between them whenever you like: touch a word, or swipe over the loom.",
-    "You share the rows. Each word has seven, and both of you see every guess, who made it, and the letters the other one is typing.",
+    "Four everyday words of five letters are hidden. They come one after the other, and both of you look for the same word at the same time, without turns.",
+    "You share the rows. Each word has seven, and both of you see every guess, who made it, and, letter by letter, what the other one is typing and in which row.",
     "The first to show that a letter is in the word gets 1 point, the first to put it in its place 2, and whoever finds the whole word 5 more. A letter the word has twice counts twice.",
     "Colour says who found something, form says what. A full square with a closed knot: in its place. A ring: in the word, but somewhere else. Bare paper: not in the word.",
-    "A word that is not in the list costs nothing, and neither does one that was tried there already. If all seven rows of a word are used, it is closed and shown.",
-    "The game ends when all four words are found or closed, or when both of you have stopped. More points win; with the same points, more whole words; if those are the same too, both win.",
+    "A word that is not in the list costs nothing, and neither does one that was tried there already. If all seven rows of a word are used, it is shown to both of you.",
+    "When a word is done, both of you see what it brought, and a moment later the next one begins for both at once. The small cloths show the way through the game: touch one that is done to look at it again.",
+    "The game ends after the fourth word, or when both of you have stopped. More points win; with the same points, more whole words; if those are the same too, both win.",
 )
 
 private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
