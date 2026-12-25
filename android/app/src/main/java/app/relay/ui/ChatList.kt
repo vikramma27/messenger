@@ -207,11 +207,11 @@ fun ChatList() {
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = 460.dp), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
-                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = 460.dp))
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = emptyHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = emptyHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = emptyHigh(460.dp)))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = 520.dp), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
-                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = 520.dp), "Choose chats") { folder = (filter as Filter.In).folder }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = emptyHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
+                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = emptyHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
                     }

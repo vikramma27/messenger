@@ -42,8 +42,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Which loudspeaker or headset a call uses. */
 class Route {
@@ -85,14 +88,28 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     override val hidden get() = app.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked && Build.VERSION.SDK_INT >= 34 && !app.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
 
     override fun incoming(c: Call) {
-        scope.launch {
-            val note = notification(c)
-            if (graph.calls.now.value === c && c.stage == Stage.ASKING) try { app.getSystemService(NotificationManager::class.java).notify(Notifier.CALL, note) } catch (_: SecurityException) { }
-        }
+        announce(c)
         // On screen there is no notification to tap: the page itself opens.
         if (graph.visible.value) app.startActivity(Calls.intent(app))
         if (c.soft) soft() else ring()
         register(c)
+    }
+
+    /**
+     * Android's sign of a call that rings. It comes down over whatever is on the screen: over another app that is its purpose, over the page of this very
+     * call it hid the name. While that page is looked at the sign stands quietly in the list; whoever leaves the page without an answer gets it back.
+     * Not whoever switched the screen off there: a loud sign would light it again.
+     */
+    internal fun announce(c: Call) = scope.launch {
+        fun rings() = graph.calls.now.value === c && c.stage == Stage.ASKING
+        if (graph.visible.value) withTimeoutOrNull(2_500) { graph.calls.looked.first { it } } // the page is on its way
+        var before = false
+        graph.calls.looked.takeWhile { rings() }.collect { seen ->
+            if (!seen && before && !app.getSystemService(PowerManager::class.java).isInteractive) return@collect
+            before = seen || before
+            val note = notification(c, seen)
+            if (rings()) try { app.getSystemService(NotificationManager::class.java).notify(Notifier.CALL, note) } catch (_: SecurityException) { }
+        }
     }
 
     override fun joined(c: Call) {
@@ -316,29 +333,29 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     /** A call in a hidden chat never says outside the app whose it is. */
     private suspend fun secret(c: Call) = graph.engine.tx { chat(c.chat) }?.locked == true
 
-    internal suspend fun notification(c: Call): Notification {
+    internal suspend fun notification(c: Call, seen: Boolean = false): Notification {
         val e = graph.engine
         val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING || secret(c)
         val name = if (hide) "Contact" else c.title
         val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
-        return build(c, name, face)
+        return build(c, name, face, seen = seen)
     }
 
-    /** The call's notification. On a locked phone that hides private content Android shows its public version, without name or face. */
-    internal fun build(c: Call, name: String, face: androidx.core.graphics.drawable.IconCompat?, public: Boolean = false): Notification {
+    /** The call's notification. On a locked phone that hides private content Android shows its public version, without name or face. [seen]: its page is on the screen. */
+    internal fun build(c: Call, name: String, face: androidx.core.graphics.drawable.IconCompat?, public: Boolean = false, seen: Boolean = false): Notification {
         fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val who = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
-        val asking = c.stage == Stage.ASKING
-        val b = NotificationCompat.Builder(app, if (asking) Notifier.CALLS else Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
+        val asking = c.stage == Stage.ASKING; val loud = asking && !seen
+        val b = NotificationCompat.Builder(app, if (loud) Notifier.CALLS else Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
             .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else "Call in progress").setPriority(if (asking) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
-        if (asking) b.setFullScreenIntent(page(""), true).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
+            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else "Call in progress").setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+        if (asking) b.setFullScreenIntent(page(""), loud).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
         else {
             b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
             if (c.sharing) b.setContentText("Sharing your screen").addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
         }
-        if (!public) b.setPublicVersion(build(c, "", null, true))
+        if (!public) b.setPublicVersion(build(c, "", null, true, seen))
         return b.build()
     }
 }

@@ -12,6 +12,10 @@ def digits(c):
     for d in c: at(k[d]); time.sleep(.12)
     tap('Continue', exact=True); time.sleep(1.6)
 def seek():
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the buttons
+    try: _seek()
+    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
+def _seek():
     """A word is looked for in a chat, with the keyboard on the glass; then the way to a day. The found message has to stand between the bar and the keyboard."""
     lines = ['The harbour is quiet today'] + [f'Something else, number {k}' for k in range(1, 9)] + ['Boats left the harbour at noon'] + [f'And more of it, number {k}' for k in range(1, 9)]
     home(A); tap('Contact', exact=True); time.sleep(1.2)

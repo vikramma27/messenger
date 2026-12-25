@@ -281,5 +281,19 @@ class EvenTest {
         assertTrue("the edges, $scale: $names", names.first().left >= 3f && names.last().right <= wide - 3f)
         names.zipWithNext { a, b -> assertTrue("$scale: $a beside $b", b.left - a.right >= 4f); even("one size", a.height, b.height) }
     }
+    /** With double text "Play" stood alone in a second row under Message, Call and Video. A group has five such ways. */
+    private fun ways(name: String) {
+        val g = rule.work { e.chats.createGroup("Circle", listOf(other.id)) }
+        for ((page, count) in listOf(Page.Info(other.id) to 4, Page.Info(g) to 5)) {
+            go(page); rule.see("Message"); rule.shot("even-ways-$name-$count")
+            val all = rule.onAllNodes(hasTestTag("way"), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(name, count, all.size)
+            val at = all.map { it.boundsInRoot.inDp() }.sortedBy { it.left }
+            at.zipWithNext { a, b -> even("$name: one row", a.top, b.top); even("$name: one size", a.height, b.height); assertTrue("$name: $a beside $b", b.left - a.right >= 4f) }
+            all.forEach { n -> val l = mutableListOf<TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(l); assertTrue("$name: a name is cut", !l[0].isLineEllipsized(0) && !l[0].hasVisualOverflow) }
+        }
+    }
+    @Test fun theWaysToAPersonStandInOneRow() = ways("usual")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theWaysToAPersonStandInOneRowWithDoubleText() = ways("double")
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theNamesInTheBarKeepAirToTheEdge() { air(1f); air(2f); rule.runOnUiThread { rule.activity.nav!!.tab = Spot.ASSISTANT }; air(2f) }
 }

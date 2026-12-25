@@ -177,6 +177,7 @@ internal class Live(val scope: CoroutineScope, introAt: Float) {
     val land = Animatable(0f)
     /** Where the empty list of chats will draw its loose loop (from the list laid out under the last frame); below zero until known. */
     var loopTop by mutableFloatStateOf(-1f)
+    var loopHigh by mutableIntStateOf(0)
     val ripple = Animatable(0f)
     var origin by mutableStateOf(Offset.Zero)
     val px = Animatable(0f); val py = Animatable(0f)
@@ -344,7 +345,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
         val pts = FloatArray(N * 2)
         val knot = knotPoints(size.width / 2, size.height / 2, 17 * dp)
         val tied = Knot.running(size.width / 2, size.height / 2, 17 * dp, w, size.width / 2 - 3.6f * 17 * dp, size.width / 2 + 3.6f * 17 * dp).whole
-        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), dp)
+        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), if (l.loopHigh > 0) l.loopHigh.toFloat() else 128 * dp, dp)
         val one = Path(); val two = Path(); val other = Path()
         val main = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val shade = Stroke(1.1f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -565,9 +566,9 @@ private fun knotPoints(cx: Float, cy: Float, s: Float): FloatArray {
     return sample(p)
 }
 
-/** The loose loop of the empty list of chats (Parts.Empty), where the thread comes to rest. [top] is the top of its drawing. */
-private fun loopPoints(w: Float, top: Float, dp: Float): FloatArray {
-    val k = 128 * dp / 190
+/** The loose loop of the empty list of chats (Parts.Empty), where the thread comes to rest. [top] is the top of its drawing, [high] its height. */
+private fun loopPoints(w: Float, top: Float, high: Float, dp: Float): FloatArray {
+    val k = high / 190
     val p = Path().apply {
         moveTo(-12 * dp, top + 20 * k); cubicTo(w * 0.3f, top + 14 * k, w * 0.52f, top + 52 * k, w * 0.6f, top + 98 * k)
         cubicTo(w * 0.65f, top + 140 * k, w * 0.52f, top + 184 * k, w * 0.44f, top + 166 * k); cubicTo(w * 0.4f, top + 152 * k, w * 0.47f, top + 128 * k, w * 0.55f, top + 138 * k)
