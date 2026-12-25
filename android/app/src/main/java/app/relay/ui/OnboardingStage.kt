@@ -211,7 +211,7 @@ private fun Words(s: Story, l: Live, width: Dp) {
     Box(Modifier.fillMaxSize().hang({ l.nx.value }, { l.ny.value }, { l.nk.value }, { l.nameA.value * (1 - l.land.value) })) {
         Column(Modifier.width(width).clearAndSetSemantics { }) {
             BasicText(s.name.ifBlank { "Your name" }, Modifier, Type.display.copy(color = on.copy(alpha = if (s.name.isBlank()) 0.55f else 1f)), maxLines = 1, autoSize = TextAutoSize.StepBased(20.sp, Type.display.fontSize, 1.sp))
-            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.label.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = ((l.nk.value - 0.5f) / 0.4f).coerceIn(0f, 1f) }, on.copy(alpha = 0.86f), lines = 1)
+            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.title.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = handleShows(l.nk.value) }, on.copy(alpha = 0.86f), lines = 1)
         }
     }
 }
@@ -261,6 +261,9 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
 }
 
 // ---- the paper panel
+
+/** How much of the handle is seen under a name of the size [k]: all of it beside the tag on a phone (0.6), nothing in the small line of the later pages (0.42). */
+internal fun handleShows(k: Float) = ((k - 0.44f) / 0.12f).coerceIn(0f, 1f)
 
 /** Wider than its place by [out] to each side: what has air around it for the finger then begins where the text begins. */
 private fun Modifier.hemmed(out: Dp) = layout { m, c ->

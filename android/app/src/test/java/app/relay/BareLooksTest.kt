@@ -171,6 +171,12 @@ class BareLooksTest {
         assertTrue(rule.onNode(androidx.compose.ui.test.hasContentDescription("4 digits entered")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription) != null)
     }
 
+    /** Beside the tag of the start the handle was drawn at a quarter of its strength. */
+    @Test fun theHandleOnTheClothCanBeRead() {
+        assertEquals("beside the tag", 1f, app.relay.ui.handleShows(0.6f), 0f); assertEquals("under the large tag", 1f, app.relay.ui.handleShows(1f), 0f)
+        assertEquals("not on the later pages", 0f, app.relay.ui.handleShows(0.42f), 0f)
+    }
+
     /** The sheet of somebody who wants to connect: two threads with their ends apart, and one knot when the answer is yes. */
     @Test fun twoThreadsAreTiedWhenYouSayYes() {
         var tied by mutableStateOf(false); var night by mutableStateOf(false)

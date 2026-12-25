@@ -90,3 +90,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Large letters in the bar at the foot | "Assistan"; now the names there end at a size at which the longest one fits | `QuietPagesTest.largeLettersBreakNothing` |
 | A colour is chosen in Shades on a narrow phone, or the boards are used with large letters | "Ma…", "Draw a …", "Giv…"; now the letters get smaller until the word on a button is whole | `BoardLooksTest.narrow`, `BoardLooksTest.largeText` |
 | The clock runs while the line above the buttons has two lines of words | its thread lay over the first line; now it runs in the gap above | `BoardLooksTest.clockTablet`, its picture looked at |
+| "Make your mark" on a phone: the handle beside the tag | it was drawn at a quarter of its strength, pale blue on blue; now it is as strong as the name | `BareLooksTest.theHandleOnTheClothCanBeRead` |
