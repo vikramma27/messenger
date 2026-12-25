@@ -491,7 +491,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                 Spacer(
                                     Modifier.offset { IntOffset((m.x - geo.cellW / 2).toInt(), (m.y - geo.cellH / 2).toInt()) }
                                         .size(with(density) { geo.cellW.toDp() }, with(density) { geo.cellH.toDp() })
-                                        .semantics { contentDescription = name; if (!over && i in legal && what == "hidden") onClick("Turn over") { choose(i) } },
+                                        .testTag("cloth $i").semantics { contentDescription = name; if (!over && i in legal && what == "hidden") onClick("Turn over") { choose(i) } },
                                 )
                             }
                         }

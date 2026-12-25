@@ -218,7 +218,8 @@ class TwofoldTest {
     }
 
     private fun dens() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.density
-    private fun cloths(): List<Pair<String, Rect>> = rule.onAllNodes(SemanticsMatcher("a cloth") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()?.startsWith("Row ") == true }).fetchSemanticsNodes(false)
+    private fun cloths(): List<Pair<String, Rect>> = rule.onAllNodes(SemanticsMatcher("a cloth") { n -> n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("cloth ") == true }).fetchSemanticsNodes(false)
+        .sortedBy { it.config[SemanticsProperties.TestTag].drop(6).toInt() }
         .map { it.config[SemanticsProperties.ContentDescription].first() to Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
 
     /** Every cloth stands whole on the screen, at least 44 dp in both directions, and no two share a place. */
