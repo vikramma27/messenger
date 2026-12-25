@@ -98,9 +98,10 @@ def yarn():
     for i in range(6): shot(f'yarn-song-{i}')
 def invited():
     """A copies the invitation, as its page does for somebody who has no app yet. B is started for the first time and finds it by itself."""
+    e2e.wipe(B) # the account goes at the service too: a phone that is only cleared would leave its name taken for ever
     sh(f"pm clear {B}"); front(A); tap("Invite"); see('Copy', 30, True); time.sleep(1.5); tap('Copy', exact=True); time.sleep(1)
     front(B); see('Local User will be your first contact', 60); time.sleep(1); shot('i-1-found'); print(words()[:20])
-    write('Your name', 'Contact'); e2e.hide(); tap('Handle'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 24)); write('Handle', 'contact_one' + e2e.TAG); e2e.hide(); shot('i-2-name')
+    write('Your name', 'Contact'); e2e.hide(); tap('Handle'); sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 24)); write('Handle', 'contact_two' + e2e.TAG); e2e.hide(); shot('i-2-name')
     tap('Continue'); see('Let it reach you', 60); time.sleep(3); e2e.permissions('i-'); see('Local User', 40); shot('i-3-home'); print(words()[:20])
     front(A); e2e.home(A); see('Contact', 30); shot('i-4-other'); print(words()[:20])
 def links():
