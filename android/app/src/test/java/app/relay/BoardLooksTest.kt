@@ -349,11 +349,15 @@ class BoardLooksTest {
     /** On a low phone the two cards of the end lay on the finished board, in Beadfall on the four that won. */
     @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theFinishedBoardIsFreeOnALowPhone() = boardIsFree("low")
     @Config(qualifiers = "w360dp-h720dp-xhdpi") @Test fun theFinishedBoardIsFreeOnAPhoneOfMiddleHeight() = boardIsFree("middle")
-    private fun boardIsFree(name: String) {
-        bars = 24 to 48
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun theFinishedBoardIsFreeOnATablet() = boardIsFree("tablet", wide = true)
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun theFinishedBoardIsFreeOnAnUprightTablet() = boardIsFree("tablet-upright", wide = true)
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theFinishedBoardIsFreeOnAPhoneOnItsSide() = boardIsFree("side", wide = true)
+    /** [wide]: the seats stand beside the board, away from the banner, and stay. */
+    private fun boardIsFree(name: String, wide: Boolean = false) {
+        bars = 24 to if (name == "side") 24 else 48
         rule.setContent { Stage(true) }
         fun seats() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("seats"))).fetchSemanticsNodes(false)
-        shown = bead().first { it.second.status == "playing" }.second to false; rule.waitForIdle(); assertFalse("$name: a running game shows its seats", seats().isEmpty())
+        shown = bead().first { it.second.status == "playing" }.second to false; rule.waitForIdle(); assertFalse("$name: a running game shows its seats", !wide && seats().isEmpty())
         for ((state, t) in (bead() + homeward()).filter { it.first == "bead-won" || it.first == "ludo-won" }) for (dark in listOf(false, true)) {
             shown = null; rule.waitForIdle(); shown = t to dark; rule.waitForIdle()
             val what = "$name-$state-bars${if (dark) "-dark" else ""}"; captureScreenRoboImage("build/shots/boards/$what.png")
@@ -362,7 +366,7 @@ class BoardLooksTest {
             val banner = rule.onAllNodes(androidx.compose.ui.test.hasText("You won", substring = true)).fetchSemanticsNodes().single().boundsInRoot
             assertFalse("$what: the board $lying lies under the banner $banner", lying.overlaps(banner))
             assertFalse("$what: the board $lying lies under the result $result", lying.overlaps(result))
-            assertTrue("$what: no half of a seat looks out above the banner", seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
+            assertTrue("$what: no half of a seat looks out above the banner", wide || seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
             assertTrue("$what: the board $lying is inside $stage", lying.left >= stage.left && lying.right <= stage.right)
             assertTrue("$what: it is still a board to look at: $lying of ${at("board")}", lying.height >= at("board").height * 0.4f)
         }
