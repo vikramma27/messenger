@@ -9,7 +9,7 @@ from common import lines, tracked
 ROLES = {"local", "remote", "user", "contact", "participant", "sender", "recipient", "caller", "receiver", "host", "guest", "player", "administrator", "stranger"}
 WHICH = {"another", "second", "third", "fourth", "fifth", "new", "old", "broken", "phone", "tablet", "one", "two", "three", "four", "of", "the"}
 KOTLIN = [
-    r'\bjoin\([^"\n]*"([A-Z][\w ${}.]*)"',  # relay.join("Name", ...) and account.join(door, "handle", "Name")
+    r'\bjoin\([^"\n]*(?:"[a-z0-9_]+", ?)?"([A-Z][\w ${}.]*)"',  # relay.join("Name", ...) and account.join(door, "handle", "Name")
     r'\b(?:person|phone|Phone)\("([A-Z][\w ${}.]*)"',
     r'\b(?:Seat|Contact|Person)\([^"()\n]*(?:"[^"\n]*", ?)?"([A-Z][\w ${}.]*)"',
 ]
