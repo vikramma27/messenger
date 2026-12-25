@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.CallNote
 import app.relay.core.Content
@@ -200,7 +202,8 @@ class EvenTest {
         }
         rule.work { e.save { it.copy(textScale = 1.5f) } }; val large = all("large"); assertEquals("nothing is broken by it", emptyList<String>(), rule.stumbles())
         rule.work { e.save { it.copy(textScale = 1f) } }; val usual = all("usual")
-        for ((a, b) in usual zip large) assertEquals("${a.first}: ${a.second} and ${b.second}", 1.5f, b.second / a.second, 0.02f)
+        val page = Density(dense, 1.5f) // as on the pages: Android lets a title grow less than small words
+        for ((a, b) in usual zip large) assertEquals("${a.first}: ${a.second} and ${b.second}", with(page) { a.second.sp.toPx() } / dense, b.second, 0.3f)
     }
 
     /** A big button over the whole pane of a tablet is a bar, not a button: it keeps the width of a hand, and the words over it begin where it begins. */
