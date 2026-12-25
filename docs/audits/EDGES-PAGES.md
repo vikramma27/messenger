@@ -68,6 +68,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Half a model that is on no list any more | gigabytes nobody could see or remove | `PagesEdgesTest.aHalfModelThatIsOnNoListCanBeRemoved` |
 | A question of signs alone | nothing found, and said | `PagesEdgesTest.aQuestionOfSignsAloneIsAnsweredWithNothingFound` |
 | The phone fills up while a model comes | tried again, then said | `AssistantTest.aModelThatDoesNotFitAnyMoreSaysSo`; `AssistantTest.aFullPhoneSaysSoWhenAModelIsFetched` |
+| Android takes very long to say whether it has a model of its own, or falls over | the short answers above the text field never came, and a question waited without end; now the short answers come at once and the search ends after six seconds | `AssistantTest.anAndroidThatDoesNotAnswerHoldsNothingUp` |
 | Memory is asked back; the model is taken away in the middle of a sentence | it leaves; it waits | `AssistantTest.theModelLeavesTheMemory`; `AssistantTest.nobodyTakesTheModelAwayInTheMiddleOfASentence` |
 | The site of the models is out of reach | said, tried again | `ModelListTest.aModelIsChosenAndFetched`; `AssistantTest.aBusyModelSiteIsTriedAgain` |
 | Spoken twice into the same question; the page is left while it listens | the second part stands behind the first; the microphone stayed open until it was quiet | `MoreProofsTest.whatIsSpokenIsTypedAndGoesOn` |
