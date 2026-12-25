@@ -273,13 +273,14 @@ test("a snapshot goes on exactly where it was, in every phase", () => {
   for (let seats = 1; seats <= 6; seats++) {
     const phases = new Set<string>();
     const g = fresh(seats, true, seats);
-    while (true) {
+    for (let n = 0; ; n++) { // another chance at every step: with always the same one the players would go round in circles
+      assert.ok(n < 2000, "the game ends");
       phases.add(g.view(0).phase as string);
-      const c = restorePairs(snap(g), new Splitmix(4)) as PairsGame;
+      const c = restorePairs(snap(g), new Splitmix(n)) as PairsGame;
       assert.equal(snap(c), snap(g));
       for (let seat = -1; seat < seats; seat++) assert.equal(viewJSON(c, seat), viewJSON(g, seat));
       if (g.result() !== null) break;
-      setRNG(g, new Splitmix(4));
+      setRNG(g, new Splitmix(n));
       assert.deepEqual(step(g), step(c));
       assert.equal(snap(c), snap(g));
     }
