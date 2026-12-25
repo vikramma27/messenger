@@ -32,13 +32,13 @@ export interface Seat {
   again?: boolean;
   /** The key of this person's last move: the same move sent twice (a lost answer, a second tap) counts once. Never shown. */
   last?: string;
-  /** This person's app has said that it knows four words at once. Without it the table plays the one word that every app knows. */
+  /** This person's app has said that it knows Hushword with four words. Without it the table plays the one word that every app knows. */
   four?: boolean;
 }
 
 /**
  * Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes.
- * draft, only while four words are played: the letters this person is typing, and on which word; -1 asks the others for theirs.
+ * draft, only while four words are played: the letters this person is typing, and at which word; -1 asks the others for theirs.
  */
 const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, DRAFTS], flick: [-1, 32767], needle: [-1, 83] };
 
@@ -90,7 +90,7 @@ export class Room {
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
-  look = 0; // while the table itself is about to do something (two cards that differ fold back): when
+  look = 0; // while the table itself is about to do something (two cards that differ fold back, the next word begins): when
   begins = 0; // with a timer and everybody at the table: the first turn begins after a common count-in
   lastCall = 0; // when somebody was last called back to the table
   snap = "";
@@ -99,7 +99,7 @@ export class Room {
   gone = false;
   clock = 0; // seconds for a turn; 0: no timer at all, nobody is ever hurried
   twist = true; // helpers and a twist, or the plain rules; only for kinds that have both
-  four = true; // Hushword with exactly two seats: four words at once (the host may choose the one word instead)
+  four = true; // Hushword with exactly two seats: four words, one after the other (the host may choose the one word instead)
   play = ""; // the game that is played now when it is not the table's own kind (FOUR)
 
   seatOf(account: string): number {
@@ -215,7 +215,7 @@ export class Rooms {
       if (value === null) return false;
       for (const s of looking) this.h.pushLive(s.account!, r.id, { t: "live", id: r.id, seat, what: "draft", value });
       r.snap = r.game.snapshot();
-      r.at[seat] = now + 3 * this.h.cfg.botDelayMs;
+      r.at[seat] = now + 5 * this.h.cfg.botDelayMs; // the phones show it letter by letter, at the pace of a hand
       r.due = Math.min(...r.at.filter((t) => t > 0));
       this.save(r);
       this.h.wantAlarm(r.due);
@@ -361,6 +361,8 @@ export class Rooms {
       }
     }
     const before = r.turns;
+    // Some moments are longer than the usual one: a whole word is looked at before the next begins.
+    if (r.look === 0 && r.status === "playing" && r.game?.settling?.()) r.look = Date.now() + (r.game.moments?.() ?? 1) * this.h.cfg.lookMs;
     this.schedule(r, acted);
     this.save(r);
     this.announce(r);
@@ -516,7 +518,7 @@ export class Rooms {
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
-    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then
+    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then, or the next word begins
     if (r.status === "playing" && r.begins > Date.now()) v.startsIn = r.begins - Date.now();
     v.quick = r.clock > 0; // for older apps
     v.until = this.until(r);
@@ -592,7 +594,7 @@ export class Rooms {
     return { rooms: out, kinds: Kinds };
   }
 
-  /** [four]: the app that asks knows four words at once (see [Seat.four]). */
+  /** [four]: the app that asks knows four words (see [Seat.four]). */
   create(account: string, kind: string, clock: unknown = 0, four = false): Record<string, unknown> {
     if (kindOf(kind).id === "") throw bad("game_unknown");
     if (clock !== 0 && !CLOCKS.includes(clock as number)) throw bad("clock");
@@ -742,7 +744,7 @@ export class Rooms {
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
         if (rm.seats.length < k.minSeats) throw conflict("need_players");
-        // Hushword for exactly two: four words at once, unless the host chose the one word or somebody's app does not know it.
+        // Hushword for exactly two: four words, unless the host chose the one word or somebody's app does not know it.
         rm.play = rm.kind === "words" && rm.four && rm.seats.length === 2 && rm.seats.every((x) => x.bot || x.four) ? FOUR : "";
         rm.game = newGame(rm.play || rm.kind, rm.seats.length, cryptoRNG, rm.twist);
         rm.status = "playing";
