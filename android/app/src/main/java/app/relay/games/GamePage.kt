@@ -231,7 +231,7 @@ fun GamePage(room: String, secret: String) {
             // the clock counts from when the news was heard (clockOf does that with got)
             LocalReel provides reel, LocalTurnClock provides clockOf(t, connected, (t?.clock ?: 0) * 1000L),
             // Live: who has the table open, and what their hands are doing; my own hand is told to them.
-            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) t.here else null),
+            LocalHere provides (if (connected && t != null && t.here.isNotEmpty()) atTable(t) else null),
             LocalSigns provides liveHere,
             LocalTell provides { what, value -> tables.tell(room, what, value) },
             LocalRoomCards provides roomCards,
@@ -258,6 +258,8 @@ fun GamePage(room: String, secret: String) {
                         "beads" -> Beadfall(t, names, busy, ::send, header, hints)
                         "ludo" -> Homeward(t, names, busy, ::send, header, hints)
                         "carrom" -> Rosewood(t, names, busy, ::send, header, hints)
+                        "pairs" -> Twofold(t, names, busy, ::send, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
+                        "boxes" -> Hemline(t, names, busy, ::send, header, hints)
                         else -> Shades(t, names, busy, ::send, header)
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
@@ -384,7 +386,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             EndScore(t, heads[0].first, heads[0].second)
-            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else if (t.kind == "carrom") "${scores[seat]} points" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
+            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + scoreWords(t.kind, scores[seat]) }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
             AnotherRound(t, names, host, busy, ask, again)
         }
         return
@@ -395,7 +397,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         val rows = t.game?.objs("players").orEmpty()
         if (t.kind != "beads" && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
             val place = (places.getOrNull(seat) ?: (at + 1)) - 1
-            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else if (t.kind == "carrom") " · $it points" else " · worth $it coins" }
+            val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
                 ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
@@ -406,6 +408,9 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         AnotherRound(t, names, host, busy, ask, again)
     }
 }
+
+/** What somebody's number at the end of a game counts. */
+private fun scoreWords(kind: String, n: Int) = when (kind) { "vannam" -> "$n points left"; "carrom" -> "$n points"; "boxes" -> hemlinePoints(n); "pairs" -> pairsWords(n); else -> "worth $n coins" }
 
 /** The host starts another round; everybody else can ask for one. */
 @Composable
@@ -531,6 +536,8 @@ private fun whyNot(x: Exception): String = when ((x as? Refused)?.code) {
 /** What the switch at the table adds to a game's plain rules. */
 private fun twistOf(kind: String) = when (kind) {
     "vannam" -> shadesTwist
+    "pairs" -> "Draught" to "After three misses in a row at the table, a draught swaps two folded cloths before everybody's eyes."
+    "boxes" -> hemlineTwist
     "beads" -> "Pull a bead" to "Once a game you may pull your own bead off the bottom of a thread instead of dropping one."
     "carrom" -> "Powder" to "Once a game you may powder the board for one shot of your own. Everything then runs three times as far."
     else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice."
@@ -541,7 +548,9 @@ private fun hintOf(kind: String) = when (kind) {
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
     "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
+    "pairs" -> "A small crease on every folded cloth that has been open before."
     "ludo" -> "Which numbers could catch your piece on its new square."
+    "boxes" -> hemlineHint
     else -> null
 }
 
@@ -551,7 +560,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     val pool = remember { SoundPool.Builder().setMaxStreams(6).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }
-    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended, R.raw.flick, R.raw.click, R.raw.cushion, R.raw.pocket).associateWith { pool.load(context, it, 1) } }
+    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended, R.raw.flick, R.raw.click, R.raw.cushion, R.raw.pocket, R.raw.fold, R.raw.sigh, R.raw.pin, R.raw.stitch, R.raw.patch, R.raw.hoop).associateWith { pool.load(context, it, 1) } }
     DisposableEffect(pool) { onDispose { pool.release() } }
     val still = Ui.still
     var seen by remember(t.id) { mutableLongStateOf(t.rev) }
@@ -645,6 +654,16 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
     )
     "carrom" -> rosewoodRules(twist)
     "vannam" -> shadesRules(twist)
+    "pairs" -> listOfNotNull(
+        "Folded cloths lie on the tray, two of every pattern: 20 cloths for one or two people, 24 for more.",
+        "Turn two of them: touch a cloth, or slide to it and let go. Everybody sees what is on them.",
+        "Two of the same are a pair. It flies to your pile, and you turn two more.",
+        "Two that differ fold back after a moment, and it is the next one's turn. Until then nothing can be turned.",
+        "When the tray is empty, the most pairs win; the same number shares the place. Whoever leaves keeps the pairs, but comes after all who stayed.",
+        "Alone, you play against your own fewest tries. This phone remembers them.",
+        "After three misses in a row at the table a draught passes, and two folded cloths change places. Watch where they go.".takeIf { twist },
+    )
+    "boxes" -> hemlineRules(twist)
     else -> listOf("This app does not know this game yet. Update the app to play it.")
 }
 

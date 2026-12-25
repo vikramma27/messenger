@@ -1011,14 +1011,14 @@ describe("the turn timer in each game", () => {
   // The step the seat on turn takes now: a plain legal one (words: a guess).
   const step = (v: any): any => {
     const legal: any[] = v.game.legal ?? [];
-    const pick = legal.find((x) => x.type === "draw") ?? legal.find((x) => x.type === "pass") ?? legal.find((x) => x.type === "roll") ?? legal.find((x) => x.type === "move") ?? legal.find((x) => x.type === "drop") ?? legal.find((x) => x.type === "guess");
+    const pick = legal.find((x) => x.type === "draw") ?? legal.find((x) => x.type === "pass") ?? legal.find((x) => x.type === "roll") ?? legal.find((x) => x.type === "move") ?? legal.find((x) => x.type === "drop") ?? legal.find((x) => x.type === "guess") ?? legal.find((x) => x.type === "line");
     assert.ok(pick, "a legal step: " + JSON.stringify(legal));
     const { catches: _c, danger: _d, ...a } = pick;
     return a.type === "guess" ? { ...a, word: "stone" } : a;
   };
   const onTurn = (v: any) => (v.game.turn ?? 0) as number;
 
-  for (const kind of ["beads", "ludo", "vannam", "words"]) {
+  for (const kind of ["beads", "ludo", "vannam", "words", "boxes"]) {
     it(`${kind}: a move just after the end, within the grace, counts and the app does not play; one after it is the app's`, async () => {
       const s = await Server.start({ vars: T });
       try {

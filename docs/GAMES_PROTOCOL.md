@@ -1,4 +1,4 @@
-# Games protocol (words, beads, ludo, vannam)
+# Games protocol (words, beads, ludo, vannam, pairs)
 
 Server-authoritative. The client contains no rules: it draws `View`, offers exactly the entries in `legal`, and sends one action JSON per tap. Seats are numbers `0..n-1`; spectators use seat `-1` (their `legal` is always `[]`). All JSON below is what `View(seat)` marshals and what `Apply(seat, action)` accepts.
 
@@ -8,17 +8,17 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades) or `"carrom"` (Rosewood) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
 | `turn` | seat that must act now, `-1` when over (words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
 | `players` | array indexed by seat, each has `seat` and `out` (true after leaving or giving up) plus public status |
 | `legal` | actions this viewer may send right now; send an entry back as the action (add the extra fields named below). `[]` when it is not your move |
-| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam and carrom). Words, beads and carrom add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
+| `result` | `null`, or `{"winner":seat,"ranks":[seats best first],"scores":[by seat]}` (`scores` only in vannam, carrom, boxes and pairs). Words, beads, carrom, boxes and pairs add `"places":[by seat, 1 is best, ties share]` and `"winners":[seats]`; `winner` is `-1` and `winners` empty for a draw or a word that nobody found in six |
 
 **Twist or plain rules.** All games have a twist, most of them helpers too, which the host can switch off in the lobby (`op` `set` with `{"twist":false}`; the room shows `twist`). Plain rules are exactly the classic ones; the fields named "twist" below are then missing or empty.
 
-**Hints are personal.** Some fields only help the person who reads them: `fit` and the lamp in `words`, `risk` in `beads`, `danger` and `catches` in `ludo`. The app shows them only if that person has turned hints on (`gameHints`, off when the app is new, kept on the phone, never sent). Nobody else's screen changes. The twist is a rule and therefore the same for the whole table.
+**Hints are personal.** Some fields only help the person who reads them: `fit` and the lamp in `words`, `risk` in `beads` and `boxes`, `danger` and `catches` in `ludo`, `seen` in `pairs`. The app shows them only if that person has turned hints on (`gameHints`, off when the app is new, kept on the phone, never sent). Nobody else's screen changes. The twist is a rule and therefore the same for the whole table.
 
 **Head to head.** When a game ends, the service counts it for each pair of people at the table (not for computer players): whoever won has beaten everybody who did not; two winners, or a table without one, are a draw. In a room view before the start and after the end, `duels` holds the score with each other person in this game: `{"with":"<account>","kind":"beads","won":7,"lost":4,"drawn":1,"past":"wwlwd…"}`, told from the reader's side; `past` has the last 20 results, the newest at the end. `GET /v1/duels` gives all scores of the account. Both rows are written together, so both phones always show the same numbers.
 
@@ -169,3 +169,58 @@ Events: `shot {place,dx,dy,power,powder,side,from,ms}` (`from` like `lying`, bef
 A shot takes seconds to be seen. The time of the next turn and a computer's shot begin only after that (`shown()` of the game; the app's own film of it is `RosewoodPlan.kt`).
 
 While a person slides or pulls the striker, their phone may tell the others: the signal `flick`, `place*512 + direction*8 + strength` with 64 places, 64 directions between the arrows and 8 strengths, `-1` for nothing. It is passed on and never kept. The computer player looks for a coin, a pocket and a place from which it sees both, tries the best three, and aims a little beside it as a hand does (less than 2 ms).
+
+---
+
+## 5. Pairs (`"pairs"`, 1-6 seats)
+
+Shown as Twofold. Two of every pattern lie folded on a tray: 20 cards for one or two people, 24 for more. The seat on turn turns two. The same pattern: one point, the seat turns again. Two that differ lie open for a moment, fold back, and the next seat has the turn. When everything is found, the most pairs win; the same number shares the place, and if all have the same it is a draw.
+
+```json
+{"kind":"pairs","turn":0,"phase":"two","seat":0,"twist":true,"size":20,
+ "cards":[-1,7,-1,...],"found":[-1,1,-1,...],"open":[4],"seen":[2,4],"misses":1,
+ "players":[{"seat":0,"out":false,"pairs":2,"tries":5,"pile":[11,3]}, ...],
+ "legal":[{"type":"turn","cell":0}, ...],"result":null}
+```
+
+* `cards[i]` = the pattern (0-23) at place `i`, **only while it lies open or once it was found; otherwise `-1`**. The view is the same for everybody, also for a spectator, after a reconnect and after the end. No answer, event, list or signal ever tells what lies under a folded card, and `legal` names places alone.
+* `found[i]` = the seat that found the card, else `-1`. `open` = the places that lie open now, in the order of turning. `seen` = folded or open places that were open before (what the app's hints show as a crease).
+* `pile` = the patterns a seat has found, the newest last. `tries` = how often the seat has turned two.
+* `phase`: `one` (turn the first card), `two` (turn the second), `look` (two that differ lie open), `over`.
+
+**The look.** In `look` `legal` is empty for everybody and every `turn` is refused with `illegal_action` (`not_your_turn` for the others). The room view then carries `settlesIn`, the ms until the service folds the two back by itself (1900, `LOOK_MS`); nobody sends anything for it. It survives a restart of the service, and a table whose moment has passed is folded back at the next look at it. No turn timer runs during it. An app folds the two back on its own screen when the time is over and no word has come, and asks for the table.
+
+Actions: `{"type":"turn","cell":i}`.
+
+Events: `turn {cell,card}`; `pair {cells,card}`; `miss {cells}` (now the look begins); `fold {cells}` (from the service, when the look is over, or when somebody leaves with a card open); `draught {cells}` (seat `-1`); `forfeit`; `gameOver {ranks}`.
+
+Twist: `misses` counts the misses in a row at the whole table. With the third a draught lets two folded cards change places; the event names the two places and nothing else, and both may carry the same pattern.
+
+A seat that leaves keeps its pairs, but ranks behind all who stayed; when one of several is left, the game is over and that seat has won. The computer player remembers most of what was shown to everybody, and forgets the more, the more it holds; for a person whose time is up any folded card is turned. Neither looks under a card (0.01 ms a move). Alone, `winners` is the one seat; the app keeps the fewest `tries` on the phone.
+
+---
+
+## 5. Boxes (`"boxes"`, 2-4 seats)
+
+Dots and boxes on a cloth of 5 by 5 patches for two people, 6 by 6 for three and four. Somebody who leaves does not change the size. A turn is one line between two pins that stand beside each other. Whoever sews the fourth side of a patch keeps it, whoever sewed the others, and sews again; one line can close two patches. The game ends when no line is left. The most points win; equal points share the place. If everybody is even it is a draw (`winner` -1, `winners` empty); between two people that cannot happen, because all points together are an odd number.
+
+```json
+{"kind":"boxes","turn":0,"phase":"play","seat":0,"twist":true,"size":5,
+ "edges":[60 numbers],"boxes":[25 numbers],"gold":[6,13,22],"last":17,"run":[6,7],"left":31,
+ "players":[{"seat":0,"out":false,"boxes":2,"points":4}, ...],
+ "legal":[{"type":"line","edge":3,"closes":0,"risk":true}, ...],"result":null}
+```
+
+* `edges`: who sewed each line, `-1` = open. First the level lines, `row*size+col` with row 0 to `size` from the top; then the upright ones, `size*(size+1) + row*(size+1)+col` with col 0 to `size` from the left. Every line is there once.
+* `boxes[row*size+col]`: whose patch it is, `-1` = open. Its lines are `row*size+col` (top), `(row+1)*size+col` (bottom), `size*(size+1)+row*(size+1)+col` (left) and the one after it (right).
+* `last` = the newest line, `-1` before the first. `run` = the patches closed so far in this turn, in their order. `left` = open lines.
+* Twist: `gold` = three patches chosen at the start, for everybody to see; each counts three points instead of one.
+* `closes` = how many patches the line would close (0, 1 or 2). `risk` = it leaves a patch with only one side open. Hints only; both follow from `edges`.
+
+Action: `{"type":"line","edge":n}`. A line that is sewn, or is not on this cloth, is `illegal_action`.
+
+Events: `line {edge}`; then for each patch it closes `close {box,points,run}` (`run` counts the patches of this turn); `forfeit`; `gameOver {scores,ranks}`. Who leaves keeps the patches and stands behind everybody who stayed; if only one is left, that one wins.
+
+The computer player closes what can be closed and gives nothing away while it can. Then it opens the row that is worth least. Between two people, when only long rows are left, it leaves the last two patches of a row (four of a ring) to the other if the rest is worth more. A move takes less than a millisecond.
+
+While a person holds the needle over a line, their phone may tell the others at the table which one: the signal `needle` with the number of the line, `-1` when it is taken away. It is passed on and never kept.

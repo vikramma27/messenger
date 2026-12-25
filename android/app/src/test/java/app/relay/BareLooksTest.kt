@@ -170,6 +170,24 @@ class BareLooksTest {
         assertTrue(rule.onNode(androidx.compose.ui.test.hasContentDescription("4 digits entered")).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription) != null)
     }
 
+    /** "Hidden from recent apps" was cut off under the button on a phone of 780 dp, less its two bars. */
+    @Test @Config(qualifiers = "w360dp-h732dp-xhdpi") fun theLastLineUnderANewPinIsWhole() {
+        page { PinPad("Choose a PIN", "6 digits or more are safest.", false, { }, 4) { _, _ -> } }
+        rule.waitForIdle()
+        val end = rule.onNode(hasText("Hidden from recent apps")).fetchSemanticsNode()
+        assertEquals("the last line is whole", end.size.height.toFloat(), end.boundsInRoot.height, 1f)
+        assertTrue("the knot is still there", rule.onNode(hasTestTag("knot")).fetchSemanticsNode().boundsInRoot.height >= 84 * 2)
+        shot("pin-new")
+    }
+
+    /** The sheet of an invitation takes the sign out of the link; whoever is known already keeps the one this phone has. */
+    @Test fun whoInvitesIsMetWithTheirOwnSign() {
+        val met = app.relay.ui.Looks().meeting("one", "3|10,20 30,40")
+        assertEquals(3, met.dye("one")); assertEquals(listOf(listOf(10 to 20, 30 to 40)), met.lines("one"))
+        val known = app.relay.ui.Looks(mapOf("one" to "5|1,2 3,4")).meeting("one", "3|10,20 30,40")
+        assertEquals(5, known.dye("one")); assertEquals(app.relay.ui.Looks.natural("one"), app.relay.ui.Looks().meeting("one", "").dye("one"))
+    }
+
     /** Beside the tag of the start the handle was drawn at a quarter of its strength. */
     @Test fun theHandleOnTheClothCanBeRead() {
         assertEquals("beside the tag", 1f, app.relay.ui.handleShows(0.6f), 0f); assertEquals("under the large tag", 1f, app.relay.ui.handleShows(1f), 0f)

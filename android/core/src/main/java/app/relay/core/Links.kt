@@ -22,6 +22,8 @@ data class Invite(
     val group: String? = null, val title: String = "",
     /** A group's link: the other admins, who can let people in as well. */
     val admins: List<String> = emptyList(),
+    /** The inviter's own sign and colour, so that the first sheet shows them as they are. See [Mark.brief]. */
+    val mark: String = "",
 ) {
     fun link(scheme: String) = "$scheme://join?" + query()
 
@@ -36,7 +38,7 @@ data class Invite(
         if (group != null) "Join the group “${title.ifEmpty { "of $who" }}” on $app. Open this on your phone: ${web()}"
         else "I would like to talk to you on $app. Open this on your phone: ${web()}"
 
-    private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret, "g" to group, "t" to title, "a" to admins.joinToString(".").ifEmpty { null })
+    private fun query() = listOf("h" to server.host, "p" to server.pin, "n" to server.name, "c" to code, "u" to user, "w" to who, "k" to key, "s" to secret, "g" to group, "t" to title, "m" to Mark.brief(mark), "a" to admins.joinToString(".").ifEmpty { null })
         .filter { !it.second.isNullOrEmpty() }
         .joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8").replace("+", "%20") }
 
@@ -62,7 +64,7 @@ data class Invite(
             fun token(k: String) = q[k]?.also { require(TOKEN.matches(it)) { k } }
             val host = q.getValue("h").also { require(HOST.matches(it)) { "host" } }
             Invite(ServerRef(host, token("p"), q["n"].orEmpty().take(60)), token("c"), token("u"), q["w"].orEmpty().take(60), token("k"), token("s"), token("g"), q["t"].orEmpty().take(80),
-                q["a"].orEmpty().split('.').filter { TOKEN.matches(it) }.take(20))
+                q["a"].orEmpty().split('.').filter { TOKEN.matches(it) }.take(20), Mark.unbrief(q["m"].orEmpty()))
         }.getOrNull()
     }
 }

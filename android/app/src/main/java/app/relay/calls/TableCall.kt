@@ -77,7 +77,7 @@ import kotlinx.coroutines.launch
  */
 
 /** The games that can be played over a call (Bazaar is being removed). */
-val CALL_GAMES = listOf("ludo", "vannam", "words", "beads", "carrom")
+val CALL_GAMES = listOf("ludo", "vannam", "words", "beads", "carrom", "pairs", "boxes")
 
 /** How many table strips are on screen; while one is, the app's green call strip steps aside. */
 internal object TableStrips { var shown by mutableIntStateOf(0) }

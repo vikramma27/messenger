@@ -64,6 +64,23 @@ class PartsTest {
         for (bad in listOf("", "9", "3|", "3|1", "3|a,b", "3|1,2;", "3|1000,2", "3|1,2 ", "3|" + "1,2 ".repeat(400).trim(), "3|1,2;1,2;1,2;1,2;1,2;1,2;1,2")) assertEquals(bad, "", Mark.checked(bad))
     }
 
+    /** Somebody with a sign of their own was shown with another one, in another colour, until both were connected. */
+    @Test fun anInvitationShowsTheInvitersOwnSign() {
+        val round = (0..44).map { i -> 50 + (40 * Math.sin(i / 7.0)).toInt() to 50 + (40 * Math.cos(i / 7.0)).toInt() }
+        for (lines in listOf(emptyList(), listOf(listOf(0 to 0, 100 to 100)), listOf(round), listOf(round, listOf(7 to 93), round.reversed(), round, round, round))) {
+            val short = Mark.brief(Mark.of(5, lines)); val back = Mark.lines(Mark.unbrief(short))
+            assertTrue("the square code stays easy to scan: ${short.length}", short.length <= 80)
+            assertTrue(short, Regex("[A-Za-z0-9._-]+").matches(short))
+            assertEquals(5, Mark.dye(Mark.unbrief(short))); assertEquals(lines.size, back.size)
+            lines.zip(back).forEach { (a, b) -> assertTrue("both ends stay", listOf(a.first() to b.first(), a.last() to b.last()).all { (p, q) -> Math.abs(p.first - q.first) <= 1 && Math.abs(p.second - q.second) <= 1 }) }
+            val i = Invite(ServerRef("home.example"), null, "user-1234567890", "Contact", "k".repeat(43), "secret-1234567890", mark = Mark.unbrief(short))
+            assertEquals(i, Invite.parse(i.web(), "relayapp"))
+        }
+        for (bad in listOf("", "9", "x", "3.", "3.A", "3.A*", "3.AB..", "3.AB.C", "3." + "AB".repeat(60))) assertEquals(bad, "", Mark.unbrief(bad))
+        assertEquals("", Mark.brief("")); assertEquals("", Mark.brief("nothing"))
+        assertEquals("an older app's link", "", Invite.parse("https://home.example/#h=home.example&u=user-1234567890", "relayapp")!!.mark)
+    }
+
     @Test fun paddingHidesTheLengthAndComesOff() {
         val sizes = (1..400 step 7).map { n ->
             val p = Packet(newId(), 1, Text("x".repeat(n)))

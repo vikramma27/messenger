@@ -55,6 +55,9 @@ class Looks(private val marks: Map<String, String> = emptyMap(), private val own
     fun dye(id: String): Int = own[id] ?: marks[id]?.let(Mark::dye) ?: natural(id)
     fun lines(id: String): List<List<Pair<Int, Int>>> = marks[id]?.let(Mark::lines)?.ifEmpty { null } ?: grown(id)
 
+    /** The same, and [mark] for somebody who is not known yet. */
+    fun meeting(id: String, mark: String) = if (mark.isEmpty() || id in marks) this else Looks(marks + (id to mark), own)
+
     companion object {
         fun of(all: List<Look>) = Looks(all.filter { it.mark.isNotEmpty() }.associate { it.id to it.mark }, all.filter { it.dye >= 0 }.associate { it.id to it.dye })
         fun natural(id: String) = Math.floorMod(id.hashCode() * 31 + 7, 8)
