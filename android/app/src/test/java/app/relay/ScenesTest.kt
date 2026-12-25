@@ -52,7 +52,7 @@ class ScenesTest {
         rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes(false).any { n ->
             val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
             n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
-            laid.any { l -> l.hasVisualOverflow || (0 until l.lineCount).any(l::isLineEllipsized) }
+            laid.any { l -> (0 until l.lineCount).any(l::isLineEllipsized) || l.didOverflowWidth }
         }
     }
     private lateinit var relay: Relay
