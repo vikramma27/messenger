@@ -225,7 +225,7 @@ class FourWordsTest {
         bars = 64 to 24
         page()
         for ((k, now) in listOf(null, null, ClockNow(30_000, 12_000, true, "You")).withIndex()) {
-            offer = k > 0; clock = now; show(Woven.table(41 + k, Woven.game(Woven.MIDDLE), id = "bars$k"), Draft(1, "su")); val what = "$name-${listOf("alone", "offer", "clock")[k]}"; shot(what)
+            offer = k > 0; clock = now; show(Woven.table(41L + k, Woven.game(Woven.MIDDLE), id = "bars$k"), Draft(1, "su")); val what = "$name-${listOf("alone", "offer", "clock")[k]}"; shot(what)
             assertEquals(what, emptyList<String>(), halfKeys(rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)).fetchSemanticsNodes(false), rule.density.density, least))
             assertEquals(what, emptyList<String>(), rule.crookedHere() + rule.stumblesHere() + cut())
             val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
