@@ -30,8 +30,9 @@ def _services():
 
 def _hang():
     """Ends the call on whichever side is easiest to reach; both must be gone afterwards."""
-    if _services():
-        e2e.callpage(B); e2e.press('End'); time.sleep(4)
+    # The small window of one end can lie over "End" of the other: the one that is small becomes large first.
+    for p in (A, B):
+        if _services(): e2e.callpage(p); time.sleep(1); e2e.press('End'); time.sleep(4)
     assert not _services(), f'the call did not end: {_services()}'
 
 def _pinned():
@@ -46,13 +47,14 @@ def _small(p):
 
 def pip():
     """139: leaving a video call puts it into a small window over the home screen."""
+    # Both ends are on this one phone, and Android holds the call of one while the other talks: the one that talks is looked at.
     _call(True)
     try:
-        e2e.callpage(B); time.sleep(2)
-        assert not _small(B), f'small window before leaving: {_pinned()}'
+        e2e.callpage(A); time.sleep(3)
+        assert not _small(A), f'small window before leaving: {_pinned()}'
         sh('input keyevent 3'); time.sleep(4); shot('p-pip')
         print('pinned:', _pinned()[:4])
-        assert _small(B), f'no small window after leaving the call page: {_pinned()}'
+        assert _small(A), f'no small window after leaving the call page: {_pinned()}'
         assert _services() == {A, B}, f'the call ended: {_services()}'
     finally:
         _hang()

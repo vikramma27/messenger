@@ -22,20 +22,20 @@ Line numbers are those of the code before the repair.
 | "Keep this sticker" twice | a second copy on the shelf (core/Chats.kt:143) | wrong | kept once (`aStickerIsKeptOnce`) |
 | Forward of a message deleted while "Forward to" was open; forward to several chats, one no longer writable | the old text went; the first refusal stopped all later chats (core/Chats.kt:322, 338) | wrong | messages read again; other chats still get theirs and the person is told which could not (`forwardingTakesWhatIsThereNowAndTheOtherChatsStillGetIt`) |
 | Planned message rewritten | names dropped, link card kept without its link (core/Chats.kt:178) | wrong | names kept where they still stand, card goes with its link (`aPlannedMessageChangedAfterItWentSaysSo`) |
-| Planned message rewritten or moved after it went | silent; "It goes out ..." said anyway (core/Chats.kt:171-176) | wrong | "It has already gone out." (same test) |
+| Planned message rewritten or moved after it went | silent; "It goes out ..." said anyway (core/Chats.kt:171-176) | wrong | "It has already gone out." (same test); ChatEdgesTest.aPlannedMessageChangedAfterItWentSaysSo |
 | Link card from a changed or hostile app: any scheme, any address, any length; a tap opened it | stored and opened as received (core/Inbox.kt:140, ui/Bubble.kt:414) | wrong, safety | only http(s) that stands in the words, title 200 and text 400 characters; only web pages open (`aLinkCardFromElsewhereIsOnlyAWebPageInTheWords`) |
 | Unread messages in a hidden chat | counted on the Chats tab (ui/Home.kt:123) | wrong, privacy | not counted (`aHiddenChatGivesNothingAwayAndClosesWhenTheAppGoes`) |
-| Hidden chats open, the app goes to the background | still open on return (ui/ChatList.kt:449) | wrong, privacy | closed again (same test) |
+| Hidden chats open, the app goes to the background | still open on return (ui/ChatList.kt:449) | wrong, privacy | closed again (same test); ChatEdgesAppTest.aHiddenChatGivesNothingAwayAndClosesWhenTheAppGoes |
 | Search excerpt in a long text without spaces (address, Chinese, Japanese) | started at the beginning, the match not seen (ui/Search.kt:108) | wrong | starts shortly before the match (`aFoundWordIsSeenInALongTextWithoutSpaces`) |
-| Search while it runs | "Nothing found" showed before the results (ui/Search.kt:60, 85) | wrong | only once the words on screen were searched; not checked by a test |
-| Voice message that cannot go (left the group, no longer connected) | recorded voice lost; a draft was dropped although it failed (ui/Composer.kt:417, 443; Conversation.kt:262) | wrong | sending waits for the result; on failure it stays as a voice draft and the answer comes back; not checked by a test |
-| Hands-free recording for minutes | the screen went dark and ended it into a draft (ui/Composer.kt:484) | better possible | the screen stays on while recording; not checked by a test |
-| Back while the emoji panel is open | left the chat (ui/Composer.kt:199) | wrong | Back closes the panel first; not checked by a test |
-| A missed reminder given another time | never rang (ui/Collect.kt:230, core/Db.kt:463) | wrong | rings at the new time; not checked by a test |
-| "Remind me" on an event tapped twice | two reminders (ui/Cards.kt:258) | wrong | one, moved; not checked by a test |
-| Adding to a shared list that can no longer be written | the typed item was lost (ui/Collect.kt:150) | wrong | comes back into the field; not checked by a test |
-| Wallpaper: the photo of all chats, then "Set for this chat" | blank wallpaper (ui/Wallpaper.kt:325) | wrong | the photo becomes the chat's own; not checked by a test |
-| Wallpaper photo when the phone is full | the app crashed, the old file could be cut (ui/Wallpaper.kt:225) | wrong, crash | written aside first, the person is told; not checked by a test |
+| Search while it runs | "Nothing found" showed before the results (ui/Search.kt:60, 85) | wrong | only once the words on screen were searched; not checked by a test; ChatPagesEdgesTest.searchSaysNothingFoundOnlyOnceItHasLooked |
+| Voice message that cannot go (left the group, no longer connected) | recorded voice lost; a draft was dropped although it failed (ui/Composer.kt:417, 443; Conversation.kt:262) | wrong | sending waits for the result; on failure it stays as a voice draft and the answer comes back; not checked by a test; VoiceRecordTest.aVoiceMessageThatCannotGoWaitsAsADraft |
+| Hands-free recording for minutes | the screen went dark and ended it into a draft (ui/Composer.kt:484) | better possible | the screen stays on while recording; not checked by a test; VoiceRecordTest.theScreenStaysOnWhileRecordingHandsFree |
+| Back while the emoji panel is open | left the chat (ui/Composer.kt:199) | wrong | Back closes the panel first; not checked by a test; ChatPagesEdgesTest.backClosesTheEmojiBeforeTheChat |
+| A missed reminder given another time | never rang (ui/Collect.kt:230, core/Db.kt:463) | wrong | rings at the new time; not checked by a test; ChatPagesEdgesTest.aMissedReminderGivenAnotherTimeRingsThen |
+| "Remind me" on an event tapped twice | two reminders (ui/Cards.kt:258) | wrong | one, moved; not checked by a test; ChatPagesEdgesTest.aReminderForAnEventIsMovedAndNeverDoubled |
+| Adding to a shared list that can no longer be written | the typed item was lost (ui/Collect.kt:150) | wrong | comes back into the field; not checked by a test; ChatPagesEdgesTest.whatWasTypedForAListComesBackWhenItCannotGo |
+| Wallpaper: the photo of all chats, then "Set for this chat" | blank wallpaper (ui/Wallpaper.kt:325) | wrong | the photo becomes the chat's own; not checked by a test; ChatPagesEdgesTest.thePhotoOfAllChatsBecomesThisChatsOwn |
+| Wallpaper photo when the phone is full | the app crashed, the old file could be cut (ui/Wallpaper.kt:225) | wrong, crash | written aside first, the person is told; not checked by a test; ChatPagesEdgesTest.aWallpaperThatCannotBeSavedSaysSoAndLeavesTheOldOne |
 | View once seen a second time after the app ended, the lock or a call; the sender never told | burned when the viewer closed (ui/Viewer.kt:133, Bubble.kt:495) | wrong | spent and unreadable before the first frame, shown from memory; "Opened" for the sender (`aViewOnceLookCountsTheMomentItIsShownAndTellsTheSender`, `aViewOnceLookIsSpentTheMomentItIsShownEvenIfTheAppEnds`) |
 | Photo from the camera drops the answer in progress | ui/Camera.kt:55 | wrong | camera inside the chat, the answer goes with it (`aPhotoFromTheCameraGoesAsTheAnswerInProgress`) |
 | Poll, event, drawing, contact card, forward and share choices, rewrite sheet lost on the lock | ui/Composer.kt:669, Cards.kt:84, 191, Stickers.kt:119, Collect.kt:286, 321, Waiting.kt:329 | wrong | one sealed keeping, that of the send page (`aPollBeingWrittenComesBackAfterTheLock`, `anEventACardAndADrawingComeBackAfterTheLock`, `chatsChosenToForwardToAndNewWordsForAPlannedMessageComeBackAfterTheLock`) |
@@ -71,18 +71,18 @@ Line numbers are those of the code before the repair.
 
 | case | where |
 |---|---|
-| Typed text when the app is left or killed: kept as the chat's draft | ui/Composer.kt:211-213 |
-| Text send fails: words come back into the box | ui/Composer.kt:229 |
-| Voice draft kept sealed when the app goes, Back while recording asks | ui/Composer.kt:214, Audio.kt:410 (VoiceRecordTest) |
-| Recording refused while in a call; microphone in use said plainly | ui/Composer.kt:381-384 |
-| Polls: a single choice counts once whatever arrives; closed polls refuse votes | ui/Bubble.kt counted (WritingTest), core/Chats.kt:747 |
-| Pin and unpin on a deleted message do nothing | core/Chats.kt:295 |
-| A planned message that comes much too late waits for the person | core/Chats.kt:204 |
-| Hidden chat opened from outside asks first | ui/Root.kt:143 |
-| Search runs only on this phone and says so | ui/Search.kt:87 |
-| Messages longer than allowed are refused with words | core/Chats.kt:124, ui/Words.kt |
-| A deleted list closes its page and says so | ui/Collect.kt:146 |
-| Forward of a view-once file is not offered | ui/Conversation.kt:423 |
+| Typed text when the app is left or killed: kept as the chat's draft | ui/Composer.kt:211-213; ChatEdgesAppTest.anAnswerInProgressSurvivesTheLockAndTurning |
+| Text send fails: words come back into the box | ui/Composer.kt:229; ChatPagesEdgesTest.aTextAboveTheLimitIsRefusedWithWordsAndStaysInTheField |
+| Voice draft kept sealed when the app goes, Back while recording asks | ui/Composer.kt:214, Audio.kt:410 (VoiceRecordTest); VoiceRecordTest.leavingTheAppKeepsTheRecording, VoiceRecordTest.backWhileRecordingAsksAndKeeps |
+| Recording refused while in a call; microphone in use said plainly | ui/Composer.kt:381-384; VoiceRecordTest.duringACallNothingIsRecordedAndItIsSaid |
+| Polls: a single choice counts once whatever arrives; closed polls refuse votes | ui/Bubble.kt counted (WritingTest), core/Chats.kt:747; WritingTest.aSingleChoiceCountsOnceWhateverArrives, ChatEdgesTest.aClosedPollTakesNoMoreVotes |
+| Pin and unpin on a deleted message do nothing | core/Chats.kt:295; ChatEdgesTest.pinningADeletedMessageDoesNothing |
+| A planned message that comes much too late waits for the person | core/Chats.kt:204; ChatEdgesTest.aPlannedMessageWithoutAConnectionWaitsWhereTheTwelveHoursCount |
+| Hidden chat opened from outside asks first | ui/Root.kt:143; SafetyAppTest.aHiddenChatGivesNothingAwayOutside |
+| Search runs only on this phone and says so | ui/Search.kt:87; ChatPagesEdgesTest.searchSaysNothingFoundOnlyOnceItHasLooked |
+| Messages longer than allowed are refused with words | core/Chats.kt:124, ui/Words.kt; ChatPagesEdgesTest.aTextAboveTheLimitIsRefusedWithWordsAndStaysInTheField, ChatEdgesTest.theLongestTextArrivesWholeAndOneLetterMoreIsRefused |
+| A deleted list closes its page and says so | ui/Collect.kt:146; ChatPagesEdgesTest.aListTheOtherPersonDeletesClosesItsPageAndSaysSo |
+| Forward of a view-once file is not offered | ui/Conversation.kt:423; ChatPagesEdgesTest.aPhotoThatOpensOnceOffersNoForwarding |
 
 ## Left, with the reason
 

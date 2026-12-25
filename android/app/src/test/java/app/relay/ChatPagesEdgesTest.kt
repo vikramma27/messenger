@@ -188,6 +188,30 @@ class ChatPagesEdgesTest {
         rule.work { until("it goes without a quote") { other.text(me).any { it.body == "An answer of its own" && it.reply.isEmpty() } } }
     }
 
+    /** The folder on screen is removed on this person's other phone: the list does not stay empty under a filter nobody sees. */
+    @Test fun aFolderRemovedElsewhereLeavesAllChats() {
+        rule.work { e.chats.change(other.id) { it.copy(lastAt = e.now()) } }
+        val empty = rule.work { e.chats.folder("Work", emptyList()) }
+        rule.tap("Work")
+        rule.gone("Contact")
+        rule.work { e.chats.dropFolder(empty) }
+        rule.see("Contact")
+        rule.gone("Work")
+    }
+
+    /** Another folder gets the place of a removed one, or keeps being shown: the choice survives turning the phone and coming back. */
+    @Test fun aChosenFolderStaysChosenWhenThePageComesBack() {
+        val work = rule.work { e.chats.folder("Work", emptyList()) }
+        rule.tap("Work")
+        rule.gone("Contact")
+        rule.activityRule.scenario.recreate()
+        rule.see("Work")
+        rule.waitForIdle()
+        rule.gone("Contact")
+        rule.work { e.chats.folder("Work", listOf(other.id), work) }
+        rule.see("Contact")
+    }
+
     @Test fun thePhotoOfAllChatsBecomesThisChatsOwn() {
         val walls = Walls.of(bench)
         rule.work { walls.set("", Wallcloth.PHOTO, picture(Color.rgb(40, 110, 150))) }

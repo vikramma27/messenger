@@ -123,7 +123,8 @@ fun ChatList() {
     val a = LocalActs.current
     val nav = LocalNav.current
     val all by produceState<List<ChatItem>?>(null) { a.dao.chatListFlow().collect { value = it } }
-    val folders by remember { a.dao.foldersFlow() }.collectAsStateWithLifecycle(emptyList())
+    val named by remember { a.dao.foldersFlow() }.collectAsStateWithLifecycle(null)
+    val folders = named.orEmpty()
     val inFolders by remember { a.dao.inFoldersFlow() }.collectAsStateWithLifecycle(emptyList())
     val asked by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(emptyList())
     val unanswered by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList()) // their phone may be off for hours: the list says so
@@ -148,6 +149,8 @@ fun ChatList() {
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
     LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
+    // The chosen folder is gone, also when another phone of this person removed it.
+    LaunchedEffect(named, filter) { val f = filter; if (f is Filter.In && named?.none { it.id == f.folder } == true) filter = Filter.All }
     LaunchedEffect(filter) { picked = emptySet() } // what was picked under another filter is out of sight
     BackHandler(picked.isNotEmpty()) { picked = emptySet() }
     BackHandler(searching) { searching = false }
