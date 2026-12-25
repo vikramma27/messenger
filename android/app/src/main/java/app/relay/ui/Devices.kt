@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -246,7 +247,7 @@ private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     Private()
     BackHandler { if (check) check = false else onClose() }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) { // around the part that moves: inside it, the part behind the keyboard would count as in sight
         TopBar(if (check) "Check the key" else "Your recovery key", { if (check) check = false else onClose() })
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp).safeBottom(), Arrangement.spacedBy(16.dp)) {
             if (!check) {

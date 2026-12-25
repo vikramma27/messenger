@@ -2,6 +2,7 @@ package app.relay
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -273,6 +274,7 @@ class TourTest {
             rule.keyboard(0); go(); rule.waitForIdle()
             val n = try { rule.waitUntil(5_000) { rule.onAllNodes(fields).fetchSemanticsNodes(false).isNotEmpty() }; rule.onAllNodes(fields).fetchSemanticsNodes().size } catch (x: Throwable) { bad += "$name: no field. There is: ${rule.words().take(200)}"; return }
             for (i in 0 until n) {
+                try { rule.onAllNodes(fields)[i].performScrollTo() } catch (_: AssertionError) { } // a finger moves the page to a field further down; one that stands fast needs no moving
                 rule.onAllNodes(fields)[i].performClick(); rule.keyboard(high); rule.waitForIdle()
                 val f = rule.onAllNodes(fields).fetchSemanticsNodes(false).getOrNull(i) ?: continue
                 val b = f.boundsInRoot
