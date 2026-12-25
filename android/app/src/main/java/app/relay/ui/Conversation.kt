@@ -98,8 +98,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Where the list starts: how many messages are new, and the position to show first. */
-private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "")
+/** Where the list starts: how many messages are new, and the position to show first. [top]: the message that had come last when the page opened. */
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0)
 
 @Composable
 fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false) = key(chat) {
@@ -109,7 +109,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
+            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -201,15 +201,20 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         placed = true
     }
     var below by remember { mutableIntStateOf(0) }
+    val top = remember { longArrayOf(start.top) }
     LaunchedEffect(newest?.message?.guid) {
         val m = newest?.message ?: return@LaunchedEffect
-        if (!placed) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
+        // One that was there already when the page opened, or that only changed its place, moves nothing: who jumped to an old message stays there.
+        val came = m.id > top[0]; if (came) top[0] = m.id
+        if (!placed || !came) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
         if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
     }
     LaunchedEffect(away) { if (!away) below = 0 }
+    /** Where a message stands in the list, counted from the newest; among notes only notes count. Null: it is gone. */
+    suspend fun placeOf(guid: String) = e.tx { message(guid)?.let { if (self) newerNotes(chat, it.at, it.id) else newerThan(chat, it.at, it.id) } }
     fun jumpTo(guid: String) = scope.launch {
-        val i = e.tx { message(guid)?.let { newerThan(chat, it.at, it.id) } }
+        val i = placeOf(guid)
         if (i == null) return@launch a.say("That message is no longer here.")
         if (sieve.isNotEmpty()) { val old = paged; sieve = ""; withTimeoutOrNull(4_000) { snapshotFlow { paged !== old && paged.itemCount > i }.first { it } } } // it may not be among the chosen ones
         show(i, 0.4f); lit = null; delay(30); lit = guid
@@ -224,7 +229,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     var seek by remember { mutableIntStateOf(-1) }
     LaunchedEffect(Unit) { snapshotFlow { seek }.collectLatest { i ->
         val r = rowsNow.getOrNull(i) ?: return@collectLatest
-        val at = if (sieve.isEmpty()) e.tx { message(r.guid)?.let { newerThan(chat, it.at, it.id) } } ?: return@collectLatest else i
+        val at = if (sieve.isEmpty()) placeOf(r.guid) ?: return@collectLatest else i
         if (i == 0) list.scrollToItem(0) else show(at, 0.35f)
     } }
     val bells = remember { if (self) a.dao.bellsFlow(chat).map { l -> l.associate { it.message!! to it.at } } else flowOf(emptyMap()) }.collectAsStateWithLifecycle(emptyMap())

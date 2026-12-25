@@ -1,9 +1,9 @@
 """Lists every open-source part of the app with its licence.
 
-    gradle -p android -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
-    python scripts/licences.py deps.txt
+    python scripts/licences.py
 
-Reads the .pom files Gradle has downloaded. Writes
+Reads the exact list of parts (android/app/gradle.lockfile) and the .pom files Gradle has downloaded for them, so it runs after a
+build. The job Lint runs it as well and fails when what is written here is not what it finds. Writes
 android/app/src/main/assets/licences.txt (shown in the app) and docs/DEPENDENCY_LICENSES.md.
 Stops with an error when a part has no known licence, so nothing slips through unseen.
 
@@ -94,12 +94,12 @@ def with_models(head):
     return head.rstrip("\n") + "\n\n" + part + "\n"
 
 
-def app(listing):
+def app():
     parts = set()
-    for line in Path(listing).read_text(encoding="utf-8").splitlines():
-        m = re.search(r"--- ([\w.\-]+):([\w.\-]+)(?::([\w.\-]+))?(?: -> ([\w.\-]+))?(?: \([*c]\))?$", line)
-        if m and (m[4] or m[3]) and not line.rstrip().endswith("(c)"):
-            parts.add((m[1], m[2], m[4] or m[3]))
+    for line in (ROOT / "android/app/gradle.lockfile").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"([\w.\-]+):([\w.\-]+):([\w.\-]+)=(.*)$", line)
+        if m and "releaseRuntimeClasspath" in m[4].split(","):
+            parts.add((m[1], m[2], m[3]))
     return sorted(parts)
 
 
@@ -111,7 +111,7 @@ def main():
         print(f"{len(models())} models")
         return
     parts, missing = [], []
-    for group, name, version in app(sys.argv[1]):
+    for group, name, version in app():
         found = licence(group, name, version)
         if found is None:
             missing.append(f"{group}:{name}:{version}")
