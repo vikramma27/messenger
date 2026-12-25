@@ -82,6 +82,8 @@ TypeScript on Cloudflare Workers and Durable Objects with SQLite storage, free p
 
 Static files, no build tool, no third-party request. `scripts/site.py` fills in the product name.
 
+The first page is a film that follows the scrolling: `film.css` lays every act out so that the page is whole without a script and for people who ask for less movement; `film.js` (own code, no library) then pins the acts, draws the thread on two canvases and the cloth with one WebGL shader. A phone that cannot keep up gets a coarser cloth, then a still one. The privacy page and the page for a wrong address use `style.css`.
+
 ## Names
 
 The product name, the application id, the link scheme, the version and the service address are in one file, `brand.properties`. Code uses neutral names (`relay`, `app.relay`), so the product can be renamed without touching it.

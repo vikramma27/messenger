@@ -38,6 +38,7 @@ import app.relay.core.FileKind
 import app.relay.core.FileState
 import app.relay.core.Phone
 import app.relay.core.Relay
+import app.relay.core.SendState
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
@@ -333,6 +334,7 @@ class ProofsAppTest {
         }
         val one = send("big-one.bin")
         val two = send("big-two.bin")
+        waitFor("both are on their way") { e.dao.latest(b.id, 10).count { it.message.guid in setOf(one, two) && it.message.state != SendState.WAITING } == 2 } // what has not left yet stays, and the page says so
         go(Page.Settings("storage"))
         rule.tap("Large files")
         rule.tap("big-one.bin")

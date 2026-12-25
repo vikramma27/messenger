@@ -168,7 +168,7 @@ fun callWords(c: CallNote, mine: Boolean): String {
     }
 }
 
-fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; "words" -> "Hushword"; "beads" -> "Beadfall"; else -> "Game" }
+fun gameName(kind: String) = when (kind) { "ludo" -> "Homeward"; "vannam" -> "Shades"; "santhai" -> "Bazaar"; "words" -> "Hushword"; "beads" -> "Beadfall"; "carrom" -> "Rosewood"; "pairs" -> "Twofold"; "boxes" -> "Hemline"; else -> "Game" }
 
 /** Lines the app writes into a chat. [name] turns an account id into "You" or a name. */
 fun noticeWords(n: Notice, name: (String) -> String): String {

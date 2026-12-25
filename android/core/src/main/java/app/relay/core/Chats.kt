@@ -608,7 +608,7 @@ class Chats internal constructor(private val e: Engine) {
      * Asks to connect. [key] is the fingerprint from a friend code; when it does not match, somebody
      * is answering in the other person's place and nothing is sent.
      */
-    suspend fun ask(id: String, name: String = "", handle: String = "", key: String? = null, secret: String? = null, scanned: Boolean = false, note: String = "") {
+    suspend fun ask(id: String, name: String = "", handle: String = "", key: String? = null, secret: String? = null, scanned: Boolean = false, note: String = "", mark: String = "") {
         val me = e.need()
         require(id != me.id) { "yourself" }
         if (!e.meet(id, emptyList())) throw Refused(404, "not_found")
@@ -618,7 +618,7 @@ class Chats internal constructor(private val e: Engine) {
             val c = contact(id) ?: Contact(id, name, handle)
             if (c.bond == Bond.FRIEND) { put(c.copy(verified = c.verified || scanned && key != null)); return@tx }
             val accept = c.bond == Bond.ASKING
-            val next = c.copy(name = c.name.ifEmpty { name }, handle = c.handle.ifEmpty { handle }, bond = if (accept) Bond.FRIEND else Bond.ASKED, verified = scanned && key != null, profileAt = e.now())
+            val next = c.copy(name = c.name.ifEmpty { name }, handle = c.handle.ifEmpty { handle }, mark = c.mark.ifEmpty { Mark.checked(mark) }, bond = if (accept) Bond.FRIEND else Bond.ASKED, verified = scanned && key != null, profileAt = e.now())
             put(next)
             with(e) { post(Hello(card(), accept, secret, note), listOf(id)) }
             if (accept) { val had = chat(id) != null; ensure(id); notice(id, Notice("friends", listOf(id))); if (!had) begin(id) }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Kinds, newGame, restoreGame } from "../src/games/index.ts";
-import { Splitmix, hostile, midGame, setRNG, snap, tryApply, viewJSON, viewMap } from "./gamehelp.ts";
+import { Splitmix, hostile, midGame, setRNG, snap, step, tryApply, viewJSON, viewMap } from "./gamehelp.ts";
 
 // The shared helpers (splitmix and script RNGs, simulate, hostile, inLegal, legalAccepted, ...)
 // live in gamehelp.ts. The engine-specific tests are in ludo/vannam.test.ts.
@@ -44,6 +44,10 @@ test("TestSnapshotRestore", () => {
         setRNG(g, new Splitmix(777));
         setRNG(r, new Splitmix(777));
         for (let i = 0; i < 60 && g.result() === null; i++) {
+          if (g.settling?.()) {
+            assert.ok(JSON.stringify(g.settle!()) === JSON.stringify(r.settle!()) && snap(g) === snap(r), `${k.id}: diverged when the table settled`);
+            continue;
+          }
           const seat = g.turn();
           const a = g.auto(seat);
           const c = r.auto(seat);
@@ -92,7 +96,8 @@ test("TestRestoreHostile", () => {
       accepted++;
       for (let s = -1; s < k.maxSeats; s++) viewJSON(x, s);
       for (let j = 0; j < 20 && x.result() === null; j++) {
-        tryApply(x, x.turn(), x.auto(x.turn()));
+        if (x.settling?.()) x.settle!();
+        else tryApply(x, x.turn(), x.auto(x.turn()));
         tryApply(x, r.intn(8) - 1, hostile(r));
       }
       x.forfeit(r.intn(8) - 1);
@@ -119,6 +124,10 @@ test("TestForfeitAnywhere", () => {
           for (let i = 0; i < 400 && g.result() === null; i++) {
             const seat = g.turn();
             assert.notEqual(seat, who, `${k.id}: turn still with forfeited seat`);
+            if (g.settling?.()) {
+              step(g);
+              continue;
+            }
             const a = g.auto(seat);
             assert.ok(a !== null, `${k.id}: no auto after forfeit`);
             const x = tryApply(g, seat, a);
@@ -154,8 +163,7 @@ test("TestHostileMidGame", () => {
         const x = tryApply(g, seat, hostile(r));
         if (x.err !== null && before !== snap(g)) assert.fail(`${k.id}: state changed on error ${x.err.code}`);
         if (i % 9 === 0 && g.result() === null) {
-          const s = g.turn();
-          tryApply(g, s, g.auto(s));
+          step(g);
         }
       }
     }

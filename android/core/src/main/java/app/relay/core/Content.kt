@@ -109,6 +109,23 @@ object Mark {
     fun checked(s: String) = s.takeIf { it.length <= LONGEST && FORM.matches(it) }.orEmpty()
     fun of(dye: Int, lines: List<List<Pair<Int, Int>>>) = checked("$dye" + if (lines.isEmpty()) "" else "|" + lines.take(6).joinToString(";") { l -> l.joinToString(" ") { "${it.first},${it.second}" } })
     fun dye(s: String): Int? = s.firstOrNull()?.digitToIntOrNull()
+
+    // For an invitation: its square code must stay easy to scan, so a sign goes as two letters a point and with [BRIEF] points at most.
+    private const val LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    private const val BRIEF = 30
+    fun brief(s: String): String {
+        val whole = checked(s).ifEmpty { return "" }
+        val lines = lines(whole); val step = (lines.sumOf { it.size } + BRIEF - 1) / BRIEF
+        return whole.take(1) + lines.joinToString("") { l ->
+            "." + l.filterIndexed { i, _ -> i % step == 0 || i == l.lastIndex }.joinToString("") { (x, y) -> "${LETTERS[(x * 63 + 50) / 100]}${LETTERS[(y * 63 + 50) / 100]}" }
+        }
+    }
+    /** What [brief] made, as a mark again. Empty for anything else. */
+    fun unbrief(s: String): String = runCatching {
+        if (s.isEmpty() || s.length > 100) "" else of(s.substringBefore('.').single().digitToInt(), s.split('.').drop(1).map { l ->
+            require(l.length % 2 == 0 && l.isNotEmpty()); l.chunked(2).map { p -> p.map { c -> LETTERS.indexOf(c).also { i -> require(i >= 0) }.let { i -> (i * 100 + 31) / 63 } }.let { it[0] to it[1] } }
+        })
+    }.getOrDefault("")
     fun lines(s: String): List<List<Pair<Int, Int>>> = s.substringAfter('|', "").split(';').filter { it.isNotEmpty() }.map { l -> l.split(' ').map { p -> p.substringBefore(',').toInt().coerceAtMost(100) to p.substringAfter(',').toInt().coerceAtMost(100) } }
 }
 

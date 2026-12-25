@@ -121,6 +121,8 @@ def stuck(mine):
         t = sh(f'cat /data/anr/{f}', ok=False); i = t.find('"main"'); who = re.search(r'Cmd line: (\S+)', t)
         if who and not who.group(1).startswith(mine): continue
         if i >= 0: l += ['-- ' + f] + t[i:i + 2500].splitlines()
+        j = t.find('"RenderThread"') # the main thread often only waits for this one
+        if i >= 0 and j >= 0: l += t[j:j + 2500].splitlines()
     return l
 def stop(): adb('emu', 'kill', ok=False)
 def open_link(pkg, link): sh(f"am start -W -a android.intent.action.VIEW -d '{link}' {pkg}"); time.sleep(1)

@@ -88,6 +88,7 @@ fun NewGamePage(kind: String, chat: String?) {
                 GameHead(kind, about(kind))
                 if (chat == null) {
                     if (kind == "words") Item("Play alone", "One word, just for you.", R.drawable.ic_person, enabled = !busy) { open(null, alone = true) }
+                    if (kind == "pairs") Item("Play alone", "The whole tray is yours. Beat your own fewest tries.", R.drawable.ic_person, enabled = !busy) { open(null, alone = true) }
                     Item("Play against the app", if (kind == "beads") "A computer player takes the other seat." else "A computer player takes a seat. You can add more before you start.", R.drawable.ic_casino, enabled = !busy) { open(null) }
                     Section("Or invite a chat")
                     ChatRows(chatTargets(), !busy) { open(it) }
@@ -101,7 +102,7 @@ fun NewGamePage(kind: String, chat: String?) {
 }
 
 /**
- * "Play" on a person's page: the four games for this chat. One tap on a game opens a table at the calm pace, posts the
+ * "Play" on a person's page: the games for this chat. One tap on a game opens a table at the calm pace, posts the
  * invitation in the chat and goes to the table, so a person is two taps from a game. Over a call, calls/TableCall.kt does it.
  */
 @Composable

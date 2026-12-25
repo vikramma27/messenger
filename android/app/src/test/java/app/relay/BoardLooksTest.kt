@@ -277,13 +277,31 @@ class BoardLooksTest {
         }
     }
 
-    /** What can be pressed on a board is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
+    /** What can be pressed on a board, and who plays, is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
     private fun wholeKeys(where: String) {
-        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose"))
+        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3"))
             for (n in rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(w), useUnmergedTree = true).fetchSemanticsNodes(false)) {
                 val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                 for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
             }
+    }
+
+    /** Whoever touched the board while the other one played found their own next tap dead: the board still held it against the turn before. */
+    @Test fun aTouchInTheOthersTurnDoesNotSwallowTheNextOne() {
+        val sent = ArrayList<String>(); actions = { sent += it }
+        rule.setContent { Stage(true) }
+        fun tap() { rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }; rule.waitForIdle() }
+        val h = IntArray(7); val t = table("beads", 90, beads(cells(), "", turn = 1))
+        shown = t to false; rule.waitForIdle()
+        tap(); assertEquals("not my turn", emptyList<String>(), sent)
+        shown = t.copy(rev = 91, game = json(beads(cells(3 to 1), drops(heights = h.copyOf().also { it[3] = 1 }), last = 3)), events = listOf(ev("drop", 1, """{"col":3,"to":3}"""))) to false; rule.waitForIdle()
+        tap(); assertEquals("my turn: one tap, one bead", listOf("""{"type":"drop","col":3}"""), sent)
+        // A bead that lets the other finish four asks once more: the first tap shows it, the second one drops it.
+        sent.clear(); shown = t.copy(rev = 92, game = json(beads(cells(3 to 1, 10 to 0), "", turn = 1, last = 10))) to false; rule.waitForIdle()
+        tap()
+        shown = t.copy(rev = 93, game = json(beads(cells(3 to 1, 10 to 0, 17 to 1), drops(risk = setOf(3), heights = h.copyOf().also { it[3] = 3 }), last = 17)), events = listOf(ev("drop", 1, """{"col":3,"to":17}"""))) to false; rule.waitForIdle()
+        tap(); assertEquals("held back", emptyList<String>(), sent); assertTrue("and said: ${said()}", said().any { "lets Contact finish four" in it })
+        tap(); assertEquals(listOf("""{"type":"drop","col":3}"""), sent)
     }
 
     /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */
