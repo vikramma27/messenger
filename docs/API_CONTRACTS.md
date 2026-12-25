@@ -9,7 +9,8 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 | Call | Per min. | Body → answer |
 |---|---|---|
 | `GET /healthz` | – | → `{"status":"ok"}` |
-| `GET /` | 60 | → page for people who open an invitation in a browser. The invitation is behind `#`, so it is not sent to the service |
+| `GET /` | 60 | → page for people who open an invitation in a browser. The invitation is behind `#`, so it is not sent to the service. With `DOWNLOAD` set the page leads somebody without the app through getting it |
+| `GET /.well-known/assetlinks.json` | 60 | → which app, signed with which certificate, may open the service's links (Android asks for it when the app is installed, and then opens invitations in the app without the browser). `404` when `APP_ID` or `APP_CERT` is not set |
 | `GET /v1/server` | 60 | → `{name, version, protocol, openSignup, maxBlob, blobDays, turn, powDifficulty}`. `openSignup` is false when sign-up is off or the ceiling (2,000 accounts) is reached. `turn` is true only when both TURN secrets are set; without them `/v1/turn` returns STUN only |
 | `GET /v1/accounts/challenge` | 60 | → `{nonce, difficulty, expires}`; the nonce is tied to the caller's address, valid 10 minutes, once |
 | `POST /v1/accounts` | 10 | `{handle, identityKey, recoveryKey, invite, device, pow}` → session. `invite` may be empty while sign-up is open. `pow` = `{nonce, solution}`: SHA-256 of `relay-signup-v1\|<nonce>\|<handle>\|<solution>` starts with `difficulty` zero bits; `solution` is 1 to 32 characters of `A-Za-z0-9_-`. Errors `pow_required`, `pow_invalid`, `signup_full` (all 403), `rate_limited` after 5 sign-ups from one address in a UTC day |

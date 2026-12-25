@@ -6,10 +6,12 @@ The service was deployed this way on 24 December 2026 and checked with two prete
 
 ## For people who use the app (Local User)
 
-1. Open the APK on the phone (`arm64` for all current phones) and allow the installation. The file is on the release page.
+1. Get the app from the [website](https://vikramma27.github.io/wagtongue-app/) with the phone, open the file and allow the installation. **Invited?** Then open the invitation instead: its page has the same button, and the app finds the invitation by itself at its first start.
 2. Tap **Begin**, make your mark, choose a name and a handle. The phone solves a short puzzle (a fraction of a second to some seconds) and you are in. No invitation, phone number, e-mail or password.
 3. Write down the recovery key when the app offers it. It is the only way to move the account to a new phone from a backup.
-4. Add a friend: **Invite somebody** shows a link and a QR code for one person. The other person installs the app, taps **I have an invitation** (or opens the link) and the two of you are connected. An invitation only connects two people; it is not needed to join.
+4. Add a friend: **Invite somebody** shows a link and a QR code for one person. The other person opens the link. Whoever has no app yet gets it there; after the first start the two of you are connected. If the invitation was not found by itself: open the link again, or **I have an invitation** and paste it. An invitation only connects two people; it is not needed to join.
+
+To be sure a file is the real app: its certificate has the SHA-256 in [brand.properties](../brand.properties) (`cert`); `apksigner verify --print-certs` shows it. Android itself refuses an update signed with another one.
 
 Other ways in: **Restore from a backup** (backup file and recovery key) and **Link to my other phone** (up to five phones for one account).
 

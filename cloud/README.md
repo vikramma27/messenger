@@ -83,6 +83,8 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | Name | Default | Meaning |
 |---|---|---|
 | `NAME`, `VERSION`, `SCHEME` | Private relay, dev, relayapp | Shown on the page and in invitations |
+| `DOWNLOAD` | empty | Address of the app's file; the page of an invitation then has a button to get the app |
+| `APP_ID`, `APP_CERT` | empty | The app and the SHA-256 of its certificate for `/.well-known/assetlinks.json`: Android opens invitations in the app |
 | `PUBLIC_HOST` | empty | Host in admin invitation links |
 | `OPEN_SIGNUP` | true | Allow sign-up without invitation |
 | `ACCOUNT_CEILING` | 2,000 | Accounts at which open sign-up stops |
