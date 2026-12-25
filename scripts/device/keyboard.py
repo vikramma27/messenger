@@ -40,9 +40,10 @@ def hold(name, low, most=4):
         if top is None: time.sleep(2); top = edge()
         if top is None: bad.append(f'{name}: no keyboard came for field {i + 1}'); continue
         shot(f'keys-{name}' + (f'-{i + 1}' if i else ''))
-        now = fields()
-        if len(now) <= i: bad.append(f'{name}: field {i + 1} is out of sight over the keyboard'); continue
-        b = now[i][3]; gap = (top - b[3]) / dp
+        # The one that is being written in. Not by its number: the page moves up under the keyboard, and the first fields are out of sight then.
+        now = [x for x in fields() if x[7]]
+        if not now: bad.append(f'{name}: field {i + 1} is out of sight over the keyboard'); continue
+        b = now[0][3]; gap = (top - b[3]) / dp
         print(f'   {name} {i + 1}: field {b[1]} to {b[3]}, keyboard from {top}, {gap:.0f} dp between', flush=True)
         if b[3] > top + 1 or b[3] - b[1] < 16 * dp: bad.append(f'{name}: the keyboard covers field {i + 1} ({b[1]} to {b[3]}, keyboard from {top})')
         elif low and i == n - 1:
@@ -73,13 +74,13 @@ def _more(what): tap('More', exact=True); time.sleep(.8); press(what); time.slee
 def _new(what=None):
     home(A); tap('New chat'); time.sleep(1.2)
     if what: tap(what, exact=True); time.sleep(1.5)
-def _assistant(): tab('Assistant'); maybe('Turn it on', 3); time.sleep(1)
+def _assistant(): home(A); tab('Assistant'); maybe('Turn it on', 3); time.sleep(1)
 def _find(): home(A); tap('Search', exact=True); time.sleep(1)
 def _in_chat(): chat(); _more('Search in this chat')
 def _photo(): push('dusk'); attach('Gallery'); album.chosen(); see('Add words', 25)
 def _list(): attach('List'); emu.write('Name', 'Things to bring'); e2e.hide(); press('Create'); time.sleep(2.5)
 def _alias(): chat(); tap('Contact', exact=True); time.sleep(1.5); press('Your name for them'); time.sleep(1)
-def _status(): tab('Status'); press('Words'); time.sleep(1.5)
+def _status(): home(A); tab('Status'); press('Words'); time.sleep(1.5)
 
 def _table_chat():
     games.play(A); press('Hushword', exact=False); time.sleep(1.5); tap('Contact', exact=True); time.sleep(2.5)

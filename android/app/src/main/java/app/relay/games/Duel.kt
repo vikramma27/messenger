@@ -75,6 +75,7 @@ import app.relay.ui.Dye
 import app.relay.ui.Glyph
 import app.relay.ui.Item
 import app.relay.ui.Knot
+import app.relay.ui.Line
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalNav
 import app.relay.ui.Page
@@ -85,6 +86,7 @@ import app.relay.ui.Shape
 import app.relay.ui.TopBar
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.dyeOf
@@ -501,6 +503,9 @@ fun PersonScores(id: String, name: String, avatar: String?, scores: Map<String, 
     }
 }
 
+/** How many of the games stand side by side in a strip this [wide]: all of them, or on a very narrow phone half, in two lines. A score needs its room. */
+internal fun stripWide(games: Int, wide: Dp) = if (wide / games >= 40.dp) games else (games + 1) / 2
+
 /** The games side by side, each in its own colour with its own drawing, its rope and its score. */
 @Composable
 private fun GameStrip(scores: Map<String, Score>) {
@@ -519,15 +524,19 @@ private fun GameStrip(scores: Map<String, Score>) {
         } else Column(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Emblem(kind, 26.dp, color)
             Canvas(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(12.dp)) { smallRope(s, dye.solid, faint) }
-            Say(s?.let { "${it.won}\u2013${it.lost}" } ?: "\u2013", Type.meta, color = if (s == null) c.text3 else c.text, lines = 1)
+            Whole(s?.let { "${it.won}\u2013${it.lost}" } ?: "\u2013", Type.meta, color = if (s == null) c.text3 else c.text)
         }
     }
     if (large) Column(Modifier.fillMaxWidth().padding(end = 6.dp), Arrangement.spacedBy(8.dp)) { gameKinds.forEach { cell(it, Modifier.fillMaxWidth()) } }
     else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 6.dp)) {
-        // On a narrow phone the games stand in two lines: a score needs its room.
-        val many = if (maxWidth / gameKinds.size >= 46.dp) gameKinds.size else (gameKinds.size + 1) / 2
+        val many = stripWide(gameKinds.size, maxWidth)
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            gameKinds.chunked(many).forEach { line -> Row(Modifier.fillMaxWidth()) { line.forEach { cell(it, Modifier.weight(1f)) }; repeat(many - line.size) { Spacer(Modifier.weight(1f)) } } }
+            gameKinds.chunked(many).forEach { line -> Row(Modifier.fillMaxWidth()) { 
+                val half = (many - line.size) / 2f // a shorter line stands in the middle under the longer one, like bricks: no hole at its end
+                if (half > 0f) Spacer(Modifier.weight(half))
+                line.forEach { cell(it, Modifier.weight(1f)) }
+                if (half > 0f) Spacer(Modifier.weight(half))
+            } }
         }
     }
 }
@@ -571,7 +580,13 @@ fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifie
         Say(if (all.games == 0) "No games yet" else lead(all, name) + " overall", Type.title, Modifier.fillMaxWidth().padding(top = 6.dp), on, align = TextAlign.Center)
         Say(count(all.games, "round") + " played, in $played of the ${gameKinds.size} games" + if (all.drawn > 0) ", ${count(all.drawn, "draw")}" else "", Type.bodySmall, Modifier.fillMaxWidth(), on, align = TextAlign.Center)
     }
-    gameKinds.forEach { kind -> GameScore(kind, name, scores[kind] ?: Score.NONE) { onPlay(kind) } }
+    val (known, new) = gameKinds.partition { (scores[it]?.games ?: 0) > 0 }
+    known.forEach { kind -> GameScore(kind, name, scores.getValue(kind)) { onPlay(kind) } }
+    // What was never played together is one list of invitations, as in a call: a whole card for each "not yet" buried the scores.
+    if (new.isNotEmpty()) Column {
+        Section(if (known.isEmpty()) "Play together" else "Not played yet")
+        Card { new.forEachIndexed { i, kind -> if (i > 0) Line(); Item(gameName(kind), about(kind), end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { onPlay(kind) } } }
+    }
 }
 
 /** One game with one person: its own colour, its rope, the last twenty games and the streak. */
@@ -579,22 +594,19 @@ fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifie
 private fun GameScore(kind: String, them: String, s: Score, onPlay: () -> Unit) {
     val c = Ui.c
     val dye = gameDye(kind)
-    val played = s.games > 0
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).background(if (played) dye.tint else c.surface).border(1.dp, if (played) Color.Transparent else c.line, Shape.l).padding(16.dp), Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.clearAndSetSemantics { contentDescription = if (played) spoken(kind, them, s) else "${gameName(kind)} with $them: not played yet." }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Emblem(kind, 40.dp, if (played) dye.solid else c.text3)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).background(dye.tint).padding(16.dp), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.clearAndSetSemantics { contentDescription = spoken(kind, them, s) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Emblem(kind, 40.dp, dye.solid)
             Column(Modifier.weight(1f)) {
                 Say(gameName(kind), Type.titleSmall)
-                Say(if (played) lead(s, them) else "Not played yet", Type.bodySmall, color = c.text2)
+                Say(lead(s, them), Type.bodySmall, color = c.text2)
             }
-            if (played) Say("${s.won}\u2013${s.lost}", Type.day, lines = 1)
+            Say("${s.won}\u2013${s.lost}", Type.day, lines = 1)
         }
-        if (played) {
-            Rope({ s.lean() }, dye.solid, Modifier.fillMaxWidth().height(44.dp).clearAndSetSemantics { })
-            if (s.past.isNotEmpty()) Games(s.past, 20, dye.solid, Modifier.fillMaxWidth().height(22.dp).clearAndSetSemantics { })
-            listOfNotNull(streak(s, them), if (s.drawn > 0) count(s.drawn, "draw") else null).takeIf { it.isNotEmpty() }?.let { Say(it.joinToString(" \u00b7 "), Type.caption, color = c.text2) }
-        }
-        Button(if (played) "Play again" else "Play ${gameName(kind)}", kind = if (played) Btn.TEXT else Btn.TONAL, small = true, onClick = onPlay)
+        Rope({ s.lean() }, dye.solid, Modifier.fillMaxWidth().height(44.dp).clearAndSetSemantics { })
+        if (s.past.isNotEmpty()) Games(s.past, 20, dye.solid, Modifier.fillMaxWidth().height(22.dp).clearAndSetSemantics { })
+        listOfNotNull(streak(s, them), if (s.drawn > 0) count(s.drawn, "draw") else null).takeIf { it.isNotEmpty() }?.let { Say(it.joinToString(" \u00b7 "), Type.caption, color = c.text2) }
+        Button("Play again", kind = Btn.TEXT, small = true, onClick = onPlay)
     }
 }
 

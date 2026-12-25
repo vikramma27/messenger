@@ -218,6 +218,12 @@ fun Rule.keyboard(high: Int) {
 /** All of what carries [text] is in sight: no edge, no field and no keyboard cuts any of it off. */
 fun Rule.whole(text: String): Boolean = onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }
 
+/** Whether [text] can be read to its end: it is on the page, and no line of it ends in dots. */
+fun Rule.uncut(text: String): Boolean {
+    val all = onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n -> ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) } }
+    return all.isNotEmpty() && all.all { l -> (0 until l.lineCount).none { l.isLineEllipsized(it) } }
+}
+
 /**
  * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.

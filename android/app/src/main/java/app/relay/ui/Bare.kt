@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -241,6 +242,17 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
             run(from(110f) { bend(p(-150f, 116f), p(-54f, 150f), m - Offset(r, 0f)); round(m, r, r, 180f, 306f) })
             if (rest > 0f) knot(m + Offset(0f, 3 * sway * e), dye, c.bg, 9 * e * rest, ring = 0f)
         }
+    }
+}
+
+/** One thing that is promised, with an open knot before its first line. */
+@Composable
+internal fun Knotted(words: String, modifier: Modifier = Modifier) {
+    val dye = Ui.dye.solid; val bg = Ui.c.bg
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { (Type.body.fontSize.toPx() * Type.body.lineHeight.value / Type.body.fontSize.value).toDp() }
+    Row(modifier, Arrangement.spacedBy(14.dp)) {
+        Canvas(Modifier.size(14.dp, line)) { knot(center, dye, bg, 6.dp.toPx(), open = true, ring = 2.dp.toPx()) }
+        Say(words, Type.body, color = Ui.c.text2)
     }
 }
 

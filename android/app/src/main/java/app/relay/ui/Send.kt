@@ -316,9 +316,9 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     once -> "It disappears after they close it. They could still photograph their screen."
                     else -> null
                 }
-                if (note != null) Say(note, Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
+                if (note != null) Say(note, Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 val bare = drafts.filter { it.placed && (asDocs || it.unreadable && it.p.kind == FileKind.IMAGE) }
-                if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
+                if (bare.isNotEmpty()) Say(Attach.placedWords(drafts.size > 1), Type.caption, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), tint.copy(alpha = 0.8f))
                 Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
                     val mine = each && visual && drafts.size > 1 && now != null
                     Field(if (mine) now!!.caption else words, { t -> if (mine) now!!.caption = t.take(4000) else words = t.take(4000) }, "", Modifier.weight(1f), hint = if (mine) "Words for this one" else if (drafts.size > 1) "Words for all of them" else "Add words", single = false, lines = 4)
@@ -326,7 +326,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
                     if (busy.isNotEmpty()) Box(Modifier.size(56.dp), Alignment.Center) { Spinner() }
                     else Box(Modifier.size(56.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = if (status != null) "Share" else "Send", onClick = { send() }).semantics { contentDescription = if (status != null) "Share" else "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = Ui.c.onInk) }
                 }
-                if (busy.isNotEmpty()) Say(busy, Type.caption, Modifier.padding(start = 16.dp, bottom = 10.dp), tint)
+                if (busy.isNotEmpty()) Say(busy, Type.caption, Modifier.padding(start = 12.dp, bottom = 10.dp), tint)
             }
         }
     } }

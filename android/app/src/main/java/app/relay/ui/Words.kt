@@ -213,7 +213,8 @@ fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $m
 
 /** A date with exactly these parts, in the order and words of the phone's language. */
 fun worded(at: Long, parts: String): String = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), parts), at).toString()
-fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at))
+/** The time as this phone writes it; "3:11" is never torn from its "PM" at the end of a line. */
+fun clock(c: Context, at: Long): String = DateFormat.getTimeFormat(c).format(Date(at)).replace(Regex(" (?=[AaPp]\\.?[Mm]\\.?$)"), "\u00A0")
 fun day(at: Long, now: Long = System.currentTimeMillis()): String {
     val ago = daysAgo(at, now)
     return when {

@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -164,7 +165,7 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
     val press by animateFloatAsState(if (down && !Ui.still) 0.97f else 1f, Motion.soft(), label = "press")
     Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
-            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
+            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.widthIn(max = 480.dp).fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
                 .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
                 .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,
@@ -355,9 +356,9 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
 }
 
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier) = Text(
+fun Section(text: String, modifier: Modifier = Modifier, side: Dp = 20.dp) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
-    modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
+    modifier.padding(start = side, end = side, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
 
 /** Two things side by side, equally high; with large letters one below the other, so that no word is broken. */
@@ -369,7 +370,15 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l), content = content)
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
+    CompositionLocalProvider(LocalInCard provides true) { content() }
+}
+
+/** A page that explains something and asks for one big button: on a tablet it is one column as wide as the button, with one left edge under its name, and no line of text runs over the whole pane. */
+internal fun Modifier.oneColumn() = wrapContentWidth(Alignment.Start).widthIn(max = 512.dp).fillMaxWidth()
+
+/** Inside a card a row keeps to the edge of the card; on the bare page or a sheet a row without a sign begins where the headings begin. */
+private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line))
 
@@ -379,18 +388,23 @@ fun Item(
     onLong: (() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val c = Ui.c
-    Row(
+    // A longer explanation goes below, from edge to edge, and not beside the switch in a column of three words.
+    val below = end != null && (note?.length ?: 0) > 110
+    Column(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            .heightIn(min = 56.dp).padding(horizontal = if (icon == null && !LocalInCard.current) 20.dp else 16.dp, vertical = 10.dp),
+        Arrangement.Center,
     ) {
-        // What cannot be used now steps back, but its words can still be read.
-        if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
-        Column(Modifier.weight(1f)) {
-            Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
-            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            // What cannot be used now steps back, but its words can still be read.
+            if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
+            Column(Modifier.weight(1f)) {
+                Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
+                if (!note.isNullOrEmpty() && !below) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+            }
+            end?.invoke(this)
         }
-        end?.invoke(this)
+        if (below) Say(note.orEmpty(), Type.bodySmall, Modifier.padding(top = 2.dp, start = if (icon != null) 40.dp else 0.dp), if (enabled) c.text2 else c.text3)
     }
 }
 
@@ -460,10 +474,10 @@ fun Field(
         value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
         cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
-            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one
                 start?.invoke()
-                Box(Modifier.weight(1f), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
+                Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
                 end?.invoke()
             }
         },
@@ -508,7 +522,7 @@ private fun Said() {
 @Composable
 internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Unit) -> Unit) -> Unit) {
     val page = LocalSaveableStateRegistry.current
-    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, content = inside) }
+    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, content = inside) } // nor does it stand in the card it was opened from
 }
 
 /** Only for things that cannot be undone, and for short questions. */

@@ -161,11 +161,11 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
             item { Column(Modifier.padding(horizontal = 16.dp)) { Swatches(dye) { dye = it } } }
             item { Field(title, { title = it.take(80) }, "Name", Modifier.padding(horizontal = 16.dp), "Weekend trip", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
             if (temporary) item {
-                Section("Ends after")
+                Section("Ends after", side = 16.dp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { listOf(1 to "1 hour", 24 to "1 day", 72 to "3 days", 168 to "1 week").forEach { (h, n) -> Chip(n, hours == h) { hours = h } } }
-                Say("At ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)} the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
+                Say("It lives until ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)}. Then the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
             }
-            item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you") }
+            item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you", side = 16.dp) }
             item { PeopleTicks(picked, emptySet(), 49, Modifier.fillMaxWidth().height(420.dp)) { picked = it } }
         }
     }

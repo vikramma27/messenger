@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -313,17 +314,19 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats are taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
+            GameHead(t.kind, if (seats.size < t.maxSeats) "${seats.size} of ${t.maxSeats} seats ${if (seats.size == 1) "is" else "are"} taken." + if (seats.size < t.minSeats) " The game can start with ${t.minSeats}." else " You can start now." else "All ${t.maxSeats} seats are taken.")
             LobbyScore(t, names)
             Section("Seats")
             Card {
-                for (i in 0 until t.maxSeats) {
-                    val s = seats.getOrNull(i)
+                // Who sat here before this page was opened does not come in again; who takes a seat that became free does.
+                val here = remember { intArrayOf(seats.size) }
+                androidx.compose.runtime.SideEffect { here[0] = minOf(here[0], seats.size) }
+                for (i in seats.indices) {
+                    val s = seats[i]
                     // Somebody sits down: their row slides in and their mark is set down with a little bounce.
-                    val sat = remember(i) { Animatable(if (s != null) 1f else 0f) }
-                    LaunchedEffect(s != null) { if (s == null) sat.snapTo(0f) else if (still) sat.snapTo(1f) else sat.animateTo(1f, Motion.tie()) }
-                    if (s == null) Item("Open seat", "Waiting for someone to join")
-                    else Box(Modifier.graphicsLayer { val k = sat.value; translationX = (1 - k) * 48.dp.toPx(); alpha = k.coerceIn(0f, 1f) }) { Item(
+                    val sat = remember(i) { Animatable(if (still || i < here[0]) 1f else 0f) }
+                    LaunchedEffect(i) { if (sat.value < 1f) sat.animateTo(1f, Motion.tie()) }
+                    Box(Modifier.graphicsLayer { val k = sat.value; translationX = (1 - k) * 48.dp.toPx(); alpha = k.coerceIn(0f, 1f) }) { Item(
                         nameAt(names, i),
                         listOf(if (i == t.host) "Host" else if (s.bot) "Computer player" else "Guest", t.presence(i)).filter { it.isNotEmpty() }.joinToString(" · "),
                         end = {
@@ -332,6 +335,12 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                         },
                     ) }
                 }
+                // The free seats in one row, each with the outline of the sign that whoever comes will have.
+                val open = t.maxSeats - seats.size
+                if (open > 0) Item(if (open == 1) "1 open seat" else "$open open seats", "Waiting for someone to join", end = {
+                    val line = c.lineStrong
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (i in seats.size until minOf(t.maxSeats, seats.size + 5)) androidx.compose.foundation.Canvas(Modifier.size(20.dp)) { seatShape(i, center, size.minDimension * 0.4f, line, androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx())) } }
+                })
             }
             if (t.twist != null && t.kind != "words") {
                 Section("Rules")

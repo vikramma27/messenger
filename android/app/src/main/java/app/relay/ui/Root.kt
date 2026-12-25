@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -148,8 +149,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         SnackbarHost(host) { d ->
-            // Only a message with a button takes touches; a plain one must not block what lies under it.
-            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
+            // Only a message with a button takes touches; a plain one must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
+            if (d.visuals.actionLabel == null) Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).border(2.dp, Ui.c.bg, Shape.s).padding(18.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
             else Snackbar(d, Modifier.hung(Ui.dye.solid), shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
         }
     }

@@ -34,7 +34,7 @@ def nodes():
             for n in E.fromstring(x[i:j + 12]).iter('node'):
                 w = n.get('text') or n.get('content-desc')
                 b = list(map(int, re.findall(r'\d+', n.get('bounds'))))
-                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package')))
+                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package'), n.get('focused') == 'true'))
             # Android's own apps stand still now and then on a busy machine, and their message covers ours: wait, as a person would. Our own app never gets this help.
             m = next((w[1] for w in out if "isn't responding" in w[1]), ''); wait = next((w[3] for w in out if w[1] == 'Wait'), None)
             if m and wait and 'agtongue' not in m:

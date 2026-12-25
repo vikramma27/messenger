@@ -197,7 +197,7 @@ fun ChatList() {
                             }
                         }
                     }
-                    if (few && shown.size <= 2) item("more") { Item("Bring somebody in", "A code or a link for one person", R.drawable.ic_person_add, Modifier.padding(start = 26.dp)) { nav.go(Page.Invite()) } }
+                    if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
@@ -282,12 +282,12 @@ internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose:
 }
 
 @Composable
-private fun Shelf(@DrawableRes icon: Int, name: String, n: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+private fun Shelf(@DrawableRes icon: Int, name: String, n: Int = 0, note: String? = null, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = if (note == null) 48.dp else 64.dp).padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.width(52.dp), Alignment.Center) { Glyph(icon, size = 20.dp, tint = Ui.c.text2) }
-    Say(name, Type.titleSmall, Modifier.weight(1f), Ui.c.text2)
-    Text("$n", color = Ui.c.text3, style = Type.meta)
+    if (note == null) { Say(name, Type.titleSmall, Modifier.weight(1f), Ui.c.text2); Text("$n", color = Ui.c.text3, style = Type.meta) }
+    else Column(Modifier.weight(1f)) { Say(name, Type.titleSmall); Say(note, Type.bodySmall, color = Ui.c.text2) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
