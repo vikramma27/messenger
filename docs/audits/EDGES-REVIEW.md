@@ -1,0 +1,34 @@
+# Edge cases: what a second reading of the whole app found
+
+Two fresh readers went through the pages and the engine on 25 December 2026. Each fault was first brought about by a test, then repaired.
+
+## On the pages, in calls and in notifications
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Leaving the app with the details, photos, lists or another page of a hidden chat open | the page stood there again for whoever took the phone; now every page of a hidden chat closes with the app, not only the chat | `KeptThingsTest.nothingOfAHiddenChatStaysOpenWhenTheAppIsLeft` |
+| Coming back from the camera or a picker that a hidden chat opened | the page is still there | `KeptThingsTest.nothingOfAHiddenChatStaysOpenWhenTheAppIsLeft` |
+| Another chat is chosen for something shared, then the lock closes | it went to the chat Android had proposed; now to the one the person chose | `KeptThingsTest.whoWasChosenInsteadIsStillChosenAfterTheLock` |
+| A call is put on hold with the camera or the screen on | the others still saw the picture; now nothing is filmed on hold, and it comes back afterwards | `CallTest.onHoldNobodyIsFilmedAndThePictureComesBack` |
+| Somebody is added to a call while the app looks who still rings | the watch could stop for good | `CallTest.theWatchOverACallSurvivesSomebodyAdded` |
+| The app lock is switched off while hidden chats exist, on a phone without a lock | the code went too, and the hidden chats lay open; now the code stays, and it is said | `LockTest.theCodeStaysForHiddenChats` |
+| "Insert in chat" opened from a message, with words in the field | nothing happened; now the words go behind those in the field | `KeptThingsTest.wordsOfTheAssistantGoBehindWhatIsWritten` |
+| The lock or another app comes while the recovery key is being written down | another key stood there afterwards, the one on paper opened nothing | `KeptThingsTest.aNewRecoveryKeyStaysTheSameThroughTheLock` |
+| Somebody is rung again in a group call | they rang only as long as the first one had left | `CallTest.whoIsRungAgainKeepsTheirWholeTime` |
+| "Call again" after a call to a large group | the page only closed; now it asks whom to ring | `CallLooksTest.callAgainInALargeGroupAsksWhomToRing` |
+| The app lock closes over a game table in a call | the call page opened over the lock and the invitation to the table was withdrawn | `CallLooksTest.theLockOverATableChangesNothingAtIt` |
+| Work ends after the person already went back | a second page closed | `KeptThingsTest.workThatEndsLateClosesOnlyItsOwnPage` |
+| A reaction is taken back, a status is seen, a request is answered, a planned message is thrown away, a missed call is called back | the notification stayed; now it goes with its reason | `NotifyLevelsTest.aNotificationGoesWithItsReason` |
+| A group, a contact, a list or a reminder half filled in when the lock closes | the words were gone | `KeptThingsTest.wordsOnEveryPageWaitThroughTheLock` |
+| The caller gives up while a message for them is being written | the words were gone; now they wait in the chat | `CallLooksTest.wordsForTheCallerWaitInTheChatWhenTheRingingEnds` |
+| A status video starts while music plays | both sounded at once | `KeptThingsTest.aStatusVideoTakesTheSoundAndGivesItBack` |
+| A notification on the locked screen that is not a message | it was called "New message"; now it says what it is | `NotifyLevelsTest.aNotificationGoesWithItsReason` |
+| The page of the app lock and what notifications show | a switch that knew two of three levels; now the level itself, and the way to it | `KeptThingsTest.theLockPageSaysWhatNotificationsShow` |
+| The earpiece was chosen and headphones come and go | the loudspeaker came back by itself | `CallTest.theWayOfTheSoundThatWasChosenStays` |
+| The app ended during a call with somebody whose chat is hidden | the call stood there as going on for ever | `CallTest.aCallCutOffInAHiddenChatIsClosedToo` |
+| Resigning a game of two | "the others play on"; now "the other player wins" | `KeptThingsTest.resigningSaysWhatItMeansForThoseWhoStay` |
+| Choosing a point on the map for an event | the button said "Send this point" | `KeptThingsTest.theMapSaysWhatThePointIsFor` |
+| Coming back to the list with a filter chosen | it had fallen back to "All" | `KeptThingsTest.chosenFiltersAreThereAfterComingBack` |
+| The vault is hidden | the settings still led to it | `KeptThingsTest.aHiddenVaultIsNotListed` |
+| A reminder that belongs to no chat is touched | nothing happened; now its words can be changed | `KeptThingsTest.theWordsOfAReminderCanBeChanged` |
+| "Take out what is done" by mistake in a shared list | gone for everybody at once; now it can be undone | `KeptThingsTest.whatWasTakenOutOfAListComesBackWithUndo` |

@@ -148,6 +148,9 @@ fun Rule.arrives(i: Intent) {
     waitForIdle()
 }
 
+/** Waits until [ok]; says what stood there when it never came. */
+fun Rule.holds(what: String, seconds: Int = 20, ok: () -> Boolean) = try { waitUntil(seconds * 1000L) { waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("not so: $what. There is: ${words()}", x) }
+
 fun Rule.gone(text: String, seconds: Int = 20) = waitUntil(seconds * 1000L) { onAllNodes(hasText(text) or hasContentDescription(text)).fetchSemanticsNodes(false).isEmpty() }
 
 /** Taps the last thing that carries exactly this text or description; what lies on top comes last. */

@@ -113,6 +113,9 @@ import kotlinx.serialization.json.JsonObject
 import app.relay.core.Room as Table
 import androidx.compose.ui.draw.clipToBounds
 
+/** What resigning means for the [players] who still sit there: of two, the other one has won. */
+internal fun resigning(players: Int) = if (players <= 2) "You cannot come back to it. The other player wins." else "You cannot come back to it. The others play on."
+
 @Composable
 fun GamePage(room: String, secret: String) {
     val acts = LocalActs.current
@@ -290,7 +293,7 @@ fun GamePage(room: String, secret: String) {
         val playing = t.status == "playing"
         Ask(
             if (playing) "Resign this game?" else "Leave this table?",
-            if (playing) "You cannot come back to it. The others play on." else "You can join again from the invitation while it has a free seat.",
+            if (playing) resigning(t.seats.count { !it.left }) else "You can join again from the invitation while it has a free seat.",
             if (playing) "Resign" else "Leave",
             onNo = { leaving = false },
         ) { leaving = false; leave() }

@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,6 +189,10 @@ private fun mapInk(): ColorFilter {
 class Sight(lat: Double, lon: Double, zoom: Float) {
     var x by mutableDoubleStateOf(Atlas.x(lon)); var y by mutableDoubleStateOf(Atlas.y(lat)); var zoom by mutableFloatStateOf(zoom)
     var moved by mutableStateOf(false)
+    internal companion object {
+        /** Where the map stood, through the lock and turning. */
+        val saver = androidx.compose.runtime.saveable.listSaver<Sight, Any>({ listOf(it.lat, it.lon, it.zoom, it.moved) }, { Sight(it[0] as Double, it[1] as Double, it[2] as Float).apply { moved = it[3] as Boolean } })
+    }
     val lat get() = Atlas.lat(y)
     val lon get() = Atlas.lon(x)
     fun look(lat: Double, lon: Double, z: Float = maxOf(zoom, 15.5f)) { x = Atlas.x(lon); y = Atlas.y(lat); zoom = z }
@@ -285,14 +290,14 @@ private fun Steps(s: Sight, modifier: Modifier, onHere: (() -> Unit)?) = Column(
 
 /** Choose a point: move the map under the pin, search for a name, or take the phone's own place. */
 @Composable
-fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Composable (go: ((android.location.Location) -> Unit) -> Unit, busy: Boolean) -> Unit)? = null, onPick: (Place) -> Unit) {
+fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, use: String = "Send this point", more: (@Composable (go: ((android.location.Location) -> Unit) -> Unit, busy: Boolean) -> Unit)? = null, onPick: (Place) -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
     val on = a.engine.settings.collectAsStateWithLifecycle().value.maps
-    val sight = remember { Sight(start?.lat ?: 20.0, start?.lon ?: 40.0, if (start == null) 2f else 16f) }
-    var words by remember { mutableStateOf("") }
-    var label by remember { mutableStateOf(start?.label.orEmpty()) }
+    val sight = rememberSaveable(saver = Sight.saver) { Sight(start?.lat ?: 20.0, start?.lon ?: 40.0, if (start == null) 2f else 16f) }
+    var words by rememberSaveable { mutableStateOf("") }
+    var label by rememberSaveable { mutableStateOf(start?.label.orEmpty()) }
     var found by remember { mutableStateOf<List<Atlas.Found>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
@@ -331,7 +336,7 @@ fun PlacePicker(title: String, start: Place?, onClose: () -> Unit, more: (@Compo
         Column(Modifier.fillMaxWidth().background(Ui.c.bg).padding(16.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
             if (refused) { Say("Android does not allow the app to know where you are. You can change that in the app\u2019s settings.", Type.bodySmall, color = Ui.c.text2); Button("Open settings", kind = Btn.TEXT, small = true) { Access(c).openDetails() } }
             Field(label, { label = it.take(60) }, "", hint = "Name it, like \u201cat the gate\u201d")
-            if (on) Button("Send this point", Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
+            if (on) Button(use, Modifier.fillMaxWidth(), enabled = !waiting && (sight.moved || start != null || here != null)) { onPick(Place(sight.lat, sight.lon, label = label.trim())) }
             if (waiting) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(16.dp); Say("Finding where you are\u2026", Type.bodySmall, color = Ui.c.text2) }
             more?.invoke({ f -> go(f) }, waiting)
         }
@@ -348,7 +353,7 @@ fun PickPlacePage(chat: String) {
     fun send(p: Place, share: Long = 0) {
         if (sending) return
         sending = true
-        a.run({ nav.back() }) {
+        a.run({ nav.done(Page.PickPlace(chat)) }) {
             try {
                 val until = if (share > 0) engine.now() + share else 0
                 val guid = chats.sendPlace(chat, Atlas.with(c, p.copy(until = until), on))

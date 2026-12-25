@@ -129,7 +129,8 @@ fun ChatList() {
     val asked by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(emptyList())
     val unanswered by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList()) // their phone may be off for hours: the list says so
     val s by a.engine.settings.collectAsStateWithLifecycle()
-    val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
+    val planned by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(null) // null: not read yet
+    val later = planned.orEmpty()
     val waiting = later.groupingBy { it.later.chat }.eachCount()
     var filter by rememberSaveable(stateSaver = Filter.saver) { mutableStateOf<Filter>(Filter.All) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
@@ -148,7 +149,7 @@ fun ChatList() {
     val keyed by produceState(false, s.backupNoted, s.backupLast) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
-    LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
+    LaunchedEffect(planned?.isEmpty()) { if (planned?.isEmpty() == true && filter == Filter.Later) filter = Filter.All }
     // The chosen folder is gone, also when another phone of this person removed it.
     LaunchedEffect(named, filter) { val f = filter; if (f is Filter.In && named?.none { it.id == f.folder } == true) filter = Filter.All }
     LaunchedEffect(filter) { picked = emptySet() } // what was picked under another filter is out of sight

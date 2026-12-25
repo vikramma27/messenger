@@ -124,7 +124,7 @@ def accept():
 def connect():
     """A copies the invitation, B opens it as a link: the way it goes through another messenger."""
     heartbeat(); front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
-    sh('logcat -c'); tap('Copy', exact=True); time.sleep(1)
+    sh('logcat -c', ok=False); tap('Copy', exact=True); time.sleep(1)
     accept()
 def talk():
     home(A); tap('Contact'); write('Message', 'Hello from the first phone'); tap('Send'); time.sleep(2); shot('a-talk')

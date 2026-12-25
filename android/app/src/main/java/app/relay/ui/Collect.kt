@@ -142,8 +142,8 @@ fun ListPage(id: String) {
     val me = self?.id.orEmpty()
     val names = titles()
     var text by rememberSaveable { mutableStateOf("") }
-    var edit by remember { mutableStateOf<ListItem?>(null) }
-    var rename by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf("") }
+    var rename by rememberSaveable { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
     val list = l
     if (list?.kind == app.relay.core.Shared.NOTE) return NotePage(list)
@@ -160,7 +160,10 @@ fun ListPage(id: String) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(list?.title.orEmpty(), { nav.back() }, note = list?.let { kindName(it.kind) + " · " + if (it.chat == me) "Only you" else "Shared with ${names[it.chat] ?: "a chat"}" }) {
             Menu(listOf(MenuItem("Rename", R.drawable.ic_edit) { rename = true }, MenuItem("Open the chat", R.drawable.ic_chat_bubble) { list?.let { nav.talk(it.chat) } },
-                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } } } },
+                MenuItem("Take out what is done", R.drawable.ic_check_circle) { val done = all.orEmpty().filter { it.done }; if (list != null) if (done.isNotEmpty()) a.run {
+                    done.forEach { chats.putItem(list, it) { now -> now.copy(gone = true) } }
+                    a.say("${plural(done.size, "thing")} taken out for everybody", "Undo") { a.run { done.forEach { chats.putItem(list, it) { now -> now.copy(gone = false) } } } }
+                } },
                 MenuItem("Delete the list", R.drawable.ic_delete, true) { gone = true }))
         }
         val items = all
@@ -170,7 +173,7 @@ fun ListPage(id: String) {
                 Row(Modifier.animateItem().fillMaxWidth().clickable(onClickLabel = if (x.done) "Not done" else if (bucket) "Did it" else "Done", role = Role.Checkbox) { a.run { chats.putItem(list, x) { now -> now.copy(done = !x.done) } } }.heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(x.done, null, Modifier.padding(12.dp), colors = CheckboxDefaults.colors(Ui.c.ink, Ui.c.lineStrong, Ui.c.onInk))
                     Say(x.text, if (x.done) Type.body.copy(textDecoration = TextDecoration.LineThrough) else Type.body, Modifier.weight(1f).padding(vertical = 8.dp), if (x.done) Ui.c.text3 else Ui.c.text)
-                    IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { edit = x }
+                    IconBtn(R.drawable.ic_edit, "Change ${x.text}", tint = Ui.c.text3) { editing = x.id }
                 }
             }
         }
@@ -179,8 +182,8 @@ fun ListPage(id: String) {
             Box(Modifier.size(52.dp).clip(Shape.full).background(if (text.isBlank()) Ui.c.surface2 else Ui.c.ink).clickable(enabled = text.isNotBlank(), onClickLabel = "Add") { add() }.semantics { contentDescription = "Add" }, Alignment.Center) { Glyph(R.drawable.ic_add, tint = if (text.isBlank()) Ui.c.text3 else Ui.c.onInk) }
         }
     }
-    edit?.let { x ->
-        Words2("Change", x.text, 500, { edit = null }, danger = "Take it out", onDanger = { edit = null; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> edit = null; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
+    all?.find { it.id == editing }?.let { x ->
+        Words2("Change", x.text, 500, { editing = "" }, danger = "Take it out", onDanger = { editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(gone = true) } } }) { t -> editing = ""; if (list != null) a.run { chats.putItem(list, x) { now -> now.copy(text = t) } } }
     }
     if (rename && list != null) Words2("Name of the list", list.title, 120, { rename = false }) { t -> rename = false; a.run { chats.changeList(list.copy(title = t)) } }
     if (gone && list != null) Ask("Delete “${list.title}”?", "It disappears for everybody in the chat.", "Delete", onNo = { gone = false }) { gone = false; a.run { chats.changeList(list.copy(gone = true)) } }
@@ -189,7 +192,7 @@ fun ListPage(id: String) {
 /** A sheet with one field. */
 @Composable
 fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger: String? = null, onDanger: () -> Unit = {}, note: String? = null, empty: Boolean = false, onDone: (String) -> Unit) = Sheet(onClose) {
-    var t by remember { mutableStateOf(start) }
+    var t by rememberSaveable(title) { mutableStateOf(start) }
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say(title, Type.title)
         Field(t, { t = it.take(most) }, title, note = note, single = most <= 120, lines = 4, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences))
@@ -228,7 +231,8 @@ fun RemindersPage() {
     var see by remember { mutableStateOf(false) } // those of hidden chats, after confirming; closed again when the app goes
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (host != null) see = false }
     val names = titles()
-    var new by remember { mutableStateOf(false) }
+    var new by rememberSaveable { mutableStateOf(false) }
+    var words by rememberSaveable { mutableStateOf(0L) } // one of one's own whose words are being changed
     fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Timers.plan(c, engine) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -240,7 +244,7 @@ fun RemindersPage() {
                     Item(r.text, listOfNotNull(if (r.missed != app.relay.core.Missed.NO) "Missed" else null, dayAndTime(c, r.at), r.chat?.let { names[it] }).joinToString(" · "), R.drawable.ic_alarm, end = {
                         IconBtn(R.drawable.ic_schedule, "Another time", tint = Ui.c.text2) { askTime(c, r.at) { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } }
                         IconBtn(R.drawable.ic_check, "Done", tint = Ui.c.ink) { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }
-                    }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } }
+                    }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } ?: run { words = r.id } }
                 }
                 if (hidden.isNotEmpty() && !see) item("hidden") {
                     Item("Reminders in hidden chats", if (hidden.size == 1) "1 reminder. Confirm that it is you to see it." else "${hidden.size} reminders. Confirm that it is you to see them.", R.drawable.ic_visibility_off) {
@@ -251,6 +255,7 @@ fun RemindersPage() {
         }
         if (all?.isNotEmpty() == true) Fab(R.drawable.ic_add, "New reminder", Modifier.align(Alignment.BottomEnd).padding(16.dp)) { new = true }
     }
+    all?.find { it.id == words }?.let { r -> Words2("Remind me of", r.text, 200, { words = 0 }) { t -> words = 0; a.run { engine.tx { put(r.copy(text = t)) }; app.relay.work.Timers.plan(c, engine) } } }
     // The words stay until a time is chosen: whoever closes the calendar is back at them.
     if (new) Words2("Remind me of", "", 200, { new = false }) { t -> askTime(c, System.currentTimeMillis() + 3_600_000) { if (it > System.currentTimeMillis()) new = false; save(Reminder(text = t, at = it)) } }
 }
@@ -303,7 +308,8 @@ fun SharePage(id: Int) {
     val kept = rememberKept("share/$id", kotlinx.serialization.builtins.SetSerializer(kotlinx.serialization.serializer<String>())) { emptySet() } // the chats chosen wait through the lock
     var picked by kept::value
     // Picked in Android's share sheet: chosen already, unless it is hidden or closed by now.
-    LaunchedEffect(x?.chat) { x?.chat?.let { id -> if (a.engine.tx { chat(id) }?.let { !it.locked && !it.left } == true) picked = setOf(id) } }
+    var taken by rememberSaveable(id) { mutableStateOf(false) } // once: whoever chose another chat meanwhile keeps it, also after the lock
+    LaunchedEffect(x?.chat) { if (!taken) x?.chat?.let { id -> val ok = a.engine.tx { chat(id) }?.let { !it.locked && !it.left } == true; taken = true; if (ok) picked = setOf(id) } }
     var words by rememberSaveable { mutableStateOf(x?.text.orEmpty().take(app.relay.core.Chats.MAX_TEXT)) }
     LaunchedEffect(x) { if ((x?.text?.length ?: 0) > app.relay.core.Chats.MAX_TEXT) a.say("The shared text is longer than a message can be. The end was left out.") }
     var one by rememberSaveable { mutableStateOf(false) }

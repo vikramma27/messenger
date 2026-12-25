@@ -177,7 +177,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     LaunchedEffect(Unit) { if (seenFirst && !asked) { asked = true; seenList.show() } }
     val sheet = seenList.shown
     var feel by remember { mutableStateOf(false) }
-    var words by remember(now) { mutableStateOf("") }
+    var words by rememberSaveable(now) { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
     var dropping by remember { mutableStateOf(false) }
     // The order of the people as it was when the viewer opened: a person who was just seen moves down in the list, and the next
@@ -339,6 +339,19 @@ private fun Posting() {
     }
 }
 
+/** While [on], the other apps are asked for silence; they get the sound back when the video waits, is muted, ends or closes. */
+@Composable
+internal fun TakesTheSound(on: Boolean) {
+    val c = LocalContext.current
+    DisposableEffect(on) {
+        val audio = c.getSystemService(android.media.AudioManager::class.java)
+        val ask = if (on) android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build()).build() else null
+        ask?.let { runCatching { audio.requestAudioFocus(it) } }
+        onDispose { ask?.let { runCatching { audio.abandonAudioFocusRequest(it) } } }
+    }
+}
+
 /** A status video: plays at once and counts the share of its true length; pauses while held, during a call and while the app is away. */
 @Composable
 private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, onTime: (Long, Long) -> Unit, onEnd: () -> Unit) {
@@ -351,6 +364,7 @@ private fun StoryVideo(f: FileRow, s: Story, paused: Boolean, muted: Boolean, on
     var shape by remember { mutableStateOf(if (f.width > 0 && f.height > 0) f.width.toFloat() / f.height else 9f / 16) }
     val audio = remember { c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     val end by androidx.compose.runtime.rememberUpdatedState(onEnd)
+    TakesTheSound(ready && !paused && !muted && !over)
     DisposableEffect(f.id) {
         val src = ChannelSource { a.engine.media.seek(f) }
         p.setOnPreparedListener { ready = true }

@@ -75,6 +75,14 @@ sealed interface Page : NavKey {
     @Serializable data class Forward(val guids: List<String>) : Page
 }
 
+/** The chat a page belongs to, if it is one of a chat's own. */
+val Page.ofChat: String? get() = when (this) {
+    is Page.Talk -> chat; is Page.Info -> chat; is Page.Gallery -> chat; is Page.Safety -> who; is Page.Viewer -> chat; is Page.EditGroup -> chat
+    is Page.Together -> chat; is Page.Nudge -> chat; is Page.Waiting -> chat; is Page.PickPlace -> chat; is Page.GiveCard -> chat; is Page.Meeting -> chat
+    is Page.Sketch -> chat; is Page.Camera -> chat; is Page.HeadToHead -> with; is Page.NewGame -> chat
+    else -> null
+}
+
 object Scan { const val INVITE = 0; const val SAFETY = 1; const val LINK = 2 }
 
 /** Where the person is. The last page is on screen; the first is always Home. */
@@ -88,6 +96,8 @@ class Nav(val stack: MutableList<NavKey>, spot: MutableState<Spot> = mutableStat
     /** Opens a chat as if from the list, whatever was open before. */
     fun talk(chat: String, jump: String? = null) { while (stack.size > 1) stack.removeAt(stack.lastIndex); tab = Spot.CHATS; stack.add(Page.Talk(chat, jump)) }
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    /** Closes [page] when the work begun there is done, also while the lock lies over it; not another page that is in front by now. */
+    fun done(page: NavKey?) { if (page != null && stack.lastOrNull() == page) back() }
 }
 
 /** Whether what asked is still on screen, for work that takes a moment and then leads somewhere. */

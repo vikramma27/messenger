@@ -258,6 +258,8 @@ interface Dao {
     @Query("SELECT * FROM Chat") fun chats(): List<Chat>
     @Query("DELETE FROM Chat WHERE id=:id") fun dropChat(id: String)
     /** Every chat, and whether Android's launcher and share sheet must forget it: hidden, or with somebody blocked. */
+    @Query("SELECT COUNT(*) FROM Chat WHERE locked=1") fun hiddenChats(): Int
+    @Query("SELECT id FROM Chat WHERE locked=1") fun hiddenChatsFlow(): Flow<List<String>>
     @Query("SELECT h.id id, (h.locked=1 OR (h.kind=0 AND COALESCE((SELECT bond FROM Contact WHERE id=h.id),0)=4)) hidden FROM Chat h") fun seenFlow(): Flow<List<Seen>>
     /** The chats that may be offered in Android's share sheet: recent, open for writing, never hidden. */
     @Query("""SELECT h.id id, h.kind kind, CASE WHEN h.kind=0 THEN $NAME ELSE h.title END title, CASE WHEN h.kind=0 THEN c.avatar ELSE h.avatar END avatar
@@ -461,6 +463,8 @@ interface Dao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun add(x: Story): Long
     @Query("SELECT * FROM Story WHERE who=:who AND expiresAt>:now ORDER BY at") fun storiesFlow(who: String, now: Long): Flow<List<Story>>
     @Query("SELECT * FROM Story WHERE guid=:g") fun story(g: String): Story?
+    @Query("SELECT DISTINCT who FROM Story WHERE seen=0") fun freshStatusFlow(): Flow<List<String>>
+    @Query("SELECT guid FROM Later WHERE failed<>''") fun stuckFlow(): Flow<List<String>>
     @Query("SELECT * FROM Story WHERE expiresAt<=:now") fun oldStories(now: Long): List<Story>
     @Query("UPDATE Story SET seen=1 WHERE guid=:g") fun storySeen(g: String)
     @Query("DELETE FROM Story WHERE guid=:g") fun dropStory(g: String)

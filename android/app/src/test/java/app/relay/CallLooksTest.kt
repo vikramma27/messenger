@@ -33,6 +33,13 @@ import app.relay.calls.Stage
 import app.relay.calls.TableAsk
 import app.relay.calls.veiled
 import app.relay.core.Phone
+import app.relay.calls.TableCall
+import app.relay.core.until
+import app.relay.core.Bond
+import app.relay.core.Member
+import app.relay.core.Contact
+import app.relay.core.ChatKind
+import app.relay.core.Chat
 import app.relay.core.Preview
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -233,8 +240,8 @@ class CallLooksTest {
     @Test fun callAgainInALargeGroupAsksWhomToRing() {
         val all = (1..7).map { "g$it" }
         rule.work { e.tx {
-            put(app.relay.core.Chat("big", app.relay.core.ChatKind.GROUP, "Circle"))
-            all.forEachIndexed { i, id -> put(app.relay.core.Contact(id, "Guest ${i + 1}", bond = app.relay.core.Bond.FRIEND)); put(app.relay.core.Member("big", id, false)) }
+            put(Chat("big", ChatKind.GROUP, "Circle"))
+            all.forEachIndexed { i, id -> put(Contact(id, "Guest ${i + 1}", bond = Bond.FRIEND)); put(Member("big", id, false)) }
         } }
         val c = Call("c9", "big", true, true, e.me.value!!.id, "Circle", null, e.now(), false).also { it.stage = Stage.OVER; it.note = "No answer" }
         app.graph.calls.now.value = c
@@ -253,7 +260,7 @@ class CallLooksTest {
         rule.write("Write your own", "I will be there at six")
         rule.runOnUiThread { c.stage = Stage.OVER }
         rule.waitForIdle()
-        rule.work { app.relay.core.until("the draft", why = { e.tx { chat(b.id) }?.draft.orEmpty() }) { e.tx { chat(b.id) }?.draft == "I will be there at six" } }
+        rule.work { until("the draft", why = { e.tx { chat(b.id) }?.draft.orEmpty() }) { e.tx { chat(b.id) }?.draft == "I will be there at six" } }
     }
 
     /** The app's lock comes over a game table in a call: the person still sits there, nothing opens over the lock; leaving the table does lead back to the call. */
@@ -263,7 +270,7 @@ class CallLooksTest {
         val open = androidx.compose.runtime.mutableStateOf(true)
         show(Theme.LIGHT) {
             val locked = app.graph.lock.shown.collectAsState().value
-            if (!locked && open.value) app.relay.calls.TableCall("t1") { androidx.compose.material3.Text("The board") }
+            if (!locked && open.value) TableCall("t1") { androidx.compose.material3.Text("The board") }
         }
         rule.waitUntil(20_000) { c.atTable == "t1" }
         while (org.robolectric.Shadows.shadowOf(app).nextStartedActivity != null) Unit

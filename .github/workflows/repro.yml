@@ -27,6 +27,13 @@ jobs:
         with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with: { cache-disabled: true } # nothing carried over from another build
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: inputs.metadata && matrix.round == 'first'
+        with: { node-version: 24 }
+      - name: The service, which the tests of the engine start
+        if: inputs.metadata && matrix.round == 'first'
+        working-directory: cloud
+        run: npm ci
       - name: Checksums of the dependencies
         if: inputs.metadata && matrix.round == 'first'
         working-directory: android

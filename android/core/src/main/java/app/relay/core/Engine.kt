@@ -38,9 +38,12 @@ data class Me(
 sealed interface Event {
     data class Incoming(val message: Message, val mention: Boolean) : Event
     data class Reacted(val message: Message, val who: String, val emoji: String) : Event
+    /** A reaction to an own message was taken back. */
+    data class Unreacted(val message: Message, val who: String) : Event
     data class Asked(val who: Contact) : Event
     data class Friends(val who: Contact) : Event
-    data class Story(val who: String) : Event
+    /** [until]: when it goes by itself. */
+    data class Story(val who: String, val until: Long? = null) : Event
     data class Call(val from: String, val device: Int, val chat: String, val signal: CallSignal, val at: Long) : Event
     data class Table(val room: Room) : Event
     /** A fleeting signal from somebody at the table [room]: never stored. */

@@ -334,8 +334,8 @@ private val READY = listOf("I will call you back soon.", "Can you write to me in
 private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMaxSize()) {
     val a = LocalActs.current
     var words by remember { mutableStateOf(false) }
-    val own = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") } // closing the sheet does not lose it
-    KeepWords(c, own)
+    val begun = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") } // closing the sheet does not lose it
+    KeepWords(c, begun)
     var low by remember { mutableStateOf(270.dp) }
     val d = androidx.compose.ui.platform.LocalDensity.current
     Stage2(c, if (c.video) "Video call" else "Voice call", if (c.group) "${c.seats.find { it.who == c.caller }?.name ?: "Somebody"} is calling \u00b7 Encrypted" else "Encrypted \u00b7 " + androidx.compose.ui.res.stringResource(R.string.app_name), low, true, false, 0f)
@@ -350,7 +350,7 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
         Say("Or slide the knot left or right", Type.caption, color = Ui.c.text2)
     }
     if (words) Sheet({ words = false }) {
-        var own by own
+        var own by begun
         fun send(t: String) { own = ""; words = false; a.graph.calls.decline(); a.run { chats.send(c.chat, t) } }
         Say("Decline with a message", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         READY.forEach { t -> Item(t) { send(t) } }

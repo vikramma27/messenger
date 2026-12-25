@@ -144,6 +144,9 @@ class Writing(start: String) {
     /** What was being written before a change began. It comes back when the change ends. */
     private var aside: Triple<String, List<Pair<String, String>>, Message?>? = null
 
+    /** Puts [words] behind what stands in the field already; nothing written is lost. */
+    fun insert(words: String) { val had = text.text.toString().trimEnd(); text.setTextAndPlaceCursorAtEnd(if (had.isEmpty()) words else "$had\n$words"); runCatching { focus.requestFocus() } }
+
     /** The chat's draft: what is in the field, or what waits aside while a message is changed. */
     val draft: String get() = aside?.first ?: text.text.toString()
 

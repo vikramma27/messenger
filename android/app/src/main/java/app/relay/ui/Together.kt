@@ -203,8 +203,8 @@ fun TogetherPage(chat: String) {
 fun NewSharedSheet(chat: String, start: Int = Shared.LIST, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    var t by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(start) }
+    var t by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var kind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(start) }
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("New", Type.title)
         Segment(listOf("List", "To-do", "Bucket", "Note"), kind) { kind = it }

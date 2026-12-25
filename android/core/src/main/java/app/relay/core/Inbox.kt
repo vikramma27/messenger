@@ -204,7 +204,7 @@ internal class Inbox(private val e: Engine) {
             }
             is React -> message(b.target)?.takeIf { it.chat == chat && !it.deleted }?.let { x ->
                 val emoji = b.emoji?.take(16)
-                if (emoji.isNullOrEmpty()) dropReaction(x.guid, from) else {
+                if (emoji.isNullOrEmpty()) { dropReaction(x.guid, from); if (x.mine && !mine) after { e.emit(Event.Unreacted(x, from)) } } else {
                     put(Reaction(x.guid, from, emoji, ts))
                     if (x.mine && !mine) after { e.emit(Event.Reacted(x, from, emoji)) }
                 }
@@ -236,7 +236,7 @@ internal class Inbox(private val e: Engine) {
                 val hours = b.hours.coerceIn(1, 72)
                 if (e.now() < ts + hours * Engine.HOUR && add(Story(p.id, from, ts, ts + hours * Engine.HOUR, b.text.take(700), b.style, mine)) >= 0) {
                     b.file?.let { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
-                    after { e.upkeep(); if (!mine) e.emit(Event.Story(from)) }
+                    after { e.upkeep(); if (!mine) e.emit(Event.Story(from, ts + hours * Engine.HOUR)) }
                 }
             }
             is StorySeen -> story(b.target)?.takeIf { it.who == m.id }?.let { put(StoryViewer(it.guid, from, ts)) }

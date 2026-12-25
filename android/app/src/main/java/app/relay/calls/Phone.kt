@@ -96,6 +96,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     }
 
     override fun joined(c: Call) {
+        graph.notifier.cancel("m-${c.chat}") // whoever talks with them now has not missed them any more
         quiet()
         CallService.start(app)
         register(c)
@@ -134,6 +135,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     }
 
     override fun outgoing(c: Call) {
+        graph.notifier.cancel("m-${c.chat}")
         CallService.start(app)
         register(c)
         play(R.raw.dialing, true, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
@@ -141,6 +143,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 
     /** For the caller: somebody took it. For the receiver: they did. */
     override fun answered(c: Call) {
+        graph.notifier.cancel("m-${c.chat}")
         quiet()
         CallService.start(app)
         CallService.refresh(app)
@@ -162,7 +165,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
             if (!e.settings.value.notify) return@launch
             val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
             val join = PendingIntent.getActivity(app, 9, Calls.intent(app, CallActivity.TABLE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call")
+            val b = graph.notifier.base(Notifier.GAMES, if (hide) "A game in your call" else "${t.by} wants to play ${gameName(t.kind)}", if (hide) "" else "In your call", shown = "A game in your call")
                 .setContentIntent(join).addAction(R.drawable.ic_casino, "Join", join).setCategory(NotificationCompat.CATEGORY_SOCIAL)
             if (c.table === t && c.stage != Stage.OVER) try { m.notify(TABLE, b.build()) } catch (_: SecurityException) { }
         }

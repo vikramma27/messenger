@@ -48,7 +48,7 @@ fun CallsTab() {
     var most by rememberSaveable { mutableIntStateOf(MANY_CALLS) }
     val all by remember(most) { a.dao.callsFlow(most + 1) }.collectAsStateWithLifecycle(null)
     val call = rememberCaller()
-    var missed by remember { mutableStateOf(false) }
+    var missed by rememberSaveable { mutableStateOf(false) }
     var new by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     LaunchedEffect(all?.firstOrNull()?.call?.id) { a.run { engine.tx { callsSeen() } }; all?.map { it.call.chat }?.distinct()?.forEach { a.graph.notifier.cancel("m-$it") } }

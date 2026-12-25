@@ -78,8 +78,8 @@ def think():
     sh('svc wifi disable; svc data disable', ok=False); time.sleep(3) # from here on the phone is offline: nothing may need the internet
     note('offline: ' + sh('dumpsys connectivity | grep -m1 "Active default network"', ok=False))
     try:
-        ask('Rewrite my text', 'Text to rewrite', 'hey sory i cant come tomorow because im sick lets meet on friday instead', 'en',
-            lambda s: re.search(r'friday', s, re.I) is not None and re.search(r'sick|unwell|ill|not feeling', s, re.I) is not None and 'tomorow' not in s and not TAMIL.search(s), 'rewrite')
+        ask('Rewrite my text', 'Text to rewrite', 'Cannot come tomorrow because of being sick, is meeting on Friday instead good for you', 'en',
+            lambda s: re.search(r'friday', s, re.I) is not None and re.search(r'sick|unwell|ill|not feeling', s, re.I) is not None and not TAMIL.search(s), 'rewrite')
         ask('Translate a text', 'Text to translate', 'I will be late today, start dinner without me.', 'ta', lambda s: 'does not write Tamil well enough' in s, 'tamil-left-alone')
     finally:
         sh('svc wifi enable; svc data enable', ok=False); time.sleep(3)

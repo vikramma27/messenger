@@ -217,7 +217,11 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
 @Composable
 private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
     Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
-    Answer(t.text, t.busy, t.bad, t.chat, if (ready && !t.bad && !t.nothing) onMore else null)
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    // From here the words go behind what is begun in that chat already: nothing written is lost.
+    fun insert(w: String) { val chat = t.chat ?: return; a.run({ nav.talk(chat) }) { chats.change(chat) { it.copy(draft = listOf(it.draft.trim(), w).filter(String::isNotEmpty).joinToString("\n")) } } }
+    Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null)
     if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
     if (t.found.isNotEmpty()) Found(t.found)
 }
@@ -246,9 +250,7 @@ private fun Found(all: List<Hit>) {
 
 /** A note, never a bubble: nobody should take it for a person. */
 @Composable
-private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onMore: ((String) -> Unit)?) {
-    val a = LocalActs.current
-    val nav = LocalNav.current
+private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?) {
     val c = LocalContext.current
     val p = Ui.c
     val still = Ui.still
@@ -273,7 +275,7 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onM
             if (text.isNotEmpty()) SelectionContainer { Say(text, Type.body, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
             if (!busy && text.isNotEmpty() && !bad) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, text) }
-                if (chat != null) Chip("Insert in chat", false) { a.run { chats.change(chat) { it.copy(draft = text) }; nav.talk(chat) } }
+                if (onInsert != null) Chip("Insert in chat", false) { onInsert(text) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
             }
         }
@@ -297,7 +299,7 @@ private fun Dictate(language: String, had: () -> String, onText: (String) -> Uni
 
 /** From the menu of one message. */
 @Composable
-fun AssistSheet(m: Message, onClose: () -> Unit) {
+fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
@@ -318,7 +320,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit) {
                 if (!m.mine) Chip("Draft a reply", false) { go(Task.REPLY, Simple.language(m.body)) }
                 if (m.mine) Chip("Write it better", false) { go(Task.REWRITE, Simple.language(m.body)) }
             }
-            turn?.let { Answer(it.text, it.busy, it.bad, m.chat, null) }
+            turn?.let { Answer(it.text, it.busy, it.bad, onInsert, null) }
         }
     }
 }

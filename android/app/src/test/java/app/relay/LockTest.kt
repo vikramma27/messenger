@@ -3,6 +3,10 @@ package app.relay
 import android.app.KeyguardManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import app.relay.core.Contact
+import app.relay.core.Bond
+import app.relay.core.Chat
+import app.relay.core.ChatKind
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.Vault
@@ -38,6 +42,17 @@ class LockTest {
     private fun privacy() = rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("privacy")) }
     private fun code(c: String) { c.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
     private fun choose(c: String) { rule.tap("Lock the app"); rule.tap("A code of your own"); rule.see("Choose a code"); code(c); rule.see("The same code again"); code(c); rule.see("A code of your own") }
+
+    /** This phone has no lock of its own: the code goes on guarding the hidden chats when the app is no longer locked. */
+    @Test fun theCodeStaysForHiddenChats() {
+        choose("258025")
+        rule.work { e.tx { put(Contact("c1", "Contact", bond = Bond.FRIEND)); put(Chat("c1", ChatKind.DIRECT, locked = true)) } }
+        rule.tap("Lock the app"); rule.see("Stop locking the app"); code("258025")
+        rule.see("Your code stays: it guards your hidden chats.")
+        assertTrue("still guarded", app.graph.code.on.value); assertFalse(e.settings.value.lock)
+        rule.work { e.chats.change("c1") { it.copy(locked = false) } }
+        choose("258025")
+    }
 
     @Test fun aCodeOfOnesOwn() {
         rule.tap("Lock the app")

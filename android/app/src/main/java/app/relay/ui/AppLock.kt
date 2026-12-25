@@ -103,7 +103,12 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     fun drop() { finger.off(); quick = false; a.run { graph.code.off() } }
 
     Toggle("Lock the app", if (!s.lock) "Asks for the phone's lock or a code of your own." else if (own) "Opens with your own code${if (quick) " or your fingerprint" else ""}." else "Opens with your fingerprint, face or the phone's lock.", s.lock, icon = R.drawable.ic_fingerprint) { on ->
-        if (on) how = true else host?.confirm("Stop locking the app") { lock(false); drop() }
+        // Without a lock of the phone, one's own code is all that guards the hidden chats: it stays for them.
+        if (on) how = true else host?.confirm("Stop locking the app") { a.run {
+            val guards = own && !host.hasPhoneLock() && engine.tx { hiddenChats() } > 0
+            lock(false)
+            if (guards) say("Your code stays: it guards your hidden chats.") else drop()
+        } }
     }
     if (s.lock) {
         Line(); Item("Opens with", if (own) "A code of your own" else "The phone's lock", R.drawable.ic_key) { host?.confirm("Change the lock") { how = true } }
@@ -112,7 +117,8 @@ fun LockRows(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             if (!on) { finger.off(); quick = false } else host?.confirm("Fingerprint instead of the code") { finger.enable(host, 0, byteArrayOf(1), "Your fingerprint") { quick = true } }
         } }
     }
-    if (s.lock) { Line(); Toggle("Show content in notifications", "Who wrote and what. Off: only “New message”.", s.preview == Preview.ALL, icon = R.drawable.ic_notifications) { on -> set { it.copy(preview = if (on) Preview.ALL else Preview.NOTHING) } } }
+    val nav = LocalNav.current
+    if (s.lock) { Line(); Item("Notifications show", when (s.preview) { Preview.ALL -> "Who and what"; Preview.NAME -> "Who, not what"; else -> "Only “New message”" }, R.drawable.ic_notifications) { nav.go(Page.Settings("notifications")) } }
     if (how) Sheet({ how = false }) {
         Say("What opens the app?", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val (_, seen) = rememberAccess()

@@ -91,7 +91,7 @@ fun GiveCardPage(chat: String) {
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
-        if (k != null) return@Column CardForm(k, { card = it }) { done -> a.run({ kept.done(); nav.back() }) { chats.sendCard(chat, done) } }
+        if (k != null) return@Column CardForm(k, { card = it }) { done -> a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { chats.sendCard(chat, done) } }
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -198,7 +198,7 @@ fun MeetingPage(chat: String, guid: String?) {
     }
     fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
-    if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }) { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
+    if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (o == null) "New event" else "Change the event", { nav.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
@@ -212,9 +212,9 @@ fun MeetingPage(chat: String, guid: String?) {
             if (!good && title.isNotBlank()) Say("Choose a time that is still to come.", Type.bodySmall, color = Ui.c.danger)
             Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good) {
                 val m = Meet(title.trim(), from, if (last > 0) from + last * 3_600_000 else 0, where.trim(), note.trim(), place)
-                a.run({ nav.back() }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
+                a.run({ nav.done(Page.Meeting(chat, guid)) }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
             }
-            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.back() }) { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
+            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.done(Page.Meeting(chat, guid)) }) { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
         }
     }
 }
