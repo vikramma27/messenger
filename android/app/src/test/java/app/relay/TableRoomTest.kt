@@ -303,6 +303,45 @@ class TableRoomTest {
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun everyButtonStaysWhileAFaceIsLargeLyingDown() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f, "a1")
 
+    /**
+     * The faces are liked, but the game must stay easy to see: in a call the board is as wide as the phone where the phone is high enough, and
+     * on a small one it still gets most of it. A face made large takes no more than a sixth of it. [two]: Homeward for two, [four]: with two more beside the call.
+     */
+    private fun boardFirst(two: Float, four: Float) {
+        acts = RoomActs(route = {})
+        rule.setContent { Page() }
+        val m = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics
+        val name = "${(m.widthPixels / m.density).toInt()}x${(m.heightPixels / m.density).toInt()}"
+        val told = ArrayList<String>()
+        fun side() = minOf(bounds("board").width, bounds("board").height) / dens()
+        for ((scene, t) in scenes()) if (t.status == "playing") {
+            grown.value = null; show(t)
+            val plain = side(); val face = bounds("call-room").height / dens()
+            shoot("board-$name-$scene")
+            grown.value = "a1"; rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+            val large = side()
+            shoot("board-$name-$scene-large")
+            told += "$scene: board $plain dp, faces $face dp; beside a large face $large dp"
+            val least = when (scene) { "homeward" -> two; "homeward-four" -> four; "beadfall" -> two; else -> 0f }
+            if (plain < least) told += "TOO SMALL: $scene wants $least dp"
+            if (large < plain * 0.82f) told += "TOO SMALL beside a large face: $scene"
+            whole("$name $scene", 96f)
+        }
+        println("BOARD $name\n" + told.joinToString("\n"))
+        assertTrue(told.joinToString("\n"), told.none { it.startsWith("TOO") })
+    }
+
+    @Config(qualifiers = "w384dp-h800dp-xhdpi")
+    @Test fun theBoardComesFirst() = boardFirst(364f, 330f)
+    @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    @Test fun theBoardComesFirstOnASmallPhone() = boardFirst(255f, 200f)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun theBoardComesFirstOnTheSmallestPhone() = boardFirst(180f, 130f)
+    @Config(qualifiers = "w892dp-h412dp-xhdpi")
+    @Test fun theBoardComesFirstLyingDown() = boardFirst(270f, 270f)
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
+    @Test fun theBoardComesFirstWithLargeText() = boardFirst(380f, 330f)
+
     private fun whole(labels: List<String>, least: Float, large: String? = null) {
         acts = RoomActs(route = {})
         grown.value = large

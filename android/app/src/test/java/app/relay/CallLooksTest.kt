@@ -87,6 +87,8 @@ class CallLooksTest {
         for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 1.6f))) {
             show(theme, scale) { Column { CallStrip(app.graph) } }
             rule.see("Host wants to play Homeward"); rule.see("Join"); rule.see("Not now")
+            // While the ask stands the line still leads back to the call: it was the only way to hang up, and it was gone.
+            assertTrue("no way back to the call ($name)", rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("back to the call") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Return to the call" }).fetchSemanticsNodes(false).isNotEmpty())
             rule.shot("call-ask-line-$name")
             show(theme, scale) { Box(Modifier.size(180.dp, 320.dp)) { CallScreen(c, true, false, {}, {}) } }
             rule.see("Asked to play")
