@@ -12,6 +12,7 @@ import app.relay.core.FileKind
 import app.relay.core.Message
 import app.relay.core.MessageKind
 import app.relay.core.Notice
+import app.relay.core.news
 import app.relay.core.Place
 import app.relay.core.Refused
 import app.relay.core.Trouble
@@ -148,6 +149,7 @@ fun preview(m: Message, file: Int): String = when {
     m.kind == MessageKind.CARD -> "Contact: ${m.body}"
     m.kind == MessageKind.MEET -> "Event: ${m.body}"
     m.kind == MessageKind.NEWER -> "Update the app to see this message"
+    m.kind == MessageKind.NOTICE -> m.news?.let { (if (it.what == Notice.OFF) "Called off: " else "New time or place: ") + it.value.substringAfter(' ') }.orEmpty()
     m.kind == MessageKind.LOST -> "Waiting for this message"
     m.body.isNotBlank() -> m.body.replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
@@ -188,6 +190,8 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }
         "pinned" -> "$a pinned a message"
         "nudge" -> "$a set a reminder"
+        Notice.OFF -> "$a called off \u201c${n.value.substringAfter(' ')}\u201d"
+        Notice.MOVED -> "$a changed when or where \u201c${n.value.substringAfter(' ')}\u201d is"
         "quiet" -> "$a let only admins write. Everybody can still read, react and vote."
         "loud" -> "$a let everybody write again"
         else -> if (you) "You changed the chat" else "$a changed the chat"

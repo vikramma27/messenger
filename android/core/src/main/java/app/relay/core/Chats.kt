@@ -27,10 +27,13 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Timer(c.timer, default = true), guid)
     }
 
-    internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now()) {
-        add(Message(guid = "n-$guid", chat = chat, sender = n.who.firstOrNull() ?: e.need().id, mine = false, at = at, kind = MessageKind.NOTICE,
-            extra = json.encodeToString(Notice.serializer(), n), state = SendState.READ, read = true))
+    /** [news]: it is told and counted like a message. */
+    internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now(), news: Boolean = false) {
+        val x = Message(guid = "n-$guid", chat = chat, sender = n.who.firstOrNull() ?: e.need().id, mine = false, at = at, kind = MessageKind.NOTICE,
+            extra = json.encodeToString(Notice.serializer(), n), state = SendState.READ, read = !news)
+        val new = add(x) >= 0
         refresh(chat)
+        if (news && new) after { e.emit(Event.Incoming(x, false)); if (e.shows(chat)) readSoon(chat) }
     }
 
     /** Everybody who gets what is written in this chat, without this account itself. */
@@ -917,14 +920,18 @@ class Chats internal constructor(private val e: Engine) {
     /** Moves or calls off a meeting. Answers given for another time no longer count. */
     suspend fun changeMeet(m: Message, x: Meet) = e.tx {
         val now = message(m.guid)?.takeIf { it.mine && it.kind == MessageKind.MEET && !it.deleted } ?: return@tx
-        moveMeet(now, x)
-        say(writable(now.chat), MeetMove(now.guid, x))
+        val guid = newId()
+        moveMeet(now, x, guid)
+        say(writable(now.chat), MeetMove(now.guid, x), guid)
     }
 
-    internal fun Tx.moveMeet(m: Message, x: Meet) {
+    internal fun Tx.moveMeet(m: Message, x: Meet, guid: String, at: Long = e.now()) {
         val old = json.decodeFromString(Content.serializer(), m.extra) as Meet
         if (old.from != x.from) { dropBallots(m.guid); put(Ballot(m.guid, m.sender, "0")) }
         update(m.copy(body = x.title, edited = e.now(), extra = json.encodeToString(Content.serializer(), x)))
+        // The card changed somewhere above. Whoever means to come has to hear of it, not find it by chance: a line of its own says so.
+        val what = if (x.off && !old.off) Notice.OFF else if (x.from != old.from || x.where != old.where) Notice.MOVED else null
+        if (what != null && maxOf(old.from, x.from) > e.now()) notice(m.chat, Notice(what, listOf(m.sender), "${m.guid} ${x.title}"), guid, at, news = !m.mine)
         // Reminders move with the meeting, by as much as it moved, and go when it is called off.
         val reminders = remindersOf(m.guid)
         if (reminders.isEmpty()) return

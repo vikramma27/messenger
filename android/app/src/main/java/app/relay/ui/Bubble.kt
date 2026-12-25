@@ -107,6 +107,7 @@ import app.relay.core.Poll
 import app.relay.core.Quote
 import app.relay.core.SendState
 import app.relay.core.json
+import app.relay.core.news
 import app.relay.graph
 import app.relay.work.PlaceService
 import app.relay.work.ShareProvider
@@ -152,7 +153,7 @@ fun SystemLine(m: Message, t: Thread) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Say(noticeWords(n) { t.name(it) }, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
         if (n.what == "key") Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(n.who.first())) }
-        if (n.what == "pinned" && n.value.isNotEmpty()) Button("Show", kind = Btn.TEXT, small = true) { t.onQuote(n.value) }
+        if ((n.what == "pinned" || m.news != null) && n.value.isNotEmpty()) Button("Show", kind = Btn.TEXT, small = true) { t.onQuote(n.value.substringBefore(' ')) }
     }
 }
 

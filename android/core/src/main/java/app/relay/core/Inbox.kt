@@ -254,7 +254,7 @@ internal class Inbox(private val e: Engine) {
             is Place -> insert(MessageKind.PLACE, b.label.take(200), json.encodeToString(Content.serializer(), b.tidy().capped(ts)))
             is PersonCard -> insert(MessageKind.CARD, b.name.take(120), json.encodeToString(Content.serializer(), b.copy(name = b.name.take(120), phones = b.phones.take(10).map { it.take(40) }, mails = b.mails.take(10).map { it.take(120) })))
             is Meet -> if (insert(MessageKind.MEET, b.title.take(200), json.encodeToString(Content.serializer(), b.tidy()))) put(Ballot(p.id, from, "0"))
-            is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy()) } }
+            is MeetMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.MEET }?.let { with(e.chats) { moveMeet(it, b.meet.tidy(), p.id, ts) } }
             is PlaceMove -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.PLACE && !it.deleted && ts >= it.edited }?.let { // an older position that arrives late is not shown over a newer one
                 val old = runCatching { json.decodeFromString(Content.serializer(), it.extra) as Place }.getOrNull() ?: return@let
                 // [edited] says when the position came: the others see how old it is.
@@ -468,7 +468,15 @@ internal class Inbox(private val e: Engine) {
 @kotlinx.serialization.Serializable data class Extra(val mentions: List<Mention> = emptyList(), val link: LinkCard? = null)
 
 /** A line the app itself writes into a chat. Screens turn [what] into words. */
-@kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "")
+@kotlinx.serialization.Serializable data class Notice(val what: String, val who: List<String> = emptyList(), val value: String = "") {
+    companion object {
+        /** An event was called off, or is at another time or place. Both hold the event's message and, behind a space, its name. */
+        const val OFF = "meetOff"; const val MOVED = "meetMoved"
+    }
+}
+
+/** A line that is as much news as a message: it is counted and told like one. */
+val Message.news: Notice? get() = if (kind != MessageKind.NOTICE) null else runCatching { json.decodeFromString(Notice.serializer(), extra) }.getOrNull()?.takeIf { it.what == Notice.OFF || it.what == Notice.MOVED }
 
 internal fun FileRef.row(message: String) = FileRow(message = message, kind = kind, mime = mime.take(100), size = size, name = name.take(200), width = width, height = height, millis = millis,
     wave = wave.take(400), thumb = thumb.ifEmpty { null }?.let { runCatching { it.unb64() }.getOrNull() }, blob = blob, key = key, hash = hash, once = once)
