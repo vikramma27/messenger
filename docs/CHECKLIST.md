@@ -17,7 +17,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Text, emoji, reactions, replies | yes | yes | yes | |
 | Edit, delete, forward, search | yes | yes | yes | search jumps to the message |
 | Read and delivery marks, typing, online and last seen | yes | yes | yes | each can be switched off |
-| Pins, mute, archive, folders | yes | part | part | pin, archive and folders; mute only in tests and the page tour |
+| Pins, mute, archive, folders | yes | part | part | pin, mute and folders are tested as carried to a second phone (`MoveTest`); archiving, and that a muted chat stays silent, have no test |
 | Scheduled messages (sent by the phone) | yes | yes | yes | arrives on time even when the process was ended by force; more than 12 hours late a message waits for the person to decide |
 | Formatted text, stickers, drawings, audio files, contact cards, events with answers | yes | part | yes | event with answers from both sides |
 | Drawn profile marks, chat colours | yes | part | yes | drawn with a finger at sign-up; also in notifications |
@@ -57,7 +57,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Photos, videos, documents, notes, folders | yes | part | part | a note kept behind the PIN, wrong PIN refused; photos and documents in `VaultTest` |
+| Photos, videos, documents, notes, folders | yes | part | part | a note kept behind the PIN, wrong PIN refused; a document kept in `PartsTest`; no test puts in a photo or a video |
 | PIN, waiting times, second PIN, hiding | yes | part | part | |
 | Fingerprint | yes | no | no | needs a phone |
 | Import, export, deletion, automatic lock | yes | part | no | |
@@ -77,7 +77,7 @@ Updated with every step of the work. Three columns, because they are different t
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
 | Hushword, Beadfall, Homeward, Shades: rules | yes | yes | yes | in the service |
-| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; only tables with two or more people have a time limit |
+| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn. Without a timer the app plays for nobody by itself |
 | Chat and calls during a game | yes | no | part | the game page opens the chat; the call screen offers "Play a game together" |
 
 ## More
@@ -85,9 +85,9 @@ Updated with every step of the work. Three columns, because they are different t
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
 | Contact labels, notification choices, status, galleries | yes | part | part | status written and seen by the other side |
-| Polls, shared lists, places, temporary chats, reminders | yes | part | part | poll and shared list from both sides; temporary chats and reminders in the page tour and in tests |
+| Polls, shared lists, places, temporary chats, reminders | yes | part | part | poll and shared list from both sides; reminders and disappearing messages in tests; temporary groups have no test |
 | Several phones for one account | yes | yes | no | |
-| Service address can be changed | part | part | no | `moveServer` and its test exist in the engine; no screen, and the app refuses links that name another address. A new address needs a new APK |
+| Service address can be changed | no | no | no | a new address needs a new APK, and the app refuses invitations that name another address |
 | Tablets and foldables | yes | no | part | two panes on wide screens; page tour at tablet size, landscape on the emulator |
 | Accessibility: TalkBack, large text | yes | no | part | large text in the page tour; TalkBack not |
 
@@ -95,7 +95,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; 127 tests, see Test status |
+| Service code and its tests | done; <!--n:service-->143<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -127,7 +127,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 | 4.4 | vault: images, videos, documents, notes, biometric, encryption, folders, import and export, secure deletion, automatic lock, second PIN | ok | |
 | 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | ok | quality of real models not tested |
 | 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer |
-| 4.6 | Ludo, UNO-style, Business-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
+| 4.6 | Ludo, UNO-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
 | 4.7 | privacy controls, contact labels, notification choices, status, galleries, shared lists, location with consent, temporary chats, devices, productivity (reminders, scheduled messages) | ok | |
 | 5, 5.2 | no mandatory paid service | part | free plans only; the limits stop the service instead of charging; Cloudflare is an outside service that sees metadata |
 | 5.3 | cost analysis | ok | [COST_AND_MAINTENANCE](COST_AND_MAINTENANCE.md) |
@@ -144,7 +144,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 
 ## Known faults
 
-- If the service loses an account, the app cannot register again and a backup cannot restore it (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
+- If the service loses an account, the person has to open a new one in the app. The chats on the phone stay; contacts with an older version of the app have to connect again (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - The service address cannot be changed in the app.
 - Nothing was seen on a real phone. The real service was checked with two pretend phones (`cloud/test/probe.ts`), not under load.
 
@@ -163,19 +163,14 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 
 ## Test status
 
-Last run of everything: 24 December 2026, on the build computer (Windows) and on GitHub (Linux). All passed.
+Written tests, counted from the source by `scripts/counts.py`; the rule check `test-counts` fails when a number here differs from the source. Whether they pass is shown by the last run of `build.yml`, not claimed here.
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | 127 | `cloud/test`, `npm test` |
-| Engine | 43 | `android/core/src/test` (`TalkTest` 19, `PartsTest` 9, `MoveTest` 5, `OldFilesTest` 10) |
-| Assistant | 5 | `AssistantTest` |
-| Calls | 13 | `CallTest` |
-| Games screens | 11 | `GamesTest`, three of them in the dark theme |
-| Game boards, drawn in each state | 5 | `BoardLooksTest`: day, night, tablet, large text |
-| Page tour | 9 | `TourTest` |
-| Vault screens | 1 | `VaultTest` |
-| Times | 1 | `TimesTest` |
+| Service | <!--n:service-->143<!--/n--> | `cloud/test`, `npm test` |
+| Engine | <!--n:engine-->134<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->276<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->553<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

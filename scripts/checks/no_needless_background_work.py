@@ -1,0 +1,65 @@
+"""Nothing runs in the background without a written reason.
+
+Counts the services and receivers of the manifests, and in android/*/src/main every WorkManager
+request, alarm, foreground service and job. More of one than the list allows, or one that is not in
+the list, fails. To add one, write it here with its reason.
+"""
+import re
+
+from common import code_only, line_of, text, tracked
+
+# what was found -> (how many places, why it is needed)
+ALLOWED = {
+    "manifest .work.LinkService": (1, "keeps the app's own connection: there is no push company"),
+    "manifest .calls.CallService": (1, "a call goes on when the app is left"),
+    "manifest .work.PlaceService": (1, "live location, only while the person shares it"),
+    "manifest .work.VoiceService": (1, "a voice message goes on with the screen off"),
+    "manifest androidx.work.impl.foreground.SystemForegroundService": (1, "the model download, told to Android as data sync"),
+    "manifest .work.BootReceiver": (1, "starts the connection and the alarms again after a restart or update"),
+    "manifest .work.ActionReceiver": (1, "buttons on notifications"),
+    "manifest .work.DueReceiver": (1, "the alarm of scheduled messages and reminders"),
+    "periodic work Check": (1, "every 15 minutes, with a network: collects messages if the connection was stopped"),
+    "periodic work Daily": (1, "the daily backup, when battery and storage allow"),
+    "one-time work ModelWork": (1, "downloads a model the person asked for"),
+    "one-time work Check": (1, "sends what is due when the alarm rings"),
+    "alarm Timers.kt": (3, "one alarm for the next thing due: exact, or not exact when that is not allowed"),
+    "start service LinkService": (1, "the connection"),
+    "start service CallService": (1, "a call"),
+    "start service PlaceService": (2, "live location: started and refreshed"),
+    "start service VoiceService": (1, "playing a voice message"),
+    "foreground Phone.kt": (1, "CallService shows its notification"),
+    "foreground LinkService.kt": (1, "LinkService shows its notification"),
+    "foreground PlaceService.kt": (1, "PlaceService shows its notification"),
+    "foreground VoiceService.kt": (1, "VoiceService shows its notification"),
+}
+CODE = [
+    (r"\bPeriodicWorkRequest(?:Builder)?\s*<\s*(\w+)", "periodic work {0}"),
+    (r"\bOneTimeWorkRequest(?:Builder)?\s*<\s*(\w+)", "one-time work {0}"),
+    (r"\b(?:PeriodicWorkRequest|OneTimeWorkRequest)(?:Builder)?\s*[.(]", "work without a named worker in {file}"),
+    (r"\.(?:set|setExact|setWindow|setRepeating|setInexactRepeating|setAlarmClock|setAndAllowWhileIdle|setExactAndAllowWhileIdle)\s*\(\s*(?:AlarmManager\.|\w*AlarmClockInfo)", "alarm {file}"),
+    (r"\b(?:startForegroundService|startService)\s*\([^\n]*?\b(\w+)::class", "start service {0}"),
+    (r"(?<![\w.])startForeground\s*\(|\bServiceCompat\.startForeground\s*\(", "foreground {file}"),
+    (r"\bJobScheduler\b|\bJobInfo\.Builder\b", "job in {file}"),
+]
+
+
+def check():
+    seen = {}
+    for path in tracked("android"):
+        if not re.match(r"android/[^/]+/src/main/", path):
+            continue
+        if path.endswith("AndroidManifest.xml"):
+            src = re.sub(r"<!--.*?-->", lambda m: re.sub(r"[^\n]", " ", m[0]), text(path), flags=re.S)
+            for m in re.finditer(r"<(?:service|receiver)\b[^>]*>", src):
+                if 'tools:node="remove"' not in m[0]:
+                    name = re.search(r'android:name="([^"]+)"', m[0])[1]
+                    seen.setdefault("manifest " + name, []).append((path, line_of(src, m.start())))
+        elif path.endswith((".kt", ".java")):
+            src = code_only(text(path))
+            for pattern, key in CODE:
+                for m in re.finditer(pattern, src):
+                    what = key.format(*m.groups(), file=path.rsplit("/", 1)[1])
+                    seen.setdefault(what, []).append((path, line_of(src, m.start())))
+    return [(path, line, f"{what}: not in the allow list" if what not in ALLOWED else f"{what}: more places than allowed")
+            for what, places in seen.items()
+            for path, line in places[ALLOWED.get(what, (0, ""))[0]:]]

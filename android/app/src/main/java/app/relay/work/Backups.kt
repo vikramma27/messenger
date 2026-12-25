@@ -32,7 +32,7 @@ object Backups {
     fun plan(c: Context) = WorkManager.getInstance(c).enqueueUniquePeriodicWork("backup", ExistingPeriodicWorkPolicy.KEEP,
         PeriodicWorkRequestBuilder<Daily>(1, TimeUnit.DAYS).setConstraints(Constraints(requiresBatteryNotLow = true, requiresStorageNotLow = true)).build())
 
-    fun name(now: Long): String = "backup-" + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(now)) + ".wagtongue"
+    fun name(now: Long): String = "backup-" + DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(now)) + "." + app.relay.BuildConfig.SCHEME
 
     /** Writes a new file first and removes old ones only when it is complete. */
     suspend fun run(c: Context, e: Engine) {
@@ -43,6 +43,7 @@ object Backups {
             e.save { it.copy(backupLast = System.currentTimeMillis(), backupError = "") }
         } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException) throw x
+            app.relay.core.Diary.note(app.relay.core.Diary.Kind.BACKUP_FAILED, x)
             e.save { it.copy(backupError = if (x is SecurityException || x is IllegalArgumentException) "folder" else if (Trouble.of(x) == Trouble.FULL) "full" else "write") }
             throw IOException(x)
         }
@@ -106,8 +107,8 @@ object Backups {
         override fun delete(id: String) { runCatching { DocumentsContract.deleteDocument(r, uri(id)) } }
     }
 
-    private val DONE = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(wagtongue|relaybackup)(\.bin)?""")
-    private val UNFINISHED = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.wagtongue\.part.*""")
+    private val DONE = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.(${Regex.escape(app.relay.BuildConfig.SCHEME)}|relaybackup)(\.bin)?""")
+    private val UNFINISHED = Regex("""backup-\d{4}-\d\d-\d\d-\d{4}\.${Regex.escape(app.relay.BuildConfig.SCHEME)}\.part.*""")
 
     /**
      * A backup is written under a name that marks it unfinished and gets its own name only when whole: one that Android ended

@@ -13,6 +13,7 @@ import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
 import app.relay.core.AppCode
+import app.relay.core.Diary
 import app.relay.core.ServerRef
 import app.relay.core.Engine
 import app.relay.core.Event
@@ -41,6 +42,7 @@ open class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Diary.open(noBackupFilesDir)
         graph = createGraph()
         graph.start()
     }
@@ -111,6 +113,7 @@ open class Graph(val app: Application) {
             val e = try { openEngine().also { made = it; it.start() } } catch (_: Store.Locked) { state.value = State.Locked; return@launch } catch (x: Exception) {
                 // A damaged file or a full phone: a page with a way out, never an app that ends at every start.
                 made?.let { runCatching { it.stop(); it.db.close() } }
+                Diary.note(Diary.Kind.CHATS_NOT_OPENED, x)
                 state.value = State.Broken(x)
                 return@launch
             }

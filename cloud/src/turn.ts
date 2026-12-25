@@ -4,6 +4,8 @@
 import type { Config, Env } from "./config.ts";
 import type { Store } from "./store.ts";
 import { utf8 } from "./util.ts";
+import { fault } from "./log.ts";
+import { TURN_ENDPOINT } from "./checks.ts";
 
 export interface TurnAnswer {
   urls: string[];
@@ -55,12 +57,12 @@ export class TurnSource {
     // Counted before the call, so a failing call or a crash can only make the ceiling stricter.
     this.store.setSetting("turn_grants", utf8(`${g.month}:${g.count + 1}`));
     try {
-      const res = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(this.env.TURN_KEY_ID)}/credentials/generate-ice-servers`, {
+      const res = await fetch(TURN_ENDPOINT(this.env.TURN_KEY_ID), {
         method: "POST",
         headers: { Authorization: `Bearer ${this.env.TURN_KEY_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ttl }),
       });
-      if (!res.ok) return stun;
+      if (!res.ok) return this.refused(String(res.status), stun);
       const j = (await res.json()) as { iceServers?: { urls?: string | string[]; username?: string; credential?: string }[] };
       const urls = [...stun.urls];
       let username = "";
@@ -72,12 +74,27 @@ export class TurnSource {
           credential = s.credential;
         }
       }
-      if (!username) return stun;
+      if (!username) return this.refused("no credential", stun);
+      this.store.setSetting("turn_fault", utf8(""));
       const answer: TurnAnswer = { urls, username, credential, ttl };
       this.cache.set(account, { at: Date.now(), answer });
       return answer;
-    } catch {
-      return stun;
+    } catch (e) {
+      fault("relay", e);
+      return this.refused("no answer", stun);
     }
   }
+
+  /** A refused key is said in the log and kept for /admin/integrations; the call still gets the direct ways. */
+  private refused(why: string, stun: TurnAnswer): TurnAnswer {
+    fault("relay refused", undefined, why);
+    this.store.setSetting("turn_fault", utf8(`${new Date().toISOString().slice(0, 16)} ${why}`));
+    return stun;
+  }
+}
+
+/** The last time Cloudflare refused the relay, and why; empty when the last try worked. */
+export function turnFault(store: Store): string {
+  const v = store.setting("turn_fault");
+  return v ? new TextDecoder().decode(v) : "";
 }

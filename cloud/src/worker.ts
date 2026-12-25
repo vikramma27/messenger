@@ -5,6 +5,7 @@ import { drain } from "./body.ts";
 import { failBody, Fail } from "./errors.ts";
 import type { GateResult } from "./home.ts";
 import { secretEquals } from "./util.ts";
+import { fault } from "./log.ts";
 
 export { Home } from "./home.ts";
 export { Files } from "./files.ts";
@@ -67,7 +68,7 @@ async function blobRequest(req: Request, env: Env, ctx: ExecutionContext, id: st
   try {
     gate = await home.gateBlob({ method: req.method, id, authorization: req.headers.get("Authorization") ?? "", ip: h.get("x-relay-ip") ?? "" });
   } catch (e) {
-    console.error("gate", e instanceof Error ? e.message : "error");
+    fault("gate", e);
     return reply(500, JSON.parse(failBody(new Fail(500, "internal"))));
   }
   if (!gate.ok) {
@@ -85,7 +86,7 @@ async function blobRequest(req: Request, env: Env, ctx: ExecutionContext, id: st
   if (req.method === "PATCH") init.body = req.body;
   const res = await filesStub(env, id).fetch(new Request(`https://files.invalid/${id}`, init));
   if (res.headers.get("X-Blob-Complete") === "1") {
-    ctx.waitUntil(home.blobDone(id).catch((e: unknown) => console.error("blob done", String(e))));
+    ctx.waitUntil(home.blobDone(id).catch((e: unknown) => fault("blob done", e)));
     const out = new Response(res.body, res);
     out.headers.delete("X-Blob-Complete");
     return out;

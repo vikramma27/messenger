@@ -93,4 +93,4 @@ New fields may appear at any time; unknown ones are ignored. A change that old a
 
 ## Admin
 
-Only when the secret `ADMIN_TOKEN` exists (else `404`); `Authorization: Bearer <token>`: `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. An invitation made with `admin` skips proof of work and the sign-up limits.
+Only when the secret `ADMIN_TOKEN` exists (else `404`); `Authorization: Bearer <token>`: `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`, `GET /admin/integrations` (each optional part tried for real: `ok`, `off`, `weak` or `bad` with the reason; the last refusal of the relay; `schema: {stored, code}`), `GET /admin/backup` (a backup locked to `BACKUP_KEY`; `409 backup_key` without it), `POST /admin/restore` (the opened backup; only into a service without accounts, else `409 restore`). An invitation made with `admin` skips proof of work and the sign-up limits.
