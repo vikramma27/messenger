@@ -33,7 +33,7 @@ import app.relay.ui.Glyph
 import app.relay.ui.Loud
 import app.relay.ui.Loudness
 import app.relay.ui.Recorder
-import app.relay.ui.Run
+import app.relay.ui.Glide
 import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Spinning
@@ -134,7 +134,7 @@ class YarnTest {
     @Test fun theRing() { shoot("ring", 2, true); shoot("ring-still", 2, true, still = true) }
 
     @Test fun theEyeRunsSmoothlyBetweenTwoReportsOfThePlayer() {
-        val run = Run()
+        val run = Glide()
         run.rest(1_000)
         var before = run.at; var most = 0f
         for (k in 0..120) { // two seconds at 60 pictures a second; the player speaks ten times a second

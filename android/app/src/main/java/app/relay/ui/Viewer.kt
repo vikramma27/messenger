@@ -174,11 +174,11 @@ private fun Look(f: FileRow, front: Boolean, frame: Frame, window: Boolean = tru
 
 /** A film from an encrypted file: its own player for as long as it is on screen. */
 @Composable
-fun FilmPlayer(key: Any, open: () -> SeekableByteChannel, w: Int, h: Int, front: Boolean, frame: Frame?, chrome: Boolean = true, keep: String? = null, window: Boolean = true, title: String = "Video", sound: Boolean = false, art: androidx.compose.ui.graphics.ImageBitmap? = null) {
+fun FilmPlayer(key: Any, open: () -> SeekableByteChannel, w: Int, h: Int, front: Boolean, frame: Frame?, chrome: Boolean = true, keep: String? = null, window: Boolean = true, title: String = "Video", sound: Boolean = false, art: androidx.compose.ui.graphics.ImageBitmap? = null, wave: String = "") {
     val voice = LocalActs.current.graph.voice
     val pb = remember(key) { DevicePlayback(open, w, h) }
     DisposableEffect(pb) { onDispose { pb.release() } }
-    VideoStage(pb, front, frame, chrome, keep, window && !sound, title, onStart = { voice.pause() }, sound = sound, art = art)
+    VideoStage(pb, front, frame, chrome, keep, window && !sound, title, onStart = { voice.pause() }, sound = sound, art = art, wave = wave)
 }
 
 /** A film as part of another page (a status): no controls of its own. */

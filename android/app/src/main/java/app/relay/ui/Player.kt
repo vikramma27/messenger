@@ -459,7 +459,7 @@ private fun Record(art: ImageBitmap?, title: String, pb: Playback, wave: String,
     LaunchedEffect(moves) { if (moves) while (true) withFrameMillis { frame = it } }
     val turn = remember { object { var at = 0f; var last = 0L } }
     val loud = remember(wave) { Loud(Recorder.bars(wave).toFloatArray()) }
-    val run = remember { Run() }
+    val run = remember { Glide() }
     val paths = remember { Strands() }
     val dye = Ui.dye.solid
     Column(modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 20.dp)) {

@@ -63,7 +63,7 @@ class Loud(private val v: FloatArray) {
 }
 
 /** Where the ear is, between two reports of the player: it goes on at the speed it plays, and a small difference is made up softly. */
-internal class Run {
+internal class Glide {
     private var said = -1L
     private var saidAt = 0L
     private var last = 0L
@@ -143,7 +143,7 @@ fun YarnLine(wave: String, millis: Long, at: Long?, playing: Boolean, speed: Flo
     var drag by remember { mutableStateOf<Float?>(null) }
     var frame by remember { mutableLongStateOf(0L) }
     LaunchedEffect(moves) { if (moves) while (true) withFrameMillis { frame = it } }
-    val run = remember { Run() }
+    val run = remember { Glide() }
     val p = remember { Strands() }
     val seek by rememberUpdatedState(onSeek)
     fun share(ms: Float) = if (millis > 0) (ms / millis).coerceIn(0f, 1f) else 0f
