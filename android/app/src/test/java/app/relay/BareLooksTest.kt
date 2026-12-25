@@ -113,6 +113,7 @@ class BareLooksTest {
         rule.setContent { AppTheme(if (night) Theme.DARK else Theme.LIGHT, 1f, true) { CompositionLocalProvider(LocalHaptics provides false) { Column(Modifier.fillMaxSize().background(Ui.c.bg).padding(20.dp), Arrangement.spacedBy(12.dp)) {
             for (on in listOf(true, false)) { Button("Continue", enabled = on) { }; Button("Delete", kind = Btn.DANGER, enabled = on) { }; Button("Scan an invitation", kind = Btn.OUTLINE, enabled = on) { }; Button("Send now", kind = Btn.TONAL, small = true, enabled = on) { }; Button("Create", small = true, enabled = on) { }; Button("Later", kind = Btn.TEXT, enabled = on) { } }
             Button("Making your account", busy = true) { }
+            app.relay.ui.Item("Large files", "5 MB or more", R.drawable.ic_storage) { }; app.relay.ui.Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = false) { }
         } } } }
         shot("buttons-day"); night = true; shot("buttons-night")
         assertEquals("only what can be used can be touched", 1, rule.onAllNodes(hasText("Continue") and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().size)

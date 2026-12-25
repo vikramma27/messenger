@@ -357,13 +357,14 @@ fun Item(
     val c = Ui.c
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
-            .alpha(if (enabled) 1f else 0.38f).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, tint = if (danger) c.danger else c.text2)
+        // What cannot be used now steps back, but its words can still be read.
+        if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
         Column(Modifier.weight(1f)) {
-            Say(title, Type.titleSmall, color = if (danger) c.danger else c.text)
-            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = c.text2)
+            Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
+            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
         }
         end?.invoke(this)
     }

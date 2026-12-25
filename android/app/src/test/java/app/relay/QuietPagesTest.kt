@@ -103,6 +103,8 @@ class QuietPagesTest {
         go(Page.You); both("you", "Local User", "@local_user", "thread")
         go(Page.Settings()); both("settings", "Local User", "@local_user")
         go(Page.Settings("assistant")); both("settings-assistant", "Your chats run together into one answer.", "Sum up a long chat")
+        go(Page.Devices); both("devices", "This phone", "Room for 4 more", "Link a device")
+        go(Page.Settings("storage")); both("storage", "Free on this phone", "Large files")
         go(Page.NewGroup(temporary = true)); both("temporary", "Temporary group")
     }
 

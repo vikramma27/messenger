@@ -83,3 +83,5 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A long word in a status, seen on its small paper | it was broken in two, "mornin / g"; now the letters get smaller until the longest word has room | `StatusLooksTest.noWordOfAStatusIsBrokenInTwo` |
 | Somebody's invitation is opened | two people, two threads with their ends apart; they are tied when the answer is yes | `BareLooksTest.twoThreadsAreTiedWhenYouSayYes`, `StartEdgesTest` |
 | One's own page and the settings | the same person looked different on each; now the same cloth, name, handle and thread | `QuietPagesTest.oneselfAndTheSettings` |
+| A row that cannot be used yet, such as "Large files" while nothing is stored | its words were too pale to read; now they step back and stay readable | `BareLooksTest.aButtonThatWaitsCanBeRead`, `QuietPagesTest.oneselfAndTheSettings` |
+| One device, several, or five | they hang on one thread, a dashed end shows how many more can be linked; with five there is none | `QuietPagesTest.oneselfAndTheSettings` |
