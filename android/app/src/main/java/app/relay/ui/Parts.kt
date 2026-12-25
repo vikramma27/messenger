@@ -102,15 +102,14 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -437,17 +436,20 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, conte
         LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
         Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
     },
-) { waits { SheetNotice(); Column((if (own) Modifier else Modifier.verticalScroll(rememberScrollState())).navigationBarsPadding().padding(bottom = 12.dp), content = content) } } }
+) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+    Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
+    Said()
+} } } }
 
-/** A sheet covers the bottom of the page, where short messages stand. One that comes while it is open, such as why a button in it did nothing, is said in the sheet as well. */
+/** What the app says while the sheet is open: the page's own place for it lies behind the sheet. */
 @Composable
-private fun SheetNotice() {
-    val notice = LocalNotice.current
-    val before = remember { notice() }
-    val n = notice()?.takeIf { it !== before } ?: return
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).clip(Shape.m).background(Ui.c.text).padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite; testTag = "sheet-notice" }) {
-        Say(n.text, Type.body, color = Ui.c.bg)
-        n.action?.let { Text(it, Modifier.align(Alignment.End).clickable(role = Role.Button) { n.onAction() }.padding(top = 8.dp, start = 16.dp), color = Ui.c.bg, style = Type.label) }
+private fun Said() {
+    val acts = LocalSaid.current ?: return
+    val before = remember { acts.note }
+    val n = acts.note?.takeIf { it !== before } ?: return
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.background(Ui.c.text, Shape.s).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Say(n.text, Type.body, Modifier.weight(1f).padding(vertical = 14.dp), Ui.c.bg)
+        n.action?.let { Say(it, Type.label, Modifier.heightIn(min = 48.dp).clip(Shape.s).clickable(role = Role.Button) { acts.clear(); n.onAction() }.padding(horizontal = 12.dp, vertical = 14.dp), if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta) }
     }
 }
 

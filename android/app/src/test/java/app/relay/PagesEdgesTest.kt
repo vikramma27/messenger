@@ -367,17 +367,14 @@ class PagesEdgesTest {
         rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper")
     }
 
-    /** A sheet covers the place where short messages stand: a button in it that could not do its work seemed to do nothing. */
-    @Test fun whatGoesWrongUnderASheetIsSaidInIt() {
-        rule.runOnUiThread { nav.go(Page.Settings("privacy")) }
-        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
-        rule.tap("Delete my account"); rule.see("Delete your account?"); rule.write("Type DELETE", "DELETE")
-        relay.down()
-        rule.tap("Delete everything")
-        val why = androidx.compose.ui.test.hasTestTag("sheet-notice") and androidx.compose.ui.test.hasAnyDescendant(hasText("No connection", substring = true))
-        waitFor("said in the sheet why it did nothing") { rule.onAllNodes(why).fetchSemanticsNodes(false).isNotEmpty() }
-        rule.shot("sheet-notice"); relay.up()
-        assertEquals("the account is still here", me, e.me.value?.id)
+    /** The app's short messages stand at the bottom of the page, behind an open sheet: the sheet says them, too. */
+    @Test fun whatIsSaidWhileASheetIsOpenIsSeen() {
+        val g = rule.work { e.chats.createGroup("Circle", listOf(other.id)) }
+        fun said(t: String) = rule.onAllNodes(hasText(t)).fetchSemanticsNodes(false).size
+        rule.runOnUiThread { nav.go(Page.Info(g)) }
+        rule.tap("Link"); rule.tap("Make a link"); rule.tap("Copy")
+        rule.holds("on the page and on the sheet") { said("Copied") == 2 }; rule.shot("sheet-said")
+        rule.tap("Close"); rule.holds("only on the page") { said("Copied") <= 1 }
     }
 
     @Test fun twoQuickTouchesOnTheArrowCloseOnePage() {

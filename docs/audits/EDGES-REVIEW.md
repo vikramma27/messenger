@@ -70,6 +70,7 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A chat is hidden while its missed call stands outside | the sign stays and says "Missed call", without the name | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A chat in which nothing is new is opened while a missed call or a reaction of it stands outside | the sign stayed; now it goes, as after reading | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A sheet or a question holds more than the screen shows: a small phone, the largest text, many people who ask to join | the last button lay below the edge and could not be reached; now what does not fit scrolls | `PagesEdgesTest.theLastButtonOfALongSheetIsReached` |
+| The app says something while a sheet is open: "Copied" on the page of a group's link, or that something did not work | the words stood at the bottom of the page, behind the sheet, and nobody saw them; now the sheet shows them as well | `PagesEdgesTest.whatIsSaidWhileASheetIsOpenIsSeen` |
 
 ## Found by reading, in the second review of the features
 
@@ -91,8 +92,6 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Somebody was called back to a table, and the game ends before they come | "The others are waiting for you" stayed up to an hour | `TableEdgesTest.aCallBackGoesWhenTheGameIsOver` |
 | An answer from a notification cannot be kept, the phone is full | it said "You can no longer write in this chat"; now it says that the phone is full | `SafetyAppTest.aMessageIsAnsweredFromTheNotification` |
 | A video call waits during another call, and Android was never asked for the camera | "End and answer" connected without a picture and without a word; now the page says so and leads to the settings | `CallTest.aWaitingVideoCallWithoutTheCameraSaysSo` |
-| A new phone brings the copy back from Google Drive | the chats came, but as soon as the account was there the page with the code closed and took the rest of the work with it: this phone never went on with the copy, and photos could not come from there; now the work belongs to the app, not to the page | `CloudPageTest.aNewPhoneGoesOnWhereTheOldOneStopped` |
-| Something goes wrong while a sheet is open: deleting the account or the copy without a connection, an invitation that cannot be accepted | the reason stood under the sheet, where nobody saw it; now it is said in the sheet | `PagesEdgesTest.whatGoesWrongUnderASheetIsSaidInIt`, `CloudPageTest.switchedOffItStaysOrGoes` |
 | Somebody looks into the service's storage while a message waits there | neither words nor file names nor the names of people are in it | `SafetyTest.theServiceHoldsNothingReadable` |
 | The page of a link is slow to give its picture, and the next message is written meanwhile | the words were seen by nobody for up to eight seconds and longer, and the second message went out before the first; now they wait four seconds at most, go without the picture, and in their order | `ChatRowsEdgesTest.aSlowPageNeitherKeepsWordsBackNorMixesThemUp` |
 | An answer to a status cannot go, because they are no longer connected or the phone is full | the words were gone; now they stand in the field again | `StatusEdgesTest.anAnswerThatCannotGoKeepsItsWords` |

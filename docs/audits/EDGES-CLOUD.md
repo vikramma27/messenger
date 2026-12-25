@@ -33,3 +33,5 @@ The engine (`core/Attic.kt`), the way to Google (`work/Drive.kt`, `src/google/â€
 | The account is deleted while Google cannot be reached | says that the copy is still there and how to remove it by hand | new | `CloudPageTest.aDeletedAccountTakesItsCopyAlong` |
 | Mobile data only | the chats go once a day; photos wait for Wi-Fi unless allowed | new | `CloudPageTest.photosWaitForWifi` |
 | Dark, narrow, lying down, large text | whole on every one | new | `CloudPageTest.withLargeText` |
+| The page goes on to the permissions while the copy still comes back | the new phone goes on with the copy where the old one stopped | stopped half way, and the new phone kept no copy; now the work runs to its end | `CloudPageTest.aNewPhoneGoesOnWhereTheOldOneStopped` |
+| The copy is to be deleted, and there is no connection | the sheet says that it is still there and why, and a second touch tries again | the reason stood behind the sheet | `CloudPageTest.switchedOffItStaysOrGoes` |
