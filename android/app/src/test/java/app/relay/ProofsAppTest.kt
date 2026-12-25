@@ -254,6 +254,51 @@ class ProofsAppTest {
         waitFor("sent to the chosen chat") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "From another app" } }
     }
 
+    @Test fun wordsWithAStyleAreSharedAsWords() {
+        val styled = android.text.SpannableString("In bold letters").apply { setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 3, 7, 0) }
+        rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, styled as CharSequence).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, b.id))
+        rule.see("Send to")
+        rule.tap("Send")
+        waitFor("sent") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "In bold letters" } }
+    }
+
+    /** Another app names this app's own files as if they were its own: they would be sent under the person's name. */
+    @Test fun thisAppsOwnFilesAreNeverTakenFromOutside() {
+        val own = Uri.parse("content://${app.packageName}.share/notes.txt")
+        rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look").putExtra(Intent.EXTRA_STREAM, own).putExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID, b.id))
+        rule.see("Send to")
+        rule.tap("Send")
+        waitFor("the words go") { e.dao.latest(b.id, 10).any { it.message.mine && it.message.body == "Look" } }
+        moment()
+        assertTrue("no file with them", e.dao.latest(b.id, 10).all { it.files.isEmpty() })
+        rule.arrives(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///data/data/x")))
+        moment()
+        assertTrue("a bare path neither: ${rule.words()}", e.dao.latest(b.id, 10).all { it.files.isEmpty() })
+    }
+
+    @Test fun whatWasSharedBeforeTheAppWasClosedIsAskedForAgain() {
+        go(Page.Share(98_765)) // as Android brings the page back after ending the app: what the other app lent is out of reach
+        rule.see("The app was closed meanwhile. Share it again from the other app.")
+        rule.see("Chats")
+    }
+
+    /** Some apps lend a file without its size. One that is too large is refused at the limit, and leaves nothing behind. */
+    @Test fun aFileWithoutASizeIsRefusedAtTheLimit() {
+        org.robolectric.Robolectric.setupContentProvider(Lender::class.java, "lender.test")
+        val u = Uri.parse("content://lender.test/film.bin")
+        val p = Attach.look(app, u)
+        assertEquals("film.bin", p.name)
+        assertEquals("it tells no size", -1L, p.size)
+        fun kept() = app.phone.root.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        val before = kept()
+        Lender.size = Attach.LIMIT + 5_000_000
+        val x = rule.work { runCatching { Attach.file(app, e, p) } }.exceptionOrNull()
+        assertTrue("$x", x is Attach.Unsendable && "larger than the" in Attach.words(x as java.io.IOException).orEmpty())
+        assertTrue("nothing of it stays: ${kept() - before} bytes", kept() - before < 1_000_000)
+        Lender.size = 1_000
+        assertEquals("a small one goes", 1_000L, rule.work { Attach.file(app, e, p) }.size)
+    }
+
     /** M13: in the list of large files some are chosen and taken off the phone; the others and the messages stay. */
     @Test fun chosenLargeFilesAreTakenOffThePhone() {
         fun send(name: String) = rule.work {
@@ -270,6 +315,22 @@ class ProofsAppTest {
         waitFor("gone from this phone") { e.dao.latest(b.id, 10).single { it.message.guid == one }.files.single().state != FileState.READY }
         assertEquals("the other one stays", FileState.READY, e.dao.latest(b.id, 10).single { it.message.guid == two }.files.single().state)
     }
+}
+
+/** Another app that lends a file and does not say how large it is. */
+class Lender : android.content.ContentProvider() {
+    companion object { @Volatile var size = 0L }
+    override fun onCreate() = true
+    override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor =
+        android.database.MatrixCursor(arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE)).apply { addRow(arrayOf(u.lastPathSegment, null)) }
+    override fun getType(u: Uri) = "application/octet-stream"
+    override fun openFile(u: Uri, mode: String): android.os.ParcelFileDescriptor {
+        val f = File(context!!.cacheDir, "lent.bin"); java.io.RandomAccessFile(f, "rw").use { it.setLength(size) }
+        return android.os.ParcelFileDescriptor.open(f, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+    override fun insert(u: Uri, v: android.content.ContentValues?): Uri? = null
+    override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+    override fun update(u: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
 }
 
 /** A place that hands out its pictures only when the test lets it, as one in the cloud does. */

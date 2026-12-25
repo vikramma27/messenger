@@ -170,10 +170,12 @@ object Attach {
         if (kind == FileKind.AUDIO) millis = runCatching { MediaMetadataRetriever().use { it.setDataSource(c, p.uri); it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() } }.getOrNull() ?: 0
         val stream = try { c.contentResolver.openInputStream(p.uri) } catch (x: Exception) { throw Unsendable(words(x) ?: UNREADABLE, x) } ?: throw Unsendable(UNREADABLE)
         val made = try {
-            e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { it.copyTo(out, 1 shl 16) } }
+            e.media.prepare(kind, p.mime, p.name, w, h, millis, thumb = small, once = once) { out -> stream.use { s ->
+                // Counted on the way: some apps tell no size or a wrong one, and what cannot go must not fill the phone first.
+                val part = ByteArray(1 shl 16); var all = 0L
+                while (true) { val n = s.read(part); if (n < 0) break; all += n; if (all > LIMIT) throw Unsendable("This file is larger than the ${size(c, LIMIT)} the service takes."); out.write(part, 0, n) }
+            } }
         } catch (x: IOException) { throw words(x)?.let { Unsendable(it, x) } ?: x }
-        // A source that tells no size is measured here, before anything goes: never refused later by the service.
-        if (p.size < 0) tooLarge(c, made.size)?.let { made.path?.let(e.files::drop); throw Unsendable(it) }
         made
     }
 

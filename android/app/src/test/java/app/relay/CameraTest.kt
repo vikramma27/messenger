@@ -107,6 +107,55 @@ class CameraTest {
         rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
     }
 
+    @Test fun aPhoneWithoutACameraAppSaysSo() {
+        shadowOf(app).checkActivities(true) // as Android does it: an intent nobody takes is refused
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        rule.see("There is no camera app on this phone that this app can open.")
+        rule.see("Take it with your phone's camera") // still the page: the gallery stays in reach
+        rule.tap("Photo")
+        rule.see("There is no camera app on this phone that this app can open.")
+    }
+
+    @Test fun aRefusedCameraLeadsToTheSettings() {
+        shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        rule.waitUntil(10_000) { rule.waitForIdle(); shadowOf(rule.activity).lastRequestedPermission != null }
+        val asked = shadowOf(rule.activity).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.CAMERA), asked.requestedPermissions.toList())
+        rule.runOnUiThread { rule.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(android.content.pm.PackageManager.PERMISSION_DENIED)) }
+        rule.see("Android is not allowing the camera.")
+        rule.shot("camera-refused")
+        assertNull("no camera app is asked", shadowOf(rule.activity).nextStartedActivityForResult)
+        rule.tap("Open settings")
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app).nextStartedActivity?.action)
+    }
+
+    @Test fun aVideoCallThatUsesTheCameraIsNamed() {
+        val c = app.relay.calls.Call("c1", b.id, false, true, e.me.value!!.id, "Contact", null, e.now(), true).also { it.stage = app.relay.calls.Stage.ON; it.camera = true }
+        rule.runOnUiThread { app.graph.calls.now.value = c }
+        try {
+            rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+            rule.see("Your call is using the camera. Stop your video in the call first.")
+            assertNull("no camera app is asked", shadowOf(rule.activity).nextStartedActivityForResult)
+            rule.runOnUiThread { c.camera = false } // the video is stopped
+            rule.tap("Photo")
+            assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, question().action)
+        } finally { rule.runOnUiThread { app.graph.calls.now.value = null } }
+    }
+
+    /** Android makes the page anew (a changed language, a folded phone, too little memory): the photo is still there and goes. */
+    @Test fun theLastLookOutlivesANewPage() {
+        val f = Taken.fresh(app, video = false, vault = false)
+        app.contentResolver.openOutputStream(Uri.fromFile(f))!!.use { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id, Uri.fromFile(f).toString())) }
+        rule.see("Send")
+        rule.activityRule.scenario.recreate()
+        rule.see("Send")
+        assertNull("no camera app is asked", shadowOf(rule.activity).nextStartedActivityForResult)
+        rule.tap("Send")
+        rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE } } } }
+    }
+
     @Test fun aCameraTurnedOffByThePhonesAdministrator() {
         val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
         val admin = android.content.ComponentName(app, "app.relay.Admin")

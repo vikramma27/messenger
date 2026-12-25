@@ -119,7 +119,7 @@ class ChatRowsEdgesTest {
         rule.tap("Search")
         rule.see("The service cannot search them")
         rule.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("lantern")
-        rule.see("Messages, the newest 200")
+        rule.see("MESSAGES, THE NEWEST 200")
         rule.shot("chat-edge-many-hits")
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Show more"))
         rule.tap("Show more")
@@ -172,12 +172,14 @@ class ChatRowsEdgesTest {
         fun closed() = rule.work { "\"closed\":true" in e.dao.message(g)!!.extra }
         talk()
         rule.see("Which day?")
-        rule.tap("Close the poll")
+        rule.tap("Close")
         rule.see("Close the poll?")
         rule.shot("chat-edge-close-poll")
         rule.tap("Cancel")
+        rule.gone("Close the poll?")
         assertFalse(closed())
-        rule.tap("Close the poll")
+        rule.tap("Close")
+        rule.see("Close the poll?")
         rule.tap("Close")
         rule.waitUntil(10_000) { rule.waitForIdle(); closed() }
     }
@@ -212,8 +214,8 @@ class ChatRowsEdgesTest {
         val g = hears("Pass it on")
         rule.work { repeat(11) { n -> e.chats.createGroup("Group ${'a' + n}", listOf(other.id)) } }
         go(Page.Forward(listOf(g)))
-        rule.see("Group a")
-        for (n in 0 until 11) {
+        rule.see("Group k")
+        for (n in 10 downTo 0) {
             rule.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Group ${'a' + n}"))
             rule.tap("Group ${'a' + n}")
         }
@@ -223,6 +225,7 @@ class ChatRowsEdgesTest {
 
     /** A call of the phone, an alarm, another app: Android takes the sound away while something is being said. */
     @Test fun anotherSoundWhileRecordingLeavesADraft() {
+        shadowOf(bench).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         talk()
         rule.onNode(hasContentDescription("Record a voice message")).performSemanticsAction(SemanticsActions.OnClick)
         rule.see("Delete the recording")

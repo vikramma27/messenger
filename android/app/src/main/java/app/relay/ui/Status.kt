@@ -163,6 +163,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     var now by rememberSaveable { mutableStateOf(who) }
     val stories by remember(now) { a.dao.storiesFlow(now, start) }.collectAsStateWithLifecycle(null)
     var at by rememberSaveable(now) { mutableIntStateOf(-1) }
+    var part by rememberSaveable(now) { mutableStateOf("") } // the part itself: when an earlier one is deleted meanwhile, this one stays
     var hold by remember { mutableStateOf(false) }
     var away by remember { mutableStateOf(false) }
     val seenList = rememberHub() // back from a chat opened from "Seen by" shows the list again
@@ -180,13 +181,16 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     val audio = remember { c.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
     var muted by rememberSaveable { mutableStateOf(audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) } // follows the phone's silent mode
     val mine = now == me?.id
-    val person = people?.find { it.contact.id == now }?.contact
+    // Asked for on its own: somebody whose status is muted is not among those who follow one another, but has a name and can be answered.
+    val person = remember(now) { a.dao.contactFlow(now) }.collectAsStateWithLifecycle(null).value?.takeIf { it.id == now }
     val all = stories
+    val spot = if (at < 0 || all.isNullOrEmpty()) -1 else all.indexOfFirst { it.guid == part }.let { if (it >= 0) it else at.coerceAtMost(all.lastIndex) }
+    fun show(i: Int) { at = i; part = all?.getOrNull(i)?.guid.orEmpty() }
     LightBars()
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { away = true }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { away = false }
-    LaunchedEffect(all) { if (all != null) { if (all.isEmpty()) nav.back() else if (at < 0) at = all.indexOfFirst { !it.seen }.coerceAtLeast(0) else if (at > all.lastIndex) at = all.lastIndex } }
-    val s = all?.getOrNull(at)
+    LaunchedEffect(all) { if (all != null) { if (all.isEmpty()) nav.back() else show(if (at < 0) all.indexOfFirst { !it.seen }.coerceAtLeast(0) else spot) } }
+    val s = all?.getOrNull(spot)
     LaunchedEffect(mine, s?.guid) { if (mine) a.run { engine.tx { MyLook.mark(this, engine.now()) } } } // what was seen until now is no news any more
     val files by remember(s?.guid) { a.dao.filesFlow(s?.guid.orEmpty()) }.collectAsStateWithLifecycle(emptyList())
     val f = files.firstOrNull()
@@ -195,7 +199,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     LaunchedEffect(s?.guid, ready) { if (s != null && !s.seen && ready) a.run { chats.seenStory(s) } } // seen when it could be seen
     LaunchedEffect(f?.id, ready) { if (f != null && !ready) a.run { engine.media.fetch(f.id) } }
     // The next part is brought ahead of time only on Wi-Fi or another network that costs nothing.
-    val next = all?.getOrNull(at + 1)
+    val next = all?.getOrNull(spot + 1)
     LaunchedEffect(next?.guid) {
         val net = c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (next != null && !net.isActiveNetworkMetered) runCatching { a.engine.tx { files(next.guid) }.firstOrNull { it.path == null }?.let { a.engine.media.fetch(it.id) } }
@@ -204,10 +208,10 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     fun move(by: Int) {
         val list = all ?: return
         feel = false
-        if (at + by in list.indices) { at += by; return }
+        if (spot + by in list.indices) { show(spot + by); return }
         val here = order.indexOf(now) // -1: a muted person, opened on its own
         val nextWho = if (here < 0) null else order.getOrNull(here + by)
-        if (nextWho == null || mine) { if (by > 0) nav.back() else at = 0 } else now = nextWho
+        if (nextWho == null || mine) { if (by > 0) nav.back() else show(0) } else now = nextWho
     }
 
     val share = remember { Animatable(0f) }
@@ -229,10 +233,10 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
     Column(Modifier.fillMaxSize().behind(s?.style.takeIf { f == null }).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
             all.orEmpty().forEachIndexed { i, _ -> androidx.compose.foundation.Canvas(Modifier.weight(1f).height(10.dp).padding(horizontal = 4.dp)) {
-                val y = center.y; val w = 2.4.dp.toPx(); val to = size.width * if (i < at) 1f else if (i == at) share.value else 0f
+                val y = center.y; val w = 2.4.dp.toPx(); val to = size.width * if (i < spot) 1f else if (i == spot) share.value else 0f
                 drawLine(Color.White.copy(alpha = 0.4f), androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
                 if (to > 0f) drawLine(Color.White, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(to, y), w, androidx.compose.ui.graphics.StrokeCap.Round)
-                if (i == at) drawCircle(Color.White, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(to, y))
+                if (i == spot) drawCircle(Color.White, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(to, y))
             } }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -243,7 +247,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             if (mine) IconBtn(R.drawable.ic_add, "Add to my status", tint = Color.White) { nav.go(Page.NewStatus(false)) }
         }
         if (mine) Posting()
-        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(now, at, all?.size) {
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(now, s?.guid, all?.size) {
             detectTapGestures(onPress = { hold = true; tryAwaitRelease(); hold = false }, onLongPress = {} /* held to look longer: letting go is no tap */, onTap = { if (it.x < size.width / 3) move(-1) else move(1) })
         }.pointerInput(mine) {
             if (!mine) detectVerticalDragGestures { ch, by -> if (by < -12) { ch.consume(); feel = true } } // swipe up: the reactions
@@ -253,7 +257,7 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
         }, Alignment.Center) {
             if (s != null) androidx.compose.runtime.key(s.guid) {
                 if (video) StoryVideo(f!!, s, paused, muted, { done, whole -> scope.launch { share.snapTo(if (whole > 0) (done.toFloat() / whole).coerceIn(0f, 1f) else 0f) } }) { move(1) }
-                else Part(s, f, ready, "part ${at + 1} of ${all.orEmpty().size}")
+                else Part(s, f, ready, "part ${spot + 1} of ${all.orEmpty().size}")
             }
         }
         if (mine && s != null) Refused("story:${s.guid}", Color.White)
