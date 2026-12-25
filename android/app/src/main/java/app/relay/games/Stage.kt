@@ -871,7 +871,7 @@ private fun Banner(e: Finish, ms: () -> Long, moving: Boolean, low: Boolean = fa
                         if (draw) drawLine(drawB.copy(alpha = 0.7f), Offset(size.width * 0.5f, size.height * 0.9f), Offset(size.width * 0.85f, size.height * 0.9f), 2.dp.toPx(), StrokeCap.Round)
                     }
                 })
-                Say(e.title, Type.headline, color = on, lines = 1, align = TextAlign.Center)
+                Whole(e.title, Type.headline.copy(textAlign = TextAlign.Center), color = on, least = 0.5f) // a long title with large text is smaller, never cut
                 Whole(e.line, Type.bodySmall.copy(textAlign = TextAlign.Center), color = on) // there is room for one line: a long sentence is a little smaller, never cut
             }
         }

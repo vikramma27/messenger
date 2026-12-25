@@ -363,7 +363,7 @@ class FourWordsTest {
             if (what == "extra") assertTrue("$name: $what: ${loom()}", "2 of 8 rows left" in loom())
         }
         val said = rule.wordsHere()
-        assertTrue("one end for all four: $said", "Three of four words found" in said && Regex("Row.7, extra.time").containsMatchIn(said) && "Not found" in said)
+        assertTrue("one end for all four: $said", "Three of four found" in said && Regex("Row.7, extra.time").containsMatchIn(said) && "Not found" in said)
         assertFalse("nobody else is spoken of: $said", "Nobody" in said || "The other" in said)
         assertTrue("nobody is there to be told: $told", told.none { it.first == "draft" })
     }

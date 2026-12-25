@@ -120,7 +120,7 @@ def alone():
         if n not in seen: seen.append(n); assert 'of 8 rows left' in loom, loom; shot(f'f-alone-word-{n}')
         if write(word, before): send(); time.sleep(3)
     assert seen == [1, 2, 3, 4], f'words that were played: {seen}'
-    see('Play again', 60); time.sleep(3); shot('f-alone-end'); s = ' | '.join(words()); print(s[:900]); assert 'four words found' in s.lower() and 'placed' in s, s
+    see('Play again', 60); time.sleep(3); shot('f-alone-end'); s = ' | '.join(words()); print(s[:900]); assert any(x in s for x in ('All four words found', 'of four found', 'No word found')) and 'placed' in s, s
 
 def together():
     """Both at one table, side by side on a wide screen: an app behind another one is asleep and tells nobody anything."""

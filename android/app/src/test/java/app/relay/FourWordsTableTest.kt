@@ -193,7 +193,7 @@ class FourWordsTableTest {
         assertEquals("the points are those of the rows", cloths(a).flatMap { it.rows }.sumOf { it.points }, a.objs("players")[0].int("points"))
         rule.see("Play again")
         val said = rule.words()
-        assertTrue("one end for all four: $said", "All four words found" in said || "of four words found" in said)
+        assertTrue("one end for all four: $said", listOf("All four words found", "of four found", "No word found").any { it in said })
         assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
         rule.shot("four-alone-end")
         rule.tap("Play again"); rule.see("Four words in a row")

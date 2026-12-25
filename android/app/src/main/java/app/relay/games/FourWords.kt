@@ -553,7 +553,7 @@ internal fun tellOf(r: Row4, w: Cloth4, names: List<String>): String {
 private fun aloneFinish(words: List<Cloth4>, me: JsonObject, par: Int): Finish {
     val found = words.count { it.by >= 0 }
     val won = words.all { it.by >= 0 && it.rows.size <= par }
-    return Finish(if (won) Mood.WIN else Mood.DRAW, seatDye(0), seatDye(if (won) 0 else 1), if (found == WORDS) "All four words found" else if (found == 0) "The words kept their secret" else "${listOf("One", "Two", "Three")[found - 1]} of four words found",
+    return Finish(if (won) Mood.WIN else Mood.DRAW, seatDye(0), seatDye(0), if (found == WORDS) "All four words found" else if (found == 0) "No word found" else "${listOf("One", "Two", "Three")[found - 1]} of four found",
         pointsOf(me.int("points", 0)) + if (found == WORDS && !won) ", ${words.count { it.rows.size > par }} of them in extra time" else "")
 }
 
