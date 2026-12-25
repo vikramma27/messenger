@@ -132,7 +132,7 @@ fun CallRoom(c: Call, me: Me, cards: List<RoomCard>, wide: Boolean, grown: Mutab
                 val s = shown[i]
                 val who = s?.who ?: me.id
                 key(who) {
-                    val w by animateFloatAsState(if (big == null) 1f else if (big == who) 3f else 0.9f, if (still) snap() else tween(260), label = "share")
+                    val w by animateFloatAsState(if (big == null) 1f else if (big == who) 3f else if (onTile) 1.25f else 0.9f, /* my strip carries the buttons */ if (still) snap() else tween(260), label = "share")
                     Tile(
                         c, s, me, cards.firstOrNull { it.account == who }, onTile && s == null, acts, if (i == shown.lastIndex) more else 0,
                         big == who, { grown.value = if (grown.value == who) null else who },
@@ -265,13 +265,19 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
         if (cheered != null) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(p.surface.copy(alpha = 0.94f))) {
             Canvas(Modifier.fillMaxSize().padding(7.dp)) { cheer(cheered.value, Offset.Zero, size.width, p.text, color) }
         }
-        // The buttons stand in one row above. Too narrow for them: hanging up gets the corner below, as long as the picture is high enough for two rows.
+        // The buttons stand in one row above. Too narrow for them: hanging up gets the corner below, as long as the picture is high enough for two
+        // rows. Narrower still, beside a face made large: one below the other, as small as they must be to stay on the picture.
         val count = if (acts.route != null) 4 else 3
-        val apart = controls && tileW < (count * 44 + 8 + 4).dp && tileH >= 96.dp
+        val fit = ((tileW - 4.dp) / 44.dp).toInt().coerceIn(1, count) // whole buttons side by side
+        val slim = controls && fit < count - 1
+        val apart = controls && fit == count - 1 && tileH >= 96.dp
         val timed = controls && tileW >= (count * 44 + 8 + 60).dp
         if (controls) {
-            val inRow = if (apart) count - 1 else count
-            Buttons(c, acts, timed, !apart, minOf(40.dp, (tileW - 12.dp) / inRow - 4.dp), Modifier.align(Alignment.TopCenter))
+            // On a strip: as many side by side as make them largest, above the name.
+            fun size(across: Int) = minOf(40.dp, (tileW - 4.dp) / across - 4.dp, (tileH - 4.dp - if (slim) 44.dp else 0.dp) / (if (slim) (count + across - 1) / across else 1) - 4.dp)
+            val across = if (slim) (1..count).maxBy { size(it) } else if (apart) count - 1 else count
+            val size = maxOf(size(across), 20.dp)
+            Buttons(c, acts, timed, !apart, across, size, Modifier.align(Alignment.TopCenter))
             if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
         // Name and score on the picture, in their seat's colour while it is their turn.
@@ -287,12 +293,13 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Column(Modifier.weight(1f, fill = false)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Say(if (s == null) "You" else name, Type.labelSmall, Modifier.weight(1f, fill = false), ink, 1)
-                    if (controls && !timed) Since(c, ink.copy(alpha = 0.85f))
+                    if (controls && !timed && !slim) Since(c, "\u00b7 ", ink.copy(alpha = 0.85f))
                     if (s?.muted == true || (s == null && c.muted)) Glyph(R.drawable.ic_mic_off, size = 13.dp, tint = ink, label = null)
                 }
                 val note = card?.note.orEmpty().ifEmpty { if (card == null && s != null) "In the call" else "" }
                 val told = answerWords(c).takeIf { controls && !timed }
-                if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
+                if (slim) Since(c, "", ink.copy(alpha = 0.85f))
+                else if (told != null) Say(told, Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (note.isNotEmpty() && tileH >= 88.dp) Say(note + if (more > 0) " \u00b7 $more more" else "", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
                 else if (more > 0) Say("$more more in the call", Type.meta, color = ink.copy(alpha = 0.85f), lines = 1)
             }
@@ -302,20 +309,32 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
 
 /** The call's time beside my name, a part of its own: only this is drawn anew every second. */
 @Composable
-private fun Since(c: Call, color: Color) = Say("\u00b7 " + elapsed(c), Type.meta, color = color, lines = 1)
+private fun Since(c: Call, before: String, color: Color) = Say(before + elapsed(c), Type.meta, color = color, lines = 1)
 
-/** The call's buttons on my own picture: the time if there is room for it (it opens the call page), microphone, camera, sound and hang up. */
+/**
+ * The call's buttons on my own picture, in rows of [across]: the time if there is room for it (it opens the call page), microphone, camera,
+ * sound and, if [end], hang up. Beside a face made large my picture is a narrow strip: then they stand one below the other.
+ */
 @Composable
-private fun Buttons(c: Call, acts: RoomActs, timed: Boolean, end: Boolean, size: Dp, modifier: Modifier) {
+private fun Buttons(c: Call, acts: RoomActs, timed: Boolean, end: Boolean, across: Int, size: Dp, modifier: Modifier) {
     val p = Ui.c
-    Row(modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        if (timed) Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-        val m = Modifier.size(size)
-        Round(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) p.danger else p.text, acts.mute, size = m)
-        Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", p.text, acts.camera, size = m)
-        acts.route?.let { Round(acts.routeIcon, acts.routeWords, p.text, it, size = m) }
-        if (end) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, size = m)
+    val m = Modifier.size(size)
+    val all = buildList<@Composable () -> Unit> {
+        add { Round(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", if (c.muted) p.danger else p.text, acts.mute, size = m) }
+        add { Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", p.text, acts.camera, size = m) }
+        acts.route?.let { add { Round(acts.routeIcon, acts.routeWords, p.text, it, size = m) } }
+        if (end) add { Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, size = m) }
+    }
+    Column(modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+        all.chunked(across).forEachIndexed { n, some ->
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
+                if (timed && n == 0) {
+                    Say(answerWords(c) ?: elapsed(c), Type.meta, Modifier.clip(Shape.full).background(p.surface.copy(alpha = 0.9f)).clickable(onClickLabel = "Open the call page", onClick = acts.page).padding(horizontal = 8.dp, vertical = 4.dp), p.text, 1)
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                }
+                some.forEach { it() }
+            }
+        }
     }
 }
 

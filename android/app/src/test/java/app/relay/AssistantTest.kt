@@ -300,8 +300,8 @@ class AssistantTest {
             assertEquals(MODELS.map { it.id }, list().known().map { it.id })
             there = false; assertTrue(runCatching { runBlocking { list().look() } }.isFailure)
             there = true; val all = runBlocking { list().look() }
-            val q = all.first { it.id == "Qwen3-1.7B" }
-            assertEquals(977184032L, q.size); assertEquals(5, q.memory); assertEquals("apache-2.0", q.licence); assertTrue(q.url.endsWith("/litert-community/Qwen3-1.7B/resolve/main/Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm"))
+            val q = all.first { it.id == "Qwen3-4B" }
+            assertEquals(977184032L, q.size); assertEquals(5, q.memory); assertEquals("apache-2.0", q.licence); assertTrue(q.url.endsWith("/litert-community/Qwen3-4B/resolve/main/qwen3_4b_mixed_int4.litertlm"))
             assertEquals("each model once", all.size, all.map { it.name }.toSet().size)
             val before = asked; runBlocking { list().look() }; assertEquals(before, asked)
             now += 90_000_000; there = false; assertEquals("the old list is better than none", all.size, runBlocking { list().look() }.size)
@@ -315,7 +315,7 @@ class AssistantTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { x ->
                 if (x.requestMethod == "HEAD") {
-                    if ("Qwen3-1.7B" in x.requestURI.path && fails.getAndUpdate { maxOf(0, it - 1) } > 0) x.sendResponseHeaders(503, -1)
+                    if ("Qwen3-4B" in x.requestURI.path && fails.getAndUpdate { maxOf(0, it - 1) } > 0) x.sendResponseHeaders(503, -1)
                     else { x.responseHeaders.add("X-Linked-Size", "977184032"); x.responseHeaders.add("X-Linked-ETag", "\"" + "a".repeat(64) + "\""); x.sendResponseHeaders(302, -1) }
                 } else { lists.incrementAndGet(); val b = AssistantTest::class.java.getResource("/models.json")!!.readBytes(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
                 x.close()
@@ -326,14 +326,14 @@ class AssistantTest {
             java.io.File(app.noBackupFilesDir, "models/list.json").delete()
             var now = System.currentTimeMillis()
             fun look() = runBlocking { Catalogue(app, "http://127.0.0.1:${server.address.port}") { now }.look() }.map { it.id }
-            assertTrue("asked again at once", "Qwen3-1.7B" in look())
+            assertTrue("asked again at once", "Qwen3-4B" in look())
             // It fails for good this time: what was known before stays, and the site is asked again after a while, not only tomorrow.
             now += 90_000_000; fails.set(1_000)
             val asked = lists.get()
-            assertTrue("known before", "Qwen3-1.7B" in look()); assertEquals(asked + 1, lists.get())
+            assertTrue("known before", "Qwen3-4B" in look()); assertEquals(asked + 1, lists.get())
             look(); assertEquals("not at every look", asked + 1, lists.get())
             now += 11 * 60_000; fails.set(0)
-            assertTrue("Qwen3-1.7B" in look()); assertEquals("not only tomorrow", asked + 2, lists.get())
+            assertTrue("Qwen3-4B" in look()); assertEquals("not only tomorrow", asked + 2, lists.get())
             now += 11 * 60_000; look(); assertEquals("whole again: once a day", asked + 2, lists.get())
         } finally { server.stop(0) }
     }
