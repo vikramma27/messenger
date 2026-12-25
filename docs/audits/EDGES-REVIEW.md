@@ -65,3 +65,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A call or a big title on Android 8 | the wide letters stood apart, "L o cal User"; now that Android gets the letters of normal width | the step e2e:call on Android 8, its picture looked at |
 | Largest text on a narrow phone, in a call | "Speaker" was broken in the middle of the word; the letters under a button become smaller until each word stands whole | `CallLooksTest.everyButtonAndItsNameAreWholeWithTheLargestText` |
 | A game was taken out of the app, or a new one comes in | the page with the scores went on speaking of five games; now it counts them | `DuelLooksTest.theScoresKnowHowManyGamesThereAre` |
+| A jump to an old message within seconds of sending one, or to one of the last few | the page could slide back to the newest message; now only something that has just come moves it | `ChatRowsEdgesTest.aJumpRightAfterAnOwnMessageStaysWhereItLeads` |
