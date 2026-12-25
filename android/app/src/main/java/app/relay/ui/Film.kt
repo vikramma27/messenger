@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape as Outline
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
@@ -145,8 +147,10 @@ fun Pane(key: NavKey, way: Course, content: @Composable () -> Unit) {
     val t = scope.transition
     val away = t.animateFloat({ tween(if (way.pop) Film.BACK else Film.PAGE, easing = LinearEasing) }, label = "edge") { if (it == EnterExitState.Visible) 0f else 1f }
     val lift = remember(key) { Film.lifted(key) }
+    // A page on its way out takes no more touches: the second tap of a double tap on "Send" would send the same thing once more.
+    val leaves = t.targetState != EnterExitState.Visible
     CompositionLocalProvider(LocalPane provides scope) {
-        Box(Modifier.fillMaxSize().then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
+        Box(Modifier.fillMaxSize().then(if (leaves) Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } } else Modifier).then(if (lift) Modifier else Modifier.background(Ui.c.bg)).drawWithContent {
             drawContent()
             if (still || lift) return@drawWithContent
             val a = away.value

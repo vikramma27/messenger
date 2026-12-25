@@ -6,12 +6,16 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileState
+import app.relay.core.MessageKind
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.befriend
@@ -211,6 +216,38 @@ class ChatEdgesAppTest {
         lockAndOpen()
         rule.see("Lunch where?")
         rule.see("Several choices")
+    }
+
+    private fun sent(kind: Int) = rule.work { e.dao.latest(other.id, 50).count { it.message.kind == kind } }
+
+    /** A habit of some people: every button is touched twice. The page is on its way out already when the second touch comes. */
+    @Test fun aDoubleTapOnSendMakesOneEvent() {
+        val page = Page.Meeting(other.id)
+        rule.runOnUiThread { rule.activity.nav!!.go(page) }
+        rule.write("What is it?", "Team dinner")
+        val send = rule.see("Send to the chat")
+        send.performScrollTo(); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        try {
+            send.performClick()
+            rule.waitUntil(20_000) { rule.mainClock.advanceTimeByFrame(); rule.activity.nav!!.stack.last() != page }
+            repeat(2) { rule.mainClock.advanceTimeByFrame() }
+            rule.onNodeWithText("Send to the chat").performClick() // it is still there, sliding away
+        } finally { rule.mainClock.autoAdvance = true }
+        rule.work { e.chats.send(other.id, "After it"); until("what comes after") { other.text(me).any { it.body == "After it" } } }
+        assertEquals("one event", 1, sent(MessageKind.MEET))
+    }
+
+    /** Both touches come before the page is drawn again. */
+    @Test fun twoTouchesOnSendMakeOneCard() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.GiveCard(other.id)) }
+        rule.tap("Type it in")
+        rule.write("Name", "Contact Two"); rule.write("Phone number", "+1 555 0100")
+        val tap = rule.see("Send").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        rule.runOnUiThread { tap(); tap() }
+        rule.gone("Check before sending")
+        rule.work { e.chats.send(other.id, "After it"); until("what comes after") { other.text(me).any { it.body == "After it" } } }
+        assertEquals("one card", 1, sent(MessageKind.CARD))
     }
 
     @Test fun anEventACardAndADrawingComeBackAfterTheLock() {

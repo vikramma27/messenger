@@ -774,6 +774,7 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
 private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val k = rememberKept("poll/$chat", PollDraft.serializer()) { PollDraft() }
+    var sent by remember { mutableStateOf(false) }
     val d = k.value
     val q = d.q; val options = d.options; val many = d.many
     val good = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -782,7 +783,7 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
+        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
     }
 }
 
