@@ -103,7 +103,7 @@ class KeptThingsTest {
         go(Page.EditGroup(rule.work { e.chats.createGroup("Circle", listOf(other.id)) })); rule.write("Name", "Circle of six")
         lock(); rule.see("Circle of six")
 
-        go(Page.OneList(rule.work { e.together.create(other.id, app.relay.core.Shared.NOTE, "Door code") })); rule.tap("More"); rule.tap("Rename"); rule.write("Name of the note", "Code of the gate")
+        go(Page.OneList(rule.work { e.together.create(other.id, Shared.NOTE, "Door code") })); rule.tap("More"); rule.tap("Rename"); rule.write("Name of the note", "Code of the gate")
         lock(); rule.see("Code of the gate")
 
         rule.runOnUiThread { nav.home() }; rule.tap("Folder"); rule.write("Name", "Rowing club"); rule.see("A chat can be in several folders.")
