@@ -331,6 +331,8 @@ fun links(text: String) = WEB.findAll(text)
 private fun form(sign: String) = Regex("""(?<![\p{L}\p{N}$sign])$sign(?=\S)[^$sign\n]+(?<=\S)$sign(?![\p{L}\p{N}$sign])""")
 private val FORMS = listOf(form("""\*""") to SpanStyle(fontWeight = FontWeight.Bold), form("_") to SpanStyle(fontStyle = FontStyle.Italic), form("~") to SpanStyle(textDecoration = TextDecoration.LineThrough), form("`") to SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
 private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
+/** Where a text is bold, slanted, struck or code, never inside one of its addresses ([web]). A long text can hold thousands of each: it is read through once for the addresses, not once for every bold word. */
+internal fun forms(text: String, web: List<IntRange>): List<Pair<IntRange, SpanStyle>> = FORMS.flatMap { (form, look) -> form.findAll(text).map { it.range to look }.filter { (r, _) -> web.none { it.first < r.last && r.first < it.last } } }
 
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
@@ -343,22 +345,19 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     val shown = remember(text, mentions, strong) {
         buildAnnotatedString {
             var at = 0
-            for (l in links(text)) {
+            val web = links(text).toList(); val taken = web.map { it.range }
+            for (l in web) {
                 append(text.substring(at, l.range.first))
                 withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(strong, textDecoration = TextDecoration.Underline)))) { append(l.value) }
                 at = l.range.last + 1
             }
             append(text.substring(at))
             mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
-            for ((form, look) in FORMS) form.findAll(text).forEach { f ->
-                if (links(text).any { it.range.first < f.range.last && f.range.first < it.range.last }) return@forEach // never inside an address
-                addStyle(look, f.range.first + 1, f.range.last)
-                addStyle(HIDDEN, f.range.first, f.range.first + 1); addStyle(HIDDEN, f.range.last, f.range.last + 1)
-            }
+            for ((f, look) in forms(text, taken)) { addStyle(look, f.first + 1, f.last); addStyle(HIDDEN, f.first, f.first + 1); addStyle(HIDDEN, f.last, f.last + 1) }
             if (kept != null) {
                 val head = text.indexOf('\n') // the first line of a longer note is its name
                 if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)
-                Notes.TAG.findAll(text).forEach { g -> if (links(text).none { it.range.first <= g.range.first && g.range.last <= it.range.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(strong, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
+                Notes.TAG.findAll(text).forEach { g -> if (taken.none { it.first <= g.range.first && g.range.last <= it.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(strong, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
             }
             if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
         }

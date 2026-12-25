@@ -175,7 +175,7 @@ internal class Inbox(private val e: Engine) {
         }
         fun mineOrTheirs(target: String) = message(target)?.takeIf { it.chat == chat && it.sender == from && !it.deleted }
 
-        when (val b = p.body) {
+        when (val b = p.body.tidy()) {
             is Newer -> if (!mine && message(p.id) == null) insert(MessageKind.NEWER, "")
             is Text -> {
                 // Named, named with everybody (where the sender may), or answered: all three count as being named.
@@ -479,6 +479,13 @@ internal fun FileRow.ref() = FileRef(kind, mime, size, blob, key, hash, name, wi
 /** A live location from another app ends at the latest as long after it began as this app allows its own. */
 internal fun Place.capped(at: Long) = if (until > 0) copy(until = minOf(until, at + LONGEST_LIVE)) else this
 internal const val LONGEST_LIVE = 9 * 3_600_000L
+/** Words no longer than this app lets anybody write them: a changed app could otherwise send so many that the chat takes minutes to draw. */
+private fun Content.tidy(): Content = when (this) {
+    is Text -> copy(text = text.take(Chats.MAX_TEXT), mentions = mentions.take(MAX_MENTIONS), reply = reply?.let { it.copy(text = it.text.take(140)) })
+    is EditText -> copy(text = text.take(Chats.MAX_TEXT), mentions = mentions.take(MAX_MENTIONS))
+    else -> this
+}
+private const val MAX_MENTIONS = 500
 private fun Place.tidy() = copy(label = label.take(200), map = map.takeIf { it.length <= 60_000 }.orEmpty())
 private fun Meet.tidy() = copy(title = title.take(200), where = where.take(200), note = note.take(2000), place = place?.tidy())
 
