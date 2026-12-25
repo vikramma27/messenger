@@ -53,7 +53,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -390,7 +389,7 @@ private fun Band(ways: List<Triple<String, Int, () -> Unit>>) {
 /** The small picture that travels with every photo and video, while the file itself is not here. */
 @Composable
 private fun Thumb(f: FileRow) {
-    val b: ImageBitmap? = remember(f.id) { f.thumb?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() } }
+    val b: ImageBitmap? = remember(f.id) { tiny(f.thumb) }
     if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(if (f.kind == FileKind.VIDEO) R.drawable.ic_videocam else R.drawable.ic_image, tint = Ui.c.text3)
 }
 

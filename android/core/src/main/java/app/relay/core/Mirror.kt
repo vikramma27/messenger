@@ -34,6 +34,8 @@ import kotlinx.serialization.Serializable
     val codes: Map<String, Long> = emptyMap(), val usedCodes: Map<String, String> = emptyMap(),
     /** How far the phone that says it is with getting the photos and files of its chats. */
     val copied: Copied? = null,
+    /** A phone that was just linked: the pairing box through which it came. */
+    val link: String? = null,
 ) : Content
 
 /** [done] of [all] are there, as of [at]; all of them: it needs nothing more. */

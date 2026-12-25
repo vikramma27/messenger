@@ -250,6 +250,16 @@ fun ConnectionBanner() {
     val on by a.engine.online.collectAsStateWithLifecycle()
     val wanted by a.engine.wanted.collectAsStateWithLifecycle()
     val late by produceState(false, on, wanted) { value = false; if (wanted && on != Online.ON) { delay(4_000); value = true } }
+    val full by a.engine.noRoom.collectAsStateWithLifecycle()
+    if (full) {
+        val c = LocalContext.current
+        Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_storage, size = 16.dp, tint = Ui.c.text)
+            Say("This phone is full. New messages wait at the service until there is room.", Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
+            Button("Free up space", kind = Btn.TEXT, small = true) { freeSpace(c) }
+        }
+        return
+    }
     if (!late) return
     val net = LocalContext.current.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
     Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

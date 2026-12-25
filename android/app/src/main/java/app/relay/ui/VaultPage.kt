@@ -1,7 +1,6 @@
 package app.relay.ui
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -65,7 +64,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -373,7 +371,7 @@ private fun Inside(v: Vault, trips: Trips) {
                             val x = list[i] ?: return@items
                             if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x }
                             else {
-                                val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { x.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } } }
+                                val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { tiny(x.thumb) } }
                                 Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
                                     b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                                     if (x.kind == VaultKind.VIDEO) Glyph(R.drawable.ic_play_arrow, tint = Color.White, size = 32.dp)

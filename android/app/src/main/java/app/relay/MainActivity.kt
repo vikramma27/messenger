@@ -25,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import app.relay.core.Theme
 import app.relay.ui.AppTheme
 import app.relay.ui.Root
+import app.relay.ui.foreign
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -102,7 +103,7 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Another app must not make this one send its own private files. */
-    private fun foreign(u: Uri) = u.scheme == "content" && u.authority?.startsWith(packageName) != true
+    private fun foreign(u: Uri) = foreign(u, packageName)
 
     fun guard(on: Boolean) { private += if (on) 1 else -1; secure() }
 

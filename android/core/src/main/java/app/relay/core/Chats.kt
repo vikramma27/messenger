@@ -234,17 +234,24 @@ class Chats internal constructor(private val e: Engine) {
     /** Sends a message again that did not go. When nothing of it waits to go any more, it is made anew from what is shown. */
     suspend fun retry(guid: String) = e.tx {
         val m = message(guid)?.takeIf { it.mine && !it.deleted } ?: return@tx
-        dropKv(Engine.WHY + guid)
         val row = outboxOf(guid)
+        // Without its photo or file it would arrive empty: it is said instead.
+        val files = files(guid)
+        check(row?.ready == true || files.all { it.path != null && e.files.file(it.path).exists() }) { "files_gone" }
+        dropKv(Engine.WHY + guid)
+        e.noPause()
         if (row != null) update(row.copy(tries = 0, nextAt = 0))
         else if (m.kind == MessageKind.TEXT) {
             val c = speakable(m.chat)
-            val files = files(guid).filter { it.path != null }
             files.forEach { update(it.copy(blob = "")) } // what the service kept is gone after its days: up again
             val x = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
             val q = if (m.reply.isEmpty()) null else json.decodeFromString(Quote.serializer(), m.reply)
-            say(c, Text(m.body, files.map { it.ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
-        } else return@tx
+            say(c, Text(m.body, files.map { it.copy(blob = "").ref() }, q, x.mentions, x.link, m.forwarded, c.timer), guid, shows = true, ready = files.isEmpty(), wire = freshWire(guid))
+        } else {
+            // A place, a poll, a card, a date, a game: what is shown is what was sent. Of a list, what it is now; its lines went by themselves.
+            val b = if (m.kind == MessageKind.LIST) list(m.extra)?.let { ListState(it.id, it.title, it.at, it.gone, it.kind) } else runCatching { json.decodeFromString(Content.serializer(), m.extra) }.getOrNull()
+            say(speakable(m.chat), checkNotNull(b) { "gone" }, guid, shows = true, wire = freshWire(guid))
+        }
         update(m.copy(state = SendState.WAITING))
         refresh(m.chat)
         after { e.wakeSender(); e.media.resume() }
@@ -266,10 +273,21 @@ class Chats internal constructor(private val e: Engine) {
         require(text.isNotBlank()) { "empty" }
         require(text.length <= MAX_TEXT) { "too_long" }
         check(e.now() - now.at <= EDIT_TIME) { "too_late" }
-        add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         val old = if (now.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), now.extra)
         val c = writable(now.chat)
         everyone(c, mentions)
+        // Its photo is still on the way up, or it waits for the network: nobody has it yet, so it goes with the new words at once. The
+        // change sent on its own would overtake it, and the others would never see it.
+        val row = outboxOf(now.guid)
+        if (row != null && (!row.ready || with(e) { stillHere(now) })) {
+            val p = json.decodeFromString(Packet.serializer(), row.packet)
+            val extra = old.edited(text, mentions)
+            val x = if (extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), extra)
+            (p.body as? Text)?.let { update(row.copy(packet = json.encodeToString(Packet.serializer(), p.copy(body = it.copy(text = text, mentions = x.mentions, link = x.link))))) }
+            update(now.copy(body = text, extra = extra))
+            return@tx
+        }
+        add(OldText(message = now.guid, body = now.body, at = maxOf(now.edited, now.at)))
         update(now.copy(body = text, edited = e.now(), extra = old.edited(text, mentions)))
         say(c, EditText(now.guid, text, mentions))
     }
@@ -565,7 +583,7 @@ class Chats internal constructor(private val e: Engine) {
     internal fun card() = e.need().let { ProfileCard(it.name, it.handle, it.about, it.avatar?.takeIf { a -> a.blob.isNotEmpty() }, it.mark) }
 
     internal fun Tx.syncContact(c: Contact) =
-        sync(SyncContact(Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()), c.about, c.bond, c.alias, c.mark))
+        sync(SyncContact(Person(c.id, c.name, c.handle, e.crypto.identityOf(c.id)?.b64().orEmpty()), c.about, c.bond, c.alias, c.mark, kv(BLOCKED_FROM + c.id)?.decodeToString()?.toIntOrNull() ?: Bond.STRANGER))
 
     /**
      * Asks to connect. [key] is the fingerprint from a friend code; when it does not match, somebody
@@ -788,9 +806,13 @@ class Chats internal constructor(private val e: Engine) {
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
         // An admin who has not heard of it does not bring them back with the next change.
         val now = asItIs(chat(chat)!!)
-        if (all.any { it.rev == at }) return
-        if (all.none { it.rev > at }) return keep(chat, all + Known(who, now.copy(rev = at)))
-        val before = (all.lastOrNull { it.rev < at }?.state ?: now).let { s -> s.copy(rev = at, knows = null, people = s.people.filter { it.id != who }) }
+        // A revision may be a little ahead of the clock (see [Groups.revision]), so a change of the group can have this very time already.
+        // The leaving then stands right after it, on every phone: left out, the next admin would seem not to know of it, and whoever
+        // left could never be added again.
+        var t = at
+        while (true) { val x = all.find { it.rev == t } ?: break; if (x.by == who) return; t++ } // heard already
+        if (all.none { it.rev > t }) return keep(chat, all + Known(who, now.copy(rev = t)))
+        val before = (all.lastOrNull { it.rev < t }?.state ?: now).let { s -> s.copy(rev = t, knows = null, people = s.people.filter { it.id != who }) }
         keep(chat, all.dropLast(1) + all.last().copy(view = now) + Known(who, before))
     }
 

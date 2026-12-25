@@ -375,6 +375,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
       open("POST", "/v1/auth/recover", 10, (r) => this.recover(r)),
 
       auth("POST", "/v1/pair", 10, () => this.createPair()),
+      auth("POST", "/v1/pair/{id}/keep", 30, (r) => this.keepPair(r)),
       open("PUT", "/v1/pair/{id}/{slot}", 20, (r) => this.putPair(r)),
       open("GET", "/v1/pair/{id}/{slot}", 60, (r) => this.getPair(r)),
 
@@ -719,7 +720,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const marks = envs.filter((e) => !e.ephemeral).map((e) => this.store.mark(account, device, e));
     for (let busy; (busy = marks.map((m) => this.underway.get(m)).filter((x) => x !== undefined)).length > 0; ) await Promise.all(busy);
     const { mismatch, ts, passed } = this.store.enqueue(account, device, envs, {
-      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, blobs: this.ids(q, "blobs"),
+      perDay: this.cfg.noLimits ? Infinity : this.cfg.senderPerDay, mailQuota: this.cfg.mailQuotaBytes, mailbox: this.cfg.mailboxLimit, share: this.cfg.mailboxShare, blobs: this.ids(q, "blobs"),
       live: (to, d) => this.ready(to, d),
     });
     if (mismatch.length > 0) throw new Fail(409, "device_mismatch", mismatch);
@@ -734,7 +735,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
         else this.pump(ws);
       }
       // Nobody listens there: Google wakes the phone (if it gave an address), which then fetches.
-      if (!e.ephemeral && there.every((ws) => this.quiet(ws))) this.waker.want(e.to, e.device, e.wake ?? 1);
+      if (!e.ephemeral && there.every((ws) => this.quiet(ws))) this.waker.want(e.to, e.device, e.wake ?? 1, account);
     }
     if (passed.length > 0) {
       let done = (): void => undefined;
@@ -761,7 +762,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
           ws.serializeAttachment({ ...(ws.deserializeAttachment() as Att), idle: false }); // something waits again
           this.pump(ws); // it may have connected anew
         }
-        this.waker.want(env.to, env.device, env.wake ?? 1); // the line was open but did not answer
+        this.waker.want(env.to, env.device, env.wake ?? 1, account); // the line was open but did not answer
       }
     }
     this.store.remember(account, device, passed.map((p) => p.env), ts);
@@ -1033,6 +1034,12 @@ export class Home extends DurableObject<Env> implements RoomHost {
     const id = randomId(24);
     this.store.pairCreate(id);
     return json(200, { id, seconds: Math.floor(this.cfg.pairLifeMs / 1000) });
+  }
+
+  /** The old phone still makes the copy for the new one, which can take long: the box stays open for its whole time again. */
+  private keepPair(r: Req): Response {
+    if (!this.store.pairKeep(r.params.id!, this.cfg.pairLifeMs)) throw errNotFound();
+    return json(200, {});
   }
 
   private pairSlot(r: Req): "new" | "old" {

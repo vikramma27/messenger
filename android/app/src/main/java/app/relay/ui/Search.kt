@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -133,7 +132,7 @@ private fun marked(text: String, words: String): AnnotatedString {
 fun FileLine(f: FileItem, onClick: () -> Unit) {
     val c = LocalContext.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        val small = remember(f.file.id) { f.file.thumb?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        val small = remember(f.file.id) { tiny(f.file.thumb) }
         Box(Modifier.size(44.dp).clip(Shape.s).background(Ui.c.surface2), Alignment.Center) {
             if (small != null) Image(small, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Glyph(when (f.file.kind) { FileKind.VOICE -> R.drawable.ic_mic; FileKind.AUDIO -> R.drawable.ic_music_note; FileKind.IMAGE -> R.drawable.ic_image; FileKind.VIDEO -> R.drawable.ic_videocam; else -> R.drawable.ic_description }, tint = Ui.c.text2)

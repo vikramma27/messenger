@@ -103,7 +103,7 @@ fun CodeScanner(reason: String, modifier: Modifier, active: Boolean, note: Strin
         lock.returned(u != null)
         if (u != null) scope.launch {
             val t = withContext(Dispatchers.IO) { // a photo of 200 megapixels must neither stop the page nor fill the memory
-                runCatching { decode({ c.contentResolver.openInputStream(u)!! }, 1600) }.getOrNull()?.let { val px = IntArray(it.width * it.height); it.getPixels(px, 0, it.width, 0, 0, it.width, it.height); readQr(RGBLuminanceSource(it.width, it.height, px)) }
+                runCatching { decode({ c.contentResolver.openInputStream(u)!! }, 1600, CLOSE) }.getOrNull()?.let { val px = IntArray(it.width * it.height); it.getPixels(px, 0, it.width, 0, 0, it.width, it.height); readQr(RGBLuminanceSource(it.width, it.height, px)) }
             }
             miss = t == null; if (t != null) onText(t)
         }

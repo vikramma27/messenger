@@ -62,6 +62,7 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Two admins change a group in the same moment, and the answer to one change is lost or late | each phone could keep another order of the two, so both admins could end up outside | wrong | a repeated change keeps the time of its first acceptance, and news waits until the own change is answered; GroupsAtOnceTest.aLostAnswerDoesNotTurnTheOrderRound, twoAdminsRemoveEachOtherTheFirstOneCounts |
 | A temporary group ends while a phone is away | it was opened there after its end, for a moment | wrong | news of a group that is over is left aside (core/Inbox.kt); on the others its messages, members and files are gone - GroupEdgesTest.aTemporaryGroupEndsOnEveryPhone |
 | A call in a group with nobody else in it | "Nobody else is in this group yet." | right | MoreProofsTest.aCallInAGroupWithNobodyElse |
+| Somebody leaves a group in the very millisecond that a change of it carries | the others did not note the leaving, and whoever left could never be added again (core Chats.kt memberLeft); found while looking for the reason of one red run of `SafetyTest.theRulesOfAGroupHoldOnEveryPhone` | wrong | the leaving is noted right after the change; `EngineEdgesTest.whoLeavesInTheVeryMomentOfAChangeCanBeAddedAgain` |
 
 ## Several phones, recovery, account
 
@@ -73,6 +74,8 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | "Stop" on the old phone while linking | the new phone waits out its five minutes | better | the old phone leaves a one-byte stop in the pairing box; the new phone says so at once, no service change - GroupEdgesTest.stopOnTheOldPhoneIsHeardAtOnce, PeopleAppTest |
 | Delete the account offline | nothing deleted, "No connection" | right | PeopleEdgesTest.deletingTheAccountWithoutAConnectionDeletesNothing |
 | Restore a backup without the service knowing the account | chats readable, "open again" offered (core/Accounts.kt reopen) | right | MoveTest.aBackupOpensWithoutTheService |
+| Two changes of the profile, the second while the first picture still goes up | the older name won at the contacts (core Accounts.kt setProfile) | wrong | only the newest card goes, with the picture that waits; `EngineEdgesTest.ofTwoQuickProfileChangesTheNewerOneStays` |
+| A picture is taken away before it went | it came all the same, also to people met later (core Media.kt fetchAvatar) | wrong | it stays away; `EngineEdgesTest.aPictureTakenAwayBeforeItWentIsNotSeen` |
 
 ## Settings
 

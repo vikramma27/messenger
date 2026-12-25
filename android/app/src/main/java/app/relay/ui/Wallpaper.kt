@@ -233,7 +233,7 @@ class Walls(private val c: Context, private val secrets: Secrets) {
 
     suspend fun clear(key: String) = withContext(Dispatchers.IO) { file(key).delete(); prefs.edit().remove(key).apply(); choice.value -= key }
 
-    suspend fun photo(key: String): Bitmap? = withContext(Dispatchers.IO) { runCatching { secrets.open(file(key).readBytes()).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } }.getOrNull() }
+    suspend fun photo(key: String): Bitmap? = withContext(Dispatchers.IO) { runCatching { decode(secrets.open(file(key).readBytes()), DOTS) }.getOrNull() }
 
     /** A photo the person chose, made small enough for a page. */
     suspend fun take(u: Uri): Bitmap? = withContext(Dispatchers.IO) { runCatching { decode({ c.contentResolver.openInputStream(u) ?: throw java.io.IOException() }, 1600) }.getOrNull() }

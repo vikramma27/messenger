@@ -25,33 +25,63 @@ import java.io.OutputStream
 internal class Archive(private val e: Engine) {
     private val db: SupportSQLiteDatabase get() = e.db.openHelper.writableDatabase
 
-    fun write(out: OutputStream, key: ByteArray, media: Boolean, messages: Boolean = true) {
+    /**
+     * [linked]: for a second phone of this person. What waits for its time stays with the phone it was planned on: two phones would
+     * both send it, and neither hears when the other one changes it or takes it back.
+     */
+    fun write(out: OutputStream, key: ByteArray, media: Boolean, messages: Boolean = true, linked: Boolean = false) {
         val salt = randomBytes(32)
         out.write(MAGIC)
         out.write(salt)
         val files = ArrayList<String>()
-        DataOutputStream(cipher(key, salt).newEncryptingStream(out, MAGIC).buffered(1 shl 16)).use { d ->
-            d.writeInt(db.version)
-            e.db.runInTransaction { // one consistent picture of the database
-                for (t in TABLES) {
-                    if (!messages && t in HISTORY) continue
-                    val where = if (t == "Kv") " WHERE k IN (${KV.joinToString(",") { "'$it'" }}) OR k LIKE 'picture/%'" else ""
-                    db.query("SELECT * FROM `$t`$where").use { c -> table(d, t, c) }
-                }
-                if (media) db.query("SELECT path FROM FileRow WHERE path IS NOT NULL AND state=${FileState.READY}").use { c -> while (c.moveToNext()) files += c.getString(0) }
-                files += e.dao.pictures().map { it.substringBefore(':') }
+        // The database stands still while its rows are read, and [out] may be a slow folder in the cloud: so the rows go into a file of this
+        // phone first, encrypted with a key that nobody keeps. Only a phone too full for that writes them straight to [out].
+        val aside = File(e.files.dir.parentFile, ASIDE + newId() + ".tmp")
+        val once = Files.cipher(randomBytes(32))
+        try {
+            val ready = try {
+                DataOutputStream(once.newEncryptingStream(aside.outputStream(), MAGIC).buffered(1 shl 16)).use { rows(it, files, media, messages, linked) }
+                true
+            } catch (x: Exception) { if (Trouble.of(x) != Trouble.FULL) throw x; aside.delete(); files.clear(); false }
+            DataOutputStream(cipher(key, salt).newEncryptingStream(out, MAGIC).buffered(1 shl 16)).use { d ->
+                if (ready) once.newDecryptingStream(aside.inputStream(), MAGIC).use { it.copyTo(d, 1 shl 16) } else rows(d, files, media, messages, linked)
+                aside.delete()
+                attach(d, files)
             }
-            d.writeUTF("")
-            for (f in files.distinct()) {
-                val file = e.files.file(f)
-                if (!file.exists()) continue // deleted a moment ago
-                val size = file.length()
-                d.writeUTF(f)
-                d.writeLong(size)
-                file.inputStream().use { copy(it, d, size) }
-            }
-            d.writeUTF("")
+        } finally {
+            aside.delete()
         }
+    }
+
+    /** The version and all rows, as one consistent picture of the database; what [files] go with them. */
+    private fun rows(d: DataOutputStream, files: MutableList<String>, media: Boolean, messages: Boolean, linked: Boolean) {
+        d.writeInt(db.version)
+        e.db.runInTransaction {
+            for (t in TABLES) {
+                if (!messages && t in HISTORY || linked && t == "Later") continue
+                val where = when {
+                    t == "Kv" -> " WHERE k IN (${KV.joinToString(",") { "'$it'" }})" + BESIDE.joinToString("") { " OR k LIKE '$it%'" }
+                    linked && t == "FileRow" -> " WHERE message NOT IN (SELECT guid FROM Later)"
+                    else -> ""
+                }
+                db.query("SELECT * FROM `$t`$where").use { c -> table(d, t, c) }
+            }
+            if (media) db.query("SELECT path FROM FileRow WHERE path IS NOT NULL AND state=${FileState.READY}").use { c -> while (c.moveToNext()) files += c.getString(0) }
+            files += e.dao.pictures().map { it.substringBefore(':') }
+        }
+        d.writeUTF("")
+    }
+
+    private fun attach(d: DataOutputStream, files: List<String>) {
+        for (f in files.distinct()) {
+            val file = e.files.file(f)
+            if (!file.exists()) continue // deleted a moment ago
+            val size = file.length()
+            d.writeUTF(f)
+            d.writeLong(size)
+            file.inputStream().use { copy(it, d, size) }
+        }
+        d.writeUTF("")
     }
 
     private fun table(d: DataOutputStream, name: String, c: Cursor) {
@@ -99,6 +129,7 @@ internal class Archive(private val e: Engine) {
         DataInputStream(input).readFully(head)
         require(head.copyOf(MAGIC.size).contentEquals(MAGIC)) { "wrong_file" }
         val stored = ArrayList<File>()
+        val gone = ArrayList<String>()
         try {
             val d = DataInputStream(Watched(cipher(key, head.copyOfRange(MAGIC.size, head.size)).newDecryptingStream(input, MAGIC)).also(opened).buffered(1 shl 16))
             val version = try { d.readInt() } catch (x: IOException) { throw IllegalArgumentException("wrong_key", x) }
@@ -106,14 +137,20 @@ internal class Archive(private val e: Engine) {
             e.db.runInTransaction {
                 if (!keepAccount) wipe()
                 // A phone that is linked again keeps its chats: what it has of the same messages stays, and the numbers of its rows are its own.
-                if (keepAccount) db.query("SELECT message,hash FROM FileRow").use { c -> while (c.moveToNext()) had += c.getString(0) + "/" + c.getString(1) }
+                val lies = HashSet<String>()
+                if (keepAccount) db.query("SELECT message,hash,path,state FROM FileRow").use { c -> while (c.moveToNext()) {
+                    had += c.getString(0) + "/" + c.getString(1)
+                    if (!c.isNull(2) && c.getInt(3) == FileState.READY && e.files.file(c.getString(2)).exists()) lies += c.getString(2)
+                } }
+                // Of what is kept beside the tables the other phone knows the present state, also of what is there no more. Before version 3 it was not sent along.
+                if (keepAccount && version >= 3) BESIDE.forEach { db.execSQL("DELETE FROM Kv WHERE k LIKE '$it%'") }
                 if (keepAccount) db.query("SELECT message,at FROM OldText").use { c -> while (c.moveToNext()) had += c.getString(0) + "/" + c.getLong(1) }
                 val merge = keepAccount && db.query("SELECT 1 FROM Message LIMIT 1").use { it.moveToNext() }
                 while (true) {
                     val t = d.readUTF()
                     if (t.isEmpty()) break
                     require(t in TABLES) { "wrong_file" }
-                    rows(d, t, keepAccount && t == "Kv", merge && t in setOf("Message", "FileRow", "OldText"))
+                    rows(d, t, keepAccount, merge && t in setOf("Message", "FileRow", "OldText"))
                 }
                 while (true) {
                     val f = d.readUTF()
@@ -124,12 +161,21 @@ internal class Archive(private val e: Engine) {
                     file.outputStream().use { copy(d, it, size) }
                 }
                 require(d.read() < 0) { "wrong_file" } // reaching the end proves that nothing was cut off
-                // Attachments that were left out come from the service or from another phone of the chat.
-                val here = stored.map { it.name }.toSet()
+                folders()
+                // Deleted for everybody while this phone was away: here, too, nothing of it stays.
+                if (merge) {
+                    val dead = "message IN (SELECT guid FROM Message WHERE deleted=1)"
+                    db.query("SELECT path FROM FileRow WHERE path IS NOT NULL AND $dead").use { c -> while (c.moveToNext()) gone += c.getString(0) }
+                    listOf("FileRow", "OldText", "Reaction", "Ballot").forEach { db.execSQL("DELETE FROM `$it` WHERE $dead") }
+                }
+                // Attachments that were left out come from the service or from another phone of the chat. Those that lie here already stay.
+                val here = stored.map { it.name }.toSet() + lies
                 val missing = db.query("SELECT id,path FROM FileRow WHERE path IS NOT NULL").use { c -> buildList { while (c.moveToNext()) if (c.getString(1) !in here) add(c.getLong(0)) } }
                 for (id in missing) db.execSQL("UPDATE FileRow SET state=CASE WHEN once=1 AND blob='' THEN ${FileState.GONE} ELSE ${FileState.REMOTE} END, path=NULL WHERE id=$id")
-                // What the other phone had is fetched in the background: see [Accounts.copyFiles].
-                if (missing.isNotEmpty()) db.execSQL("INSERT OR REPLACE INTO Kv(k,v) VALUES(?,?)", arrayOf<Any>(Accounts.COPY, missing.joinToString(",").encodeToByteArray()))
+                // What the other phone had is fetched in the background: see [Accounts.copyFiles]. Also what this phone knew of before and never got.
+                val still = if (theirs.isEmpty()) emptyList() else db.query("SELECT id,message,hash FROM FileRow WHERE path IS NULL AND once=0 AND state!=${FileState.READY}").use { c -> buildList { while (c.moveToNext()) if (c.getString(1) + "/" + c.getString(2) in theirs) add(c.getLong(0)) } }
+                val get = (missing + still).distinct()
+                if (get.isNotEmpty()) db.execSQL("INSERT OR REPLACE INTO Kv(k,v) VALUES(?,?)", arrayOf<Any>(Accounts.COPY, get.joinToString(",").encodeToByteArray()))
                 db.execSQL("UPDATE FileRow SET state=${FileState.REMOTE} WHERE state IN (${FileState.LOADING},${FileState.ASKED})") // this phone asks for itself
                 // Nothing waits to be sent any more on this phone: a message that had not gone yet shows "Send again" instead of waiting for ever.
                 if (!keepAccount) db.execSQL("UPDATE Message SET state=${SendState.FAILED} WHERE mine=1 AND state=${SendState.WAITING}")
@@ -138,13 +184,52 @@ internal class Archive(private val e: Engine) {
             stored.forEach(File::delete)
             throw x
         }
+        gone.forEach(e.files::drop)
     }
 
-    /** Files and old wordings this phone had before the copy came, by message. */
+    /** Files and old wordings this phone had before the copy came, by message; and those of these files that the other phone has. */
     private val had = HashSet<String>()
+    private val theirs = HashSet<String>()
+    /** What an older app sent along although it waits for its time there. */
+    private val planned = HashSet<String>()
+    /** The numbers of the other phone's folders, and the ones they have here; the first folder of each chat, by the other phone's number. */
+    private val shelves = HashMap<Long, Long>()
+    private val first = HashMap<String, Long>()
+    private var shelved = false
 
-    private fun rows(d: DataInputStream, table: String, addOnly: Boolean, merge: Boolean) {
+    /** For a linked phone: folders are the same by their name, and their numbers are this phone's own. True: nothing is left to be done with this row. */
+    private fun linked(table: String, v: ContentValues): Boolean {
+        when (table) {
+            "Later" -> { planned += v.getAsString("`guid`"); return true }
+            "FileRow" -> return v.getAsString("`message`") in planned
+            "Chat" -> {
+                val id = v.getAsString("`id`")
+                v.getAsLong("`folder`")?.takeIf { it > 0 }?.let { first[id] = it }
+                v.put("`folder`", 0L)
+                db.execSQL("DELETE FROM InFolder WHERE chat=?", arrayOf<Any>(id)) // as it is now on the other phone
+            }
+            "Folder" -> {
+                val theirs = v.getAsLong("`id`")
+                val same = db.query("SELECT id FROM Folder WHERE name=?", arrayOf<Any>(v.getAsString("`name`"))).use { c -> if (c.moveToNext()) c.getLong(0) else null }
+                if (same == null) v.remove("`id`") else v.put("`id`", same)
+                shelves[theirs] = db.insert("`Folder`", SQLiteDatabase.CONFLICT_REPLACE, v)
+                return true
+            }
+            "InFolder" -> v.put("`folder`", shelves[v.getAsLong("`folder`")] ?: return true)
+        }
+        return false
+    }
+
+    /** Older copies know one folder of each chat only. A folder that is no more on the other phone, and is empty here, goes. */
+    private fun folders() {
+        first.forEach { (chat, f) -> shelves[f]?.let { db.execSQL("UPDATE Chat SET folder=? WHERE id=?", arrayOf<Any>(it, chat)) } }
+        db.execSQL("INSERT OR IGNORE INTO InFolder(chat, folder) SELECT id, folder FROM Chat WHERE folder IN (SELECT id FROM Folder)")
+        if (shelved) db.execSQL("DELETE FROM Folder WHERE id NOT IN (${shelves.values.joinToString(",")}) AND id NOT IN (SELECT folder FROM InFolder)")
+    }
+
+    private fun rows(d: DataInputStream, table: String, keepAccount: Boolean, merge: Boolean) {
         val columns = List(d.readInt()) { d.readUTF() }
+        if (keepAccount && table == "Folder") shelved = true
         val here = HashMap<String, Pair<String, Boolean>>() // name -> type, must not be null
         db.query("PRAGMA table_info(`$table`)").use { c -> while (c.moveToNext()) here[c.getString(1)] = c.getString(2) to (c.getInt(3) == 1) }
         while (d.readBoolean()) {
@@ -166,11 +251,17 @@ internal class Archive(private val e: Engine) {
                 "BLOB" -> v.put("`$name`", ByteArray(0))
                 else -> v.put("`$name`", 0)
             }
+            if (keepAccount && linked(table, v)) continue
             if (merge) {
                 v.remove("`id`")
                 val second = when (table) { "FileRow" -> v.getAsString("`hash`"); "OldText" -> v.getAsString("`at`"); else -> null }
-                if (second != null && v.getAsString("`message`") + "/" + second in had) continue
+                val same = second?.let { v.getAsString("`message`") + "/" + it }
+                if (same != null && same in had) {
+                    if (table == "FileRow" && v.getAsString("`path`") != null) theirs += same
+                    continue
+                }
             }
+            val addOnly = keepAccount && table == "Kv" && BESIDE.none { v.getAsString("`k`").startsWith(it) }
             db.insert("`$table`", if (addOnly) SQLiteDatabase.CONFLICT_IGNORE else SQLiteDatabase.CONFLICT_REPLACE, v)
         }
     }
@@ -202,13 +293,17 @@ internal class Archive(private val e: Engine) {
         }
     }
 
-    private companion object {
-        val MAGIC = "RELAYBK1".encodeToByteArray()
-        const val MAX_VALUE = 8 shl 20
-        val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes")
-        val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
+    companion object {
+        /** The first letters of the names of files that are only there while a copy is made. */
+        const val ASIDE = "backup"
+        private val MAGIC = "RELAYBK1".encodeToByteArray()
+        private const val MAX_VALUE = 8 shl 20
+        private val KV = listOf(Engine.ME, Engine.SETTINGS, Crypto.IDENTITY, Crypto.RECOVERY, Crypto.RECOVERY_PUBLIC, "codes")
+        /** Kept in Kv under a name for each chat or person: pictures of groups, their links and who asks to come in, since when only admins write, refused reminders, and who was a contact before being blocked. */
+        private val BESIDE = listOf("picture/", Joins.LINK, Joins.ASK, Joins.WAIT, Chats.QUIET_AT, Chats.BLOCKED_FROM, Together.REFUSED)
+        private val TABLES = listOf("Kv", "Contact", "Chat", "Member", "IdentityRow", "Folder", "InFolder", "ListRow", "ListItem", "Reminder", "Nudge", "NudgeSeen", "Later", "Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
         /** Left out when only the account, the people and the groups move to a second phone. */
-        val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
-        val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow", "Ask", "Held")
+        private val HISTORY = setOf("Message", "FileRow", "Reaction", "Receipt", "OldText", "Ballot", "CallRow", "Story", "StoryViewer")
+        private val STATE = listOf("Outbox", "Sent", "Parked", "PeerDevice", "SessionRow", "KeyRow", "Ask", "Held")
     }
 }

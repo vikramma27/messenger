@@ -35,9 +35,13 @@ DTLS-SRTP between the phones. The fingerprints that decide who is at the other e
 
 The vault opens only with its PIN *and* this phone's security chip: copying the files to a computer and trying all PINs there does not work. The first four wrong PINs are free, after that the waiting time starts at 30 seconds and doubles. A second PIN can open a second, separate vault; both always exist on the storage and look the same, so the files do not tell whether a second one is in use. This hides. It is not stronger encryption, and it does not help against somebody who watches you use it.
 
+Erasing the chats, because they are damaged or this phone was signed out, leaves the vault where it is, behind its PIN: it is in no backup. It goes with the account when that is deleted, and with the app. If the list of what is in the vault is lost, its files are kept.
+
 ## Deleting
 
 Deleting destroys the key of a file and the row of a message (SQLite `secure_delete`). Flash storage may keep old blocks for a while, but without the key they are noise. A deleted message is also removed on the other phones; somebody may have made a photo of the screen before.
+
+Who deletes the account says goodbye to the contacts. That message, which holds nothing else, waits at the service for a phone that is off for up to seven days; all other messages of the account that still wait are deleted at once.
 
 ## Signing in and signing up
 
