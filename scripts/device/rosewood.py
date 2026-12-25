@@ -1,10 +1,11 @@
 """Rosewood on the emulator, by touch only: STEPS="e2e:connect rosewood:play,pair,call" python run.py.
 The striker is pulled back like a sling and let go, or a coin is chosen under "Aim at" and a strength is touched."""
 import time
-import emu
+import e2e, emu
 from emu import sh, see, tap, tapif, shot, words, find, nodes
 from e2e import A, B, home, front, down, press, answer, callpage
 from games import play as page, start_game, invite, hints, side, alone_again
+from proofs import aside # the small window of the other phone lies over the board: pushed aside with a finger
 
 def look():
     """One look at the screen: where my striker stands (None: it is not my turn), what a screen reader says of the board, and every word."""
@@ -31,8 +32,8 @@ def pull(k, across, back, held=None, slide=0, let=True):
     c += [touch('MOVE', x + across * w * n / 5, y + back * w * n / 5) for n in range(1, 6)]
     sh('; '.join(c), t=90)
     if held:
-        time.sleep(.6); shot(held); w = words()
-        if not any('Let go to shoot' in x for x in w): sh(touch('UP', x, y)); shot('r-FAIL-hand'); raise AssertionError(f'the striker is not in the hand: {w[:30]}')
+        time.sleep(.6); shot(held); said = words()
+        if not any('Let go to shoot' in s for s in said): sh(touch('UP', x, y)); shot('r-FAIL-hand'); raise AssertionError(f'the striker is not in the hand: {said[:30]}')
     if let: sh(touch('UP', x + across * w, y + back * w))
 def gone(before, s=12):
     """The proof that a shot was taken: the striker leaves the line, or the board is another one."""
@@ -73,13 +74,16 @@ def play():
     pull(k, 0, .25, 'r-pulled', let=False); w = look()[3]; mid = (k[0] + k[2]) / 2, (k[1] + k[3]) / 2
     sh(touch('MOVE', mid[0], mid[1] + 4) + '; ' + touch('UP', mid[0], mid[1] + 4)); time.sleep(1.5); assert look()[0], 'pulled back to the start it was shot all the same'; shot('r-taken-back')
     before = look()[1]; pull(k, -.02, .3, 'r-first'); [shot(f'r-first-{i}') for i in range(8)]; assert gone(before)
-    n = 1; hinted = powdered = False
+    n = 1; hinted = powdered = aimed = False; began = time.time()
     while n < 70:
+        assert time.time() - began < 1200, f'no end after {n} shots'
         k = turn()
         if not k: break
         if not hinted: hints(True); hinted = True; pull(turn(), -.12, .2, 'r-hints', slide=.12); n += 1; time.sleep(1); continue
-        if n == 3: tap('Aim at', exact=True); time.sleep(.8); shot('r-aim-at'); tapif('Right', exact=True); time.sleep(.5); shot('r-aim-next'); tap('Hard', exact=True); [shot(f'r-hard-{i}') for i in range(5)]; n += 1; continue
+        if n >= 3 and not aimed and (find('Aim at', exact=True) or [False] * 6)[5]: aimed = True; tap('Aim at', exact=True); time.sleep(.8); shot('r-aim-at'); tapif('Right', exact=True); time.sleep(.5); shot('r-aim-next'); tap('Hard', exact=True); [shot(f'r-hard-{i}') for i in range(5)]; n += 1; continue
         if n >= 5 and not powdered:
+            k = turn() # the thread is pulled from where the striker stands now
+            if not k: break
             powdered = True; tap('Powder', exact=True); time.sleep(.6); shot('r-powder'); before = look()[1]; pull(k, .04, .2); [shot(f'r-powder-{i}') for i in range(7)]; assert gone(before); n += 1; continue
         if n == 7: # left and opened again
             sh('input keyevent 3'); time.sleep(3); front(A); assert turn(); shot('r-back')
@@ -113,7 +117,10 @@ def pair():
     count = lambda s: (s.count('ale coin '), s.count('ark coin '))
     assert count(a) == count(b), f'the two phones show different boards: {a} {b}'
     side(); time.sleep(3); shot('r-side-by-side') # both at one table, on one wide screen
-    k = next(x for x in nodes() if (x[2] or '').startswith('Your striker')); pull(k[3], -.1, .2, 'r-aim-seen'); [shot(f'r-seen-{i}') for i in range(5)]
+    for p in (A, B, A, B): # only the half that was touched last is read: the one whose turn it is
+        front(p); time.sleep(1.5); k = look()[0]
+        if k: break
+    assert k, 'nobody can shoot, side by side'; pull(k, -.1, .2, 'r-aim-seen'); [shot(f'r-seen-{i}') for i in range(5)]
     alone_again(); waiting(B); tap('More', exact=True); tap('Resign'); time.sleep(1.5); shot('r-pair-resign'); tapif('Resign', exact=True); time.sleep(2)
     front(A); see('You won', 20); time.sleep(3); shot('r-pair-won'); print(words()[:16])
 
@@ -121,16 +128,26 @@ def call():
     """Rosewood out of a video call: the board keeps its size under the two faces, and is shot at on both phones."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call')
+    if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
+    tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('r-call-choice'); tap('Rosewood'); time.sleep(4)
-    front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); time.sleep(8); shot('r-call-start')
+    front(B); time.sleep(2); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('The board of Rosewood', 20); time.sleep(3); shot('r-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
-        for n in range(3):
-            for p, c in ((A, 'a'), (B, 'b')):
-                front(p); time.sleep(1)
-                if look()[0]: assert shoot(3 * n), 'no shot in the call'; time.sleep(.6); shot(f'r-call-{n}{c}')
+        done = 0
+        for n in range(10):
+            p = (A, B)[n % 2]; front(p); time.sleep(1); aside(); end = time.time() + 9
+            while time.time() < end and not look()[0]: time.sleep(.5) # the other's shot may still be running here
+            if look()[0]: assert shoot(3 * n), 'no shot in the call'; done += 1; time.sleep(.6); shot(f'r-call-{n}')
+            if done >= 5: break
+        assert done >= 2, 'no shot in the call'
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
     finally:
-        front(A); time.sleep(1)
-        if not tapif('End the call'): callpage(A); press('End')
+        for n in range(3): # both calls are on this one phone: Android lets only one of them run
+            front(A); time.sleep(1); aside()
+            if e2e.maybe('Back to this call', 2): time.sleep(3); aside()
+            if tapif('End the call'): break
+            try: callpage(A); aside(); press('End'); break
+            except AssertionError:
+                if n == 2: raise
         time.sleep(3)
