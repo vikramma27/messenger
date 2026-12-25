@@ -286,6 +286,24 @@ class BoardLooksTest {
             }
     }
 
+    /** Whoever touched the board while the other one played found their own next tap dead: the board still held it against the turn before. */
+    @Test fun aTouchInTheOthersTurnDoesNotSwallowTheNextOne() {
+        val sent = ArrayList<String>(); actions = { sent += it }
+        rule.setContent { Stage(true) }
+        fun tap() { rule.onNodeWithTag("board", useUnmergedTree = true).performTouchInput { down(center); up() }; rule.waitForIdle() }
+        val h = IntArray(7); val t = table("beads", 90, beads(cells(), "", turn = 1))
+        shown = t to false; rule.waitForIdle()
+        tap(); assertEquals("not my turn", emptyList<String>(), sent)
+        shown = t.copy(rev = 91, game = json(beads(cells(3 to 1), drops(heights = h.copyOf().also { it[3] = 1 }), last = 3)), events = listOf(ev("drop", 1, """{"col":3,"to":3}"""))) to false; rule.waitForIdle()
+        tap(); assertEquals("my turn: one tap, one bead", listOf("""{"type":"drop","col":3}"""), sent)
+        // A bead that lets the other finish four asks once more: the first tap shows it, the second one drops it.
+        sent.clear(); shown = t.copy(rev = 92, game = json(beads(cells(3 to 1, 10 to 0), "", turn = 1, last = 10))) to false; rule.waitForIdle()
+        tap()
+        shown = t.copy(rev = 93, game = json(beads(cells(3 to 1, 10 to 0, 17 to 1), drops(risk = setOf(3), heights = h.copyOf().also { it[3] = 3 }), last = 17)), events = listOf(ev("drop", 1, """{"col":3,"to":17}"""))) to false; rule.waitForIdle()
+        tap(); assertEquals("held back", emptyList<String>(), sent); assertTrue("and said: ${said()}", said().any { "lets Contact finish four" in it })
+        tap(); assertEquals(listOf("""{"type":"drop","col":3}"""), sent)
+    }
+
     /** While the start or a move is on its way the board takes nothing, so it must not offer anything either (a screen reader would say it is done). */
     @Test fun aBusyBoardOffersNothing() {
         fun offers() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes(false)
