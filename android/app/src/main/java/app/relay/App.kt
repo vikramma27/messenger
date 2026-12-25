@@ -21,6 +21,7 @@ import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
 import app.relay.core.Vault
+import app.relay.ui.OnTheWay
 import app.relay.ui.Recorder
 import app.relay.ui.Taken
 import app.relay.ui.Talk
@@ -75,7 +76,7 @@ open class Graph(val app: Application) {
     open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
     /** What is written into a chat goes out in that order, also while the first message still waits for the picture of its link. */
     val turns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
-    val going = app.relay.ui.OnTheWay()
+    val going = OnTheWay()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */

@@ -38,9 +38,11 @@ import app.relay.core.Message
 import app.relay.core.Preview
 import app.relay.core.Seen
 import app.relay.core.Settings
+import app.relay.core.Trouble
 import app.relay.core.ShareChat
 import app.relay.graph
 import app.relay.ui.decode
+import app.relay.ui.explain
 import app.relay.ui.gameName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -569,7 +571,7 @@ class ActionReceiver : BroadcastReceiver() {
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else if (app.relay.core.Trouble.storage(x) || x.message == "admins_write") app.relay.ui.explain(x) else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else if (Trouble.storage(x) || x.message == "admins_write") explain(x) else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
             } finally { done.finish() }
         }
     }

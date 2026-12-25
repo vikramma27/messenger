@@ -21,6 +21,7 @@ import app.relay.core.join
 import app.relay.core.mono
 import app.relay.core.until
 import app.relay.games.Draft
+import app.relay.games.about
 import app.relay.games.action
 import app.relay.games.gameKinds
 import app.relay.games.loftRows
@@ -159,7 +160,7 @@ class ScenesTest {
     }
 
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small"); assertEquals("names that are cut", emptyList<String>(), shortened())
-        assertEquals("words about a game that are cut", emptyList<String>(), cut { app.relay.games.about(it) }) }
+        assertEquals("words about a game that are cut", emptyList<String>(), cut { about(it) }) }
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet") }
     @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text"); assertEquals("names that are cut", emptyList<String>(), shortened()) }
 
