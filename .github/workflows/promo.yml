@@ -82,7 +82,7 @@ jobs:
         with: { node-version: 24 }
       - run: |
           sudo apt-get -qq update && sudo apt-get -qq -y install ffmpeg
-          python3 scripts/site.py --repo vikramma27/wagtongue-app
+          python3 scripts/site.py --repo "${{ github.repository_owner }}/wagtongue-app"
           mkdir -p out && cd promo && node record.mjs "dist/site/index.html?soft" ../out/front-${{ matrix.part }}.mp4 1920x1080 --drive front.js --part ${{ matrix.part }}/6
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "front-part-${{ matrix.part }}", path: out/*.mp4, if-no-files-found: error, retention-days: 3 }
