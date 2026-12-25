@@ -178,12 +178,18 @@ def pick(kind):
     push(kind); attach('Gallery'); chosen()
 
 
+def named(name):
+    """The line with the file's name, not the small picture beside it that only shows the file."""
+    n = [x for x in nodes() if name in (x[1] or '')]
+    at(n[0]) if n else tap(name)
+
+
 def file_of(name):
     """Takes a file in Android's own file window."""
     time.sleep(2)
     if not find(name):
         maybe('Show roots', 3); maybe('Downloads', 5); time.sleep(2)
-    emu.shot('diag-files-' + name.split()[0]); reach(name, 4); tap(name); time.sleep(2.5); emu.shot('diag-files-after-' + name.split()[0]); print('   after the file window:', words()[:12], flush=True)
+    emu.shot('diag-files-' + name.split()[0]); reach(name, 4); named(name); time.sleep(2.5); emu.shot('diag-files-after-' + name.split()[0]); print('   after the file window:', words()[:12], flush=True)
 
 
 # ---------------------------------------------------------------- things to send, all drawn here
@@ -336,7 +342,7 @@ def chats():
 
     def typing():
         chat(); chat('Local User', B); games.side(); time.sleep(2)
-        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("input text 'I%sam%swriting'")
+        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("(for w in I%sam %swriting %sto %syou %snow; do input text $w; sleep 1; done) >/dev/null 2>&1 &"); time.sleep(1)
         take('chats-typing', 'typing', keys=True, pause=0); games.alone_again()
     do('chats-typing', typing)
 
@@ -594,8 +600,7 @@ def vault():
     def photos():
         push('lake'); _inside(); _add('Photos and videos from this phone'); time.sleep(2)
         import re
-        n = [x for x in nodes() if 'Lake' in (x[0] or '')]
-        at(n[0]) if n else (reach('Lake.png', 3), tap('Lake.png'))
+        reach('Lake', 3); named('Lake')
         emu.shot('diag-vault-picker'); time.sleep(1); maybe('Open', 2) or maybe('Select', 2); time.sleep(3); maybe('Keep them', 5); time.sleep(1); _inside(); take('vault-photos', 'Photo Lake', private=True, pause=2)
     do('vault-photos', photos)
 
@@ -696,7 +701,7 @@ def assistant():
     do('assistant-models', models)
 
     def replies():
-        section('Assistant'); press('Suggest replies', exact=False); time.sleep(1); other('Shall I pick you up?'); chat(); time.sleep(4); take('assistant-replies', 'Suggested on this phone')
+        other('Shall I pick you up?'); chat(); time.sleep(4); take('assistant-replies', 'Suggested on this phone')
     do('assistant-replies', replies)
 
 
