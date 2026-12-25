@@ -272,6 +272,8 @@ class TwofoldTest {
             "a draught, theirs" to Trays.table(34, pairs = some, turn = 1, events = listOf(Trays.fold(0, a, b), Trays.draught(rest(20)[3], rest(20)[8])), tries = listOf(7, 6)),
             "one left" to Trays.table(35, seats = 3, n = 24, pairs = some, events = listOf(Trays.ev("forfeit", 2)), out = setOf(2), misses = 2, tries = listOf(5, 5, 1)),
             "alone, folded" to Trays.table(36, seats = 1, pairs = some.map { it.first to 0 }, events = listOf(Trays.fold(0, a, b)), tries = listOf(8)),
+            "alone, nearly a draught" to Trays.table(38, seats = 1, pairs = some.map { it.first to 0 }, events = listOf(Trays.fold(0, a, b)), misses = 2, tries = listOf(8)),
+            "alone, a draught" to Trays.table(39, seats = 1, pairs = some.map { it.first to 0 }, events = listOf(Trays.fold(0, a, b), Trays.draught(rest(20)[3], rest(20)[8])), tries = listOf(9)),
             "found among six" to Trays.table(37, n = 24, seats = 6, pairs = some + (a6 to 3), turn = 3, events = listOf(Trays.turn(3, a6, 24), Trays.pair(3, a6, 24)), tries = listOf(4, 3, 3, 3, 3, 2)),
         )
         rule.setContent { Page(true) }

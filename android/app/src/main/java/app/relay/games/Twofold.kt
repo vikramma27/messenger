@@ -403,7 +403,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val left = events.lastOrNull { it.type == "forfeit" }
         val misses = game.int("misses", 0)
         val near = if (misses != 2) "" else if (places) " One more miss brings a draught." else " A draught is near."
-        val next = if (over || alone && !yours) "" else if (yours) (if (alone) " Turn another one." else " Your turn.") else if (turn >= 0 && places) " ${turnWords(names, turn)}." else "" // whose turn it is stands on the seats as well
+        val next = if (over || alone && !yours) "" else if (yours) (if (!alone) " Your turn." else if (places) " Turn another one." else " Go on.") else if (turn >= 0 && places) " ${turnWords(names, turn)}." else "" // whose turn it is stands on the seats as well
         when {
             shut -> "Both are folded back."
             unfolded != null -> {
@@ -417,7 +417,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                     else -> what
                 }
             }
-            plan.foldAt >= 0 && plan.windAt >= 0 -> (if (places) "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places." else "A draught moves two cloths.") + next
+            plan.foldAt >= 0 && plan.windAt >= 0 -> (if (places) "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places." else "A draught moves two.") + next
             plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: if (places) "Both are folded back." else if (near.isEmpty()) "Folded back." else "") + (if (places || left == null) near else "") + next
             over -> ""
             yours && turned.size == 1 -> "Now find the other one."
