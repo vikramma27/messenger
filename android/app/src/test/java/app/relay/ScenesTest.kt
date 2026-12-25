@@ -1,12 +1,14 @@
 package app.relay
 
 import android.provider.Settings.Global
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Online
 import app.relay.core.Phone
@@ -15,8 +17,12 @@ import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
+import app.relay.games.gameKinds
+import app.relay.games.loftRows
+import app.relay.games.nextScene
 import app.relay.ui.Page
 import app.relay.ui.Spot
+import app.relay.ui.gameName
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,6 +81,38 @@ class ScenesTest {
         at(Spot.CHATS); rule.waitForIdle()
         film("scene-play-again", { at(Spot.PLAY) }, 300, 600)
         look(true); rule.waitForIdle(); rule.shot("scene-play-dark")
+    }
+
+    /** However many games there are, no row has a gap: the first cloth is as broad as two when one place would stay empty. */
+    @Test fun theClothsFillTheirRows() {
+        fun rows(n: Int, columns: Int) = loftRows(List(n) { "g$it" }, columns).map { r -> r.map { it.wide } }
+        assertEquals(listOf(listOf(1, 1), listOf(1, 1)), rows(4, 2))
+        assertEquals(listOf(listOf(2), listOf(1, 1), listOf(1, 1), listOf(1, 1)), rows(7, 2))
+        assertEquals(listOf(listOf(2, 1, 1), listOf(1, 1, 1, 1)), rows(7, 4))
+        assertEquals(listOf(listOf(1, 1, 1, 1), listOf(1)), rows(5, 4))
+        assertEquals(emptyList<List<Int>>(), rows(0, 2))
+        for (n in 1..12) for (c in 1..4) assertEquals("each game hangs once: $n in $c", (0 until n).toList(), loftRows(List(n) { "g$it" }, c).flatten().map { it.n })
+    }
+
+    /** Only a cloth on the screen plays its scene, one after the other, round and round. */
+    @Test fun onlyWhatIsSeenPlays() {
+        assertEquals(0, nextScene(-1, 7, setOf(0, 1, 2)))
+        assertEquals(2, nextScene(0, 7, setOf(0, 2)))
+        assertEquals("round again", 0, nextScene(2, 7, setOf(0, 2)))
+        assertEquals("the only one plays again", 5, nextScene(5, 7, setOf(5)))
+        assertEquals(null, nextScene(3, 7, emptySet()))
+    }
+
+    /** All games in the sheet of a chat, on the smallest phone with larger letters: the last one is reached and opens. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f) @Test fun theLastGameInTheSheetIsReached() {
+        meet("Contact"); look(false)
+        val chat = folk[0].id
+        rule.runOnUiThread { nav.go(Page.Talk(chat)) }; rule.see("Good morning")
+        rule.tap("Attach"); rule.tap("Game"); rule.see("Play together")
+        val last = rule.onNode(hasText(gameName(gameKinds.last())) and hasClickAction())
+        last.performScrollTo(); rule.waitForIdle(); rule.shot("scene-play-sheet-end")
+        last.assertIsDisplayed().performClick(); rule.waitForIdle()
+        assertEquals(Page.NewGame(gameKinds.last(), chat), nav.stack.last())
     }
 
     /** Nobody waits for the show: a game can be opened while its cloth is still coming down. */

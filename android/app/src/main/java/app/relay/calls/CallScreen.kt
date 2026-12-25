@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -636,7 +638,9 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
     }
     if (games) Sheet({ games = false }) {
         Say("Play over the call", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
-        CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), R.drawable.ic_casino) { games = false; a.run { onTable(graph.setTable(k)) } } }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            CALL_GAMES.forEach { k -> Item(app.relay.ui.gameName(k), app.relay.games.about(k), end = { app.relay.games.Emblem(k, 36.dp, app.relay.games.gameDye(k).solid) }) { games = false; a.run { onTable(graph.setTable(k)) } } }
+        }
     }
     adding?.let { list -> Add(list, Calls.PEOPLE - 1 - c.others.size, { adding = null }) { who -> adding = null; calls.add(who) } }
 }

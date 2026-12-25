@@ -723,7 +723,7 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
     if (part == "game") return Sheet(onClose) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
-        gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } }
+        Column(Modifier.verticalScroll(rememberScrollState())) { gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } } }
     }
     Sheet(onClose) {
         val all = listOf(
