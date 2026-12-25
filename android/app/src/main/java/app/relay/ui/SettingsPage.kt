@@ -196,7 +196,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Toggle("Enter sends", "The Enter key sends the message instead of starting a new line.", s.enterSends, icon = R.drawable.ic_keyboard) { on -> set { it.copy(enterSends = on) } }
     }
     Section("Games")
-    Card { Toggle("Hints", "Small helpers in Hushword, Beadfall and Homeward. Only you see them, on this phone.", s.gameHints, icon = R.drawable.ic_lightbulb) { on -> set { it.copy(gameHints = on) } } }
+    Card { Toggle("Hints", "Small helpers in Hushword, Beadfall, Homeward and Twofold. Only you see them, on this phone.", s.gameHints, icon = R.drawable.ic_lightbulb) { on -> set { it.copy(gameHints = on) } } }
     if (timer) Sheet({ timer = false }) {
         Say("Disappearing messages", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Say("In chats you start from now on, messages disappear this long after they were read.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)

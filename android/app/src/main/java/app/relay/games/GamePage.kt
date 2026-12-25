@@ -257,6 +257,7 @@ fun GamePage(room: String, secret: String) {
                         "words" -> Hushword(t, names, busy, ::send, header, hints)
                         "beads" -> Beadfall(t, names, busy, ::send, header, hints)
                         "ludo" -> Homeward(t, names, busy, ::send, header, hints)
+                        "pairs" -> Twofold(t, names, busy, ::send, header, hints, ownBest(t)) { runCatching { tables.load(room) } }
                         else -> Shades(t, names, busy, ::send, header)
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
@@ -383,7 +384,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             EndScore(t, heads[0].first, heads[0].second)
-            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
+            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + scoreWords(t.kind, scores[seat]) }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
             AnotherRound(t, names, host, busy, ask, again)
         }
         return
@@ -394,7 +395,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         val rows = t.game?.objs("players").orEmpty()
         if (t.kind != "beads" && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
             val place = (places.getOrNull(seat) ?: (at + 1)) - 1
-            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else " · worth $it coins" }
+            val score = scores.getOrNull(seat)?.let { " · " + scoreWords(t.kind, it) }
                 ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
@@ -405,6 +406,9 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         AnotherRound(t, names, host, busy, ask, again)
     }
 }
+
+/** What somebody's number at the end of a game counts. */
+private fun scoreWords(kind: String, n: Int) = when (kind) { "vannam" -> "$n points left"; "pairs" -> pairsWords(n); else -> "worth $n coins" }
 
 /** The host starts another round; everybody else can ask for one. */
 @Composable
@@ -530,6 +534,7 @@ private fun whyNot(x: Exception): String = when ((x as? Refused)?.code) {
 /** What the switch at the table adds to a game's plain rules. */
 private fun twistOf(kind: String) = when (kind) {
     "vannam" -> shadesTwist
+    "pairs" -> "Draught" to "After three misses in a row at the table, a draught swaps two folded cloths before everybody's eyes."
     "beads" -> "Pull a bead" to "Once a game you may pull your own bead off the bottom of a thread instead of dropping one."
     else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice."
 }
@@ -538,6 +543,7 @@ private fun twistOf(kind: String) = when (kind) {
 private fun hintOf(kind: String) = when (kind) {
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
+    "pairs" -> "A small crease on every folded cloth that has been open before."
     "ludo" -> "Which numbers could catch your piece on its new square."
     else -> null
 }
@@ -548,7 +554,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     val pool = remember { SoundPool.Builder().setMaxStreams(6).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }
-    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended).associateWith { pool.load(context, it, 1) } }
+    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended, R.raw.fold, R.raw.sigh).associateWith { pool.load(context, it, 1) } }
     DisposableEffect(pool) { onDispose { pool.release() } }
     val still = Ui.still
     var seen by remember(t.id) { mutableLongStateOf(t.rev) }
@@ -641,6 +647,15 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
     )
     "vannam" -> shadesRules(twist)
+    "pairs" -> listOfNotNull(
+        "Folded cloths lie on the tray, two of every pattern: 20 cloths for one or two people, 24 for more.",
+        "Turn two of them: touch a cloth, or slide to it and let go. Everybody sees what is on them.",
+        "Two of the same are a pair. It flies to your pile, and you turn two more.",
+        "Two that differ fold back after a moment, and it is the next one's turn. Until then nothing can be turned.",
+        "When the tray is empty, the most pairs win; the same number shares the place. Whoever leaves keeps the pairs, but comes after all who stayed.",
+        "Alone, you play against your own fewest tries. This phone remembers them.",
+        "After three misses in a row at the table a draught passes, and two folded cloths change places. Watch where they go.".takeIf { twist },
+    )
     else -> listOf("This app does not know this game yet. Update the app to play it.")
 }
 

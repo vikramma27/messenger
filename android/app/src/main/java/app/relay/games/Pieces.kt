@@ -167,6 +167,7 @@ fun outcome(kind: String, result: JsonObject, names: List<String>): String {
     val won = if ("winners" in result) result.ints("winners") else listOf(result.int("winner")).filter { it >= 0 }
     val who = won.map { nameAt(names, it) }.sortedByDescending { it == "You" }
     return when {
+        kind == "pairs" && names.size == 1 -> "All pairs found"
         who.isEmpty() -> if (kind == "words") "Nobody found it in six" else "A draw"
         who.size == 1 -> "${who[0]} won"
         else -> "${who.dropLast(1).joinToString(", ")} and ${within(who.last())} won"
@@ -254,6 +255,7 @@ fun Emblem(kind: String, side: Dp, color: Color, ground: Color = Color.Transpare
         }
         "words" -> hushwordEmblem(color, p)
         "beads" -> beadfallEmblem(color, p)
+        "pairs" -> twofoldEmblem(color, ground, p)
         "vannam" -> listOf(-22f, 0f, 22f).forEachIndexed { i, turn ->
             // The hand closes, opens again, and the middle card is held up.
             val open = if (p >= 1f) 1f else if (p < 0.24f) 1f - inOut(part(p, 0f, 0.24f)) else settle(part(p, 0.3f, 0.56f))

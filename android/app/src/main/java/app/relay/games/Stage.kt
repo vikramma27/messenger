@@ -114,7 +114,7 @@ private val AROUND = 72.dp
 private val PLACES = 50.dp
 
 /** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
-internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
+internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads" -> 52.dp; "words" -> 150.dp; "pairs" -> 54.dp; else -> 56.dp }
 
 /** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
@@ -217,7 +217,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         val gap = 6.dp
         val each = (maxWidth - gap * (n - 1)) / n
         val two = n >= 3 && each < 118.dp * fs
-        val cols = if (two) 2 else n
+        val cols = if (two) (if (n > 4) 3 else 2) else n
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
@@ -418,6 +418,7 @@ fun GameStage(
  * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
  * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
  * behind the frame. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * Twofold: a quiet room in the evening, one warm lamp above the tray.
  * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
  */
 @Composable
@@ -468,6 +469,11 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
                 }
                 add(Brush.linearGradient(listOf(shade, Color.Transparent), Offset(0f, h * 0.3f), Offset(w, h * 0.45f)) to Path().apply { moveTo(0f, h * 0.30f); lineTo(w, h * 0.42f); lineTo(w, h * 0.45f); lineTo(0f, h * 0.33f); close() })
             }
+            "pairs" -> listOf(
+                // A quiet room in the evening: plum walls, and one warm lamp above the tray.
+                Brush.verticalGradient(listOf((dye?.tint ?: c.bg).copy(alpha = if (dark) 0.42f else 0.75f), c.bg)) to null,
+                Brush.radialGradient(listOf(Color(0xFFFFD98E).copy(alpha = if (dark) 0.20f else 0.50f), Color(0xFFFFD98E).copy(alpha = if (dark) 0.06f else 0.14f), Color.Transparent), Offset(w * 0.5f, h * 0.36f), maxOf(w, h) * 0.55f) to null,
+            )
             else -> emptyList()
         }
         onDrawBehind {
