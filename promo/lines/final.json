@@ -1,0 +1,15 @@
+[
+ { "id": "back", "voice": "am_michael", "speed": 1.12, "gap": 0.8, "say": "Welcome back to the final! One coin left on the board!" },
+ { "id": "feel", "voice": "bm_lewis", "speed": 1.0, "gap": 0.3, "say": "You can feel the tension in this kitchen." },
+ { "id": "lines", "voice": "am_michael", "speed": 1.0, "gap": 0.4, "say": "He lines it up. He breathes." },
+ { "id": "gran", "voice": "bm_lewis", "speed": 0.95, "gap": 0.4, "say": "His grandmother is watching." },
+ { "id": "flick", "voice": "am_michael", "speed": 1.15, "gap": 0.7, "say": "And he flicks!" },
+ { "id": "rim", "voice": "am_michael", "speed": 1.2, "gap": 0.9, "say": "Off the rim! It is sliding!" },
+ { "id": "slow", "voice": "bm_lewis", "speed": 0.85, "gap": 0.5, "say": "It is sliding very slowly." },
+ { "id": "isit", "voice": "am_michael", "speed": 1.05, "gap": 0.6, "say": "Is it? Is it?" },
+ { "id": "in", "voice": "am_michael", "speed": 1.2, "gap": 0.9, "say": "It is! It's in! It's in!" },
+ { "id": "sit", "voice": "bm_lewis", "speed": 0.95, "gap": 1.0, "say": "I have to sit down." },
+ { "id": "won", "voice": "am_michael", "speed": 1.05, "gap": 0.8, "say": "So he has won?" },
+ { "id": "no", "voice": "bm_lewis", "speed": 0.92, "gap": 0.7, "say": "No. That was her coin." },
+ { "id": "again", "voice": "bm_lewis", "speed": 0.92, "gap": 0.5, "say": "Grandmother wins. Again." }
+]

@@ -1,0 +1,15 @@
+[
+ { "id": "three", "voice": "bf_emma", "speed": 0.95, "gap": 0.9, "say": "It is three in the morning." },
+ { "id": "one", "voice": "am_puck", "speed": 1.08, "gap": 0.4, "say": "I'm just going to send her one message." },
+ { "id": "dont", "voice": "bf_emma", "speed": 0.9, "gap": 0.35, "say": "Don't." },
+ { "id": "small", "voice": "am_puck", "speed": 1.08, "gap": 0.4, "say": "Just a small one!" },
+ { "id": "poem", "voice": "bf_emma", "speed": 0.95, "gap": 0.5, "say": "It has four paragraphs. And a poem." },
+ { "id": "good", "voice": "am_puck", "speed": 1.05, "gap": 0.6, "say": "It's a good poem." },
+ { "id": "hold", "voice": "bf_emma", "speed": 0.95, "gap": 0.8, "say": "Hold the button. Don't tap it. Hold it." },
+ { "id": "time", "voice": "bf_emma", "speed": 0.95, "gap": 1.3, "say": "Now pick a time. Ten in the morning." },
+ { "id": "sleep", "voice": "bf_emma", "speed": 0.88, "gap": 0.7, "say": "And now, sleep." },
+ { "id": "oh", "voice": "am_puck", "speed": 1.0, "gap": 3.2, "say": "Oh no. Oh no, no, no. Who wrote this?" },
+ { "id": "you", "voice": "bf_emma", "speed": 0.95, "gap": 0.4, "say": "You did. It is still here. Delete it." },
+ { "id": "love", "voice": "am_puck", "speed": 1.08, "gap": 1.2, "say": "I love you, brain." },
+ { "id": "that", "voice": "bf_emma", "speed": 0.92, "gap": 0.5, "say": "That, you may send." }
+]
