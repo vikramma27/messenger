@@ -317,6 +317,23 @@ class TableRoomTest {
     @Config(qualifiers = "w892dp-h412dp-xhdpi")
     @Test fun everyButtonStaysWhileAFaceIsLargeLyingDown() = whole(listOf("Mute", "Stop video", "Sound from the phone", "End the call"), 40f, "a1")
 
+    /** Beside a face made large my own picture is narrow: of my name only "\u2026" was left beside the button to hang up. */
+    private fun myName() {
+        acts = RoomActs(); grown.value = "a1"
+        rule.setContent { Page() }
+        for ((name, t) in scenes()) {
+            show(t); shoot("narrow-name-${androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.configuration.screenHeightDp}-$name")
+            val cut = rule.onAllNodes(SemanticsMatcher("a text") { SemanticsActions.GetTextLayoutResult in it.config }, useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n ->
+                ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
+            }.filter { l -> l.layoutInput.text.text == "You" && (0 until l.lineCount).any { l.isLineEllipsized(it) } }
+            assertTrue("$name: my name is cut", cut.isEmpty())
+            fun at(l: String) = rule.onAllNodes(SemanticsMatcher(l) { it.config.getOrNull(SemanticsActions.OnClick)?.label == l }).fetchSemanticsNodes(false).single().boundsInRoot
+            assertTrue("$name: the name and the button lie on each other", !at("Open the call page").overlaps(at("End the call")))
+        }
+    }
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun myNameIsWholeBesideALargeFace() = myName()
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun myNameIsWholeBesideALargeFaceOnALowPhone() = myName()
+
     /**
      * The faces are liked, but the game must stay easy to see: in a call the board is as wide as the phone where the phone is high enough, and
      * on a small one it still gets most of it. A face made large takes no more than a sixth of it, or the 28 dp in which the call's buttons still fit. [two]: Homeward for two, [four]: with two more beside the call.
