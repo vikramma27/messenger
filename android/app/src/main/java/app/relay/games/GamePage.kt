@@ -111,6 +111,8 @@ import app.relay.ui.explain
 import app.relay.ui.gameName
 import app.relay.ui.haptics
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import app.relay.core.Room as Table
 import androidx.compose.ui.draw.clipToBounds
@@ -199,6 +201,14 @@ fun GamePage(room: String, secret: String) {
         sending = true
         acts.run { try { block() } finally { sending = false } }
     }
+    // What the host chooses before the start goes out in the order of the taps, and the start after it: a quick second tap was lost while the first
+    // was still on its way. The page shows a choice at once; one that the service refuses goes back.
+    val lane = remember(room) { Mutex() }
+    var chosen by remember(room) { mutableStateOf(Chosen()) }
+    fun choose(next: Chosen, block: suspend () -> Unit) {
+        chosen = next.copy(open = chosen.open + 1)
+        acts.run { try { lane.withLock { block() } } finally { chosen = if (chosen.open <= 1) Chosen() else chosen.copy(open = chosen.open - 1) } }
+    }
     fun send(move: JsonObject) {
         if (move.str("type") == "roll") tap.play(Tap.START)
         run { tables.act(room, move) }
@@ -259,7 +269,7 @@ fun GamePage(room: String, secret: String) {
                     // The lobby gives way at once: the opening cloth of the board is the shared count-in, on both phones.
                     if (still || !targetState) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(160)) togetherWith fadeOut(tween(160))
-                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(t, seatNames(t), sending || !connected, { op, seat -> run { tables.op(room, op, seat) } }, { on -> run { tables.twist(room, on) } }, { on -> run { tables.four(room, on) } }, { seconds -> run { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint) else {
+                }, modifier = Modifier.clipToBounds(), label = "start") { lobby -> if (lobby) Lobby(chosen.on(t), seatNames(t), sending || !connected, { op, seat -> run { lane.withLock { tables.op(room, op, seat) } } }, { on -> choose(chosen.copy(twist = on)) { tables.twist(room, on) } }, { on -> choose(chosen.copy(four = on)) { tables.four(room, on) } }, { seconds -> choose(chosen.copy(clock = seconds)) { tables.clock(room, seconds) } }, { inviting = true }, { leaving = true }, hints, ::hint, !connected) else {
                     val names = seatNames(t)
                     val busy = sending || !connected || t.status != "playing" || soon
                     // The result waits until the board has played the last move: never two big scenes at once.
@@ -317,8 +327,13 @@ fun GamePage(room: String, secret: String) {
     }
 }
 
+/** What the host has chosen before the start and the service has not answered yet; [open]: how many answers are still to come. */
+private data class Chosen(val twist: Boolean? = null, val four: Boolean? = null, val clock: Int? = null, val open: Int = 0) {
+    fun on(t: Table) = if (open == 0) t else t.copy(twist = twist ?: t.twist, four = four ?: t.four, clock = clock ?: t.clock)
+}
+
 @Composable
-internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit) {
+internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, Int) -> Unit, onTwist: (Boolean) -> Unit, onFour: (Boolean) -> Unit, onClock: (Int) -> Unit, onInvite: () -> Unit, onLeave: () -> Unit, hints: Boolean, onHints: (Boolean) -> Unit, offline: Boolean = busy) {
     val still = Ui.still
     val host = t.you >= 0 && t.you == t.host
     val seats = t.seats.orEmpty()
@@ -359,14 +374,14 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
                 Section("Rules")
                 Card {
                     val (name, what) = twistOf(t.kind)
-                    if (host) Toggle(name, what, t.twist == true, !busy) { onTwist(it) }
+                    if (host) Toggle(name, what, t.twist == true, !offline) { onTwist(it) }
                     else Item(if (t.twist == true) name else "Plain rules", if (t.twist == true) what else "The host has switched the twist off.")
                 }
             }
             if (t.four != null) {
                 Section("Two or more players")
                 Card {
-                    if (host) Toggle("Four words in a row", fourWhat, t.four == true, !busy) { onFour(it) }
+                    if (host) Toggle("Four words in a row", fourWhat, t.four == true, !offline) { onFour(it) }
                     else Item(if (t.four == true) "Four words in a row" else "One word", if (t.four == true) fourWhat else "The host has chosen one word, each of you on your own rows.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     // Said only where it matters: several sit here, and one of them would not see it.
                     val old = if (t.four == true && seats.size >= 2) seats.indices.firstOrNull { it != t.you && !seats[it].bot && !seats[it].four } else null
@@ -376,8 +391,8 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
             Section("Turn timer")
             Card {
                 if (host) {
-                    Toggle("Turn timer", clockWords(t.clock), t.clock > 0, !busy) { on -> onClock(if (on) 30 else 0) }
-                    if (t.clock > 0) Segment(Tables.CLOCKS.map { "$it s" }, Tables.CLOCKS.indexOf(t.clock), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { i -> if (!busy) onClock(Tables.CLOCKS[i]) }
+                    Toggle("Turn timer", clockWords(t.clock), t.clock > 0, !offline) { on -> onClock(if (on) 30 else 0) }
+                    if (t.clock > 0) Segment(Tables.CLOCKS.map { "$it s" }, Tables.CLOCKS.indexOf(t.clock), Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { i -> if (!offline) onClock(Tables.CLOCKS[i]) }
                 } else Item(clockWords(t.clock), "The host chooses.", modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 Say(clockNote(if (t.fourNow()) FOUR else t.kind, t.clock), Type.bodySmall, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2)
             }
@@ -399,7 +414,7 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
         val why = when {
             !host -> "Waiting for the host to start."
             seats.size < t.minSeats -> "At least ${t.minSeats} players are needed to start."
-            busy -> "Waiting for the connection."
+            offline -> "Waiting for the connection."
             else -> null
         }
         if (why != null) Say(why, Type.bodySmall, Modifier.widthIn(max = 640.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
