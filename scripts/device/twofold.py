@@ -82,7 +82,7 @@ def go(head, k, name=None):
 
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""
-    tile(); shot('t-new'); tap('Play against the app'); see('Draught'); time.sleep(1); shot('t-lobby')
+    tile(); shot('t-new'); tap('Play against the app'); see('Start the game'); shot('t-seats'); down('Draught'); time.sleep(1); shot('t-lobby')
     down('do not see your hints'); shot('t-lobby-hints'); start_game()
     for i in range(7): shot(f't-open-{i}') # the cloth of the opening, then the deal
     head = Head(); turn(head); hints(True); pairs = tries = 0
@@ -146,7 +146,7 @@ def call():
     if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
     tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('t-call-choice'); tap('Twofold'); time.sleep(4)
-    front(B); time.sleep(2); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 20); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
+    home(B); time.sleep(1); shot('t-call-asked'); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 20); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         done = 0
         for k in range(12):

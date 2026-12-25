@@ -113,13 +113,13 @@ internal suspend fun Graph.callTable(room: String, video: Boolean): String? {
     return null
 }
 
-/** The one who set the table from the call starts it once everybody in the call sits there (or every seat is taken). */
+/** The one who set the table from the call starts it once everybody in the call, and everybody still rung, sits there (or every seat is taken); never for one alone. */
 internal suspend fun Graph.startWhenAllSit(room: String) {
     val c = calls.now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return
     val r = tables.rooms.value[room] ?: return
     if (r.status != "lobby" || r.you != r.host || c.table?.let { it.room == room && it.mine } != true) return
     val sitting = r.seats.orEmpty().count { !it.bot && !it.left }
-    if (sitting >= minOf(r.maxSeats, c.others.size + 1) && sitting >= r.minSeats) runCatching { tables.op(room, "start") }
+    if (sitting >= minOf(r.maxSeats, c.expected + 1) && sitting >= maxOf(2, r.minSeats)) runCatching { tables.op(room, "start") }
 }
 
 /** Who at the table can be called: somebody else who is a person, not the app. */
@@ -212,7 +212,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
         if (stage == Stage.OVER && x.atTable == room) { acts.say(x.note.ifEmpty { "Call ended. The game goes on." }); delay(1_500); calls.close() }
     }
     // Everybody in the call is there: the table starts by itself.
-    LaunchedEffect(t?.rev, c?.others?.size) { graph.startWhenAllSit(room) }
+    LaunchedEffect(t?.rev, c?.others?.size, c?.expected) { graph.startWhenAllSit(room) }
 
     val meNow = graph.engine.me.collectAsStateWithLifecycle().value
     val me = meNow?.id

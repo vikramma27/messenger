@@ -161,7 +161,7 @@ def call():
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call'); ring()
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Hushword'); time.sleep(4)
-    front(B); time.sleep(2); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
+    home(B); time.sleep(1); maybe('Join', 8); time.sleep(4); maybe('Back to this call', 3); front(A); time.sleep(1); aside() # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     if find('Start the game', exact=True): tap('Start the game', exact=True); time.sleep(4)
     try:
         for k in range(4):

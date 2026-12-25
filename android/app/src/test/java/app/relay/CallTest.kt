@@ -725,6 +725,27 @@ class CallTest {
         assertTrue(b.call!!.video)
     }
 
+    /** One person is enough for some games, but a table set from a call waits for who is still rung. */
+    @Test fun aTableWaitsForWhoIsStillRung() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+        for (kind in listOf("words", "pairs")) {
+            val room = work { a.graph.setTable(kind) }
+            a.calls.sitAt(room)
+            work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }
+            assertEquals("$kind began without them", "lobby", a.graph.tables.rooms.value[room]?.status)
+        }
+        b.calls.answer(false)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        val room = setTable("pairs")
+        a.calls.sitAt(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }
+        assertEquals("they hear each other, and one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
+        b.sit(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("it starts when both sit") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+    }
+
     /** The call ends at the table: the table stays and goes on. */
     @Test fun theCallEndsAtTheTable() {
         connect()
