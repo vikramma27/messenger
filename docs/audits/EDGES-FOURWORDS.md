@@ -90,7 +90,7 @@ then two hands at once, the letters that are seen while they are typed, the tabl
 | Any size in between | no part of the board stands on another | `FourWordsTest.nothingOverlapsAtAnySize` |
 | In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; `TableRoomTest.theBoardComesFirstOnTheSmallestPhone`; fourwords:call |
 | A narrow picture of one's own in a call at the table | the name is whole; the time gives way to it | `TableRoomTest.theBoardComesFirstOnTheSmallestPhone` |
-| A key of the keyboard while a row still turns over | it does not tell what the row has not shown yet | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
+| A key of the keyboard, or the line of what happens, while a row still turns over | neither tells what the row has not shown yet, nor that a word is found | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
 | Dark | the same in dark | `FourWordsTest.allStatesByDayAndNight` |
 | A touch during a reveal | the scene ends at once, its sound too; typing goes on meanwhile | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
 | Movement off | every step of the reveal is told by what stands at its end | `FourWordsTest.allStatesByDayAndNight` |

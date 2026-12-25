@@ -276,7 +276,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
     }
     val fit = game.int("fit", -1).takeIf { hints && game.flag("twist") && canGuess && it >= 0 }
     val status = note ?: when {
-        fit != null -> if (fit == 1) "One word still fits" else "$fit words still fit"
+        fit != null -> if (!shown) "" else if (fit == 1) "One word still fits" else "$fit words still fit"
         news != null -> news
         !canGuess -> ""
         rows.size >= par -> "Extra time · row ${rows.size + 1} of $tries"

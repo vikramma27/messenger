@@ -290,11 +290,16 @@ class FourWordsTest {
         assertTrue("typed while the row turns: ${loom()}", loom().endsWith("You are typing: C R."))
         fun state(ch: String) = rule.onAllNodes(hasContentDescription(ch)).fetchSemanticsNodes(false).first { it.config[SemanticsProperties.ContentDescription] == listOf(ch) }.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
         assertEquals("a key does not tell what has not turned over yet", "", state("A"))
+        assertEquals("nor does the line of what happens", "", status())
         assertTrue("the points are still on their way", rule.onAllNodes(hasContentDescription("You, circle, 0 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         rule.onNodeWithTag("loom").performTouchInput { click() }
         pass(400) // a tap is one when no second one follows
         assertEquals("right place", state("A"))
         assertTrue("one touch and all of it is there", rule.onAllNodes(hasContentDescription("You, circle, 5 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+        pass(8000)
+        put(Woven.table(32, Woven.game(listOf(listOf("0:react", "0:crane"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 1, "word" to 0), id = "quick")); pass(400)
+        assertEquals("a found word is not told before its letters have turned", "", status())
+        pass(1500); assertTrue("then it is: ${status()}", status().startsWith("You found CRANE"))
     }
 
     /** A second row comes while the first is still shown, on another word: each has its own scene and counts its own points when they arrive. */

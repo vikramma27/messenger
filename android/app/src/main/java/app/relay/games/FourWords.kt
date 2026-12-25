@@ -365,15 +365,15 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         delay(6000)
         told = null
     }
+    // Neither this line nor the keys know what a row has brought before its letters have turned over.
+    val turned by remember(stirs) { derivedStateOf { stirs[hand].value >= Shed.lands(FIVE - 1) } }
     val status = note ?: told ?: when {
-        over || !playing -> ""
+        over || !playing || !turned -> ""
         !held.open -> "${held.name} is ${if (held.state == "found") "found" else "closed"}"
         hints && held.fit >= 0 && game.flag("twist") -> "${held.name}: " + if (held.fit == 1) "one word still fits" else "${held.fit} words still fit"
         else -> "${held.name} \u00b7 row ${held.rows.size + 1} of $tries"
     }
 
-    // The keys know a letter when it has turned over in its row, not before.
-    val turned by remember(stirs) { derivedStateOf { stirs[hand].value >= Shed.lands(FIVE - 1) } }
     val known = remember(held, turned) { held.letters(if (turned) held.rows.size else (held.rows.size - 1).coerceAtLeast(0)) }
     val finder = finders()
     val focus = remember { FocusRequester() }
