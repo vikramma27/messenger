@@ -282,9 +282,10 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         else -> "Row ${rows.size + 1} of $tries"
     }
 
-    val states = remember(rows) {
+    // The keys know a letter when its row has turned over, not before.
+    val states = remember(rows, shown) {
         val m = HashMap<Char, Char>()
-        rows.forEach { r -> for (i in 0 until FIVE) { val ch = r.char(i) ?: continue; val k = r.mark(i); if (rank(k) > rank(m[ch] ?: ' ')) m[ch] = k } }
+        (if (shown) rows else rows.dropLast(1)).forEach { r -> for (i in 0 until FIVE) { val ch = r.char(i) ?: continue; val k = r.mark(i); if (rank(k) > rank(m[ch] ?: ' ')) m[ch] = k } }
         m
     }
 

@@ -255,9 +255,12 @@ class FourWordsTest {
         fun key(ch: String) { val n = rule.onAllNodes(hasContentDescription(ch)).fetchSemanticsNodes(false).first { it.config[SemanticsProperties.ContentDescription] == listOf(ch) }; rule.runOnUiThread { n.config[SemanticsActions.OnClick].action!!.invoke() }; rule.mainClock.advanceTimeByFrame() }
         key("C"); key("R"); pass(32)
         assertTrue("typed while the row turns: ${loom()}", loom().endsWith("You are typing: C R."))
+        fun state(ch: String) = rule.onAllNodes(hasContentDescription(ch)).fetchSemanticsNodes(false).first { it.config[SemanticsProperties.ContentDescription] == listOf(ch) }.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+        assertEquals("a key does not tell what has not turned over yet", "", state("A"))
         assertTrue("the points are still on their way", rule.onAllNodes(hasContentDescription("You, circle, 0 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
         rule.onNodeWithTag("loom").performTouchInput { click() }
         pass(400) // a tap is one when no second one follows
+        assertEquals("right place", state("A"))
         assertTrue("one touch and all of it is there", rule.onAllNodes(hasContentDescription("You, circle, 5 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
     }
 

@@ -161,10 +161,10 @@ internal class Cloth4(val n: Int, val state: String, val by: Int, val rows: List
         return row.by
     }
     /** What is known of each letter: its mark and who found it. */
-    fun letters(): Map<Char, Pair<Char, Int>> {
+    fun letters(upTo: Int = rows.size): Map<Char, Pair<Char, Int>> {
         val m = HashMap<Char, Pair<Char, Int>>()
         fun rank(x: Char?) = when (x) { 'g' -> 3; 'y' -> 2; '-' -> 1; else -> 0 }
-        rows.forEachIndexed { i, r -> for (j in 0 until FIVE) { val ch = r.char(j) ?: continue; if (rank(r.mark(j)) > rank(m[ch]?.first)) m[ch] = r.mark(j) to owner(i, j) } }
+        rows.take(upTo).forEachIndexed { i, r -> for (j in 0 until FIVE) { val ch = r.char(j) ?: continue; if (rank(r.mark(j)) > rank(m[ch]?.first)) m[ch] = r.mark(j) to owner(i, j) } }
         return m
     }
 }
@@ -368,7 +368,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         else -> "${held.name} \u00b7 row ${held.rows.size + 1} of $tries"
     }
 
-    val known = remember(held) { held.letters() }
+    // The keys know a letter when it has turned over in its row, not before.
+    val turned by remember(stirs) { derivedStateOf { stirs[hand].value >= Shed.lands(FIVE - 1) } }
+    val known = remember(held, turned) { held.letters(if (turned) held.rows.size else (held.rows.size - 1).coerceAtLeast(0)) }
     val finder = finders()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
