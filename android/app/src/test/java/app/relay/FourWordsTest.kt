@@ -40,6 +40,7 @@ import app.relay.games.LocalDrafts
 import app.relay.games.LocalHere
 import app.relay.games.LocalTell
 import app.relay.games.cloths
+import app.relay.games.lettersOf
 import app.relay.games.score
 import app.relay.games.tellOf
 import app.relay.ui.AppTheme
@@ -239,6 +240,39 @@ class FourWordsTest {
         rule.onNodeWithTag("loom").performTouchInput { click() }
         rule.mainClock.advanceTimeBy(100)
         assertTrue("one touch and all of it is there", rule.onAllNodes(hasContentDescription("You, circle, 5 points", substring = true)).fetchSemanticsNodes(false).isNotEmpty())
+    }
+
+    /** A second row comes while the first is still shown, on another word: each has its own scene and counts its own points when they arrive. */
+    @Test fun twoRevealsAtOnce() {
+        rule.mainClock.autoAdvance = false
+        page(false)
+        shown = Woven.table(33, Woven.game(Woven.START), id = "twice"); rule.mainClock.advanceTimeBy(3000)
+        shown = Woven.table(34, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), emptyList())), Woven.guess(0, 0, 0), id = "twice"); rule.mainClock.advanceTimeBy(700)
+        shown = Woven.table(35, Woven.game(listOf(listOf("0:react"), emptyList(), emptyList(), listOf("1:tooth"))), Woven.guess(1, 3, 0, "word" to 1), id = "twice"); rule.mainClock.advanceTimeBy(500)
+        captureScreenRoboImage("build/shots/four/two-at-once.png")
+        fun has(s: String) = rule.onAllNodes(hasContentDescription(s, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+        assertTrue("neither has arrived", has("You, circle, 0 points") && has(", 0 points"))
+        rule.mainClock.advanceTimeBy(1400)
+        assertTrue("mine first", has("You, circle, 5 points")); assertFalse("theirs is still on its way", has("15 points"))
+        rule.mainClock.advanceTimeBy(3000)
+        assertTrue("then theirs: a whole word found at once is five places and the word", has("15 points"))
+    }
+
+    /** Letters that came in one sign appear one after the other, a computer's slowly; without movement at once. */
+    @Test fun lettersAppearOneAfterTheOther() {
+        val seen = ArrayList<String>()
+        var target by mutableStateOf<Draft?>(Draft(0, "")); var slow by mutableStateOf(false); var still by mutableStateOf(false)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { AppTheme(Theme.LIGHT, 1f, still) { val d = lettersOf(target, slow)?.word; androidx.compose.runtime.SideEffect { if (d != null && seen.lastOrNull() != d) seen += d } } }
+        rule.mainClock.advanceTimeBy(100); seen.clear()
+        target = Draft(0, "cra"); rule.mainClock.advanceTimeBy(600)
+        assertEquals(listOf("c", "cr", "cra"), seen)
+        target = Draft(0, "cl"); seen.clear(); rule.mainClock.advanceTimeBy(600)
+        assertEquals("taken back and typed anew", listOf("cr", "c", "cl"), seen)
+        target = Draft(2, "house"); slow = true; seen.clear(); rule.mainClock.advanceTimeBy(700)
+        assertEquals("a computer is seen thinking", listOf("h", "ho", "hou"), seen.filter { it.isNotEmpty() })
+        still = true; seen.clear(); rule.mainClock.advanceTimeBy(60); target = Draft(2, "light"); rule.mainClock.advanceTimeBy(60)
+        assertEquals("light", seen.last())
     }
 
     // ---- what a finger does

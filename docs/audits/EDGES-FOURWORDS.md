@@ -1,0 +1,95 @@
+# Edge cases: Hushword for two (four words at once)
+
+Written while the game was built, 25 December 2026. The hidden words and the count of the points are the service's, so those cases come first;
+then two hands at once, the letters that are seen while they are typed, the table and its people, and the phone. App tests are in
+`FourWordsTest` (the board, from hand-written tables) and `FourWordsTableTest` (with the real service); what runs on the virtual phone is in
+`scripts/device/fourwords.py`.
+
+## The secret
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Somebody reads everything the service sends, in every phase, from both seats | a hidden word, or a letter of it nobody has found, is in no view and no event before the word is found, closed, or the game is over | words4.test.ts: no hidden word is told before it is found, closed, or the game is over |
+| Somebody has stopped and looks on | they see the rows and what the other one types, never the words that are still open | words4.test.ts: both stop: it ends there; one stops: the other goes on, and what was found stays; `FourWordsTest.whoStopsSeesTheOtherOneGoOn` |
+| The computer player could look | it guesses only from the rows both see | words4.test.ts: a computer player types what it then sends, and thinks again when that has become useless |
+| The number of a draft is made up by a changed app | only four words of five letters fit into it, larger ones are refused | words4.test.ts: the number of a draft: the cloth and five letters, and nothing above the largest |
+
+## Who found what
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| A letter one has shown to be in the word, the other puts in its place | 1 point for the first, 2 for the second | words4.test.ts: a letter, a place and a word count once, for whoever is first |
+| A letter the word has twice; a guess that has a letter twice and the word once | it counts as often as the word has it, never more | words4.test.ts: letters that the word has twice count twice, and never more |
+| Any rows in any order | no place twice, no more copies than the word has, the sum is that of the rows | words4.test.ts: the count holds for any rows: every place once, no more copies than the word has, the sum is the sum of the rows |
+| A letter shown by the lamp | nobody has points for it, and nobody can have them afterwards | words4.test.ts: the lamp shows one letter to both, for nobody's points, once for each person |
+| The same points | more whole words win; if those are the same too, both; nothing found by anybody is no win | words4.test.ts: it ends when all four are found or closed: more points win, then more words, then both |
+| The points on the screen, in the view and in the rows | the same on both phones | `FourWordsTableTest.aWholeGameBetweenTwo` |
+| A line that tells what a row brought | letters in their places and letters in the word are named apart, nothing new is said to be nothing new | `FourWordsTest.everyRowIsToldInOneLine` |
+
+## Two hands at once
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Both send in the same moment, on one word | both rows stand, one below the other, on both phones in the same order | words4_live.test.ts: both send in the same moment: both guesses stand, one below the other; the same guess counts for the first only |
+| Both send the same word in the same moment | one row, for the first; the second reads who tried it, keeps the letters and pays nothing | `FourWordsTableTest.theSameGuessInTheSameMoment` |
+| A word somebody tried there already | refused before it is sent, with the name of who tried it | `FourWordsTest.whatWasTriedThereIsNotSentAgainWhoeverTriedIt` |
+| Both race for the last row | one takes it, the other is told that the word is closed | words4_live.test.ts: a race for the last row: one takes it, the other is told that the word is closed and keeps everything else |
+| The last row | the word can still be found there; if not it is closed and shown | words4.test.ts: seven common rows: the word can still be found on the last one, and is closed and shown when they are full |
+| The word closes while I type on it | its scene is seen, the next open word comes into the hand, and a letter typed at once goes there | `FourWordsTest.aWordThatClosesUnderTheHandGivesWayToTheNext` |
+| Both type on one word | both rows of letters stand below each other, also when only the last row is left | `FourWordsTest.allStatesByDayAndNight` |
+| Letters on one word, then another word in hand | they stay where they were typed | `FourWordsTest.aGuessGoesToTheWordInHandAndTheLettersOfTheOthersStay` |
+| Sent while the last guess is still on its way | it waits and goes by itself; a refused one comes back into the hand | `FourWordsTest.aRefusedGuessComesBackAndOneThatWaitedIsSentWhenTheLineIsFree` |
+| An answer is lost and the app asks again | it counts once | words4_live.test.ts: the same guess sent again after a lost answer counts once |
+| A word that is not in the list, too short, on a closed word, before the start, after the end | refused, nothing changes | words4.test.ts: what is refused, and that it changes nothing |
+
+## Letters while they are typed
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Normal typing | the other sees the letters and on which word, never stored anywhere | words4_live.test.ts: what one types is seen by the other, on which word, at once; it is never kept |
+| Very quick typing | at most three signs a second; the newest always arrives, and once more when the hands rest | `FourWordsTableTest.quickTypingIsToldWithFewSigns` |
+| The line breaks while both type | the other one's letters are taken away here (nobody knows whether they are still true), mine stay and are told anew, theirs are asked for | `FourWordsTableTest.lettersComeBackAfterALostLine` |
+| The other one closes the table, or the app is ended | their letters go | `FourWordsTableTest.lettersOfSomebodyWhoClosesTheTableGo` |
+| Somebody comes to the table in the middle | they ask, and see what is being typed | words4_live.test.ts: the computer types, then sends exactly that; whoever comes to the table meanwhile is told its letters too; `FourWordsTest.whatITypeIsToldWithItsWordAndAgainWhenSomebodyComes` |
+| The word is sent | the letters stay in sight until its row is there, then go | `FourWordsTest.whatTheOtherOneTypesIsThereAndGoesWhenItIsSent` |
+| At a table with one word | no letters are told: there everybody has their own rows | words4_live.test.ts: no drafts at a table that plays the one word: there the letters are everybody's own |
+| Several letters in one sign | they appear one after the other; at once when movement is off | `FourWordsTest.lettersAppearOneAfterTheOther` |
+| The number of the letters differs between app and service | the same number on both sides | `FourWordsTest.lettersTravelAsOneNumber` |
+
+## The table and its people
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| One person alone; three to six; two with an older app; two where the host wants one word | today's game, each on their own rows | words4_live.test.ts: exactly two seats whose apps know it; everybody else plays the one word |
+| An older app opens a table that plays four words (a second phone of the same person) | it is told a game it does not know and says so, nothing is drawn wrongly | words4_live.test.ts: an older phone of the same person is told a game it does not know, never one it would draw wrongly; the next round is Hushword again |
+| An older app sits down with a new one | the lobby says that one word will be played, and why | `FourWordsTableTest.withAnOlderAppItIsOneWord` |
+| A guest wants to change the switch | only the host may | words4_live.test.ts: the host may choose while the table waits, the guest may not; an app that was updated meanwhile is known when it comes back |
+| The host turns four words off | one word, as before | `GamesTest.aFriendGuessesTheSameWord` |
+| A service that does not know four words yet | no switch, today's game | `FourWordsTest.theTableSaysFourWordsAndIsStillHushword` |
+| One leaves or is deleted in the middle | the other has won, no table hangs | words4_live.test.ts: one leaves: the other has won; one stops: the other plays on and hears of it; an account deleted in the middle leaves no table stuck; `FourWordsTableTest.theOtherOneLeavesAndThisPersonHasWon` |
+| One stops | the other hears it, also with the app closed, and plays on; stopping never wins | `FourWordsTableTest.oneStopsTheOtherGoesOn`; `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
+| Somebody is blocked during the game | the table is left like any other; no letters go to somebody who is not at it | CANNOT: blocking leaves the table by the same way for every game (EDGES-GAMES.md), there is no way of its own for four words |
+| The turn timer | the app guesses for whoever lets it run out; after three in a row it leaves the common rows to the one who plays | words4_live.test.ts: the timer: the app guesses for whoever lets it run out, twice; from the third time on it leaves the common rows alone; `FourWordsTableTest.theClockGuessesForWhoeverIsAway` |
+| Both are away | the table rests | words4_live.test.ts: both are away: the table rests; one has stopped and the other is away: the app brings it to its end |
+| No timer | nobody is hurried, nobody is woken by a guess | words4_live.test.ts: without a timer nobody is hurried and nobody is woken by a guess; who has stopped may nudge after a day |
+| The start | with both at the table it begins for both in the same second; nobody can guess before | words4_live.test.ts: with both at the table it begins for both in the same second, also without a timer; nobody can guess before |
+| Another round | Hushword again, four words if the switch still says so | `FourWordsTableTest.aWholeGameBetweenTwo` |
+| The service starts anew in the middle | the same rows, the same finders | words4_live.test.ts: the service starts anew in the middle: the same rows, the same finders, and it goes on |
+| A damaged snapshot | refused, never a crash | words4.test.ts: a snapshot that does not fit together is refused, and none can crash the service |
+
+## The phone
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The app is ended in the middle and opened again | the same rows; letters of the other one come again | fourwords:bot |
+| The line is cut on the phone while a guess is sent | it goes when the line is back, once | `FourWordsTableTest.aGuessDuringALostLineCountsOnce`; fourwords:line |
+| 320 dp wide; the largest text; lying down; tablet; half a screen | four words, the loom and the keys inside the page, no word broken or cut | `FourWordsTest.onTheSmallestPhone`; `FourWordsTest.onTheSmallestPhoneWithTheLargestText`; `FourWordsTest.withTheLargestText`; `FourWordsTest.lyingDown`; `FourWordsTest.onATablet`; `FourWordsTest.inHalfAScreen` |
+| Any size in between | no part of the board stands on another | `FourWordsTest.nothingOverlapsAtAnySize` |
+| In a voice or video call | faces and the whole board together, as large as the other games | `TableRoomTest.phone`; `TableRoomTest.smallPhone`; fourwords:call |
+| Dark | the same in dark | `FourWordsTest.allStatesByDayAndNight` |
+| A touch during a reveal | the scene ends at once, its sound too; typing goes on meanwhile | `FourWordsTest.aRevealNeverHoldsAnybodyUp` |
+| Movement off | every step of the reveal is told by what stands at its end | `FourWordsTest.allStatesByDayAndNight` |
+| Several guesses while one is being shown | each word has its own reveal; the points count when they arrive | `FourWordsTest.twoRevealsAtOnce` |
+| Screen reader | the four words, their rows, finders and the letters of the other one are said; their typing only as a state, not as news with each letter | `FourWordsTest.whoDoesNotSeeTheBoardHearsAllOfIt` |
+| A keyboard is attached | letters, Enter, Backspace, and left and right for the words | PHONE: a real keyboard; the keys go the same way as the touched ones |
+| How the light, the sound and the touch of a reveal feel | tied, looped and falling thread, each with a sound of its own | PHONE: on the owner's phone; the emulator has no sound and no vibration |

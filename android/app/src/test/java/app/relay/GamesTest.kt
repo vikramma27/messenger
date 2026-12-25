@@ -211,6 +211,9 @@ open class GamesTest {
         assertEquals("nobody else hears of it", rev to false, table().rev to other.e.settings.value.gameHints)
         rule.tap("Hints")
         until("no hints") { !e.settings.value.gameHints }
+        assertEquals("four words are the rule for two", true, table().four)
+        rule.tap("Four words at once") // the host chooses the game with one word
+        until("one word") { table().four == false }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
         fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }

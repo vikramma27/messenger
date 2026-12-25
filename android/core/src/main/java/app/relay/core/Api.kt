@@ -248,8 +248,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
     /** [clock]: seconds for a turn, 0 no timer ("quick" for a service that does not know the timer yet). */
     suspend fun createRoom(kind: String, clock: Int = 0): Room = ask("POST", "/v1/rooms", buildJsonObject { put("kind", kind); if (kind == "words") put("four", true); if (clock > 0) { put("clock", clock); put("quick", true) } })
     suspend fun room(id: String): Room = get("/v1/rooms/$id")
-    /** [four]: this app knows Hushword with four words; the service plays them only when everybody's app does. */
-    suspend fun joinRoom(id: String, secret: String): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); put("four", true) })
+    /** [four]: this app knows Hushword with four words; the service plays them only when everybody's app does (an older one says nothing of it). */
+    suspend fun joinRoom(id: String, secret: String, four: Boolean = true): Room = ask("POST", "/v1/rooms/$id/join", buildJsonObject { put("secret", secret); if (four) put("four", true) })
     suspend fun roomOp(id: String, op: String, seat: Int = 0): Room = ask("POST", "/v1/rooms/$id/$op", buildJsonObject { put("seat", seat) })
     /** With the helpers and the twist of this game, or by the plain rules. Only before the start. */
     suspend fun setRoom(id: String, twist: Boolean): Room = ask("POST", "/v1/rooms/$id/set", buildJsonObject { put("twist", twist) })

@@ -337,7 +337,7 @@ fun finishOf(kind: String, result: kotlinx.serialization.json.JsonObject?, names
     val title = outcome(kind, result, names)
     val ranks = result.ints("ranks")
     return when {
-        won.isEmpty() -> Finish(Mood.DRAW, seatDye(ranks.getOrElse(0) { 0 }), seatDye(ranks.getOrElse(1) { 1 }), title, if (kind == "words") "The word kept its secret." else "Even, this time.")
+        won.isEmpty() -> Finish(Mood.DRAW, seatDye(ranks.getOrElse(0) { 0 }), seatDye(ranks.getOrElse(1) { 1 }), title, when (kind) { "words" -> "The word kept its secret."; FOUR -> "The words kept their secret."; else -> "Even, this time." })
         me in won -> Finish(Mood.WIN, seatDye(me), seatDye(won.firstOrNull { it != me } ?: me), title, win)
         else -> Finish(Mood.LOSS, seatDye(won.first()), seatDye(won.first()), title, if (me >= 0) "Well played." else win)
     }

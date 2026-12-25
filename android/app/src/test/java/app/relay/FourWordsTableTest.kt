@@ -1,0 +1,286 @@
+package app.relay
+
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Event
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Room
+import app.relay.core.befriend
+import app.relay.core.online
+import app.relay.core.until
+import app.relay.games.Draft
+import app.relay.games.action
+import app.relay.games.cloths
+import app.relay.games.int
+import app.relay.games.objs
+import app.relay.games.str
+import app.relay.ui.Page
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Hushword for two with the real service as referee: one plays by touch, the other over their own connection. */
+@RunWith(RobolectricTestRunner::class)
+class FourWordsTableTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val nav get() = rule.activity.nav!!
+    private lateinit var relay: Relay
+    private lateinit var other: Phone
+    private val heard = CopyOnWriteArrayList<Event.Signal>()
+    private var listen: Thread? = null
+
+    @Before fun setUp() {
+        relay = Relay()
+        other = runBlocking { relay.join("Contact", "contact_one") }
+        runBlocking {
+            until("engine") { e.ready.value }
+            e.wanted.value = true
+            e.account.join(relay.door(), "local_user", "Local User")
+            app.phone.online()
+            befriend(app.phone, other)
+            e.save { it.copy(introDone = true) }
+        }
+        rule.see("Chats")
+        listen = Thread { runCatching { runBlocking { other.e.events.collect { if (it is Event.Signal) heard += it } } } }.apply { isDaemon = true; start() }
+    }
+    @After fun tearDown() { listen?.interrupt(); other.close(); app.phone.close(); relay.close() }
+
+    private fun tables() = app.graph.tables.rooms.value
+    private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) =
+        try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what: ${tables()}. There is: ${rule.words()}", x) }
+    private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
+
+    /** Both at a running table: this person has its page open, the other one says they are there. */
+    private fun game(clock: Int = 0): Room {
+        val t = rule.work { app.graph.tables.create("words", clock).also { other.e.net().joinRoom(it.id, it.secret) } }
+        go(Page.Game(t.id)); other.e.net().at(t.id)
+        until("both here") { tables()[t.id]?.here == listOf(0, 1) }
+        rule.tap("Start the game")
+        until("it has begun") { tables()[t.id]?.let { it.status == "playing" && it.startsIn <= 0 || it.status == "playing" && it.got > 0 && app.relay.core.mono() > it.got + it.startsIn } == true }
+        assertTrue("four words", now(t.id).fourWords)
+        return now(t.id)
+    }
+    private fun now(id: String) = tables().getValue(id)
+    private fun their(id: String) = runBlocking { other.e.net().room(id) }
+
+    private fun described(part: String) = rule.onAllNodes(hasContentDescription(part, substring = true)).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }
+    private fun cloth(n: Int) = described("Word $n: ").firstOrNull { it.startsWith("Word $n: ") } ?: "no cloth $n: ${rule.words()}"
+    private fun loom() = rule.onAllNodes(hasTestTag("loom")).fetchSemanticsNodes(false).single().config[SemanticsProperties.ContentDescription].single()
+    private fun press(name: String) {
+        val n = rule.onAllNodes(hasContentDescription(name, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes(false).firstOrNull { val d = it.config[SemanticsProperties.ContentDescription].first(); if (name.length == 1) d == name || d.startsWith("$name,") else d.startsWith(name) }
+            ?: throw AssertionError("nothing to press: $name. There is: ${rule.words()}")
+        rule.runOnUiThread { n.config[SemanticsActions.OnClick].action!!.invoke() }; rule.waitForIdle()
+    }
+    private fun type(word: String) = word.uppercase().forEach { press("$it") }
+    private fun titles() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.map { it.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() }
+
+    /** Everyday words of the game; a word that all rows of a cloth allow. */
+    private val everyday: List<String> by lazy {
+        val text = File(System.getProperty("relay.server")!!).parentFile!!.resolve("src/games/wordlist.ts").readText()
+        text.substringAfter("export const ANSWERS").substringBefore("export const MORE").let { Regex("\"([a-z]+)\"").findAll(it).joinToString("") { m -> m.groupValues[1] } }.chunked(5)
+    }
+    private fun fit(t: Room, n: Int, skip: Int = 0): String {
+        val w = cloths(t.game!!)[n]
+        val all = everyday.filter { a -> w.rows.all { r -> if (r.lamp) a[r.pos] == r.letter else Woven.marks(r.word, a) == r.marks } }
+        return all.getOrNull(skip % all.size.coerceAtLeast(1)) ?: throw AssertionError("no everyday word fits ${w.rows.map { it.word to it.marks }}")
+    }
+
+    // ---- a whole game
+
+    /** From the lobby to the end: letters are seen while they are typed, both ways; both play at once; the points are the service's; the closing page says who found what; and another round is four words again. */
+    @Test fun aWholeGameBetweenTwo() {
+        val t = game()
+        rule.shot("four-start")
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(2, "cr").number) }
+        until("their letters") { cloth(3).endsWith("Contact is typing here") }
+        rule.shot("four-typing")
+        type("sto")
+        until("mine are told") { heard.any { it.room == t.id && it.what == "draft" && it.value == Draft(0, "sto").number } }
+        repeat(3) { press("Delete the last letter") }
+        var n = 0
+        while (now(t.id).status == "playing" && n < 30) {
+            val k = cloths(now(t.id).game!!).firstOrNull { it.open }?.n ?: break
+            val rev = now(t.id).rev
+            if (n % 2 == 0) { press("Word ${k + 1}: "); type(fit(now(t.id), k, n)); press("Send the guess") } else runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", k); put("word", fit(now(t.id), k, n)) }) }
+            until("the row is there") { now(t.id).rev > rev }
+            if (n == 5) rule.shot("four-middle")
+            n++
+        }
+        until("the end") { now(t.id).status == "done" }
+        val a = now(t.id).game!!; val b = their(t.id).game!!
+        assertEquals("both see the same", a.objs("players").map { it.toString() }, b.objs("players").map { it.toString() })
+        assertEquals("the points are those of the rows", cloths(a).flatMap { it.rows }.groupBy { it.by }.mapValues { x -> x.value.sumOf { it.points } }.filterValues { it > 0 }, a.objs("players").associate { it.int("seat") to it.int("points") }.filterValues { it > 0 })
+        rule.see("Play again")
+        val said = rule.words()
+        assertTrue("the closing page: $said", Regex("\\d+ words? \u00b7 \\d+ letters? found \u00b7 \\d+ placed").containsMatchIn(said))
+        assertEquals("nothing stands crooked", emptyList<String>(), rule.crooked())
+        rule.shot("four-end")
+        assertEquals("counted between the two as Hushword", listOf("words"), now(t.id).duels!!.map { it.kind })
+        rule.tap("Play again")
+        rule.see("Four words at once")
+        assertEquals("the next round is Hushword in its lobby", "words", now(t.id).plays)
+    }
+
+    /** Against the app: it shows what it types before it sends it, and what it sends is that. */
+    @Test fun theComputerTypesWhereOneCanSeeIt() {
+        go(Page.NewGame("words"))
+        rule.see("Four words at once, on shared rows")
+        rule.tap("Play against the app"); rule.see("Four words at once"); rule.tap("Start the game")
+        until("it has begun") { tables().values.any { it.fourWords } }
+        val id = tables().values.first { it.fourWords }.id
+        var typed: Draft? = null
+        until("it types", 40) { app.graph.tables.drafts.value[id]?.get(1)?.let { Draft.of(it) }?.takeIf { it.word.length == 5 }?.also { typed = it } != null }
+        until("and sends that", 40) { cloths(now(id).game!!)[typed!!.cloth].rows.any { it.by == 1 && it.word == typed!!.word } }
+        rule.shot("four-computer")
+        rule.tap("Stop looking for the words"); rule.tap("Stop")
+        until("it goes on alone and comes to the end", 60) { now(id).status == "done" }
+        rule.see("Play again")
+    }
+
+    // ---- the line
+
+    /** The line breaks while both type: the other one's letters go (nothing is known of them), mine stay; when it is back both are seen again. */
+    @Test fun lettersComeBackAfterALostLine() {
+        val t = game()
+        type("cra")
+        until("mine are told") { heard.any { it.value == Draft(0, "cra").number } }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(3, "li").number) }
+        until("theirs are seen") { cloth(4).endsWith("Contact is typing here") }
+        relay.down()
+        rule.see("Offline. The game goes on when you are back.")
+        until("nothing is said of what is not heard") { "typing" !in cloth(4) }
+        type("n")
+        heard.clear()
+        relay.up(); e.kick(); other.e.kick()
+        until("mine are told anew", 40) { other.e.net().at(t.id); heard.any { it.value == Draft(0, "cran").number } }
+        until("and theirs are asked for", 40) { heard.any { it.what == "draft" && it.value == -1 } }
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(3, "lig").number) }
+        until("theirs are seen again") { cloth(4).endsWith("Contact is typing here") }
+        assertTrue(loom(), loom().endsWith("You are typing: C R A N."))
+    }
+
+    /** However quickly somebody types: at most four signs in any second, the newest always arrives, and it is said once more when the hands rest. */
+    @Test fun quickTypingIsToldWithFewSigns() {
+        val t = game()
+        kotlinx.coroutines.runBlocking { delay(1500) }; heard.clear()
+        val at = CopyOnWriteArrayList<Long>(); val watch = Thread { runCatching { runBlocking { other.e.events.collect { if (it is Event.Signal && it.what == "draft") at += System.nanoTime() / 1_000_000 } } } }.apply { isDaemon = true; start() }
+        rule.work { repeat(60) { k -> app.graph.tables.draft(t.id, Draft(1, "abcde".take(k % 6)).number); delay(25) }; app.graph.tables.draft(t.id, Draft(1, "zebra").number) }
+        until("the newest, twice") { heard.count { it.value == Draft(1, "zebra").number } >= 2 }
+        watch.interrupt()
+        assertTrue("few signs: $at", at.indices.none { i -> at.count { it in at[i] until at[i] + 1000 } > 5 }) // four, and one that the network pushed closer
+        assertEquals("the last word is the true one", Draft(1, "zebra").number, heard.last { it.what == "draft" }.value)
+    }
+
+    /** A guess sent while the line is away goes when it is back, and counts once. */
+    @Test fun aGuessDuringALostLineCountsOnce() {
+        val t = game()
+        relay.down()
+        rule.see("Offline. The game goes on when you are back.")
+        type("house"); press("Send the guess")
+        until("it waits") { t.id in app.graph.tables.pending.value }
+        relay.up(); e.kick(); other.e.kick()
+        until("it is there", 40) { cloths(now(t.id).game!!)[0].rows.size == 1 }
+        assertEquals(listOf("house"), cloths(their(t.id).game!!)[0].rows.map { it.word })
+    }
+
+    /** The same guess from both in the same moment: one row; whoever was second reads who tried it, and loses nothing. */
+    @Test fun theSameGuessInTheSameMoment() {
+        val t = game()
+        type("house")
+        runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "house") }) }
+        press("Send the guess") // this phone may know of their row already, or not yet
+        until("their row") { cloths(now(t.id).game!!)[0].rows.size == 1 }
+        rule.waitForIdle()
+        assertTrue("said why: ${rule.words()}", "Contact tried HOUSE here already" in rule.words() || "This word was tried here already." in rule.words())
+        assertTrue("the letters are still there: ${loom()}", loom().endsWith("You are typing: H O U S E."))
+        assertEquals(1, cloths(their(t.id).game!!)[0].rows.size)
+    }
+
+    // ---- people come and go
+
+    /** The other one's page is closed: their letters go at once; they are back when the page is opened again. */
+    @Test fun lettersOfSomebodyWhoClosesTheTableGo() {
+        val t = game()
+        runBlocking { other.e.net().tell(t.id, "draft", Draft(1, "sho").number) }
+        until("theirs") { cloth(2).endsWith("Contact is typing here") }
+        other.e.net().at("")
+        until("gone") { "typing" !in cloth(2) }
+    }
+
+    @Test fun theOtherOneLeavesAndThisPersonHasWon() {
+        val t = game()
+        runBlocking { other.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "house") }); other.e.net().leaveRoom(t.id) }
+        rule.see("You won")
+        assertEquals("done", now(t.id).status)
+    }
+
+    /** One stops: the other hears it at the table and goes on; the words stay hidden from whoever has stopped until the end. */
+    @Test fun oneStopsTheOtherGoesOn() {
+        val t = game()
+        runBlocking { other.e.net().play(t.id, action("stop")) }
+        rule.see("Contact has stopped. You play on.")
+        assertFalse("nothing is told to them", their(t.id).game!!.objs("cloths").any { it.str("answer").isNotEmpty() })
+        type("house"); press("Send the guess")
+        until("I play on") { cloths(now(t.id).game!!)[0].rows.size == 1 }
+        rule.tap("Stop looking for the words"); rule.tap("Stop")
+        until("the end") { now(t.id).status == "done" }
+        rule.see("Left open")
+    }
+
+    /** An app that does not know four words sits down: the lobby says what will be played, and it is one word. */
+    @Test fun withAnOlderAppItIsOneWord() {
+        val t = rule.work { app.graph.tables.create("words") }
+        rule.work { other.e.net().joinRoom(t.id, t.secret, four = false) }
+        go(Page.Game(t.id))
+        rule.see("The app of Contact is older and does not know four words. You play for one word.")
+        rule.shot("four-old-app")
+        rule.tap("Start the game")
+        until("one word") { now(t.id).status == "playing" }
+        assertEquals("words", now(t.id).plays)
+        rule.see("Send the guess")
+        assertTrue("today's board: ${rule.words()}", described("in your hand").isEmpty())
+    }
+
+    // ---- the clock
+
+    /** With a timer: the app guesses for whoever lets it run out, and says so; the board goes on for the other. */
+    @Test fun theClockGuessesForWhoeverIsAway() {
+        relay.down()
+        val f = File(relay.dir, "config.json")
+        val o = Json.parseToJsonElement(f.readText()).jsonObject
+        f.writeText(JsonObject(o + ("vars" to JsonObject(listOf("CLOCK_SECOND_MS" to "150", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "COUNT_IN_MS" to "500").associate { it.first to JsonPrimitive(it.second) }))).toString())
+        relay.up(); e.kick(); other.e.kick(); runBlocking { app.phone.online(); other.online() }
+        val t = game(clock = 10)
+        until("a guess for somebody", 40) { cloths(now(t.id).game!!).any { it.rows.isNotEmpty() } }
+        rule.shot("four-clock")
+        runBlocking { delay(500) }
+        assertTrue("still running", now(t.id).status == "playing")
+    }
+}

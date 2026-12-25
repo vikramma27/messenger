@@ -4,7 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -192,7 +196,7 @@ private fun finders(): (Int) -> Dye {
  * player, whose letters come all at once.
  */
 @Composable
-private fun lettersOf(target: Draft?, slow: Boolean): Draft? {
+internal fun lettersOf(target: Draft?, slow: Boolean): Draft? {
     val still = Ui.still
     var shown by remember { mutableStateOf(target) }
     LaunchedEffect(target, still) {
@@ -570,7 +574,7 @@ private fun Board(
 @Composable
 private fun rememberBreath(on: Boolean): () -> Float {
     if (!on) return { 0.5f }
-    val x = androidx.compose.animation.core.rememberInfiniteTransition(label = "at work").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "at work")
+    val x = rememberInfiniteTransition(label = "at work").animateFloat(0f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "at work")
     return { x.value }
 }
 

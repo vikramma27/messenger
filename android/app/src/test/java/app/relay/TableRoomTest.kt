@@ -205,6 +205,7 @@ class TableRoomTest {
             "homeward-four" to h.getValue("ludo-middle").human(),
             "beadfall" to b.getValue("bead-middle").human(),
             "hushword" to w[1].second.human(),
+            "hushword-four" to Woven.table(71, Woven.game(Woven.MIDDLE)).human(),
             "shades" to s.getValue("shades-choose").human(),
             "finale" to h.getValue("ludo-won").human(),
         )

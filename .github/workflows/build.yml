@@ -9,14 +9,14 @@ on:
       pin: { description: "Key of that service (it prints it)", default: "" }
       quick: { description: "Only the app, without the tests", type: boolean, default: false }
       check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest; or files of the service's tests: test/words.test.ts test/api.test.ts", default: "" }
-      play: { description: "Plays built apps on an emulator without a window, by touch, against the live service: steps such as e2e:connect,talk games:alone,ludo new:lock,sounds", default: "" }
+      play: { description: "Plays built apps on an emulator without a window, by touch, against the live service, or against this branch's own when the build was made with server 10.0.2.2:PORT: steps such as e2e:connect,talk games:alone,ludo new:lock,sounds", default: "" }
       build: { description: "For play: number of the Build run whose apps are played", default: "" }
       size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
       dark: { description: "For play: at night", type: boolean, default: false }
       android: { description: "For play: which Android the phone has, as its number (26 is Android 8, the oldest this app runs on)", default: "36" }
       repro: { description: "Only build the app twice and compare (with: metadata writes the dependency checksums)", default: "" }
 permissions: { contents: read }
-concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}", cancel-in-progress: true }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}-${{ inputs.server }}-${{ inputs.quick }}-${{ inputs.check != '' }}-${{ inputs.play }}-${{ inputs.size }}-${{ inputs.dark }}-${{ inputs.android }}-${{ inputs.repro }}", cancel-in-progress: true }
 
 jobs:
   service:
@@ -133,6 +133,18 @@ jobs:
         run: |
           if [ -n "$GS" ]; then printf %s "$GS" > android/app/google-services.json; echo "wake-up signal: set up for the app"
           else echo "wake-up signal: not set up (the app keeps its own line with its quiet notification)"; fi
+      - name: A service of its own for a try-out (server 10.0.2.2:PORT without a pin), whose key is made here and lives one day
+        if: ${{ inputs.server && !inputs.pin }}
+        run: |
+          mkdir service && cd service
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out tls-key.pem
+          openssl req -x509 -new -key tls-key.pem -subj "/CN=private relay" -days 7 -out tls-cert.pem
+          printf '{"name":"Try-out","listen":"127.0.0.1:%s","publicHost":"%s"}' "${SERVER##*:}" "$SERVER" > config.json
+          echo "OWN_PIN=$(openssl pkey -in tls-key.pem -pubout -outform der | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')" >> "$GITHUB_ENV"
+        env: { SERVER: "${{ inputs.server }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ inputs.server && !inputs.pin }}
+        with: { name: service, path: service, retention-days: 1 }
       - name: App
         working-directory: android
         env:
@@ -141,7 +153,7 @@ jobs:
           RELAY_SIGN_ALIAS: ${{ secrets.SIGN_ALIAS }}
           KEYSTORE: ${{ secrets.SIGN_KEYSTORE }}
           TEST_SERVER: ${{ inputs.server }}
-          TEST_PIN: ${{ inputs.pin }}
+          TEST_PIN: ${{ inputs.pin || env.OWN_PIN }}
         run: |
           if [ -n "$KEYSTORE" ]; then printf %s "$KEYSTORE" | base64 -d > /tmp/release.jks; else unset RELAY_SIGN_FILE; fi
           # Two apps at once, one of them made small by R8: with the 3 GB of gradle.properties packing stood still or failed without a word (24 Dec). This machine has 16.
@@ -212,10 +224,18 @@ jobs:
     env: { GH_TOKEN: "${{ github.token }}", OUT: "${{ github.workspace }}/pictures", AVD: phone, ANDROID_AVD_HOME: /home/runner/.android/avd, STEPS: "${{ inputs.play }}", BUILD: "${{ inputs.build }}", SIZE: "${{ inputs.size }}", DARK: "${{ inputs.dark }}", IMAGE: "system-images;android-${{ inputs.android }};google_apis;x86_64" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: 24, cache: npm, cache-dependency-path: cloud/package-lock.json }
       - name: The apps
         run: |
-          gh run download "$BUILD" -n app -D dist
-          gh run download "$BUILD" -n app-second -D second
+          if gh run download "$BUILD" -n service -D service 2> /dev/null; then # built for a service of its own: this branch's, on this machine
+            gh run download "$BUILD" -n app-test -D dist; mkdir -p second; mv dist/*-debug.apk second/
+            (cd cloud && npm ci > /dev/null && nohup node dev-server.mjs serve --data ../service > ../service.log 2>&1 &)
+            for i in $(seq 60); do [ -f service/runtime.json ] && break; sleep 2; done; [ -f service/runtime.json ] || { tail -20 service.log; exit 1; }; echo "the service of this branch is running"
+          else
+            gh run download "$BUILD" -n app -D dist
+            gh run download "$BUILD" -n app-second -D second
+          fi
           ls -l dist second
       - name: The phone
         run: |
