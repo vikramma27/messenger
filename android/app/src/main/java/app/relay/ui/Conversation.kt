@@ -61,8 +61,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingConfig
@@ -140,9 +138,6 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     var lit by remember { mutableStateOf(jump) }
     val w = rememberSaveable(saver = Writing.saver) { Writing(start.draft).apply { named += Writing.pairs(start.names) } } // also the answer or the change in progress, after the lock or turning
     LaunchedEffect(w) { w.reread { g -> a.engine.tx { message(g) } } }
-    // A hidden chat closes when the app goes, as its list does; not for the camera or a picker opened from here.
-    val host = LocalHost.current
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (x.chat.locked && host != null && !a.graph.lock.tripping && !host.isChangingConfigurations) nav.home() }
     // The answered message was deleted meanwhile, here or by its sender: the bar goes too (a status answered is not a message).
     val answering = w.reply?.guid
     LaunchedEffect(answering) {
@@ -216,7 +211,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
     }
     fun pick(m: MessageItem) { picked = if (m.message.guid in picked) picked - m.message.guid else picked + (m.message.guid to m) }
     val hand = remember(chat) { Handover() } // a message that comes out of a worked thread takes its place
-    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) }) }
+    val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) }) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
     BackHandler(seeking && picked.isEmpty()) { seeking = false }
 
@@ -269,7 +264,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
                         if (newDay) DayMark(m.message.at)
                         if (mark) NewMark(start.fresh, if (s.ai && !x.chat.locked && start.fresh >= MANY) { { a.graph.assistant.about(chat, x.shown, start.fresh); nav.home(); nav.tab = Spot.ASSISTANT } } else null)
                         if (m.message.kind == MessageKind.NOTICE) SystemLine(m.message, thread)
-                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply && writable(x) && (admin || !Everyone.quiet(x.chat.everyone)))
+                        else Bubble(m, Run(newDay || mark || !near(older), !near(newer) || newer != null && day(newer.at) != day(m.message.at)), thread, m.message.guid in picked, picked.isNotEmpty(), lit == m.message.guid, s.swipeReply, closed = !writable(x) || !admin && Everyone.quiet(x.chat.everyone))
                     }
                 }
             }
@@ -288,7 +283,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
             } else Closed(x)
         }
     }
-    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick) }
+    actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
     files?.let { all -> SendPage(chat, all, asDocs, w.text.text.toString(), w.reply, { if (shot) all.forEach(::drop) else all.forEach { hold(context, it, false) }; shot = false; files = null }, onFailed = { t -> if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t) }) { if (!shot) all.forEach { hold(context, it, false) }; files = null; shot = false; w.done() } }
 }
@@ -421,7 +416,7 @@ private fun Replies(chat: String, guid: String, onPick: (String) -> Unit) {
 private val QUICK = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
-private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit) {
+private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Thread, onClose: () -> Unit, onEdit: (Message) -> Unit, onPick: (MessageItem) -> Unit, onInsert: (String) -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
@@ -438,7 +433,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         "remind" -> return RemindSheet(m, chat.chat.id, onClose)
         "pin" -> return PinSheet(m, onClose)
         "delete" -> return DeleteAsk(listOf(x), m.mine || chat.chat.kind == ChatKind.GROUP && admin, onClose) { onClose() }
-        "ai" -> return app.relay.ui.AssistSheet(m, onClose)
+        "ai" -> return app.relay.ui.AssistSheet(m, onClose) { t -> onClose(); onInsert(t) }
     }
     val saver = rememberSaver()
     Sheet(onClose) {
@@ -490,7 +485,7 @@ private fun DeleteAsk(all: List<MessageItem>, may: Boolean, onNo: () -> Unit, on
     }
 }
 
-private fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
+internal fun forwards(m: Message) = m.kind == MessageKind.TEXT || m.kind == MessageKind.PLACE || m.kind == MessageKind.CARD
 
 @Composable
 private fun PickBar(all: List<MessageItem>, mayPin: Boolean, admin: Boolean, name: (String) -> String, onDone: () -> Unit) {
@@ -554,8 +549,9 @@ fun rememberSaver(): Saver {
     fun fileName(f: FileRow) = f.name.ifEmpty { (when (f.kind) { FileKind.IMAGE -> "photo"; FileKind.VIDEO -> "video"; FileKind.VOICE -> "voice"; else -> "file" }) + "-${f.id}." + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(f.mime) ?: "bin") }
     suspend fun write(f: FileRow, u: Uri) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw java.io.IOException()).use { o -> a.engine.media.open(f).use { it.copyTo(o, 1 shl 16) } } }
     fun unmake(u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { u -> a.graph.lock.returned(u != null); all.firstOrNull()?.let { f -> if (u != null) a.run { say(if (saveAll(listOf(f), { u }, { f, u -> write(f, u) }, { unmake(it) }) == 1) "Saved" else "It could not be saved.") } } }
     val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { t ->
+        a.graph.lock.returned(t != null)
         if (t != null) a.run {
             val folder = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t))
             val list = all
@@ -563,7 +559,9 @@ fun rememberSaver(): Saver {
             say(savedWords(n, list.size))
         }
     }
-    return remember { Saver({ all = listOf(it); one.launch(fileName(it)) }, { all = it; many.launch(null) }) }
+    // Choosing where to is a trip out and back: neither the lock nor the closing of a hidden chat may come between.
+    fun away(go: () -> Unit) { a.graph.lock.trip(); try { go() } catch (x: android.content.ActivityNotFoundException) { a.graph.lock.stayed(); a.say("This phone has no app to choose a place for files.") } }
+    return remember { Saver({ all = listOf(it); away { one.launch(fileName(it)) } }, { all = it; away { many.launch(null) } }) }
 }
 
 /** The app's own small sounds, only if the phone is not on silent. */

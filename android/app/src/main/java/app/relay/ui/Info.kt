@@ -104,7 +104,7 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     val call = rememberCaller()
     val friend = p.bond == Bond.FRIEND
-    var edit by remember { mutableStateOf(false) }
+    var edit by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var block by remember { mutableStateOf(false) }
     var drop by remember { mutableStateOf(false) }
     var play by remember { mutableStateOf(false) }
@@ -161,9 +161,9 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
 @Composable
 private fun EditContact(p: Contact, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
-    var alias by remember { mutableStateOf(p.alias.orEmpty()) }
-    var label by remember { mutableStateOf(p.labels) }
-    var note by remember { mutableStateOf(p.note) }
+    var alias by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(p.alias.orEmpty()) }
+    var label by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(p.labels) }
+    var note by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(p.note) }
     Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(14.dp)) {
         Say("About this contact", Type.title)
         Field(alias, { alias = it.take(60) }, "Your name for them", hint = p.name.ifEmpty { p.handle }, keyboard = KeyboardOptions(KeyboardCapitalization.Words))

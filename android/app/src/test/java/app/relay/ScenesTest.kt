@@ -1,0 +1,132 @@
+package app.relay
+
+import android.provider.Settings.Global
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Online
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Theme
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Page
+import app.relay.ui.Spot
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The scenes of the quiet pages: the games unroll from their cord and play a little, the threads of the chats run through the
+ * assistant's eye, and under a short list of chats they run on to the pencil. Everything can be used from the first moment,
+ * comes to rest, and stands still at once for whoever wants no movement.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ScenesTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val app get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = app.phone.e
+    private val nav get() = rule.activity.nav!!
+    private val games = listOf("Hushword", "Beadfall", "Homeward", "Shades")
+    private lateinit var relay: Relay
+    private val folk = ArrayList<Phone>()
+
+    /** The test phone stands still otherwise; it is told before the app starts. */
+    init { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) }
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true) } }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { folk.forEach(Phone::close); app.phone.close(); relay.close() }
+
+    private fun meet(vararg names: String) = names.forEach { n ->
+        val p = rule.work { relay.join(n, n.lowercase().replace(' ', '_') + "_one") }; folk += p
+        rule.work { befriend(app.phone, p); val g = p.e.chats.send(e.me.value!!.id, "Good morning"); until("it arrives") { e.dao.message(g) != null } }
+    }
+    private fun at(s: Spot) = rule.runOnUiThread { nav.home(); nav.tab = s }
+    /** Pictures while it moves, at these times after the page was opened. */
+    private fun film(name: String, open: () -> Unit, vararg times: Long) {
+        rule.mainClock.autoAdvance = false
+        open(); rule.waitForIdle(); var now = 0L
+        for (t in times) { rule.mainClock.advanceTimeBy(t - now); now = t; rule.shot("$name-$t") }
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+    }
+    private fun look(dark: Boolean, still: Boolean = false) = rule.work { e.save { it.copy(theme = if (dark) Theme.DARK else Theme.LIGHT, reduceMotion = still) } }
+
+    @Test fun theGamesUnrollFromTheirCord() {
+        look(false)
+        film("scene-play", { at(Spot.PLAY) }, 250, 500, 750, 1000, 1500, 2600, 4200, 4800, 5400)
+        games.forEach { rule.see(it) }
+        rule.shot("scene-play-rest")
+        // The second visit: they hang already.
+        at(Spot.CHATS); rule.waitForIdle()
+        film("scene-play-again", { at(Spot.PLAY) }, 300, 600)
+        look(true); rule.waitForIdle(); rule.shot("scene-play-dark")
+    }
+
+    /** Nobody waits for the show: a game can be opened while its cloth is still coming down. */
+    @Test fun aGameOpensWhileItsClothStillUnrolls() {
+        look(false)
+        rule.mainClock.autoAdvance = false
+        at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
+        rule.onAllNodes((hasText("Homeward") or hasContentDescription("Homeward")) and hasClickAction()).onLast().performClick()
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        assertEquals(Page.NewGame("ludo"), nav.stack.last())
+        rule.see("Bring your four pieces"); rule.shot("scene-new-game")
+    }
+
+    @Test fun whoWantsNoMovementSeesTheGamesAtOnce() {
+        look(false, still = true)
+        rule.work { until("the line to the service stands") { e.online.value == Online.ON } } // the note about it would go meanwhile
+        rule.mainClock.autoAdvance = false
+        at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(400)
+        rule.shot("scene-play-still")
+        val then = rule.words(); rule.mainClock.advanceTimeBy(8_000)
+        assertEquals("nothing changes any more", then, rule.words())
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theGamesOnASmallPhone() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-small") }
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theGamesOnATablet() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-tablet") }
+    @Config(fontScale = 2f) @Test fun theGamesInLargeText() { look(false); at(Spot.PLAY); games.forEach { rule.see(it) }; rule.shot("scene-play-large-text") }
+
+    @Test fun theThreadsOfTheChatsRunThroughTheEye() {
+        meet("Contact", "Host", "Guest")
+        look(false); rule.work { e.save { it.copy(ai = true) } }
+        film("scene-spindle", { at(Spot.ASSISTANT) }, 300, 600, 900, 1500)
+        rule.see("Ask your chats"); rule.see("Sum up a chat"); rule.shot("scene-spindle-rest")
+        rule.write("Ask about your chats", "Good morning"); rule.tap("Send")
+        rule.see("Good morning"); rule.waitForIdle(); rule.shot("scene-spindle-answered")
+        rule.gone("Ask your chats") // the page is there for the answer now
+        look(true); rule.waitForIdle(); rule.shot("scene-spindle-dark")
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-small") }
+    @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-large-text") }
+
+    @Test fun theThreadsOfAFewChatsRunOnToThePencil() {
+        look(false)
+        meet("Contact"); rule.see("Contact"); rule.waitForIdle(); rule.shot("scene-ends-1")
+        rule.see("Bring somebody in")
+        meet("Host"); rule.see("Host"); rule.waitForIdle(); rule.shot("scene-ends-2")
+        meet("Guest"); rule.see("Guest"); rule.gone("Bring somebody in"); rule.waitForIdle(); rule.shot("scene-ends-3")
+        at(Spot.CALLS); rule.waitForIdle()
+        at(Spot.CHATS); rule.waitForIdle()
+        look(true); rule.waitForIdle(); rule.shot("scene-ends-dark")
+        // The decoration takes no touch from what lies below it, and the pencil still opens its sheet.
+        rule.tap("New chat"); rule.see("Show my invitation")
+        assertTrue(rule.words().contains("New group"))
+    }
+}

@@ -172,6 +172,13 @@ private fun Pages(host: MainActivity, door: Door?) {
         }
         host.door.value = null
     }
+    // Everything of a hidden chat closes when the app goes, whatever page lies on top; not for the camera or a picker opened from there.
+    val secret by remember { acts.dao.hiddenChatsFlow() }.collectAsStateWithLifecycle(emptyList(), minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+        if (host.isChangingConfigurations || acts.graph.lock.tripping) return@LifecycleEventEffect
+        val under = stack.dropLast(1).any { it is Page.Archive && it.locked } // the list of hidden chats itself closes and asks again
+        if (under || stack.any { (it as? Page)?.ofChat in secret }) nav.home()
+    }
     // Reminders that came while the phone could not show them are told once, when the app is open again.
     val untold by remember { acts.dao.untoldFlow() }.collectAsStateWithLifecycle(0)
     LaunchedEffect(untold) {

@@ -140,7 +140,7 @@ fun TogetherPage(chat: String) {
     val nudges by remember { a.dao.nudgesFlow(chat) }.collectAsStateWithLifecycle(null)
     val seen by remember { a.dao.seenOfChatFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val refused by remember { a.engine.together.refusedFlow(chat) }.collectAsStateWithLifecycle(false)
-    var new by remember { mutableStateOf(false) }
+    var new by rememberSaveable { mutableStateOf(false) }
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     val members by remember(chat) { a.dao.peopleFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     fun name(id: String) = everyone.find { it.id == id }?.shown
@@ -203,8 +203,8 @@ fun TogetherPage(chat: String) {
 fun NewSharedSheet(chat: String, start: Int = Shared.LIST, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
     val nav = LocalNav.current
-    var t by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf(start) }
+    var t by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var kind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(start) }
     Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
         Say("New", Type.title)
         Segment(listOf("List", "To-do", "Bucket", "Note"), kind) { kind = it }
@@ -234,7 +234,7 @@ fun NotePage(l: ListRow) {
     var text by rememberSaveable(l.id) { mutableStateOf(l.body) }
     var grew by rememberSaveable(l.id) { mutableStateOf(l.body) } // the words that were here when the typing began
     var typed by rememberSaveable(l.id) { mutableStateOf(false) }
-    var rename by remember { mutableStateOf(false) }
+    var rename by rememberSaveable { mutableStateOf(false) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(l.bodyAt) { if (!typed) { text = l.body; grew = l.body } }
     fun keep() { if (!typed) return; val t = text; val was = grew; typed = false; grew = t; a.run { engine.together.write(l.id, t, grew = was) } }

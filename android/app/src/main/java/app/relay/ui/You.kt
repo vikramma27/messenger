@@ -105,13 +105,13 @@ fun ProfilePage() {
     var about by rememberSaveable { mutableStateOf(m.about) }
     var handle by rememberSaveable { mutableStateOf(m.handle) }
     var found by rememberSaveable { mutableStateOf(m.discoverable) }
-    var picture by remember { mutableStateOf<FileRow?>(null) }
+    var picture by rememberSaveable(stateSaver = Picture) { mutableStateOf<FileRow?>(null) }
     val own = LocalLooks.current.dye(m.id)
     var dye by rememberSaveable { mutableIntStateOf(Mark.dye(m.mark) ?: own) }
     var drawn by rememberSaveable { mutableStateOf(m.mark.substringAfter('|', "")) }
     val mark = Mark.of(dye, Mark.lines("$dye|$drawn"))
     val redrawn = mark != m.mark && (m.mark.isNotEmpty() || dye != own || drawn.isNotEmpty())
-    var drop by remember { mutableStateOf(false) }
+    var drop by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val changed = name.trim() != m.name || about.trim() != m.about || picture != null || drop || handle != m.handle || found != m.discoverable || redrawn
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -122,7 +122,7 @@ fun ProfilePage() {
                     try {
                         if (handle != m.handle || found != m.discoverable) engine.account.setHandle(handle, found)
                         if (name.trim() != m.name || about.trim() != m.about || picture != null || drop || redrawn) engine.account.setProfile(name.trim(), about.trim(), picture, drop, if (redrawn) mark else null)
-                        nav.back()
+                        nav.done(Page.Profile)
                     } finally { busy = false }
                 }
             }

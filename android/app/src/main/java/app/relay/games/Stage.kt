@@ -86,6 +86,7 @@ import app.relay.ui.cord
 import app.relay.ui.gameName
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import androidx.compose.runtime.mutableIntStateOf
@@ -598,6 +599,8 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
     val still = Ui.still
     val t = remember(e.title, e.mood) { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(ready, e.title) { if (ready && t.value < 1f) t.animateTo(1f, tween(FINALE.toInt(), easing = LinearEasing)) }
+    val rain = remember(e.title, e.mood) { Animatable(if (still || e.mood != Mood.WIN) 1f else 0f) }
+    LaunchedEffect(ready, e.title) { if (ready && rain.value < 1f) rain.animateTo(1f, tween(3200, 350, LinearEasing)) }
     if (!ready) return
     val scope = rememberCoroutineScope()
     val c = Ui.c
@@ -606,12 +609,13 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
     fun ms() = (t.value * FINALE).toLong()
     BoxWithConstraints(
         Modifier.fillMaxSize().clipToBounds().testTag("finale")
-            .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) } } }
+            .pointerInput(e.title) { detectTapGestures { scope.launch { t.snapTo(1f) }; scope.launch { rain.snapTo(1f) } } }
             .drawBehind {
                 val k = out3(span(ms(), 0, 600))
                 drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f * k), Color.Transparent, c.bg.copy(alpha = 0.92f * k)), 0f, size.height))
             },
     ) {
+        if (e.mood == Mood.WIN) Snippets(listOf(e.dye.solid, e.other.solid) + c.players) { rain.value }
         val rise: @Composable (Modifier) -> Unit = { m ->
             if (rising) Box(
                 m.widthIn(max = 640.dp).fillMaxWidth().graphicsLayer {
@@ -628,6 +632,26 @@ private fun Finale(kind: String, e: Finish, ready: Boolean, header: @Composable 
             Banner(e, { ms() }, moving)
             Spacer(Modifier.weight(1f))
             rise(Modifier)
+        }
+    }
+}
+
+/** Won: short ends of thread in the colours of the table are thrown up and sail down, each turning in its own way. Once, and gone. */
+@Composable
+private fun Snippets(dyes: List<Color>, at: () -> Float) {
+    val all = remember { val r = kotlin.random.Random(7); List(44) { FloatArray(7) { r.nextFloat() } } }
+    Canvas(Modifier.fillMaxSize()) {
+        val t = at(); if (t <= 0f || t >= 1f) return@Canvas
+        all.forEachIndexed { i, x ->
+            val u = (t - x[0] * 0.28f) / (0.55f + x[1] * 0.17f)
+            if (u <= 0f || u >= 1f) return@forEachIndexed
+            // Up from behind the banner, then down with the air under it.
+            val y = size.height * (0.16f - 0.5f * u * (1 - u) * (0.4f + x[2]) + 1.05f * u * u)
+            val sway = sin((u * (2f + 2f * x[3]) + x[4]) * 2 * PI.toFloat())
+            val from = Offset(size.width * (0.5f + (x[5] - 0.5f) * (0.35f + 1.1f * out3(u))) + sway * 14.dp.toPx(), y)
+            val turn = (x[6] * 6.28f) + u * 7f * (if (i % 2 == 0) 1 else -1); val l = (7 + 9 * x[2]).dp.toPx()
+            val d = Offset(cos(turn), sin(turn)) * l; val bend = Offset(-d.y, d.x) * (0.55f * sway)
+            drawPath(Path().apply { moveTo(from.x - d.x, from.y - d.y); quadraticTo(from.x + bend.x, from.y + bend.y, from.x + d.x, from.y + d.y) }, dyes[i % dyes.size].copy(alpha = minOf(1f, 5 * (1 - u))), style = Stroke((2.4f + 1.4f * x[1]).dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }

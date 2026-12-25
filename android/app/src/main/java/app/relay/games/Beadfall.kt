@@ -530,7 +530,8 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
 
 // ---- the emblem: three cords on a rail, beads of two players, one on its way down
 
-internal fun DrawScope.beadfallEmblem(color: Color) {
+/** Three strings with beads. In its scene ([p] from 0 to 1) the waiting bead falls and bounces, the answer falls beside it, and a new bead comes up. */
+internal fun DrawScope.beadfallEmblem(color: Color, p: Float = 1f) {
     val w = size.minDimension
     val o = Offset((size.width - w) / 2, (size.height - w) / 2)
     fun at(x: Float, y: Float) = o + Offset(w * x, w * y)
@@ -543,9 +544,16 @@ internal fun DrawScope.beadfallEmblem(color: Color) {
     seatShape(0, at(0.28f, 0.78f), r, color)
     seatShape(1, at(0.28f, 0.6f), r, color, Stroke(w * 0.03f))
     seatShape(0, at(0.5f, 0.78f), r, color)
-    seatShape(0, at(0.5f, 0.38f), r, color)
-    drawLine(color, at(0.5f, 0.24f), at(0.5f, 0.27f), w * 0.03f, StrokeCap.Round)
     seatShape(1, at(0.72f, 0.78f), r, color, Stroke(w * 0.03f))
+    fun fall(x: Float) = if (x < 0.62f) (x / 0.62f) * (x / 0.62f) else 1f - 0.16f * sin(PI.toFloat() * (x - 0.62f) / 0.38f)
+    fun waits(k: Float) { val y = 0.38f - 0.12f * (1 - k); seatShape(0, at(0.5f, y), r, color.copy(alpha = k)); drawLine(color.copy(alpha = k), at(0.5f, y - 0.14f), at(0.5f, y - 0.11f), w * 0.03f, StrokeCap.Round) }
+    if (p >= 1f) return waits(1f)
+    val left = 1f - part(p, 0.8f, 0.9f)
+    if (left > 0f) {
+        seatShape(0, at(0.5f, 0.38f + 0.22f * fall(part(p, 0.05f, 0.36f))), r, color.copy(alpha = left))
+        val y = part(p, 0.42f, 0.74f); if (y > 0f) seatShape(1, at(0.72f, 0.2f + 0.4f * fall(y)), r, color.copy(alpha = left), Stroke(w * 0.03f))
+    }
+    waits(part(p, 0.86f, 1f))
 }
 
 /** The straight lines of four or more among the winning places: one move can finish two at once, and each gets its own thread. */

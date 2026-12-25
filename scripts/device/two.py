@@ -72,7 +72,7 @@ def call():
     on(2)
     end = time.time() + 32; shade = False # with the app open the call fills the screen (Accept), else Android tells of it (Answer, Video)
     while time.time() < end:
-        n = nodes(); k = next((x for x in n if x[0] == 'Accept' or (x[0] or '').startswith(('\u2068Answer', '\u2068Video'))), None)
+        n = nodes(); k = next((x for x in n if x[0] == 'Accept' or x[0] == 'ANSWER' or (x[0] or '').startswith(('\u2068Answer', '\u2068Video'))), None)
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); print('answered by', k[0], flush=True); break
         if not shade and not any('Local User' in (x[0] or '') and 'call' in ' '.join(y[0] or '' for y in n).lower() for x in n): sh('cmd statusbar expand-notifications'); shade = True
         time.sleep(.5)

@@ -62,6 +62,7 @@ import app.relay.core.Bond
 import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -160,6 +161,25 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
+        // A notification goes when its reason has gone, wherever that happened: in the app, on the other phone, or by the clock.
+        graph.scope.launch { only("a-", e.dao.bondFlow(Bond.ASKING).map { all -> all.map { it.id } }) }
+        graph.scope.launch { only("s-", e.dao.freshStatusFlow()) }
+        graph.scope.launch { only("l-", e.dao.stuckFlow()) }
+    }
+
+    /**
+     * Of the notifications of this kind only those stay that [reasons] still holds. A list can be a moment older than a notification
+     * that has just been shown, so nothing goes before a second look, and what was shown again meanwhile stays.
+     */
+    internal suspend fun only(kind: String, reasons: Flow<List<String>>) {
+        fun there() = runCatching { system.activeNotifications.filter { it.id == MESSAGE && it.tag?.startsWith(kind) == true } }.getOrDefault(emptyList())
+        reasons.collect { ids ->
+            val old = there().filter { it.tag.removePrefix(kind) !in ids }
+            if (old.isEmpty()) return@collect
+            val now = reasons.first()
+            val shown = there().associate { it.tag to it.postTime }
+            old.filter { it.tag.removePrefix(kind) !in now && shown[it.tag] == it.postTime }.forEach { manager.cancel(it.tag, MESSAGE) }
+        }
     }
 
     /** Android's launcher and share sheet forget chats that are hidden, blocked or gone. */
@@ -194,27 +214,29 @@ class Notifier(private val graph: Graph) {
         when (x) {
             is Event.Incoming -> if (s.notify) message(e, x.message, x.mention)
             // One per chat, the latest on top; it goes when the chat is read. Nothing of a hidden chat shows.
+            // Taken back: the notification goes, if it is about this one and not about a later one.
+            is Event.Unreacted -> { val tag = "r-${x.message.chat}"; if (system.activeNotifications.any { it.tag == tag && it.notification.extras.getString(ABOUT) == "${x.message.guid}/${x.who}" }) cancel(tag) }
             is Event.Reacted -> if (s.notify && s.reactionsNotify && !onScreen(e, x.message.chat)) {
                 val (chat, who) = e.tx { chat(x.message.chat) to contact(x.who) }
                 if (chat != null && chat.mutedUntil < e.now()) {
                     val (title, text) = reactionWords(s.preview, chat.locked, who?.shown, x.emoji, preview(x.message, 0))
-                    show("r-${chat.id}", base(QUIET, title, text, chat.id).setGroup("reactions"))
+                    show("r-${chat.id}", base(QUIET, title, text, chat.id, shown = "New reaction").setGroup("reactions").addExtras(android.os.Bundle().apply { putString(ABOUT, "${x.message.guid}/${x.who}") }))
                 }
             }
             is Event.Story -> if (s.notify && s.showStatus) {
                 val (who, hidden) = e.tx { contact(x.who) to (chat(x.who)?.locked == true) }
-                if (who != null && who.favourite && !who.hideStory) show("s-${who.id}", base(QUIET, "New status", if (s.preview == Preview.NOTHING || hidden) "" else who.shown, open = if (hidden) "home" else "status/${who.id}").setGroup("status"))
+                if (who != null && who.favourite && !who.hideStory) show("s-${who.id}", base(QUIET, "New status", if (s.preview == Preview.NOTHING || hidden) "" else who.shown, open = if (hidden) "home" else "status/${who.id}", shown = "New status").setGroup("status").apply { x.until?.let { setTimeoutAfter((it - e.now()).coerceAtLeast(1)) } })
             }
-            is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked"))
-            is Event.Friends -> if (s.notify && !graph.visible.value) show("a-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id))
+            is Event.Asked -> if (s.notify) show("a-${x.who.id}", base(QUIET, "New contact request", if (s.preview == Preview.NOTHING) "" else x.who.shown, open = "asked", shown = "New contact request"))
+            is Event.Friends -> if (s.notify && !graph.visible.value) show("f-${x.who.id}", base(QUIET, "You are connected", if (s.preview == Preview.NOTHING) "" else "${x.who.shown} can now message and call you", x.who.id, shown = "You are connected"))
             is Event.Quiet -> again(e, x.chat)
             is Event.Planned -> Timers.plan(app, e)
             is Event.Stuck -> {
                 val hidden = e.tx { chat(x.later.chat) }?.locked != false
-                show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting"))
+                show("l-${x.later.guid}", base(REMIND, "A scheduled message was not sent", if (s.preview == Preview.ALL && !hidden) x.later.body.take(120) else "Open the app to see why", open = "waiting", shown = "A scheduled message was not sent"))
             }
             is Event.Table -> table(e, x)
-            Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here."))
+            Event.Removed -> show("removed", base(QUIET, "This phone was signed out", "It was removed from your account. Your messages are still here.", shown = "This phone was signed out"))
             else -> Unit
         }
     }
@@ -448,7 +470,7 @@ class Notifier(private val graph: Graph) {
     /** Whether Android shows what goes to this channel: notifications allowed for the app and the channel not switched off. */
     fun allowed(channel: String) = manager.areNotificationsEnabled() && manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun clear(chat: String) { manager.cancel(chat, MESSAGE); manager.cancel("r-$chat", MESSAGE); summary(without = chat) }
+    fun clear(chat: String) { manager.cancel(chat, MESSAGE); listOf("r-", "f-", "m-", "n-").forEach { manager.cancel(it + chat, MESSAGE) }; summary(without = chat) } // the chat shows the missed call as well
     fun cancel(tag: String) = manager.cancel(tag, MESSAGE)
 
     fun intent(target: String) = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("open:$target")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -481,6 +503,7 @@ class Notifier(private val graph: Graph) {
             else -> "${who ?: "Contact"} reacted $emoji" to what
         }
         const val COLOR = 0xFF2B3A9E.toInt()
+        private const val ABOUT = "about"
         private val talk = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         /** The channel that messages, groups or anything else is shown in now. */
         fun channel(kind: String, s: Settings) = when (kind) { MESSAGES -> "$kind.${s.messageRound}"; GROUPS -> "$kind.${s.groupRound}"; else -> kind }
@@ -507,7 +530,7 @@ class ActionReceiver : BroadcastReceiver() {
             } catch (x: RuntimeException) { // left or no longer connected meanwhile, or far too long
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 c.graph.notifier.clear(chat)
-                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else "You can no longer write in this chat.", chat)) }
+                if (i.action == Notifier.REPLY) c.graph.notifier.run { show("n-$chat", base(Notifier.QUIET, "Your answer was not sent", if (x.message == "too_long") "It is too long for one message." else "You can no longer write in this chat.", chat, shown = "Your answer was not sent")) }
             } finally { done.finish() }
         }
     }

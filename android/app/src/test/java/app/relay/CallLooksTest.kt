@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -32,6 +33,13 @@ import app.relay.calls.Stage
 import app.relay.calls.TableAsk
 import app.relay.calls.veiled
 import app.relay.core.Phone
+import app.relay.calls.TableCall
+import app.relay.core.until
+import app.relay.core.Bond
+import app.relay.core.Member
+import app.relay.core.Contact
+import app.relay.core.ChatKind
+import app.relay.core.Chat
 import app.relay.core.Preview
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -226,6 +234,55 @@ class CallLooksTest {
         rule.see("What the others see")
         rule.mainClock.advanceTimeBy(10_000); rule.waitForIdle()
         assertTrue("still open: ${rule.words()}", rule.words().contains("What the others see"))
+    }
+
+    /** Nobody answered in a large group: "Call again" asks whom to ring; it does not just close. */
+    @Test fun callAgainInALargeGroupAsksWhomToRing() {
+        val all = (1..7).map { "g$it" }
+        rule.work { e.tx {
+            put(Chat("big", ChatKind.GROUP, "Circle"))
+            all.forEachIndexed { i, id -> put(Contact(id, "Guest ${i + 1}", bond = Bond.FRIEND)); put(Member("big", id, false)) }
+        } }
+        val c = Call("c9", "big", true, true, e.me.value!!.id, "Circle", null, e.now(), false).also { it.stage = Stage.OVER; it.note = "No answer" }
+        app.graph.calls.now.value = c
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        rule.tap("Call again")
+        rule.see("Whom to ring"); rule.see("Guest 7")
+        assertEquals("the page waits for the answer", c, app.graph.calls.now.value)
+    }
+
+    /** The caller gives up while an answer is being written: the words wait in the chat; closing the sheet does not lose them either. */
+    @Test fun wordsForTheCallerWaitInTheChatWhenTheRingingEnds() {
+        val c = call(Stage.ASKING)
+        app.graph.calls.now.value = c
+        show(Theme.LIGHT) { CallScreen(c, false, false, {}, {}) }
+        rule.tap("Message")
+        rule.write("Write your own", "I will be there at six")
+        rule.runOnUiThread { c.stage = Stage.OVER }
+        rule.waitForIdle()
+        rule.work { until("the draft", why = { e.tx { chat(b.id) }?.draft.orEmpty() }) { e.tx { chat(b.id) }?.draft == "I will be there at six" } }
+    }
+
+    /** The app's lock comes over a game table in a call: the person still sits there, nothing opens over the lock; leaving the table does lead back to the call. */
+    @Test fun theLockOverATableChangesNothingAtIt() {
+        val c = call()
+        app.graph.calls.now.value = c
+        val open = androidx.compose.runtime.mutableStateOf(true)
+        show(Theme.LIGHT) {
+            val locked = app.graph.lock.shown.collectAsState().value
+            if (!locked && open.value) TableCall("t1") { androidx.compose.material3.Text("The board") }
+        }
+        rule.waitUntil(20_000) { c.atTable == "t1" }
+        while (org.robolectric.Shadows.shadowOf(app).nextStartedActivity != null) Unit
+        app.graph.lock.shown.value = true; rule.waitForIdle()
+        assertEquals("still at the table", "t1", c.atTable)
+        assertEquals("nothing opened over the lock", null, org.robolectric.Shadows.shadowOf(app).nextStartedActivity)
+        app.graph.lock.shown.value = false; rule.waitForIdle()
+        rule.see("The board")
+        assertEquals("t1", c.atTable)
+        rule.runOnUiThread { open.value = false }; rule.waitForIdle()
+        assertEquals("left the table", null, c.atTable)
+        assertEquals(CallActivity::class.java.name, org.robolectric.Shadows.shadowOf(app).nextStartedActivity?.component?.className)
     }
 
     /** Android refused the camera or the microphone, for good or during the call: the page says so and leads to the settings; the call goes on. */

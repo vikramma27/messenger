@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -46,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.layout.size
 import app.relay.R
 import app.relay.ai.Own
@@ -153,16 +157,27 @@ fun AssistantTab() {
             Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
         }
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on") { a.run { engine.save { it.copy(ai = true) } } }
-        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
+        val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
+        val looks = LocalLooks.current
+        val own = chats.filter { !it.chat.locked && !it.chat.archived }.map { looks.dye(it.chat.id) }.distinct().take(5)
+        val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
+        val near = androidx.compose.ui.platform.LocalDensity.current
+        val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
+        val slim = short || turns.isNotEmpty() || WindowInsets.ime.getBottom(near) > 0
+        val high by androidx.compose.animation.core.animateDpAsState(if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
+        Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
+        if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
+        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } }
         LazyColumn(Modifier.weight(1f), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MindCard(mind) { nav.go(Page.Settings("assistant")) }
-                    if (turns.isEmpty()) {
+                    if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize, 0, Modifier.weight(1f)) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate, 4, Modifier.weight(1f)) { task = Task.TRANSLATE } }
                         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note, 6, Modifier.weight(1f)) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply, 2, Modifier.weight(1f)) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
                     }
+                    MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
             }
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
@@ -188,9 +203,21 @@ fun AssistantTab() {
 }
 
 @Composable
-private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, onClick: () -> Unit) = Column(modifier.fillMaxHeight().heightIn(min = 104.dp).clip(Shape.l).background(Ui.c.dyes[dye].tint).clickable(onClick = onClick).padding(16.dp), Arrangement.SpaceBetween) {
-    Glyph(icon, tint = Ui.c.dyes[dye].solid, size = 28.dp)
-    Say(text, Type.label)
+private fun Quick(text: String, icon: Int, dye: Int, modifier: Modifier, onClick: () -> Unit) {
+    val c = Ui.c
+    val d = c.dyes[dye]
+    val pluck = rememberPluck()
+    val still = Ui.still
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // A task hangs on a thread of its own, as a chat does; touching it plucks the thread.
+    Row(
+        modifier.fillMaxHeight().heightIn(min = 72.dp).clip(Shape.m).clickable { if (!still) scope.launch { pluck.go() }; onClick() }.drawBehind {
+            val x = 12.dp.toPx(); val swing = 4.dp.toPx()
+            thread(androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), d.solid, 3.5.dp.toPx(), pluck, swing, 1f)
+            knot(androidx.compose.ui.geometry.Offset(x + swing * pluck.at(0.5f, 1f), size.height / 2), d.solid, c.bg, 5.dp.toPx(), ring = 2.dp.toPx())
+        }.padding(start = 28.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) { Glyph(icon, tint = d.solid, size = 26.dp); Say(text, Type.label) }
 }
 
 /** What is missing, or how far the download is. Shows nothing when all is well. */
@@ -202,7 +229,7 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
             Say(if (m.own != null) "This phone has Gemini Nano" else "Simple helpers are on", Type.titleSmall)
             val failed by a.graph.assistant.failed.collectAsStateWithLifecycle()
             failed?.let { Say(problem(it), Type.bodySmall, color = Ui.c.danger) } // why the last download did not finish
-            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "Without a language model the assistant can only pick out questions, dates and links, and suggest common replies. To translate, rewrite and answer, choose a model.", Type.bodySmall, color = Ui.c.text2)
+            Say(if (m.own != null) "Android can fetch its own model. All apps share it." else "They find messages, questions, dates and links. To translate, rewrite and answer in words, choose a model.", Type.bodySmall, color = Ui.c.text2)
             Button(if (m.own != null) "Get it" else "Choose a model", small = true, kind = Btn.TONAL) { if (m.own != null) a.graph.assistant.fetch(m.own) else onSettings() }
         } }
         is Mind.Loading -> Card(out = 0.dp) { Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -217,7 +244,11 @@ private fun MindCard(m: Mind, onSettings: () -> Unit) {
 @Composable
 private fun TurnView(t: Turn, ready: Boolean, onAlone: () -> Unit, onMore: (String) -> Unit) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
     Say(t.shown, Type.body, Modifier.align(Alignment.End).widthIn(max = 320.dp).clip(Shape.l).background(Ui.c.ink).padding(horizontal = 16.dp, vertical = 11.dp), Ui.c.onInk)
-    Answer(t.text, t.busy, t.bad, t.chat, if (ready && !t.bad && !t.nothing) onMore else null)
+    val a = LocalActs.current
+    val nav = LocalNav.current
+    // From here the words go behind what is begun in that chat already: nothing written is lost.
+    fun insert(w: String) { val chat = t.chat ?: return; a.run({ nav.talk(chat) }) { chats.change(chat) { it.copy(draft = listOf(it.draft.trim(), w).filter(String::isNotEmpty).joinToString("\n")) } } }
+    Answer(t.text, t.busy, t.bad, if (t.chat != null) ::insert else null, if (ready && !t.bad && !t.nothing) onMore else null)
     if (t.nothing && ready) Chip("Answer without my chats", false, onClick = onAlone)
     if (t.found.isNotEmpty()) Found(t.found)
 }
@@ -246,9 +277,7 @@ private fun Found(all: List<Hit>) {
 
 /** A note, never a bubble: nobody should take it for a person. */
 @Composable
-private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onMore: ((String) -> Unit)?) {
-    val a = LocalActs.current
-    val nav = LocalNav.current
+private fun Answer(text: String, busy: Boolean, bad: Boolean, onInsert: ((String) -> Unit)?, onMore: ((String) -> Unit)?) {
     val c = LocalContext.current
     val p = Ui.c
     val still = Ui.still
@@ -273,7 +302,7 @@ private fun Answer(text: String, busy: Boolean, bad: Boolean, chat: String?, onM
             if (text.isNotEmpty()) SelectionContainer { Say(text, Type.body, Modifier.semantics { if (!busy) liveRegion = LiveRegionMode.Polite }) }
             if (!busy && text.isNotEmpty() && !bad) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Chip("Copy", false) { copy(c, text) }
-                if (chat != null) Chip("Insert in chat", false) { a.run { chats.change(chat) { it.copy(draft = text) }; nav.talk(chat) } }
+                if (onInsert != null) Chip("Insert in chat", false) { onInsert(text) }
                 if (onMore != null) { Chip("Shorter", false) { onMore("Shorter") }; TONGUES.forEach { (_, n) -> Chip(n, false) { onMore(n) } } }
             }
         }
@@ -297,7 +326,7 @@ private fun Dictate(language: String, had: () -> String, onText: (String) -> Uni
 
 /** From the menu of one message. */
 @Composable
-fun AssistSheet(m: Message, onClose: () -> Unit) {
+fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val s by a.engine.settings.collectAsStateWithLifecycle()
@@ -318,7 +347,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit) {
                 if (!m.mine) Chip("Draft a reply", false) { go(Task.REPLY, Simple.language(m.body)) }
                 if (m.mine) Chip("Write it better", false) { go(Task.REWRITE, Simple.language(m.body)) }
             }
-            turn?.let { Answer(it.text, it.busy, it.bad, m.chat, null) }
+            turn?.let { Answer(it.text, it.busy, it.bad, onInsert, null) }
         }
     }
 }

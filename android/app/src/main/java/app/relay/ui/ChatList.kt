@@ -129,13 +129,14 @@ fun ChatList() {
     val asked by remember { a.dao.bondFlow(Bond.ASKING) }.collectAsStateWithLifecycle(emptyList())
     val unanswered by remember { a.dao.bondFlow(Bond.ASKED) }.collectAsStateWithLifecycle(emptyList()) // their phone may be off for hours: the list says so
     val s by a.engine.settings.collectAsStateWithLifecycle()
-    val later by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(emptyList())
+    val planned by remember { a.dao.laterFlow(null) }.collectAsStateWithLifecycle(null) // null: not read yet
+    val later = planned.orEmpty()
     val waiting = later.groupingBy { it.later.chat }.eachCount()
     var filter by rememberSaveable(stateSaver = Filter.saver) { mutableStateOf<Filter>(Filter.All) }
     var picked by remember { mutableStateOf(emptySet<String>()) }
     var searching by rememberSaveable { mutableStateOf(false) }
     val fresh = rememberHub() // the sheet of new things comes back with back from the page it opened
-    var folder by remember { mutableStateOf<Long?>(null) } // 0: a new one
+    var folder by rememberSaveable { mutableStateOf<Long?>(null) } // 0: a new one
     val access = rememberAccess()
     val list = rememberLazyListState()
     val lifted by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 } }
@@ -148,7 +149,7 @@ fun ChatList() {
     val keyed by produceState(false, s.backupNoted, s.backupLast) { value = a.engine.account.recoveryKey() != null } // an account that came from a backup has its key, but no folder yet
     val archived = all.orEmpty().count { it.chat.archived && !it.chat.locked }
     val locked = all.orEmpty().count { it.chat.locked }
-    LaunchedEffect(waiting.isEmpty()) { if (waiting.isEmpty() && filter == Filter.Later) filter = Filter.All }
+    LaunchedEffect(planned?.isEmpty()) { if (planned?.isEmpty() == true && filter == Filter.Later) filter = Filter.All }
     // The chosen folder is gone, also when another phone of this person removed it.
     LaunchedEffect(named, filter) { val f = filter; if (f is Filter.In && named?.none { it.id == f.folder } == true) filter = Filter.All }
     LaunchedEffect(filter) { picked = emptySet() } // what was picked under another filter is out of sight
@@ -156,6 +157,7 @@ fun ChatList() {
     BackHandler(searching) { searching = false }
     if (searching) return Search(all.orEmpty().filter { !it.chat.locked }) { searching = false }
 
+    val few = filter == Filter.All && shown.size in 1..5 && picked.isEmpty() && room() == Room.COMPACT
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (picked.isNotEmpty()) PickedBar(all.orEmpty().filter { it.chat.id in picked }) { picked = emptySet() }
@@ -163,7 +165,7 @@ fun ChatList() {
             ConnectionBanner()
             when {
                 all == null -> Skeleton()
-                else -> LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 88.dp)) {
+                else -> Box(Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(bottom = 88.dp)) {
                     item("chips") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
                             Chip("All", filter == Filter.All) { filter = Filter.All }
@@ -193,6 +195,7 @@ fun ChatList() {
                             }
                         }
                     }
+                    if (few && shown.size <= 2) item("more") { Item("Bring somebody in", "A code or a link for one person", R.drawable.ic_person_add, Modifier.padding(start = 26.dp)) { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
@@ -204,6 +207,9 @@ fun ChatList() {
                             }
                         }
                     }
+                }
+                    // The threads of these few chats run on through the empty page to the pencil.
+                    if (few) LooseEnds(list, shown.last().chat.id, shown.map { dyeOf(it.chat.id).solid }, Modifier.matchParentSize())
                 }
             }
         }
@@ -444,8 +450,8 @@ fun MuteSheet(onClose: () -> Unit, onPick: (Long) -> Unit) = Sheet(onClose) {
 @Composable
 private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: Set<String>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val a = LocalActs.current
-    var name by remember { mutableStateOf(f?.name.orEmpty()) }
-    var chosen by remember { mutableStateOf(if (f == null) emptySet() else inside) }
+    var name by rememberSaveable { mutableStateOf(f?.name.orEmpty()) }
+    var chosen by rememberSaveable { mutableStateOf(if (f == null) emptySet() else inside) }
     Column(Modifier.padding(horizontal = 20.dp)) {
         Say(if (f == null) "New folder" else "Folder", Type.title, Modifier.padding(bottom = 12.dp))
         Field(name, { name = it.take(24) }, "Name", hint = "Family")

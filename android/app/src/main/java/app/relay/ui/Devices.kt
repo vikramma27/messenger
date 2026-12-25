@@ -145,7 +145,7 @@ fun BackupPage() {
     val s by a.engine.settings.collectAsStateWithLifecycle()
     var again by remember { mutableIntStateOf(0) }
     val key by produceState<String?>("", again) { value = a.engine.account.recoveryKey() }
-    var make by remember { mutableStateOf(false) }
+    var make by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
@@ -204,9 +204,11 @@ private fun KeyBlock(key: String) = Column(Modifier.fillMaxWidth().clip(Shape.l)
 private fun NewKeyPage(onClose: () -> Unit, onDone: () -> Unit) {
     val a = LocalActs.current
     val c = LocalContext.current
-    val key = remember { a.engine.account.newRecoveryKey() }
-    val part = remember { (0..5).random() }
-    var check by remember { mutableStateOf(false) }
+    // The key on the screen stays the same through the lock and a look into another app: it may be on paper already.
+    val kept = rememberKept("new-key", kotlinx.serialization.serializer<String>()) { a.engine.account.newRecoveryKey() }
+    val key = kept.value
+    val part = androidx.compose.runtime.saveable.rememberSaveable { (0..5).random() }
+    var check by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
     Private()
     BackHandler { if (check) check = false else onClose() }

@@ -23,6 +23,8 @@ import app.relay.core.join
 import app.relay.core.until
 import app.relay.work.Notifier
 import app.relay.work.Timers
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,6 +141,50 @@ class NotifyLevelsTest {
 
             rule.work { e.chats.read(b.id) }
         }
+    }
+
+    /** The list of what is new was drawn up a moment before the status came, and is looked at a moment after its notification was shown. */
+    @Test fun aListFromAMomentAgoTakesNothingAway() {
+        rule.work { e.tx { put(contact(b.id)!!.copy(favourite = true)) }; b.e.chats.postStory("Good morning", 0, null, 24, emptySet()) }
+        waitFor("the status") { shown("s-${b.id}") != null }
+        var looks = 0
+        rule.work { app.graph.notifier.only("s-", flow { emit(if (looks++ == 0) emptyList() else listOf(b.id)) }) }
+        assertEquals("it looked twice", 2, looks)
+        assertNotNull("the notification is still there", shown("s-${b.id}"))
+        rule.work { app.graph.notifier.only("s-", flowOf(emptyList())) }
+        assertNull("without a reason it goes", shown("s-${b.id}"))
+    }
+
+    /** A notification goes when its reason has gone, whatever took it away. */
+    @Test fun aNotificationGoesWithItsReason() {
+        rule.work { e.save { it.copy(preview = Preview.ALL) }; e.tx { put(contact(b.id)!!.copy(favourite = true)) } }
+        val me = app.phone.id
+        // a reaction taken back; a later one of somebody else would have stayed
+        val g = rule.work { e.chats.send(b.id, "Dinner at eight").also { g -> until("there") { b.e.dao.message(g) != null } } }
+        rule.work { b.e.chats.react(b.e.dao.message(g)!!, "👍") }; waitFor("the reaction") { shown("r-${b.id}") != null }
+        assertEquals("the locked screen says what it is", "New reaction", shown("r-${b.id}")!!.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        rule.work { b.e.chats.react(b.e.dao.message(g)!!, null) }; waitFor("it goes with the reaction") { shown("r-${b.id}") == null }
+        // a status that was seen, and one that was deleted
+        rule.work { b.e.chats.postStory("Good morning", 0, null, 24, emptySet()) }; waitFor("the status") { shown("s-${b.id}") != null }
+        assertTrue("it goes by itself with the status", shown("s-${b.id}")!!.timeoutAfter in 1..24 * 3_600_000L)
+        assertEquals("New status", shown("s-${b.id}")!!.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        rule.work { e.tx { storiesOf(b.id, e.now()).forEach { storySeen(it.guid) } } }; waitFor("it goes when it is seen") { shown("s-${b.id}") == null }
+        // a contact request that is answered in the app
+        val c = rule.work { relay.join("Guest", "guest_one") }
+        try {
+            rule.work { c.e.chats.ask(me, "Local User", "local_user", note = "It is me") }
+            waitFor("the request") { shown("a-${c.id}") != null }
+            rule.work { e.chats.answer(c.id, true) }; waitFor("it goes when it is answered") { shown("a-${c.id}") == null }
+        } finally { c.close() }
+        // a scheduled message that could not go out, and is thrown away
+        rule.work { e.tx { val l = Later(guid = "late", chat = b.id, at = e.now(), body = "Too late", failed = "blocked"); put(l); after { e.events.tryEmit(Event.Stuck(l)) } } }
+        waitFor("the scheduled message") { shown("l-late") != null }
+        rule.work { e.tx { dropLater("late") } }; waitFor("it goes with the message") { shown("l-late") == null }
+        // a missed call, and then a call back
+        app.graph.notifier.show("m-${b.id}", app.graph.notifier.base(Notifier.MISSED, "Missed call", "Host"))
+        waitFor("the missed call") { shown("m-${b.id}") != null }
+        rule.runOnUiThread { PhoneOutside(app.graph).outgoing(Call("back", b.id, false, true, me, "Host", null, e.now(), false)) }
+        waitFor("nobody is missed any more") { shown("m-${b.id}") == null }
     }
 
     @Test fun severalChatsInOneSummary() {

@@ -10,6 +10,7 @@ import app.relay.calls.Place
 import app.relay.calls.Route
 import app.relay.calls.Saver
 import app.relay.calls.Stage
+import app.relay.calls.UNHEARD
 import app.relay.calls.callTable
 import app.relay.calls.liveLine
 import app.relay.calls.setTable
@@ -82,7 +83,7 @@ class CallTest {
     private fun Side.free() = call.let { it == null || it.stage == Stage.OVER }
 
     @Before fun setUp() {
-        Air.down = false; Air.wires.clear()
+        Air.down = false; Air.slow = 0; Air.asked = false; Air.wires.clear()
         relay = Relay()
         a = Side(work { relay.join("Host", "host_one") })
         b = Side(work { relay.join("Guest", "guest_one") })
@@ -159,6 +160,23 @@ class CallTest {
         b.calls.mute(true)
         wait("muted is shown") { a.call!!.seats[0].muted }
         assertFalse(b.studio.mic)
+    }
+
+    @Test fun whoCannotBeHeardIsToldAndTheCallGoesOn() {
+        connect()
+        b.studio.unheard(true) // another app holds the microphone
+        wait("it is said") { b.call!!.note == UNHEARD }
+        assertTrue(a.call!!.stage == Stage.ON && b.call!!.stage == Stage.ON)
+        b.studio.unheard(false)
+        wait("and taken back when it is there") { b.call!!.note.isEmpty() }
+    }
+
+    @Test fun aCallThatCannotBePlayedEndsAndSaysWhy() {
+        connect()
+        val c = b.call!!
+        b.studio.silent()
+        wait("over for both") { c.stage == Stage.OVER && a.free() }
+        assertTrue(c.note, "could not play the sound" in c.note)
     }
 
     @Test fun theButtonsStayOnHoldAndForAScreenReader() {
@@ -347,6 +365,73 @@ class CallTest {
         wait("who left rings again") { b.call?.stage == Stage.ASKING }
         b.calls.answer(false)
         wait("all three again", 30) { talking(a, b, c) }
+    }
+
+    /** The time of the first ringing ends while somebody is rung a second time: they keep their own whole time. */
+    @Test fun whoIsRungAgainKeepsTheirWholeTime() = three { c, g ->
+        a.ring(g, false)
+        wait("both ring") { b.call?.stage == Stage.ASKING && c.call?.stage == Stage.ASKING }
+        b.calls.answer(false); c.calls.decline()
+        fun place() = a.call!!.seats.first { it.who == c.phone.id }.place
+        wait("two talk, one declined") { talking(a, b) && place() == Place.GONE && c.free() }
+        repeat(38) { tick(10, 1000) }
+        a.calls.ringAgain()
+        wait("rings again") { c.call?.stage == Stage.ASKING }
+        repeat(12) { tick(10, 1000) } // here the first ringing would have ended
+        assertTrue("still waited for: ${place()}", place() != Place.GONE)
+        pass("not for ever", 60) { place() == Place.GONE }
+    }
+
+    /** An ordinary phone call comes in: whoever is on hold is not filmed, and shows no screen. */
+    @Test fun onHoldNobodyIsFilmedAndThePictureComesBack() {
+        connect(video = true)
+        wait("filmed") { a.studio.camera && b.call!!.seats[0].camera }
+        a.calls.hold(true)
+        assertFalse("the camera is off", a.studio.camera)
+        wait("the other side knows") { !b.call!!.seats[0].camera }
+        a.calls.camera(true)
+        assertFalse("not while on hold", a.studio.camera)
+        a.calls.hold(false)
+        assertTrue("it films again", a.studio.camera)
+        wait("the picture is back") { b.call!!.seats[0].camera }
+        a.calls.hold(true); a.calls.camera(false); a.calls.hold(false)
+        assertFalse("switched off by hand meanwhile: it stays off", a.studio.camera)
+        a.calls.share("yes")
+        assertTrue(a.studio.sharing)
+        a.calls.hold(true)
+        assertFalse("no screen either", a.studio.sharing || a.call!!.sharing)
+    }
+
+    /** Somebody is added in the very moment in which a connection is asked how it is: the watch over the call goes on. */
+    @Test fun theWatchOverACallSurvivesSomebodyAdded() {
+        connect()
+        wait("the clock runs") { a.call!!.since > 0 }
+        a.calls.watched = true
+        Air.slow = 1_000
+        wait("a connection is being asked") { Air.asked }
+        a.call!!.seats += app.relay.calls.Seat("x", "Third", null)
+        Air.slow = 0
+        wait("answered") { !Air.asked }
+        a.studio.wires.single().weak = true
+        wait("still watched") { a.call!!.weak }
+    }
+
+    /** The app was ended during a call in a hidden chat: that call is closed at the next start like any other. */
+    @Test fun aCallCutOffInAHiddenChatIsClosedToo() {
+        val id = "h" + System.nanoTime()
+        work { a.phone.e.chats.saveCall(CallRow(id, b.phone.id, a.phone.id, true, false, a.phone.e.now() - 60_000, a.phone.e.now() - 50_000, 0, CallEnd.DONE, true)); a.phone.e.chats.change(b.phone.id) { it.copy(locked = true) } }
+        Side(a.phone) // the app starts again
+        wait("closed") { runBlocking { a.phone.e.tx { call(id) } }!!.endedAt > 0 }
+    }
+
+    /** Chosen by hand, the way of the sound stays, whatever Android says about its devices; the next call begins afresh. */
+    @Test fun theWayOfTheSoundThatWasChosenStays() {
+        val r = Route()
+        r.ways.value = listOf(Route.Kind.EARPIECE, Route.Kind.SPEAKER).map { Route.Way(it.name, it.name, it) }; r.pick = { r.now.value = it }
+        r.prefer(true); assertEquals("a video call begins with the loudspeaker", Route.Kind.SPEAKER, r.now.value?.kind)
+        r.choose(r.ways.value.first { it.kind == Route.Kind.EARPIECE })
+        r.prefer(true); assertEquals("chosen by hand", Route.Kind.EARPIECE, r.now.value?.kind)
+        r.fresh(); r.prefer(true); assertEquals("the next call", Route.Kind.SPEAKER, r.now.value?.kind)
     }
 
     /** B17: the other side turns its camera on in a voice call: this phone goes from the earpiece to the loudspeaker, a headset stays. */

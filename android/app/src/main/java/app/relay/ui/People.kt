@@ -90,8 +90,9 @@ fun NewChatPage() {
             if (all?.isEmpty() == true && text.isBlank()) item { Say("Nobody here yet. Everybody you invite appears in this list.", Type.body, Modifier.fillMaxWidth().padding(32.dp), Ui.c.text2, align = TextAlign.Center) }
         }
     }
+    val noted = rememberSaveable { mutableStateOf("") } // written once, it is there again for the next look
     found?.let { f -> Sheet({ found = null }) {
-        var note by remember { mutableStateOf("") }
+        var note by noted
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(14.dp)) {
             Say("@${f.handle}", Type.title)
             Say("They see your name and this line, and decide. You can write to each other after they accept.", Type.bodySmall, color = Ui.c.text2)
@@ -139,9 +140,9 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = LocalContext.current
-    var picked by remember { mutableStateOf(setOfNotNull(add)) }
+    var picked by rememberSaveable(stateSaver = Several) { mutableStateOf(setOfNotNull(add)) }
     var title by rememberSaveable { mutableStateOf("") }
-    var picture by remember { mutableStateOf<FileRow?>(null) }
+    var picture by rememberSaveable(stateSaver = Picture) { mutableStateOf<FileRow?>(null) }
     var hours by rememberSaveable { mutableStateOf(if (temporary) 24 else 0) }
     var dye by rememberSaveable { androidx.compose.runtime.mutableIntStateOf((System.nanoTime() / 1000 % 8).toInt()) }
     var busy by remember { mutableStateOf(false) }
@@ -167,6 +168,13 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
     }
 }
 
+/** Chosen people, and a picture that was taken over but not saved yet: they wait through the lock, turning the phone, and Android ending the app. */
+internal val Several = androidx.compose.runtime.saveable.Saver<Set<String>, ArrayList<String>>({ ArrayList(it) }, { it.toSet() })
+internal val Picture = androidx.compose.runtime.saveable.listSaver<FileRow?, Any>(
+    { f -> if (f == null) emptyList() else listOf(f.id, f.message, f.kind, f.mime, f.size, f.width, f.height, f.key, f.hash, f.path.orEmpty(), f.state) },
+    { x -> if (x.isEmpty()) null else FileRow(x[0] as Long, x[1] as String, x[2] as Int, x[3] as String, x[4] as Long, width = x[5] as Int, height = x[6] as Int, key = x[7] as String, hash = x[8] as String, path = (x[9] as String).ifEmpty { null }, state = x[10] as Int) },
+)
+
 @Composable
 fun EditGroupPage(chat: String) {
     val a = LocalActs.current
@@ -175,8 +183,8 @@ fun EditGroupPage(chat: String) {
     val g = item?.chat ?: return
     var title by rememberSaveable { mutableStateOf(g.title) }
     var about by rememberSaveable { mutableStateOf(g.about) }
-    var picture by remember { mutableStateOf<FileRow?>(null) }
-    var drop by remember { mutableStateOf(false) }
+    var picture by rememberSaveable(stateSaver = Picture) { mutableStateOf<FileRow?>(null) }
+    var drop by rememberSaveable { mutableStateOf(false) }
     val natural = LocalLooks.current.dye(chat)
     var dye by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(if (g.hue >= 0) g.hue else natural) }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -248,13 +256,13 @@ fun ScanPage(what: Int) {
     val nav = LocalNav.current
     var note by remember { mutableStateOf<String?>(null) }
     var got by remember { mutableStateOf<Invite?>(null) }
-    var paste by remember { mutableStateOf(false) }
+    var paste by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopBar("Scan a code", { nav.back() }) { Button("Paste a link", kind = Btn.TEXT, small = true) { paste = true } }
         CodeScanner("To read an invitation. The camera is used only while this screen is open.", Modifier.weight(1f).safeBottom(), got == null, note) { t -> note = null; got = Invite.parse(t, BuildConfig.SCHEME) ?: run { note = if (what == Scan.INVITE && t.startsWith("${BuildConfig.SCHEME}://link")) "This code links a device. Use it on the new phone, not here." else "That is not an invitation."; null } }
     }
     if (paste) Sheet({ paste = false }) {
-        var t by remember { mutableStateOf("") }
+        var t by rememberSaveable { mutableStateOf("") }
         Column(Modifier.padding(horizontal = 20.dp).imePadding(), Arrangement.spacedBy(12.dp)) { Say("Paste the link", Type.title); Field(t, { t = it.trim() }, "", hint = "https://…", single = false, lines = 4); Button("Continue", enabled = t.isNotEmpty()) { paste = false; got = Invite.parse(t, BuildConfig.SCHEME); if (got == null) note = "That is not an invitation, or it is damaged." } }
     }
     got?.let { FriendLink(it, true) { got = null; nav.back() } }

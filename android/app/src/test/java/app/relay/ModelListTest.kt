@@ -39,8 +39,9 @@ class ModelListTest {
         start()
     }
 
+    init { modelSite = "http://127.0.0.1:${site.address.port}" } // before the app starts: it asks for the address once
+
     @Before fun setUp() {
-        modelSite = "http://127.0.0.1:${site.address.port}"
         relay = Relay()
         shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12_000_000_000 })
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, ai = true) } }
@@ -54,7 +55,7 @@ class ModelListTest {
         rule.see("could not be reached").performScrollTo(); rule.see("Qwen3 0.6B")
         there = true; rule.tap("Try again")
         rule.see("Qwen3 1.7B").performScrollTo(); rule.shot("models")
-        rule.waitUntil(20_000) { rule.waitForIdle(); "could not be reached" !in rule.words() && "Looking for more" !in rule.words() } // the two smallest are known without the site: seeing one says nothing about the answer
+        rule.holds("the site has answered") { "could not be reached" !in rule.words() && "Looking for more" !in rule.words() } // the two smallest are known without the site: seeing one says nothing about the answer
         assertFalse("nothing for other machines", Regex("Tensor|Qualcomm|embedding|whisper", RegexOption.IGNORE_CASE).containsMatchIn(rule.words()))
         rule.see("Best for this phone")
         rule.tap("Get it"); rule.see("Not now") // asks before it loads hundreds of megabytes

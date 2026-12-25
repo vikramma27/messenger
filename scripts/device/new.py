@@ -96,6 +96,24 @@ def yarn():
     album.push('tune'); album.attach('Audio'); album.file_of('Morning tune'); maybe('Send', 5); time.sleep(5); shot('yarn-song-sent')
     b = [n for n in nodes() if 'Play' in (n[1], n[2])]; assert b, words(); at(b[-1][3])
     for i in range(6): shot(f'yarn-song-{i}')
+def gestures():
+    """What a finger does with a message, on one of the other and on an own one: held, the menu comes; pulled to the right it is answered, to the left it is sent on; half the way is nothing."""
+    THEIRS, MINE = 'The boat leaves at nine', 'Then I come at eight'
+    home(B); tap('Local User', exact=True); write('Message', THEIRS); tap('Send', exact=True); home(A); tap('Contact', exact=True); see(THEIRS, 30); write('Message', MINE); tap('Send', exact=True); time.sleep(2); e2e.hide()
+    w = int(sh('wm size').split()[-1].split('x')[0]); dp = int(sh('wm density').split()[-1]) / 160
+    def pull(text, by):
+        b = see(text)[3]; x, y = min(max((b[0] + b[2]) // 2, int(80 * dp)), w - int(80 * dp)), (b[1] + b[3]) // 2
+        sh(f'input swipe {x} {y} {int(x + by * dp)} {y} 350'); time.sleep(1.5)
+    for text, n in ((THEIRS, 'theirs'), (MINE, 'mine')):
+        b = see(text)[3]; x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+        sh(f'input swipe {x} {y} {x} {y} 900'); time.sleep(1.5); shot(f'ge-{n}-held'); had = ' | '.join(words()); print(f'held, {n}:', words()[:40])
+        for want in ('Reply', 'Copy', 'Forward', 'Delete', 'Star', 'Remind me', 'Select'): assert want in had, f'{want} is missing in the menu ({n})'
+        back(); time.sleep(1)
+        pull(text, 35); assert not find('Replying to'), 'half the way was enough'
+        pull(text, 130); shot(f'ge-{n}-right'); assert find('Replying to'), f'to the right does not answer ({n}): {words()[:20]}'
+        tap('Cancel', exact=True); time.sleep(1); e2e.hide(); time.sleep(1)
+        pull(text, -130); shot(f'ge-{n}-left'); assert find('Forward to') or find('Forward', True), f'to the left does not send on ({n}): {words()[:20]}'
+        back(); time.sleep(1.5); e2e.hide()
 def invited():
     """A copies the invitation, as its page does for somebody who has no app yet. B is started for the first time and finds it by itself."""
     e2e.wipe(B) # the account goes at the service too: a phone that is only cleared would leave its name taken for ever

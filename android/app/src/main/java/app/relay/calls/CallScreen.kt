@@ -39,6 +39,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -313,12 +314,28 @@ private fun Stage2(c: Call, line: String, note: String, low: Dp, ringing: Boolea
     }
 }
 
+/** The caller gave up while an answer was being written: the words wait in the chat as a draft. */
+@Composable
+private fun KeepWords(c: Call, own: androidx.compose.runtime.MutableState<String>) {
+    val a = LocalActs.current
+    DisposableEffect(c) {
+        onDispose {
+            val t = own.value.trim()
+            if (t.isEmpty() || c.stage != Stage.OVER) return@onDispose
+            own.value = ""
+            a.run({ a.say("What you wrote waits in the chat.") }) { chats.change(c.chat) { it.copy(draft = listOf(it.draft.trim(), t).filter(String::isNotEmpty).joinToString("\n")) } }
+        }
+    }
+}
+
 private val READY = listOf("I will call you back soon.", "Can you write to me instead?", "I am on my way.", "Not now, sorry.")
 
 @Composable
 private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMaxSize()) {
     val a = LocalActs.current
     var words by remember { mutableStateOf(false) }
+    val begun = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") } // closing the sheet does not lose it
+    KeepWords(c, begun)
     var low by remember { mutableStateOf(270.dp) }
     val d = androidx.compose.ui.platform.LocalDensity.current
     Stage2(c, if (c.video) "Video call" else "Voice call", if (c.group) "${c.seats.find { it.who == c.caller }?.name ?: "Somebody"} is calling \u00b7 Encrypted" else "Encrypted \u00b7 " + androidx.compose.ui.res.stringResource(R.string.app_name), low, true, false, 0f)
@@ -333,8 +350,8 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
         Say("Or slide the knot left or right", Type.caption, color = Ui.c.text2)
     }
     if (words) Sheet({ words = false }) {
-        fun send(t: String) { words = false; a.graph.calls.decline(); a.run { chats.send(c.chat, t) } }
-        var own by remember { mutableStateOf("") }
+        var own by begun
+        fun send(t: String) { own = ""; words = false; a.graph.calls.decline(); a.run { chats.send(c.chat, t) } }
         Say("Decline with a message", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         READY.forEach { t -> Item(t) { send(t) } }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -610,7 +627,7 @@ private fun Over(c: Call) {
         Avatar(c.key, c.name, c.face, 112.dp, group = c.group)
         Say(c.name, Type.display, Modifier.padding(top = 20.dp), align = TextAlign.Center, lines = 2)
         Say(c.note.ifEmpty { "Call ended" }, Type.body, Modifier.padding(top = 6.dp).widthIn(max = 420.dp).semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2, align = TextAlign.Center)
-        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.widthIn(max = 420.dp), icon = R.drawable.ic_call) { calls.close(); again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
+        if (c.note.isNotEmpty()) { Spacer(Modifier.height(28.dp)); Button("Call again", Modifier.widthIn(max = 420.dp), icon = R.drawable.ic_call) { c.stays = true; again(c.chat, c.video) }; Button("Close", kind = Btn.TEXT) { calls.close() } }
     }
 }
 

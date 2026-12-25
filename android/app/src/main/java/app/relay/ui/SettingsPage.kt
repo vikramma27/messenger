@@ -145,7 +145,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card { Toggle("Maps", "Pictures of streets and the search for places come from OpenStreetMap. It sees which area you look at and your internet address, not who you are or whom you write to. Off: you can still send your position, as numbers.", s.maps, icon = R.drawable.ic_location_on) { on -> set { it.copy(maps = on) } }; Line(); Toggle("Link previews", "Your phone opens the page when you write a link, so its owner sees your internet address. People who receive it never connect to it by themselves.", s.linkPreviews, icon = R.drawable.ic_link) { on -> set { it.copy(linkPreviews = on) } } }
     Section("Vault")
     Card {
-        Item("Open the vault", null, R.drawable.ic_key) { nav.go(Page.Vault) }; Line()
+        if (!s.vaultHidden) { Item("Open the vault", null, R.drawable.ic_key) { nav.go(Page.Vault) }; Line() } // hidden, no page leads there
         Toggle("Open it from the app's name", "Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption.", s.vaultHidden) { on -> set { it.copy(vaultHidden = on) } }
     }
     Section("People")
@@ -192,7 +192,7 @@ private fun ChatsPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Section("Writing")
     Card {
-        Toggle("Swipe to reply", "Pull a message to the side to answer it.", s.swipeReply, icon = R.drawable.ic_reply) { on -> set { it.copy(swipeReply = on) } }; Line()
+        Toggle("Swipe messages", "To the right: answer it. To the left: send it on to somebody.", s.swipeReply, icon = R.drawable.ic_reply) { on -> set { it.copy(swipeReply = on) } }; Line()
         Toggle("Enter sends", "The Enter key sends the message instead of starting a new line.", s.enterSends, icon = R.drawable.ic_keyboard) { on -> set { it.copy(enterSends = on) } }
     }
     Section("Games")

@@ -291,7 +291,7 @@ def connect():
     def go():
         for attempt in (1, 2, 3):  # the paste on the emulator sometimes brings nothing
             front(A); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); take('people-invitation', 'Copy', private=True)
-            sh('logcat -c'); tap('Copy', exact=True); time.sleep(2)
+            sh('logcat -c', ok=False); tap('Copy', exact=True); time.sleep(2)
             front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); tap('Paste a link'); time.sleep(1.5)
             f = [n for n in nodes() if 'EditText' in (n[4] or '')][0]; at(f); sh('input keyevent 279'); time.sleep(1.5); hide()
             tap('Continue')

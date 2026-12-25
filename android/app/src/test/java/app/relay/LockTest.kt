@@ -3,6 +3,10 @@ package app.relay
 import android.app.KeyguardManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import app.relay.core.Contact
+import app.relay.core.Bond
+import app.relay.core.Chat
+import app.relay.core.ChatKind
 import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.Vault
@@ -35,9 +39,27 @@ class LockTest {
     }
     @After fun tearDown() { app.phone.close(); relay.close() }
 
+    /** This phone has neither a screen lock nor a finger. */
+    private fun noLock() {
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
+        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+    }
     private fun privacy() = rule.runOnUiThread { rule.activity.nav!!.go(Page.Settings("privacy")) }
     private fun code(c: String) { c.forEach { rule.tap(it.toString()) }; rule.tap("Continue") }
     private fun choose(c: String) { rule.tap("Lock the app"); rule.tap("A code of your own"); rule.see("Choose a code"); code(c); rule.see("The same code again"); code(c); rule.see("A code of your own") }
+
+    /** This phone has no lock of its own: the code goes on guarding the hidden chats when the app is no longer locked. */
+    @Test fun theCodeStaysForHiddenChats() {
+        noLock(); choose("258025")
+        rule.work { e.tx { put(Contact("c1", "Contact", bond = Bond.FRIEND)); put(Chat("c1", ChatKind.DIRECT, locked = true)) } }
+        rule.tap("Lock the app"); rule.see("Stop locking the app"); code("258025")
+        rule.see("Your code stays: it guards your hidden chats.")
+        assertTrue("still guarded", app.graph.code.on.value); assertFalse(e.settings.value.lock)
+        // The same code locks the app again, but only for somebody who still knows it: a forgotten one would lock the owner out for good.
+        rule.tap("Lock the app"); rule.tap("A code of your own")
+        rule.see("Your code for this app"); code("111111"); rule.see("Wrong code"); assertFalse("not with a wrong one", e.settings.value.lock)
+        code("258025"); rule.see("Lock after"); assertTrue(e.settings.value.lock)
+    }
 
     @Test fun aCodeOfOnesOwn() {
         rule.tap("Lock the app")
@@ -105,8 +127,7 @@ class LockTest {
     }
 
     @Test fun withoutALockOnThePhone() {
-        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(false)
-        org.robolectric.shadow.api.Shadow.extract<org.robolectric.shadows.ShadowBiometricManager>(app.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
+        noLock()
         rule.tap("Lock the app")
         rule.see("This phone has no screen lock yet"); rule.tap("The phone's lock")
         assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(rule.activity).nextStartedActivity.action)

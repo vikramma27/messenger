@@ -18,6 +18,9 @@ object Air {
     fun name() = "w${next.incrementAndGet()}"
     /** No packets get through. */
     @Volatile var down = false
+    /** How long a connection thinks before it says how it is, and whether it is thinking now. */
+    @Volatile var slow = 0L
+    @Volatile var asked = false
 }
 
 class FakeWire(private val on: Wire.Events) : Wire {
@@ -45,7 +48,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health() = Wire.Health(0.3f, weak)
+    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; return Wire.Health(0.3f, weak) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
@@ -76,6 +79,8 @@ class FakeStudio : Studio {
     override fun thrift(on: Boolean) { thrift = on }
     override val self: Any? = "me"
     override var lost: () -> Unit = {}
+    override var unheard: (Boolean) -> Unit = {}
+    override var silent: () -> Unit = {}
     override fun close() { closed = true; mic = false; camera = false; sharing = false }
 }
 
