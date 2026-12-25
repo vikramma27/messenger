@@ -257,6 +257,7 @@ fun GamePage(room: String, secret: String) {
                         "words" -> Hushword(t, names, busy, ::send, header, hints)
                         "beads" -> Beadfall(t, names, busy, ::send, header, hints)
                         "ludo" -> Homeward(t, names, busy, ::send, header, hints)
+                        "carrom" -> Rosewood(t, names, busy, ::send, header, hints)
                         else -> Shades(t, names, busy, ::send, header)
                     }
                     // The app plays for me, or the whole table rests: the board stays where it is under a quiet veil that says how to go on.
@@ -383,7 +384,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         // Two people: the board says who won; this card says what it does to the score between them.
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             EndScore(t, heads[0].first, heads[0].second)
-            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
+            if (scores.size == 2) Say(result.ints("ranks").joinToString(" \u00b7 ") { seat -> "${nameAt(names, seat)}: " + if (t.kind == "vannam") "${scores[seat]} points left" else if (t.kind == "carrom") "${scores[seat]} points" else "worth ${scores[seat]} coins" }, Type.bodySmall, Modifier.fillMaxWidth().clip(Shape.m).background(Ui.c.surface).padding(horizontal = 16.dp, vertical = 10.dp), Ui.c.text2, align = TextAlign.Center)
             AnotherRound(t, names, host, busy, ask, again)
         }
         return
@@ -394,7 +395,7 @@ private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Un
         val rows = t.game?.objs("players").orEmpty()
         if (t.kind != "beads" && (t.seats?.size ?: 0) > 1) result.ints("ranks").forEachIndexed { at, seat ->
             val place = (places.getOrNull(seat) ?: (at + 1)) - 1
-            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else " · worth $it coins" }
+            val score = scores.getOrNull(seat)?.let { if (t.kind == "vannam") " · $it points left" else if (t.kind == "carrom") " · $it points" else " · worth $it coins" }
                 ?: rows.getOrNull(seat)?.takeIf { t.kind == "words" }?.let { p -> val n = p.int("used"); " · " + when { p.flag("out") -> "left"; !p.flag("found") -> "not found"; n == 1 -> "one guess"; n > 6 -> "$n guesses, in extra time"; else -> "$n guesses" } } ?: ""
             Say("${place + 1}. ${nameAt(names, seat)}$score", Type.body)
         }
@@ -531,6 +532,7 @@ private fun whyNot(x: Exception): String = when ((x as? Refused)?.code) {
 private fun twistOf(kind: String) = when (kind) {
     "vannam" -> shadesTwist
     "beads" -> "Pull a bead" to "Once a game you may pull your own bead off the bottom of a thread instead of dropping one."
+    "carrom" -> "Powder" to "Once a game you may powder the board for one shot of your own. Everything then runs three times as far."
     else -> "Patience" to "Every roll that moves nothing earns a stitch. Three stitches buy a number of your choice."
 }
 
@@ -538,6 +540,7 @@ private fun twistOf(kind: String) = when (kind) {
 private fun hintOf(kind: String) = when (kind) {
     "words" -> "How many everyday words still fit, and a lamp that shows one letter for the price of a guess."
     "beads" -> "A second look before a move that lets the other finish four."
+    "carrom" -> "The whole way of the striker, over a cushion too, and where it sends the coin it meets."
     "ludo" -> "Which numbers could catch your piece on its new square."
     else -> null
 }
@@ -548,7 +551,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     val pool = remember { SoundPool.Builder().setMaxStreams(6).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }
-    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended).associateWith { pool.load(context, it, 1) } }
+    val sound = remember { listOf(R.raw.bead, R.raw.dice, R.raw.pluck, R.raw.won, R.raw.ended, R.raw.flick, R.raw.click, R.raw.cushion, R.raw.pocket).associateWith { pool.load(context, it, 1) } }
     DisposableEffect(pool) { onDispose { pool.release() } }
     val still = Ui.still
     var seen by remember(t.id) { mutableLongStateOf(t.rev) }
@@ -573,7 +576,7 @@ private fun GameSounds(t: Table, reel: Reel?) {
         sitting = n
     }
     LaunchedEffect(t.rev) {
-        if (t.kind == "ludo" || t.kind == "vannam") { seen = t.rev; return@LaunchedEffect }
+        if (t.kind == "ludo" || t.kind == "vannam" || t.kind == "carrom") { seen = t.rev; return@LaunchedEffect }
         val news = t.rev > seen && life.currentState.isAtLeast(Lifecycle.State.RESUMED) && context.getSystemService(AudioManager::class.java).ringerMode == AudioManager.RINGER_MODE_NORMAL
         seen = t.rev
         if (!news) return@LaunchedEffect
@@ -640,6 +643,7 @@ private fun rulesOf(kind: String, twist: Boolean): List<String> = when (kind) {
         "The middle needs the exact number. The first to bring all four pieces home wins; the others play on for the places.",
         "Every roll that moves nothing earns a stitch. With three stitches you may choose the number yourself instead of rolling, once.".takeIf { twist },
     )
+    "carrom" -> rosewoodRules(twist)
     "vannam" -> shadesRules(twist)
     else -> listOf("This app does not know this game yet. Update the app to play it.")
 }

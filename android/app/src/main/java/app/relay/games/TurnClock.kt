@@ -282,6 +282,7 @@ private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, l
             drawCircle(Color(0xFFFFD27A).copy(alpha = 0.45f), r * 1.8f, Offset(xs, y))
             drawCircle(Color(0xFFFFE6A8), r * 0.75f, Offset(xs, y))
         }
+        "carrom" -> { drawCircle(dye, r * 1.3f, Offset(xs, y)); drawCircle(Color.White.copy(alpha = 0.9f), r * 0.75f, Offset(xs, y), style = Stroke(1.dp.toPx())) } // a small striker
         "words" -> drawLine(ink, Offset(xs, y - r * 1.2f), Offset(xs, y + r * 2.2f), 1.6f.dp.toPx(), StrokeCap.Round) // a caret
         else -> drawCircle(dye, r, Offset(xs, y))
     }

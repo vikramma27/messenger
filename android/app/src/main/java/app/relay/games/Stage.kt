@@ -114,13 +114,13 @@ private val AROUND = 72.dp
 private val PLACES = 50.dp
 
 /** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
-internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
+internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads", "carrom" -> 52.dp; "words" -> 150.dp; else -> 56.dp }
 
 /** The column for the turn and the keys beside the board, on a stage of the width [w] that lies down. */
 internal fun sideColumn(w: Dp): Dp = if (w >= 900.dp) 400.dp else 320.dp
 
 /** The board a phone of the width [w] should show; the height the whole stage needs for it, with [others] playing who are not in the call. */
-internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads") 1f else 0.95f)
+internal fun boardWish(kind: String, w: Dp): Dp = min(w - 16.dp, 640.dp) * (if (kind == "ludo" || kind == "beads" || kind == "carrom") 1f else 0.95f)
 internal fun stageWish(kind: String, w: Dp, fs: Float, others: Boolean): Dp { val f = fs.coerceIn(1f, 1.5f); return boardWish(kind, w) + slimControls(kind) * f + AROUND * f + if (others) PLACES * f + 4.dp else 0.dp }
 
 /** One person in the room of a call at the table: their seat (-1: in the call but not seated), name, score line, turn and win. */
@@ -417,7 +417,7 @@ fun GameStage(
 /**
  * The world behind a game: its own ground, the light of whose turn it is, and the dusk at the edges.
  * Homeward: a courtyard in the evening, long light across woven ground. Beadfall: a loom room at dusk, the window's glow low
- * behind the frame. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
+ * behind the frame. Rosewood: evening round one lamp. Shades: a card room at night, one lamp. Hushword: a weaver's window in the morning, the panes' shadow on the wall.
  * Everything is drawn once per size; only the turn's light crossfades for 600 ms when the turn changes hands.
  */
 @Composable
@@ -468,6 +468,11 @@ private fun Modifier.world(kind: String, light: Color): Modifier {
                 }
                 add(Brush.linearGradient(listOf(shade, Color.Transparent), Offset(0f, h * 0.3f), Offset(w, h * 0.45f)) to Path().apply { moveTo(0f, h * 0.30f); lineTo(w, h * 0.42f); lineTo(w, h * 0.45f); lineTo(0f, h * 0.33f); close() })
             }
+            "carrom" -> listOf(
+                // Evening round one lamp: warm wood in the dark, the light hangs over the middle of the table and falls off to the walls.
+                Brush.verticalGradient(listOf(Color(if (dark) 0xFF160C0A else 0xFFE9D3BF), Color(if (dark) 0xFF2A1613 else 0xFFF4E4D3), Color(if (dark) 0xFF1C100E else 0xFFDDBFA6))) to null,
+                Brush.radialGradient(listOf(Color(0xFFFFD79A).copy(alpha = if (dark) 0.26f else 0.60f), Color(0xFFFFC777).copy(alpha = if (dark) 0.07f else 0.16f), Color.Transparent), Offset(w / 2, h * 0.46f), maxOf(w, h) * 0.55f) to null,
+            )
             else -> emptyList()
         }
         onDrawBehind {

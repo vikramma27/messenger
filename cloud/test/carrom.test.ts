@@ -523,7 +523,7 @@ describe("at a table of the service", () => {
       const r = await a!.do("POST", `${path}/action`, { action: { type: "shoot", place: 0, dx: 0, dy: 1, power: 100, powder: true } });
       const shot = r.json.events[0];
       assert.equal(shot.type, "shot");
-      const all = shot.data.ms + 1400 + 500; // the shot, what comes before and after it, and 10 seconds of 50 ms
+      const all = shot.data.ms + 700 + 620 + 120 + 650 + 500; // the hand, the powder, the shot, the turn passing on, and 10 seconds of 50 ms
       assert.ok(shot.data.ms > 2000 && r.json.timeLeft <= all + 3000 && r.json.timeLeft + (Date.now() - since) >= all - 5, `${shot.data.ms} ${r.json.timeLeft}`);
       for (const p of [a!, b!]) p.frame({ t: "at", room: rm.id });
       await new Promise((ok) => setTimeout(ok, 1100));
@@ -545,7 +545,7 @@ describe("at a table of the service", () => {
         assert.ok(Date.now() - from < 20_000, "the computer never shot");
         await new Promise((ok) => setTimeout(ok, 20));
       }
-      assert.ok(Date.now() - from >= mine.events[0].data.ms + 1400 - 5, "the computer shot before the shot had been seen");
+      assert.ok(Date.now() - from >= mine.events[0].data.ms + 2090 - 5, "the computer shot before the shot had been seen");
     } finally {
       await s.stop();
     }

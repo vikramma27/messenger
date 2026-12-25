@@ -24,6 +24,11 @@ const TOUCH = COIN + DISC;
 export const QUIET = 20;
 export const COIN_POINTS = 10;
 export const QUEEN_POINTS = 30;
+/** How long the phones show what is not the shot itself, in ms. */
+const HAND = 700;
+const DUST = 620;
+const HUNG = 760;
+const PASS = 650;
 
 export interface CarromState {
   twist: boolean;
@@ -216,8 +221,10 @@ export class CarromGame implements Game {
     s.xy = r.xy;
     if (powder) s.used[seat] = true;
     this.settle(seat, r, ev);
-    // The next turn's time, and a computer's move, wait until everybody has seen this one.
-    s.shown = 700 + ms + 260 * r.fell.length + ev.reduce((n, e) => n + (e.type === "back" ? 260 : e.type === "covered" || e.type === "foul" ? 700 : 0), 0) + 700;
+    // The next turn's time, and a computer's move, wait until everybody has seen this one: the hand, the powder, the shot, what
+    // is hung in the nets, what comes back, the thread round the queen, and the turn passing on (RosewoodPlan.kt in the app).
+    const backs = ev.filter((e) => e.type === "back").length;
+    s.shown = HAND + (powder ? DUST : 0) + ms + (r.fell.length > 0 ? HUNG : 120) + (backs > 0 ? 420 + 160 * backs : 0) + (ev.some((e) => e.type === "covered") ? 900 : 0) + PASS;
     return ev;
   }
 

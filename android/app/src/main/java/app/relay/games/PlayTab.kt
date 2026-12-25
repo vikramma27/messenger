@@ -53,9 +53,9 @@ import app.relay.ui.shared
 import app.relay.core.Room as Table
 
 /** All games, in the order in which they are shown. */
-val gameKinds = listOf("words", "beads", "ludo", "vannam")
+val gameKinds = listOf("words", "beads", "ludo", "vannam", "carrom")
 
-@Composable fun gameDye(kind: String) = Ui.c.dyes[when (kind) { "ludo" -> 0; "vannam" -> 4; "words" -> 5; "beads" -> 1; else -> 2 }]
+@Composable fun gameDye(kind: String) = Ui.c.dyes[when (kind) { "ludo" -> 0; "vannam" -> 4; "words" -> 5; "beads" -> 1; "carrom" -> 7; else -> 2 }]
 
 /** The cloth at the top of a new game and of its lobby. */
 @Composable
@@ -76,12 +76,13 @@ fun about(kind: String) = when (kind) {
     "words" -> "Find the hidden word of five letters. Everybody guesses at the same time."
     "beads" -> "Let your beads fall and be the first with four in a line."
     "vannam" -> "Match the colour or the number and be the first with an empty hand."
+    "carrom" -> "Carrom on a polished board. Flick your coins into the corners before the others do."
     else -> "Buy streets, build, trade, and be the last with money."
 }
 
 private fun players(n: Int) = if (n == 1) "1 player" else "$n players"
 
-fun crowd(kind: String) = when (kind) { "ludo" -> "2 to 4 people"; "words" -> "1 to 6 people"; "beads" -> "2 people"; else -> "2 to 6 people" }
+fun crowd(kind: String) = when (kind) { "ludo" -> "2 to 4 people"; "words" -> "1 to 6 people"; "beads" -> "2 people"; "carrom" -> "2 to 4 people"; else -> "2 to 6 people" }
 
 @Composable
 fun PlayTab() {
