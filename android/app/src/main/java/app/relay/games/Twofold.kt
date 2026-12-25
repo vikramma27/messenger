@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -215,7 +218,7 @@ private class TwoPlan(t: Table) {
                 val touch = if (e.seat == me) Tap.THRESHOLD else null
                 beats += Beat(knotAt - 60, R.raw.pluck, 1.2f, 0.6f, touch); beats += Beat(knotAt + 80, R.raw.pluck, 1.5f, 0.6f, touch)
                 beats += Beat(landAt, R.raw.bead, 1.35f, 0.3f)
-                free = flyAt; x = landAt + 180
+                free = tieAt; x = landAt + 180
             }
             "miss" -> { missAt = x; missed = e.d.ints("cells"); beats += Beat(x + 40, R.raw.pluck, 0.62f, 0.32f); x += READ }
             "fold" -> { folds = e.d.ints("cells"); foldAt = x; beats += Beat(x, R.raw.sigh, 1f, 0.7f); tellAt = x; x += CLOSE; free = x; x += 60 }
@@ -336,6 +339,9 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     val away = sent >= 0 && sentRev == t.rev
     /** A hand may take a cloth: it is my turn by the newest word, that word is on the screen, and nothing that hides the tray is moving. */
     fun mayTouch() = legal.isNotEmpty() && dealt && reel.current && (!reel.playing || reel.ms == REST || reel.ms >= plan.free)
+    val past by remember(plan) { derivedStateOf { reel.ms == REST || reel.ms >= plan.free } }
+    /** What a screen reader is offered: only what would be done at once. */
+    val offered = legal.isNotEmpty() && dealt && reel.current && (!reel.playing || past) && !busy && !away
     fun can(i: Int) = i in legal && mayTouch() && (!busy && !away || away && i != sent && wish < 0 && newest.str("phase") == "one")
     fun hand(i: Int) { sent = i; sentRev = t.rev; send(action("turn") { put("cell", i) }) }
     fun choose(i: Int): Boolean {
@@ -407,7 +413,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                     else -> what
                 }
             }
-            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: "Both are folded back.") + (if (plan.windAt >= 0) " A draught: two cloths change places, ${place(plan.windA)} and ${place(plan.windB)}." else near) + next
+            plan.foldAt >= 0 && plan.windAt >= 0 -> "A draught: ${place(plan.windA)} and ${place(plan.windB)} change places.$next"
+            plan.foldAt >= 0 || left != null -> (left?.let { "${who(it.seat)} left the game." } ?: "Both are folded back.") + near + next
             over -> ""
             yours && turned.size == 1 -> "Now find the other one."
             yours -> "Touch a cloth to unfold it, or slide to one and let go."
@@ -433,9 +440,11 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         var boardAt by remember { mutableStateOf(Rect.Zero) }
         var shelfAt by remember { mutableStateOf(Rect.Zero) }
         var seatsAt by remember { mutableStateOf(Rect.Zero) }
+        var resultHigh by remember { mutableIntStateOf(0) }
         fun Modifier.placed(set: (Rect) -> Unit) = onGloballyPositioned { x -> root[0]?.takeIf { it.isAttached && x.isAttached }?.let { set(it.localBoundingBoxOf(x, false)) } }
         val inCall = LocalCallRoom.current != null
         val beside = maxWidth > maxHeight * 1.3f // the finale hangs its banner on the left and lets the result rise on the right
+        val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
@@ -445,9 +454,9 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 light = if (!over && shownTurn >= 0) dye(shownTurn) else c.text2,
                 opening = if (fresh) t.id else null,
                 cast = seats.map { it to nameAt(names, it) },
-                ending = if (over && t.status == "done") finishOf("pairs", newest.obj("result"), names, me, if (alone) bestWords(tries, best) else "${pairsWords(bandOf.size)} on one long band.") else null,
+                ending = if (over && t.status == "done") finishOf("pairs", newest.obj("result"), names, me, if (alone) bestWords(tries, best) else pairsWords(bandOf.size) + if (inCall && !beside) "." else " on one long band.") else null,
                 ready = !reel.playing,
-                header = header,
+                header = { Box(Modifier.onSizeChanged { if (over) resultHigh = it.height }) { header() } },
                 controlsHeight = shelf, slimHeight = shelf,
                 seats = {
                     Box(Modifier.placed { seatsAt = it }) {
@@ -491,17 +500,26 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                 Spacer(
                                     Modifier.offset { IntOffset((m.x - geo.cellW / 2).toInt(), (m.y - geo.cellH / 2).toInt()) }
                                         .size(with(density) { geo.cellW.toDp() }, with(density) { geo.cellH.toDp() })
-                                        .testTag("cloth $i").semantics { contentDescription = name; if (!over && i in legal && what == "hidden") onClick("Turn over") { choose(i) } },
+                                        .testTag("cloth $i").semantics { contentDescription = name; if (offered && i in legal && what == "hidden") onClick("Turn over") { choose(i) } },
                                 )
                             }
                         }
-                        if (over && bandOf.isNotEmpty()) Band(here, bandOf, boardAt, dye(if (me in winners || winners.isEmpty() && me >= 0) me else winners.firstOrNull() ?: 0), beside, "Found: " + bandOf.joinToString(", ") { manyOf(it) }) { unroll.value }
                     }
                 },
                 controls = {
                     if (shelf > 0.dp) Shelf(seats, piles, names, tray, plan, reel, if (over) -1 else shownTurn, dyes, if (alone) triesWords(tries) else null, if (alone && best > 0) "Your best: ${triesWords(best)}" else "", Modifier.placed { shelfAt = it })
                 },
             )
+            // The band hangs in front of the dimmed tray, between the banner and the result; in a call, where those two fill the stage, there is none.
+            if (over && bandOf.isNotEmpty() && tray != null && (beside || resultHigh > 0)) {
+                val top = with(density) { (22.dp + 126.dp * fs + 12.dp).toPx() }
+                val foot = with(density) { (stageHigh - if (beside) 14.dp else 20.dp).toPx() } - if (beside) 0 else resultHigh
+                val high = foot - top
+                if (high >= with(density) { 56.dp.toPx() }) Band(
+                    tray!!, bandOf, dye(if (me in winners || winners.isEmpty() && me >= 0) me else winners.firstOrNull() ?: 0), "Found: " + bandOf.joinToString(", ") { manyOf(it) },
+                    Modifier.offset { IntOffset(boardAt.left.toInt(), top.toInt()) }.size(with(density) { boardAt.width.toDp() }, with(density) { high.toDp() }),
+                ) { unroll.value }
+            }
             // What moves lies over everything: a pair flies from the tray to its shelf, or to the seat of its finder.
             val on = tray
             val measure = remember { PathMeasure() }
@@ -772,15 +790,10 @@ private fun Shelf(seats: List<Int>, piles: List<List<Int>>, names: List<String>,
  * on it in the order in which it was found. It lies between the banner above and the result below.
  */
 @Composable
-private fun Band(tray: Tray, pile: List<Int>, board: Rect, dye: Color, beside: Boolean, words: String, at: () -> Float) {
-    val c = Ui.c
-    val density = LocalDensity.current
-    val fs = density.fontScale.coerceIn(1f, 1.5f)
-    Canvas(Modifier.fillMaxWidth().fillMaxHeight().graphicsLayer().testTag("band").semantics { contentDescription = words }) {
+private fun Band(tray: Tray, pile: List<Int>, dye: Color, words: String, modifier: Modifier, at: () -> Float) {
+    Canvas(modifier.graphicsLayer().testTag("band").semantics { contentDescription = words }) {
         val x = at()
-        val from = (154.dp.toPx() * fs - board.top).coerceAtLeast(0f)
-        val until = if (beside) size.height - 6.dp.toPx() else (size.height - 170.dp.toPx() * fs).coerceAtLeast(from + 60.dp.toPx())
-        val room = (until - from).coerceAtLeast(48.dp.toPx())
+        val room = size.height
         val pad = 14.dp.toPx()
         // The largest cloths with which the whole band finds room.
         var s = minOf(74.dp.toPx(), room * 0.9f)
@@ -789,8 +802,7 @@ private fun Band(tray: Tray, pile: List<Int>, board: Rect, dye: Color, beside: B
         val rows = (pile.size + per - 1) / per
         val high = s * 1.16f
         val left = (size.width - per * s) / 2
-        val top = from + (room - rows * high) / 2
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, c.bg.copy(alpha = 0.55f), c.bg.copy(alpha = 0.55f), Color.Transparent), top - s, top + rows * high + s), Offset(0f, top - s), Size(size.width, rows * high + 2 * s))
+        val top = (room - rows * high) / 2
         val head = x * pile.size
         val hem = s * 0.075f
         for (r in 0 until rows) {

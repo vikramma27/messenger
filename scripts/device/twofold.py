@@ -25,7 +25,7 @@ class Head:
         for p, (what, _) in tray.items():
             if what.endswith(', turned'): self.known[p] = what[:-8]
             elif what.startswith('empty'): self.known.pop(p, None)
-        m = re.search(r'change places, row (\d+), card (\d+) and row (\d+), card (\d+)', w)
+        m = re.search(r'A draught: row (\d+), card (\d+) and row (\d+), card (\d+) change', w)
         if m: a, b = (int(m[1]), int(m[2])), (int(m[3]), int(m[4])); self.known.pop(a, None); self.known.pop(b, None)
     def twin(self, what, but): return next((p for p, w in self.known.items() if w == what and p != but), None)
     def pair(self, free):

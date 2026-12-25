@@ -163,6 +163,7 @@ class TwofoldTableTest {
             m.see(table())
             if (table().game!!.str("phase") == "look") {
                 // The third touch while two that differ lie open.
+                until("the second cloth is answered") { app.graph.tables.pending.value.isEmpty() }
                 val rev = table().rev
                 if (locked++ < 3) { (0 until table().game!!.int("size")).firstOrNull { table().game!!.ints("cards")[it] < 0 }?.let { finger(it) }; if (table().rev == rev) assertTrue("a third cloth is never on its way", app.graph.tables.pending.value.isEmpty()) }
             }
@@ -273,7 +274,8 @@ class TwofoldTableTest {
         until("the tray still takes a touch") { ready() }
         finger(12); until("the second cloth") { tables()[t.id]!!.rev == rev + 1 }
         if (tables()[t.id]!!.game!!.str("phase") == "look") {
-            assertTrue("a third cloth is refused to me", rule.work { runCatching { mine(13, t.id) }.exceptionOrNull() } is Refused)
+            // Straight to the service: the app itself would not even send it.
+            assertTrue("a third cloth is refused to me", rule.work { runCatching { e.net().play(t.id, turn(13)) }.exceptionOrNull() } is Refused)
             assertTrue("and to the other", rule.work { runCatching { theirs(13, t.id) }.exceptionOrNull() } is Refused)
             until("they fold back by themselves") { tables()[t.id]!!.game!!.int("turn") == 1 }
         }

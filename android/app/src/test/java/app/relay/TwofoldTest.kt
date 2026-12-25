@@ -206,13 +206,16 @@ class TwofoldTest {
 
     private fun show(t: Table, night: Boolean = false) { shown = null; rule.waitForIdle(); dark = night; shown = t; rule.waitForIdle() }
 
+    /** Many pictures, looked at one beside the other: half the size is enough. */
+    private val smaller = com.github.takahirom.roborazzi.RoborazziOptions(recordOptions = com.github.takahirom.roborazzi.RoborazziOptions.RecordOptions(resizeScale = 0.6))
+
     private fun shoot(name: String, which: Set<String>? = null, themes: List<Boolean> = listOf(false, true)) {
         best = 14
         rule.setContent { Page(true) }
         for ((state, t) in scenes()) if (which == null || state in which) for (night in themes) {
             hints = state == "mine-one"
             show(t.copy(got = if (t.settlesIn > 0) mono() else 0), night)
-            captureScreenRoboImage("build/shots/twofold/$name-$state${if (night) "-dark" else ""}.png")
+            captureScreenRoboImage("build/shots/twofold/$name-$state${if (night) "-dark" else ""}.png", roborazziOptions = smaller)
             whole("$name $state")
         }
     }
@@ -278,12 +281,19 @@ class TwofoldTest {
         assertEquals("no two share a form", 24, motifs.map { it.sewn.toList() }.toSet().size)
     }
 
+    /** On a stopped clock: what was changed is on the screen after the next frame; then [ms] go by. */
+    private fun pass(ms: Long = 0) {
+        rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        if (ms > 0) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
+    }
+
     private fun film(name: String, t: Table, vararg at: Long, night: Boolean = false) {
-        shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+        shown = null; pass(100)
+        assertTrue("the table before is gone", cloths().isEmpty())
         dark = night; shown = t
-        rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        pass()
         var now = 0L
-        for (m in at) { rule.mainClock.advanceTimeBy(m - now); rule.waitForIdle(); now = m; captureScreenRoboImage("build/shots/twofold/film-$name-${"%04d".format(m)}.png") }
+        for (m in at) { rule.mainClock.advanceTimeBy(m - now); rule.waitForIdle(); now = m; captureScreenRoboImage("build/shots/twofold/film-$name-${"%04d".format(m)}.png", roborazziOptions = smaller) }
     }
 
     /** Each movement at several moments on a stopped clock. */
@@ -292,7 +302,7 @@ class TwofoldTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
         val s = scenes().toMap()
-        shown = s.getValue("theirs"); repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        shown = s.getValue("theirs"); repeat(3) { pass(500) }
         film("open-mine", s.getValue("mine-one"), 40, 120, 180, 240, 300, 360, 430)
         film("open-theirs", s.getValue("theirs"), 100, 260, 400)
         film("miss", s.getValue("look").copy(got = mono()), 300, 620, 900)
@@ -345,15 +355,15 @@ class TwofoldTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
         val look = scenes().toMap().getValue("look").copy(got = mono())
-        shown = look; rule.mainClock.advanceTimeBy(1600); rule.waitForIdle()
+        shown = look; pass(1600)
         for (c in 0 until 20) press(c)
-        rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        pass()
         assertEquals("the lock", emptyList<String>(), sent)
         // Folded back, it is the other's turn, then mine again: the touches from before are forgotten.
-        shown = Trays.table(4, pairs = some, turn = 1, events = listOf(Trays.fold(0, rest(20)[0], rest(20)[1]))); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
-        shown = Trays.table(5, pairs = some, turn = 0, events = listOf(Trays.fold(1, rest(20)[0], rest(20)[1]))); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
+        shown = Trays.table(4, pairs = some, turn = 1, events = listOf(Trays.fold(0, rest(20)[0], rest(20)[1]))); pass(1500)
+        shown = Trays.table(5, pairs = some, turn = 0, events = listOf(Trays.fold(1, rest(20)[0], rest(20)[1]))); pass(1500)
         assertEquals("nothing was remembered", emptyList<String>(), sent)
-        press(rest(20)[2]); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        press(rest(20)[2]); pass()
         assertEquals("and the tray is free again", listOf(act(rest(20)[2])), sent)
     }
 
@@ -363,17 +373,17 @@ class TwofoldTest {
         rule.setContent { Page(false) }
         val a = rest(20)[0]
         shown = scenes().toMap().getValue("look").copy(got = mono())
-        rule.mainClock.advanceTimeBy(1600); rule.waitForIdle()
+        pass(1600)
         assertTrue("both lie open: ${cloths()[a].first}", cloths()[a].first.endsWith("turned"))
-        rule.mainClock.advanceTimeBy(2000); rule.waitForIdle()
+        pass(2000)
         assertTrue("folded back: ${cloths()[a].first}", cloths()[a].first.endsWith("hidden"))
         assertTrue("the table was asked for", asked >= 1)
         val before = asked
-        rule.mainClock.advanceTimeBy(60_000); rule.waitForIdle()
+        pass(60_000)
         assertTrue("but not for ever: $asked", asked in before..before + 4)
         shown = Trays.table(4, pairs = some, turn = 0, events = listOf(Trays.fold(1, a, rest(20)[1])))
-        rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
-        press(a); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        pass(1500)
+        press(a); pass()
         assertEquals(listOf(act(a)), sent)
     }
 
@@ -395,9 +405,9 @@ class TwofoldTest {
         rule.setContent { Page(true) }
         val a = rest(20)[0]
         shown = scenes().toMap().getValue("look").copy(got = mono())
-        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        pass(500)
         assertTrue(cloths()[a].first, cloths()[a].first.endsWith("turned"))
-        rule.mainClock.advanceTimeBy(3500); rule.waitForIdle()
+        pass(3500)
         assertTrue(cloths()[a].first, cloths()[a].first.endsWith("hidden"))
     }
 
@@ -405,13 +415,13 @@ class TwofoldTest {
     @Test fun aSecondQuickTouchWaitsForTheFirst() {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
-        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); rule.mainClock.advanceTimeBy(300); rule.waitForIdle()
-        press(4); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        busy = true; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        press(4); press(9); press(11); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
+        press(4); pass()
+        busy = true; pass()
+        press(4); press(9); press(11); pass()
         assertEquals("only the first is on its way", listOf(act(4)), sent)
-        shown = Trays.table(2, open = listOf(4), events = listOf(Trays.turn(0, 4, 20)), tries = listOf(1, 1)); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        busy = false; repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
+        shown = Trays.table(2, open = listOf(4), events = listOf(Trays.turn(0, 4, 20)), tries = listOf(1, 1)); pass()
+        busy = false; repeat(3) { pass() }
         assertEquals("then the second", listOf(act(4), act(9)), sent)
     }
 
@@ -419,13 +429,13 @@ class TwofoldTest {
     @Test fun aRefusedTouchFreezesNothing() {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
-        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); rule.mainClock.advanceTimeBy(300); rule.waitForIdle()
-        press(4); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        busy = true; rule.mainClock.advanceTimeBy(3000); rule.waitForIdle()
-        press(5); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        busy = false; rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        shown = Trays.table(1, seen = setOf(3), tries = listOf(1, 1)); pass(300)
+        press(4); pass()
+        busy = true; pass(3000)
+        press(5); pass()
+        busy = false; pass(700)
         assertEquals("a touch while there was no connection is not made up for", listOf(act(4)), sent)
-        press(4); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        press(4); pass()
         assertEquals(listOf(act(4), act(4)), sent)
     }
 
@@ -473,14 +483,14 @@ class TwofoldTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
         val a = rest(20)[0]
-        shown = Trays.table(1, pairs = some, tries = listOf(4, 3)); rule.mainClock.advanceTimeBy(300); rule.waitForIdle()
+        shown = Trays.table(1, pairs = some, tries = listOf(4, 3)); pass(300)
         shown = Trays.table(5, pairs = some + (a to 0), events = listOf(Trays.turn(0, a, 20), Trays.pair(0, a, 20)), tries = listOf(5, 3))
-        rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
+        pass(700)
         val next = rest(20).first { it != a && it != Trays.twin(a, 20) }
-        press(next); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
-        assertEquals("not while the two are tied", emptyList<String>(), sent)
-        rule.mainClock.advanceTimeBy(700); rule.waitForIdle()
-        press(next); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        press(next); pass()
+        assertEquals("not before the two have risen", emptyList<String>(), sent)
+        pass(700)
+        press(next); pass()
         assertEquals(listOf(act(next)), sent)
     }
 
@@ -488,12 +498,12 @@ class TwofoldTest {
     @Test fun aTouchEndsTheDeal() {
         rule.mainClock.autoAdvance = false
         rule.setContent { Page(false) }
-        shown = Trays.table(1); rule.mainClock.advanceTimeBy(1800); rule.waitForIdle()
+        shown = Trays.table(1); pass(1800)
         assertTrue("the cloths are being dealt", rule.onAllNodes(androidx.compose.ui.test.hasTestTag("deal")).fetchSemanticsNodes(false).isNotEmpty())
-        press(3); rule.mainClock.advanceTimeBy(50); rule.waitForIdle()
+        press(3); pass(50)
         assertTrue("they lie there at once", rule.onAllNodes(androidx.compose.ui.test.hasTestTag("deal")).fetchSemanticsNodes(false).isEmpty())
         assertEquals(emptyList<String>(), sent)
-        rule.mainClock.advanceTimeBy(700); press(3); rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(700); press(3); pass()
         assertEquals(listOf(act(3)), sent)
     }
 
@@ -527,13 +537,14 @@ class TwofoldTest {
     @Test fun whatIsTurnedIsSaid() {
         rule.setContent { Page(true) }
         val s = scenes().toMap(); val a = rest(20)[0]; val b = rest(20).first { it != a && it != Trays.twin(a, 20) }
+        show(s.getValue("mine-one"))
         fun place(c: Int) = cloths()[c].first.substringBeforeLast(", ").let { x -> x.split(", ").take(2).joinToString(", ").replaceFirstChar { it.lowercase() } }
         fun says(t: Table, line: String) { show(t); assertTrue("\"$line\" is said, not ${status()}", status().any { line in it }) }
         says(s.getValue("mine-one"), "You turned ${oneOf(Trays.under(a, 20))}: ${place(a)}. Now find the other one.")
         says(s.getValue("theirs"), "Contact turned ${oneOf(Trays.under(b, 20))}: ${place(b)}.")
         says(s.getValue("look").copy(got = mono()), "Not the same.")
         says(s.getValue("found"), "You found the ${manyOf(Trays.under(a, 20))}. Go on.")
-        says(s.getValue("draught"), "A draught: two cloths change places, ${place(rest(20)[3])} and ${place(rest(20)[8])}.")
+        says(s.getValue("draught"), "A draught: ${place(rest(20)[3])} and ${place(rest(20)[8])} change places. Your turn.")
         says(Trays.table(60, pairs = some, events = listOf(Trays.fold(1, a, b)), misses = 2, tries = listOf(5, 5)), "Both are folded back. One more miss brings a draught. Your turn.")
         says(Trays.table(61, seats = 3, n = 24, turn = 1, pairs = some, events = listOf(Trays.ev("forfeit", 2)), out = setOf(2), tries = listOf(5, 5, 1)), "Guest left the game. Contact's turn.")
     }
@@ -588,12 +599,13 @@ class TwofoldTest {
         assertEquals("a pair of mine is felt twice", 2, beats("found").count { it.tap == Tap.THRESHOLD })
         assertTrue("and a turn once is heard", beats("mine-one").any { it.sound == R.raw.fold })
         assertTrue("two that differ fold back with a sigh", beats("draught").any { it.sound == R.raw.sigh })
-        val mine = paced(s.getValue("mine-one"), null).script.length
+        val mine = paced(s.getValue("mine-one"), Trays.table(1, pairs = some)).script.length
         assertTrue("my own turn is quick: $mine ms", mine <= 600)
         assertTrue("two that differ can be looked at before they fold", twofoldScript(s.getValue("look")).length in 1000..1900)
         for ((name, t) in s) { val x = twofoldScript(t); assertTrue("$name takes ${x.length} ms", x.length <= 2600); assertTrue(name, x.beats.all { it.at in 0..x.length }) }
     }
 
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun howItEnded() {
         val s = scenes().toMap()
         fun r(n: String) = s.getValue(n).game!!.obj("result")!!
