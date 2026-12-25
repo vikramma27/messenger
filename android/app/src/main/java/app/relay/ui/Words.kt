@@ -166,6 +166,7 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "about" -> "$a changed the description"
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }
         "pinned" -> "$a pinned a message"
+        "nudge" -> "$a set a reminder"
         "quiet" -> "$a let only admins write. Everybody can still read, react and vote."
         "loud" -> "$a let everybody write again"
         else -> if (you) "You changed the chat" else "$a changed the chat"

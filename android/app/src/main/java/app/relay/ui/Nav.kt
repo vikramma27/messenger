@@ -43,6 +43,10 @@ sealed interface Page : NavKey {
     @Serializable data object Lists : Page
     @Serializable data class OneList(val id: String) : Page
     @Serializable data object Reminders : Page
+    /** Lists, notes and reminders of one chat. */
+    @Serializable data class Together(val chat: String) : Page
+    /** A reminder of a chat; a new one without [id]. */
+    @Serializable data class Nudge(val chat: String, val id: String? = null) : Page
     @Serializable data class Waiting(val chat: String?) : Page
     @Serializable data class PickPlace(val chat: String) : Page
     @Serializable data class SeePlace(val guid: String) : Page

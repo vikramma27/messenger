@@ -144,6 +144,8 @@ private fun Pages(host: MainActivity, door: Door?) {
                     // A hidden chat opens from outside (a notification, a shortcut, a link) only after the lock.
                     "chat" -> acts.engine.tx { chat(t[1]) }?.let { c -> if (!c.locked) nav.talk(c.id) else { nav.home(); host.confirm("Open a hidden chat") { nav.talk(c.id) } } }
                     "status" -> { nav.home(); nav.tab = Spot.STATUS; if (t.size > 1) nav.go(Page.Status(t[1])) else nav.tab = Spot.STATUS } // back from it: the place it belongs to
+                    // A reminder that rang: its chat's lists, notes and reminders, behind the lock for a hidden chat.
+                    "together" -> acts.engine.tx { chat(t[1]) }?.let { c -> nav.home(); if (!c.locked) nav.go(Page.Together(c.id)) else host.confirm("Open a hidden chat") { nav.go(Page.Together(c.id)) } } ?: nav.home()
                     "game" -> { nav.home(); nav.tab = Spot.PLAY; nav.go(Page.Game(t[1])) }
                     "asked" -> { nav.home(); nav.go(Page.Asked) }
                     "waiting" -> { nav.home(); nav.go(Page.Waiting(null)) }
@@ -209,6 +211,8 @@ private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation
             entry<Page.Lists> { ListsPage() }
             entry<Page.OneList> { ListPage(it.id) }
             entry<Page.Reminders> { RemindersPage() }
+            entry<Page.Together> { TogetherPage(it.chat) }
+            entry<Page.Nudge> { NudgePage(it.chat, it.id) }
             entry<Page.Waiting> { WaitingPage(it.chat) }
             entry<Page.PickPlace> { PickPlacePage(it.chat) }
             entry<Page.SeePlace> { SeePlacePage(it.guid) }

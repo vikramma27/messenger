@@ -130,6 +130,7 @@
         </receiver>
         <receiver android:name=".work.ActionReceiver" android:exported="false"/>
         <receiver android:name=".work.DueReceiver" android:exported="false"/>
+        <receiver android:name=".work.RingReceiver" android:exported="false"/>
 
         <!-- Hands a decrypted copy to another app, and only when the person taps "Open" or "Share". -->
         <provider android:name=".work.ShareProvider" android:authorities="${applicationId}.share" android:exported="false" android:grantUriPermissions="true"/>

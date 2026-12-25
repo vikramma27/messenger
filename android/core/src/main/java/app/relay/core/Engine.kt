@@ -119,6 +119,7 @@ class Engine(
     internal val mirror = Mirror(this)
     val joins = Joins(this)
     internal val moves = Moves(this)
+    val together = Together(this)
 
     @Volatile internal var api: Api? = null
     private val senderWake = Channel<Unit>(Channel.CONFLATED)
@@ -545,6 +546,7 @@ class Engine(
                     // The service keeps a message thirty days for a phone that does not come: after that, nobody will get it.
                     undelivered(t - UNDELIVERED).forEach { g -> message(g)?.let { update(it.copy(state = SendState.FAILED)); because(g, WHY_UNDELIVERED); refresh(it.chat) } }
                     if (me.value != null) with(finder) { tick(t) }
+                    if (me.value != null) with(together) { askOnce() }
                     listOfNotNull(nextExpiry(), nextStoryEnd(), nextRoomEnd(), nextLater()).minOrNull() ?: Long.MAX_VALUE
                 })
                 media.sweep()
