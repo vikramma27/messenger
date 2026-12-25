@@ -376,6 +376,10 @@ export class Home extends DurableObject<Env> implements RoomHost {
 
       auth("POST", "/v1/pair", 10, () => this.createPair()),
       auth("POST", "/v1/pair/{id}/keep", 30, (r) => this.keepPair(r)),
+      auth("POST", "/v1/halves", 10, (r) => this.putHalf(r)),
+      auth("GET", "/v1/halves/{id}", 30, (r) => { const left = this.store.halfLeft(r.params.id!, r.account); if (left === null) throw errNotFound(); return json(200, { left }); }),
+      auth("DELETE", "/v1/halves", 10, (r) => { this.store.dropHalves(r.account, "", new URL(r.req.url).searchParams.get("but") ?? ""); return json(200, {}); }),
+      open("POST", "/v1/halves/{id}/open", 10, (r) => this.openHalf(r)),
       open("PUT", "/v1/pair/{id}/{slot}", 20, (r) => this.putPair(r)),
       open("GET", "/v1/pair/{id}/{slot}", 60, (r) => this.getPair(r)),
 
@@ -1040,6 +1044,24 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private keepPair(r: Req): Response {
     if (!this.store.pairKeep(r.params.id!, this.cfg.pairLifeMs)) throw errNotFound();
     return json(200, {});
+  }
+
+  private async putHalf(r: Req): Promise<Response> {
+    const q = await readJson(r.req, 8 << 10);
+    const proof = q.bytes("proof"), half = q.bytes("half");
+    if (proof.length !== 32) throw bad("proof");
+    if (half.length !== 32) throw bad("half");
+    const id = randomId(24);
+    this.store.putHalf(id, r.account, proof, half);
+    return json(200, { id });
+  }
+
+  /** From a phone that has no account yet. The id is long and random and stands only beside the copy, in the person's own cloud. */
+  private async openHalf(r: Req): Promise<Response> {
+    const o = this.store.openHalf(r.params.id!, (await readJson(r.req, 8 << 10)).bytes("proof"));
+    if (!o) throw errNotFound();
+    if ("left" in o) throw new Fail(403, "wrong_code", { left: o.left });
+    return json(200, { half: b64(o.half) });
   }
 
   private pairSlot(r: Req): "new" | "old" {
