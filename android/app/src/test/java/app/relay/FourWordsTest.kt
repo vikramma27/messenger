@@ -194,8 +194,9 @@ class FourWordsTest {
             val all = g.cells + g.tools + Rect(g.x(0) - g.r, g.beam, g.right + 1.2f * g.r, g.y(7) + g.r)
             for (i in all.indices) for (j in 0 until i) { val o = all[i].intersect(all[j]); assertFalse("$w x $h: $i and $j overlap: ${all[i]} ${all[j]}", o.width > 1f && o.height > 1f) }
             for (x in all) assertTrue("$w x $h: $x is on the board", x.left >= -1 && x.top >= -1 && x.right <= w + 1 && x.bottom <= h + 1)
-            if (h >= 200) assertTrue("$w x $h: a letter is ${g.r} dp", g.r >= 19f)
-            assertTrue("$w x $h: the five places stand in their cloth", g.place(0, 0).x >= g.cells[0].left && g.place(0, 4).x + g.small <= g.cells[0].right + 1 && g.waiting(0, 4).x + g.bead <= g.cells[0].right + 1)
+            if (h >= 250 && w >= 320) assertTrue("$w x $h: a letter is ${g.r} dp", g.r >= 19f)
+            assertTrue("$w x $h: the five places stand in their cloth", g.place(0, 0).x >= g.cells[0].left && g.place(0, 4).x + g.small <= g.cells[0].right + 1)
+            for (n in 0..4) { val o = g.waiting(0, n); assertTrue("$w x $h: waiting letter $n stands under the places and over the hem, inside its cloth", o.x + g.bead <= g.cells[0].right && o.x - g.bead >= g.numeral(0).x && o.y - g.bead >= g.place(0, 0).y + g.small && o.y + g.bead <= g.cells[0].bottom - g.cells[0].height * 0.055f) }
         }
     }
 

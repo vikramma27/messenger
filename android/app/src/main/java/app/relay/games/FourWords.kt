@@ -437,7 +437,8 @@ private fun winLine(players: List<JsonObject>, me: Int): String {
 
 /**
  * The room of the board: the loom with the word in hand (seven rows and one more place, where the other one's letters stand when they type on
- * the last row), and the four cloths: beside the loom, or above it two by two, whichever leaves the letters larger. [foot]: the room of the small keys.
+ * the last row), and the four cloths: in a column beside the loom, above it two by two, or two by two beside it where the room is low. Taken
+ * is what leaves the letters largest without making the cloths too low to read. [foot]: the room of the small keys.
  */
 internal class FourGeo(size: Size, d: Density, tries: Int, foot: Float) {
     val r: Float // a letter on the loom
@@ -454,27 +455,31 @@ internal class FourGeo(size: Size, d: Density, tries: Int, foot: Float) {
             val pad = 8.dp.toPx(); val g = 6.dp.toPx()
             val w = size.width - 2 * pad; val h = size.height - 2 * pad
             val high = 0.55f + (tries + 1) * 1.1f; val wide = 7.6f
-            val max = 58.dp.toPx()
+            val most = 58.dp.toPx(); val full = 104.dp.toPx()
+            val down = if (foot > 0) foot + g else 0f
+            // a letter of the loom, and how high a cloth is, in each of the three forms
             val rail = (w * 0.30f).coerceIn(92.dp.toPx(), 168.dp.toPx())
-            val r1 = minOf((w - rail - g) / wide, h / high, max)
-            val cell = (h * 0.13f).coerceIn(50.dp.toPx(), 74.dp.toPx())
-            val r2 = minOf(w / wide, (h - 2 * cell - 2 * g - (if (foot > 0) foot + g else 0f)) / high, max)
-            beside = r1 * 1.04f >= r2
-            r = maxOf(if (beside) r1 else r2, 8.dp.toPx())
+            val r1 = minOf((w - rail - g) / wide, h / high, most); val e1 = ((h - down - 3 * g) / 4).coerceAtMost(full)
+            val e2 = (h * 0.13f).coerceIn(50.dp.toPx(), 74.dp.toPx()); val r2 = minOf(w / wide, (h - 2 * e2 - 2 * g - down) / high, most)
+            val r3 = minOf((w - 190.dp.toPx() - g) / wide, h / high, most); val both = minOf(w - wide * r3 - g, 336.dp.toPx() + g); val e3 = ((h - down - g) / 2).coerceAtMost(full)
+            fun worth(r: Float, e: Float) = r * (e / 52.dp.toPx()).coerceAtMost(1f)
+            val best = maxOf(worth(r1, e1) * 1.04f, worth(r2, e2), worth(r3, e3))
+            val column = best == worth(r1, e1) * 1.04f
+            beside = column || best != worth(r2, e2)
+            r = maxOf(if (column) r1 else if (beside) r3 else r2, 8.dp.toPx())
             gap = r * 0.1f
             if (beside) {
-                val x = pad + w - rail
-                val each = ((h - (if (foot > 0) foot + g else 0f) - 3 * g) / 4).coerceAtMost(104.dp.toPx())
-                val all = 4 * each + 3 * g + if (foot > 0) foot + g else 0f
-                val y = pad + (h - all) / 2
-                cells = List(4) { Rect(Offset(x, y + it * (each + g)), Size(rail, each)) }
-                tools = Rect(Offset(x, y + 4 * (each + g)), Size(rail, foot))
+                val all = if (column) rail else both; val x = pad + w - all; val e = if (column) e1 else e3
+                val n = if (column) 4 else 2; val one = if (column) all else (all - g) / 2
+                val y = pad + (h - (n * e + (n - 1) * g + down)) / 2
+                cells = List(4) { Rect(Offset(x + (if (column) 0 else it % 2) * (one + g), y + (if (column) it else it / 2) * (e + g)), Size(one, e)) }
+                tools = Rect(Offset(x, y + n * (e + g)), Size(all, foot))
                 loom = Rect(pad, pad, x - g, pad + h)
             } else {
                 val half = (w - g) / 2
-                cells = List(4) { Rect(Offset(pad + (it % 2) * (half + g), pad + (it / 2) * (cell + g)), Size(half, cell)) }
+                cells = List(4) { Rect(Offset(pad + (it % 2) * (half + g), pad + (it / 2) * (e2 + g)), Size(half, e2)) }
                 tools = Rect(Offset(pad, pad + h - foot), Size(w, foot))
-                loom = Rect(pad, pad + 2 * (cell + g), pad + w, pad + h - if (foot > 0) foot + g else 0f)
+                loom = Rect(pad, pad + 2 * (e2 + g), pad + w, pad + h - down)
             }
             left = loom.left + (loom.width - wide * r) / 2 + 1.0f * r
             top = loom.top + (loom.height - high * r) / 2 + 0.55f * r
@@ -490,13 +495,26 @@ internal class FourGeo(size: Size, d: Density, tries: Int, foot: Float) {
     fun sideOf(i: Int) = Offset(left - 0.55f * r, y(i) + r / 2)
     fun pointsOf(i: Int) = Offset(right + 0.72f * r, y(i) + r / 2)
 
-    /** Inside a cloth: its five places, and the letters that wait for one. */
-    val small = minOf((cells[0].width - with(d) { 14.dp.toPx() }) / 5.5f, cells[0].height * 0.46f)
+    /** Inside a cloth: its five places, below them its number and the letters that wait for a place (in two rows where that makes them larger), or what the other one types there. */
+    val small = minOf((cells[0].width - with(d) { 14.dp.toPx() }) / 5.5f, cells[0].height * 0.40f)
     private val pitch = small * 1.12f
     fun place(k: Int, j: Int) = Offset(cells[k].center.x - (5 * pitch - small * 0.12f) / 2 + j * pitch, cells[k].top + cells[k].height * 0.12f)
-    val bead = minOf(small * 0.46f, cells[0].height * 0.155f)
-    fun waiting(k: Int, n: Int) = Offset(place(k, 0).x + bead + (n + 1) * bead * 2.25f, cells[k].top + cells[k].height * 0.74f)
-    fun numeral(k: Int) = Offset(place(k, 0).x + bead * 0.8f, cells[k].top + cells[k].height * 0.74f)
+    private val across = 5 * pitch - small * 0.12f
+    private val under = cells[0].height * 0.17f + small
+    private val space = cells[0].height * 0.92f - with(d) { 5.dp.toPx() } - under
+    private val one = minOf(across / 13.2f, space / 2.1f)
+    private val two = minOf(across / 8.6f, space / 4.4f)
+    val bead = minOf(maxOf(one, two), small * 0.8f)
+    fun waiting(k: Int, n: Int): Offset {
+        val x = place(k, 0).x; val y = cells[k].top + under
+        return if (two > one) Offset(x + (2.9f + n % 3 * 2.25f) * bead, y + (1f + n / 3 * 2.2f) * bead) else Offset(x + (3.1f + n * 2.25f) * bead, y + space / 2)
+    }
+    fun numeral(k: Int) = Offset(place(k, 0).x + bead * 0.9f, waiting(k, 0).y)
+    /** The letters the other one types on a cloth stand below its places, as large as there is room. */
+    val typed = minOf(small, space)
+    fun typing(k: Int, j: Int) = Offset(place(k, j).x + (small - typed) / 2, cells[k].top + under + minOf((space - typed) / 2, typed * 0.3f))
+    /** Whose hand is at work there, on the cloth's upper corner. */
+    fun badge(k: Int) = Offset(cells[k].right - bead * 0.4f, cells[k].top + bead * 0.4f)
 }
 
 // ---- the board
@@ -552,16 +570,17 @@ private fun Board(
                 role = Role.Tab; selected = w.n == hand; onClick("Take in hand") { take(w.n); true }
             })
         }
+        val roomy = g.tools.width > with(d) { 200.dp.toPx() }
         if (keys && foot > 0f) Place(g.tools) {
             Row(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                 @Composable fun small(label: String, spoken: String, icon: (DrawScope.(Color) -> Unit)?, press: () -> Unit) = Row(
-                    Modifier.weight(1f, fill = g.beside).widthIn(min = 40.dp).fillMaxSize().clip(Shape.s).background(c.surface.copy(alpha = 0.92f)).border(1.dp, c.line, Shape.s)
+                    Modifier.weight(1f, fill = !roomy).widthIn(min = 40.dp).fillMaxSize().clip(Shape.s).background(c.surface.copy(alpha = 0.92f)).border(1.dp, c.line, Shape.s)
                         .clickable(enabled = ready, role = Role.Button, onClick = press).padding(horizontal = 6.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
                     Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
                 ) {
                     val ink = c.text
                     if (icon != null) Canvas(Modifier.size(16.dp)) { icon(ink) }
-                    if (icon == null || !g.beside) Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = c.text)
+                    if (icon == null || roomy) Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = c.text)
                 }
                 if (lampOk) small("Lamp", "Lamp: shows one letter for one of the shared rows", { lantern(it) }) { ask(1) }
                 small("Stop", "Stop looking for the words", null) { ask(2) }
@@ -643,6 +662,15 @@ private fun Weaving(
         }
 
         onDrawBehind {
+            // The cord from the loom to the cloth that is in hand; the other cloths hang before it.
+            val seen = 1f - abs(slide())
+            val held = g.cells[hand]
+            val end = Offset(g.right + 0.35f * r, g.beam)
+            drawPath(Path().apply {
+                if (g.beside) { moveTo(held.left, held.center.y); cubicTo(held.left - r * 0.35f, held.center.y, end.x + r * 0.5f, end.y - r * 0.1f, end.x, end.y) }
+                else { moveTo(held.center.x, held.bottom); cubicTo(held.center.x, held.bottom + r * 0.3f, end.x + r * 0.2f, end.y - r * 0.3f, end.x, end.y) }
+            }, c.text.copy(alpha = 0.55f * seen), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+
             // ---- the four cloths
             for (w in words) {
                 val cell = g.cells[w.n]; val ms = stirs[w.n].value
@@ -673,9 +701,7 @@ private fun Weaving(
                     val theirs = draft?.takeIf { it.cloth == w.n && it.word.isNotEmpty() }
                     if (theirs != null) {
                         // Their letters, as they come, in the row where the waiting ones stand.
-                        val dt = finder(other); val u = g.bead * 2f
-                        seatShape(other, g.numeral(w.n), g.bead * 0.8f, dt.solid)
-                        for (j in 0 until FIVE) typing(g.waiting(w.n, j) - Offset(u / 2, u / 2), u, CornerRadius(u * 0.2f), theirs.word.getOrNull(j), dt, j == theirs.word.length)
+                        for (j in 0 until FIVE) typing(g.typing(w.n, j), g.typed, less, theirs.word.getOrNull(j), finder(other), j == theirs.word.length)
                     } else {
                         write("${w.n + 1}", g.numeral(w.n), g.bead * 1.5f, if (inHand) c.text else c.text2)
                         val hidden = if (stirring && row != null) (0 until FIVE).filter { row.find(it) == 'n' && ms < When.arrives(it) }.map { row.word[it] }.toMutableList() else mutableListOf()
@@ -687,7 +713,10 @@ private fun Weaving(
                             drawCircle(dn.tint, g.bead, o); drawCircle(dn.solid, g.bead * 0.92f, o, style = Stroke((g.bead * 0.16f).coerceAtLeast(1.2.dp.toPx())))
                             write(ch.uppercase(), o, g.bead * 1.15f, c.text)
                         }
-                        if (draft?.cloth == w.n) { val o = Offset(cell.right - g.bead * 1.4f, g.numeral(w.n).y); drawCircle(finder(other).solid.copy(alpha = 0.18f + 0.2f * breath()), g.bead * 1.15f, o); seatShape(other, o, g.bead * 0.7f, finder(other).solid) }
+                    }
+                    if (draft?.cloth == w.n) {
+                        val o = g.badge(w.n); val u = 9.dp.toPx(); val dt = finder(other)
+                        drawCircle(dt.solid.copy(alpha = 0.16f + 0.2f * breath()), u * (1.1f + 0.25f * breath()), o); drawCircle(c.surface, u, o); drawCircle(dt.solid, u, o, style = Stroke(1.4.dp.toPx())); seatShape(other, o, u * 0.55f, dt.solid)
                     }
                     // The rows that are used, along its hem, each in the dye of whoever wove it.
                     val x0 = g.place(w.n, 0).x; val x1 = g.place(w.n, 4).x + g.small; val each = (x1 - x0) / tries; val y = cell.bottom - cell.height * 0.055f - 1.dp.toPx()
@@ -707,12 +736,6 @@ private fun Weaving(
             val whole = lit?.whole == true
             val stirring = ms < When.ends(whole)
             val dx = slide() * g.loom.width * 0.5f
-            val seen = 1f - abs(slide())
-            // The cord by which it hangs from its cloth.
-            val cell = g.cells[hand]
-            val tie = if (g.beside) Offset(cell.left, cell.center.y) else Offset(cell.center.x, cell.bottom)
-            val end = Offset(g.right + 0.35f * r, g.beam)
-            drawPath(Path().apply { moveTo(tie.x, tie.y); if (g.beside) cubicTo(tie.x - r * 0.35f, tie.y, end.x + r * 0.5f, end.y - r * 0.1f, end.x, end.y) else cubicTo(tie.x, tie.y + r * 0.3f, end.x + r * 0.2f, end.y - r * 0.3f, end.x, end.y) }, c.text.copy(alpha = 0.55f * seen), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
             withTransform({ translate(dx, 0f) }) {
                 val ink = c.text.copy(alpha = seen)
                 val foot = g.y(tries - 1) + r
