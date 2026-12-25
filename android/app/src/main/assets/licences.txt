@@ -119,7 +119,7 @@ The words of Hushword come from SCOWL, Copyright 2000-2016 by Kevin Atkinson, an
 
 LANGUAGE MODELS
 
-The app contains no language model. A person may download one from huggingface.co (publisher: litert-community); each stands under its own licence, which the list in the app names beside its size. Offered in every version: Gemma 4 E2B by Google and Qwen3 0.6B by Alibaba Cloud, both under the Apache License, Version 2.0. Gemini Nano belongs to Android on some phones and is used through Google's ML Kit under the ML Kit Terms of Service.
+The app contains no language model. A person may download one from huggingface.co (publisher: litert-community); each stands under its own licence, which the list in the app names beside its size. Offered in every version: Gemma 4 E2B by Google, Qwen3 1.7B and Qwen3 0.6B by Alibaba Cloud, all under the Apache License, Version 2.0. Gemini Nano belongs to Android on some phones and is used through Google's ML Kit under the ML Kit Terms of Service.
 
 MAP DATA
 

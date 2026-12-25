@@ -8,6 +8,7 @@ The app contains no model. A person downloads one when they choose it, straight 
 | Model | Made by | File | Comes from | Licence of the model |
 | --- | --- | --- | --- | --- |
 | Qwen3 0.6B | Alibaba Cloud (Qwen team) | 0.34 GB | [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B) | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Qwen3 1.7B | Alibaba Cloud (Qwen team) | 0.98 GB | [litert-community/Qwen3-1.7B](https://huggingface.co/litert-community/Qwen3-1.7B) | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 | Gemma 4 E2B | Google DeepMind | 2.48 GB | [litert-community/gemma-4-E2B-it-litert-lm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
 
 Further models that the app finds on the site's list show their licence as the site gives it; the list keeps only those that need no account.

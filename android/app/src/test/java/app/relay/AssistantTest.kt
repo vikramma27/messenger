@@ -280,7 +280,7 @@ class AssistantTest {
         assertEquals(all.size, all.map { it.repo }.toSet().size)
         assertEquals("Gemma 4 E2B", Catalogue.title("gemma-4-E2B-it-litert-lm")); assertEquals("Qwen2.5 1.5B", Catalogue.title("Qwen2.5-1.5B-Instruct"))
         assertEquals(listOf(4, 7, 14), listOf(343_000_000L, 2_482_000_000L, 7_000_000_000L).map(Catalogue::memory))
-        assertEquals("Gemma 4 E2B", Catalogue.best(MODELS, 12)!!.name); assertEquals("Qwen3 0.6B", Catalogue.best(MODELS, 6)!!.name); assertNull(Catalogue.best(MODELS, 2))
+        assertEquals("Gemma 4 E2B", Catalogue.best(MODELS, 12)!!.name); assertEquals("Qwen3 1.7B", Catalogue.best(MODELS, 6)!!.name); assertNull("the smallest is often wrong: it can be taken, but nobody is told to", Catalogue.best(MODELS, 4))
     }
 
     @Test fun theListComesFromTheSiteOnceADay() {
@@ -410,7 +410,8 @@ class AssistantTest {
     /** Which languages each model is offered for, as measured: Qwen3 English only, the smaller Gemma 4 no Tanglish, the larger all three; an unmeasured model English only. */
     @Test fun eachModelIsOfferedOnlyForTheLanguagesItWrites() {
         val small = MODELS.first { it.name == "Qwen3 0.6B" }; val large = MODELS.first { it.name == "Gemma 4 E2B" }
-        assertTrue(small.writes("en")); assertFalse(small.writes("ta")); assertFalse(small.writes("tl"))
+        assertTrue(small.writes("en")); assertFalse(small.writes("ta")); assertFalse(small.writes("tl")); assertFalse(MODELS.first { it.name == "Qwen3 1.7B" }.writes("ta"))
+        for (m in MODELS) assertEquals("the memory it asks for: ${m.name}", maxOf(Catalogue.memory(m.size), m.memory), m.memory)
         assertTrue(large.writes("ta")); assertFalse(large.writes("tl"))
         assertFalse("one kept on the phone since an earlier version", Model("x", "Gemma 4 E2B", "", "", 1, "", 8, 10_000, languages = "en ta tl").writes("tl"))
         assertFalse("not measured", Model("x", "Gemma 3 1B", "", "", 1, "", 4, 5_000).writes("ta"))

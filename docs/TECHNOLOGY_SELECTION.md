@@ -29,7 +29,8 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 |---|---|---|---|---|---|---|
 | Gemma 4 E2B | 2.5 GB | 1.9 GB | 0.2 to 0.8 s | good | usable: now and then a wrong day or a stray letter | too weak, not offered |
 | Gemma 4 E4B | 3.5 GB | 3.5 GB | about 1 to 2 s | not measured apart, larger than E2B | good | usable, with mistakes |
-| Qwen3 0.6B | 0.3 GB | 1.8 GB | 0.3 to 0.5 s | weak, often wrong | no | no |
+| Qwen3 1.7B | 1.0 GB | 2.6 GB | 2 to 5 s | mostly right | no | no |
+| Qwen3 0.6B | 0.3 GB | 1.8 GB | 0.3 to 0.5 s | often wrong, never recommended | no | no |
 
 A model is asked only in the languages it writes well enough; otherwise the app says so. Examples in the instructions did not help Tanglish: the model copied them into its answers. Rewriting a Tanglish text changed its meaning in three of six.
 

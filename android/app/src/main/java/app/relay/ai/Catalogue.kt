@@ -77,7 +77,7 @@ class Catalogue(private val c: Context, private val site: String = "https://hugg
         /** Memory in GB with which a model runs without pushing everything else out. */
         fun memory(size: Long) = ceil(size * 1.5 / 1e9 + 3).toInt()
 
-        /** The one to take when nobody wants to choose: the largest that fits well and writes Tamil, or else the small one. */
-        fun best(all: List<Model>, memory: Int): Model? = all.filter { it.memory <= memory && it.writes("ta") }.maxByOrNull { it.size } ?: all.filter { it.memory <= memory }.minByOrNull { it.size }
+        /** The one to take when nobody wants to choose: the largest that fits well and writes Tamil, or else the largest that was measured to be good. None is better than one that is often wrong. */
+        fun best(all: List<Model>, memory: Int): Model? = all.filter { it.memory <= memory && it.writes("ta") }.maxByOrNull { it.size } ?: all.filter { it.memory <= memory && tongues(it.name).isNotEmpty() }.maxByOrNull { it.size }
     }
 }
