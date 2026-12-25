@@ -115,24 +115,27 @@ def dark():
     """A voice message goes on while the screen is off, and what played it is gone when it ends."""
     sh(f'pm grant {A} android.permission.RECORD_AUDIO', ok=False)
     home(A); tap('Contact', exact=True); r = see('Record a voice message', 20)[3]; x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
-    sh(f'input swipe {x} {y} {x} {y} 75000', t=120); time.sleep(4) # long: on a busy virtual phone one look at the sound takes ten seconds and more
+    sh(f'input swipe {x} {y} {x} {y} 50000', t=120); time.sleep(4) # long: every look at a busy virtual phone takes some seconds
     home(B); tap('Local User', exact=True); time.sleep(4); e2e.hide()
-    def playing(): return [l.strip()[:200] for l in sh('dumpsys -t 40 audio', t=60, ok=False).splitlines() if f'u/pid:{_uid(B)}/' in l and 'state:started' in l]
+    # As long as sound comes out, Android keeps the phone awake for the app it comes from. The list of sounds itself (dumpsys audio) hangs on a virtual phone while something plays.
+    uid = str(_uid(B))
+    def awake(): return [l.strip()[:200] for l in sh('dumpsys -t 20 power', t=30, ok=False).splitlines() if "'Audio" in l]
+    def playing(): return [l for l in awake() if uid in l]
     def service(): return 'VoiceService' in sh(f'dumpsys activity services {B}', ok=False)
     assert not playing(), f'something plays already: {playing()}'
     b = [n for n in emu.nodes() if 'Play' in (n[1], n[2])][-1][3]; sh('logcat -c', ok=False); sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
     end = time.time() + 40; said = []
     while not playing() and time.time() < end: said.append([w for w in emu.words() if w in ('Play', 'Pause') or w.startswith(('This recording', 'Another app', 'End the call', 'Loading'))]); time.sleep(.3)
     if not playing():
-        print('touched at', b, 'then on the page:', said)
+        print('touched at', b, 'then on the page:', said[-6:], 'awake for sound:', awake(), 'uid', uid)
         print('\n'.join(l[:220] for l in sh('logcat -d -t 1500', ok=False).splitlines() if re.search(r'MediaPlayer|MediaCodec|AudioTrack|AudioFocus|MediaFocus|OggExtractor|NuPlayer|MediaExtractor|AudioFlinger|relay', l))[-6000:])
         shot('p-dark-silent'); raise AssertionError('the voice message does not play')
     sh('input keyevent 223')
     try:
         for s in (3, 7):
-            time.sleep(s); awake = re.search(r'mWakefulness=(\w+)', sh('dumpsys power', ok=False)); on = playing()
-            print(f'screen: {awake and awake[1]}; playing: {on[:2]}; service: {service()}')
-            assert awake and awake[1] != 'Awake', 'the screen is still on'
+            time.sleep(s); state = re.search(r'mWakefulness=(\w+)', sh('dumpsys power', ok=False)); on = playing()
+            print(f'screen: {state and state[1]}; playing: {on[:2]}; service: {service()}')
+            assert state and state[1] != 'Awake', 'the screen is still on'
             assert on, 'the voice message stopped with the screen'
         end = time.time() + 120
         while playing() and time.time() < end: time.sleep(5)
