@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -425,6 +427,9 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         var row by remember { mutableStateOf(Rect.Zero) } // where the places with the points stand, in the page
         val chips = players.indices.map { i -> val n = shownPoints.getOrElse(i) { 0 }; SeatChip(i, nameAt(names, i), if (crowd && inCall && i != me && !live[i]?.word.isNullOrEmpty()) live[i]!!.word.uppercase().toList().joinToString(" ") else pointsOf(n) + if (players[i].flag("out")) ", left" else if (players[i].flag("done") && !over) ", stopped" else "", false) }
         val ended = over && t.status == "done"
+        val keyFirst = maxHeight < 660.dp || players.size > 3 || LocalDensity.current.fontScale > 1.3f
+        // The closing page tells all four words and who found what: the loom, half covered by its cards, steps back.
+        val stands by animateFloatAsState(if (ended && calm) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         // Lower than that it does not get smaller any more: the page is moved with a finger.
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || side.offer }) { Box(if (maxHeight < fewest && !ended) Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(fewest) else Modifier.fillMaxSize()) { GameStage(
             kind = "words",
@@ -432,7 +437,11 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             cast = players.indices.map { it to nameAt(names, it) },
             ending = if (ended) finishOf(FOUR, game.obj("result"), names, me, winLine(players, me)) else null,
             ready = calm,
-            header = { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { FourResult(words, players, names); header() } },
+            // Where not all of it has room, the score and "Play again" come first: nobody has to look for the next round below the edge.
+            header = {
+                val table = (LocalLow.current || players.size > 2) && LocalDensity.current.fontScale <= 1.3f
+                Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { if (keyFirst) header(); FourResult(words, players, names, table); if (!keyFirst) header() }
+            },
             seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { if (crowd && !inCall) Hands(chips, names, shownPoints, { i -> if (i == me) said.word else live[i]?.word.orEmpty() }, finder) else SeatRow(chips, seats.map { it.account }) } } },
             square = false,
             least = 236.dp,
@@ -451,11 +460,11 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
                 } else if (low && !clock && !carded) (note ?: told?.takeIf { letters().isEmpty() })?.let { Whole(it, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.clip(Shape.s).background(c.surface).border(1.dp, c.line, Shape.s).padding(horizontal = 12.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, c.text, 0.7f, 2) }
             },
             board = {
-                Board(
+                if (stands > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = stands }) { Board(
                     words, hand, at, if (playing && now.open) letters() else null, onWay?.takeIf { d -> d.cloth == at && now.open && now.rows.none { it.by == me && it.word == d.word } }, if (other in typists) other else -1, live[other], me.coerceAtLeast(0), names, tries, players.size, stirs, { shake.value }, { row }, finder,
                     playing, asking == 0 && playing, lampOk && hand == at, !busy, typists.filter { live[it]?.word?.isNotEmpty() == true }.map { nameAt(names, it) }, { take(it) }, { skip() }, { fingers.enter() }, { asked = it },
                     low, if (inCall) null else { { SmallPoints(players.indices.map { shownPoints.getOrElse(it) { 0 } }, names, { i -> if (!crowd || i == me) "" else live[i]?.word.orEmpty() }, finder, { if (players[it].flag("out")) ", left" else if (players[it].flag("done") && !over) ", stopped" else "" }, Modifier.onGloballyPositioned { row = it.boundsInRoot() }) } },
-                )
+                ) }
             },
         ) } }
     }
@@ -1160,11 +1169,11 @@ private fun spokenCloth(w: Cloth4, tries: Int, names: List<String>, there: List<
 
 /** For each person their points and what they are made of; then the four words, every letter in the dye of whoever was first with it. */
 @Composable
-internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: List<String>) {
+internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: List<String>, table: Boolean = false) {
     val c = Ui.c
     val finder = finders()
-    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(c.surface).padding(14.dp).testTag("who found what"), Arrangement.spacedBy(12.dp)) {
-        players.indices.sortedByDescending { players[it].int("points", 0) }.forEach { i ->
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().clip(Shape.l).background(c.surface).padding(if (table) 12.dp else 14.dp).testTag("who found what"), Arrangement.spacedBy(if (table) 8.dp else 12.dp)) {
+        if (table) FoundTable(players, names) else players.indices.sortedByDescending { players[it].int("points", 0) }.forEach { i ->
             val p = players[i]
             Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                 FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
@@ -1177,6 +1186,27 @@ internal fun FourResult(words: List<Cloth4>, players: List<JsonObject>, names: L
         }
         words.chunked(2).forEach { two ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { two.forEach { w -> WordOf(w, names, finder, Modifier.weight(1f)) } }
+        }
+    }
+}
+
+/** The same in a line for each person: for several people, and for phones where the cards of the end have little room. */
+@Composable
+private fun FoundTable(players: List<JsonObject>, names: List<String>) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val c = Ui.c
+    val each = (maxWidth * 0.175f).coerceAtMost(76.dp); val rest = maxWidth - each * 4
+    val called = oneSize(players.indices.map { nameAt(names, it) }, Type.label, rest - 24.dp)
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+            Spacer(Modifier.width(rest))
+            listOf("words", "letters", "placed", "points").forEach { Whole(it, Type.meta.copy(textAlign = TextAlign.End), Modifier.width(each).padding(start = 4.dp), c.text2) }
+        }
+        players.indices.sortedByDescending { players[it].int("points", 0) }.forEach { i ->
+            val p = players[i]; val n = listOf(p.int("words", 0), p.int("letters", 0), p.int("placed", 0), p.int("points", 0))
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${nameAt(names, i)}: ${pointsOf(n[3])}. ${count(n[0], "word")}, ${count(n[1], "letter")} found, ${n[2]} placed" }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.width(rest), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Mark(i, 16.dp); Say(nameAt(names, i), called, color = c.text, lines = 1) }
+                n.forEachIndexed { k, x -> Say("$x", if (k == 3) Type.titleSmall else Type.label, Modifier.width(each), if (k == 3) c.text else c.text2, 1, TextAlign.End) }
+            }
         }
     }
 }

@@ -670,7 +670,7 @@ internal fun DrawScope.lantern(color: Color) {
 
 /** One size for all [names] beside a board: the largest in which each of them stands whole in [room], never below six tenths of the usual one. */
 @Composable
-private fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle {
+internal fun oneSize(names: List<String>, style: TextStyle, room: Dp): TextStyle {
     val measurer = rememberTextMeasurer()
     val d = LocalDensity.current
     return remember(names, style, room, d) {

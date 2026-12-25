@@ -210,6 +210,7 @@ class FourWordsTest {
         }
     }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheSmallestPhone() = sizes("small")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun onALowPhone() = sizes("low")
     @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun onTheSmallestPhoneWithTheLargestText() = sizes("small-large-text")
     @Config(qualifiers = "w411dp-h891dp-420dpi", fontScale = 2f) @Test fun withTheLargestText() = sizes("large-text")
     @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun lyingDown() = sizes("land")
@@ -287,6 +288,11 @@ class FourWordsTest {
         assertEquals("$name, the last row", emptyList<String>(), rule.crookedHere() + cut())
         rule.onNodeWithTag("loom").performTouchInput { swipeDown() }; rule.waitForIdle(); if (name in listOf("half", "small-large-text")) shot("$name-rolled-back")
         show(Woven.table(12, Woven.game(Woven.END, over = true))); shot("$name-end")
+        // The loom does not look out, half covered, between the cards; and the next round is there without a search.
+        assertEquals("$name: the loom has stepped back", 0, rule.onAllNodes(hasTestTag("loom")).fetchSemanticsNodes(false).size)
+        if ("large-text" !in name && name != "half") rule.onNode(hasText("Play again") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNode().let { n ->
+            assertTrue("$name: Play again stands whole on the screen: ${n.boundsInRoot} of ${n.size}", n.boundsInRoot.height >= n.size.height - 1 && n.size.height >= 44 * rule.density.density)
+        }
         assertEquals("$name, at the end", emptyList<String>(), rule.crookedHere() + cut())
     }
 
