@@ -423,9 +423,9 @@ class Chats internal constructor(private val e: Engine) {
         return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who, most) }
     }
 
-    /** The days of a chat that have messages, as days since 1970 in the phone's time zone. */
-    suspend fun days(chat: String, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Set<Long> =
-        e.tx { days(chat, zone.getOffset(e.now()).toLong()) }.toSet()
+    /** The days of a chat that have messages, as days since 1970 by the clock of [zone] on that day: summer time counts where it was. */
+    suspend fun days(chat: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Set<Long> =
+        e.tx { quarters(chat) }.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it * 900_000).atZone(zone).toLocalDate().toEpochDay() }
 
     /** The first message of a chat on or after a time, to jump there. */
     suspend fun firstFrom(chat: String, at: Long): String? = e.tx { firstFrom(chat, at) }

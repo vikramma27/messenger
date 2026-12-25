@@ -246,7 +246,7 @@ class EvenTest {
     @Test fun pairsArePairs() {
         rule.work { e.chats.send(other.id, "Bread and salt") }
         rule.runOnUiThread { rule.activity.nav!!.talk(other.id) }; rule.see("Bread and salt")
-        rule.tap("More"); rule.tap("Search in this chat"); rule.write("Search in this chat", "bread"); rule.see("1/1"); rule.shot("even-search")
+        rule.tap("More"); rule.tap("Search in this chat"); rule.write("Search in this chat", "bread"); rule.see("1 of 1"); rule.shot("even-search")
         fun key(n: String) = rule.onAllNodes(hasContentDescription(n)).onFirst().fetchSemanticsNode().boundsInRoot.inDp()
         even("older and newer", key("Older").center.y, key("Newer").center.y); even("their size", key("Older").height, key("Newer").height)
         rule.runOnUiThread { rule.activity.nav!!.home() }

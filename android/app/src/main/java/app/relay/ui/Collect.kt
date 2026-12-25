@@ -1,22 +1,12 @@
 package app.relay.ui
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.border
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.animateFloatAsState
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,14 +21,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -47,23 +41,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import app.relay.core.FileKind
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.R
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
+import app.relay.core.FileKind
 import app.relay.core.ListItem
 import app.relay.core.Message
 import app.relay.core.Reminder
@@ -259,13 +259,6 @@ fun askTime(c: android.content.Context, start: Long, onTime: (Long) -> Unit) {
     DatePickerDialog(c, { _, y, m, d ->
         TimePickerDialog(c, { _, h, min -> k.set(y, m, d, h, min, 0); onTime(k.timeInMillis) }, k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE), DateFormat.is24HourFormat(c)).show()
     }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
-}
-
-/** Asks for a day in the past and gives its first moment, on this phone's clock. */
-fun askDay(c: android.content.Context, onDay: (Long) -> Unit) {
-    val k = Calendar.getInstance()
-    DatePickerDialog(c, { _, y, m, d -> k.set(y, m, d, 0, 0, 0); k.set(Calendar.MILLISECOND, 0); onDay(k.timeInMillis) }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH))
-        .apply { datePicker.maxDate = System.currentTimeMillis() }.show()
 }
 
 @Composable
