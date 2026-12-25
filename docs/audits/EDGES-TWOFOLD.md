@@ -69,6 +69,7 @@ the service, so those cases come first; then the hand, what is seen and said, th
 |---|---|---|
 | Colours cannot be told apart, the cloth is as small as a finger | twenty-four forms of their own, looked at in grey and at 44 dp | `TwofoldTest.allPatterns` |
 | The smallest phone, lying down, large text, a call, a tablet | every cloth is whole on the screen and at least 44 dp, nothing scrolls | `TwofoldTest.narrow`, `TwofoldTest.lyingSmall`, `TwofoldTest.largeTextNarrow`, `TwofoldTest.insideACall`, `TwofoldTest.tablet` |
+| What is said under the tray, with letters of twice the size, on the smallest phone, in every state of the table | with large letters the line broke off after its first half ("You turned a lotus flower. No..."), in every game: Android gives small letters more than their share of the height, so smaller letters did not fit either; now the lines come closer together with the letters, and the sentences are shorter where there is little room | `TwofoldTest.largeWordsAreWhole`, `TwofoldTest.largerWordsAreWhole`, `TwofoldTest.wordsOnANarrowPhoneAreWhole` |
 | A screen reader | row, card and what lies there; each folded cloth can be turned by name | `TwofoldTest.everyClothHasItsName` |
 | Somebody else turns a cloth, a pair is found, two differ, a draught, somebody leaves | each is said once in true words | `TwofoldTest.whatIsTurnedIsSaid` |
 | The phone is turned | every cloth keeps its place on the glass, so nobody loses what they remember | `TwofoldTest.thePlacesStayWhenThePhoneIsTurned`, `TwofoldTableTest.aTurnedPhoneKeepsTheTray` |

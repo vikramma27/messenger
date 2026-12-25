@@ -375,8 +375,9 @@ def chats():
 
     def typing():
         chat(); chat('Local User', B); games.side(); time.sleep(2)
-        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("(for w in I%sam %swriting %sto %syou %snow; do input text $w; sleep 1; done) >/dev/null 2>&1 &"); time.sleep(1)
-        take('chats-typing', 'typing', keys=True, pause=0); games.alone_again()
+        field = max((n for n in nodes() if 'EditText' in (n[4] or '')), key=lambda n: n[3][0]); at(field); sh("nohup sh -c 'for w in I %sam %swriting %sto %syou %snow %sand %sit %stakes %sa %slittle %swhile %suntil %sall %sof %sit %sis %sthere; do input text $w; sleep 1; done' >/dev/null 2>&1 &"); time.sleep(3) # goes on when this call has ended
+        try: take('chats-typing', 'typing', keys=True, pause=0)
+        finally: games.alone_again() # the next pictures need the whole phone again
     do('chats-typing', typing)
 
     def details():

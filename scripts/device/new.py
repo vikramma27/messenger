@@ -114,6 +114,7 @@ def gestures():
         tap('Cancel', exact=True); time.sleep(1); e2e.hide(); time.sleep(1)
         pull(text, -130); shot(f'ge-{n}-left'); assert find('Forward to') or find('Forward', True), f'to the left does not send on ({n}): {words()[:20]}'
         back(); time.sleep(1.5); e2e.hide()
+LOUD = 'The train is loud and I cannot speak here, so I write to you instead and you simply go on talking. ' * 3 # long words stand up to 25 seconds: time enough to come to the other account
 def writecall():
     """In a running video call one of the two cannot speak and writes: a ready answer, own words, and what the other side writes stands over the picture."""
     for p in (A, B):
@@ -122,9 +123,11 @@ def writecall():
     e2e.maybe('Back to this call', 4); time.sleep(2); shot('wc-1-talking') # two accounts on one phone: Android puts one of the two calls on hold
     if not find('Write to Local User'): emu.swipe(540, 1100, 541, 1100, 60); time.sleep(1)
     tap('Write to Local User'); time.sleep(2); shot('wc-2-line'); e2e.hide(); time.sleep(1); tap('Yes', exact=True); time.sleep(2)
-    write('Message', 'The train is loud'); shot('wc-3-typed'); tap('Send', exact=True); time.sleep(3); shot('wc-4-sent'); print(words()[:20])
+    write('Message', LOUD); shot('wc-3-typed'); tap('Send', exact=True); time.sleep(3); shot('wc-4-sent'); print(words()[:20])
     tap('Back to the buttons'); time.sleep(1); see('End', 10, True); shot('wc-5-buttons')
-    e2e.callpage(A); e2e.maybe('Back to this call', 4); see('The train is loud', 20); shot('wc-6-other-side'); print(words()[:20])
+    e2e.callpage(A)
+    if not find('The train is loud'): e2e.maybe('Back to this call', 3)
+    see('The train is loud', 12); shot('wc-6-other-side'); print(words()[:20])
     e2e.press('End'); time.sleep(3); home(A); tap('Contact', exact=True); see('The train is loud', 20); see('Yes', 10); shot('wc-7-chat')
 def notes():
     """The place for oneself: write three notes, tie one off, choose a tag, pull the cloth."""

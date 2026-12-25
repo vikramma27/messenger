@@ -25,8 +25,10 @@ import app.relay.core.Phone
 import app.relay.work.ModelWork
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -360,6 +362,27 @@ class AssistantTest {
         override fun download() = kotlinx.coroutines.flow.flow { fetched++; emit(0.5f); now = Own.Status.Ready; emit(1f) }
         override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flowOf("nano")
         override fun close() = Unit
+    }
+
+    /** Android can take very long to say whether it has a model, or fall over: the short answers in a chat do not wait for that, and the page says at last what there is. */
+    @Test fun anAndroidThatDoesNotAnswerHoldsNothingUp() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val phone = Phone("Local User phone")
+        try {
+            val g = BenchGraph(app, phone).also { it.state.value = Graph.State.Open(phone.e) }
+            val fallen = object : Own by Built("phone-fast", Own.Status.Ready) { override suspend fun status(): Own.Status = throw IllegalStateException("not bound") }
+            val mute = object : Own by Built("phone", Own.Status.Ready) { override suspend fun status(): Own.Status = awaitCancellation() }
+            val a = Assistant(g, { listOf(fallen, mute) })
+            runBlocking {
+                phone.e.save { it.copy(ai = true) }
+                phone.chat("c1", "Contact", "Shall I pick you up?")
+                assertEquals("the short answers come at once", listOf("Yes", "No, sorry", "Let me check"), withTimeoutOrNull(5_000) { a.replies("c1") })
+                assertEquals("and the search has an end", Unit, withTimeoutOrNull(15_000) { a.wake() })
+                assertEquals(Mind.Simple(null), a.mind.value)
+                assertEquals(listOf<Own.Status>(Own.Status.No(0), Own.Status.No(0)), a.nanos.value!!.map { it.status })
+            }
+        } finally { phone.close() }
     }
 
     @Test fun thePhonesOwnModelIsFoundAndUsed() {
