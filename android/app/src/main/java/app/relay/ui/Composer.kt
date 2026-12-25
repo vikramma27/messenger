@@ -101,6 +101,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -405,7 +406,7 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
                 if (up > 0f) drawLine(c.ink, Offset(x, base), Offset(x, base + (top - base) * up), 2.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x, top), c.ink, ground, 7.dp.toPx() * (1f + 0.25f * up), open = true)
             }
-            Say("Lock", Type.caption, Modifier.offset { IntOffset(0, -(LOCK_AT + 34.dp).roundToPx()) }.clearAndSetSemantics { }, c.text2)
+            Say("Lock", Type.caption, Modifier.offset { IntOffset(0, -(LOCK_AT + 34.dp).roundToPx()) }.clearAndSetSemantics { testTag = "lock" }, c.text2)
         }
         if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
         if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }

@@ -12,9 +12,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
@@ -30,12 +32,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.io.File
 
 /** Recording: a tap records hands free, the recording waits as a draft to be heard, nothing is lost on Back or when the app goes away; pasted pictures. */
@@ -104,6 +108,28 @@ class VoiceRecordTest {
         rule.idleUntil(10_000) { voice.drafts.chats.value.isEmpty() }
         rule.gone("Send the voice message")
     }
+
+    /** Held, the button shows the way to hands free: a thread up to an open knot, and the word above it. */
+    private fun theWordIsClearOfTheKnot(shot: String) {
+        open()
+        val mic = hasContentDescription("Record a voice message")
+        val button = rule.onNode(mic).fetchSemanticsNode().boundsInRoot
+        rule.onNode(mic).performTouchInput { down(center) }
+        try {
+            rule.idleUntil(5_000) { rule.onAllNodes(hasTestTag("lock")).fetchSemanticsNodes().isNotEmpty() }
+            rule.shot(shot)
+            val word = rule.onNode(hasTestTag("lock")).fetchSemanticsNode().boundsInRoot
+            val dp = rule.density.density
+            val knot = button.top - (75 + 9) * dp // its middle, and how far it reaches when the finger is there
+            assertTrue("the word ends at ${word.bottom}, the knot begins at $knot", word.bottom <= knot)
+            assertTrue("the word $word leaves the screen", word.left >= 0 && word.right <= rule.activity.window.decorView.width)
+        } finally { rule.onNode(mic).performTouchInput { up() } }
+    }
+
+    @Test fun theWordLockIsReadWhileTheButtonIsHeld() = theWordIsClearOfTheKnot("record-5-held")
+
+    @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 2f)
+    @Test fun theWordLockIsReadInLargeText() = theWordIsClearOfTheKnot("record-6-held-large")
 
     @Test fun backWhileRecordingAsksAndKeeps() {
         open()
