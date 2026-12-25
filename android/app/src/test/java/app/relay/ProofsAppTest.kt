@@ -127,14 +127,14 @@ class ProofsAppTest {
     @Test fun lastSeenAndTypingAreSwitchedOffByTouch() {
         talk()
         rule.work { b.e.chats.hereIAm(listOf(me)) }
-        rule.see("online")
+        rule.see("Online")
         go(Page.Settings("privacy"))
         rule.tap("Online and last seen")
         rule.tap("Typing")
         waitFor("both off") { !e.settings.value.presence && !e.settings.value.typing }
         talk()
         rule.see("Encrypted")
-        rule.gone("online")
+        rule.gone("Online")
     }
 
     private fun picture(name: String, width: Int): Uri {
@@ -152,7 +152,7 @@ class ProofsAppTest {
         rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
         val data = if (uris.size == 1) Intent().setData(uris[0]) else Intent().apply { clipData = ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } } }
         rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i!!, Activity.RESULT_OK, data) }
-        rule.see("Add words")
+        rule.see(if (uris.size > 1) "Words for all of them" else "Add words")
     }
 
     /** M7: of several pictures one is taken out, the order is changed, and each gets its own words. */
@@ -189,7 +189,7 @@ class ProofsAppTest {
         sliders.onLast().performSemanticsAction(SemanticsActions.SetProgress) { it(20_000f) }
         sliders.onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(5_000f) }
         rule.tap("Sound off")
-        rule.see("0:05 – 0:20")
+        rule.see("00:05 – 00:20")
         // The lock takes the page away; what it keeps is what it will send.
         app.graph.lock.shown.value = true; rule.waitForIdle()
         val desk = File(app.noBackupFilesDir, "send-page").listFiles().orEmpty().single()
