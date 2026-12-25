@@ -438,7 +438,10 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
     var millis by mutableLongStateOf(0)
         private set
     var slide by mutableStateOf(Offset.Zero)
+    /** The last moments, 20 a second, and how many there were in all. */
     val loud = mutableStateListOf<Float>()
+    var count by mutableIntStateOf(0)
+        private set
     var asking by mutableStateOf(false)
     var draft by mutableStateOf<VoiceDraft?>(null)
         private set
@@ -462,13 +465,13 @@ class Recording(private val chat: String, private val acts: Acts, private val c:
         try { x.start() } catch (_: Exception) { x.cancel(); acts.say("The microphone is in use by another app."); return false }
         r = x
         runCatching { audio?.requestAudioFocus(hold) }
-        paused = false; loud.clear(); slide = Offset.Zero; millis = 0
+        paused = false; loud.clear(); count = 0; slide = Offset.Zero; millis = 0
         step = if (lock) Step.LOCKED else Step.HOLDING
         tap.play(if (lock) Tap.LOCK else Tap.START)
         scope.launch {
             while (r === x) {
                 level = level * 0.5f + x.level() * 0.5f; millis = x.millis
-                if (!paused) { loud += level; if (loud.size > 48) loud.removeAt(0) }
+                if (!paused) { loud += level; if (loud.size > 48) loud.removeAt(0); count++ }
                 if (x.millis > LONGEST) { review(); acts.say("A voice message can be 15 minutes long. Listen to it and send it.") }
                 delay(50)
             }
@@ -616,12 +619,9 @@ private fun RecordingHint(r: Recording, modifier: Modifier) = Row(modifier.heigh
     val c = Ui.c
     val far = with(androidx.compose.ui.platform.LocalDensity.current) { CANCEL_AT.toPx() }
     val off = (-r.slide.x / far).coerceIn(0f, 1f)
-    Box(Modifier.size(22.dp), Alignment.Center) {
-        if (off > 0.5f) Glyph(R.drawable.ic_delete, size = 20.dp, tint = c.danger)
-        else Canvas(Modifier.size(12.dp)) { drawCircle(c.danger, size.minDimension / 2 * (0.7f + 0.3f * r.level.coerceIn(0f, 1f))) } // breathes with the voice, still in silence
-    }
+    if (off > 0.5f) Box(Modifier.size(26.dp), Alignment.Center) { Glyph(R.drawable.ic_delete, size = 20.dp, tint = c.danger) }
+    Spinning(r.loud, r.count, r.level, r.millis, false, off, c.ink, c.surface, c.danger, Modifier.width(if (off > 0.5f) 70.dp else 106.dp).height(30.dp))
     Text(length(r.millis), color = c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
-    LiveString(r.loud, c.ink, Modifier.width(56.dp).height(24.dp))
     Say("‹ Slide to cancel", Type.bodySmall, Modifier.weight(1f).offset { IntOffset(r.slide.x.coerceIn(-far, 0f).roundToInt(), 0) }.alpha(1f - 0.5f * off), if (off > 0.5f) c.danger else c.text2, 1)
 }
 
@@ -631,7 +631,7 @@ private fun RecordingBar(r: Recording) = Row(Modifier.fillMaxWidth().arrive().pa
     val c = Ui.c
     IconBtn(R.drawable.ic_delete, "Delete the recording", tint = c.danger) { r.cancel() }
     Text(length(r.millis), color = if (r.paused) c.text2 else c.text, style = Type.meta.copy(fontSize = Type.bodySmall.fontSize))
-    LiveString(r.loud, if (r.paused) c.text3 else c.ink, Modifier.weight(1f).height(32.dp).padding(horizontal = 6.dp))
+    Spinning(r.loud, r.count, r.level, r.millis, r.paused, 0f, if (r.paused) c.text3 else c.ink, c.bg, c.danger, Modifier.weight(1f).height(36.dp).padding(horizontal = 6.dp))
     IconBtn(if (r.paused) R.drawable.ic_mic else R.drawable.ic_pause, if (r.paused) "Go on recording" else "Pause") { r.hold() }
     IconBtn(R.drawable.ic_stop, "Stop and listen") { r.review() }
     Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(onClickLabel = "Send") { r.finish() }.semantics { contentDescription = "Send" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
@@ -651,32 +651,13 @@ private fun DraftBar(r: Recording) {
     val playing = on?.playing == true
     Row(Modifier.fillMaxWidth().arrive().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 10.dp).heightIn(min = 52.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         IconBtn(R.drawable.ic_delete, "Throw away the voice draft", tint = c.danger) { r.cancel() }
-        Box(Modifier.size(44.dp).clip(Shape.full).background(Ui.dye.solid).clickable(enabled = d != null, onClickLabel = if (playing) "Pause" else "Listen") { d?.let { a.graph.voice.play(it) } }, Alignment.Center) {
+        Bobbin(1f - (if (d != null && d.millis > 0) (at ?: 0L).toFloat() / d.millis else 0f), playing, on?.speed ?: 1f, Ui.dye.solid, Ui.dye.onSolid, Modifier.size(44.dp).clip(Shape.full).clickable(enabled = d != null, onClickLabel = if (playing) "Pause" else "Listen") { d?.let { a.graph.voice.play(it) } }) {
             Glyph(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, tint = Ui.dye.onSolid, label = if (playing) "Pause" else "Listen")
         }
-        VoiceString(d?.wave.orEmpty(), d?.millis ?: 0L, at, playing, c.text, Modifier.weight(1f).padding(horizontal = 6.dp)) { s -> f?.let { a.graph.voice.seek(it, s) } }
+        YarnLine(d?.wave.orEmpty(), d?.millis ?: 0L, at, playing, on?.speed ?: 1f, c.text, c.bg, Modifier.weight(1f).padding(start = 7.dp, end = 6.dp)) { s -> f?.let { a.graph.voice.seek(it, s) } }
         Text(if (at != null && at > 0) length(at) else length(d?.millis ?: 0L), color = c.text2, style = Type.meta)
         Box(Modifier.size(52.dp).clip(Shape.full).background(c.ink).clickable(enabled = d != null, onClickLabel = "Send") { r.sendDraft() }.semantics { contentDescription = "Send the voice message" }, Alignment.Center) { Glyph(R.drawable.ic_arrow_upward, tint = c.onInk) }
     }
-}
-
-/** What the microphone hears, as a string that runs out to the left: the newest sound is at the end. Drawn only while recording. */
-@Composable
-private fun LiveString(loud: List<Float>, color: androidx.compose.ui.graphics.Color, modifier: Modifier) = Canvas(modifier.clearAndSetSemantics { }) {
-    val n = 48
-    val h = size.height / 2; val top = h - 1.5.dp.toPx()
-    val waves = size.width / 6.dp.toPx()
-    val from = n - loud.size
-    fun v(i: Float): Float { val k = i - from; if (k < 0f || loud.isEmpty()) return 0f; val a = k.toInt().coerceIn(0, loud.lastIndex); val b = minOf(a + 1, loud.lastIndex); return loud[a] + (loud[b] - loud[a]) * (k - a) }
-    val p = androidx.compose.ui.graphics.Path()
-    val steps = (size.width / 1.5.dp.toPx()).toInt().coerceAtLeast(8)
-    for (j in 0..steps) {
-        val u = j / steps.toFloat()
-        val e = 0.1f + 0.9f * v(u * (n - 1)).coerceIn(0f, 1f)
-        val y = h + top * e * kotlin.math.sin(2 * Math.PI.toFloat() * waves * u)
-        if (j == 0) p.moveTo(0f, y) else p.lineTo(u * size.width, y)
-    }
-    drawPath(p, color, style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
 }
 
 /** Rises into its place when it first appears; at once when the person wants no movement. */

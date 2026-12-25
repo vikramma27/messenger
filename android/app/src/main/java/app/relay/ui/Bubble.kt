@@ -558,14 +558,15 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
     Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid).clickable(onClickLabel = if (on?.playing == true) "Pause" else "Play") { t.onPlay(x, f) }, Alignment.Center) {
-                val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
+            val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
+            val left = if (f.millis > 0) 1f - (at ?: 0L).toFloat() / f.millis else 1f
+            Bobbin(left, on?.playing == true, on?.speed ?: 1f, if (mine) Ui.c.onBubbleOut else Ui.dye.solid, ink, Modifier.size(44.dp).clip(Shape.full).clickable(onClickLabel = if (on?.playing == true) "Pause" else "Play") { t.onPlay(x, f) }) {
                 if (f.state != FileState.READY) Loading(f, false, ink) else Glyph(if (on?.playing == true) R.drawable.ic_pause else R.drawable.ic_play_arrow, tint = ink, label = if (on?.playing == true) "Pause" else "Play")
             }
             Column(Modifier.weight(1f)) {
                 if (f.kind == FileKind.AUDIO && f.name.isNotEmpty()) Say(f.name, Type.titleSmall, lines = 1)
-                // Drag along the string to choose where it plays from, also before the first play.
-                VoiceString(f.wave, f.millis, at, on?.playing == true, if (mine) c.onBubbleOut else c.text) { share -> a.graph.voice.seek(f, share) }
+                // Drag along the yarn to choose where it plays from, also before the first play.
+                YarnLine(f.wave, f.millis, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
             }
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

@@ -497,57 +497,16 @@ class Recorder(private val c: Context) : Mic {
     override fun cancel() { runCatching { r?.stop() }; r?.release(); r = null; since = 0; file.delete() }
 
     companion object {
-        const val BARS = 30
+        /** Two and a half measures for each second, within these bounds: a short word is not a flat line, a long talk still fits into its message. */
+        private val BARS = 24..110
         /** What a recording of this format is called. */
         val MIME get() = if (Build.VERSION.SDK_INT >= 29) "audio/ogg" else "audio/mp4"
         fun wave(loud: List<Int>): String {
             if (loud.isEmpty()) return ""
             val top = loud.max().coerceAtLeast(1)
-            return ByteArray(BARS) { i -> val a = i * loud.size / BARS; val b = maxOf(a + 1, (i + 1) * loud.size / BARS); (loud.subList(a, minOf(b, loud.size)).max() * 100 / top).toByte() }.b64()
+            val n = (loud.size / 8).coerceIn(BARS)
+            return ByteArray(n) { i -> val a = i * loud.size / n; val b = maxOf(a + 1, (i + 1) * loud.size / n); (loud.subList(a, minOf(b, loud.size)).max() * 100 / top).toByte() }.b64()
         }
-        fun bars(wave: String): List<Float> = runCatching { wave.unb64().map { it / 100f } }.getOrDefault(emptyList()).ifEmpty { List(BARS) { 0.3f } }
-    }
-}
-
-/**
- * A voice as a plucked string (Loom 4.8): as wide as it was loud, with a bead where the ear is. Drag along it, or tap it, to move the bead,
- * also before the first play. While it plays, the string around the bead plucks once for each second of sound, never on its own.
- */
-@Composable
-fun VoiceString(wave: String, millis: Long, at: Long?, playing: Boolean, color: Color, modifier: Modifier = Modifier, onSeek: (Float) -> Unit) {
-    val bars = remember(wave) { Recorder.bars(wave) }
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val pluck = rememberPluck()
-    val still = Ui.still
-    val second = if (playing && at != null) at / 1000 else -1L
-    LaunchedEffect(second) { if (second > 0 && !still) pluck.go() }
-    val share = drag ?: if (at != null && millis > 0) (at.toFloat() / millis).coerceIn(0f, 1f) else 0f
-    val seek by rememberUpdatedState(onSeek)
-    Canvas(
-        modifier.fillMaxWidth().height(32.dp)
-            .pointerInput(Unit) { detectTapGestures { o -> seek((o.x / size.width).coerceIn(0f, 1f)) } }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) }, onDragEnd = { drag?.let { seek(it) }; drag = null }, onDragCancel = { drag = null }) { ch, _ ->
-                    ch.consume(); drag = (ch.position.x / size.width).coerceIn(0f, 1f)
-                }
-            }
-            .semantics {
-                contentDescription = "${length(millis)} long"
-                progressBarRangeInfo = ProgressBarRangeInfo(share, 0f..1f)
-                setProgress("Move the play position") { v -> seek(v.coerceIn(0f, 1f)); true }
-            },
-    ) {
-        val h = size.height / 2; val top = h - 2.dp.toPx(); val sway = 2.dp.toPx(); val reach = 0.12f
-        fun y(u: Float): Float {
-            val i = u * (bars.size - 1); val k = i.toInt().coerceIn(0, bars.size - 1)
-            val v = bars[k] + (bars[minOf(k + 1, bars.size - 1)] - bars[k]) * (i - k)
-            val local = (u - (share - reach)) / (2 * reach)
-            val bend = if (local in 0f..1f) sway * pluck.at(local, 1f) else 0f
-            return h + top * v.coerceIn(0.08f, 1f) * sin(2 * PI.toFloat() * 22 * u) + bend
-        }
-        fun string(a: Float, b: Float) = Path().apply { val n = (260 * (b - a)).toInt().coerceAtLeast(2); for (i in 0..n) { val u = a + (b - a) * i / n; if (i == 0) moveTo(u * size.width, y(u)) else lineTo(u * size.width, y(u)) } }
-        if (share < 1f) drawPath(string(share, 1f), color.copy(alpha = 0.42f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
-        if (share > 0f) drawPath(string(0f, share), color, style = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round))
-        if (share > 0f || at != null || drag != null) drawCircle(color, (if (drag != null) 6.dp else 4.dp).toPx(), Offset(share * size.width, y(share)))
+        fun bars(wave: String): List<Float> = runCatching { wave.unb64().map { it / 100f } }.getOrDefault(emptyList())
     }
 }
