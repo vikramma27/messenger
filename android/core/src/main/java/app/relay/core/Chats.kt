@@ -806,9 +806,13 @@ class Chats internal constructor(private val e: Engine) {
         if (left.isNotEmpty() && left.none { member(chat, it)!!.admin }) put(Member(chat, left.first(), true))
         // An admin who has not heard of it does not bring them back with the next change.
         val now = asItIs(chat(chat)!!)
-        if (all.any { it.rev == at }) return
-        if (all.none { it.rev > at }) return keep(chat, all + Known(who, now.copy(rev = at)))
-        val before = (all.lastOrNull { it.rev < at }?.state ?: now).let { s -> s.copy(rev = at, knows = null, people = s.people.filter { it.id != who }) }
+        // A revision may be a little ahead of the clock (see [Groups.revision]), so a change of the group can have this very time already.
+        // The leaving then stands right after it, on every phone: left out, the next admin would seem not to know of it, and whoever
+        // left could never be added again.
+        var t = at
+        while (true) { val x = all.find { it.rev == t } ?: break; if (x.by == who) return; t++ } // heard already
+        if (all.none { it.rev > t }) return keep(chat, all + Known(who, now.copy(rev = t)))
+        val before = (all.lastOrNull { it.rev < t }?.state ?: now).let { s -> s.copy(rev = t, knows = null, people = s.people.filter { it.id != who }) }
         keep(chat, all.dropLast(1) + all.last().copy(view = now) + Known(who, before))
     }
 

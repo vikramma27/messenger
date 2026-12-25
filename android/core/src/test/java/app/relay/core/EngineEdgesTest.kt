@@ -214,6 +214,27 @@ class EngineEdgesTest {
         assertNull(a.e.need().avatar); assertNull(a.e.need().picture)
     }
 
+    /**
+     * A change of a group has a time that may lie some milliseconds ahead. When somebody left in that very millisecond, the others did
+     * not note it, and whoever left could not be added again: their phone took the admin for one who had not heard of it.
+     */
+    @Test fun whoLeavesInTheVeryMomentOfAChangeCanBeAddedAgain() = runBlocking {
+        val (a, b) = pair(); val c = person("Player"); befriend(a, c)
+        val group = a.e.chats.createGroup("Family group", listOf(b.id, c.id))
+        until("everybody is in it") { b.e.dao.chat(group) != null && c.e.dao.chat(group) != null }
+        a.e.chats.editGroup(group, "Family", "")
+        until("the new name") { c.e.dao.chat(group)!!.title == "Family" }
+        quiet(a, c)
+        // The service's time of the leaving is the time of the last change: said by hand, for in life it is rare.
+        c.e.beforeSend = { throw java.io.IOException("told by hand") }
+        c.e.chats.leave(group)
+        a.e.tx { with(a.e.chats) { repeat(2) { memberLeft(group, c.id, newId(), known(group).filter { it.by == a.id }.last().rev) } } }
+        assertFalse(c.id in a.e.tx { members(group) })
+        assertEquals("noted once", 1, a.e.tx { with(a.e.chats) { known(group) } }.count { it.by == c.id })
+        a.e.chats.addPeople(group, listOf(c.id))
+        until("back in the group") { c.e.dao.chat(group)?.left == false }
+    }
+
     // ---- what another app could send
 
     @Test fun anotherAppCannotReachWhatIsNotItsOwn() = runBlocking {
