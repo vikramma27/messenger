@@ -76,7 +76,7 @@ class DecodeTest {
             val b = r.join("Contact", "contact_one").also { other = it }
             befriend(bench.phone, b)
             b.e.account.setProfile("Contact", "", b.e.media.prepare(FileKind.IMAGE, "image/png") { it.write(flat(65_000, 400)) })
-            b.e.chats.send(e.need().id, "A picture", listOf(b.e.media.prepare(FileKind.IMAGE, "image/png", width = 5_200, height = 5_200, thumb = flat(5_200, 5_200)) { it.write(flat(5_200, 5_200)) }))
+            b.e.chats.send(bench.phone.id, "A picture", listOf(b.e.media.prepare(FileKind.IMAGE, "image/png", width = 5_200, height = 5_200, thumb = flat(5_200, 5_200)) { it.write(flat(5_200, 5_200)) }))
             until("both came", 40) { e.dao.contact(b.id)?.avatar != null && e.dao.latest(b.id, 5).any { it.files.isNotEmpty() } }
         }
         rule.see("Contact")

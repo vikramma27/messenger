@@ -11,6 +11,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Bond
+import app.relay.core.Chat
+import app.relay.core.ChatKind
 import app.relay.core.Invite
 import app.relay.core.Phone
 import app.relay.core.Refused
@@ -76,7 +78,7 @@ class StartEdgesTest {
 
     /** Signed out of one account, whose chats are still here, and now a new one: they must not end up together. */
     @Test fun theChatsOfAnotherAccountAreErasedBeforeANewOneBegins() {
-        rule.work { e.tx { put(app.relay.core.Chat("somebody-of-before", app.relay.core.ChatKind.DIRECT, lastAt = 1)) } }
+        rule.work { e.tx { put(Chat("somebody-of-before", ChatKind.DIRECT, lastAt = 1)) } }
         mark("local_user")
         rule.tap("Continue")
         rule.see("The chats of another account are here")
