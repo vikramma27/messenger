@@ -117,7 +117,6 @@ internal fun Loft(kinds: List<String>, columns: Int, high: Dp, onStart: (String)
     val down = remember { mutableStateMapOf<Int, Boolean>() } // the rows that have unrolled
     var early by remember { mutableStateOf(true) } // the rows that are there from the start unroll one after the other
     val rows = remember(kinds, columns) { loftRows(kinds, columns) }
-    val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 // the smallest phones: the words about the game need the room more than its picture
     LaunchedEffect(still, rows) {
         if (still) { scene.snapTo(1f); return@LaunchedEffect }
         delay(HANG.toLong()); early = false
@@ -141,6 +140,7 @@ private fun Line(row: Int, list: List<Hung>, columns: Int, high: Dp, wait: () ->
     val still = Ui.still
     val ink = Ui.c.ink
     var hung by rememberSaveable { mutableStateOf(false) } // only the first visit draws the cord
+    val slim = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360 // the smallest phones: the words about the game need the room more than its picture
     var here by remember { mutableStateOf(false) }
     val rise = remember { Animatable(if (still || hung) 1f else 0f) }
     val breeze = remember { Animatable(1f) }

@@ -110,7 +110,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
+            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, a.graph.going.without(chat, chat(chat)?.draft.orEmpty()), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)

@@ -320,6 +320,8 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val newest = last?.takeIf { !it.mine }?.guid
     val seen = remember(chat.id) { arrayOf(newest) }
     LaunchedEffect(newest) { if (newest != null && newest != seen[0] && !still) pluck.go(); seen[0] = newest }
+    val graph = LocalActs.current.graph
+    val draft = remember(chat.id, chat.draft) { graph.going.without(chat.id, chat.draft) } // what was sent this moment is no draft
     LaunchedEffect(writing.firstOrNull()?.heard) { if (typing && !still) pluck.go() } // the thread is plucked at each of their signals, in their rhythm
     Row(
         Modifier.fillMaxWidth().background(if (picked) c.surface2 else Color.Transparent).combinedClickable(role = Role.Button, onLongClick = onLong?.let { { tap.play(Tap.LONG); it() } }, onLongClickLabel = "Select", onClick = onClick)
@@ -351,7 +353,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                 when {
                     typing -> { StrandMark(writing[0], dye.solid, Modifier.padding(end = 4.dp)); Say(writingLine(writing, false), Type.bodySmall, Modifier.weight(1f), dye.solid, 1) }
                     chat.id in voiced && !new -> Say("Voice draft", Type.bodySmall, Modifier.weight(1f), c.warn, 1)
-                    chat.draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(chat.draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
+                    draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
                         if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone)

@@ -75,6 +75,7 @@ open class Graph(val app: Application) {
     open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
     /** What is written into a chat goes out in that order, also while the first message still waits for the picture of its link. */
     val turns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    val going = app.relay.ui.OnTheWay()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */

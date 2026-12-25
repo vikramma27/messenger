@@ -91,10 +91,11 @@ object WebCard {
     /** The picture of the card goes with the message; without it, or when it takes too long, the card goes alone: words never wait for a slow page. */
     suspend fun finish(card: LinkCard, picture: String?, media: Media): LinkCard = if (picture == null) card else withContext(Dispatchers.IO) {
         val way = aside.async { runCatching { pictures?.let { it(picture) } ?: upload(picture, media) }.getOrNull() }
-        withTimeoutOrNull(PATIENCE) { way.await() }.also { way.cancel() }?.let { card.copy(image = it) } ?: card
+        withTimeoutOrNull(patience) { way.await() }.also { way.cancel() }?.let { card.copy(image = it) } ?: card
     }
     private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private const val PATIENCE = 4_000L
+    /** How long the words wait for the picture of their link. Tests make it longer. */
+    @Volatile internal var patience = 4_000L
 
     internal fun parse(url: String, html: String): LinkCard? {
         val title = named(html, "og:title", "twitter:title") ?: Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1)?.takeIf(String::isNotBlank) ?: return null

@@ -67,7 +67,8 @@ class PartsTest {
     /** Somebody with a sign of their own was shown with another one, in another colour, until both were connected. */
     @Test fun anInvitationShowsTheInvitersOwnSign() {
         val round = (0..44).map { i -> 50 + (40 * Math.sin(i / 7.0)).toInt() to 50 + (40 * Math.cos(i / 7.0)).toInt() }
-        for (lines in listOf(emptyList(), listOf(listOf(0 to 0, 100 to 100)), listOf(round), listOf(round, listOf(7 to 93), round.reversed(), round, round, round))) {
+        val some = round.take(33) // the largest one: six lines with the 190 points that the page for drawing keeps at most
+        for (lines in listOf(emptyList(), listOf(listOf(0 to 0, 100 to 100)), listOf(round), listOf(round, listOf(7 to 93), round.reversed(), some, some, some))) {
             val short = Mark.brief(Mark.of(5, lines)); val back = Mark.lines(Mark.unbrief(short))
             assertTrue("the square code stays easy to scan: ${short.length}", short.length <= 80)
             assertTrue(short, Regex("[A-Za-z0-9._-]+").matches(short))
