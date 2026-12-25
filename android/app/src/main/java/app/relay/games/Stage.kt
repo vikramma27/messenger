@@ -224,7 +224,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
-        val h = if (call) maxOf(face + 10.dp, if (two) 40.dp * fs else 48.dp * fs) else if (two) 40.dp * fs else 48.dp * fs
+        val h = if (call) maxOf(face + 10.dp, if (two) 40.dp * fs else 48.dp * fs) else if (two) 40.dp * fs + (if (cols > 2 && fs >= 1.3f) 5.dp else 0.dp) else 48.dp * fs
         val colors = list.map { seatColor(it.seat) }
         val seats = list.map { it.seat }
         Column(

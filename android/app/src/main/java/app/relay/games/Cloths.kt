@@ -482,10 +482,10 @@ internal class Cloths(val w: Int, val h: Int, private val density: Float, plum: 
             canvas.save(); canvas.concat(matrix)
             val over = a < PI.toFloat() / 2
             if (over) canvas.drawBitmap(picture, piece, place, paint)
-            else { shade.color = android.graphics.Color.rgb(222, 206, 184); canvas.drawRect(place, shade) } // the lining, seen from inside
-            // The lamp hangs above: a flap is brightest a little after it begins to rise and dark when it stands on edge.
+            else { shade.color = android.graphics.Color.rgb(240, 228, 206); canvas.drawRect(place, shade) } // the lining, seen from inside
+            // The lamp hangs above: a flap is brightest a little after it begins to rise and dark when it stands on edge. The shade on the linen inside is warm.
             val dim = (sin(a).coerceAtLeast(0f) * if (side < 0) 0.34f else 0.52f).coerceIn(0f, 1f)
-            shade.color = android.graphics.Color.argb((255 * dim).toInt(), 24, 8, 20); canvas.drawRect(place, shade)
+            shade.color = if (over) android.graphics.Color.argb((255 * dim).toInt(), 24, 8, 20) else android.graphics.Color.argb((255 * dim * 0.85f).toInt(), 122, 78, 40); canvas.drawRect(place, shade)
             val glint = (1f - kotlin.math.abs(a - 0.55f) / 0.45f).coerceIn(0f, 1f) * if (side < 0) 0.34f else 0.16f
             if (glint > 0f) { shade.color = android.graphics.Color.argb((255 * glint).toInt(), 255, 240, 214); canvas.drawRect(place, shade) }
             canvas.restore()

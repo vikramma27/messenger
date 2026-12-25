@@ -396,6 +396,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     // Where it lies everybody sees, except who listens to the screen; with large letters the line has no room for what is seen anyway.
     val places = fs < 1.3f || (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     val told by remember(plan) { derivedStateOf { reel.ms >= plan.tellAt } }
+    val coming by remember(plan) { derivedStateOf { if (reel.ms < plan.landAt) plan.pairSeat else -1 } } // whose pair is still on its way: it counts when it lies on the pile
     val yours = !over && turn == me && me >= 0
     val status = run {
         val unfolded = events.lastOrNull { it.type == "turn" }
@@ -467,7 +468,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                     Box(Modifier.placed { seatsAt = it }) {
                         SeatRow(players.map { pl ->
                             val seat = pl.int("seat")
-                            val note = listOf(pairsWords(pl.int("pairs", 0)), if (alone) triesWords(pl.int("tries", 0)) else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
+                            val note = listOf(pairsWords((pl.int("pairs", 0) - if (seat == coming) 1 else 0).coerceAtLeast(0)), if (alone) triesWords(pl.int("tries", 0)) else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
                             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
                         }, t.seats.orEmpty().map { it.account }, reel, high = tallSeats(stageWide, stageHigh, density.fontScale))
                     }

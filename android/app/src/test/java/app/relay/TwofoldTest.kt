@@ -290,10 +290,12 @@ class TwofoldTest {
         if (ms > 0) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     }
 
-    private fun film(name: String, t: Table, vararg at: Long, night: Boolean = false) {
+    private fun film(name: String, t: Table, vararg at: Long, night: Boolean = false, from: Table? = null) {
         shown = null; pass(100)
         assertTrue("the table before is gone", cloths().isEmpty())
-        dark = night; shown = t
+        dark = night
+        if (from != null) { shown = from; repeat(3) { pass(500) } }
+        shown = t
         pass()
         var now = 0L
         for (m in at) { rule.mainClock.advanceTimeBy(m - now); rule.waitForIdle(); now = m; captureScreenRoboImage("build/shots/twofold/film-$name-${"%04d".format(m)}.png", roborazziOptions = smaller) }
@@ -311,6 +313,7 @@ class TwofoldTest {
         film("miss", s.getValue("look").copy(got = mono()), 300, 620, 900)
         film("pair", s.getValue("found"), 560, 700, 860, 1010, 1130, 1300, 1420, 1520, 1600)
         film("draught", s.getValue("draught"), 120, 240, 420, 700, 900, 1150, 1400)
+        film("fold", s.getValue("draught").copy(id = "f"), 60, 140, 220, 300, 380, from = s.getValue("look").copy(id = "f", events = emptyList(), settlesIn = 60_000, got = mono()))
         film("deal", s.getValue("start"), 300, 900, 1500, 1800, 2100, 2500)
         film("won", s.getValue("won"), 1500, 3300, 4300, 6000)
         film("open-night", s.getValue("mine-one").copy(id = "n"), 180, 300, night = true)
@@ -492,9 +495,13 @@ class TwofoldTest {
         val next = rest(20).first { it != a && it != Trays.twin(a, 20) }
         press(next); pass()
         assertEquals("not before the two have risen", emptyList<String>(), sent)
+        fun mine() = rule.onAllNodes(androidx.compose.ui.test.hasText("3 pairs", substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).size
+        assertEquals("a pair counts when it lies on the pile", 0, mine())
         pass(700)
         press(next); pass()
         assertEquals(listOf(act(next)), sent)
+        pass(1500)
+        assertEquals(1, mine())
     }
 
     /** The deal at the start: a touch ends it, and is no turn. */
