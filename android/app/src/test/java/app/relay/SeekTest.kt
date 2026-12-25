@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performImeAction
@@ -135,9 +136,12 @@ class SeekTest {
 
     /** The heading of a day stands high on the page, and the first message of what was chosen below it. */
     private fun arrivedAt(text: String) {
-        rule.see(text); rule.waitForIdle()
-        val box = rule.see(text).fetchSemanticsNode().boundsInRoot; val page = rule.onAllNodes(hasContentDescription("Messages"))[0].fetchSemanticsNode().boundsInRoot
-        assertTrue("$text at $box of $page", box.top >= page.top - 1 && box.top < page.top + page.height * 0.45f)
+        rule.see(text)
+        fun box() = rule.onAllNodes(hasText(text, substring = true))[0].fetchSemanticsNode().boundsInRoot
+        fun page() = rule.onAllNodes(hasContentDescription("Messages"))[0].fetchSemanticsNode().boundsInRoot
+        fun high() = box().let { b -> val p = page(); b.top >= p.top - 1 && b.top < p.top + p.height * 0.45f }
+        try { rule.waitUntil(5_000) { high() } } catch (_: androidx.compose.ui.test.ComposeTimeoutException) { } // it is shown first, and moved to the top with the next look
+        rule.waitForIdle(); assertTrue("$text at ${box()} of ${page()}", high())
     }
 
     @Test fun toADayAMonthAndAYear() {
