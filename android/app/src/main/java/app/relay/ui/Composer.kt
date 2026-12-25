@@ -720,12 +720,12 @@ private fun AttachSheet(chat: String, onClose: () -> Unit, onShelf: () -> Unit, 
         "poll" -> return PollSheet(chat, onClose)
         "list" -> return NewSharedSheet(chat, onClose = onClose)
     }
-    if (part == "game") return Sheet(onClose) {
+    if (part == "game") return Sheet(onClose, own = true) {
         Say("Play together", Type.headline, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         fun open(kind: String) { onClose(); nav.go(Page.NewGame(kind, chat)) }
         Column(Modifier.verticalScroll(rememberScrollState())) { gameKinds.forEach { kind -> Item(gameName(kind), "${about(kind)} ${crowd(kind)}.", end = { Emblem(kind, 36.dp, gameDye(kind).solid) }) { open(kind) } } }
     }
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         val all = listOf(
             Way("Gallery", R.drawable.ic_photo_library) { lock.trip(); media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             Way("Camera", R.drawable.ic_photo_camera) { onClose(); onCamera?.invoke() ?: nav.go(Page.Camera(chat)) },
@@ -769,7 +769,7 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
 }
 
 @Composable
-private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose) {
+private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val k = rememberKept("poll/$chat", PollDraft.serializer()) { PollDraft() }
     val d = k.value

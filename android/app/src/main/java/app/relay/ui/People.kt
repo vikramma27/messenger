@@ -114,7 +114,7 @@ private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).clip(Shape.full).then(i
 
 /** Contacts to tick, in a sheet. */
 @Composable
-fun PickPeople(title: String, without: Set<String>, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose) {
+fun PickPeople(title: String, without: Set<String>, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.title, Modifier.weight(1f)); Button(if (picked.isEmpty()) "Done" else "Add ${picked.size}", small = true, enabled = picked.isNotEmpty()) { onDone(picked.toList()) } }
     PeopleTicks(picked, without, most, Modifier.weight(1f, false)) { picked = it }

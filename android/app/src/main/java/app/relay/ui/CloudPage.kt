@@ -132,7 +132,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
                 if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
             val mail = owner?.mail ?: s.atticMail
             Item(mail.ifEmpty { "Google account" }, owner?.room?.let { "${size(c, it)} free there. Tap to use another account." } ?: "Tap to use another account.", R.drawable.ic_person, enabled = at == null && !busy) { start(true) }; Line()
-            Toggle("With photos, videos and files", "Without them only the chats are copied, and what is there already leaves your Drive.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
+            Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your Drive.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
             Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
             Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
             Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { off = true }

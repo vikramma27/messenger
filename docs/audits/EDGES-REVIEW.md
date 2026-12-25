@@ -69,3 +69,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A call was missed, nothing else is unread, and the caller takes a message back or changes one | the sign of the missed call vanished with it; now it stands until the chat was seen | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A chat is hidden while its missed call stands outside | the sign stays and says "Missed call", without the name | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A chat in which nothing is new is opened while a missed call or a reaction of it stands outside | the sign stayed; now it goes, as after reading | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
+| A sheet or a question holds more than the screen shows: a small phone, the largest text, many people who ask to join | the last button lay below the edge and could not be reached; now what does not fit scrolls | `PagesEdgesTest.theLastButtonOfALongSheetIsReached` |
