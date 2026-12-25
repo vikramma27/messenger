@@ -1,5 +1,7 @@
 package app.relay
 
+import android.content.ComponentName
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
+import app.relay.calls.CallActivity
 import app.relay.calls.CallScreen
 import app.relay.calls.LocalFilm
 import app.relay.calls.Place
@@ -114,6 +117,14 @@ class CallWordsTest {
         rule.tap("Back to the buttons"); rule.see("End")
         assertEquals("the call went on", Stage.ON, c.stage)
         assertEquals(3, e.let { rule.work { bench.phone.text(b.id).size } })
+    }
+
+    /** Without this word Android pushes the page up for the keyboard while the page makes room for it too: an empty strip as high as half the keyboard. */
+    @Test fun everyPageMakesRoomForTheKeyboardItself() {
+        for (page in listOf(MainActivity::class.java, CallActivity::class.java)) {
+            val mode = bench.packageManager.getActivityInfo(ComponentName(bench, page), 0).softInputMode
+            assertEquals(page.simpleName, WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, mode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+        }
     }
 
     @Test fun whatComesStandsAsLongAsItTakesToReadAndGoes() {
