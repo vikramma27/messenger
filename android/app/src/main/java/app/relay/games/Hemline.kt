@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -188,6 +189,7 @@ internal class HemPlan(t: Table) {
     var seat = -1; var line = -1; var mine = false
     var upAt = -1L; var runAt = -1L; var pullAt = -1L; var tautAt = -1L
     val closed = ArrayList<Int>(2); val closeAt = LongArray(2) { -1L }; var unfold = 0L
+    var gain = 0; var countAt = -1L  // the points of this act, and when they are written down
     var waveAt = -1L
     var quiltAt = -1L
     val beats = ArrayList<Beat>()
@@ -227,6 +229,7 @@ internal class HemPlan(t: Table) {
                 closeAt[k] = if (k == 0) maxOf(tautAt, 0L) + 30 else closeAt[0] + (130 * quick).toLong()
                 beats += Beat(closeAt[k], R.raw.patch, note(1 + run), 0.7f, if (e.seat == t.you) Tap.THRESHOLD else Tap.PICK)
                 if (e.d.int("points", 1) > 1) beats += Beat(closeAt[k] + unfold, R.raw.pluck, 2f, 0.4f)
+                gain += e.d.int("points", 1); countAt = closeAt[k] + unfold * 6 / 10
                 x = maxOf(x, closeAt[k] + unfold + 40)
                 if (run >= 2) waveAt = closeAt[k] + unfold / 2
             }
@@ -267,7 +270,7 @@ fun hemlineRules(twist: Boolean): List<String> = listOfNotNull(
 // ---- drawing
 
 private val LINEN_DAY = Color(0xFFEFE8D8)
-private val LINEN_NIGHT = Color(0xFF2C2A25)
+private val LINEN_NIGHT = Color(0xFF3A372F)
 private val HOOP_DAY = Color(0xFFC1935C)
 private val HOOP_NIGHT = Color(0xFF7C5D3B)
 private val BRASS = Color(0xFFD9B25A)
@@ -337,10 +340,12 @@ private fun slack(path: Path, a: Offset, b: Offset, sag: Float) {
     path.quadraticTo(m.x + if (level) 0f else sag * 2, m.y + if (level) sag * 2 else 0f, b.x, b.y)
 }
 
+private const val NEEDLE = 0.68f // its length, and how far its tip is before the pin when the thread's end lies on it
+private const val TIP = 0.56f
 private fun DrawScope.needle(ink: HemInk, tip: Offset, angle: Float, long: Float, steel: Color, alpha: Float = 1f) {
     if (alpha <= 0.01f) return
-    withTransform({ translate(tip.x + long * 0.05f, tip.y + long * 0.09f); rotate(angle, Offset.Zero); scale(long, long, Offset.Zero) }) { drawPath(ink.needle, Color.Black.copy(alpha = 0.22f * alpha)) }
-    withTransform({ translate(tip.x, tip.y); rotate(angle, Offset.Zero); scale(long, long, Offset.Zero) }) {
+    withTransform({ translate(tip.x + long * 0.05f, tip.y + long * 0.09f); rotate(angle, Offset.Zero); scale(long, long * 1.25f, Offset.Zero) }) { drawPath(ink.needle, Color.Black.copy(alpha = 0.22f * alpha)) }
+    withTransform({ translate(tip.x, tip.y); rotate(angle, Offset.Zero); scale(long, long * 1.25f, Offset.Zero) }) {
         drawPath(ink.needle, steel.copy(alpha = alpha))
         drawLine(Color.White.copy(alpha = 0.6f * alpha), Offset(-0.12f, -0.006f), Offset(-0.74f, -0.016f), 0.016f)
         drawLine(Color.Black.copy(alpha = 0.6f * alpha), Offset(-0.82f, 0f), Offset(-0.93f, 0f), 0.028f, StrokeCap.Round)
@@ -459,14 +464,18 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     val live = reel.current && !reel.playing // the board shows the newest table and stands still
     val events = act.events.orEmpty()
     val still = Ui.still
+    val brief = LocalDensity.current.fontScale > 1.3f // very large text has room for one short line under the cloth; the bar below it says whose turn it is
     val tap = haptics()
     val c = Ui.c
     val dyes = (0..3).map { seatDye(it) }
     val plan = remember(act.id, act.rev) { HemPlan(act) }
+    // The points are written down when the patch lies in its frame, not before it is seen.
+    val counted by remember(plan, reel) { derivedStateOf { reel.ms == REST || reel.ms >= plan.countAt } }
+    fun pointsOf(pl: JsonObject) = (pl.int("points", 0) - if (!counted && pl.int("seat") == plan.seat) plan.gain else 0).coerceAtLeast(0)
     val ink = remember { HemInk() }
     val look = remember(c.dark, c.bg) {
         Cloths(dyes, c.dark, if (c.dark) LINEN_NIGHT else LINEN_DAY, if (c.dark) GOLD_NIGHT else GOLD_DAY, if (c.dark) Color(0xFFE9E4D8) else Color(0xFF4A4640),
-            c.text.copy(alpha = if (c.dark) 0.34f else 0.30f), c.warn, if (c.dark) Color(0xFFC6CBD3) else Color(0xFF666C76))
+            c.text.copy(alpha = if (c.dark) 0.34f else 0.30f), c.warn, if (c.dark) Color(0xFFDDE2EA) else Color(0xFF4C525D))
     }
 
     // What may be sewn is what the service offers, read from the newest table at the moment of the touch.
@@ -521,8 +530,8 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             when {
                 aim >= 0 -> sew(aim)
                 from >= 0 || now.value.legal.isEmpty() -> Unit // let go between the pins: nothing has happened
-                g.pinAt(at, 0.14f) >= 0 -> note = "Touch between two pins, or draw from one pin to the next."
-                g.nearest(at) { edges[it] >= 0 } >= 0 -> { note = "That line is sewn already."; tap.play(Tap.ERROR) }
+                g.pinAt(at, 0.14f) >= 0 -> note = if (brief) "Tap between two pins" else "Touch between two pins, or draw from one pin to the next."
+                g.nearest(at) { edges[it] >= 0 } >= 0 -> { note = if (brief) "Sewn already" else "That line is sewn already."; tap.play(Tap.ERROR) }
             }
         } finally { aim = -1; from = -1; finger = Offset.Unspecified }
     })
@@ -545,6 +554,9 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val name = who(last.seat)
         val mine = last.seat == me
         when {
+            brief && last.type == "forfeit" -> "$name left."
+            brief && closing.isNotEmpty() -> closing.last().d.int("run", 1).let { many -> if (many > 1) "$many patches in a row" else if (closing.any { it.d.int("points", 1) > 1 }) "A gold patch: three" else if (mine) "Closed. Sew again." else "$name closed one" }
+            brief && !mine -> "$name sewed a line"
             last.type == "forfeit" -> "$name left the game. Their patches stay on the cloth."
             closing.isNotEmpty() -> {
                 val many = closing.last().d.int("run", 1)
@@ -558,11 +570,12 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     }
     val risky = hints && aim >= 0 && legal[aim]?.flag("risk") == true
     val status = note ?: when {
-        risky -> "This leaves a patch with only one side open."
+        risky -> if (brief) "That gives one away." else "This leaves a patch with only one side open."
         over -> said ?: ""
-        myTurn && live -> if (said == null) "Touch between two pins, or draw from pin to pin." else if (plan.mine) said else "$said Your turn."
+        said == null && turn == me && me >= 0 -> if (brief) "Tap between two pins" else "Touch between two pins, or draw from pin to pin."
+        myTurn && live && said != null && !plan.mine && !brief -> "$said Your turn."
         said != null -> said
-        turn >= 0 -> "${who(turn)} is looking for a line."
+        turn >= 0 -> if (brief) "Looking for a line" else "${who(turn)} is looking for a line."
         else -> ""
     }
     val spoken = buildString {
@@ -578,7 +591,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     val result = game.obj("result")
     val winners = if (over) result?.ints("winners").orEmpty() else emptyList()
     val fresh = plan.pinsAt >= 0
-    val shownTurn = if (reel.playing) (events.firstOrNull { it.seat >= 0 }?.seat ?: turn) else turn
+    val shownTurn = if (reel.playing && !plan.mine) (events.firstOrNull { it.seat >= 0 }?.seat ?: turn) else turn
     val mineNow = myTurn && live
     val won = players.firstOrNull { it.int("seat") == me }?.int("points", 0) ?: 0
 
@@ -595,7 +608,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         seats = {
             SeatRow(players.map { pl ->
                 val s = pl.int("seat")
-                SeatChip(s, who(s), listOf(hemlinePoints(pl.int("points", 0)), t.presence(s).ifEmpty { if (pl.flag("out")) "Left" else "" }).filter { it.isNotEmpty() }.joinToString(" · "), s == shownTurn && !over)
+                SeatChip(s, who(s), listOf(hemlinePoints(pointsOf(pl)), t.presence(s).ifEmpty { if (pl.flag("out")) "Left" else "" }).filter { it.isNotEmpty() }.joinToString(" · "), s == shownTurn && !over)
             }, t.seats.orEmpty().map { it.account }, reel)
         },
         status = { StatusLine(status, color = if (risky) c.warn else c.text2) },
@@ -653,7 +666,8 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             if (boxes[b] in winners || winners.isEmpty()) { best.addRect(r); bestHem.addRect(r.inflate(0.02f * p)) } else others.addRect(r)
                         }
                         val edge = CLOTH_ROOM.toPx() + 0.02f * size.width
-                        val binding = Path().apply { addRect(Rect(Offset(edge, edge), Size(size.width - 2 * edge, size.height - 2 * edge))) }
+                        // Sewn on from the middle of a side, so that all four corners are whole.
+                        val binding = Path().apply { moveTo(size.width / 2, edge); lineTo(size.width - edge, edge); lineTo(size.width - edge, size.height - edge); lineTo(edge, size.height - edge); lineTo(edge, edge); close() }
                         val bound = if (winners.isNotEmpty()) look.patch(winners[0]) else c.text2
                         val onBound = if (winners.isNotEmpty()) dyes[winners[0] and 3].onCloth else c.bg
                         val seam = Stroke(0.04f * size.width, join = StrokeJoin.Miter)
@@ -703,19 +717,19 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                     if (far > 0.1f * p) {
                                         slack(ink.thread, a, b, if (aim >= 0) 0.03f * p else minOf(0.16f * p, far * 0.12f))
                                         cord(ink.thread, look.thread(me).copy(alpha = if (aim >= 0) 1f else 0.7f), 0.085f * p)
-                                        needle(ink, b + (b - a) / far * (0.5f * p), angleOf(b - a), 0.55f * p, look.steel)
+                                        needle(ink, b + (b - a) / far * (TIP * p), angleOf(b - a), NEEDLE * p, look.steel)
                                     }
                                 } else if (aim >= 0) {
                                     loose(aim, me, 0.92f, SAG)
                                     val b = g.pin(g.second(aim)); val d = (b - g.pin(g.first(aim))) / p
-                                    needle(ink, b + d * (0.5f * p), angleOf(d), 0.55f * p, look.steel)
+                                    needle(ink, b + d * (TIP * p), angleOf(d), NEEDLE * p, look.steel)
                                 }
                             }
                             if (theirAim >= 0) {
                                 val x = hover.value
                                 loose(theirAim, turn, 0.55f * x, SAG)
                                 val b = g.pin(g.second(theirAim)); val d = (b - g.pin(g.first(theirAim))) / p
-                                needle(ink, b + d * ((0.25f + 0.25f * x) * p), angleOf(d), 0.55f * p, look.steel, 0.8f * x)
+                                needle(ink, b + d * ((TIP - 0.25f + 0.25f * x) * p), angleOf(d), NEEDLE * p, look.steel, 0.85f * x)
                             }
                         }
                     })
@@ -759,12 +773,12 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp)) {
                 val open = if (left == 1) "1 line left" else "$left lines left"
                 if (!slim) Row(Modifier.fillMaxWidth().weight(1f).clip(Shape.l).background(c.surface).border(1.dp, c.line, Shape.l).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    val s = (if (shownTurn >= 0) shownTurn else me).coerceIn(0, 3)
+                    val s = (if (over && winners.isNotEmpty()) winners[0] else if (shownTurn >= 0) shownTurn else me).coerceIn(0, 3)
                     Canvas(Modifier.size(28.dp)) { swatch(s, look) }
                     Say(if (over) "The quilt is finished" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
                     Say(open, Type.bodySmall, color = c.text2, lines = 1)
                 }
-                Tally(players, boxes.size + 2 * gold.size, look, open.takeIf { slim }, Modifier.fillMaxWidth().then(if (slim) Modifier.fillMaxHeight() else Modifier.height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))))
+                Tally(players, ::pointsOf, boxes.size + 2 * gold.size, look, open.takeIf { slim }, Modifier.fillMaxWidth().then(if (slim) Modifier.fillMaxHeight() else Modifier.height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))))
             }
         },
     )
@@ -786,7 +800,7 @@ private fun DrawScope.stitch(ink: HemInk, look: Cloths, pens: Pens, plan: HemPla
     if (!plan.mine && ms < plan.runAt) { // up through the cloth beside the first pin
         val x = span(ms, plan.upAt, plan.runAt)
         drawCircle(color.copy(alpha = 0.5f * (1 - x)), p * (0.1f + 0.3f * x), a, style = pens.ring)
-        needle(ink, a + d * (0.42f * p * x), angleOf(d), 0.55f * p, look.steel, x)
+        needle(ink, a + d * (TIP * p * x), angleOf(d), NEEDLE * p, look.steel, x)
         return
     }
     val head = a + (b - a) * gone
@@ -801,7 +815,7 @@ private fun DrawScope.stitch(ink: HemInk, look: Cloths, pens: Pens, plan: HemPla
     val tied = settle(span(ms, plan.tautAt, plan.tautAt + 130))
     if (tied > 0f) { ink.ties.reset(); ties(plan.seat, ink.ties, a, b, p, tied); drawPath(ink.ties, look.tie(plan.seat), style = pens.tie) }
     val off = span(ms, plan.pullAt, plan.tautAt + 120)
-    needle(ink, head + d * ((0.42f + 0.7f * out3(off)) * p), angleOf(d), 0.55f * p, look.steel, 1f - off * off)
+    needle(ink, head + d * ((TIP + 0.7f * out3(off)) * p), angleOf(d), NEEDLE * p, look.steel, 1f - off * off)
 }
 
 /** A patch of cloth falls open in its frame: first the half that hangs at the new line's pin, then the other half over the fold. */
@@ -875,7 +889,7 @@ private fun Patches(n: Int, place: (Int) -> Modifier) = BoxWithConstraints(Modif
  * is what it takes: whoever is past it has won.
  */
 @Composable
-private fun Tally(players: List<JsonObject>, all: Int, look: Cloths, open: String?, modifier: Modifier) {
+private fun Tally(players: List<JsonObject>, points: (JsonObject) -> Int, all: Int, look: Cloths, open: String?, modifier: Modifier) {
     val c = Ui.c
     val still = Ui.still
     val full = if (players.size == 2) all.toFloat() else all * 0.62f
@@ -883,7 +897,7 @@ private fun Tally(players: List<JsonObject>, all: Int, look: Cloths, open: Strin
         Column(Modifier.weight(1f).fillMaxHeight()) {
             players.forEach { pl ->
                 val s = pl.int("seat")
-                val share by animateFloatAsState((pl.int("points", 0) / full).coerceIn(0f, 1f), if (still) snap() else tween(520), label = "points")
+                val share by animateFloatAsState((points(pl) / full).coerceIn(0f, 1f), if (still) snap() else tween(520), label = "points")
                 Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Mark(s, 13.dp)
                     val thread = remember { Path() }

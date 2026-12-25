@@ -28,9 +28,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Call
@@ -643,6 +645,36 @@ class HemlineTest {
         sit(HemScenes.even().table()); says("A draw")
         sit(Quilt(2).also { it.turn = 1 }.table()); says("Contact is looking for a line.")
         sit(Quilt(2, n = 5).also { z -> for (e in z.edges.indices) if (e != 7) z.edges[e] = e % 2; z.turn = 0 }.table()); says("1 line is open.")
+    }
+
+    /** What is told and what is seen belong together: the point counts when the patch lies there, and the words are never about me as if I were another. */
+    @Test fun theWordsKeepStepWithTheCloth() {
+        begin(moving = true)
+        fun open(t: Table) { shown = null; pass(50); shown = t; pass(64) }
+        open(HemScenes.row(1).table())
+        assertTrue("the point is there before the patch: ${words()}", "0 points" in words() && "1 point" !in words())
+        pass(3000); assertTrue("the point never came: ${words()}", "1 point" in words())
+        open(Quilt(2).table()); quiet("is looking for a line"); says("Touch between two pins")
+        open(HemScenes.early(theirs = true).table()); says("Contact's turn"); quiet("Your turn")
+        open(HemScenes.end(2, true).table()); pass(9000); says("You won")
+    }
+
+    /** With very large text one short line has room, and it is whole. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
+    @Test fun theWordsAreShortWithLargeText() {
+        begin()
+        fun whole(words: String) {
+            says(words)
+            val seen = ArrayList<TextLayoutResult>()
+            rule.onNode(hasText(words), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(seen)
+            assertTrue("\"$words\" is cut off", seen.isNotEmpty() && seen.none { it.isLineEllipsized(it.lineCount - 1) })
+        }
+        sit(HemScenes.early().table()); whole("Contact sewed a line")
+        sit(HemScenes.row(1).table()); whole("Closed. Sew again.")
+        sit(HemScenes.row(3).table()); whole("3 patches in a row")
+        sit(HemScenes.row(1, 1).table()); whole("Contact closed one")
+        sit(Quilt(2).table()); whole("Tap between two pins")
+        sit(Quilt(2).also { it.turn = 1 }.table()); whole("Looking for a line")
     }
 
     /** Several people can win together; the words name them all, and nobody is called the only winner. */

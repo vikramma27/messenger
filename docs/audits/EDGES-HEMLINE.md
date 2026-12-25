@@ -74,6 +74,9 @@ table and its people, and the phone. App tests are in `HemlineTest` (the board) 
 | The app is left in the middle and lines come meanwhile | all of them are there at once | `HemlineTableTest.leftInTheMiddleAndOpenedAgain` |
 | A line after the end | nothing is offered, the service refuses | `HemlineTableTest.afterTheEndNothingIsTaken` |
 | The needle over the cloth on the other phone, and a number that is on no cloth | arrives as one number; the odd one does not | `HemlineTableTest.twoPhonesSewTogether` |
+| A patch is closed while its cloth is still falling into the frame | the point stood at the seat before the patch was seen; now it is counted when the patch lies there | `HemlineTest.theWordsKeepStepWithTheCloth` |
+| My own turn while the pins still fall, or while my own line is pulled tight | the words said "You is looking for a line", and the bar still named the one before | `HemlineTest.theWordsKeepStepWithTheCloth` |
+| Text at twice the size | the line under the cloth was cut off in the middle of a word; now it is a short one, and whole | `HemlineTest.theWordsAreShortWithLargeText`, `HemlineTest.largeText` |
 | Inside a video call, also on a small phone | the cloth stays whole under the faces | `HemlineTest.insideACall`, `HemlineTest.insideACallOnASmallPhone`, hemline:call |
 | Android ends the app in the middle; the phone is turned | the same cloth, and the next line can be sewn lying down | hemline:play |
 | Two phones, line by line | both show the same cloth; who resigns has lost | hemline:pair |
