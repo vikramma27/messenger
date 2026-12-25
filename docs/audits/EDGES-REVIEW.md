@@ -114,3 +114,4 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Note to self, before the first note | the words spoke of "the cloth above", but there was none; now its bare threads wait there | `NotesPageTest.anEmptyPlaceSaysWhatItIsFor` |
 | Note to self on a narrow phone or with large text | "45 notes · only on y…" under the title; now the line gets smaller until it is whole | `NotesPageTest.withDoubleText` |
 | Backup with a Google account: the drawing and the heading | the second cloth stuck out of its cloud and hung higher than the first, the heading stood 16 dp to the right of its words; now both are even | `CloudPageTest.aFewTouchesAndEverythingLiesInTheOwnDrive` |
+| A table with free seats | the same row "Open seat" stood there up to five times and pushed the rules off the page; now one row counts them and shows the outline of each sign that is still free | `GamesTest.aFriendJoinsAndTheTableSurvivesABreak` |
