@@ -428,7 +428,7 @@ internal fun Lobby(t: Table, names: List<String>, busy: Boolean, op: (String, In
 }
 
 @Composable
-private fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Unit, again: () -> Unit) {
+internal fun Finished(t: Table, names: List<String>, busy: Boolean, ask: () -> Unit, again: () -> Unit) {
     val result = t.game?.obj("result") ?: return
     val scores = result.ints("scores")
     val host = t.you >= 0 && t.you == t.host
