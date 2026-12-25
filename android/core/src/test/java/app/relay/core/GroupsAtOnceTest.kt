@@ -144,6 +144,7 @@ class GroupsAtOnceTest {
         until("it was tried without a connection and waits for its next turn") { p.e.tx { news() }.tries > 0 }
         p.e.tx { with(p.e.chats) {
             val own = known(g).last(); assertTrue("it still waits", own.mine && own.sent == 0L)
+            if (own.rev == rev) return@tx // it happened by itself
             val row = news(); val words = row.packet.replace("\"rev\":${own.rev}", "\"rev\":$rev")
             assertNotEquals("the news about it", row.packet, words)
             update(row.copy(packet = words)); keep(g, known(g).dropLast(1) + own.copy(state = own.state.copy(rev = rev))); put(chat(g)!!.copy(rev = rev))

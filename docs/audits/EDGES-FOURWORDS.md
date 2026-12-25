@@ -10,6 +10,8 @@ then several hands on one word, the letters that are seen while they are typed, 
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
+| One of the four words is known: what does it tell about the others | they were neighbours in the alphabet in every game (JAUNT, JEANS, JELLY, JERKY); each is drawn for itself | words4.test.ts: each of the four words is drawn for itself: one tells nothing about the others |
+| The source of chance gives the same number again and again | four different words all the same, and no endless search | words4.test.ts: a broken source of chance still gives four different words, and never an endless search |
 | Somebody reads everything the service sends, in every phase, from both seats | a hidden word, or a letter of it nobody has found, is in no view and no event before the word is found, closed, or the game is over | words4.test.ts: no hidden word is told before it is found, closed, or the game is over |
 | Somebody has stopped and looks on | they see the rows and what the others type, never a word that is not done | words4.test.ts: both stop: it ends there; one stops: the other goes on, and what was found stays; `FourWordsTest.whoStopsSeesTheOtherOneGoOn` |
 | The computer player could look | it guesses only from the rows both see | words4.test.ts: a computer player types what it then sends, and thinks again when that has become useless |

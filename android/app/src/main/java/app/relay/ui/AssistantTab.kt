@@ -31,6 +31,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -171,28 +174,32 @@ fun AssistantTab() {
     val fresh by brain.fresh.collectAsStateWithLifecycle()
     LaunchedEffect(fresh) { if (fresh > 0 && s.ai) { val n = fresh; brain.fresh.value = 0; scope?.let { send(Task.SUM, "", it, n) } } }
 
+    // What is left over the keyboard decides what may stand beside the field: on the smallest phones the head alone filled it, and the field lay behind the keys.
+    val near = androidx.compose.ui.platform.LocalDensity.current
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+    val ime = WindowInsets.ime; val clock = WindowInsets.statusBars
+    val typing by remember(near) { derivedStateOf { ime.getBottom(near) > 0 } } // not on every step of the keyboard's way
+    val fits by remember(near, window) { derivedStateOf { if (ime.getBottom(near) == 0) ALL_OF_IT else with(near) { (window - ime.getBottom(near) - clock.getTop(near)).toDp() / fontScale.coerceIn(1f, 1.35f) }.let { if (it < 190.dp) ONLY_FIELD else if (it < 380.dp) WITH_BAR else ALL_OF_IT } } }
     Column(Modifier.fillMaxSize()) {
-        HomeBar("Assistant") {
+        if (fits == ONLY_FIELD) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+        Folds(fits > ONLY_FIELD) { HomeBar("Assistant") {
             Menu(listOfNotNull(if (turns.isNotEmpty()) MenuItem("Clear this page", R.drawable.ic_delete) { turns.forEach { it.job?.cancel() }; turns.clear() } else null, MenuItem((mind as? Mind.Ready)?.let { "Model: ${it.name}" } ?: "Language model", R.drawable.ic_settings) { nav.go(Page.Settings("assistant")) }))
-        }
+        } }
         if (!s.ai) return@Column Empty("An assistant of your own", "It sums up long chats, translates between English, Tamil and Tanglish, and helps you write. It runs on this phone: nothing you ask and nothing it reads is sent anywhere.", Modifier.weight(1f), "Turn it on", scene = Bare.BRAID) { a.run { engine.save { it.copy(ai = true) } } }
         // The threads of this person's own chats are spun into one: large while the page waits, a slim band while it answers or somebody types.
         val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())
         val looks = LocalLooks.current
         val own = chats.filter { !it.chat.locked && !it.chat.archived }.map { looks.dye(it.chat.id) }.distinct().take(5)
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
-        val near = androidx.compose.ui.platform.LocalDensity.current
         val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
-        val ime = WindowInsets.ime
-        val typing by remember(near) { derivedStateOf { ime.getBottom(near) > 0 } } // not on every step of the keyboard's way
         val talking = turns.isNotEmpty()
         val slim = short || talking || typing
-        val high by androidx.compose.animation.core.animateDpAsState(if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
-        Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
+        val high by androidx.compose.animation.core.animateDpAsState(if (fits < ALL_OF_IT) 0.dp else if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
+        if (high > 1.dp) Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
         // During a talk the room belongs to the talk: the head folds to the spun thread alone, and while somebody types the languages go too.
-        Folds(!talking) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
-        Folds(!talking || !typing) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
+        Folds(!talking && fits == ALL_OF_IT) { Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2) }
+        Folds((!talking || !typing) && fits == ALL_OF_IT) { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } } }
         LazyColumn(Modifier.weight(1f).then(followEnd(at, talking, turns.size)), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -206,11 +213,11 @@ fun AssistantTab() {
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }
         }
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Folds(fits > ONLY_FIELD) { Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 if (scope != null) scope?.let { Chip("Reading: ${it.second}, last 50 messages  ✕", true) { brain.scope.value = null } }
                 else if (task == Task.ASK) Chip("Only one chat", false) { pick = Task.ASK }
                 if (task != Task.ASK) Chip((if (task == Task.TRANSLATE) "Translate to ${TONGUES.first { it.first == s.aiLanguage }.second}" else "Rewrite") + "  ✕", true) { task = Task.ASK }
-            }
+            } }
             Row(verticalAlignment = Alignment.Bottom) {
                 Field(text, { text = it.take(4_000) }, "", Modifier.weight(1f), when (task) { Task.TRANSLATE -> "Text to translate"; Task.REWRITE -> "Text to rewrite"; else -> if (scope != null) "Ask about this chat" else "Ask about your chats" }, single = false, lines = 5, end = if (brain.ears.can) ({ Dictate(s.aiLanguage, { text }) { text = it.take(4_000) } }) else null)
                 val last = turns.lastOrNull()
@@ -224,6 +231,9 @@ fun AssistantTab() {
         if (c != null) if (t == Task.ASK) brain.scope.value = ids.first() to c.shown else send(t, "", ids.first() to c.shown, if (t == Task.SUM && c.chat.unread >= MANY) c.chat.unread else 0)
     } } }
 }
+
+/** How much of the page there is room for over the keyboard: only the field, the bar as well, or everything. */
+private const val ONLY_FIELD = 0; private const val WITH_BAR = 1; private const val ALL_OF_IT = 2
 
 /** A line of the head that is there or folded away; the page below takes its room without a jump. */
 @Composable
