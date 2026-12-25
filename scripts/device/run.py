@@ -24,5 +24,9 @@ c = [l for l in crashes() if 'relay' in l or e2e.A in l]
 slow = emu.stuck(e2e.A)
 print('stuck:', len(slow)); print('\n'.join(slow[:60]))
 print('crashes:', len(c)); print('\n'.join(c[:30]))
+if c: # the lines that name the reason do not carry the name of the app: everything, and what was said just before
+    whole = adb('logcat', '-d', '-b', 'crash').splitlines(); print('\n'.join('! ' + l for l in whole[:90]))
+    said = adb('logcat', '-d', '-v', 'threadtime').splitlines(); at = next((i for i, l in enumerate(said) if 'Fatal signal' in l or 'FATAL EXCEPTION' in l), len(said))
+    print('\n'.join('< ' + l[:240] for l in said[max(0, at - 120):at + 5]))
 print('not right:', bad or 'nothing')
 emu.stop(); sys.exit(1 if bad or c or slow else 0)

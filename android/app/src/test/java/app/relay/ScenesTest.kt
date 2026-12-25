@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
 import app.relay.core.Theme
@@ -89,6 +90,7 @@ class ScenesTest {
 
     @Test fun whoWantsNoMovementSeesTheGamesAtOnce() {
         look(false, still = true)
+        rule.work { until("the line to the service stands") { e.online.value == Online.ON } } // the note about it would go meanwhile
         rule.mainClock.autoAdvance = false
         at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(400)
         rule.shot("scene-play-still")
