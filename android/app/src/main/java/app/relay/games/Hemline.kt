@@ -123,12 +123,9 @@ internal class HemGeo(val side: Float, val n: Int) {
     fun pin(i: Int) = Offset(from + (i % (n + 1)) * p, from + (i / (n + 1)) * p)
     fun corner(box: Int) = Offset(from + (box % n) * p, from + (box / n) * p)
     /** The two pins of a line, left to right or top to bottom. */
-    fun ends(line: Int): Pair<Int, Int> {
-        val level = n * (n + 1)
-        if (line < level) { val a = line / n * (n + 1) + line % n; return a to a + 1 }
-        val a = line - level
-        return a to a + n + 1
-    }
+    fun ends(line: Int): Pair<Int, Int> = first(line) to second(line)
+    fun first(line: Int): Int { val level = n * (n + 1); return if (line < level) line / n * (n + 1) + line % n else line - level }
+    fun second(line: Int): Int = first(line) + if (line < n * (n + 1)) 1 else n + 1
     /** The line between two pins that stand beside each other, or -1. */
     fun between(a: Int, b: Int): Int {
         val lo = minOf(a, b); val hi = maxOf(a, b)
@@ -427,7 +424,7 @@ private class Unfold(g: HemGeo, box: Int, line: Int, seat: Int, val w: Float) {
     val print = Path().also { weave(seat, it, o, w) }
     val seam = Path().also { hemOf(it, o, w) }
     private val round = floatArrayOf(o.x, o.y, o.x + w, o.y, o.x + w, o.y + w, o.x, o.y + w)
-    private val first = g.pin(g.ends(line).first).let { pin -> (0..3).minBy { k -> (Offset(round[2 * k], round[2 * k + 1]) - pin).getDistanceSquared() } }
+    private val first = g.pin(g.first(line)).let { pin -> (0..3).minBy { k -> (Offset(round[2 * k], round[2 * k + 1]) - pin).getDistanceSquared() } }
     fun corner(k: Int) = ((first + k) % 4).let { Offset(round[2 * it], round[2 * it + 1]) }
 }
 
@@ -657,12 +654,13 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         val onBound = if (winners.isNotEmpty()) dyes[winners[0] and 3].onCloth else c.bg
                         val seam = Stroke(0.04f * size.width, join = StrokeJoin.Miter)
                         val sheen = Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.62f), Color.Transparent), Offset(0f, 0f), Offset(size.width * 0.45f, 0f))
-                        val wave = row.reversed().mapIndexed { i, b -> g.corner(b) + Offset(p / 2, p / 2) to i }
+                        val wave = row.asReversed().filter { it in boxes.indices }.toIntArray()
                         onDrawBehind {
                             val ms = reel.ms
                             if (ms != REST) {
                                 for (k in opened.indices) unfold(ink, look, pens, plan, k, ms, opened[k], if (plan.closed[k] in gold) 0.2f * p else 0f)
-                                if (plan.waveAt in 0..ms) for ((at, i) in wave) {
+                                if (plan.waveAt in 0..ms) for (i in wave.indices) {
+                                    val at = g.corner(wave[i]) + Offset(p / 2, p / 2)
                                     val x = span(ms, plan.waveAt + i * 38L, plan.waveAt + i * 38L + 260)
                                     if (x > 0f && x < 1f) { val s = w * (1f + 0.10f * sin(PI.toFloat() * x)); drawRect(Color.White.copy(alpha = 0.42f * (1 - x)), at - Offset(s / 2, s / 2), Size(s, s)) }
                                 }
@@ -671,7 +669,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             // The last line of somebody else beats once when it is tight, so that nobody misses it.
                             if (ms != REST && plan.line >= 0 && !plan.mine && ms > plan.tautAt) {
                                 val x = span(ms, plan.tautAt, plan.tautAt + PULSE)
-                                if (x < 1f) { val (a, b) = g.ends(plan.line); drawLine(look.thread(plan.seat).copy(alpha = 0.42f * (1 - x)), g.pin(a), g.pin(b), p * (0.12f + 0.42f * out3(x)), StrokeCap.Round) }
+                                if (x < 1f) { drawLine(look.thread(plan.seat).copy(alpha = 0.42f * (1 - x)), g.pin(g.first(plan.line)), g.pin(g.second(plan.line)), p * (0.12f + 0.42f * out3(x)), StrokeCap.Round) }
                             }
                             val k = lifted(ms)
                             if (k > 0f) {
@@ -688,8 +686,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             }
                             // Threads that are not sewn yet: on its way, under my finger, or over the cloth in another's hand.
                             fun loose(line: Int, seat: Int, alpha: Float, sag: Float) {
-                                val (a, b) = g.ends(line)
-                                slack(ink.thread, g.pin(a), g.pin(b), sag * p)
+                                slack(ink.thread, g.pin(g.first(line)), g.pin(g.second(line)), sag * p)
                                 cord(ink.thread, look.thread(seat).copy(alpha = alpha), 0.085f * p, alpha > 0.9f)
                             }
                             if (ms == REST && me >= 0) {
@@ -697,7 +694,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                 if (sent >= 0) loose(sent, me, 1f, SAG)
                                 else if (from >= 0 && at.isSpecified) {
                                     val a = g.pin(from)
-                                    val b = if (aim >= 0) g.pin(g.ends(aim).let { if (it.first == from) it.second else it.first }) else at
+                                    val b = if (aim >= 0) g.pin(if (g.first(aim) == from) g.second(aim) else g.first(aim)) else at
                                     val far = (b - a).getDistance()
                                     if (far > 0.1f * p) {
                                         slack(ink.thread, a, b, if (aim >= 0) 0.03f * p else minOf(0.16f * p, far * 0.12f))
@@ -706,15 +703,15 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                     }
                                 } else if (aim >= 0) {
                                     loose(aim, me, 0.92f, SAG)
-                                    val (a, b) = g.ends(aim); val d = (g.pin(b) - g.pin(a)) / p
-                                    needle(ink, g.pin(b) + d * (0.5f * p), angleOf(d), 0.55f * p, look.steel)
+                                    val b = g.pin(g.second(aim)); val d = (b - g.pin(g.first(aim))) / p
+                                    needle(ink, b + d * (0.5f * p), angleOf(d), 0.55f * p, look.steel)
                                 }
                             }
                             if (theirAim >= 0) {
                                 val x = hover.value
                                 loose(theirAim, turn, 0.55f * x, SAG)
-                                val (a, b) = g.ends(theirAim); val d = (g.pin(b) - g.pin(a)) / p
-                                needle(ink, g.pin(b) + d * ((0.25f + 0.25f * x) * p), angleOf(d), 0.55f * p, look.steel, 0.8f * x)
+                                val b = g.pin(g.second(theirAim)); val d = (b - g.pin(g.first(theirAim))) / p
+                                needle(ink, b + d * ((0.25f + 0.25f * x) * p), angleOf(d), 0.55f * p, look.steel, 0.8f * x)
                             }
                         }
                     })
@@ -722,6 +719,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                     Spacer(Modifier.fillMaxSize().graphicsLayer { alpha = if (over) 1f - span(reel.ms.let { if (it == REST || plan.quiltAt < 0) QUILT else it - plan.quiltAt }, 0, 260) else 1f }.drawWithCache {
                         val g = HemGeo(size.width, n)
                         val r = 0.075f * g.p
+                        val rim = Stroke(1.2.dp.toPx())
                         onDrawBehind {
                             val ms = if (fresh) reel.ms else REST
                             for (i in 0 until (n + 1) * (n + 1)) {
@@ -731,7 +729,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                                 if (x <= 0f) continue
                                 pin(g.pin(i), r * (1f + 0.9f * (1 - x)), look.pin, minOf(1f, x * 3f), (1 - x * x) * 2.4f * g.p)
                                 val ring = span(ms, at + PIN_FALL, at + PIN_FALL + 220)
-                                if (x >= 1f && ring < 1f) drawCircle(look.pin.copy(alpha = 0.35f * (1 - ring)), r * (1.2f + 2.4f * ring), g.pin(i), style = Stroke(1.2.dp.toPx()))
+                                if (x >= 1f && ring < 1f) drawCircle(look.pin.copy(alpha = 0.35f * (1 - ring)), r * (1.2f + 2.4f * ring), g.pin(i), style = rim)
                             }
                         }
                     })
@@ -776,8 +774,7 @@ private val CLOTH_ROOM = 5.dp
 /** The stitch of this act: the needle comes up, runs to the other pin, and the thread is pulled tight and hums. */
 private fun DrawScope.stitch(ink: HemInk, look: Cloths, pens: Pens, plan: HemPlan, ms: Long, g: HemGeo) {
     val p = g.p
-    val (i, j) = g.ends(plan.line)
-    val a = g.pin(i); val b = g.pin(j)
+    val a = g.pin(g.first(plan.line)); val b = g.pin(g.second(plan.line))
     val d = (b - a) / p
     val color = look.thread(plan.seat)
     val gone = if (plan.mine) 1f else inOut(span(ms, plan.runAt, plan.pullAt))
