@@ -245,6 +245,7 @@ class FourWordsTest {
             for (x in all) assertTrue("$w x $h: $x is on the board", x.left >= -1 && x.top >= -1 && x.right <= w + 1 && x.bottom <= h + 1)
             if (!low && h >= 250 && w >= 320) assertTrue("$w x $h: a letter is ${g.r} dp", g.r >= 24f)
             if (w >= 320) assertTrue("$w x $h: even there a letter is ${g.r} dp", g.r >= 14f)
+            if (low && w >= 300 && h >= 150) assertTrue("$w x $h: on a narrow board that is low a letter is ${g.r} dp", g.r >= 16f)
             // Where the loom rolls, the row somebody is at always ends in sight, and it begins below the beam.
             for (used in 1..8) { g.roll = g.rolled(used); assertTrue("$w x $h: row $used of ${g.rows} in sight", g.y(used - 1) + g.r <= g.end + 0.5f && g.y(used - 1) >= g.beam) }
             assertTrue("$w x $h: the five places stand in their cloth", g.place(0, 0).x >= g.cells[0].left && g.place(0, 4).x + g.small <= g.cells[0].right + 1)

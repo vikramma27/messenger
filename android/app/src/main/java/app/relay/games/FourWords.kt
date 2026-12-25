@@ -510,7 +510,8 @@ internal class FourGeo(size: Size, d: Density, tries: Int, foot: Float, val low:
                 val e2 = (h * 0.13f).coerceIn(50.dp.toPx(), 104.dp.toPx()); val r2 = minOf(w / wide, (h - 2 * e2 - 2 * g - down) / high(n), most)
                 val two = (w * 0.52f).coerceIn((if (low) 140.dp else 150.dp).toPx(), 190.dp.toPx()) // two cloths beside each other
                 val r3 = minOf((w - two - g) / wide, h / high(n), most); val e3 = ((h - down - g) / 2).coerceAtMost(104.dp.toPx())
-                if (low) return Form(r3, r3, e3, 3, minOf(w - wide * r3 - g, 336.dp.toPx() + g))
+                // Two by two is the best where it is low, unless a narrow board leaves too little for the loom: then one column, if a cloth stays high enough.
+                if (low) return if (r3 < 16.dp.toPx() && e1 >= 30.dp.toPx() && r1 > r3) Form(r1, r1, e1, 1, rail) else Form(r3, r3, e3, 3, minOf(w - wide * r3 - g, 336.dp.toPx() + g))
                 return listOf(Form(worth(r1, e1) * 1.04f, r1, e1, 1, rail), Form(worth(r2, e2), r2, e2, 2, w), Form(worth(r3, e3), r3, e3, 3, minOf(w - wide * r3 - g, 336.dp.toPx() + g))).maxBy { it.worth }
             }
             val enough = minOf(26.dp.toPx(), best(fewest).worth) * 0.97f
