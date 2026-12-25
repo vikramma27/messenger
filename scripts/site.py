@@ -50,7 +50,7 @@ def main():
     repo = args.repo or brand.get("repo", "")
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         sys.exit("site.py: give --repo owner/name (or repo= in brand.properties)")
-    for key in ("name", "version", "scheme"):
+    for key in ("name", "version", "scheme", "download", "source"):
         if not brand.get(key):
             sys.exit(f"site.py: brand.properties has no {key}=")
     name = brand["name"]
@@ -67,7 +67,8 @@ def main():
         pages = f"https://{owner.lower()}.github.io/{project}/"
     base = urlsplit(pages).path or "/"
 
-    values = {"name": name, "version": brand["version"], "scheme": brand["scheme"], "repo": repo, "pages": pages, "base": base}
+    values = {"name": name, "version": brand["version"], "scheme": brand["scheme"], "repo": repo, "pages": pages, "base": base,
+              "download": brand["download"], "source": brand["source"]}
 
     def fill(text, path):
         def one(m):
