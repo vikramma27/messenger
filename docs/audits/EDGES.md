@@ -3,15 +3,15 @@
 The rule (owner, 25 December 2026): every feature is tried in all its edge cases and rare situations, each one is triggered and tested, and what
 goes wrong is repaired. It holds until the app is finished.
 
-**1020 cases, 0 of them open.**
+**1022 cases, 0 of them open.**
 
 | List | What it covers | Cases | Open |
 |---|---|---|---|
-| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 85 | 0 |
+| EDGES-CALLS.md | calls, notifications, sounds, background, permissions, app lock | 86 | 0 |
 | EDGES-CHAT.md | writing, sending, changing, deleting, search, planned messages, polls | 88 | 0 |
 | EDGES-CLOUD.md | the copy in the person's own Google Drive | 31 | 0 |
 | EDGES-FOURWORDS.md | Hushword for two: four words at once | 64 | 0 |
-| EDGES-GAMES.md | games, alone, with others and in a call | 62 | 0 |
+| EDGES-GAMES.md | games, alone, with others and in a call | 63 | 0 |
 | EDGES-HEMLINE.md | Hemline: dots and boxes on cloth | 64 | 0 |
 | EDGES-MEDIA.md | camera, photos, videos, files, status, location, vault, backup, sharing | 88 | 0 |
 | EDGES-NOTES.md | notes to oneself: the cloth, tags, what is done | 20 | 0 |

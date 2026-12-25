@@ -569,6 +569,33 @@ open class GamesTest {
         listen.interrupt()
     }
 
+    private fun strip() = rule.onNode(hasTestTag("turn-strip")).fetchSemanticsNode().size.height / rule.density.density
+
+    /** Against the computer nobody is away and nobody nudges: no empty strip stands above the board. */
+    @Test fun noEmptyStripAboveTheBoard() {
+        go(Page.NewGame("beads")); rule.tap("Play against the app"); rule.see("Start the game"); rule.tap("Start the game")
+        until("my turn") { table().status == "playing" && table().myTurn() }; rule.waitForIdle()
+        assertEquals("nothing to say, no room for it", 0f, strip(), 0.5f)
+        val bar = rule.onNode(hasTestTag("table-board")).fetchSemanticsNode().boundsInRoot.top / rule.density.density
+        assertTrue("the table begins under the title: $bar", bar < 100f)
+        rule.shot("game-no-strip")
+    }
+
+    /** The first word about somebody opens the line; it stays then, so that the board does not jump with every coming and going. */
+    @Test fun theLineAboveTheBoardStaysOnceItWasNeeded() {
+        val t = liveTable()
+        rule.gone("Start the game"); rule.waitForIdle()
+        assertEquals("both are here", 0f, strip(), 0.5f)
+        other.e.net().at("")
+        until("Contact left the page") { table().here == listOf(0) }
+        rule.see("Contact is not at the table."); rule.waitForIdle()
+        assertEquals(40f, strip(), 0.5f)
+        other.e.net().at(t.id)
+        until("Contact is back") { table().here == listOf(0, 1) }
+        rule.gone("Contact is not at the table."); rule.waitForIdle()
+        assertEquals("it stays", 40f, strip(), 0.5f)
+    }
+
     /** With a timer and both at the table: a common count-in; the time of the first turn starts after it. */
     @Test fun aCountInWhenBothAreAtTheTable() {
         timers("COUNT_IN_MS" to "4000")

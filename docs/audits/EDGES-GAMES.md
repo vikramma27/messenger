@@ -6,6 +6,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
+| A game in which nobody has anything to say, against the computer above all | an empty strip as high as a finger stood above the seats in every game; the line takes room only once there is something to say, and then stays, so that the board does not jump | `GamesTest.noEmptyStripAboveTheBoard`; `GamesTest.theLineAboveTheBoardStaysOnceItWasNeeded` |
 | The app goes to the background while it is my turn | the phone woke itself again and again | wake.test.ts: a game: connecting, looking and going away wake nobody; only what happens at the table does |
 | The app is ended while it is my turn, and connects again | "Your turn" sounded again each time | `TableEdgesTest.aTurnIsSaidOnceAlsoAfterANewStart` |
 | Nudged in one turn, and again in a later one | the second nudge was not heard | `TableEdgesTest.aNudgeInALaterTurnIsHeardToo` |
