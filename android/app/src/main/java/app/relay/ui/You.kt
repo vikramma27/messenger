@@ -6,6 +6,12 @@ import android.content.Context
 import android.os.Build
 import android.os.PersistableBundle
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,20 +88,39 @@ fun YouPage() {
                         Say("${dye.name} thread", Type.bodySmall, color = dye.onCloth, lines = 1)
                     }
                 }
-                Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
-                if (ring != null && ring.up) Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { nav.go(Page.Status(m.id)) }
             }
-            Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { nav.go(Page.Invite()) }
-            if (!hidden) Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }
-            Item("Lists", "Shopping, plans and tasks, shared with a chat", R.drawable.ic_checklist) { nav.go(Page.Lists) }
-            Item("Starred messages", null, R.drawable.ic_star) { nav.go(Page.Starred) }
-            Item("Scheduled messages", null, R.drawable.ic_schedule) { nav.go(Page.Waiting(null)) }
-            Item("Reminders", null, R.drawable.ic_alarm) { nav.go(Page.Reminders) }
-            Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }
-            Item("Backup", null, R.drawable.ic_backup) { nav.go(Page.Backup) }
-            Item("Settings", null, R.drawable.ic_settings) { nav.go(Page.Settings()) }
+            Card {
+                Item("Edit profile", "Name, picture, mark and handle", R.drawable.ic_edit) { nav.go(Page.Profile) }
+                if (ring != null && ring.up) { Line(); Item("My status", if (ring.sending != null) "Being sent" else "${plural(ring.parts, "part")} \u00b7 ${leftWords(ring.ends, ring.now)}" + if (ring.viewers.isNotEmpty()) " \u00b7 seen by ${ring.viewers.size}" else "", R.drawable.ic_status) { me?.let { nav.go(Page.Status(it.id)) } } }
+                Line(); Item("Show my invitation", "A code that connects one person with you", R.drawable.ic_qr_code) { nav.go(Page.Invite()) }
+                if (!hidden) { Line(); Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) } }
+            }
+            Section("Kept for you")
+            val own = me?.let { dyeOf(it.id).solid } ?: Ui.dye.solid
+            Pair2({ Kept("Lists", Bare.TICKS, own, it) { nav.go(Page.Lists) } }, { Kept("Starred messages", Bare.STAR, own, it) { nav.go(Page.Starred) } })
+            Pair2({ Kept("Reminders", Bare.BELL, own, it) { nav.go(Page.Reminders) } }, { Kept("Scheduled messages", Bare.CLOCK, own, it) { nav.go(Page.Waiting(null)) } })
+            Section("This phone and the app")
+            Card {
+                Item("Devices", null, R.drawable.ic_devices) { nav.go(Page.Devices) }; Line()
+                Item("Backup", null, R.drawable.ic_backup) { nav.go(Page.Backup) }; Line()
+                Item("Settings", null, R.drawable.ic_settings) { nav.go(Page.Settings()) }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
+}
+
+/** Two things side by side, equally high. */
+@Composable
+private fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifier) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+    one(Modifier.weight(1f).fillMaxHeight()); two(Modifier.weight(1f).fillMaxHeight())
+}
+
+/** The way to something that was kept: the same figure stands there when its page is empty. */
+@Composable
+private fun Kept(name: String, what: Bare, dye: Color, modifier: Modifier, onClick: () -> Unit) = Column(modifier.clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l).clickable(role = Role.Button, onClick = onClick)) {
+    BareSign(what, Modifier.fillMaxWidth().height(72.dp), dye)
+    Say(name, Type.titleSmall, Modifier.padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 12.dp))
 }
 
 @Composable

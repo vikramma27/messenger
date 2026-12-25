@@ -286,7 +286,7 @@ fun RemindersPage() {
         Column(Modifier.fillMaxSize()) {
             TopBar("Reminders", { nav.back() })
             val list = all
-            if (list == null) Skeleton() else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder", scene = Bare.CLOCK) { new = true }
+            if (list == null) Skeleton() else if (list.isEmpty() && hidden.isEmpty()) Empty("Nothing to remember", "Set one here, or press a message for long and choose “Remind me”.", action = "New reminder", scene = Bare.BELL) { new = true }
             else {
                 val ink = Ui.c.ink
                 // The same picture as the messages that wait for their time: a dashed thread for what is to come, and a tie for each moment.

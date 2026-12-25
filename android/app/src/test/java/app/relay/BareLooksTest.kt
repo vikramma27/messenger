@@ -100,7 +100,8 @@ class BareLooksTest {
         for (x in Bare.entries) for (share in listOf(0.4f, 1f)) {
             val b = draw(x, Day, 1600, 500, share); val ground = b.getPixel(0, 0)
             if (share == 1f && x == Bare.LOOP) keep(b, "beside-the-list")
-            for (px in 0 until 499 step 3) for (py in 0 until high step 3) assertEquals("$x lies over the list at $px, $py", ground, b.getPixel(px, py))
+            val beside = IntArray(499 * high).also { b.getPixels(it, 0, 499, 0, 0, 499, high) }
+            assertEquals("$x lies over the list", 0, beside.count { it != ground })
         }
     }
 

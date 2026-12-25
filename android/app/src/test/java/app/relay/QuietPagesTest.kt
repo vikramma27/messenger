@@ -101,6 +101,9 @@ class QuietPagesTest {
     @Test fun oneselfAndTheSettings() {
         begin()
         go(Page.You); both("you", "Local User", "@local_user", "thread")
+        for ((name, page) in listOf("Lists" to Page.Lists, "Starred messages" to Page.Starred, "Reminders" to Page.Reminders, "Scheduled messages" to Page.Waiting(null))) {
+            rule.tap(name); rule.holds("\"$name\" leads there") { nav.top == page }; rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+        }
         go(Page.Settings()); both("settings", "Local User", "@local_user")
         go(Page.Settings("assistant")); both("settings-assistant", "Your chats run together into one answer.", "Sum up a long chat")
         go(Page.Devices); both("devices", "This phone", "Room for 4 more", "Link a device")

@@ -42,7 +42,7 @@ import kotlin.math.sin
  * What the loose thread turns into on a page that is still empty. It always runs in from the edge, once, and its shape says what belongs
  * here: before a word is read the page of the stars looks different from the page of the links.
  */
-enum class Bare { LOOP, STAR, LENS, FRAMES, SHEETS, WAVE, CHAIN, CLOCK, TICKS, LOCK, COIL, BRAID, PIN, SPOOL, MEET, EYE, ENDS, RING }
+enum class Bare { LOOP, STAR, LENS, FRAMES, SHEETS, WAVE, CHAIN, CLOCK, BELL, TICKS, LOCK, COIL, BRAID, PIN, SPOOL, MEET, EYE, ENDS, RING }
 
 /** A piece of a circle or an oval as a line; [from] and [to] in degrees, clockwise from the right, more than one turn is allowed. */
 private fun Path.round(m: Offset, rx: Float, ry: Float, from: Float, to: Float, begin: Boolean = false) {
@@ -79,6 +79,14 @@ internal fun DrawScope.bare(what: Bare, dye: Color, c: Palette, share: Float, sw
         Bare.LOOP -> {
             val wide = right; val s = 7 * e * sway
             run(Path().apply { moveTo(edge, 20 * e); cubicTo(wide * 0.3f, 14 * e, wide * 0.52f, 52 * e, wide * 0.6f, 98 * e); cubicTo(wide * 0.65f, 140 * e, wide * 0.52f + s / 2, 184 * e, wide * 0.44f + s, 166 * e); cubicTo(wide * 0.4f + s, 152 * e, wide * 0.47f + s, 128 * e, wide * 0.55f + s, 138 * e) })
+        }
+        // A bell, and its clapper is the knot.
+        Bare.BELL -> rotate(7 * sway, p(0f, 34f)) {
+            run(from(150f) {
+                bend(p(-116f, 154f), p(-76f, 152f), p(-60f, 142f)); bend(p(-40f, 128f), p(-45f, 98f), p(-41f, 76f)); bend(p(-36f, 26f), p(36f, 26f), p(41f, 76f))
+                bend(p(45f, 98f), p(40f, 128f), p(60f, 142f)); go(p(-52f, 142f))
+            })
+            if (rest > 0f) knot(p(10 * sway, 160f), dye, c.bg, 9 * e * rest, ring = 2 * e)
         }
         // One line without lifting it: a star.
         Bare.STAR -> rotate(4 * sway, p(0f, 96f)) {
