@@ -23,7 +23,7 @@ export interface Result {
   winners?: number[];
 }
 
-export type GameCode = "not_your_turn" | "illegal_action" | "game_over" | "bad_action" | "unknown_word";
+export type GameCode = "not_your_turn" | "illegal_action" | "game_over" | "bad_action" | "unknown_word" | "word_closed" | "already_tried";
 
 /** An error a client may see: the code is the API error code. */
 export class GameError extends Error {
@@ -39,6 +39,10 @@ export const ErrIllegal = new GameError("illegal_action");
 export const ErrOver = new GameError("game_over");
 export const ErrBadAction = new GameError("bad_action");
 export const ErrUnknownWord = new GameError("unknown_word");
+/** Four words: somebody else found the word, or used its last row, before this guess came. */
+export const ErrClosed = new GameError("word_closed");
+/** Four words: this guess stands on this word already, by whomever. */
+export const ErrTried = new GameError("already_tried");
 
 /**
  * One running match. Actions are raw JSON text,
@@ -53,8 +57,16 @@ export interface Game {
   turn(): number;
   /** Only in games where everybody plays at the same time: all seats that can act now. */
   waiting?(): number[];
-  /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. */
-  auto(seat: number): string | null;
+  /** Only where people guess on common rows: what the app plays for somebody who is away takes something from the others. */
+  readonly shared?: boolean;
+  /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. [late]: for a person whose time is up. */
+  auto(seat: number, late?: boolean): string | null;
+  /** Only where typing is seen: a computer player starts to type what auto will then send; the number of the sign, or null if it does already. */
+  prepare?(seat: number): number | null;
+  /** What a computer player is typing right now (the number of the sign), or null. */
+  typing?(seat: number): number | null;
+  /** How long a computer player thinks while people still play, in units of the shortest pause; without it the usual time. */
+  pace?(): number;
   /** Remove a seat that left for good. */
   forfeit(seat: number): GameEvent[];
   /** null while the game is running. */

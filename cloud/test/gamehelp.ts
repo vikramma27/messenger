@@ -161,10 +161,10 @@ export function hostile(r: Splitmix): string {
     return odd[r.intn(odd.length)]!;
   }
   const types = ["roll", "move", "play", "draw", "pass", "call", "catch", "buy", "decline", "bid", "build", "sellBuilding",
-    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "choose", "drop", "pull", "guess", "lamp", "", "ROLL", "x"];
+    "mortgage", "redeem", "offer", "accept", "reject", "withdraw", "payHold", "useHoldPass", "endTurn", "bankrupt", "choose", "drop", "pull", "guess", "lamp", "stop", "", "ROLL", "x"];
   const vals = ["-1", "0", "1", "2", "3", "5", "6", "9", "10", "35", "36", "99", "107", "108", "1000000", "-5", "1.5", "1e30",
     '"kaavi"', '"x"', '"crane"', '"house"', '"zzzzz"', "null", "true", "false", "[]", "[1,2]", "[0]", "{}", "[1,1]", '["a"]', "[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]"];
-  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins", "dice", "col", "word"];
+  const keys = ["card", "suit", "last", "seat", "token", "amount", "square", "to", "giveSquares", "giveCoins", "wantSquares", "wantCoins", "dice", "col", "word", "cloth"];
   let sb = `{"type":${JSON.stringify(types[r.intn(types.length)])}`;
   for (let i = r.intn(4); i > 0; i--) {
     sb += `,${JSON.stringify(keys[r.intn(keys.length)])}:${vals[r.intn(vals.length)]}`;

@@ -8,7 +8,7 @@ on:
       server: { description: "Only for a test build: address of a service on a computer, such as 10.0.2.2:8543", default: "" }
       pin: { description: "Key of that service (it prints it)", default: "" }
       quick: { description: "Only the app, without the tests", type: boolean, default: false }
-      check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest", default: "" }
+      check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest; or files of the service's tests: test/words.test.ts test/api.test.ts", default: "" }
       play: { description: "Plays built apps on an emulator without a window, by touch, against the live service: steps such as e2e:connect,talk games:alone,ludo new:lock,sounds", default: "" }
       build: { description: "For play: number of the Build run whose apps are played", default: "" }
       size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
@@ -100,7 +100,13 @@ jobs:
       - name: Service for the tests
         working-directory: cloud
         run: npm ci
+      - name: Files of the service's tests
+        if: startsWith(inputs.check, 'test/')
+        working-directory: cloud
+        env: { CHECK: "${{ inputs.check }}" }
+        run: npm run check; read -ra files <<< "$CHECK"; node --test --test-concurrency=1 --test-timeout=240000 "${files[@]}"
       - name: Check
+        if: ${{ !startsWith(inputs.check, 'test/') }}
         working-directory: android
         env: { CHECK: "${{ inputs.check }}" }
         run: read -ra words <<< "$CHECK"; ./gradlew "${words[@]}" -Proborazzi.test.record=true

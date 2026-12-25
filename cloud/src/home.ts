@@ -1118,7 +1118,7 @@ export class Home extends DurableObject<Env> implements RoomHost {
   private async createRoom(r: Req): Promise<Response> {
     const q = await readJson(r.req, 1 << 10);
     // older apps ask for "quick": a minute for a turn
-    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("clock") ? q.value("clock") : q.has("quick") && q.bool("quick") ? 60 : 0));
+    return json(200, this.rooms.create(r.account, q.str("kind"), q.has("clock") ? q.value("clock") : q.has("quick") && q.bool("quick") ? 60 : 0, q.has("four") && q.bool("four")));
   }
 
   private getRoom(r: Req): Response {
