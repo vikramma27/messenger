@@ -10,7 +10,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("limits hit nobody else", () => {
   it("a phone that has not come for weeks: only its own box is full", async () => {
-    const s = await Server.start({ vars: { MAILBOX_LIMIT: "3" } });
+    const s = await Server.start({ vars: { MAILBOX_LIMIT: "3", MAILBOX_SHARE: "3" } });
     try {
       const [a, b, c] = [await joined(s, "host_one"), await joined(s, "guest_one"), await joined(s, "guest_two")];
       const send = (guid: string, to: Phone[]) => a.do("POST", "/v1/messages", { envelopes: to.map((p) => a.env(guid, p, guid)) });

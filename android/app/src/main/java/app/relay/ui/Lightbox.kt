@@ -138,7 +138,7 @@ data class Glow(val top: Color, val low: Color) {
         }.getOrNull()
 
         /** For a little stored picture (the bytes a message carries). */
-        fun of(bytes: ByteArray?): Glow? = bytes?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.let(::of) }.getOrNull() }
+        fun of(bytes: ByteArray?): Glow? = decode(bytes)?.let(::of)
     }
 }
 

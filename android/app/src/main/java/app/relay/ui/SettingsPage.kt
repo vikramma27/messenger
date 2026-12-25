@@ -356,7 +356,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             val before = engine.now() - 30 * 86_400_000L
             val all = engine.tx { bigFiles(before) }
             val gone = engine.media.free(all)
-            say(if (gone == 0L) "There is nothing older than 30 days." else "${size(c, gone)} freed")
+            say(if (all.isEmpty()) "There is nothing older than 30 days." else if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed")
         }
     }
 }
@@ -371,6 +371,7 @@ private const val BIG = 5L * 1024 * 1024
 private const val OFTEN = 5
 
 /** Room left for the app's files, as Android counts it; null when it cannot tell. */
+private const val ONLY_HERE = "Nobody else has these files yet, so they stay on this phone."
 internal fun phoneFree(c: android.content.Context): Long? = runCatching { android.os.StatFs(c.filesDir.path).availableBytes }.getOrNull()
 
 /** Chats by the room they take, or files to choose and take off this phone. */
@@ -414,7 +415,7 @@ private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> U
                 ask = false
                 val files = chosen.map { it.file }
                 picked = emptySet()
-                a.run { val gone = engine.media.free(files); say(if (gone == 0L) "These files are still to be sent, so they stay." else "${size(c, gone)} freed") }
+                a.run { val gone = engine.media.free(files); say(if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed") }
             }
         }
     }

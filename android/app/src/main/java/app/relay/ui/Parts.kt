@@ -1,6 +1,5 @@
 package app.relay.ui
 
-import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.annotation.DrawableRes
@@ -224,14 +223,6 @@ val LocalPictures = staticCompositionLocalOf<(String) -> InputStream> { { throw 
 
 private val shelf = object : android.util.LruCache<String, ImageBitmap>(24 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
 internal fun forgetPictures() = shelf.evictAll()
-
-internal fun decode(open: () -> InputStream, side: Int): android.graphics.Bitmap? {
-    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open().use { BitmapFactory.decodeStream(it, null, o) }
-    o.inSampleSize = maxOf(1, Integer.highestOneBit(maxOf(1, minOf(o.outWidth, o.outHeight) / side)))
-    o.inJustDecodeBounds = false
-    return open().use { BitmapFactory.decodeStream(it, null, o) }
-}
 
 @Composable
 fun picture(ref: String?, side: Int = 256): ImageBitmap? {

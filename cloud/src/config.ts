@@ -30,6 +30,7 @@ export interface Env {
   SENDER_PER_DAY?: string;
   MAIL_QUOTA_BYTES?: string;
   MAILBOX_LIMIT?: string;
+  MAILBOX_SHARE?: string;
   FILE_SHARDS?: string;
   TURN_MONTHLY_GRANTS?: string;
   TURN_TTL_SECONDS?: string;
@@ -69,6 +70,7 @@ export interface Config {
   senderPerDay: number;
   mailQuotaBytes: number;
   mailboxLimit: number;
+  mailboxShare: number;
   fileShards: number;
   turnMonthlyGrants: number;
   turnTtlSeconds: number;
@@ -118,6 +120,7 @@ export function loadConfig(env: Env): Config {
     senderPerDay: Math.floor(num(env.SENDER_PER_DAY, 6000, 1)),
     mailQuotaBytes: num(env.MAIL_QUOTA_BYTES, 400_000_000, 1),
     mailboxLimit: Math.floor(num(env.MAILBOX_LIMIT, 10_000, 1)), // how many messages wait for one phone at most
+    mailboxShare: Math.floor(num(env.MAILBOX_SHARE, 5_000, 1)), // and how many of them may be from one sender
     fileShards: Math.min(64, Math.max(1, Math.floor(num(env.FILE_SHARDS, 16, 1)))),
     turnMonthlyGrants: Math.floor(num(env.TURN_MONTHLY_GRANTS, 300)),
     turnTtlSeconds: Math.min(172800, Math.max(60, Math.floor(num(env.TURN_TTL_SECONDS, 3600)))),

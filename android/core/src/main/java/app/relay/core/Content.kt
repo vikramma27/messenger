@@ -225,7 +225,8 @@ data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val sta
 @Serializable @SerialName("past") data class Past(val from: String, val device: Int, val at: Long, val wire: String, val packet: Packet, val to: Int = 0) : Content
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
 @Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
-@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, /** Null: as before. */ val mark: String? = null) : Content
+@Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, /** Null: as before. */ val mark: String? = null,
+    /** What somebody blocked was before, so that taking the block away on another phone makes them that again. Null: an app that does not say it. */ val was: Int? = null) : Content
 
 object FileKind { const val IMAGE = 0; const val VIDEO = 1; const val VOICE = 2; const val AUDIO = 3; const val FILE = 4; const val STICKER = 5 }
 

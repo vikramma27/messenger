@@ -117,6 +117,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var key by rememberSaveable { mutableStateOf("") }
     var check by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf<Accounts.LinkCode?>(null) }
+    /** The way in that met the chats of an account this phone was signed out of. */
+    var others by remember { mutableStateOf<Chapter?>(null) }
 
     fun go(c: Chapter) { problem = null; bad = null; chapter = c }
     fun take(text: String): Boolean {
@@ -179,8 +181,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     LaunchedEffect(code) {
         val c = code ?: return@LaunchedEffect
         try { e.account.link(c) { check = it }; problem = null; chapter = Chapter.REACH }
-        catch (x: kotlinx.coroutines.TimeoutCancellationException) { problem = "Nobody confirmed on the other phone in time. Show a new code there." }
-        catch (x: CancellationException) { throw x } catch (x: Exception) { problem = explain(x) }
+        catch (x: CancellationException) { throw x } catch (x: Exception) { if (x.message == "other_account") others = Chapter.LINK else problem = explain(x) }
         code = null; check = null
     }
 
@@ -198,19 +199,22 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     }
     BackHandler(chapter != Chapter.BEGIN && !(chapter == Chapter.REACH && at == 0)) { back() }
 
+    fun begin() {
+        busy = true; bad = null; problem = null
+        scope.launch {
+            try {
+                e.account.join(graph.home, handle, name, Mark.of(dye, Mark.lines("$dye|$drawn")), invite)
+                forget()
+                tap.play(Tap.SEND); sound?.play(dye); station = -1; chapter = Chapter.REACH
+            } catch (x: CancellationException) { throw x }
+            catch (x: Exception) { if (x.message == "old_chats") others = Chapter.MARK else { bad = x; if ((x as? Refused)?.code == "handle_taken" && !own) handle = handleFor(name) } } finally { busy = false }
+        }
+    }
+
     val turns = Turns(
         go = ::go, back = ::back,
         name = { name = it }, handle = { own = true; handle = it; if (taken) bad = null }, dye = { dye = it }, drawn = { drawn = it },
-        join = {
-            busy = true; bad = null; problem = null
-            scope.launch {
-                try {
-                    e.account.join(graph.home, handle, name, Mark.of(dye, Mark.lines("$dye|$drawn")), invite)
-                    forget()
-                    tap.play(Tap.SEND); sound?.play(dye); station = -1; chapter = Chapter.REACH
-                } catch (x: CancellationException) { throw x } catch (x: Exception) { bad = x; if ((x as? Refused)?.code == "handle_taken" && !own) handle = handleFor(name) } finally { busy = false }
-            }
-        },
+        join = ::begin,
         typed = { typed = it; problem = null },
         paste = { problem = if (take(Invite.find(typed, BuildConfig.SCHEME) ?: typed)) null else "That is not an invitation. Ask for a new link or code." },
         readCode = { problem = if (take(it)) null else "That is not an invitation. Ask for a new link or code." },
@@ -244,6 +248,16 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         asked && !allowed[0], self?.id,
     )
     OnboardingView(story, turns, sound)
+    others?.let { way ->
+        Ask("The chats of another account are here", "This phone was signed out of the account they belong to. To keep them, go back and link this phone to that account again. To use another account here, they have to be erased first.", "Erase them", onNo = { others = null }) {
+            others = null
+            busy = true
+            scope.launch {
+                try { e.account.eraseHere(); busy = false; if (way == Chapter.MARK) begin() else problem = "The old chats are erased. Now show a new code on the other phone." }
+                catch (x: CancellationException) { throw x } catch (x: Exception) { busy = false; problem = explain(x) }
+            }
+        }
+    }
     if (foreign) Ask("This invitation is not for this app", "It names a service this app does not know. Ask the person for a new invitation.", "All right", danger = false, no = "Close", onNo = { foreign = false }) { foreign = false }
 }
 

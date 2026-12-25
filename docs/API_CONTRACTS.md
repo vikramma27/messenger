@@ -30,10 +30,11 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 |---|---|---|
 | `GET /v1/accounts/me` | 60 | → account |
 | `PATCH /v1/accounts/me` | 20 | `{handle, discoverable}` |
-| `DELETE /v1/accounts/me` | 5 | everything of the account is removed |
+| `DELETE /v1/accounts/me` | 5 | everything of the account is removed; only a goodbye sent in the last ten minutes with a life of exactly a week still waits for phones that are off |
 | `GET /v1/devices` | 60 | → `{devices:[{id,name,created,seenDay}], current}` |
 | `DELETE /v1/devices/{id}` | 20 | |
 | `POST /v1/pair` | 10 | → `{id, seconds}` for linking a phone |
+| `POST /v1/pair/{id}/keep` | 30 | the old phone still makes the copy: a box in which a new phone waits stays open for its whole time again; `404` over |
 | `GET /v1/handles/{handle}` | 20 | → `{accountId, …}` if that person allows being found, else `not_found` |
 | `POST /v1/invites` | 10 | → `{code, days}`: a code for one person, valid 7 days. The app's friend invitations do not need it |
 | `GET /v1/keys` | 60 | → how many one-time keys are left |

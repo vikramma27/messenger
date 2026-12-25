@@ -50,7 +50,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -462,6 +461,6 @@ fun Refused(what: String, color: Color = Ui.c.text) {
 @Composable
 fun QuoteThumb(q: app.relay.core.Quote) {
     if (q.thumb.isEmpty()) return
-    val b = remember(q.thumb) { runCatching { q.thumb.unb64().let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() } ?: return
+    val b = remember(q.thumb) { runCatching { tiny(q.thumb.unb64()) }.getOrNull() } ?: return
     androidx.compose.foundation.Image(b, null, Modifier.padding(4.dp).size(44.dp).clip(Shape.xs), contentScale = ContentScale.Crop)
 }

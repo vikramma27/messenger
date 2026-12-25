@@ -13,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.InputStream
@@ -35,6 +34,8 @@ class Accounts internal constructor(private val e: Engine) {
 
     suspend fun join(server: ServerRef, handle: String, name: String, mark: String = "", invite: Invite? = null): Me {
         check(e.me.value == null) { "already_joined" }
+        // The chats of an account this phone was signed out of: a new account must not appear to have written them. See [eraseHere].
+        check(e.tx { chats().isEmpty() }) { "old_chats" }
         val a = api(server)
         val info = a.info()
         val s = open(a, info, handle, invite?.code.orEmpty()) { forgetAccount(); e.crypto.createIdentity() }
@@ -106,7 +107,7 @@ class Accounts internal constructor(private val e: Engine) {
     private fun Tx.settle(m: Me) {
         put(Contact(m.id, m.name, m.handle, m.about, m.picture, bond = Bond.ME, mark = m.mark))
         with(e) { saveMe(m) }
-        dropKv(Engine.OUT); dropKv(SIGNUP)
+        dropKv(Engine.OUT); dropKv(SIGNUP); dropKv(LEFT)
         after { e.signedOut.value = 0 }
     }
 
@@ -184,11 +185,23 @@ class Accounts internal constructor(private val e: Engine) {
             avatar = if (dropPicture) null else m.avatar, picture = picture?.let { "${it.path}:${it.key}" } ?: if (dropPicture) null else m.picture)
         with(e) { saveMe(next) }
         contact(m.id)?.let { put(it.copy(name = next.name, about = next.about, avatar = next.picture, mark = next.mark)) }
+        if (picture != null || dropPicture) after { e.media.ownFace() }
+        tellCard(next, picture, dropPicture)
+    }
+
+    /**
+     * Tells the contacts and this person's other phones what the card says now. An earlier card that still waits here says less than this
+     * one and could arrive after it: it goes no more. Its picture, if it is still on the way up, goes with this one, unless it was taken away.
+     */
+    private fun Tx.tellCard(m: Me, picture: FileRow? = null, dropPicture: Boolean = false) {
+        val before = kv(CARD)?.decodeToString()
+        val up = picture ?: before?.takeIf { !dropPicture }?.let { files(it).firstOrNull() }
+        if (before != null) { dropOutboxOf(before); dropFiles(before) }
         val guid = newId()
-        val card = ProfileCard(next.name, next.handle, next.about, picture?.ref() ?: next.avatar, next.mark)
-        with(e) { post(card, friends().map { it.id }, guid, ready = picture == null) }
-        if (picture != null) add(picture.copy(id = 0, message = guid, state = FileState.READY))
-        with(e.chats) { if (picture == null) sync(card) }
+        put(Kv(CARD, guid.encodeToByteArray()))
+        val card = ProfileCard(m.name, m.handle, m.about, up?.ref() ?: m.avatar?.takeIf { it.blob.isNotEmpty() }, m.mark)
+        with(e) { post(card, friends().map { it.id }, guid, ready = up == null) }
+        if (up != null) add(up.copy(id = 0, message = guid, state = FileState.READY)) else with(e.chats) { sync(card) }
         after { e.media.resume() }
     }
 
@@ -198,7 +211,7 @@ class Accounts internal constructor(private val e: Engine) {
             val next = e.need().copy(handle = a.handle, discoverable = a.discoverable)
             with(e) { saveMe(next) }
             contact(next.id)?.let { put(it.copy(handle = next.handle)) }
-            with(e) { post(e.chats.card().copy(handle = next.handle), friends().map { it.id }) }
+            tellCard(next)
         }
     }
 
@@ -258,9 +271,21 @@ class Accounts internal constructor(private val e: Engine) {
      * the account back together with what the other phone has.
      */
     suspend fun forgetHere() = e.tx {
+        val m = e.me.value; val key = kv(Crypto.IDENTITY)
+        if (m != null && key != null) put(Kv(LEFT, "${m.id} ${mark(key)}".encodeToByteArray()))
         forgetAccount()
         dropKv(Engine.OUT)
         after { e.me.value = null; e.signedOut.value = 0 }
+    }
+
+    /** So that a phone knows its account again without keeping the key itself. */
+    private fun mark(identity: ByteArray) = MessageDigest.getInstance("SHA-256").digest(identity).b64()
+
+    /** The chats of an account that was signed out of here go, to make room for another account. */
+    suspend fun eraseHere() {
+        check(e.me.value == null) { "already_joined" }
+        withContext(Dispatchers.IO) { Archive(e).clear() }
+        e.save { Settings() }
     }
 
     suspend fun deleteAccount() {
@@ -363,7 +388,8 @@ class Accounts internal constructor(private val e: Engine) {
             val m = old.copy(device = s.deviceId, handle = s.handle)
             // The choices of the person come along; what belongs to the old phone does not: its permissions and its folder for backups.
             val kept = e.tx { kv(Engine.SETTINGS) }?.let { json.decodeFromString(Settings.serializer(), it.decodeToString()) } ?: Settings()
-            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false) }
+            e.save { kept.copy(introDone = false, backupFolder = "", backupLast = 0, backupError = "", backupNoted = false, missedLocked = false,
+                messageTone = tone(kept.messageTone, had), groupTone = tone(kept.groupTone, had), ringTone = tone(kept.ringTone, had)) }
             // From here on this phone belongs to the account. The chats follow; if the connection breaks or the app is closed now,
             // they come with the next connection (see [handOver]), while the service still keeps the copy.
             e.tx { if (chats != null) put(Kv(HANDING, json.encodeToString(Pending.serializer(), chats).encodeToByteArray())); settle(m) }
@@ -374,6 +400,9 @@ class Accounts internal constructor(private val e: Engine) {
             throw x
         }
     }
+
+    /** A sound of the person's own lies on the phone where it was chosen, and nowhere else. [here]: that is this phone. */
+    private fun tone(chosen: String, here: Boolean) = if (':' in chosen && !here) Settings().messageTone else chosen
 
     // ---- a second phone
 
@@ -392,9 +421,13 @@ class Accounts internal constructor(private val e: Engine) {
         }
     }
 
-    @Serializable private data class Handover(val blob: String, val key: String, val hash: String, val size: Long, val me: Me, val identity: String, val recovery: String, val recoveryPublic: String)
+    @Serializable private data class Handover(val blob: String, val key: String, val hash: String, val size: Long, val me: Me, val identity: String, val recovery: String, val recoveryPublic: String,
+        /** What the person chose, so that the new phone keeps from the first moment what the old one keeps to itself. Null: from an older app. */ val settings: Settings? = null,
+        /** The rest of a copy that is larger than one file may be, in order. [hash] and [size] are of all together. */ val more: List<String> = emptyList())
 
-    suspend fun openLink(): LinkCode = LinkCode(e.need().server, e.net().openPair().id, randomBytes(32).b64())
+    suspend fun openLink(): LinkCode = LinkCode(e.need().server, e.net().openPair().also { boxLife = it.seconds * 1000L }.id, randomBytes(32).b64())
+    /** How long the service keeps a box of which it hears nothing. */
+    private var boxLife = 300_000L
 
     /** The new phone has scanned the code. [name] and [check] are shown on both phones and must agree. */
     class Newcomer internal constructor(val name: String, val check: String, internal val publicKey: ByteArray)
@@ -410,68 +443,116 @@ class Accounts internal constructor(private val e: Engine) {
         }
     }
 
+    /** Tests make the copy take its time. */
+    internal var beforeCopied: suspend () -> Unit = {}
+
     /** Old phone: the person has compared the codes and agrees. [history] sends the messages along. */
-    suspend fun admit(c: LinkCode, n: Newcomer, history: Boolean) {
+    suspend fun admit(c: LinkCode, n: Newcomer, history: Boolean): Unit = coroutineScope {
+        val a = e.net()
+        // The time of the code may be over: said now, and not after the whole copy has gone up.
+        inTime { a.getPair(c.box, "new") }
         val key = randomBytes(32)
         val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
-        val t0 = e.now()
-        val gap = Gap()
-        val had = e.tx { gaps.add(gap); devices(e.need().id).map { it.device }.toSet() }
+        val sent = ArrayList<String>()
+        // The copy of many years takes longer than a code is good for: the box stays open while this phone works on it. A service
+        // that does not know this yet keeps to its time.
+        val keeping = launch { while (true) { try { a.keepPair(c.box) } catch (_: java.io.IOException) { }; kotlinx.coroutines.delay(boxLife / 5) } }
+        val gap = e.tx { Gap(c.box, e.now(), devices(e.need().id).map { it.device }.toSet()).also { put(Kv(GAP_OF + it.box, json.encodeToString(Gap.serializer(), it).encodeToByteArray())); gaps.add(it) } }
         try {
-            withContext(Dispatchers.IO) { file.outputStream().use { Archive(e).write(it, key, media = false, messages = history) } }
-            val a = e.net()
-            val blob = a.createBlob(file.length())
-            a.upload(blob, file) {}
-            val hash = withContext(Dispatchers.IO) { sha(file) }
+            withContext(Dispatchers.IO) { file.outputStream().use { Archive(e).write(it, key, media = false, messages = history, linked = true) } }
+            val most = a.info().maxBlob
+            var from = 0L
+            while (from < file.length()) {
+                val size = minOf(most, file.length() - from)
+                sent += a.createBlob(size)
+                a.upload(sent.last(), file, from, size) {}
+                from += size
+            }
+            beforeCopied()
+            val hash = withContext(Dispatchers.IO) { sha(listOf(file)) }
             val h = e.tx {
-                Handover(blob, key.b64(), hash, file.length(), e.need(), kv(Crypto.IDENTITY)!!.b64(), kv(Crypto.RECOVERY)!!.b64(), kv(Crypto.RECOVERY_PUBLIC)!!.b64())
+                Handover(sent.first(), key.b64(), hash, file.length(), e.need(), kv(Crypto.IDENTITY)!!.b64(), kv(Crypto.RECOVERY)!!.b64(), kv(Crypto.RECOVERY_PUBLIC)!!.b64(), e.settings.value, sent.drop(1))
             }
             val mine = X25519.generatePrivateKey()
             val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, n.publicKey), c.key.unb64(), HANDOVER, 32)
-            a.putPair(c.box, "old", X25519.publicFromPrivate(mine) + AesGcmJce(shared).encrypt(json.encodeToString(Handover.serializer(), h).encodeToByteArray(), HANDOVER))
+            inTime { a.putPair(c.box, "old", X25519.publicFromPrivate(mine) + AesGcmJce(shared).encrypt(json.encodeToString(Handover.serializer(), h).encodeToByteArray(), HANDOVER)) }
         } catch (x: Throwable) {
-            gaps.remove(gap)
+            withContext(kotlinx.coroutines.NonCancellable) { e.tx { close(gap) }; e.attempt { sent.forEach { a.dropBlob(it) } } }
             throw x
         } finally {
+            keeping.cancel()
             file.delete()
         }
-        meetNewPhone(t0, had, gap)
+        meetNewPhone(gap)
     }
+
+    /** The service forgets a code after its time. */
+    private suspend fun <T> inTime(ask: suspend () -> T): T = try { ask() } catch (x: Refused) { throw if (x.status == 404) IllegalStateException("link_over", x) else x }
 
     /**
      * What came, was written or done here since the chats were copied for a new phone. It is not in the copy, and nobody sends it to
-     * the new phone either before it has signed in. One list for each phone that is being let in; filled and emptied inside transactions.
+     * the new phone either before it has signed in. One for each phone that is being let in, known by its [box]; [had]: the phones
+     * there were before. Kept in the database, so that it outlives an end of the app, and filled and emptied inside transactions.
      */
-    private class Gap { val all = ArrayList<Past>() }
+    @Serializable private class Gap(val box: String, val since: Long, val had: Set<Int>) {
+        @kotlinx.serialization.Transient var n = 0
+        /** The phone that says it came through this box. */
+        @kotlinx.serialization.Transient @Volatile var named: Int? = null
+    }
     private val gaps = java.util.concurrent.CopyOnWriteArrayList<Gap>()
+
+    private fun Tx.close(gap: Gap) { gaps.remove(gap); dropKv(GAP_OF + gap.box); dropKvStarting(GAP + gap.box + "/") }
 
     internal fun Tx.missed(from: String, device: Int, at: Long, wire: String, p: Packet) {
         if (gaps.isEmpty()) return
         when (p.body) { is Past, is CallSignal, is Typing, is Presence, is Resend, is Want, is Have -> return; else -> Unit } // for this moment only, or not for another phone
-        gaps.forEach { if (it.all.size < 5_000) it.all.add(Past(from, device, at, wire, p)) }
+        val v = json.encodeToString(Past.serializer(), Past(from, device, at, wire, p)).encodeToByteArray()
+        gaps.forEach { if (it.n < 5_000) put(Kv(GAP + it.box + "/" + "${it.n++}".padStart(5, '0'), v)) }
     }
 
-    private fun Tx.pass(gap: Gap, to: List<Int>) {
-        for (d in to) with(e) { gap.all.forEach { if (it.from != need().id || it.device != d) post(it.copy(to = d), listOf(need().id)) } }
-        gap.all.clear()
+    /** To each of the phones [to] what is kept for them, from number [first] on. */
+    private fun Tx.pass(gap: Gap, to: List<Int>, first: Int = 0) {
+        val all = kvStarting(GAP + gap.box + "/").filter { it.k.takeLast(5).toInt() >= first }.sortedBy { it.k }.map { json.decodeFromString(Past.serializer(), it.v.decodeToString()) }
+        for (d in to) with(e) { all.forEach { if (it.from != need().id || it.device != d) post(it.copy(to = d), listOf(need().id)) } }
     }
 
-    /** The new phone signs in a moment later. Until this phone knows it, what is changed here would not reach it. */
-    private fun meetNewPhone(t0: Long, had: Set<Int>, gap: Gap) = e.scope.launch {
-        val m = e.me.value ?: return@launch
-        repeat(30) {
-            kotlinx.coroutines.delay(2_000)
-            val now = try { e.net().devices().devices.map { it.id } } catch (x: java.io.IOException) { return@repeat }
-            val new = now.filter { it != m.device && it !in had }
-            if (new.isNotEmpty()) {
-                try { syncDevices() } catch (x: java.io.IOException) { return@repeat }
-                e.tx { with(e.mirror) { since(t0) }; pass(gap, new) } // what changed here meanwhile
-                kotlinx.coroutines.delay(5_000) // and what was just on its way
-                e.tx { pass(gap, new); gaps.remove(gap) }
-                return@launch
+    /** The new phone says through which box it came. */
+    internal fun came(device: Int, box: String) { gaps.find { it.box == box }?.named = device }
+
+    /** The app was ended while a new phone was on its way in: it is looked for again. */
+    internal suspend fun resumeGaps() {
+        val all = e.tx {
+            kvStarting(GAP_OF).mapNotNull { kv -> runCatching { json.decodeFromString(Gap.serializer(), kv.v.decodeToString()) }.getOrNull() }.onEach { g ->
+                g.n = (kvStarting(GAP + g.box + "/").maxOfOrNull { it.k.takeLast(5).toInt() } ?: -1) + 1
+                gaps.add(g)
             }
         }
-        gaps.remove(gap)
+        all.forEach { if (e.me.value == null || e.now() - it.since > Engine.DAY) e.tx { close(it) } else meetNewPhone(it) }
+    }
+
+    /**
+     * The new phone signs in a moment later, or much later when its network is slow. Until this phone knows it, what is changed here
+     * would not reach it. Every phone that is new gets what it may have missed, and twice does no harm; it ends with the one that came
+     * through this box. An older app does not say so: then a while after the first one.
+     */
+    private fun meetNewPhone(gap: Gap) = e.scope.launch {
+        val m = e.me.value ?: return@launch
+        val begun = mono()
+        val met = HashSet<Int>()
+        var last = 0L
+        while (mono() - begun < Engine.HOUR && !(met.isNotEmpty() && (gap.named in met || mono() - last > 10 * 60_000))) {
+            kotlinx.coroutines.delay(if (mono() - begun < 60_000) 2_000 else if (mono() - begun < 10 * 60_000) 10_000 else 60_000)
+            try {
+                val new = e.net().devices().devices.map { it.id }.filter { it != m.device && it !in gap.had && it !in met }
+                if (new.isEmpty()) continue
+                syncDevices()
+                val upTo = e.tx { with(e.mirror) { since(gap.since) }; pass(gap, new); gap.n } // what changed here meanwhile
+                met += new; last = mono()
+                kotlinx.coroutines.delay(5_000)
+                e.tx { pass(gap, new, upTo) } // and what was just on its way
+            } catch (_: java.io.IOException) { }
+        }
+        e.tx { close(gap) }
     }
 
     /** Old phone: the person stopped. The new phone hears it at once, instead of waiting out its five minutes. */
@@ -485,24 +566,46 @@ class Accounts internal constructor(private val e: Engine) {
         val a = api(c.server)
         val mine = X25519.generatePrivateKey()
         val pub = X25519.publicFromPrivate(mine)
-        a.putPair(c.box, "new", AesGcmJce(c.key.unb64()).encrypt(pub + e.deviceName.encodeToByteArray(), HELLO))
+        inTime { a.putPair(c.box, "new", AesGcmJce(c.key.unb64()).encrypt(pub + e.deviceName.encodeToByteArray(), HELLO)) }
         show(checkCode(c, pub))
-        val note = withTimeout(300_000) { var n: ByteArray? = null; while (n == null) n = a.getPair(c.box, "old"); n }
+        val note = answer(a, c.box)
         check(note.size != STOP.size || !note.contentEquals(STOP)) { "link_stopped" }
         val shared = Hkdf.computeHkdf("HmacSha256", X25519.computeSharedSecret(mine, note.copyOf(32)), c.key.unb64(), HANDOVER, 32)
         val h = json.decodeFromString(Handover.serializer(), AesGcmJce(shared).decrypt(note.copyOfRange(32, note.size), HANDOVER).decodeToString())
+        // Linked again with chats on it: only to the account they belong to. That one may have got a new number meanwhile (see [reopen]).
+        val left = e.tx { if (chats().isEmpty()) null else kv(LEFT)?.decodeToString()?.split(' ') }
+        if (left != null) check(left[1] == mark(h.identity.unb64())) { "other_account" }
         e.tx {
+            if (left != null && left[0] != h.me.id) with(Moves.Companion) { rename(left[0], h.me.id, e) }
             put(Kv(Engine.ME, json.encodeToString(Me.serializer(), h.me).encodeToByteArray()))
             put(Kv(Crypto.IDENTITY, h.identity.unb64()))
             put(Kv(Crypto.RECOVERY, h.recovery.unb64()))
             put(Kv(Crypto.RECOVERY_PUBLIC, h.recoveryPublic.unb64()))
+            // A phone that has chats already is linked again: what was chosen on it stays.
+            if (h.settings != null && chats().isEmpty()) put(Kv(Engine.SETTINGS, json.encodeToString(Settings.serializer(), h.settings).encodeToByteArray()))
         }
-        val m = enter(replace = false, Pending(h.blob, h.key, h.hash))
+        val m = enter(replace = false, Pending(h.blob, h.key, h.hash, h.more))
+        e.tx { with(e.chats) { sync(SyncLooks(link = c.box)) } }
         try { handOver(wait = true) } catch (x: java.io.IOException) { e.fault("chats of a linked phone wait", x) }
         return m
     }
 
-    @Serializable private data class Pending(val blob: String, val key: String, val hash: String)
+    /**
+     * What the other phone answers. As long as it works on the copy the box stays open; it closes a few minutes after its last sign.
+     * A network that is away for a moment does not end it.
+     */
+    private suspend fun answer(a: Api, box: String): ByteArray {
+        var heard = mono()
+        while (true) {
+            try { a.getPair(box, "old")?.let { return it }; heard = mono() } catch (x: java.io.IOException) {
+                if (x is Refused && x.status == 404) throw IllegalStateException("link_late", x)
+                if (x is Refused && x.status < 500 && x.status != 429 || mono() - heard > 300_000) throw x
+                kotlinx.coroutines.delay(2_000)
+            }
+        }
+    }
+
+    @Serializable private data class Pending(val blob: String, val key: String, val hash: String, val more: List<String> = emptyList())
     private val handing = Mutex()
     /** Tests break the copy on its way. */
     internal var beforeHandOver: suspend () -> Unit = {}
@@ -513,18 +616,19 @@ class Accounts internal constructor(private val e: Engine) {
         if (wait) handing.lock() else if (!handing.tryLock()) return
         try {
             if (e.tx { kv(HANDING) } == null) return
-            val file = java.io.File.createTempFile("handover", null, e.files.dir.parentFile)
+            val parts = listOf(p.blob) + p.more
+            val got = ArrayList<java.io.File>()
             try {
                 beforeHandOver()
-                try { e.net().download(p.blob, file) {} } catch (x: Refused) { if (x.status == 404) { e.tx { dropKv(HANDING) }; return }; throw x }
+                try { parts.forEach { got += java.io.File.createTempFile("handover", null, e.files.dir.parentFile); e.net().download(it, got.last()) {} } } catch (x: Refused) { if (x.status == 404) { e.tx { dropKv(HANDING) }; return }; throw x }
                 withContext(Dispatchers.IO) {
-                    if (!MessageDigest.isEqual(sha(file).unb64(), p.hash.unb64())) { e.tx { dropKv(HANDING) }; throw IllegalStateException("damaged") }
-                    file.inputStream().use { Archive(e).read(it, p.key.unb64(), keepAccount = true) }
+                    if (!MessageDigest.isEqual(sha(got).unb64(), p.hash.unb64())) { e.tx { dropKv(HANDING) }; throw IllegalStateException("damaged") }
+                    java.io.SequenceInputStream(java.util.Collections.enumeration(got.map { it.inputStream() })).use { Archive(e).read(it, p.key.unb64(), keepAccount = true) }
                 }
                 e.tx { dropKv(HANDING); settle(e.need()); chats().forEach { refresh(it.id, true) } }
-                e.attempt { e.net().dropBlob(p.blob) }
+                e.attempt { parts.forEach { e.net().dropBlob(it) } }
             } finally {
-                file.delete()
+                got.forEach { it.delete() }
             }
         } finally {
             handing.unlock()
@@ -610,13 +714,16 @@ class Accounts internal constructor(private val e: Engine) {
         return "%06d".format(java.util.Locale.ROOT, n)
     }
 
-    private fun sha(f: java.io.File): String = MessageDigest.getInstance("SHA-256").let { d ->
-        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
+    /** Of these files as if they were one. */
+    private fun sha(all: List<java.io.File>): String = MessageDigest.getInstance("SHA-256").let { d ->
+        for (f in all) f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; d.update(b, 0, n) } }
         d.digest().b64()
     }
 
     internal companion object {
         const val PICTURES = "pictures"
+        /** The last card that was given to the contacts, by its name in the outbox. */
+        const val CARD = "card"
         const val CODES = "codes"
         const val SIGNUP = "signup"
         const val BACKUP_KEY = "backupKey"
@@ -624,6 +731,10 @@ class Accounts internal constructor(private val e: Engine) {
         const val COPIED = "copied/"
         const val MAX_USED = 200
         const val HANDING = "handover"
+        /** The account this phone was signed out of, whose chats are still here: its id and a mark of its key. */
+        const val LEFT = "left"
+        const val GAP_OF = "gapOf/"
+        const val GAP = "gap/"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
         const val KEY_LENGTH = 30
         val HELLO = "relay-link-hello".encodeToByteArray()
