@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -633,7 +635,10 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (aiming) {
                         if (slim) IconBtn(R.drawable.ic_close, "Cancel") { target = -1 }
-                        for ((name, power) in strengths) Button(name, Modifier.weight(1f), if (power == 52) Btn.TONAL else Btn.OUTLINE, small = slim) { shoot(hand.right, hand.ahead, power) }
+                        for ((name, power) in strengths) {
+                            if (slim) SlimKey(name, power == 52, Modifier.weight(1f)) { shoot(hand.right, hand.ahead, power) }
+                            else Button(name, Modifier.weight(1f), if (power == 52) Btn.TONAL else Btn.OUTLINE) { shoot(hand.right, hand.ahead, power) }
+                        }
                         if (slim) IconBtn(R.drawable.ic_chevron_right, "Next coin", enabled = reachable.size > 1) { next(1) }
                     } else {
                         if (twist) Button(if (dusted) "Powder: on" else "Powder", Modifier.weight(1f), if (dusted) Btn.PRIMARY else Btn.TONAL, enabled = ready && legal?.flag("powder") == true && hold != Hold.GONE) { dusted = !dusted; tap.play(Tap.PICK) }
@@ -643,6 +648,16 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             }
         },
     )
+}
+
+/** One of the three strengths on a narrow phone inside a call: the word may take all of the key. */
+@Composable
+private fun SlimKey(name: String, filled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val c = Ui.c
+    Box(
+        modifier.height(48.dp).clip(Shape.button).then(if (filled) Modifier.background(c.surface2) else Modifier.border(1.5.dp, c.lineStrong, Shape.button)).clickable(role = Role.Button, onClick = onClick),
+        Alignment.Center,
+    ) { Say(name, Type.label, color = c.text, lines = 1) }
 }
 
 private const val S_UNITS = 2065f

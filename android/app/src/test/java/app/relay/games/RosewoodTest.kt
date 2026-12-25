@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -64,6 +65,8 @@ class RosewoodTest {
     private var shown by mutableStateOf<Table?>(null)
     private var dark by mutableStateOf(false)
     private var busy by mutableStateOf(false)
+    private var inCall by mutableStateOf(false)
+    private val room = CallRoomUi(emptySet(), mutableStateOf(null), { _, _, _ -> })
     private var hints by mutableStateOf(false)
     private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
     private var clock by mutableStateOf<ClockNow?>(null)
@@ -77,7 +80,7 @@ class RosewoodTest {
         val t = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
             CompositionLocalProvider(
-                LocalHaptics provides false, LocalSigns provides signs, LocalTurnClock provides clock,
+                LocalHaptics provides false, LocalSigns provides signs, LocalTurnClock provides clock, LocalCallRoom provides room.takeIf { inCall },
                 LocalTell provides { what, v -> if (what == "flick") heard += rule.mainClock.currentTime to v },
             ) {
                 Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
@@ -140,6 +143,33 @@ class RosewoodTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() = shoot("large", listOf("middle", "owes", "four"), listOf(false))
+
+    /** Every note, sentence and key of every scene is there to its end, also inside a call and while a coin is chosen. */
+    private fun nothingIsCut() {
+        rule.setContent { Stage(true) }
+        val cut = ArrayList<String>()
+        fun look(where: String) {
+            val texts = rule.onAllNodes(SemanticsMatcher("a text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false)
+            for (n in texts) {
+                val laid = mutableListOf<TextLayoutResult>()
+                rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid) }
+                for (l in laid) if (l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) }) cut += "$where: ${l.layoutInput.text}"
+            }
+        }
+        for (c in listOf(false, true)) for (n in listOf("start-2", "middle", "theirs", "queen", "covered", "covered-by-other", "foul", "owes", "few-shots", "four", "left", "powder")) {
+            inCall = c
+            open(rose(n).after)
+            val where = "$n${if (c) " in a call" else ""}"
+            look(where)
+            if (rule.onAllNodes(hasText("Aim at") and SemanticsMatcher("open") { SemanticsProperties.Disabled !in it.config }).fetchSemanticsNodes(false).isNotEmpty()) { press("Aim at"); look("$where, a coin chosen"); if (n == "middle") picture("chosen-${if (c) "call" else "alone"}-${app.resources.configuration.screenWidthDp}-${app.resources.configuration.fontScale}"); press("Cancel") }
+        }
+        assertTrue(cut.joinToString("\n"), cut.isEmpty())
+    }
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nothingIsCutOnTheSmallestPhone() = nothingIsCut()
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) @Test fun nothingIsCutWithLargerText() = nothingIsCut()
+    @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f) @Test fun nothingIsCutWithTheLargestText() = nothingIsCut()
+    @Config(qualifiers = "w740dp-h360dp-xhdpi") @Test fun nothingIsCutLyingDown() = nothingIsCut()
 
     /** The hand at work: sliding, pulling softly and hard, with the short line and the long one, aiming with the keys, and the aim of somebody else. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
