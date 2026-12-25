@@ -93,7 +93,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Several phones for one account | yes | yes | no | |
 | Encrypted copy in the person's own Google Drive | yes | part | no | `CloudPageTest`, `AtticTest`, all over a stand-in for Google: never tried with a real Google account |
 | Service address can be changed | no | no | no | a new address needs a new APK, and the app refuses invitations that name another address |
-| Tablets and foldables | yes | part | part | two panes on wide screens; every page is drawn and looked through at tablet size (`TourTest.everyPageOnATablet`), landscape on the emulator; no foldable |
+| Tablets and foldables | yes | part | part | two panes on wide screens; every page is drawn and looked through at tablet size (`TourTest.everyPageOnATablet`), landscape on the emulator; `proofs:fold` opens and closes the screen while something is being written; no real foldable |
 | Accessibility: TalkBack, large text | yes | no | part | large text in the page tour; TalkBack not |
 
 ## Service

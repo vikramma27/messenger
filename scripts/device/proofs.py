@@ -200,6 +200,36 @@ def fingerprint():
     finally:
         sh('locksettings clear --old 1111', ok=False)
 
+# ---- a phone that is opened, and one whose app was stopped
+
+def fold():
+    """534: a phone that opens while something is being written: both pages side by side, the words stay, also after closing it."""
+    before = sh('wm size').split()[-1], sh('wm density').split()[-1]
+    half = 'Half a sentence before the phone is opened'
+    home(A); tap('Contact', exact=True); emu.write('Message', half); see(half)
+    try:
+        sh('wm size 1768x2208; wm density 320'); time.sleep(4) # 884 dp wide: room for the list (it ends at 441 dp) beside the chat
+        field = see(half, 20)[3]; shot('p-unfolded')
+        assert field[0] > 870, f'the chat does not stand on the right: {field}'
+        assert any(n[3][2] < 890 and 'Contact' in (n[1], n[2]) for n in emu.nodes()), f'the list does not stand beside the chat: {words()}'
+    finally:
+        sh(f'wm size {before[0]}; wm density {before[1]}'); time.sleep(4)
+    see(half, 20); shot('p-folded'); tap('Send', exact=True)
+    home(B); tap('Local User', exact=True); see(half, 30)
+
+def _alarm():
+    """Whether Android holds an alarm of B for what is due. Its lists of past alarms do not count."""
+    return bool(re.search(r'#\d+: Alarm\{[^}\n]*' + re.escape(B) + r'\}\s*tag=\S*DueReceiver', sh('dumpsys alarm', ok=False)))
+
+def alarm():
+    """Android drops the alarms of an app that is stopped by force. Once it is opened again, a reminder has its alarm again."""
+    from album import hold, press
+    e2e.say(A, 'Contact', 'The boat leaves at noon')
+    home(B); tap('Local User', exact=True); see('The boat leaves at noon', 30); hold('The boat leaves at noon'); press('Remind me'); tap('In 1 hour'); time.sleep(3)
+    assert _alarm(), 'no alarm was set for the reminder'
+    _stop(); assert not _alarm(), 'the alarm outlived the stop: this step proves nothing on this Android'
+    front(B); time.sleep(8); assert _alarm(), 'after the stop the reminder has no alarm any more'
+
 # ---- what lies on the phone
 
 def _bytes(path):

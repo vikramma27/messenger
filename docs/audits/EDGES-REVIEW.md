@@ -88,7 +88,7 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | The map cannot be reached | it stayed grey without a word and never came by itself | `PlaceEdgesTest.aMapThatCannotBeReachedSaysSoAndComesLater` |
 | The copy to Google Drive waits for Wi-Fi, then mobile data is allowed | the new job stood behind the one that still waited for Wi-Fi | `CloudPageTest.oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed` |
 | The phone's clock was years ahead at the last backup and is right again | no warning for years, the last backup lay in the future | `BackupsTest.whatCountsAsStopped` |
-| The app was stopped by force, or reminders came with a backup | their alarms were not set until something was changed; now they are set as soon as the app runs | `StartEdgesTest.aReminderHasItsAlarmAgainWhenTheAppStarts` |
+| The app was stopped by force, or reminders came with a backup | their alarms were not set until something was changed; now they are set as soon as the app runs | `StartEdgesTest.aReminderHasItsAlarmAgainWhenTheAppStarts`; on a phone `proofs:alarm` |
 | Somebody was called back to a table, and the game ends before they come | "The others are waiting for you" stayed up to an hour | `TableEdgesTest.aCallBackGoesWhenTheGameIsOver` |
 | An answer from a notification cannot be kept, the phone is full | it said "You can no longer write in this chat"; now it says that the phone is full | `SafetyAppTest.aMessageIsAnsweredFromTheNotification` |
 | A video call waits during another call, and Android was never asked for the camera | "End and answer" connected without a picture and without a word; now the page says so and leads to the settings | `CallTest.aWaitingVideoCallWithoutTheCameraSaysSo` |

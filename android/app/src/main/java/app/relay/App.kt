@@ -33,6 +33,7 @@ import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Notifier
+import app.relay.work.Timers
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -194,7 +195,7 @@ open class Graph(val app: Application) {
         scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
-        scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) app.relay.work.Timers.plan(app, e) } }
+        scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) Timers.plan(app, e) } }
         scope.launch {
             var was = false
             visible.collect { v ->
