@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -123,7 +122,7 @@ object Atlas {
         runCatching { http(c).newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
     }
 
-    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "https://tile.openstreetmap.org/$z/$x/$y.png") }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "https://tile.openstreetmap.org/$z/$x/$y.png") }?.let { decode(it) }
 
     class Found(val name: String, val more: String, val lat: Double, val lon: Double)
 
@@ -264,7 +263,7 @@ fun DrawScope.pin(at: Offset, color: Color, lift: Float = 0f) {
 /** The picture inside a message. A shared position glides over it while it moves. */
 @Composable
 internal fun MapPicture(p: Place, modifier: Modifier, live: Boolean = false, onClick: () -> Unit) {
-    val im = remember(p.map) { runCatching { p.map.unb64().let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }.getOrNull() } ?: return
+    val im = remember(p.map) { runCatching { tiny(p.map.unb64()) }.getOrNull() } ?: return
     val at = Atlas.onShot(p)
     val x by animateFloatAsState(at.x, Motion.slow(), label = "x"); val y by animateFloatAsState(at.y, Motion.slow(), label = "y")
     val ink = mapInk(); val color = Ui.c.ink

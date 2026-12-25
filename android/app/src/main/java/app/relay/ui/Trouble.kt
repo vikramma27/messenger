@@ -90,9 +90,12 @@ fun BrokenPage(host: MainActivity, why: Throwable) {
             Button("Erase and start new", Modifier.fillMaxWidth(), Btn.TEXT) { erase = true }
         }
     }
-    if (restore) Ask("Restore from a backup?", "What cannot be opened is erased and the app closes. Open it again and choose “Restore from a backup”, with your backup file and its recovery key.", "Erase and close", onNo = { restore = false }) { host.graph.reset() }
-    if (erase) Ask("Erase and start new?", "What cannot be opened is erased. Without a backup it cannot come back.", "Erase", onNo = { erase = false }) { host.graph.reset() }
+    if (restore) Ask("Restore from a backup?", "What cannot be opened is erased and the app closes. Open it again and choose “Restore from a backup”, with your backup file and its recovery key. $VAULT_STAYS", "Erase and close", onNo = { restore = false }) { host.graph.reset(keepVault = true) }
+    if (erase) Ask("Erase and start new?", "What cannot be opened is erased. Without a backup it cannot come back. $VAULT_STAYS", "Erase", onNo = { erase = false }) { host.graph.reset(keepVault = true) }
 }
+
+/** The vault is in no backup, and has nothing to do with the account: erasing the chats must not take it along. Said whether there is one or not, or it would tell of a hidden one. */
+private const val VAULT_STAYS = "A vault on this phone stays, behind its PIN."
 
 /** The same words on both phones: see the question "Remove …?" on the page Devices. */
 const val SIGNED_OUT = "It gets no new messages and does not try to connect any more."
@@ -138,5 +141,5 @@ fun SignedOutPage(host: MainActivity, graph: Graph, at: Long) {
     if (reopen) Ask("Open a new account?", "Your chats, contacts and groups stay. Each contact sees a line in your chat that you have a new account.", "Open", danger = false, onNo = { reopen = false }) {
         reopen = false; busy = true; a.run({ a.say("Your new account is open") }) { try { engine.account.reopen() } finally { busy = false } }
     }
-    if (erase) Ask("Erase this phone?", if (key != null) "Every chat on it is erased. Save a backup first if you want to keep them." else "Every chat on it is erased and cannot come back.", "Erase", onNo = { erase = false }) { graph.reset() }
+    if (erase) Ask("Erase this phone?", (if (key != null) "Every chat on it is erased. Save a backup first if you want to keep them." else "Every chat on it is erased and cannot come back.") + " $VAULT_STAYS", "Erase", onNo = { erase = false }) { graph.reset(keepVault = true) }
 }

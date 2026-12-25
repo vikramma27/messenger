@@ -1,10 +1,11 @@
 // Wake-up signals through Google, with a stand-in for Google (test/standin.ts): when a phone is woken and when not,
 // what Google learns, dead addresses, storms, order, and that a message still waits when Google refuses or is down.
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { Phone, Server, joined } from "./harness.ts";
 import { standInGoogle } from "./standin.ts";
-import { pause } from "../src/wake.ts";
+import { SENDER_URGENT, SENDER_WAKES, Waker, pause } from "../src/wake.ts";
+import type { Store } from "../src/store.ts";
 
 async function world(vars: Record<string, string> = {}, withKey = true) {
   const g = standInGoogle();
@@ -45,6 +46,29 @@ describe("wake-ups through Google", () => {
       assert.equal(g.wakes.length, 1);
     } finally {
       await s.stop();
+    }
+  });
+
+  it("one sender cannot empty somebody's battery, and keeps nobody else from waking the phone", () => {
+    mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    try {
+      let sent = 0;
+      const w = new Waker({ project: "p", email: "e", pem: "k", tokenUri: "https://localhost" }, { wakeAddress: () => "address", dropWake: () => undefined } as unknown as Store, () => undefined);
+      w.send = async () => { sent++; return "sent"; };
+      for (let i = 0; i < 200; i++) { w.want("person", 1, 1, "stranger"); w.came("person", 1); }
+      assert.equal(sent, SENDER_WAKES);
+      w.want("person", 1, 1, "friend");
+      assert.equal(sent, SENDER_WAKES + 1, "a friend's message wakes it as ever");
+      w.came("person", 1);
+      mock.timers.tick(5 * 60_000);
+      for (let i = 0; i < 20; i++) { w.want("person", 1, 1, "stranger"); w.came("person", 1); }
+      assert.equal(sent, SENDER_WAKES + 6, "one a minute after that");
+      // Calls to a phone that does not come: every half a minute at first, then no oftener than a message.
+      sent = 0;
+      for (let i = 0; i < 120; i++) { w.want("other", 1, 2, "stranger"); mock.timers.tick(31_000); }
+      assert.ok(sent >= SENDER_URGENT && sent < 40, `${sent} of 120`);
+    } finally {
+      mock.timers.reset();
     }
   });
 

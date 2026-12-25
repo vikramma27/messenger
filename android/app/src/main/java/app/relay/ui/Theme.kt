@@ -188,8 +188,8 @@ fun AppTheme(theme: Int = Theme.SYSTEM, textScale: Float = 1f, reduceMotion: Boo
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { off = movementOff(context) }
     val still = reduceMotion || saver || off
     val d = LocalDensity.current
-    val large = d.fontScale * textScale >= 1.3f
-    if (Type.tight != large) SideEffect { Type.tight = large }
+    val tight = d.fontScale * textScale >= 1.3f || android.os.Build.VERSION.SDK_INT < 28 // Android 8 sets the wide letters with gaps between some of them
+    if (Type.tight != tight) SideEffect { Type.tight = tight }
     val scheme = if (c.dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(
         colorScheme = scheme.copy(

@@ -205,6 +205,8 @@ class CallLooksTest {
     @Test fun everyButtonAndItsNameAreWholeOnTheNarrowestPhone() = buttons("narrowest", 1f)
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
     @Test fun everyButtonAndItsNameAreWholeWithLargeText() = buttons("large", 1.4f)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun everyButtonAndItsNameAreWholeWithTheLargestText() = buttons("largest", 2f)
 
     private fun buttons(name: String, scale: Float) {
         val d = app.resources.displayMetrics.density
@@ -220,6 +222,7 @@ class CallLooksTest {
             val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             word.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid)
             assertFalse("$name: the name $n is shortened", laid.single().isLineEllipsized(laid.single().lineCount - 1))
+            assertTrue("$name: a word of $n is broken in two", laid.single().lineCount <= n.split(' ').size)
             val t = word.boundsInRoot
             assertTrue("$name: the name $n reaches into the corner: $t in $k", t.left - k.left >= 5 * d || k.bottom - t.bottom >= 4 * d - 1)
         }

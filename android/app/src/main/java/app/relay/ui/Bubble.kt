@@ -1,7 +1,5 @@
 package app.relay.ui
 
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
@@ -479,11 +477,11 @@ private val drawn = object : android.util.LruCache<String, ImageBitmap>(48 shl 2
 @Composable
 fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.Crop, side: Int = 720, blank: Color = Ui.c.surface2) {
     val e = LocalActs.current.engine
-    val small = remember(f.id, f.thumb == null) { f.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val small = remember(f.id, f.thumb == null) { tiny(f.thumb) }
     val key = "${f.path}/$side"
     val moving = Build.VERSION.SDK_INT >= 28 && f.kind != FileKind.VIDEO && (f.mime == "image/gif" || f.mime == "image/webp")
     if (moving && f.state == FileState.READY) {
-        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(e.media.open(f).use { it.readBytes() }))) else null }.getOrNull() } }
+        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
         val still = Ui.still
         return AndroidView({ ImageView(it) }, modifier, update = { v -> v.scaleType = if (scale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; v.setImageDrawable(d); if (Build.VERSION.SDK_INT >= 28 && !still) (d as? AnimatedImageDrawable)?.start() })
     }

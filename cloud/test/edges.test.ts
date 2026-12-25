@@ -10,7 +10,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe("limits hit nobody else", () => {
   it("a phone that has not come for weeks: only its own box is full", async () => {
-    const s = await Server.start({ vars: { MAILBOX_LIMIT: "3" } });
+    const s = await Server.start({ vars: { MAILBOX_LIMIT: "3", MAILBOX_SHARE: "3" } });
     try {
       const [a, b, c] = [await joined(s, "host_one"), await joined(s, "guest_one"), await joined(s, "guest_two")];
       const send = (guid: string, to: Phone[]) => a.do("POST", "/v1/messages", { envelopes: to.map((p) => a.env(guid, p, guid)) });
@@ -35,6 +35,40 @@ describe("limits hit nobody else", () => {
       assert.ok((await s.stats()).queued > st);
       const last = await a.do("POST", "/v1/messages", { envelopes: [b, second, old].map((p) => a.env("nobody-gets-it1", p, "x")) });
       assert.equal(last.json?.error, "quota_exceeded", "every phone of the person is full");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("one sender cannot fill somebody's box, so others still find room in it", async () => {
+    const s = await Server.start({ vars: { MAILBOX_LIMIT: "6", MAILBOX_SHARE: "3" } });
+    try {
+      const [a, b, c] = [await joined(s, "host_one"), await joined(s, "guest_one"), await joined(s, "guest_two")];
+      const send = (from: Phone, guid: string) => from.do("POST", "/v1/messages", { envelopes: [from.env(guid, b, guid)] });
+      for (let i = 0; i < 3; i++) await a.want(200, send(a, `from-the-one-${i}`));
+      for (let i = 3; i < 9; i++) assert.equal((await send(a, `from-the-one-${i}`)).json?.error, "quota_exceeded");
+      for (let i = 0; i < 3; i++) await c.want(200, send(c, `from-a-friend-${i}`));
+      b.eager = true;
+      await b.connect(); // it comes: the box is empty again, for both
+      for (let got = 0; got < 6; ) got += (await b.next("msgs")).msgs.length;
+      b.close();
+      await pause(200);
+      await a.want(200, send(a, "after-it-came-1"));
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("whose phone is off still hears the goodbye of a deleted account, and nothing else of it", async () => {
+    const s = await Server.start();
+    try {
+      const [a, b] = [await joined(s, "host_one"), await joined(s, "guest_one")];
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("an-older-word-1", b, "x")] }));
+      await a.want(200, a.do("POST", "/v1/messages", { envelopes: [a.env("goodbye-word-1", b, "x", { ttl: 7 * 86400 })] }));
+      await a.want(200, a.do("DELETE", "/v1/accounts/me"));
+      b.eager = true;
+      await b.connect();
+      assert.deepEqual((await b.next("msgs")).msgs.map((m: any) => m.guid), ["goodbye-word-1"]);
     } finally {
       await s.stop();
     }
@@ -246,6 +280,28 @@ describe("answers that got lost", () => {
       const d = (await other.do("GET", "/v1/accounts/challenge")).json;
       await other.fails(409, "handle_taken", "POST", "/v1/accounts", { ...body(other), pow: { nonce: d.nonce, solution: solve(d.nonce, "guest_one", 4) } });
       assert.equal((await s.stats()).accounts, 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a pairing box stays open while the old phone works on the copy", async () => {
+    const s = await Server.start({ vars: { PAIR_LIFE_MS: "1500" } });
+    try {
+      const old = await joined(s, "oldphone");
+      const young = new Phone(s);
+      const box = (await old.do("POST", "/v1/pair")).json;
+      const keep = `/v1/pair/${box.id}/keep`;
+      await old.fails(404, "not_found", "POST", keep); // no phone waits in it: a code does not live longer than it says
+      await young.want(200, young.do("PUT", `/v1/pair/${box.id}/new`, Buffer.from("public key")));
+      await young.fails(401, "unauthorized", "POST", keep);
+      for (let i = 0; i < 4; i++) { await pause(800); await old.want(200, old.do("POST", keep)); }
+      await old.want(200, old.do("PUT", `/v1/pair/${box.id}/old`, Buffer.from("sealed account")));
+      await old.fails(404, "not_found", "POST", keep); // answered
+      assert.equal((await young.do("GET", `/v1/pair/${box.id}/old`)).bytes.toString(), "sealed account");
+      await pause(1700);
+      await young.fails(404, "not_found", "GET", `/v1/pair/${box.id}/old`);
+      await old.fails(404, "not_found", "POST", keep); // over is over
     } finally {
       await s.stop();
     }

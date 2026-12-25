@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -140,7 +139,7 @@ private fun Once(f: FileRow) {
         when {
             bytes == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Spinner(48.dp, LocalContentColor.current) }
             f.kind == FileKind.VIDEO -> FilmPlayer(f.id, { InMemory(bytes) }, f.width, f.height, front, this, window = false)
-            else -> Photo(f.id, { side -> decode({ bytes.inputStream() }, side) }, this)
+            else -> Photo(f.id, { side -> decode({ bytes.inputStream() }, side, CLOSE) }, this)
         }
     }
 }
@@ -179,7 +178,7 @@ private fun Look(f: FileRow, front: Boolean, frame: Frame, window: Boolean = tru
             }
         }
         f.kind == FileKind.VIDEO -> FilmPlayer(f.id + f.state * 31L, { e.media.seek(f) }, f.width, f.height, front, frame, keep = "f${f.id}", window = window && !f.once, title = f.name.ifEmpty { "Video" })
-        else -> Photo(f.id to f.path, { side -> decode({ e.media.open(f) }, side) }, frame, small = remember(f.id) { f.thumb?.let { b -> runCatching { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull() } })
+        else -> Photo(f.id to f.path, { side -> decode({ e.media.open(f) }, side, CLOSE) }, frame, small = remember(f.id) { tiny(f.thumb) })
     }
 }
 
@@ -198,7 +197,7 @@ fun VideoPlayer(key: Any, open: () -> SeekableByteChannel, w: Int, h: Int, front
 
 /** A picture that can be looked at closely, as part of another page. */
 @Composable
-fun ZoomPicture(key: Any?, open: () -> InputStream, frame: Frame?) = Photo(key ?: Unit, { side -> decode(open, side) }, frame)
+fun ZoomPicture(key: Any?, open: () -> InputStream, frame: Frame?) = Photo(key ?: Unit, { side -> decode(open, side, CLOSE) }, frame)
 
 @Composable
 fun KeepScreenOn() { val v = androidx.compose.ui.platform.LocalView.current; DisposableEffect(Unit) { v.keepScreenOn = true; onDispose { v.keepScreenOn = false } } }

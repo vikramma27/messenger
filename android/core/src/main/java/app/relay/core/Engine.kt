@@ -115,6 +115,9 @@ class Engine(
     /** Everything that waited for this phone has come over the open line ("idle"); false again with the next line. */
     val caughtUp = MutableStateFlow(false)
 
+    /** This phone can keep nothing at the moment, most often because it is full: what comes waits with the service, and the app says so. */
+    val noRoom = MutableStateFlow(false)
+
     /** The chat on screen, so its messages are read at once and raise no notification. */
     val open = MutableStateFlow<String?>(null)
     /** The chat shown in a sheet over what is [open], as at a game table. */
@@ -178,10 +181,13 @@ class Engine(
             kv(OFFSET)?.decodeToString()?.toLongOrNull()?.let { offset = it }
             kv(ME)?.let { json.decodeFromString<Me>(it.decodeToString()) } to kv(SETTINGS)?.let { json.decodeFromString<Settings>(it.decodeToString()) }
         }
+        // Half a copy, left behind when the app was ended while it was made or read.
+        files.dir.parentFile?.listFiles()?.forEach { if (it.name.endsWith(".tmp") && (it.name.startsWith(Accounts.HANDING) || it.name.startsWith(Archive.ASIDE))) it.delete() }
         s?.let { settings.value = it }
         signedOut.value = tx { kv(OUT) }?.decodeToString()?.toLongOrNull() ?: 0
         unsure.value = tx { outboxGroups() }.toSet()
         m?.let(::use)
+        account.resumeGaps()
         ready.value = true
         scope.launch { db.invalidationTracker.createFlow("Message", "FileRow", "Reaction", "Ballot", emitInitialState = false).collect { shown.update { n -> n + 1 } } }
         scope.launch { sendLoop() }
@@ -295,12 +301,14 @@ class Engine(
 
     private suspend fun connectLoop() {
         var wait = 1_000L
+        var full = 0L // how long the next look waits while this phone can keep nothing
         while (true) {
             combine(me, wanted, signedOut) { m, w, out -> m != null && w && out == 0L }.first { it }
             online.value = Online.CONNECTING
             // A linked phone listens only once its chats and people are here: it would not know whom a message is from. Until then the service keeps everything.
             try { account.handOver(wait = true) } catch (x: CancellationException) { throw x } catch (x: Exception) {
-                if (x is IOException) {
+                if (x is IOException || Trouble.storage(x)) {
+                    noRoom.value = Trouble.storage(x)
                     online.value = Online.OFF
                     withTimeoutOrNull(wait) { connectWake.receive() }
                     wait = (wait * 2).coerceAtMost(60_000)
@@ -308,6 +316,7 @@ class Engine(
                 }
                 fault("chats of a linked phone", x)
             }
+            if (full == 0L) noRoom.value = false
             var socket: Api.Socket? = null
             try {
                 val server = net().server
@@ -323,7 +332,7 @@ class Engine(
                     val chores = launch { afterConnect() }
                     val guard = launch { combine(me, wanted, signedOut) { m, w, out -> m?.server == server && w && out == 0L }.first { !it }; socket.close() }
                     try {
-                        for (f in socket.frames) inbox.take(f, socket)
+                        for (f in socket.frames) { inbox.take(f, socket); if (full > 0 && (f.type == "msgs" || f.type == "idle")) { full = 0; noRoom.value = false } }
                     } finally {
                         chores.cancel()
                         guard.cancel()
@@ -337,6 +346,7 @@ class Engine(
                     account.removed()
                     continue
                 }
+                if (Trouble.storage(e)) { fault("no room for messages", e); full = (full * 2).coerceIn(ROOM_WAIT, 15 * 60_000L); noRoom.value = true }
             } finally {
                 socket?.close()
                 account.known = false
@@ -346,12 +356,13 @@ class Engine(
                 line.value = null
             }
             if (!wanted.value) continue
-            withTimeoutOrNull(wait + Random.nextLong(wait / 2 + 1)) { connectWake.receive() }
+            withTimeoutOrNull(maxOf(full, wait + Random.nextLong(wait / 2 + 1))) { connectWake.receive() }
             wait = (wait * 2).coerceAtMost(60_000)
         }
     }
 
     private suspend fun afterConnect() {
+        pausedUntil = 0
         tx { retryAll(); with(finder) { tick(now()) } }
         senderWake.trySend(Unit)
         chats.hereAgain()
@@ -402,7 +413,7 @@ class Engine(
                 fault("sending stopped", e)
             }
             val next = tx { nextOutboxAt() } ?: continue
-            alarm = scope.launch { delay((next - now()).coerceAtLeast(1_000)); wakeSender() }
+            alarm = scope.launch { delay(maxOf(next - now(), pausedUntil - mono(), 1_000L)); wakeSender() }
         }
     }
 
@@ -416,11 +427,18 @@ class Engine(
         return m.state != SendState.SENT && row.tries == 0 && (!row.ready || leaving != m.guid && m.at >= begun)
     }
 
+    /** The service asked for a rest, or has a fault: until then nothing is sent, by the clock that only goes forward. */
+    @Volatile private var pausedUntil = 0L
+    /** The person asks for it now. */
+    internal fun noPause() { pausedUntil = 0 }
+
     private suspend fun drain() {
         var after = 0L
-        while (me.value != null) {
+        while (me.value != null && mono() >= pausedUntil) {
             val row = tx { nextOutbox(now(), after)?.also { leaving = it.guid } } ?: return
             after = row.id
+            // Something of the same chat that was written before it still waits for its next try: it goes after that, never past it.
+            if (tx { waitsBefore(row.id, now(), row.targets, row.chat)?.also { update(row.copy(nextAt = it)) } } != null) { leaving = null; continue }
             try {
                 deliver(row)
             } catch (e: Refused) {
@@ -430,6 +448,10 @@ class Engine(
                     else { later(row); if (row.shows && limited(e)) because(row.guid, WHY_LIMIT) }
                 }
                 if (e.status == 401 || e.status == 403) return
+                if (e.status == 429 || e.status >= 500 && e.status != 507) { // 507 may be about one person whose box is full: the others go on
+                    pausedUntil = mono() + (5_000L shl row.tries.coerceAtMost(4))
+                    return
+                }
             } catch (_: IOException) {
                 tx { later(row) }
                 return // no network: everything else waits as well
@@ -709,6 +731,8 @@ class Engine(
         internal const val SETTINGS = "settings"
         internal const val OUT = "signedOut"
         const val HOUR = 3_600_000L
+        /** A phone that is full looks again after this long, then after longer and longer, or when the app is opened. */
+        private const val ROOM_WAIT = 15_000L
         /** How long a line that looks open has to show that it lives: when the app is opened or the network changes (a slow network may take its time) … */
         const val LOOK = 6_000L
         /** … and after a wake-up, when the service has already waited for this phone in vain. */

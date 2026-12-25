@@ -242,6 +242,7 @@ interface Dao {
     @Query("SELECT v FROM Kv WHERE k=:k") fun kvFlow(k: String): Flow<ByteArray?>
     @Upsert fun put(x: Kv)
     @Query("DELETE FROM Kv WHERE k=:k") fun dropKv(k: String)
+    @Query("DELETE FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun dropKvStarting(prefix: String)
     @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStarting(prefix: String): List<Kv>
     @Query("SELECT * FROM Kv WHERE substr(k, 1, length(:prefix))=:prefix") fun kvStartingFlow(prefix: String): Flow<List<Kv>>
 
@@ -424,6 +425,8 @@ interface Dao {
     @Update fun update(x: Outbox)
     @Query("SELECT * FROM Outbox WHERE ready=1 AND nextAt<=:now AND id>:after ORDER BY id LIMIT 1") fun nextOutbox(now: Long, after: Long): Outbox?
     @Query("SELECT MIN(nextAt) FROM Outbox WHERE ready=1 AND nextAt<9223372036854775807") fun nextOutboxAt(): Long?
+    /** Until when something older for the same people, or of the same [chat], waits. */
+    @Query("SELECT MAX(nextAt) FROM Outbox WHERE id<:id AND ready=1 AND nextAt>:now AND nextAt<9223372036854775807 AND (targets=:targets OR chat=:chat)") fun waitsBefore(id: Long, now: Long, targets: String, chat: String?): Long?
     @Query("SELECT * FROM Outbox WHERE ready=0 AND again=:again AND nextAt<=:now ORDER BY id LIMIT 1") fun nextUpload(again: Boolean, now: Long): Outbox?
     @Query("SELECT MIN(nextAt) FROM Outbox WHERE ready=0 AND again=0 AND nextAt<9223372036854775807") fun nextUploadAt(): Long?
     @Query("SELECT * FROM Outbox WHERE again=1") fun againRows(): List<Outbox>

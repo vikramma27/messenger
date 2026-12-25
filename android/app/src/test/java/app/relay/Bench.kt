@@ -116,6 +116,9 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override val calls by lazy { Calls(this, { studio }, outside) }
     /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
     override val pusher = FakePush()
+    /** How often the app would have ended itself; here that would end the tests. */
+    @Volatile var ended = 0
+    override fun end() { ended++ }
     /** Without Google's library and without the internet. */
     override val assistant by lazy { Assistant(this, { emptyList() }, catalogue = Catalogue(app, modelSite)) }
 }
