@@ -100,7 +100,7 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->212<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->215<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -139,7 +139,7 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | 5.3 | cost analysis | ok | [COST_AND_MAINTENANCE](COST_AND_MAINTENANCE.md) |
 | 5.3 | calls, TURN, without recurring cost | part | TURN is optional and capped; without it some calls fail |
 | 6.3 | AICore, other models replaceable | ok | the library for the phone's own model is not open source |
-| 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` for Windows was never played by a workflow. Recovery: `recovery.mjs` is tested and `deploy.mjs` is what the workflow Service uses, the script `recover` around them never ran as a whole. Deployment needs a Cloudflare account, a token and a GitHub secret |
+| 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` for Windows was never played by a workflow. Recovery: `recovery.mjs` is tested and `deploy.mjs` is what the workflow Service uses, `recover.sh` around them is played with stand-ins (`recover.test.ts`), `recover.ps1` for Windows never was. Deployment needs a Cloudflare account, a token and a GitHub secret |
 | 7 | automated database migrations | ok | service: a migration list; phone: Room, version 3, both steps made by Room and tested |
 | 8 | original design, dark and light, tablets, accessibility | part | Loom; no real tablet, no foldable, and nobody has listened to it with TalkBack |
 | 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
@@ -203,10 +203,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->212<!--/n--> | `cloud/test`, `npm test` |
+| Service | <!--n:service-->215<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->290<!--/n--> | `android/core/src/test` |
 | Screens and flows of the app | <!--n:app-->747<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1249<!--/n--> | |
+| All | <!--n:all-->1252<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

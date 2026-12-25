@@ -8,7 +8,7 @@ on:
       server: { description: "Only for a test build: address of a service on a computer, such as 10.0.2.2:8543", default: "" }
       pin: { description: "Key of that service (it prints it)", default: "" }
       quick: { description: "Only the app, without the tests", type: boolean, default: false }
-      check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest", default: "" }
+      check: { description: "Only this, for the free minutes' sake: Gradle words such as :app:testDebugUnitTest --tests app.relay.LockTest, or tests of the service such as test/recover.test.ts", default: "" }
       play: { description: "Plays built apps on an emulator without a window, by touch, against the live service: steps such as e2e:connect,talk games:alone,ludo new:lock,sounds", default: "" }
       build: { description: "For play: number of the Build run whose apps are played", default: "" }
       size: { description: "For play: screen as WIDTHxHEIGHT/DENSITY", default: "720x1560/300" }
@@ -103,7 +103,10 @@ jobs:
       - name: Check
         working-directory: android
         env: { CHECK: "${{ inputs.check }}" }
-        run: read -ra words <<< "$CHECK"; ./gradlew "${words[@]}" -Proborazzi.test.record=true
+        run: |
+          read -ra words <<< "$CHECK"
+          case "$CHECK" in test/*) cd ../cloud && npm run check && node --test --test-concurrency=1 --test-timeout=240000 "${words[@]}"; exit;; esac
+          ./gradlew "${words[@]}" -Proborazzi.test.record=true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: evidence-check, path: "android/*/build/reports/tests\nandroid/*/build/shots\nandroid/*/build/measurements\nandroid/app/gradle.lockfile", retention-days: 5 }
