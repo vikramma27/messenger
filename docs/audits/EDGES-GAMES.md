@@ -1,0 +1,68 @@
+# Edge cases: games
+
+Read by a fresh reader on 25 December 2026, then each case brought about on purpose, against the real service.
+
+## What was wrong and is repaired
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The app goes to the background while it is my turn | the phone woke itself again and again | wake.test.ts: a game: connecting, looking and going away wake nobody; only what happens at the table does |
+| The app is ended while it is my turn, and connects again | "Your turn" sounded again each time | `TableEdgesTest.aTurnIsSaidOnceAlsoAfterANewStart` |
+| Nudged in one turn, and again in a later one | the second nudge was not heard | `TableEdgesTest.aNudgeInALaterTurnIsHeardToo` |
+| Called back to the table without a connection | never heard | `TableEdgesTest.aCallBackWaitsForThePhone` |
+| A table is left on one of my two phones | the other kept a row that could not be opened or removed | `TableEdgesTest.aTableLeftOnTheOtherPhoneGoesQuietly`; edges.test.ts: left on one phone: the person's other phone hears it, the first is not told what it did itself |
+| Somebody deletes the account during a game that is then finished | they came back in Head to head | edges.test.ts: an account deleted during a game does not come back with its result |
+| From one open table to another by its notification | the others read "not at the table", and it rang on the open board | `TableEdgesTest.fromOneTableToTheOther` |
+| The opening is touched away and a move made during the count-in | "The service said no (not_yet)" | `TableEdgesTest.noMoveDuringTheCountIn` |
+| Refusals without a sentence | a code was shown | `StartEdgesTest.everyRefusalOfTheServiceHasASentence` |
+| Hushword: found the word, then left | the win became a loss | words.test.ts: who has found the word and then leaves keeps the place |
+| Without a timer: somebody guesses every few hours | nudged and stopped although they had just moved | edges.test.ts: who still guesses is not nudged and not stopped; who has done nothing for so long is |
+| Back while a table is still being opened | the game jumped up over the page one had gone to | `TableEdgesTest.goingBackWhileATableIsOpened` |
+| Messages read in the chat over the table | they rang and stayed unread | `TableEdgesTest.whatComesIntoTheChatOverTheTableIsRead` |
+| The invitation to a new table cannot be sent | an empty table stayed and counted | `TableEdgesTest.noEmptyTableStaysWhenTheInvitationFails` |
+| A stored table without seats | nobody could have connected | edges.test.ts: a stored table that cannot be read harms nobody |
+| Sentences that were not true (ten minutes, a week, "took you out", "up to a day") | corrected; when a table goes is now worked out from the table itself | `TableEdgesTest.aForgottenTableSaysWhenItGoes` |
+| Hushword: others are done while I still guess | not said anywhere; now it is | `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
+| Half a word is typed when the app lock closes over the table | the letters were gone | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
+
+## What was right and had no test
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| A second quick touch while a move is on its way | one move | `TableEdgesTest.aSecondQuickTouchIsNoSecondMove` |
+| The app is ended while a move waits for the connection | still my turn, the next move counts once | `TableEdgesTest.anAppEndedWhileAMoveWaitsKeepsTheTurn` |
+| My other phone makes the move | "Your turn" goes here too | `TableEdgesTest.aMoveOnTheOtherPhoneTakesYourTurnAway` |
+| What was written down of the tables is damaged | left out | `TableEdgesTest.damagedSavedTablesAreLeftOut` |
+| The phone is full while tables and scores are written down | the game goes on | `TableEdgesTest.aFullPhoneDoesNotStopTheGame` |
+| Scores without a connection | the last ones | `TableEdgesTest.scoresWithoutAConnection` |
+| Old tables | they go after their time, and say so two days before | edges.test.ts: what is old goes: messages, invitations, tables; and files nobody finished; `TableEdgesTest.aForgottenTableSaysWhenItGoes` |
+| Ten open tables, a computer at a full table, computers left alone, the host leaves a game of three | refused, refused, the table goes, the next person leads | edges.test.ts: ten open tables, a full table, computers alone, a host who leaves in the middle |
+| A table of a game that is no longer in the app | said, and nothing else offered | `TableEdgesTest.aTableOfTheGameThatWasTakenOut` |
+| Notifications are not allowed | the game goes on | `TableEdgesTest.withoutTheRightToNotifyTheGameGoesOn` |
+| The phone is turned during a game | nothing is lost | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
+| Somebody calls during a game, and the call lies over it | away for the others meanwhile, then back in the same game | `TableEdgesTest.aCallOverTheTableTakesNothingFromTheGame` |
+| A blocked contact sits at the same table | the game goes on and can be left at any time | `TableEdgesTest.aBlockedContactAtTheTable` |
+
+## What was right and tested before
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Not on turn, wrong secret, joined twice, a restart, leaving, another round | refused or kept | api.test.ts: a game room: secrets, turns, restart, leave and rematch |
+| A move sent twice | counts once | api.test.ts: a move sent twice counts once; the other phone has it within a second |
+| A move without a connection | waits, then counts once | `GamesTest.aMoveDuringALostConnection` |
+| The service breaks off in the middle of a game | the table survives | `GamesTest.aFriendJoinsAndTheTableSurvivesABreak` |
+| Everybody away; offline when the turn starts | the table rests; the time begins when they are back | api.test.ts: everybody away: the table rests, without moves and without time; the first one back goes on with full time; `GamesTest.theTableWaitsUntilSomebodyIsBack` |
+| The clock of the phone is wrong, or the line slow | both show the same second | `TurnClockTest.bothPhonesShowTheSameSecond` |
+| Count-in when both are at the table | common to both | `GamesTest.aCountInWhenBothAreAtTheTable` |
+| An older app at a table with a timer; wrong values | it goes on | api.test.ts: off unless the host switches it on; only 10, 15, 30 or 60 seconds; until the start; guests see it; older apps |
+| Invitation to a table that is over, or full | said | `GamesTest.anInvitationToATableThatIsOver`; `GamesTest.anInvitationToAFullTable` |
+| A game this app does not know | said | `GamesTest.aTableOfAnUnknownKind` |
+| Host leaves before the start; a person leaves and comes back | it goes on | `GamesTest.theHostLeavesAndAPersonLeavesAndReturns` |
+| An older list arrives late; a start without a connection | the newer table stays | `GamesTest.aListAskedForBeforeATableWasJoinedDoesNotTakeItAway`; `GamesTest.tablesAreKeptWithoutAConnection` |
+| The app goes to the background | the others see it within seconds | `GamesTest.leavingTheAppEndsBeingAtTheTable` |
+| Damaged games, hostile moves, leaving at any moment, only one left | never a broken table | games.test.ts: TestRestoreHostile; games.test.ts: TestHostileMidGame; games.test.ts: TestForfeitAnywhere; games.test.ts: TestOnlyOneLeft |
+| Letters typed very fast; a busy board; a second touch | none lost, nothing offered | `CardsAndWordsTest.quickLettersAreNeverLost`; `BoardLooksTest.aBusyBoardOffersNothing` |
+| Large text, a small screen, sideways | the board comes first | `GamesTest.theLobbyTurnedSideways`; `TableRoomTest.theBoardComesFirstOnTheSmallestPhone`; `TableRoomTest.theBoardComesFirstWithLargeText`; `TableRoomTest.theBoardComesFirstLyingDown` |
+| A game in a call: declined, taken back, both ask at once, somebody joins later, the call ends | each leads somewhere | `CallTest.theSecondPersonDeclinesTheTable`; `CallTest.anAskTakenBackOrEndedGoes`; `CallTest.twoAsksThatCrossMeetAtOneTable`; `CallTest.theCallEndsAtTheTable` |
+| The small window during a game in a call | the other person stays in sight | `SmallWindowTest.theOtherPersonStaysInSightAndTheTableIsLeftMeanwhile` |
+| Sound, vibration and smooth movement in the hand | only there | PHONE: a virtual phone has no vibration and draws at another speed than a real one |

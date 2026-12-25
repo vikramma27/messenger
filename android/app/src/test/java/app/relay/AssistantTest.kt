@@ -233,6 +233,22 @@ class AssistantTest {
         } finally { dir.delete(); phone.close() }
     }
 
+    /** The phone filled up while the model came: the next try sees that it does not fit any more and says so; what is here already stays for later. */
+    @Test fun aModelThatDoesNotFitAnyMoreSaysSo() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val was = offered
+        val m = Model("huge", "Huge", "", "http://127.0.0.1:9/", Long.MAX_VALUE / 2, "00", 1, 100)
+        offered = listOf(m)
+        val models = Models(app)
+        val part = java.io.File(models.file(m).parentFile!!.apply { mkdirs() }, "huge.part").apply { writeBytes(ByteArray(500)) }
+        try {
+            val r = runBlocking { TestListenableWorkerBuilder<ModelWork>(app).setInputData(Data.Builder().putString("id", "huge").build()).build().fetchOnly() }
+            assertTrue("$r", r is ListenableWorker.Result.Failure && r.outputData.getString("why") == "no_space")
+            assertEquals(500, models.started(m))
+        } finally { offered = was; part.delete() }
+    }
+
     /** "Too many requests" from the model site is a pause, not the end; "not found" is the end. */
     @Test fun aBusyModelSiteIsTriedAgain() {
         val app = ApplicationProvider.getApplicationContext<Application>()

@@ -369,6 +369,28 @@ describe("wake-ups through Google", () => {
     }
   });
 
+  it("my turn comes while the app shows something else: the phone is woken, its line may be dead", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      for (const [p, n] of [[a, 1], [b, 2]] as const) await p.want(200, p.do("PUT", "/v1/wake", { address: `address-of-look-000${n}` }));
+      const made = (await a.do("POST", "/v1/rooms", { kind: "beads" })).json;
+      const path = `/v1/rooms/${made.id}`;
+      await b.want(200, b.do("POST", `${path}/join`, { secret: made.secret }));
+      const v = (await a.do("POST", `${path}/start`, {})).json;
+      const [on, other] = v.game.turn === v.you ? [a, b] : [b, a];
+      await settle();
+      await other.connect(); // connected, and nobody looks at the table
+      await other.next("room");
+      await settle();
+      const before = g.wakes.length;
+      await on.want(200, on.do("POST", `${path}/action`, { action: { type: "drop", col: 3 } }));
+      await settle();
+      assert.equal(g.wakes.length, before + 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("the line dies while waiting messages are handed out: the next one wakes the phone", async () => {
     const { g, s, a, b } = await world({ HAND_MS: "300" });
     try {

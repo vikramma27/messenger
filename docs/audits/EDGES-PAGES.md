@@ -1,0 +1,105 @@
+# Edge cases: voice messages and music, notes, lists, reminders, sharing, the assistant, viewer, sounds, wallpapers, linked phones
+
+Read by a fresh reader on 25 December 2026, then each case brought about on purpose.
+
+## Voice messages and music
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The controls outside the app name the sender of a hidden chat | the name stood on the lock screen | `VoiceEdgesTest.theControlsOutsideTheAppKeepTheNameOfAHiddenChat` |
+| The phone fills up while recording | the recording was deleted and called too short | `VoiceEdgesTest.aRecordingThatCouldNotBeKeptIsSaid` |
+| The recording cannot be put away as a draft | the app ended | `VoiceEdgesTest.aDraftThatCannotBeWrittenDownIsSaid` |
+| The app is ended while recording | the open recording lay on the phone for ever | `VoiceEdgesTest.aRecordingCutOffWithTheAppDoesNotLieThere` |
+| The phone is full while a song is measured | the app ended at each opening of that chat | `VoiceEdgesTest.aFullPhoneLeavesASongWithoutItsMeasureAndNothingElseHappens` |
+| A damaged recording | nothing happened, sometimes the app ended | `VoiceEdgesTest.aDamagedRecordingSaysSoAndNothingStaysOpen` |
+| Played during a call | the call went on hold | `VoiceEdgesTest.duringACallNothingPlaysOverIt`; `VoiceEdgesTest.whatWasPausedDoesNotGoOnDuringACall` |
+| A sound whose length is not known | each touch went back to the start | `VoiceEdgesTest.aSongOfUnknownLengthLearnsItFromThePlayer` |
+| The bar in Android's controls | moving it did nothing | `VoiceEdgesTest.theBarInAndroidsControlsMovesTheVoice` |
+| Paused for ten minutes | it lets the phone rest | `VoiceEdgesTest.pausedForTenMinutesItLetsThePhoneRest` |
+| Another app sounds for a moment, or keeps the sound | goes on after it, or stays quiet | `VoiceEdgesTest.aShortSoundPausesAndACallEndsIt`; `VoiceEdgesTest.anotherAppThatKeepsTheSoundIsRespected` |
+| A second sound is started | the first stops and keeps its place | `VoiceEdgesTest.aSecondSoundStopsTheFirstAndBothRememberTheirPlace` |
+| Several in a row, at the chosen speed | each once | `VoicePlayTest.eachPlaysOnceInTurnAtTheChosenSpeed` |
+| Headphones pulled out, the phone held to the ear | pause; the ear takes over | `VoicePlayTest.pulledHeadphonesPauseAndTheEarTakesOver` |
+| Deleted while it plays | it stops | `ChatVoiceEdgesTest.aVoiceMessageDeletedWhileItPlaysStops` |
+| Back, another app, a call or a refusal while recording | asked or kept | `VoiceRecordTest.backWhileRecordingAsksAndKeeps`; `VoiceRecordTest.leavingTheAppKeepsTheRecording`; `VoiceRecordTest.aVoiceMessageThatCannotGoWaitsAsADraft` |
+| Loudspeaker, ear and calls with the real sound of a phone | only there | PHONE: a virtual phone has no ear piece and no second sound that takes the loudspeaker away |
+
+## Notes, lists and reminders
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| An alarm comes late and something plans in between | today's reminder never rang | `SharedEdgesTest.aReminderWhoseAlarmComesLateStillRings` |
+| The other person writes while I write the same note | their words vanished on all phones | `TogetherEdgesTest.aLineThatArrivesWhileOneWritesIsNotLost`; `SharedEdgesTest.wordsThatArriveWhileOneIsTypingAreKeptBesideTheNote` |
+| Back at once after the last letter; the app lock while writing | the last words were gone | `TogetherEdgesTest.theLastLettersAreKeptWhenThePageIsLeftAtOnce`; `TogetherEdgesTest.whatWasTypedInANoteOutlivesTheLock` |
+| A reminder missed by hours, or with notifications refused | it vanished without a word | `TogetherEdgesTest.aReminderOfAChatThatWasMissedIsToldWhenTheAppOpens`; `TogetherEdgesTest.withNotificationsOffAReminderIsToldInTheApp`; `SharedEdgesTest.aReminderNobodySawIsToldOfLater` |
+| The phone is full when a reminder rings | the app ended | `TogetherEdgesTest.onAFullPhoneAReminderRingsOnce` |
+| "For both" chosen, then the lock | it was set for the other alone | `TogetherEdgesTest.forWhomStaysChosenThroughTheLock` |
+| The whole chat is erased while its list, note or reminder is open | grey lines for ever | `TogetherEdgesTest.aListAndAReminderWhoseChatIsErasedCloseTheirPages` |
+| The time is not chosen after typing "Remind me of" | the words were gone | `TogetherEdgesTest.closingTheCalendarKeepsTheWords` |
+| A note or a line that is too long | cut without a word | `TogetherEdgesTest.aNoteAndALineThatAreTooLongAreCutWithAWord` |
+| Two reminders in the hour that the clock jumps over; the hour that comes twice | one of them did not ring; it rings once | `SharedEdgesTest.bothTimesInsideTheSkippedHourRing`; `SharedEdgesTest.theHourThatComesTwiceRingsOnce` |
+| A flight to another time zone | it rings by the clock there | `TogetherEdgesTest.afterAFlightItRingsByTheClockOfTheNewPlace`; `SharedTest.theZoneOfTheReceiverCounts` |
+| After a restart, with the other phone off | it rings | `TogetherAppTest.aReminderFromSomebodyRingsHereAtSixWhileTheirPhoneIsOff` |
+| Two change a note while both are offline | both stay | `TogetherAppTest.aNoteChangedByTwoAtOnceKeepsBoth` |
+| Short months, and a linked second phone | the last day; both know | `SharedTest.whenItRings`; `SharedTest.aLinkedSecondPhoneHasThemAndAnswersForTheSamePerson` |
+| Late alarms while the phone sleeps deeply | only there | PHONE: how late Android lets an alarm ring depends on the maker of the phone; what happens then is tested above |
+
+## Sharing and saving outside
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Something is shared after the app was ended | the chat ticked before was ticked again: it could go to the wrong person | `PagesEdgesTest.whatWasTickedForAnotherShareIsNotTickedAgain` |
+| Shared to three, one takes nothing | the third got nothing, a second try doubled the first | `PagesEdgesTest.oneChatThatTakesNothingDoesNotStopTheOthers` |
+| The shared text is longer than a message | cut without a word | `PagesEdgesTest.aSharedTextThatIsTooLongIsCutWithAWord` |
+| A hidden chat in the list to share to | it is not there, also not by its name | `PagesEdgesTest.aHiddenChatIsNotOfferedForSharing` |
+| A chat is saved outside and one file cannot be read | a broken file each time | `PagesEdgesTest.anUnreadableFileDoesNotStopTheExport` |
+| There is no room where the chat is saved | half a file stayed | `PagesEdgesTest.anExportThatFindsNoRoomLeavesNoHalfFile` |
+
+## The assistant
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| A chat is hidden after the assistant was asked about it | its name and words stood on the page of the assistant | `PagesEdgesTest.theAssistantForgetsAChatThatIsHidden` |
+| A message in an answer is deleted for everybody | its words stayed readable | `PagesEdgesTest.aDeletedMessageDoesNotStayReadableUnderAnAnswer` |
+| A long question is typed, then the lock or the settings | gone | `PagesEdgesTest.whatWasTypedForTheAssistantWaitsThroughTheLockAndTheSettings` |
+| "Speak" where Android cannot listen | a button that only gave an error | `PagesEdgesTest.speakIsOnlyOfferedWhereTheRecogniserIs` |
+| Half a model that is on no list any more | gigabytes nobody could see or remove | `PagesEdgesTest.aHalfModelThatIsOnNoListCanBeRemoved` |
+| A question of signs alone | nothing found, and said | `PagesEdgesTest.aQuestionOfSignsAloneIsAnsweredWithNothingFound` |
+| The phone fills up while a model comes | tried again, then said | `AssistantTest.aModelThatDoesNotFitAnyMoreSaysSo`; `AssistantTest.aFullPhoneSaysSoWhenAModelIsFetched` |
+| Memory is asked back; the model is taken away in the middle of a sentence | it leaves; it waits | `AssistantTest.theModelLeavesTheMemory`; `AssistantTest.nobodyTakesTheModelAwayInTheMiddleOfASentence` |
+| The site of the models is out of reach | said, tried again | `ModelListTest.aModelIsChosenAndFetched`; `AssistantTest.aBusyModelSiteIsTriedAgain` |
+
+## Pictures, films, documents, search
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The picture or document a page was opened on is deleted | an empty screen | `PagesEdgesTest.aPictureAndADocumentDeletedWhileTheyAreOpenCloseTheirPages`; `PagesEdgesTest.anotherPictureDeletedLeavesTheOneThatIsLookedAt` |
+| A damaged picture | said | `PagesEdgesTest.aPictureThatIsNoPictureSaysSo` |
+| A film with sound, a call, and the app is left meanwhile | it sounded from the background after the call | `ViewerLooksTest.aFilmGoesOnAfterAShortSoundOnlyWhileItIsLookedAt` |
+| Where more than two hundred films were left | any was forgotten, not the oldest | `PagesEdgesTest.theOldestPlacesInFilmsAreForgottenFirst` |
+| More files, links or calls than a list shows | they seemed not to exist | `PagesEdgesTest.longListsHaveMoreAndSaySo` |
+| A search for _ or %; a photo just deleted here | every file was found; the photo still showed | `SharedEdgesTest.signsInAFilesNameAreLookedForAsTheyAre` |
+| "… freed" counts files that are kept | a wrong number | `SharedEdgesTest.freedSpaceCountsOnlyWhatReallyWent` |
+| A drawing is left on purpose, or covered by the lock | gone; there again | `PagesEdgesTest.aDrawingLeftOnPurposeIsGone` |
+
+## Sounds, wallpapers, movement, the way back
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| The chosen sound is deleted from the phone | messages came silently | `PagesEdgesTest.aChosenSoundThatWasDeletedIsReplacedAndSaid`; `PagesEdgesTest.aSoundThatOnlyAndroidMayReadStays` |
+| The loudness chosen in Android, and a new sound | it goes along | `SoundsTest.androidsOwnSettingsGoAlong` |
+| A chat with its own wallpaper is erased; its photo is damaged | the photo stayed on the phone; plain ground | `PagesEdgesTest.aChatsWallpaperGoesWithItAndALostPhotoLeavesPlainGround` |
+| "Lock at once", and a picture is chosen | the choice was lost every time | `PagesEdgesTest.choosingAPictureDoesNotLockTheApp` |
+| Two quick touches on the arrow | two pages closed | `PagesEdgesTest.twoQuickTouchesOnTheArrowCloseOnePage` |
+| Movement is switched off in Android while the app is open | the threads kept moving | `MovementTest.movementTurnedOffInAndroidStopsHereToo` |
+| Two write in a group | the threads swapped their colours | `StrandLooksTest.everybodyKeepsTheirColourWhoeverGaveTheLastSign` |
+| The typing sign still, with large text, from right to left | readable | `StrandLooksTest.stillLargeTextAndRightToLeft` |
+
+## Two phones of one person, a new account
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| One hides a chat, the other, offline, mutes or pins it later | the hidden chat was back on both | `LinkedEdgesTest.aChatHiddenOnOnePhoneIsNotBroughtBackByMutingItOnTheOther`; `LinkedEdgesTest.theLaterOfTwoChangesOfTheSameThingWins` |
+| A chat in several folders | the folder was empty on the other phone | `LinkedEdgesTest.everyFolderOfAChatIsOnBothPhones`; `LinkedEdgesTest.anOlderAppThatKnowsOneFolderTakesNoneAway` |
+| A star is set and taken away on two phones | they could stay different | `LinkedEdgesTest.aStarTakenAwayLaterStaysAwayWhateverComesFirst` |
+| A contact, or I, get a new account | folders and reminders were lost | `LinkedEdgesTest.foldersAndRemindersFollowSomebodyToTheirNewAccount` |

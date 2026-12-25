@@ -28,7 +28,7 @@ def known():
             one.add(name)
             full.add(f"{p.stem}.{name}")
     for p in ROOT.glob("cloud/test/*.test.ts"):
-        for name in re.findall(r"\b(?:it|test)\(\s*[\"'`]([^\"'`]+)", p.read_text(encoding="utf-8")):
+        for _, name in re.findall(r"\b(?:it|test)\(\s*([\"'`])((?:(?!\1).)+)\1", p.read_text(encoding="utf-8")):
             full.add(f"{p.name}: {name}")
     steps = set()
     for p in ROOT.glob("scripts/device/*.py"):
@@ -72,8 +72,11 @@ def look():
         found[area] = (len(every), left)
         for i, _, line in every:
             for cls, name in re.findall(r"\b([A-Z]\w+Test)\.([a-z]\w+)", line):
-                if name not in names[0]:
+                if f"{cls}.{name}" not in names[1]:
                     wrong.append((f"docs/audits/{path.name}", i, f"names the test {cls}.{name}, which does not exist"))
+            for at in re.finditer(r"\w+\.test\.ts: ", line):
+                if not any(line.startswith(name, at.start()) for name in names[1]):
+                    wrong.append((f"docs/audits/{path.name}", i, f"names a test of the service that does not exist: {line[at.start():at.start() + 90]}"))
     return found, wrong
 
 
