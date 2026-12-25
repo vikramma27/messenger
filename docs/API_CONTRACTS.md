@@ -45,6 +45,10 @@ Protocol version 1, served by the service in `cloud/` (see also [cloud/README.md
 
 `POST /v1/messages` (1200) `{envelopes:[…], blobs:[…]}`, at most 500 envelopes, answers `{ts}`. `blobs` names the files this message brings (at most 100, own ones): the service lists the phones addressed, and forgets a file when each of them has said `got`.
 
+An envelope may carry `wake`: 0 this never wakes a phone, 1 it does (default), 2 it does and is urgent (a call).
+
+`PUT /v1/wake` (20) `{address}` says where Google can wake this phone; it is tried with Google first, without waking anybody. Answers `409 wake_off` when the service has no `FCM_KEY`, `503 wake_refused` when Google refuses the key, `400` for an address Google does not know. `DELETE /v1/wake` (20) forgets it. When a phone connects it is told `{"t":"wake","known":true or false}`.
+
 ```json
 {"guid":"random, 8–64 characters","to":"account","device":1,"registrationId":123,"kind":"pre | msg","body":"base64, at most 256 KB","ephemeral":false,"ttl":0}
 ```

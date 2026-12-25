@@ -10,7 +10,7 @@ from common import code_only, line_of, text, tracked
 
 # what was found -> (how many places, why it is needed)
 ALLOWED = {
-    "manifest .work.LinkService": (1, "keeps the app's own connection: there is no push company"),
+    "manifest .work.LinkService": (1, "keeps the app's own connection where Google does not wake the phone"),
     "manifest .calls.CallService": (1, "a call goes on when the app is left"),
     "manifest .work.PlaceService": (1, "live location, only while the person shares it"),
     "manifest .work.VoiceService": (1, "a voice message goes on with the screen off"),

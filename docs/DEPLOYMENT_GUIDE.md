@@ -39,6 +39,16 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<address>/admin/stats
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<address>/admin/accounts
 ```
 
+### Optional: no permanent notification (Google's wake-up signal)
+
+Without it the app keeps its own line open and shows a quiet notification for that. With it Google wakes the phone; the signal is empty. Free, no card.
+
+1. In the [Firebase console](https://console.firebase.google.com) make a project, without Analytics.
+2. Add an Android app with the `id` of `brand.properties`, then a second one with the same id and `.debug`. Download `google-services.json` after the second.
+3. Project settings, Service accounts, **Generate new private key**: a second file.
+4. Two repository secrets with the whole content of the files: `GOOGLE_SERVICES` (the first) and `FCM_KEY` (the second). Then delete both files; the second one is like a password.
+5. Run **Service** and **Build**. The step "Wake-up signal through Google" says whether both fit together and Google takes the key.
+
 ### Settings
 
 Plain variables in `cloud/wrangler.jsonc`; a push to `main` applies them. The full table is in [cloud/README.md](../cloud/README.md#configuration). The ones people ask about:

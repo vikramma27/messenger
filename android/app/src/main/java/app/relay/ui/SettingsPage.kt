@@ -292,7 +292,8 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             a.run { try { val t = System.nanoTime(); val i = engine.net().info(); result = "${i.name} answered in ${(System.nanoTime() - t) / 1_000_000} ms" + if (engine.online.value == Online.ON) ". Messages arrive at once." else ". Waiting for the message line." } catch (x: Exception) { result = explain(x) } finally { busy = false } }
         }
     }
-    Say("This app uses no push service of any company. That keeps who writes to whom, and when, between you and the service.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+    Say(if (google) "Google only wakes this phone. The app then fetches everything itself from the service: Google never gets a message, a name or a number."
+        else "This app uses no push service of any company now. That keeps who writes to whom, and when, between you and the service.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
 }
 
 @Composable

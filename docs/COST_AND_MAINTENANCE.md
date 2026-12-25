@@ -9,6 +9,7 @@
 | Cloudflare Workers and Durable Objects (SQLite storage), free plan | the service: accounts, messages, files, games | free; limits per day (see [cloud/README.md](../cloud/README.md#capacity-on-the-free-plan)); nothing is charged when they are reached | the code is TypeScript and also runs on a computer through Miniflare (the tests do this); another host would need work, and the address in the app would change. Messages wait on the phones meanwhile |
 | Cloudflare Realtime TURN, optional | calls between phones that cannot reach each other directly | free up to 1,000 GB a month; the service hands out at most 300 credentials a month | calls then use STUN only and may fail behind strict mobile networks |
 | Cloudflare STUN (`stun.cloudflare.com`) | finding a way for calls | free | any other public STUN address (`STUN_URLS`) |
+| Firebase Cloud Messaging (Google) | waking a phone whose line is closed | free on the Spark plan ([prices](https://firebase.google.com/pricing)), no card; 1 request for each wake-up | the app's own line with its quiet notification ("Without Google"), or a check every 15 minutes |
 | GitHub, repository | source, builds, deployment of the service | free. Actions: minutes and storage are limited (private repositories 2,000 minutes a month, 500 MB); when used up builds wait, nothing is charged as long as no spending limit is set | build and deploy on a PC with `scripts/setup` and `node cloud/deploy.mjs` |
 | GitHub Pages | website | free (public repository) | any web space; the site is plain files |
 | OpenStreetMap (tile and search servers) | map pictures and place search, only when "Maps" is on | free; their [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [search policy](https://operations.osmfoundation.org/policies/nominatim/) apply (see [below](#openstreetmap-the-tile-policy-point-by-point)) | switch "Maps" off: positions are sent as numbers |
@@ -105,7 +106,7 @@ The small picture in a message may count as a thumbnail, which needs no attribut
 
 The place search has its own [policy](https://operations.osmfoundation.org/policies/nominatim/): at most 1 request a second for all users of the app together, a User-Agent that names the app, attribution, results kept in a cache, no search while typing, and a way to switch the service off without an app update. The app names itself, searches only when asked and keeps what the server allows to be kept. It does not itself hold to 1 request a second, and it cannot be switched off from outside.
 
-Not used, because they cost money or see data: Firebase, Twilio, Agora, commercial map services, cloud speech, cloud AI, crash reporting, analytics, link-preview services (the sender's phone makes the preview itself).
+Not used, because they cost money or see data: the rest of Firebase, Twilio, Agora, commercial map services, cloud speech, cloud AI, crash reporting, analytics, link-preview services (the sender's phone makes the preview itself).
 
 **Google Play** is not needed. If the app should be there one day, a developer account costs USD 25 once.
 

@@ -158,7 +158,7 @@ From [the requirement text](requirements/App_to_create_261223_134531.md). Where 
 - Somebody who holds the unlocked phone sees what its owner sees.
 - Deleting for all and view once depend on the other phone playing along.
 - Overwriting deleted data does not reach every copy a flash memory may keep; the encryption key does.
-- With no push service, a phone that is not connected gets messages after up to 15 minutes.
+- Without Google (by choice, or on a phone without Google services) a permanent notification stays, or messages come after up to 15 minutes. An app the person has force-stopped, and Samsung's "deep sleeping apps", get no wake-up signal. Wake-ups that show nothing may make Android lower their priority.
 - Google's library for the phone's own language model (ML Kit) is not open source; `-PphoneAi=false` builds without it.
 
 ## Test status
@@ -169,8 +169,8 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 |---|---|---|
 | Service | <!--n:service-->158<!--/n--> | `cloud/test`, `npm test` |
 | Engine | <!--n:engine-->162<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->373<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->693<!--/n--> | |
+| Screens and flows of the app | <!--n:app-->374<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->694<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

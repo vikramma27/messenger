@@ -6,8 +6,9 @@
 | Website | GitHub Pages | nothing |
 | Builds, deployment and downloads | GitHub Actions and Releases | a GitHub account |
 | Map pictures and place search | OpenStreetMap, only when "Maps" is on | nothing |
+| Waking a phone | Google's Firebase Cloud Messaging, only an empty signal | the Maintainer's free Firebase project (secrets `FCM_KEY`, `GOOGLE_SERVICES`) |
 
-There is no other server: no machine at home, no database server, no push service, no media server, no domain needed. The service answers on a `workers.dev` address that is written into `brand.properties` and built into the app.
+There is no other server: no machine at home, no database server, no media server, no domain needed. The service answers on a `workers.dev` address that is written into `brand.properties` and built into the app.
 
 ## Inside the service
 

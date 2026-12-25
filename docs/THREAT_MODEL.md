@@ -13,6 +13,7 @@ Contents of messages, files, calls, vault and backup; who talks to whom; the acc
 | N | read and change network traffic | open Wi-Fi, internet provider |
 | S | control the service completely: the Maintainer, Cloudflare, or somebody who got the deployment token | curious operator, a break-in at the Cloudflare account or the GitHub repository |
 | M | run the map service | OpenStreetMap, when "Maps" is on |
+| G | wake phones | Google, unless "Without Google" is on |
 | O | be anybody on the internet | a stranger who makes accounts or floods the service |
 | P | hold the locked phone | a thief |
 | U | hold the unlocked phone for a while | a flatmate |
@@ -51,6 +52,7 @@ Contents of messages, files, calls, vault and backup; who talks to whom; the acc
 | 25 | Getting old files out of somebody's phone | C, N | a phone sends an old file again only to a member of the chat it belongs to, who names the message and the checksum; not for photos to be seen once, deleted messages, or people who left or are blocked; 200 files or 1 GB a day for each person | a member can fetch again what they once received. Asking shows the others that this phone no longer has the file |
 | 26 | An invitation on its way through the clipboard | S | somebody without the app touches "Get the app", which copies the invitation; the app looks into the clipboard only on its first page and only as long as there is no account, takes nothing but an invitation of its own service, shows whose it is before anybody is connected, and empties the clipboard afterwards. Android shows that the app has read it | the app in front in between (a keyboard, for example) can read it too; an invitation is good for one person and 7 days, and who came with it is shown |
 | 27 | A false copy of the app | N | every version has the same signing key, and Android refuses an update with another one; the website and the invitation lead to the same file | the first installation: whoever gets the file from elsewhere has only its certificate (docs/DEPLOYMENT_GUIDE.md) to compare; whoever holds the GitHub account can put another file there |
+| 28 | Google learning from the wake-up signal | G | the signal is empty and always the same; the service sends at most one until the phone has come; no analytics and no delivery reports of Firebase are built in; "Without Google" removes the address from the service | Google sees that this phone was woken, and when. It may guess from the times when somebody is written to |
 
 ## Not covered
 
