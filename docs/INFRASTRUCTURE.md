@@ -6,6 +6,7 @@
 | Website | GitHub Pages | nothing |
 | Builds, deployment and downloads | GitHub Actions and Releases | a GitHub account |
 | Map pictures and place search | OpenStreetMap, only when "Maps" is on | nothing |
+| A person's own encrypted copy | Google Drive, only when that person switches it on | that person's Google account |
 | Waking a phone | Google's Firebase Cloud Messaging, only an empty signal | the Maintainer's free Firebase project (secrets `FCM_KEY`, `GOOGLE_SERVICES`) |
 
 There is no other server: no machine at home, no database server, no media server, no domain needed. The service answers on a `workers.dev` address that is written into `brand.properties` and built into the app.
@@ -50,6 +51,6 @@ Old photos and videos live on the phones. If one phone has lost a file, it asks 
 
 ## Backups
 
-The service: every day the workflow `backup.yml` saves a backup that the service has locked to the owner's public key (`BACKUP_KEY`, RSA-OAEP 3072 with AES-256-GCM); it holds accounts, phones and their public keys, invitations and game scores, not messages or files. `cloud/recovery.mjs` opens and restores it, and `scripts/recover.sh` / `scripts/recover.ps1` put a lost service back from nothing (see the deployment guide, "Recovery"). Tested in `cloud/test/recovery.test.ts` against a service on the build computer.
+The service: **there is no backup yet**, because the repository secrets `ADMIN_TOKEN` and `BACKUP_KEY` are missing and the workflow `backup.yml` has never run (25 December 2026). Once both are set, it saves one every day that the service has locked to the owner's public key (`BACKUP_KEY`, RSA-OAEP 3072 with AES-256-GCM); it holds accounts, phones and their public keys, invitations and game scores, not messages or files. `cloud/recovery.mjs` opens and restores it, and `scripts/recover.sh` / `scripts/recover.ps1` put a lost service back from nothing (see the deployment guide, "Recovery"). Tested in `cloud/test/recovery.test.ts` against a service on the build computer, the first script also from start to end with stand-ins (`recover.test.ts`).
 
-The phones: every phone keeps its own chats and can make an encrypted backup (daily when switched on). When the service no longer knows an account (lost without a backup), the phone offers "Open a new account with these chats": the chats, contacts and groups stay, and contacts learn the new account by themselves because the safety code stays the same (tested in `MovedTest`). Contacts with an older app have to connect again.
+The phones: every phone keeps its own chats and can make an encrypted backup (daily when switched on), into a folder or into the hidden part of the person's own Google Drive (see [SECURITY_ARCHITECTURE](SECURITY_ARCHITECTURE.md#the-copy-in-google-drive)). When the service no longer knows an account (lost without a backup), the phone offers "Open a new account with these chats": the chats, contacts and groups stay, and contacts learn the new account by themselves because the safety code stays the same (tested in `MovedTest`). Contacts with an older app have to connect again.

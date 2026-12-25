@@ -72,6 +72,37 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A sheet or a question holds more than the screen shows: a small phone, the largest text, many people who ask to join | the last button lay below the edge and could not be reached; now what does not fit scrolls | `PagesEdgesTest.theLastButtonOfALongSheetIsReached` |
 | The app says something while a sheet is open: "Copied" on the page of a group's link, or that something did not work | the words stood at the bottom of the page, behind the sheet, and nobody saw them; now the sheet shows them as well | `PagesEdgesTest.whatIsSaidWhileASheetIsOpenIsSeen` |
 
+## Found by reading, in the second review of the features
+
+| Case | What happened before, or what holds | Closed by |
+|---|---|---|
+| Several files are put into the vault and one of them cannot be read | the rest stayed outside, nothing said which, and a second try doubled the first ones; now each goes for itself and the number that failed is said | `ProofsVaultTest.oneFileThatCannotBeReadDoesNotStopTheOthers` |
+| A picture of the vault's own camera cannot be put in | it held up every later one and doubled the earlier ones at each opening | `ProofsVaultTest.whatWaitsForTheVaultGoesInOnce` |
+| A note in the vault cannot be saved, the phone is full | the app ended, or the page closed without the note; now it is said, and going back asks first | `ProofsVaultTest.aNoteThatCannotBeSavedIsSaidAndStays` |
+| A file breaks off inside the vault | it was called a missing connection, and the vault has none | `ProofsVaultTest.aReadableCopyThatFailsHalfWayIsRemoved` |
+| The app's own code is typed on a full phone | the app ended at every try and nobody could open it; now it says that the phone is full | `LockTest.aFullPhoneIsSaidAtTheLock` |
+| A chat is deleted on one phone of a person with two | the other phone only emptied it; its row, lists and reminders stayed | `LinkedEdgesTest.aChatDeletedOnOnePhoneIsDeletedOnTheOther` |
+| A group is emptied on one phone while the person is still in it | the group stays on both | `LinkedEdgesTest.aGroupIsNeverTakenOffTheOtherPhoneWhileOneIsInIt` |
+| A place, a poll, a card, a date or an invitation to a game that nobody fetched in thirty days | it stayed "sent" for ever; now it says "Not sent" as words do | `TalkTest.notDeliveredInThirtyDays` |
+| Somebody moves far over the map without changing the zoom | every square was kept until memory ended; now only those around | `PlaceEdgesTest.aMapKeepsOnlyWhatLiesAround` |
+| The map cannot be reached | it stayed grey without a word and never came by itself | `PlaceEdgesTest.aMapThatCannotBeReachedSaysSoAndComesLater` |
+| The copy to Google Drive waits for Wi-Fi, then mobile data is allowed | the new job stood behind the one that still waited for Wi-Fi | `CloudPageTest.oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed` |
+| The phone's clock was years ahead at the last backup and is right again | no warning for years, the last backup lay in the future | `BackupsTest.whatCountsAsStopped` |
+| The app was stopped by force, or reminders came with a backup | their alarms were not set until something was changed; now they are set as soon as the app runs | `StartEdgesTest.aReminderHasItsAlarmAgainWhenTheAppStarts`; on a phone `proofs:alarm` |
+| The heart under a status is touched twice while the phone is busy: the first is sent, but the page has not looked again | a second heart went to the other person, and "Take back" took only one of them back; now a touch does what the button said, held against what is stored | `StatusEdgesTest.aTapBeforeThePageHasLookedAgainGivesNoSecondHeart` |
+| "Send" is touched twice as a habit: a place, a drawing, a card, an event, a new group | the page slid away for a quarter of a second and still took touches, while the work was done already: the same went twice; now a page on its way out takes no touches | `ChatEdgesAppTest.aDoubleTapOnSendMakesOneEvent` |
+| Two touches on "Send" of a card, an event or a poll before the page is drawn again | nothing held the second one back; now each goes once, and the button shows that it works | `ChatEdgesAppTest.twoTouchesOnSendMakeOneCard` |
+| Somebody was called back to a table, and the game ends before they come | "The others are waiting for you" stayed up to an hour | `TableEdgesTest.aCallBackGoesWhenTheGameIsOver` |
+| An answer from a notification cannot be kept, the phone is full | it said "You can no longer write in this chat"; now it says that the phone is full | `SafetyAppTest.aMessageIsAnsweredFromTheNotification` |
+| A video call waits during another call, and Android was never asked for the camera | "End and answer" connected without a picture and without a word; now the page says so and leads to the settings | `CallTest.aWaitingVideoCallWithoutTheCameraSaysSo` |
+| Somebody looks into the service's storage while a message waits there | neither words nor file names nor the names of people are in it | `SafetyTest.theServiceHoldsNothingReadable` |
+| The page of a link is slow to give its picture, and the next message is written meanwhile | the words were seen by nobody for up to eight seconds and longer, and the second message went out before the first; now they wait four seconds at most, go without the picture, and in their order | `ChatRowsEdgesTest.aSlowPageNeitherKeepsWordsBackNorMixesThemUp` |
+| An answer to a status cannot go, because they are no longer connected or the phone is full | the words were gone; now they stand in the field again | `StatusEdgesTest.anAnswerThatCannotGoKeepsItsWords` |
+| The connection breaks while a phone gives the service its new weekly keys, above all after more than a month without one | the phone took them for given and tried again a week later, and threw away the old ones, which the service still gave to others: a first message written with those could not be opened and had to be asked for again; now the same keys are offered until the service has them, and the old ones stay a month longer | `EngineEdgesTest.newKeysAreOfferedUntilTheServiceHasThemAndOldOnesStayAMonth` |
+| Somebody is added to a group, or asks to come in with its link | the sleeping phone was woken and said nothing: who was added heard of the group with its first message, and who asked waited until an admin happened to open it; now both count and are told like a message, and read on one phone they are read on the other | `LinkedEdgesTest.beingAddedToAGroupIsReadOnBothPhonesAtOnce`, `NotifyLevelsTest.beingAddedAndAskingToJoinAreTold`, `JoinTest.anAdminLetsInWhoAskedWithTheLink` |
+| An event is called off, or moved to another time or place | only its card changed, somewhere above: a sleeping phone was not woken, nobody was told, and somebody could set out for a dinner that was off; now a line at the foot of the chat says it, counts like a message and is told like one | `TalkTest.anEventThatMovesOrIsCalledOffIsNews`, `NotifyLevelsTest.anEventThatIsCalledOffIsTold` |
+| A changed app sends words without end, or somebody pastes a long text full of bold words | the whole text was searched for addresses once for every bold word while the chat was being drawn: it stood still, at every opening again; now it is searched once, and what comes in is cut to what a message holds | `WordsTest.aLongTextFullOfBoldWordsIsDrawnAtOnce`, `EngineEdgesTest.wordsWithoutEndAreCutToWhatAMessageHolds` |
+
 ## A critic's look at every page
 
 | Case | What happens | Closed by |

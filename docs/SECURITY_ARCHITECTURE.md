@@ -79,7 +79,7 @@ Runs in Cloudflare's sandbox, checks and limits every request, keeps internet ad
 
 ## What the service and others learn
 
-The service: handles and random ids of accounts; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games and the scores between two people. Cloudflare, which runs it: the same, and its own request logs. Google, only when the copy in Google Drive is on: that this account uses the app, the size of the encrypted files and when they change. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
+The service: handles and random ids of accounts; the model name of each phone and the address under which Google wakes it; which account sends to which, when, and roughly how much; the internet address of a request while it is made; the day a phone was last there; moves in games and the scores between two people. Cloudflare, which runs it: the same, and its own request logs. Google, unless "Without Google" is on: that a phone was woken, and when. Google, when the copy in Google Drive is on: that this account uses the app, the size of the encrypted files and when they change. OpenStreetMap, only when "Maps" is on: the map area looked at, the text typed into the place search, and the phone's internet address. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Things that wait on the phone
 

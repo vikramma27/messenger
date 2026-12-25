@@ -82,6 +82,8 @@ class CloudPageTest {
         type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("cloud-wrong")
         type("482915"); rule.holds("the account is here") { e.me.value?.id == id }
         rule.see("Notifications"); assertTrue("the chats are here", rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("this phone goes on with the copy") { e.settings.value.attic }
+        assertTrue("with the same code and the same account at Google", rule.work { e.attic.known() })
+        note("Two wicks"); rule.work { bench.graph.attics.now(e) }; assertEquals("what is new goes there, too", 2, cloud.names("chats-").size)
     }
 
     @Test fun whoForgotTheCodeTypesTheKey() {
@@ -121,6 +123,18 @@ class CloudPageTest {
         enter(); note("Lamp oil"); photo(4); connect()
         assertEquals("the chats are there", 1, cloud.names("chats-").size); assertEquals("the photo waits", 0, cloud.names("f-").size); assertTrue(rule.work { e.attic.due() })
         rule.tap("Photos and files over mobile data"); rule.holds("now it goes") { cloud.names("f-").size == 1 && e.attic.now.value == null }; assertFalse(rule.work { e.attic.due() })
+    }
+
+    /** However often the copy is asked for without Wi-Fi: one job waits for it. And once mobile data is allowed, none waits for Wi-Fi in front of it. */
+    @Test fun oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed() {
+        network(android.net.ConnectivityManager.TYPE_MOBILE)
+        enter(); note("Lamp oil"); photo(4); connect()
+        fun jobs() = rule.work { androidx.work.WorkManager.getInstance(bench).getWorkInfosForUniqueWork(app.relay.work.Attics.MORE).get().filter { !it.state.isFinished } }
+        repeat(3) { rule.work { assertFalse("the photo waits", bench.graph.attics.now(e)) } }
+        assertEquals("one that waits for Wi-Fi", listOf(androidx.work.NetworkType.UNMETERED), jobs().map { it.constraints.requiredNetworkType })
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.KEEP); assertEquals("the regular round adds none", 1, jobs().size)
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.REPLACE)
+        assertEquals("only the one that takes any network", listOf(androidx.work.NetworkType.CONNECTED), jobs().map { it.constraints.requiredNetworkType })
     }
 
     @Test fun switchedOffItStaysOrGoes() {

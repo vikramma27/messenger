@@ -200,6 +200,45 @@ def fingerprint():
     finally:
         sh('locksettings clear --old 1111', ok=False)
 
+# ---- a phone that is opened, and one whose app was stopped
+
+def fold():
+    """534: a phone that opens while something is being written: both pages side by side, the words stay, also after closing it."""
+    before = sh('wm size').split()[-1], sh('wm density').split()[-1]
+    half = 'Half a sentence before the phone is opened'
+    home(A); tap('Contact', exact=True); emu.write('Message', half); see(half)
+    try:
+        sh('wm size 1768x2208; wm density 320'); time.sleep(4) # 884 dp wide: room for the list (it ends at 441 dp) beside the chat
+        field = see(half, 20)[3]; shot('p-unfolded')
+        assert field[0] > 870, f'the chat does not stand on the right: {field}'
+        assert any(n[3][2] < 890 and 'Contact' in (n[1], n[2]) for n in emu.nodes()), f'the list does not stand beside the chat: {words()}'
+    finally:
+        sh(f'wm size {before[0]}; wm density {before[1]}'); time.sleep(4)
+    see(half, 20); shot('p-folded'); tap('Send', exact=True)
+    home(B); tap('Local User', exact=True); see(half, 30)
+
+def _alarm():
+    """Whether Android holds an alarm of B for what is due. Its lists of past alarms do not count."""
+    return bool(re.search(r'#\d+: Alarm\{[^}\n]*' + re.escape(B) + r'\}\s*tag=\S*DueReceiver', sh('dumpsys alarm', ok=False)))
+
+def alarm():
+    """Android drops the alarms of an app that is stopped by force. Once it is opened again, a reminder has its alarm again."""
+    from album import hold, press
+    e2e.say(A, 'Contact', 'The boat leaves at noon')
+    home(B); tap('Local User', exact=True); see('The boat leaves at noon', 30); hold('The boat leaves at noon'); press('Remind me'); tap('In 1 hour'); time.sleep(3)
+    assert _alarm(), 'no alarm was set for the reminder'
+    _stop(); assert not _alarm(), 'the alarm outlived the stop: this step proves nothing on this Android'
+    front(B); time.sleep(8); assert _alarm(), 'after the stop the reminder has no alarm any more'
+
+def sounds():
+    """Android finds the sounds of the app by their names, which the shrinker does not see used: they must still stand in the finished app."""
+    import glob, zipfile
+    names = zipfile.ZipFile(e2e.REL).read('resources.arsc')
+    want = [os.path.basename(f)[:-4] for f in glob.glob(os.path.join(os.path.dirname(__file__), '../../android/app/src/main/res/raw/*.ogg')) if re.match(r'[vr]_|turn', os.path.basename(f))]
+    gone = [n for n in want if n.encode() not in names and n.encode('utf-16-le') not in names]
+    assert len(want) >= 17 and not gone, f'{len(want)} sounds, not in the finished app: {gone}'
+    print('sounds of the channels:', sorted(set(re.findall(r'android\.resource://' + re.escape(A) + r'/raw/\w+', sh('dumpsys notification', ok=False)))))
+
 # ---- what lies on the phone
 
 def _bytes(path):

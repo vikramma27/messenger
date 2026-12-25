@@ -87,7 +87,7 @@ class DueReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val done = goAsync()
         c.graph.scope.launch {
-            withTimeoutOrNull(8_500) {
+            try { withTimeoutOrNull(8_500) {
                 val e = c.graph.ready()
                 Timers.remind(c, e)
                 if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
@@ -99,8 +99,7 @@ class DueReceiver : BroadcastReceiver() {
                     delay(1_200)
                 }
                 Timers.plan(c, e)
-            }
-            done.finish()
+            } } finally { done.finish() } // whatever went wrong: without this word Android calls the whole app stuck
         }
     }
 }

@@ -18,8 +18,12 @@ import app.relay.core.LinkCard
 import app.relay.core.Media
 import app.relay.core.json
 import app.relay.core.unb64
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -40,6 +44,8 @@ object WebCard {
     @Volatile internal var local = false
     /** Only for tests: answers instead of the web. */
     @Volatile internal var stand: ((String) -> LinkCard?)? = null
+    /** Only for tests: the way of a page's picture to the service. */
+    @Volatile internal var pictures: (suspend (String) -> String?)? = null
 
     private fun inside(a: InetAddress) = !local && (a.isAnyLocalAddress || a.isLoopbackAddress || a.isLinkLocalAddress || a.isSiteLocalAddress || a.isMulticastAddress ||
         a.address.let { it.size == 16 && (it[0].toInt() and 0xfe) == 0xfc || it.size == 4 && it[0].toInt() == 100 && (it[1].toInt() and 0xc0) == 64 })
@@ -82,9 +88,13 @@ object WebCard {
         }.getOrNull()
     }
 
-    /** The picture of the card goes with the message; without it, the card goes alone. */
-    suspend fun finish(card: LinkCard, picture: String?, media: Media): LinkCard =
-        if (picture == null) card else withContext(Dispatchers.IO) { runCatching { upload(picture, media) }.getOrNull() }?.let { card.copy(image = it) } ?: card
+    /** The picture of the card goes with the message; without it, or when it takes too long, the card goes alone: words never wait for a slow page. */
+    suspend fun finish(card: LinkCard, picture: String?, media: Media): LinkCard = if (picture == null) card else withContext(Dispatchers.IO) {
+        val way = aside.async { runCatching { pictures?.let { it(picture) } ?: upload(picture, media) }.getOrNull() }
+        withTimeoutOrNull(PATIENCE) { way.await() }.also { way.cancel() }?.let { card.copy(image = it) } ?: card
+    }
+    private val aside = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val PATIENCE = 4_000L
 
     internal fun parse(url: String, html: String): LinkCard? {
         val title = named(html, "og:title", "twitter:title") ?: Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(html)?.groupValues?.get(1)?.takeIf(String::isNotBlank) ?: return null
