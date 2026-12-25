@@ -331,6 +331,8 @@ fun links(text: String) = WEB.findAll(text)
 private fun form(sign: String) = Regex("""(?<![\p{L}\p{N}$sign])$sign(?=\S)[^$sign\n]+(?<=\S)$sign(?![\p{L}\p{N}$sign])""")
 private val FORMS = listOf(form("""\*""") to SpanStyle(fontWeight = FontWeight.Bold), form("_") to SpanStyle(fontStyle = FontStyle.Italic), form("~") to SpanStyle(textDecoration = TextDecoration.LineThrough), form("`") to SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
 private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
+/** Where a text is bold, slanted, struck or code, never inside one of its addresses ([web]). */
+internal fun forms(text: String, web: List<IntRange>): List<Pair<IntRange, SpanStyle>> = FORMS.flatMap { (form, look) -> form.findAll(text).map { it.range to look }.filter { (r, _) -> links(text).none { it.range.first < r.last && r.first < it.range.last } } }
 
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
@@ -350,11 +352,7 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
             }
             append(text.substring(at))
             mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
-            for ((form, look) in FORMS) form.findAll(text).forEach { f ->
-                if (links(text).any { it.range.first < f.range.last && f.range.first < it.range.last }) return@forEach // never inside an address
-                addStyle(look, f.range.first + 1, f.range.last)
-                addStyle(HIDDEN, f.range.first, f.range.first + 1); addStyle(HIDDEN, f.range.last, f.range.last + 1)
-            }
+            for ((f, look) in forms(text, links(text).map { it.range }.toList())) { addStyle(look, f.first + 1, f.last); addStyle(HIDDEN, f.first, f.first + 1); addStyle(HIDDEN, f.last, f.last + 1) }
             if (kept != null) {
                 val head = text.indexOf('\n') // the first line of a longer note is its name
                 if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)

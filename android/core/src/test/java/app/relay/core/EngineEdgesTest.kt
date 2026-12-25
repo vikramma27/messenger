@@ -259,6 +259,21 @@ class EngineEdgesTest {
         assertFalse(a.e.dao.message(g)!!.deleted)
     }
 
+    /** Another app can send words without end; a chat that holds them could hardly be drawn any more. */
+    @Test fun wordsWithoutEndAreCutToWhatAMessageHolds() = runBlocking {
+        val (a, b) = pair()
+        val long = "*a* ".repeat(10_000)
+        b.sends(Text(long, reply = Quote("nothing", b.id, long.take(20_000)), mentions = List(600) { Mention(a.id, 0, 1) }), a)
+        until("it came") { a.e.dao.latest(b.id, 5).any { it.message.body.startsWith("*a*") } }
+        val m = a.e.dao.latest(b.id, 5).first { it.message.body.startsWith("*a*") }.message
+        assertEquals(Chats.MAX_TEXT, m.body.length)
+        assertEquals("the words it answers", 140, json.decodeFromString(Quote.serializer(), m.reply).text.length)
+        assertEquals(500, json.decodeFromString(Extra.serializer(), m.extra).mentions.size)
+        b.sends(EditText(m.guid, "b$long"), a)
+        until("the edit came") { a.e.dao.message(m.guid)!!.edited > 0 }
+        assertEquals(Chats.MAX_TEXT, a.e.dao.message(m.guid)!!.body.length)
+    }
+
     @Test fun aStatusComesFromAContactAndNotThroughAGroup() = runBlocking {
         val (a, b) = pair(); val c = person("Player"); befriend(b, c)
         val group = b.e.chats.createGroup("Family group", listOf(a.id, c.id))
