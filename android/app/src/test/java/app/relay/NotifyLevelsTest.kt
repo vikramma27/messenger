@@ -13,6 +13,7 @@ import app.relay.core.Event
 import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.Later
+import app.relay.core.Meet
 import app.relay.core.Message
 import app.relay.core.Phone
 import app.relay.core.Preview
@@ -97,6 +98,31 @@ class NotifyLevelsTest {
             assertNotNull("$what has a version for the locked screen", p)
             assertFalse("$what on the locked screen: ${p!!.text()}", p.text().contains("Host") || p.text().contains(words))
         } else assertFalse("$what is public, so it holds nothing: $t", t.contains("Host") || t.contains(words))
+    }
+
+    /** Only the card in the chat changed, and somebody set out for a dinner that had been called off. */
+    @Test fun anEventThatIsCalledOffIsTold() {
+        val dinner = Meet("Dinner", System.currentTimeMillis() + 86_400_000)
+        val m = rule.work { e.save { it.copy(preview = Preview.ALL) }; b.e.chats.sendMeet(e.me.value!!.id, dinner) }
+        waitFor("the event") { shown(b.id)?.text()?.contains("Event: Dinner") == true }
+        rule.work { e.chats.read(b.id) }
+        waitFor("read") { shown(b.id) == null }
+        rule.work { b.e.chats.changeMeet(b.e.dao.message(m)!!, dinner.copy(off = true)) }
+        waitFor("told") { shown(b.id)?.text()?.contains("Called off: Dinner") == true }
+        rule.tap("Host"); rule.see("Host called off \u201cDinner\u201d"); rule.shot("event-called-off")
+    }
+
+    /** Only a line in the chat said it: who had been added knew nothing of it, and who asked to come in waited for an admin who knew nothing either. */
+    @Test fun beingAddedAndAskingToJoinAreTold() {
+        rule.work { e.save { it.copy(preview = Preview.ALL) } }
+        val g = rule.work { b.e.chats.createGroup("Circle", listOf(e.me.value!!.id)) }
+        waitFor("added") { shown(g)?.text()?.let { "Added you to the group" in it && "Circle" in it } == true }
+        val own = rule.work { e.chats.createGroup("Walkers", listOf(b.id)) }
+        val c = rule.work { relay.join("Third", "third_one") }
+        try {
+            rule.work { c.e.joins.ask(e.joins.make(own), "From the school") }
+            waitFor("somebody waits") { shown(own)?.text()?.let { "Asks to join the group" in it && "Third" in it } == true }
+        } finally { c.close() }
     }
 
     @Test fun everyKindAtEveryLevel() {
