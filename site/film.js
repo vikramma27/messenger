@@ -221,9 +221,9 @@ function start() {
     at.railY = Math.max(92, H * (wide ? .125 : .13)); at.pitch = flags[0].offsetWidth; at.rail = at.pitch * flags.length;
     hint.style.top = `${at.sign.y + FOOT * R - R * .14 - 40}px`;
     const e = box(end, act.finale.hold), F = Math.min((e.y - (H < 560 ? 20 : 100)) / 2.35, W * .28, 260); at.end = { x: W / 2, y: e.y - F * .3 - FOOT * F, R: F };
-    at.spine = Math.max(13, wide ? parseFloat(getComputedStyle(root).fontSize) * 0 + W * .045 : 13);
+    at.spine = Math.max(13, wide ? W * .045 : 13);
     for (const l of glyphs) l.x = l.s.offsetLeft + l.s.offsetWidth / 2;
-    credits.forEach(li => { li.at = li.offsetTop + act.roll.el.offsetTop * 0 + li.offsetHeight / 2; });
+    credits.forEach(li => { li.at = li.offsetTop + li.offsetHeight / 2; });
   }
 
   // ---- moving things: only what changed is written
@@ -292,7 +292,7 @@ function start() {
   // ---- what the words and pictures of each act do
   const show = {
     overture(p, t) {
-      const k = part(p, .12, .5), s = at.sign, P = pose; const h = act.overture.hold;
+      const k = part(p, .12, .5), s = at.sign, P = pose, h = act.overture.hold;
       hung.forEach((e, i) => { const x = e.offsetLeft + e.offsetWidth / 2 + word.offsetLeft, j = clamp(Math.round((x + 80) / (W + 160) * N), 1, N - 2), born = out(part(t, .75 + i * .06, 1.75 + i * .06)), b = alive && p < .1 ? bend[nearX(P, x)] : 0;
         put(e, `translate(${(x - s.x) * k * 1.5}px,${(1 - born) * 190 + b + (H * .5) * k * k}px) rotate(${(Math.sin(t * 1.1 + i * .8) * .9 + b * .22 + (1 - born) * (i % 2 ? 13 : -13)).toFixed(2)}deg) scale(${1 + k * 1.3})`, born * (1 - k)); });
       const o = $('.opening', h); put(o, `translateY(${k * H * .3}px)`, 1 - part(p, .05, .3)); o.style.pointerEvents = p > .2 ? 'none' : '';
@@ -381,7 +381,7 @@ function start() {
   root.addEventListener('pointerleave', () => { aim = null; hand = null; });
 
   // ---- the running film
-  let y = scrollY, rush = 0, before = 0, stirred = 0, odd = false, born = 0, now = 'overture', enter = 0, slow = 0, counted = 0, frontUsed = false, rung = false, opened = false;
+  let y = scrollY, rush = 0, before = 0, stirred = 0, odd = false, born = 0, now = 'overture', enter = 0, slow = 0, counted = 0, frontUsed = false, rung = false;
   function stir() { stirred = performance.now(); }
   addEventListener('scroll', stir, { passive: true });
 
@@ -442,7 +442,6 @@ function start() {
     bar.classList.toggle('away', y > H * .6 && rush > .02 || (bar.classList.contains('away') && rush > -.02 && y > H * .6));
     float.classList.toggle('on', y > acts[1].top && y < act.getting.top - H * .5);
     for (let i = wait.length - 1; i >= 0; i--) if (wait[i].getBoundingClientRect().top < H * .84) { wait[i].classList.remove('wait'); wait.splice(i, 1); }
-    if (!opened) opened = true;
   }
 
   // ---- getting about: a link leads to the moment its scene stands
