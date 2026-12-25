@@ -171,6 +171,19 @@ fun Rule.write(label: String, text: String) {
 /** Everything readable on screen, for messages and checks. */
 fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { listOf("[$it]") }.orEmpty() + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map { "($it)" } }.distinct().joinToString(" | ")
 
+/**
+ * What somebody stumbles over who does not see the screen, or whose finger is not exact: something to touch, or to write in, that has no
+ * name to be read out, or that is smaller than 24 dp to either side (Compose widens the place that takes the finger to 48 dp by itself).
+ */
+fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+    val c = n.config; val dp = n.layoutInfo.density.density
+    val name = c.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") + c.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } +
+        c.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() + c.getOrNull(SemanticsActions.OnClick)?.label.orEmpty()
+    val w = (n.size.width / dp).toInt(); val h = (n.size.height / dp).toInt()
+    val at = n.boundsInRoot.let { "at ${(it.left / dp).toInt()},${(it.top / dp).toInt()} dp" }
+    if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
+}
+
 fun Rule.shot(name: String) { waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }
 
 /** Stands in for Google: whether Play services and the project are there, and this phone's address. */

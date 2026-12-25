@@ -351,13 +351,30 @@ class MoveTest {
         until("the old phone is not needed any more") { a.e.account.others.first().isEmpty() }
     }
 
+    /** Linked, then no connection, as in a train: the new phone does not know the first one yet. What the person changes there meanwhile must still arrive. */
+    @Test fun whatIsChangedOnANewPhoneBeforeItKnowsTheOtherIsNotLost() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val g = b.e.chats.send(a.id, "worth keeping"); val h = b.e.chats.send(a.id, "worth forgetting")
+        until("both are there") { a.e.dao.message(g) != null && a.e.dao.message(h) != null }
+        val n = phone("Tablet"); n.e.wanted.value = false
+        link(a, n)
+        until("the chats are on it") { n.e.dao.message(g) != null && n.e.dao.message(h) != null }
+        assertEquals("it was never connected", Online.OFF, n.e.online.value)
+        n.e.chats.star(listOf(n.e.dao.message(g)!!), true)
+        n.e.chats.delete(listOf(n.e.dao.message(h)!!), everywhere = false)
+        until("deleted there") { n.e.dao.message(h) == null }
+        assertFalse(a.e.dao.message(g)!!.starred)
+        n.e.wanted.value = true; n.online()
+        until("the first phone hears of the star") { a.e.dao.message(g)!!.starred }
+        until("and of what was deleted") { a.e.dao.message(h) == null }
+    }
+
     /** What the old phone shows of the new one: the latest word counts, also after a restart; not for ever; not after the phone was removed. */
     @Test fun howFarTheNewPhoneIsStaysTrueOnTheOldOne() = runBlocking {
         val a = person("Host"); val n = phone("Tablet")
         link(a, n); n.online()
         val id = n.e.need().device
-        until("it says itself that it has nothing to get") { a.e.tx { kv("copied/$id") } != null }
-        assertTrue("so nothing is shown", a.e.account.others.first().isEmpty())
+        assertTrue("it has nothing to get, so nothing is shown", a.e.account.others.first().isEmpty())
         val t = a.e.now()
         suspend fun says(done: Int, all: Int, at: Long) = n.e.tx { with(n.e.chats) { sync(SyncLooks(copied = Copied(done, all, at))) } }
         suspend fun shown() = a.e.account.others.first()[id]

@@ -525,7 +525,7 @@ class Engine(
         var people = to
         val gone = ArrayList<String>()
         // A phone that was just linked, or was away while another one was: that one gets its copy as well.
-        if (chat != null && !account.known && tx { devices(m.id).none { it.device != m.device } }) account.knowDevices()
+        if ((chat != null || m.id in to) && !account.known && tx { devices(m.id).none { it.device != m.device } }) account.knowDevices()
         repeat(6) {
             val asked = people
             people = people.filter { reach(it) }

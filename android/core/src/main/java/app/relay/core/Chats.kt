@@ -428,7 +428,8 @@ class Chats internal constructor(private val e: Engine) {
     /** News for this person's other phones only. */
     internal fun Tx.sync(body: Content) {
         val me = e.need().id
-        if (devices(me).isNotEmpty()) with(e) { post(body, listOf(me)) }
+        // Not asked yet since the connection came, or none there: a phone linked a moment ago does not know the other one. It waits and asks first (see [Engine.push]).
+        if (devices(me).isNotEmpty() || !e.account.known) with(e) { post(body, listOf(me)) }
         else with(e.account) { missed(me, e.need().device, e.now(), newId(), Packet(newId(), e.now(), body)) }
     }
 

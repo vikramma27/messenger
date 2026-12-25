@@ -265,7 +265,8 @@ class TourTest {
         )
         listOf("privacy", "chats", "notifications", "calls", "delivery", "assistant", "look", "storage", "about").forEach { pages["settings-$it"] = Page.Settings(it) }
         val bad = ArrayList<String>()
-        fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
+        val hard = LinkedHashSet<String>()
+        fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); rule.stumbles().forEach { hard += "$name: $it" }; println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
         val nav = rule.activity.nav!!
         Spot.entries.forEach { s -> page("tab-${s.name.lowercase()}") { nav.home(); nav.tab = s }; rule.see("You") } // one's own picture is at every place
         pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
@@ -282,6 +283,7 @@ class TourTest {
         call("group", group = true) { stage = Stage.ON; since = 1; muted = true; seats[0].place = Place.ON }
         call("over") { stage = Stage.OVER; note = "No answer" }
         if (bad.isNotEmpty()) throw AssertionError("${bad.size} pages failed:\n" + bad.joinToString("\n\n"))
+        if (hard.isNotEmpty()) throw AssertionError("${hard.size} things without a name or too small to touch:\n" + hard.joinToString("\n"))
     }
 
     /** An account with a bit of everything. Returns the group. */
