@@ -201,6 +201,31 @@ def comes(text, due):
     see(text, max(due - int(sh('date +%s')), 0) + 120); over = int(sh('date +%s')) - due
     print(f'arrived {over} s after its time'); assert over >= -2, 'it came before its time'
 
+def asleep():
+    """Google's wake-up signal (needs the two secrets): no permanent notification; A in the background, the phone in Doze, and a
+    message and a call from B still arrive. Then nothing permanent is left in the notification panel."""
+    lasting = lambda: sh(f"dumpsys notification --noredact | grep -c 'Ready to receive'", ok=False).strip() or '0'
+    front(A); time.sleep(4)
+    if lasting() != '0': raise AssertionError('the permanent notification is there: is the wake-up signal set up?')
+    sh('input keyevent 3'); time.sleep(25) # A is left; its line closes after a short while
+    home(B); tap('Local User', exact=True); time.sleep(1); write('Message', 'Sent while you slept')
+    print(sh('dumpsys battery unplug; dumpsys deviceidle force-idle', ok=False)); t = time.time()
+    tap('Send', exact=True)
+    while 'Sent while you slept' not in sh('dumpsys notification --noredact', ok=False):
+        if time.time() - t > 60: raise AssertionError('no notification of the message on the sleeping phone')
+        time.sleep(0.5)
+    print(f'message shown after {time.time() - t:.1f}s (Doze: {sh("dumpsys deviceidle get deep", ok=False).strip()})')
+    sh('dumpsys deviceidle force-idle'); t = time.time()
+    tap('Voice call'); time.sleep(0.5)
+    while 'android.callType' not in sh('dumpsys notification --noredact', ok=False):
+        if time.time() - t > 30: raise AssertionError('the sleeping phone did not ring')
+        time.sleep(0.3)
+    print(f'rings after {time.time() - t:.1f}s'); shot('a-asleep-ringing')
+    callpage(B); press('End'); time.sleep(4)
+    print('after the call:', sh("dumpsys notification --noredact | grep -c 'android.callType'", ok=False).strip(), 'call notifications')
+    sh('dumpsys deviceidle unforce; dumpsys battery reset')
+    if lasting() != '0': raise AssertionError('a permanent notification came back')
+
 def later():
     """A message for in some minutes; the app is left and Android may end it; the message must arrive, at its time."""
     home(A); tap('Contact'); write('Message', 'This was written a while ago'); tap('Send later', exact=True); time.sleep(1.5); shot('a-later-sheet'); print(words()[-14:])

@@ -28,7 +28,8 @@ data class Settings(
     val ringTone: String = "loom",
     val messageRound: Int = 0, // goes up with every new sound: Android wants a new channel for it
     val groupRound: Int = 0,
-    val stayConnected: Boolean = true,
+    val stayConnected: Boolean = true, // the app's own line, when Google does not wake this phone
+    val withoutGoogle: Boolean = false, // the person does not want Google's wake-up signal: the own line, with its quiet notification
     val sounds: Boolean = false, // in an open chat
     val missedLocked: Boolean = false, // a call came while the phone was not allowed to show it
     val callSaver: Int = 0, // calls use less data: 0 never, 1 on mobile data, 2 always

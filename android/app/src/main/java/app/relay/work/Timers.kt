@@ -80,7 +80,7 @@ class DueReceiver : BroadcastReceiver() {
                 if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
                     // Goes on by itself if these seconds are not enough.
                     WorkManager.getInstance(c).enqueueUniqueWork("due", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<Check>().build())
-                    e.wanted.value = true
+                    c.graph.delivery.hold(10_000)
                     e.upkeep()
                     e.kick()
                     delay(1_200)

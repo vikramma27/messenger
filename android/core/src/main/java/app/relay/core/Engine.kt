@@ -106,6 +106,12 @@ class Engine(
     /** Connected while somebody wants it: the app is open, or the background service runs. */
     val wanted = MutableStateFlow(false)
 
+    /** What the service said when this line opened: it can wake this phone through Google. Null: not said yet. */
+    val wakeKnown = MutableStateFlow<Boolean?>(null)
+
+    /** Everything that waited for this phone has come over the open line ("idle"); false again with the next line. */
+    val caughtUp = MutableStateFlow(false)
+
     /** The chat on screen, so its messages are read at once and raise no notification. */
     val open = MutableStateFlow<String?>(null)
 
@@ -226,6 +232,9 @@ class Engine(
         return s.token
     }
 
+    /** Tells the service where Google can wake this phone, or (null) that it must not. Throws [Refused] or [IOException]. */
+    suspend fun wakeAt(address: String?) { if (address == null) net().noWake() else net().wakeAt(address) }
+
     /** Try again now: the network came back or the person opened the app. */
     fun kick() { connectWake.trySend(Unit) }
 
@@ -238,6 +247,8 @@ class Engine(
             try {
                 val server = net().server
                 socket = net().connect()
+                caughtUp.value = false
+                wakeKnown.value = null
                 online.value = Online.ON
                 connects.update { it + 1 }
                 upkeep() // planned messages held while there was no connection
@@ -430,7 +441,7 @@ class Engine(
                 val plain = packet.toBytes()
                 fun copies(who: String, bytes: ByteArray) = devices(who).filter { who != m.id || it.device != m.device }.map {
                     val s = crypto.seal(m.id, m.device, who, it.device, bytes)
-                    Envelope(wire, who, it.device, it.registration, s.kind, s.body.std(), ttl = ttl)
+                    Envelope(wire, who, it.device, it.registration, s.kind, s.body.std(), ttl = ttl, wake = Wake.of(packet.body))
                 }
                 (people - held.toSet()).flatMap { copies(it, plain) } + if (chat == null) emptyList() else copies(m.id, packet.copy(chat = chat).toBytes())
             } ?: return@repeat

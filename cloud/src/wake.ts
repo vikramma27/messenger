@@ -1,0 +1,175 @@
+// Wake-up signals through Google's Firebase Cloud Messaging (HTTP v1). A phone without its own line open is told only
+// "wake up": no sender, no text, no kind. All wake-ups look the same to Google (same priority, lifetime and collapse key).
+// The phone then opens its own line and fetches. Used only when the secret FCM_KEY (a service account key file) is set.
+import { fault } from "./log.ts";
+import type { Store } from "./store.ts";
+
+export interface ServiceKey {
+  project: string;
+  email: string;
+  pem: string;
+  tokenUri: string;
+}
+
+/** The key file as Google gives it; null when it is missing or not such a file. */
+export function readKey(raw: string | undefined): ServiceKey | null {
+  if (!raw) return null;
+  try {
+    const j = JSON.parse(raw) as Record<string, unknown>;
+    const project = j.project_id, email = j.client_email, pem = j.private_key;
+    if (typeof project !== "string" || typeof email !== "string" || typeof pem !== "string" || !project || !email || !pem.includes("PRIVATE KEY")) return null;
+    const tokenUri = typeof j.token_uri === "string" && j.token_uri.startsWith("https://") ? j.token_uri : "https://oauth2.googleapis.com/token";
+    return { project, email, pem, tokenUri };
+  } catch {
+    return null;
+  }
+}
+
+/** Another wake-up for the same phone only after this long without the phone coming. */
+export const REWAKE_MS = 10 * 60_000;
+/** For a call (the sender says "urgent"), sooner. */
+export const URGENT_REWAKE_MS = 30_000;
+const FCM = "https://fcm.googleapis.com";
+const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+
+export type Outcome = "sent" | "dead" | "refused" | "later";
+
+const b64url = (b: Uint8Array | string): string => {
+  const bytes = typeof b === "string" ? new TextEncoder().encode(b) : b;
+  let s = "";
+  for (const x of bytes) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+export class Waker {
+  /** When each phone ("account|device") was last woken; forgotten when it comes. In memory only: no writes. */
+  private readonly woken = new Map<string, number>();
+  private access: { token: string; until: number } | null = null;
+  private signer: CryptoKey | null = null;
+  /** Counted for the meter test: requests to Google. */
+  sends = 0;
+  /** What happened last: for the operator's stats, never with an address. */
+  last: Outcome | "" = "";
+
+  private readonly key: ServiceKey | null;
+  private readonly store: Store;
+  private readonly later: (p: Promise<unknown>) => void;
+
+  constructor(key: ServiceKey | null, store: Store, later: (p: Promise<unknown>) => void) {
+    this.key = key;
+    this.store = store;
+    this.later = later;
+  }
+
+  get on(): boolean {
+    return this.key !== null;
+  }
+
+  /** The phone connected: the next wake-up may go when it is away again. */
+  came(account: string, device: number): void {
+    this.woken.delete(`${account}|${device}`);
+  }
+
+  forgetMemory(): void {
+    this.woken.clear();
+    this.access = null;
+  }
+
+  /**
+   * Something waits for this phone and its line is not open. [level]: 0 never wakes (signals that show nothing),
+   * 1 a message, 2 urgent (a call). At most one wake-up until the phone has come.
+   */
+  want(account: string, device: number, level: number): void {
+    if (!this.key || level <= 0) return;
+    const k = `${account}|${device}`;
+    const now = Date.now();
+    const last = this.woken.get(k) ?? 0;
+    if (last > 0 && now - last < (level >= 2 ? URGENT_REWAKE_MS : REWAKE_MS)) return;
+    const address = this.store.wakeAddress(account, device);
+    if (!address) return;
+    if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t > REWAKE_MS) this.woken.delete(x);
+    this.woken.set(k, now);
+    this.later(this.wake(account, device, address).catch((e: unknown) => fault("wake", e)));
+  }
+
+  private async wake(account: string, device: number, address: string): Promise<void> {
+    const o = await this.send(address);
+    this.last = o;
+    // A wrong or dead address is forgotten (only if it is still the one stored); the message waits for the periodic check.
+    if (o === "dead") this.store.dropWake(account, device, address);
+  }
+
+  /** One wake-up. Never throws for what Google answers. */
+  async send(address: string, validateOnly = false): Promise<Outcome> {
+    const key = this.key;
+    if (!key) return "refused";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = await this.token();
+      if (!token) return "refused";
+      this.sends++;
+      let r: Response;
+      try {
+        r = await fetch(`${FCM}/v1/projects/${encodeURIComponent(key.project)}/messages:send`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(validateOnly ? { validate_only: true } : {}),
+            message: { token: address, data: { w: "1" }, android: { priority: "HIGH", ttl: "86400s", collapse_key: "w" } },
+          }),
+        });
+      } catch {
+        return "later";
+      }
+      const text = await r.text().catch(() => "");
+      if (r.ok) return "sent";
+      if (r.status === 401 && attempt === 0) { this.access = null; continue; }
+      if (r.status === 404) return "dead"; // UNREGISTERED
+      // The body is always the same and valid, so INVALID_ARGUMENT is about the address; SENDER_ID_MISMATCH: it belongs to another project.
+      if (r.status === 400) return "dead";
+      if (r.status === 403) return text.includes("SENDER_ID_MISMATCH") ? "dead" : "refused";
+      if (r.status === 401) return "refused";
+      return "later"; // 429, 5xx: the message waits and the phone's own check gets it
+    }
+    return "later";
+  }
+
+  /** An access token for an hour, made from the service account key (RS256 JWT, WebCrypto). Null when Google refuses the key. */
+  async token(): Promise<string | null> {
+    const key = this.key;
+    if (!key) return null;
+    if (this.access && this.access.until > Date.now() + 60_000) return this.access.token;
+    try {
+      this.signer ??= await crypto.subtle.importKey("pkcs8", pemBytes(key.pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    } catch {
+      return null;
+    }
+    const iat = Math.floor(Date.now() / 1000);
+    const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const claims = b64url(JSON.stringify({ iss: key.email, scope: SCOPE, aud: key.tokenUri, iat, exp: iat + 3600 }));
+    const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", this.signer, new TextEncoder().encode(`${head}.${claims}`)));
+    let r: Response;
+    try {
+      r = await fetch(key.tokenUri, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: `grant_type=${encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion=${head}.${claims}.${b64url(sig)}`,
+      });
+    } catch {
+      return null;
+    }
+    if (!r.ok) return null;
+    const j = (await r.json().catch(() => ({}))) as { access_token?: unknown; expires_in?: unknown };
+    if (typeof j.access_token !== "string") return null;
+    const life = typeof j.expires_in === "number" ? j.expires_in : 3600;
+    this.access = { token: j.access_token, until: Date.now() + life * 1000 };
+    return j.access_token;
+  }
+}
+
+function pemBytes(pem: string): ArrayBuffer {
+  const body = pem.replace(/-----[A-Z ]+-----/g, "").replace(/\\n/g, "").replace(/\s+/g, "");
+  const s = atob(body);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out.buffer;
+}

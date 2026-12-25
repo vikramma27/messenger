@@ -46,7 +46,7 @@ import app.relay.core.Online
 import app.relay.core.Preview
 import app.relay.core.Settings
 import app.relay.core.Theme
-import app.relay.work.LinkService
+import app.relay.graph
 import app.relay.work.Notifier
 import app.relay.work.Tone
 import app.relay.work.tone
@@ -268,6 +268,8 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     val waiting by remember { a.dao.outboxFlow() }.collectAsStateWithLifecycle(0)
     val (access, seen) = rememberAccess()
     val battery = remember(seen) { access.battery }
+    val delivery = c.graph.delivery
+    val google by delivery.viaGoogle.collectAsStateWithLifecycle()
     var result by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     Card {
@@ -275,8 +277,14 @@ private fun DeliveryPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         if (waiting > 0) { Line(); Item(if (waiting == 1) "1 message is waiting" else "$waiting messages are waiting", "They leave by themselves as soon as there is a connection.", R.drawable.ic_schedule) }
     }
     Card {
-        Toggle("Stay connected", "Messages and calls arrive at once. Android shows a small permanent notification for it. Without it this phone looks for messages about every 15 minutes, and calls may not ring.", s.stayConnected, icon = R.drawable.ic_sync) { on -> set { it.copy(stayConnected = on) }; if (on) LinkService.start(c) else LinkService.stop(c) }; Line()
-        Item("Battery saving", if (battery) "Android lets the connection stay open." else "Android may cut the connection when the phone rests.", R.drawable.ic_battery_full, end = { if (!battery) Button("Allow", kind = Btn.TEXT, small = true) { access.askBattery() } }) { if (!battery) access.askBattery() else access.openDetails() }
+        if (delivery.possible) {
+            Toggle("Without Google", "Off: Google wakes this phone when something comes, and learns only that it was woken, not by whom or why. On: the app keeps its own line open, and a quiet notification stays.", s.withoutGoogle, icon = R.drawable.ic_sync) { on -> set { it.copy(withoutGoogle = on) } }
+            if (!google) Line()
+        }
+        if (!google) {
+            Toggle("Stay connected", "Messages and calls arrive at once. Android shows a small permanent notification for it. Without it this phone looks for messages about every 15 minutes, and calls may not ring.", s.stayConnected, icon = R.drawable.ic_sync) { on -> set { it.copy(stayConnected = on) } }; Line()
+            Item("Battery saving", if (battery) "Android lets the connection stay open." else "Android may cut the connection when the phone rests.", R.drawable.ic_battery_full, end = { if (!battery) Button("Allow", kind = Btn.TEXT, small = true) { access.askBattery() } }) { if (!battery) access.askBattery() else access.openDetails() }
+        }
     }
     Card {
         Item("Test the connection", result ?: "Asks the service for an answer and measures the time.", R.drawable.ic_speed, enabled = !busy, end = { if (busy) Spinner() }) {

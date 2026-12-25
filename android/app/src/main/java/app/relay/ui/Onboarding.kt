@@ -162,7 +162,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { asked = true; round++ }
-    val allowed = remember(seen, round) { listOf(access.notifications, access.fullScreen, access.battery, app.relay.work.Timers.exact(context)) }
+    // The battery exemption only for the app's own line: Google's wake-up signal reaches a resting phone without it.
+    val allowed = remember(seen, round) { listOf(access.notifications, access.fullScreen, access.battery || graph.delivery.possible && !e.settings.value.withoutGoogle, app.relay.work.Timers.exact(context)) }
     fun open(from: Int) = (from until 4).firstOrNull { !allowed[it] } ?: 4
     val at = if (station < 0) open(0) else station
     var before by remember { mutableStateOf<List<Boolean>?>(null) }

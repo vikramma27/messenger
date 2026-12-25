@@ -17,7 +17,7 @@ DIGESTS = {
 }
 # Addresses that name nobody.
 ALLOWED_MAIL = re.compile(
-    r"@users\.noreply\.github\.com$|^noreply@|^no-reply@|@(.+\.)?example(\.(com|org|net))?$|\.(invalid|test)$", re.I)
+    r"@users\.noreply\.github\.com$|^noreply@|^no-reply@|@(.+\.)?example(\.(com|org|net))?$|\.(invalid|test)$|\.iam\.gserviceaccount\.com$", re.I)
 # Licence texts of other people must be copied as written, with the addresses of their authors.
 MAIL_ALLOWED_IN = ("docs/licences/", "android/app/src/main/assets/licences.txt")
 MAIL = re.compile(r"\b([\w.+-]+)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[a-z]{2,})\b")

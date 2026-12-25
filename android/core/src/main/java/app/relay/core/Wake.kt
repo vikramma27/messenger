@@ -1,0 +1,22 @@
+package app.relay.core
+
+/**
+ * Whether a copy may wake the other phone through Google when its own line is closed (the service reads only this
+ * number, never what is inside): 0 never, 1 yes, 2 urgent. Signals that never show anything do not wake (typing,
+ * read marks, status, live moves): Android lowers the priority of an app whose wake-ups show nothing. What is not
+ * named here wakes, so that nothing that should arrive is left waiting.
+ */
+object Wake {
+    const val NEVER = 0
+    const val YES = 1
+    const val URGENT = 2
+
+    /** Call signals that only matter to phones already in the call; every other one rings, or stops the ringing everywhere. */
+    private val IN_CALL = setOf("offer", "answer", "ice", "state", "live", "small", "table", "muted", "camera")
+
+    fun of(body: Content): Int = when (body) {
+        is Receipts, is Typing, is Presence, is StorySeen, is PlaceMove, is MeetMove, is ProfileCard, is SyncContact, is Have, is Resend -> NEVER
+        is CallSignal -> if (body.what in IN_CALL) NEVER else URGENT
+        else -> YES
+    }
+}

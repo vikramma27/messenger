@@ -93,6 +93,8 @@ open class BenchGraph(app: Application, val phone: Phone, private val studio: Fa
     override fun openEngine(): Engine = phone.e
     override fun openVault() = Vault(File(phone.root, "vault"), secrets, { name, _ -> Room.databaseBuilder(app, VaultDb::class.java, File(phone.root, name).path).allowMainThreadQueries().build() }, { File(phone.root, it).delete() })
     override val calls by lazy { Calls(this, { studio }, outside) }
+    /** Google's wake-up signal, played by a test: off unless a test switches it on (then the app behaves as with Google services). */
+    override val pusher = FakePush()
     /** Without Google's library and without the internet. */
     override val assistant by lazy { Assistant(this, { emptyList() }, catalogue = Catalogue(app, modelSite)) }
 }
@@ -149,3 +151,12 @@ fun Rule.write(label: String, text: String) {
 fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + n.config.getOrNull(SemanticsProperties.EditableText)?.text?.let { listOf("[$it]") }.orEmpty() + n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map { "($it)" } }.distinct().joinToString(" | ")
 
 fun Rule.shot(name: String) { waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }
+
+/** Stands in for Google: whether Play services and the project are there, and this phone's address. */
+class FakePush : app.relay.work.Pusher {
+    @Volatile override var ready = false
+    @Volatile var address: String? = null
+    @Volatile var renewed = 0
+    override suspend fun address(): String? = address.takeIf { ready }
+    override suspend fun renew() { renewed++; address = address?.let { "$it-new" } }
+}

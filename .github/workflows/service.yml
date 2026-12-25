@@ -35,6 +35,11 @@ jobs:
         if: steps.ready.outputs.yes && !inputs.look
         working-directory: cloud
         run: npm ci && npm run check && npm test
+      - name: Wake-up signal through Google
+        if: steps.ready.outputs.yes && !inputs.look
+        working-directory: cloud
+        env: { FCM_KEY: "${{ secrets.FCM_KEY }}", GOOGLE_SERVICES: "${{ secrets.GOOGLE_SERVICES }}" }
+        run: node wake-check.mjs
       - name: Deploy
         if: steps.ready.outputs.yes && !inputs.look
         id: deploy
@@ -46,6 +51,7 @@ jobs:
           TURN_KEY_ID: ${{ secrets.TURN_KEY_ID }}
           TURN_KEY_TOKEN: ${{ secrets.TURN_KEY_TOKEN }}
           BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+          FCM_KEY: ${{ secrets.FCM_KEY }}
         run: node deploy.mjs
       - name: Build the app with the new address
         if: steps.deploy.outputs.changed == 'true'

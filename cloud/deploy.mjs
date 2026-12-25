@@ -1,5 +1,5 @@
 // Puts the service on Cloudflare: node deploy.mjs
-// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, BACKUP_KEY.
+// Needs CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers"). Optional: ADMIN_TOKEN, TURN_KEY_ID, TURN_KEY_TOKEN, BACKUP_KEY, FCM_KEY (wake-up signal).
 // The optional ones are tried first: a bad one stops the deploy with the reason, it is never quietly left out.
 // It gives the account a workers.dev name if it has none (or the one in ADDRESS, if no other Worker would move with it), deploys, stores the secrets, waits until the
 // service answers, and writes its address into brand.properties, from where the app is built.
@@ -82,7 +82,7 @@ const host = `${WORKER}.${sub}.workers.dev`;
 
 wrangler(["deploy", "--name", WORKER, "--var", `NAME:${value("name")}`, `VERSION:${value("version")}`, `SCHEME:${value("scheme")}`, `DOWNLOAD:${value("download")}`, `APP_ID:${value("id")}`, `APP_CERT:${value("cert")}`, `PUBLIC_HOST:${host}`]);
 
-const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "BACKUP_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const secrets = Object.fromEntries(["ADMIN_TOKEN", "TURN_KEY_ID", "TURN_KEY_TOKEN", "BACKUP_KEY", "FCM_KEY"].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 if (Object.keys(secrets).length > 0) wrangler(["secret", "bulk", "--name", WORKER], JSON.stringify(secrets));
 
 // A new workers.dev name can take some minutes until every name server knows it.

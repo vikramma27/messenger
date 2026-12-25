@@ -18,9 +18,35 @@ fun key(name: String): String? = keys.getProperty(name) ?: System.getenv("RELAY_
 /** The phone's built-in model needs a closed library from Google. `-PphoneAi=false` builds without it. */
 val phoneAi = providers.gradleProperty("phoneAi").getOrElse("true").toBoolean()
 
+/** Google's wake-up signal (Firebase Cloud Messaging) needs its library. `-Pgoogle=false` builds without it: the app's own line only. */
+val google = providers.gradleProperty("google").getOrElse("true").toBoolean()
+
+/**
+ * The owner's Firebase project: google-services.json, written here by the build server from the secret GOOGLE_SERVICES and
+ * never committed. Only five values are taken out of it; no Google build plugin. Without the file: the app's own line, as before.
+ */
+@Suppress("UNCHECKED_CAST")
+val firebase: Map<String, String> = run {
+    val f = file("google-services.json")
+    if (!google || !f.exists()) return@run emptyMap()
+    val j = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
+    val info = j["project_info"] as Map<String, Any?>
+    val clients = j["client"] as List<Map<String, Any?>>
+    fun client(pkg: String) = clients.firstOrNull { ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == pkg }
+    fun appOf(pkg: String) = (client(pkg)?.get("client_info") as Map<String, Any?>?)?.get("mobilesdk_app_id")?.toString().orEmpty()
+    fun keyOf(pkg: String) = ((client(pkg)?.get("api_key") as List<Map<String, Any?>>?)?.firstOrNull()?.get("current_key"))?.toString().orEmpty()
+    val id = brand("id")
+    mapOf(
+        "project" to info["project_id"].toString(), "sender" to info["project_number"].toString(),
+        "app" to appOf(id), "key" to keyOf(id), "appDebug" to appOf("$id.debug"), "keyDebug" to keyOf("$id.debug").ifEmpty { keyOf(id) },
+    )
+}
+fun firebase(k: String) = "\"" + firebase[k].orEmpty() + "\""
+
 android {
     sourceSets["test"].kotlin.directories += "../core/src/shared"
     sourceSets["main"].kotlin.directories += if (phoneAi) "src/phoneai" else "src/nophoneai"
+    sourceSets["main"].kotlin.directories += if (google) "src/google" else "src/nogoogle"
 
     namespace = "app.relay"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -38,6 +64,8 @@ android {
         buildConfigField("String", "SERVER_PIN", "\"${providers.gradleProperty("serverPin").getOrElse("")}\"")
         manifestPlaceholders["scheme"] = brand("scheme")
         manifestPlaceholders["host"] = brand("server").substringBefore(':')
+        buildConfigField("String", "FCM_PROJECT", firebase("project"))
+        buildConfigField("String", "FCM_SENDER", firebase("sender"))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -49,8 +77,14 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug" } // can be installed next to the real app: two accounts on one phone
+        debug { // can be installed next to the real app: two accounts on one phone
+            applicationIdSuffix = ".debug"
+            buildConfigField("String", "FCM_APP", firebase("appDebug"))
+            buildConfigField("String", "FCM_KEY", firebase("keyDebug"))
+        }
         release {
+            buildConfigField("String", "FCM_APP", firebase("app"))
+            buildConfigField("String", "FCM_KEY", firebase("key"))
             isMinifyEnabled = true
             isShrinkResources = false // it cannot see what is looked up by name and once took the message sounds out; it saved less than a megabyte
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
@@ -139,6 +173,7 @@ dependencies {
     implementation(libs.webrtc)
     implementation(libs.zxing)
     if (phoneAi) implementation(libs.genai.prompt)
+    if (google) implementation(libs.firebase.messaging)
     implementation(libs.litertlm)
 
     debugImplementation(libs.compose.tooling)
