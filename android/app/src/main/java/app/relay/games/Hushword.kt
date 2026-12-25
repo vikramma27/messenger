@@ -3,6 +3,7 @@ package app.relay.games
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -329,8 +330,12 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         // The found word has its scene first; the card with its name comes when that is nearly over, so that it never covers the row that is shown.
         val carded by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= CARD } }
         val settled by remember(reveal, glory) { derivedStateOf { reveal.value >= TURNED && glory.value >= 1f } }
+        // Nobody's own rows are worth half a look: when the word was not found, the card of the end tells it, and the loom under the cards steps back.
+        val lost = mine != null && !found && ended && t.status == "done"
+        val stands by animateFloatAsState(if (lost && settled) 0f else 1f, tween(if (still) 0 else 420), label = "the loom steps back")
         CompositionLocalProvider(LocalCallStrip provides LocalCallStrip.current.takeIf { !lying || beside.offer }) { GameStage(
             kind = "words",
+            closing = lost,
             opening = if (rows.isEmpty() && events.none { it.seat == me } && !over) t.id else null,
             cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
             ending = if (ended && t.status == "done") finishOf("words", game.obj("result"), names, me, if (found) "Found in ${rows.size}." else "The word is out.") else null,
@@ -364,7 +369,7 @@ fun Hushword(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             board = {
                 // The weaver's room: the loom stands in the light of one lamp; the others weave at its sides.
                 val dye = gameDye("words")
-                BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.l).drawBehind {
+                if (stands > 0f) BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = stands }.clip(Shape.l).drawBehind {
                     val up = warp.value.coerceIn(0f, 1f)
                     drawRect(dye.tint.copy(alpha = 0.55f))
                     drawCircle(Brush.radialGradient(listOf((if (c.dark) Color(0xFFFFE2B0).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.75f)).copy(alpha = (if (c.dark) 0.10f else 0.75f) * up), Color.Transparent), Offset(size.width / 2, size.height * 0.3f), size.maxDimension * 0.6f), size.maxDimension * 0.6f, Offset(size.width / 2, size.height * 0.3f))
