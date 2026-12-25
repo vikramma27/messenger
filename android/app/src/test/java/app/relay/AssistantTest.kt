@@ -427,6 +427,7 @@ class AssistantTest {
         assertTrue(app.relay.ai.Rules.system("Qwen3 0.6B", "Rules.").endsWith("/no_think")); assertEquals("Rules.", app.relay.ai.Rules.system("Gemma 4 E2B", "Rules."))
     }
     /** Below Android 13 (and here: Robolectric has no recogniser) voice becomes text only with a model that hears; the settings say which, never a dead button (row 214). */
+    @Config(sdk = [32]) // Android 12 has no recogniser of its own that works without the internet
     @Test fun withoutAndroidsRecogniserAModelThatHearsWritesVoiceDown() { val echo = Echo(); bench(echo) { _, a ->
         assertFalse(a.ears.can)
         assertFalse("Qwen3 is here, it does not hear", a.canHear)

@@ -43,9 +43,25 @@ class StrandAppTest {
         rule.work { other.e.chats.hereIAm(listOf(me)); until("both there") { other.e.live.value[me]?.online == true && e.live.value[other.id]?.online == true } }
     }
     /** Writes like a person, key after key, until it is seen here: a single sign may fall into the moment of a new connection. */
-    private fun types(seen: String) = rule.waitUntil(20_000) {
-        other.e.chats.typed(me)
-        rule.onAllNodes(hasText(seen, substring = true) or hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+    private fun types(seen: String) = try {
+        rule.waitUntil(20_000) {
+            other.e.chats.typed(me)
+            rule.onAllNodes(hasText(seen, substring = true) or hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+        }
+    } catch (x: Throwable) {
+        throw AssertionError("not seen: \"$seen\". Here ${e.online.value} ${e.live.value}, on screen ${bench.graph.visible.value}, there ${other.e.online.value} ${other.e.live.value}. There is: ${rule.words()}", x)
+    }
+    /**
+     * The same with movement on. The thread moves for as long as somebody writes: waiting for a screen at rest would wait until they had
+     * stopped, and never see it. So the clock goes on by hand from here, one frame after the other.
+     */
+    private fun typesWhileItMoves(seen: String) {
+        rule.mainClock.autoAdvance = false
+        val end = System.currentTimeMillis() + 20_000
+        while (rule.onAllNodes(hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isEmpty()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("not seen: \"$seen\". Here ${e.live.value}. There is: ${rule.words()}")
+            other.e.chats.typed(me); rule.mainClock.advanceTimeByFrame(); Thread.sleep(10)
+        }
     }
     private fun moving() { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
     private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
@@ -73,15 +89,16 @@ class StrandAppTest {
         rule.work { other.e.chats.send(me, "the first one") }
         talk()
         rule.see("the first one")
-        types("Contact is typing")
-        val strand = rule.see("Contact is typing").fetchSemanticsNode().boundsInRoot
-        rule.mainClock.autoAdvance = false
+        typesWhileItMoves("Contact is typing")
         repeat(40) { rule.mainClock.advanceTimeByFrame() } // the row has grown
+        val strand = rule.onAllNodes(hasContentDescription("Contact is typing", substring = true)).fetchSemanticsNodes().last().boundsInRoot
         val before = top("the first one")!!.top
         rule.work { other.e.chats.send(me, "and the second") }
         val tops = ArrayList<Float>()
         var frames = 0
+        val end = System.currentTimeMillis() + 30_000
         while (frames < 60) {
+            if (System.currentTimeMillis() > end) throw AssertionError("the message is not shown. There is: ${rule.words()}")
             rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
             top("the first one")?.let { tops += it.top }
             if (top("and the second") != null) frames++ else Thread.sleep(10)
