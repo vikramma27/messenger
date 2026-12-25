@@ -6,7 +6,7 @@ computers (`voice.py`, lines in `lines/`). No recorded material, no bought mater
 
 | With speech | What it is |
 |---|---|
-| trailer, guess, number, doodle, receipt, group, nature, night, final | nine films, spoken lines in `lines/NAME.json` |
+| trailer, guess, number, doodle, receipt, group, nature, night, final, product | ten films, spoken lines in `lines/NAME.json` |
 
 | With sound effects only | What it is |
 |---|---|

@@ -110,7 +110,7 @@ async function start(o) {
       at += l.gap ?? .25; speech[l.id] = { ...l, at, seconds, end: at + seconds, words }; at += seconds;
     }
   }
-  const f = o.make(speech), cues = [...(f.cues || []), ...Object.values(speech).map(l => ({ at: l.at, voice: l.id, gain: l.gain ?? 1 }))].sort((a, b) => a.at - b.at);
+  const f = await o.make(speech), cues = [...(f.cues || []), ...Object.values(speech).map(l => ({ at: l.at, voice: l.id, gain: l.gain ?? 1 }))].sort((a, b) => a.at - b.at);
   return { seconds: f.seconds, cues, at(t) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, W, H); f.draw(g, t); } };
 }
 function film(o) { window.film = { ready: start(o).then(f => { Object.assign(window.film, f); if (/[?&]play\b/.test(location.search)) { const b = performance.now(), go = () => { f.at((performance.now() - b) / 1000 % f.seconds); requestAnimationFrame(go); }; go(); } else f.at(0); }) }; }

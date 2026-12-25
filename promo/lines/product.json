@@ -1,0 +1,13 @@
+[
+ { "id": "phone", "voice": "am_michael", "speed": 0.88, "gap": 1.2, "say": "This, is a phone.", "show": "This is a phone." },
+ { "id": "in", "voice": "am_michael", "speed": 0.92, "gap": 0.6, "say": "It has a messenger in it." },
+ { "id": "number", "voice": "am_michael", "speed": 0.92, "gap": 0.7, "say": "We took out the phone number." },
+ { "id": "mail", "voice": "am_michael", "speed": 0.92, "gap": 0.75, "say": "The e-mail." },
+ { "id": "word", "voice": "am_michael", "speed": 0.92, "gap": 0.7, "say": "The password." },
+ { "id": "ads", "voice": "am_michael", "speed": 0.92, "gap": 0.7, "say": "The ads." },
+ { "id": "thought", "voice": "am_michael", "speed": 0.9, "gap": 1.0, "say": "Then we thought about taking out the messages." },
+ { "id": "please", "voice": "af_bella", "speed": 1.0, "gap": 0.9, "say": "Please don't." },
+ { "id": "left", "voice": "am_michael", "speed": 0.9, "gap": 0.8, "say": "We left them in." },
+ { "id": "also", "voice": "am_michael", "speed": 1.0, "gap": 0.7, "say": "Also in it: voice notes, calls, and an unreasonable number of games." },
+ { "id": "name", "voice": "am_michael", "speed": 0.9, "gap": 0.8, "say": "Wagtongue. Everything out, that you never asked for.", "show": "" }
+]
