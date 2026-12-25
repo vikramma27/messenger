@@ -68,6 +68,45 @@ class MoveTest {
         assertTrue("no warning", b.e.dao.latest(n.id, 50).none { it.message.extra.contains("\"key\"") })
     }
 
+    /** Whatever is wrong with a backup, this phone stays as it was, nothing of the file is left on it, and the reason is the true one: a damaged file is not called "no connection". */
+    @Test fun aBackupThatCannotBeOpenedLeavesNothingAndSaysWhy() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); befriend(a, b)
+        val photo = a.e.media.prepare(FileKind.IMAGE, "image/jpeg") { it.write(randomBytes(3_000_000)) }
+        a.e.chats.send(b.id, "remember", listOf(photo))
+        until("sent") { a.e.dao.outboxFlow().first() == 0 }
+        val key = a.e.account.newRecoveryKey(); a.e.account.setRecoveryKey(key)
+        suspend fun made() = ByteArrayOutputStream().also { a.e.account.backup(it, media = true) }.toByteArray()
+        val file = made()
+        val inner = a.e.db.openHelper.writableDatabase; val now = inner.version
+        inner.version = now + 1
+        val newer = try { made() } finally { inner.version = now }
+
+        val n = phone("New phone")
+        suspend fun refused(what: String, why: String, typed: String = key, file: java.io.InputStream) {
+            val x = runCatching { n.e.account.restore(file, typed) }.exceptionOrNull()
+            assertEquals("$what: $x", why, x?.message)
+            assertTrue("$what: nothing is left", n.e.tx { kv(Engine.ME) == null && chats().isEmpty() && friends().isEmpty() } && n.e.me.value == null)
+            assertEquals("$what: no file is left", emptyList<String>(), n.e.files.dir.list().orEmpty().toList())
+        }
+        refused("another key", "wrong_key", a.e.account.newRecoveryKey(), file.inputStream())
+        refused("half a key", "wrong_key", key.take(20), file.inputStream())
+        refused("made by a newer app", "newer_app", file = newer.inputStream())
+        refused("one byte changed near the end", "wrong_file", file = file.clone().also { it[it.size - 50_000] = (it[it.size - 50_000] + 1).toByte() }.inputStream())
+        refused("cut in the middle", "wrong_file", file = file.copyOf(file.size - 1_200_000).inputStream())
+        refused("the last byte is missing", "wrong_file", file = file.copyOf(file.size - 1).inputStream())
+        refused("something hangs on at the end", "wrong_file", file = (file + ByteArray(100)).inputStream())
+        refused("cut in the first line", "wrong_file", file = file.copyOf(20).inputStream())
+        refused("empty", "wrong_file", file = ByteArray(0).inputStream())
+        refused("some other file", "wrong_file", file = ByteArray(5_000) { 'a'.code.toByte() }.inputStream())
+        // The place the file lies in stops giving half-way, such as a cloud folder without a connection: that is what is said.
+        for (after in listOf(0, 30, 2_000_000)) refused("the place breaks after $after", "connection reset", file = object : java.io.InputStream() {
+            var at = 0
+            override fun read(): Int { if (at >= after) throw java.io.IOException("connection reset"); return file[at++].toInt() and 255 }
+        })
+        n.e.account.restore(file.inputStream(), key)
+        assertEquals("after all that the whole file still opens", "remember", n.text(b.id).single().body)
+    }
+
     /** A message that had not gone when the backup was made does not wait for ever on the new phone: it can be sent again. */
     @Test fun aRestoredMessageThatHadNotGoneCanBeSentAgain() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)

@@ -46,11 +46,15 @@ def _small(p):
     return any(f'A={_uid(p)}:' in l for l in _pinned())
 
 def aside():
-    """The small window can lie over the buttons of the page behind it: pushed away with a finger, as a person does."""
-    r = re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', ' '.join(_pinned()))
-    if not r: return
-    l, t, rr, b = map(int, r.groups()); w = int(re.search(r'(\d+)x\d+', sh('wm size')).group(1))
-    sh(f'input swipe {(l + rr) // 2} {(t + b) // 2} {w // 6} {emu.high() * 2 // 5} 700'); time.sleep(1.5)
+    """The small window can lie over the buttons of the page behind it: pushed to the left, above the lower buttons, with a finger, as a person does."""
+    w = int(re.search(r'(\d+)x\d+', sh('wm size')).group(1)); high = emu.high()
+    for ms in (700, 400, 250, 1200):
+        r = re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', ' '.join(_pinned()))
+        if not r: return
+        l, t, rr, b = map(int, r.groups())
+        if (l + rr) // 2 < w // 2 and b < high * 7 // 10: return
+        sh(f'input swipe {(l + rr) // 2} {(t + b) // 2} {w // 6} {high * 2 // 5} {ms}'); time.sleep(1.8)
+    print('the small window does not go aside:', (l, t, rr, b))
 
 def pip():
     """139: leaving a video call puts it into a small window over the home screen."""
@@ -152,6 +156,7 @@ def fingerprint():
         see('Lock now'); sh('input keyevent 3'); time.sleep(3); front(B); time.sleep(2)
         assert not find('Lock now'), 'still open after the app was left'
         if not find('Tie the knot with your PIN'): e2e.section(B, 'Privacy'); down('Open the vault'); tap('Open the vault'); time.sleep(2)
+        if not find('Open the vault'): tap('Fingerprint', exact=True); time.sleep(1.5)   # the page came back locked: its key asks
         see('Open the vault', 20)           # Android's own question
         _touch(2); time.sleep(1)
         assert not find('Lock now'), 'a finger that was never enrolled opened it'

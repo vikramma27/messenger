@@ -7,7 +7,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.crypto.tink.subtle.Hkdf
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
+import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -70,15 +73,35 @@ internal class Archive(private val e: Engine) {
 
     private fun bytes(d: DataOutputStream, b: ByteArray) { d.writeInt(b.size); d.write(b) }
 
-    /** All or nothing. [keepAccount]: this phone has signed in already and only wants the content. */
+    /** Remembers that reading itself failed. So a damaged file is told apart from a place that stopped giving, such as a cloud folder without a connection. */
+    private class Watched(from: InputStream) : FilterInputStream(from) {
+        var broke: IOException? = null
+        private inline fun <T> look(read: () -> T): T = try { read() } catch (x: IOException) { broke = x; throw x }
+        override fun read(): Int = look { super.read() }
+        override fun read(b: ByteArray, off: Int, len: Int): Int = look { super.read(b, off, len) }
+    }
+
+    /**
+     * All or nothing. [keepAccount]: this phone has signed in already and only wants the content.
+     * Throws "wrong_file" for what is no backup, is damaged or cut off, "wrong_key", "newer_app", and else what really went wrong.
+     */
     fun read(input: InputStream, key: ByteArray, keepAccount: Boolean = false) {
+        val from = Watched(input)
+        var inside: Watched? = null
+        try { read(from, { inside = it }, key, keepAccount) } catch (x: IOException) {
+            from.broke?.let { throw it }
+            throw if (x is EOFException || inside?.broke != null) IllegalArgumentException("wrong_file", x) else x
+        } catch (x: IllegalArgumentException) { throw from.broke ?: x }
+    }
+
+    private fun read(input: InputStream, opened: (Watched) -> Unit, key: ByteArray, keepAccount: Boolean) {
         val head = ByteArray(MAGIC.size + 32)
         DataInputStream(input).readFully(head)
         require(head.copyOf(MAGIC.size).contentEquals(MAGIC)) { "wrong_file" }
         val stored = ArrayList<File>()
         try {
-            val d = DataInputStream(cipher(key, head.copyOfRange(MAGIC.size, head.size)).newDecryptingStream(input, MAGIC).buffered(1 shl 16))
-            val version = try { d.readInt() } catch (x: java.io.IOException) { throw IllegalArgumentException("wrong_key", x) }
+            val d = DataInputStream(Watched(cipher(key, head.copyOfRange(MAGIC.size, head.size)).newDecryptingStream(input, MAGIC)).also(opened).buffered(1 shl 16))
+            val version = try { d.readInt() } catch (x: IOException) { throw IllegalArgumentException("wrong_key", x) }
             require(version <= db.version) { "newer_app" }
             e.db.runInTransaction {
                 if (!keepAccount) wipe()
@@ -161,7 +184,7 @@ internal class Archive(private val e: Engine) {
         var left = size
         while (left > 0) {
             val n = from.read(b, 0, minOf(left, b.size.toLong()).toInt())
-            if (n < 0) throw java.io.EOFException()
+            if (n < 0) throw EOFException()
             to.write(b, 0, n)
             left -= n
         }

@@ -261,10 +261,13 @@ def tablewindow():
         callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
         front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
     def end(p=A):
-        front(p); time.sleep(1); aside()
-        if tapif('Back to this call'): time.sleep(3) # both calls are on this one phone: Android lets only one of them run
-        if not tapif('End the call'): callpage(p); press('End') # at the table the call's buttons are on my own picture
-        time.sleep(4)
+        for n in range(3): # both calls are on this one phone: Android lets only one of them run, and the small window can come back over a button
+            front(p); time.sleep(1); aside()
+            if tapif('Back to this call'): time.sleep(3); aside()
+            if not tapif('End the call'): callpage(p); aside(); press('End') # at the table the call's buttons are on my own picture
+            time.sleep(4)
+            if not find('Mute') and not find('End the call'): return
+            print('the call is still there, once more', words()[:12])
     call('Video call')
     try:
         assert not _pinned(), f'a small window before leaving: {_pinned()}'
