@@ -97,6 +97,25 @@ class EngineEdgesTest {
         assertTrue("now it can go", a.e.media.free(a.e.dao.files(g)) > 0)
     }
 
+    /** It is still on its way to the tablet while it is opened, and burned, on the phone. */
+    @Test fun aPhotoToBeSeenOnceIsNotReadableAgainOnTheOtherPhone() = runBlocking {
+        val (a, b) = pair()
+        val n = phone("Tablet"); link(b, n); n.online()
+        val g = a.e.chats.send(b.id, "", listOf(a.e.media.prepare(FileKind.IMAGE, "image/jpeg", once = true) { it.write(ByteArray(3_000) { 7 }) }))
+        until("on both phones") { listOf(b, n).all { it.e.dao.files(g).isNotEmpty() } }
+        val id = n.e.dao.files(g).single().id
+        val at = CompletableDeferred<Unit>(); val go = java.util.concurrent.CountDownLatch(1)
+        n.e.media.downloaded = { at.complete(Unit); go.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        val loading = n.e.scope.async { n.e.media.fetch(id) }
+        at.await()
+        val here = b.e.dao.files(g).single().id
+        assertEquals(FileState.READY, b.e.media.fetch(here))
+        assertNotNull(b.e.media.lookOnce(b.e.dao.file(here)!!))
+        until("the tablet knows") { n.e.dao.file(id)!!.opened }
+        go.countDown(); loading.await()
+        n.e.dao.file(id)!!.let { assertEquals(FileState.GONE, it.state); assertNull(it.path); assertEquals("", it.key) }
+    }
+
     // ---- the order of things
 
     /** The service was busy for the first message only: the second waits behind it, and so does what is changed in the first. */
