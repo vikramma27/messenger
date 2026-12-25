@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -271,8 +272,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         }
     }.lastOrNull()
     val mineNow = drops.isNotEmpty()
-    val beadGesture = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(gesture@{
-                            val down = awaitFirstDown()
+    val beadGesture = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(gesture@{ down -> // the newest table, read when the finger comes down
                             if (!live) { reel.skip(); return@gesture }
                             val g = BeadGeo(Size(size.width.toFloat(), size.height.toFloat()), cols, rows)
                             var col = g.col(down.position.x)
@@ -370,7 +370,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         scaleX = 1f + lean; scaleY = 1f + lean
                     }
                     // Keyed on nothing: a room update never cancels a finger that is already on the frame; each touch reads the newest table.
-                    .pointerInput(Unit) { awaitEachGesture { beadGesture.value(this) } },
+                    .pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); beadGesture.value(this, down) } },
             ) {
                 val g = BeadGeo(size, cols, rows)
                 val p = g.p

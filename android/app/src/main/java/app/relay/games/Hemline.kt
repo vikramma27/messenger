@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -500,8 +501,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         send(action("line") { put("edge", e) })
         return true
     }
-    val hand = rememberUpdatedState<suspend AwaitPointerEventScope.() -> Unit>(gesture@{
-        val down = awaitFirstDown()
+    val hand = rememberUpdatedState<suspend AwaitPointerEventScope.(PointerInputChange) -> Unit>(gesture@{ down -> // the newest table, read when the finger comes down
         if (!reel.current || reel.playing) {
             // A touch shows the present at once. In my own row it is the next stitch as well; after another's line it must never be one.
             val mine = reel.playing && plan.mine && reel.current && myTurn
@@ -618,7 +618,7 @@ fun Hemline(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         board = {
             Box(Modifier.fillMaxSize().semantics { contentDescription = spoken }
                 // Keyed on nothing: a room update never cancels a finger that is already on the cloth; each touch reads the newest table.
-                .pointerInput(Unit) { awaitEachGesture { hand.value(this) } }) {
+                .pointerInput(Unit) { awaitEachGesture { val down = awaitFirstDown(); hand.value(this, down) } }) {
                 // How far the cloth has become a quilt: 0 in the hoop, 1 finished. Read while drawing only.
                 fun lifted(ms: Long) = if (!over) 0f else if (ms == REST || plan.quiltAt < 0) 1f else inOut(span(ms, plan.quiltAt, plan.quiltAt + QUILT))
                 // Beside the keys the banner comes down over the cloth: the quilt gives way and lies whole below it.
