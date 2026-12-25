@@ -292,10 +292,10 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
         }
         else {
             // Two people, two threads: the ends reach for each other, and are tied when you say yes.
-            TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy)
+            androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides LocalLooks.current.meeting(who, invite.mark)) { TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy) }
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline, align = TextAlign.Center)
             Say("wants to connect with you", color = Ui.c.text2)
-            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
+            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
         Button("Close", kind = Btn.TEXT, onClick = onClose)
     }

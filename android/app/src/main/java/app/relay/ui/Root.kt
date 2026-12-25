@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,6 +83,10 @@ fun room(): Room {
     val w = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     return if (w >= 840.dp) Room.WIDE else if (w >= 600.dp) Room.MEDIUM else Room.COMPACT
 }
+
+/** A phone that lies down: often as broad as a tablet, but too low for a game beside a list. */
+@Composable
+private fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
 
 @Composable
 fun Root(host: MainActivity, state: Graph.State) {
@@ -199,6 +204,9 @@ private fun Pages(host: MainActivity, door: Door?) {
     CompositionLocalProvider(LocalNav provides nav) {
         val wide = room() == Room.WIDE
         val beside by rememberUpdatedState(wide)
+        // A table has the whole window on a phone that lies down: beside the list a board had half of its size, too small for a finger.
+        val alone = low() && stack.lastOrNull() is Page.Game
+        val lists = rememberSaveableStateHolder() // the list comes back where it was left
         // Many phones have room for two pages when they are turned. The pages move to their other place then and stay as they are:
         // what was typed, chosen or begun in them would be gone if they were made anew.
         val tab = remember(nav) { movableContentOf { Tab(nav) } }
@@ -210,12 +218,13 @@ private fun Pages(host: MainActivity, door: Door?) {
         Column(Modifier.fillMaxSize()) {
             CallStrip(host.graph)
             Box(Modifier.weight(1f).fillMaxWidth().then(if (line) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)) {
-                if (wide) Row(Modifier.fillMaxSize()) {
+                if (wide && !alone) Row(Modifier.fillMaxSize()) {
                     Rail(nav)
-                    Box(Modifier.width(360.dp).fillMaxHeight()) { tab() }
+                    Box(Modifier.width(360.dp).fillMaxHeight()) { lists.SaveableStateProvider("tab") { tab() } }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
                     Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
-                } else pages()
+                } else if (alone) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pages() } // clear of the camera and of buttons at the side
+                else pages()
                 VoiceStrip()
             }
         }

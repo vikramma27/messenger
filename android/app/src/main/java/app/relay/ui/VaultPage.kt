@@ -244,7 +244,7 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
     // The knot stands in the row of the cross, so that also a phone of 780 dp has room for it; the line at the foot is seen without scrolling.
     val large = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
-    val knot = (maxHeight - ((if (foot == null) 560 else 652) + 150 * large).dp).coerceIn(0.dp, 210.dp)
+    val knot = (maxHeight - ((if (foot != null) 652 else if (note != null) 586 else 560) + 150 * large).dp).coerceIn(0.dp, 210.dp)
     val seen = knot >= 84.dp
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), Alignment.TopCenter) {

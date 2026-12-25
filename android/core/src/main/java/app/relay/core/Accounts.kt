@@ -45,7 +45,7 @@ class Accounts internal constructor(private val e: Engine) {
         // The person who sent the link becomes the first contact. If that fails now, the link still works later.
         // A group's link asks to be let into the group.
         if (invite?.group != null) e.attempt { e.joins.ask(invite) }
-        else if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret) }
+        else if (invite?.user != null) e.attempt { e.chats.ask(invite.user, invite.who, key = invite.key, secret = invite.secret, mark = invite.mark) }
         return m
     }
 
@@ -159,7 +159,7 @@ class Accounts internal constructor(private val e: Engine) {
             val until = e.now() + 7 * Engine.DAY
             codes().let { save(it.copy(all = it.all.filterValues { t -> t > e.now() } + (secret to until))) }
             with(e.chats) { sync(SyncLooks(codes = mapOf(secret to until))) }
-            Invite(m.server, code, m.id, m.name, Crypto.fingerprint(e.crypto.identityKey), secret)
+            Invite(m.server, code, m.id, m.name, Crypto.fingerprint(e.crypto.identityKey), secret, mark = m.mark)
         }
     }
 

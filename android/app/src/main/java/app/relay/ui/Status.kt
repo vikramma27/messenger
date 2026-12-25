@@ -291,21 +291,28 @@ fun StatusPage(who: String, seenFirst: Boolean = false) {
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
             val sent by androidx.compose.runtime.produceState<Message?>(null, s.guid, tick) { value = a.engine.tx { Stories.myReaction(this, person.id, s.guid) } }
             var going by remember(s.guid) { mutableStateOf(false) } // a second quick tap waits for the first: never two reactions
-            fun react(e: String) {
+            /** [on]: what the button said when it was touched, "React" or "Take back". */
+            fun react(e: String, on: Boolean) {
                 if (going) return
-                val was = sent
                 feel = false
                 going = true
-                if (was?.body == e) { a.run { try { chats.delete(listOf(was), everywhere = true); tick++ } finally { going = false } }; return } // the same once more takes it back, in both chats
-                burst = e
-                a.run { try { if (was != null) chats.delete(listOf(was), everywhere = true); chats.send(person.id, e, reply = quoted(s)); tick++; a.say("Reaction sent to ${person.shown}") } finally { going = false } }
+                a.run { try {
+                    // Read now: the page may not have looked again since the last tap, and would give a second one.
+                    val was = engine.tx { Stories.myReaction(this, person.id, s.guid) }
+                    if (on == (was?.body == e)) return@run // done already
+                    if (on) burst = e
+                    if (was != null) chats.delete(listOf(was), everywhere = true) // taken back in both chats
+                    if (on) { chats.send(person.id, e, reply = quoted(s)); a.say("Reaction sent to ${person.shown}") }
+                    tick++
+                } finally { going = false } }
             }
             if (feel) Feelings(sent?.body, ::react)
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Field(words, { words = it.take(2000) }, "", Modifier.weight(1f).onFocusChanged { typing = it.hasFocus }, "Reply to ${person.shown}") // the part waits while an answer is begun
                 if (words.isBlank()) {
+                    val loved = sent?.body == LOVE
                     IconBtn(R.drawable.ic_mood, "More reactions", tint = Color.White) { feel = !feel }
-                    IconBtn(if (sent?.body == LOVE) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (sent?.body == LOVE) "Take back the heart" else "React with a heart", tint = if (sent?.body == LOVE) Ui.c.danger else Color.White) { react(LOVE) }
+                    IconBtn(if (loved) R.drawable.ic_favorite_fill else R.drawable.ic_favorite, if (loved) "Take back the heart" else "React with a heart", tint = if (loved) Ui.c.danger else Color.White) { react(LOVE, !loved) }
                 } else Box(Modifier.size(52.dp).clip(Shape.full).background(Ui.c.ink).clickable(onClickLabel = "Send") {
                     val t = words.trim(); words = ""; focus.clearFocus() // sent: the status goes on
                     a.run({ a.say("Sent to ${person.shown}") }) { chats.send(person.id, t, reply = quoted(s)) }
@@ -450,11 +457,11 @@ object Stories {
 
 /** Quick reactions to somebody's status. The one sent before is marked; sending it again takes it back. */
 @Composable
-private fun Feelings(chosen: String?, onPick: (String) -> Unit) {
+private fun Feelings(chosen: String?, onPick: (String, Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
         FEELINGS.forEach { (e, name) ->
             val on = chosen == e
-            Box(Modifier.size(48.dp).clip(Shape.full).background(if (on) Color.White.copy(alpha = 0.25f) else Color.Transparent).clickable(onClickLabel = if (on) "Take back" else "React with $name") { onPick(e) }.semantics { contentDescription = if (on) "Reacted with $name. Tap to take it back." else "React with $name" }, Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(Shape.full).background(if (on) Color.White.copy(alpha = 0.25f) else Color.Transparent).clickable(onClickLabel = if (on) "Take back" else "React with $name") { onPick(e, !on) }.semantics { contentDescription = if (on) "Reacted with $name. Tap to take it back." else "React with $name" }, Alignment.Center) {
                 Say(e, Type.title)
             }
         }

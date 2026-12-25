@@ -47,7 +47,7 @@ function fail(msg) {
 
 // ---- config.json
 
-const TIMER_VARS = ["PROTOCOL", "CLOCK_SECOND_MS", "CLOCK_ALLOWANCE_MS", "CLOCK_GRACE_MS", "ABSENT_MS", "NUDGE_AFTER_MS", "BOT_DELAY_MS", "COUNT_IN_MS", "PAIR_LIFE_MS"];
+const TIMER_VARS = ["PROTOCOL", "CLOCK_SECOND_MS", "CLOCK_ALLOWANCE_MS", "CLOCK_GRACE_MS", "ABSENT_MS", "NUDGE_AFTER_MS", "BOT_DELAY_MS", "COUNT_IN_MS", "LOOK_MS", "PAIR_LIFE_MS"];
 
 const DEFAULTS = { name: "Private relay", listen: ":8443", publicHost: "", maxAttachmentMB: 100, attachmentDays: 30 };
 

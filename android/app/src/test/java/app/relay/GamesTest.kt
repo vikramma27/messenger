@@ -1,5 +1,6 @@
 package app.relay
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -267,6 +268,64 @@ open class GamesTest {
     @Test fun beadsPlainRulesWithHints() = beads("-plain", hints = true, plain = true)
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun beadsAtNight() { dark(); beads("-dark", hints = true) }
+    /** A whole game of Rosewood, my shots with what a screen reader offers, to the end and to the next round. */
+    private fun rosewood(look: String = "") {
+        timers("BOT_DELAY_MS" to "1", "CLOCK_ALLOWANCE_MS" to "0") // the service does not wait until the shot was seen
+        go(Page.NewGame("carrom"))
+        rule.shot("rosewood-new$look")
+        rule.tap("Play against the app")
+        rule.see("Start the game")
+        rule.shot("rosewood-table$look")
+        rule.tap("Start the game")
+        until("start") { table().status == "playing" }
+        var n = 0
+        var steps = 0
+        while (table().status == "playing" && n < 90) {
+            until("my turn", 40) { table().status == "done" || table().myTurn() && offers().any { it.label.startsWith("Further to") } }
+            if (table().status == "done") break
+            val rev = table().rev
+            // Every third shot is one of the finger. Where no coin can be reached from here, the striker goes on along its line, and back from the end of it.
+            if (n % 3 == 1) {
+                val s = rule.onNode(hasTestTag("striker")).fetchSemanticsNode().boundsInRoot.center.x - rule.onNode(hasTestTag("rosewood")).fetchSemanticsNode().boundsInRoot.left
+                rule.onNode(hasTestTag("rosewood")).performTouchInput { down(Offset(s, height * 0.807f)); for (m in 1..4) moveBy(Offset(4f * density, 20f * density)); up() }
+            }
+            else if (offer("Shoot at a pale coin", "Shoot at the queen", "Shoot at") == null) { offer(if (steps++ / 20 % 2 == 0) "Further to the right" else "Further to the left"); continue }
+            until("the shot") { table().rev > rev }
+            if (++n == 5) rule.shot("rosewood-middle$look")
+        }
+        println("PLAYED rosewood: $n shots of mine, ${table().game?.obj("result")}")
+        until("end", 60) { table().status == "done" }
+        rule.see("Play again")
+        rule.shot("rosewood-end$look")
+        rule.tap("Play again")
+        rule.see("Start the game")
+        assertEquals("the other one begins the next round", 1, table().you)
+    }
+    @Test fun rosewoodAgainstTheApp() = rosewood()
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun rosewoodAtNight() { dark(); rosewood("-dark") }
+
+    /** Two phones at one board: each sees where the other aims; without a connection nothing can be shot, and back again it can. */
+    @Test fun rosewoodOnTwoPhones() {
+        val t = liveTable("carrom")
+        val heard = java.util.concurrent.CopyOnWriteArrayList<Event.Signal>()
+        val listen = Thread { runBlocking { kotlinx.coroutines.withTimeoutOrNull(60_000) { other.e.events.collect { if (it is Event.Signal) heard += it } } } }.apply { isDaemon = true; start() }
+        Thread.sleep(200)
+        app.graph.tables.tell(t.id, "flick", 31_000)
+        rule.waitUntil(5_000) { heard.isNotEmpty() }
+        assertEquals(Event.Signal(t.id, 0, "flick", 31_000), heard.first())
+        runBlocking { other.e.net().tell(t.id, "flick", 20_000) }
+        until("Contact's aim") { app.graph.tables.live.value[t.id]?.get(1)?.let { it.what == "flick" && it.value == 20_000 } == true }
+        listen.interrupt()
+        until("my turn") { offers().any { it.label.startsWith("Shoot at") } }
+        relay.down()
+        rule.see("Offline. The game goes on when you are back.")
+        until("nothing is offered") { offers().none { it.label.startsWith("Shoot at") } }
+        relay.up(); e.kick()
+        play("Shoot at")
+        until("Contact sees the shot") { runBlocking { other.e.net().room(t.id) }.events.orEmpty().any { it.type == "shot" } }
+    }
+
     /** 245: the chat of the invitation opens on top of the game, and what is written there arrives. */
     @Test fun theChatOpensInsideAGame() {
         go(Page.NewGame("words", other.id))
