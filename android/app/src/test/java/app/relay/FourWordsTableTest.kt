@@ -17,6 +17,7 @@ import app.relay.core.Room
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.online
+import app.relay.core.mono
 import app.relay.core.until
 import app.relay.games.Draft
 import app.relay.games.action
@@ -84,7 +85,7 @@ class FourWordsTableTest {
         go(Page.Game(t.id)); other.e.net().at(t.id)
         until("both here") { tables()[t.id]?.here == listOf(0, 1) }
         rule.tap("Start the game")
-        until("it has begun") { tables()[t.id]?.let { it.status == "playing" && it.startsIn <= 0 || it.status == "playing" && it.got > 0 && app.relay.core.mono() > it.got + it.startsIn } == true }
+        until("it has begun") { tables()[t.id]?.let { it.status == "playing" && it.startsIn <= 0 || it.status == "playing" && it.got > 0 && mono() > it.got + it.startsIn } == true }
         assertTrue("four words", now(t.id).fourWords)
         return now(t.id)
     }

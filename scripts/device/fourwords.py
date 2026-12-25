@@ -128,7 +128,7 @@ def line():
     while 'typing here' not in look()[1][2][0]: assert time.time() < end, f'the letters of the other one do not come back: {look()[1]}'; time.sleep(1)
     # One stops, the other goes on; then the other leaves and it is over.
     tap('Stop looking for the words'); time.sleep(.6); shot('f-stop'); tap('Stop', exact=True); time.sleep(2); see('You have stopped. Contact goes on', 10); shot('f-stopped')
-    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); assert ' | '.join(words()).count('Left open') >= 3
+    front(B); time.sleep(1.5); see('Word 1: ', 10); assert find('Send the guess'); shot('f-other-stopped'); tap('Stop looking for the words'); time.sleep(.6); tap('Stop', exact=True); see('another round', 30); time.sleep(3); shot('f-both-stopped'); assert words().count('Left open') >= 3
 
 def one():
     """The host turns four words off: the same table plays today's game, each on their own rows."""
