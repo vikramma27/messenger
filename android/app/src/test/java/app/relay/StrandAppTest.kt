@@ -43,9 +43,13 @@ class StrandAppTest {
         rule.work { other.e.chats.hereIAm(listOf(me)); until("both there") { other.e.live.value[me]?.online == true && e.live.value[other.id]?.online == true } }
     }
     /** Writes like a person, key after key, until it is seen here: a single sign may fall into the moment of a new connection. */
-    private fun types(seen: String) = rule.waitUntil(20_000) {
-        other.e.chats.typed(me)
-        rule.onAllNodes(hasText(seen, substring = true) or hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+    private fun types(seen: String) = try {
+        rule.waitUntil(20_000) {
+            other.e.chats.typed(me)
+            rule.onAllNodes(hasText(seen, substring = true) or hasContentDescription(seen, substring = true)).fetchSemanticsNodes(false).isNotEmpty()
+        }
+    } catch (x: Throwable) {
+        throw AssertionError("not seen: \"$seen\". Here ${e.online.value} ${e.live.value}, on screen ${bench.graph.visible.value}, there ${other.e.online.value} ${other.e.live.value}. There is: ${rule.words()}", x)
     }
     private fun moving() { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
     private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
