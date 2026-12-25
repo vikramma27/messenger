@@ -714,8 +714,8 @@ private fun rememberPip(pb: Playback, allowed: Boolean): Boolean {
     val on = can && allowed && pb.playing
     LaunchedEffect(on, pb.aspect) { if (can) runCatching { host.setPictureInPictureParams(params(on)) } }
     DisposableEffect(on) {
-        if (on && Build.VERSION.SDK_INT < 31) host.leaving = { runCatching { host.enterPictureInPictureMode(params(false)) } }
-        onDispose { if (on) { host.leaving = null; if (Build.VERSION.SDK_INT >= 31) runCatching { host.setPictureInPictureParams(params(false)) } } }
+        if (on && Build.VERSION.SDK_INT < 31) host.taken = { runCatching { host.enterPictureInPictureMode(params(false)) } }
+        onDispose { if (on) { host.taken = null; if (Build.VERSION.SDK_INT >= 31) runCatching { host.setPictureInPictureParams(params(false)) } } }
     }
     return small
 }
