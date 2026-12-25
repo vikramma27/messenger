@@ -88,13 +88,16 @@ internal fun refusal(x: Exception) = when ((x as? Own.Refused)?.why) {
     Own.Why.HIDDEN -> "Android's model only answers while the app is open. Stay here and try again."
     Own.Why.LONG -> "That is too much text for the phone's model. Try a shorter piece."
     Own.Why.GONE -> "Android's model is not there at the moment. Look in the assistant's settings."
-    else -> "That did not work. Try a shorter text, or another model in the settings."
+    else -> if (x.message == app.relay.ai.LOST) NO_ANSWER else "That did not work. Try a shorter text, or another model in the settings."
 }
+
+/** Said when a model ends without a word, or thinks on without an answer. */
+internal const val NO_ANSWER = "No answer came. Try again, ask in fewer words, or choose another model in the settings."
 
 private fun Acts.run(t: Turn, flow: suspend Assistant.() -> Flow<String>?) {
     t.busy = true; t.bad = false; t.text = ""
     t.job = graph.scope.launch {
-        try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else f.collect { t.text = it } }
+        try { val f = graph.assistant.flow(); if (f == null) { t.text = NO_MODEL; t.bad = true } else { f.collect { t.text = it }; if (t.text.isBlank()) { t.text = NO_ANSWER; t.bad = true } } }
         catch (x: CancellationException) { throw x }
         catch (x: Exception) { t.text = refusal(x); t.bad = true }
         finally { t.busy = false }
@@ -318,5 +321,12 @@ fun AssistantPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     TONGUES.forEach { (id, n) -> Choice(n, null, s.aiLanguage == id) { set { it.copy(aiLanguage = id) } } }
     Toggle("Suggest replies", "Up to three short answers above the text field.", s.aiReplies) { x -> set { it.copy(aiReplies = x) } }
     Section("Voice messages")
-    Say(if (brain.canHear) "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person." else "This phone cannot turn voice into text. That needs Android 13 and Android's own speech recognition.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
+    Say(hearing(brain.ears.can, brain.canHear), Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), Ui.c.text2)
+}
+
+/** What the settings say about voice into text: Android's own recogniser, the model's ears, or neither and what would help. */
+internal fun hearing(android: Boolean, any: Boolean) = when {
+    android -> "This phone can turn voice into text. Tap the text sign on a voice message; the language can be changed there and is kept for each person."
+    any -> "Gemma 4 writes voice messages down on this phone, as Android's own recognition needs Android 13. Tap the text sign on a voice message. It takes some seconds and may make mistakes."
+    else -> "This phone cannot turn voice into text by itself: that needs Android 13. Gemma 4 E2B, from the list of models, can write voice messages down instead."
 }

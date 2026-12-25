@@ -117,8 +117,9 @@ class AssistantTest {
 
     // ---- a model that only repeats what it was given
 
-    private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null) : Brain {
+    private class Echo(private val hold: kotlinx.coroutines.CompletableDeferred<Unit>? = null, private val tongues: Set<String>? = null) : Brain {
         override val name = "Echo"; override val reach = 5_000
+        override fun writes(language: String) = tongues?.contains(language) ?: true
         var given = ""; var rules = ""; var rested = 0; var writing = false
         override fun ask(rules: String, text: String) = kotlinx.coroutines.flow.flow { given = text; this@Echo.rules = rules; writing = true; hold?.await(); writing = false; emit("answer") }
         override fun rest() { if (!writing) rested++ }
@@ -363,4 +364,80 @@ class AssistantTest {
             assertTrue(Models(app).file(m).readBytes().contentEquals(data))
         } finally { offered = was; server.stop(0); Models(app).drop(m) }
     }
+    /** Translation (requirements 4.5): the text goes to the model as it is, with the order to translate into the chosen language. */
+    @Test fun aTranslationIsAskedIntoTheChosenLanguage() { val echo = Echo(); bench(echo) { _, a ->
+        for ((to, said) in listOf("ta" to "Tamil script", "tl" to "Tanglish", "en" to "Write in English")) {
+            assertEquals("answer", a.ask(Assistant.Task.TRANSLATE, "Naalaiku office leave", to)!!.last())
+            assertTrue(echo.rules, echo.rules.startsWith("Translate the text. Give only the translation.") && said in echo.rules)
+            assertEquals("the text itself, nothing added", "Naalaiku office leave", echo.given)
+        }
+    } }
+
+    private fun licences() = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "docs/DEPENDENCY_LICENSES.md") }.first { it.exists() }.readText()
+
+    /** The licences of the models stand apart from those of the engine, in the document and in the app (requirements 6). */
+    @Test fun theModelsAndTheirLicencesAreNamedApartFromTheEngine() {
+        val doc = licences()
+        val part = doc.substringAfter("<!-- models -->").substringBefore("<!-- /models -->")
+        val shown = ApplicationProvider.getApplicationContext<Application>().assets.open("licences.txt").bufferedReader().readText()
+        for (m in MODELS) {
+            assertTrue("${m.name} in DEPENDENCY_LICENSES.md", part.lines().any { m.name in it && ("Apache-2.0" in it) == (m.licence == "apache-2.0") })
+            assertTrue("${m.name} in the app's licences", m.name in shown)
+        }
+        assertTrue("the engine is a part of the app", Regex("\\| com\\.google\\.ai\\.edge\\.litertlm:litertlm-android \\| [^|]+ \\| Apache-2\\.0 \\|").containsMatchIn(doc))
+    }
+
+    /** No paid and no cloud model is a part of the app (requirements 4.5): only engines that run on the phone. */
+    @Test fun noPaidOrCloudModelIsPartOfTheApp() {
+        val parts = Regex("^\\| ([\\w.-]+:[\\w.-]+) \\|", RegexOption.MULTILINE).findAll(licences()).map { it.groupValues[1] }.toList()
+        assertTrue(parts.size.toString(), parts.size > 100)
+        val cloud = Regex("openai|anthropic|generativeai|firebase-ai|vertexai|aiplatform|cohere|mistral|langchain|ollama", RegexOption.IGNORE_CASE)
+        assertEquals(emptyList<String>(), parts.filter { cloud.containsMatchIn(it) })
+        val ai = parts.filter { Regex("litertlm|mlkit:genai", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        assertTrue(ai.toString(), ai.isNotEmpty() && ai.all { it.startsWith("com.google.ai.edge.litertlm:") || it.startsWith("com.google.mlkit:genai-") })
+    }
+    /** A model that the measurement found weak at Tamil or Tanglish (android/minds) is not asked in them: it says so instead (rows 206, 207). */
+    @Test fun aModelWeakAtTamilIsNotAskedInTamil() { val echo = Echo(tongues = setOf("en")); bench(echo) { p, a ->
+        assertEquals(app.relay.ai.cannot("Echo", "ta"), a.ask(Assistant.Task.TRANSLATE, "I will be late", "ta")!!.last())
+        assertEquals(app.relay.ai.cannot("Echo", "tl"), a.rewrite("sorry da, ippo free ah?")!!.last())
+        assertEquals("the model was not asked", "", echo.given)
+        assertEquals("answer", a.ask(Assistant.Task.TRANSLATE, "Naalaiku varen", "en")!!.last())
+        p.e.save { it.copy(aiReplies = true) }
+        p.chat("c5", "Contact", "Saptiya? Enna panra?")
+        assertEquals("the simple replies, not the weak model", Simple.replies("Saptiya? Enna panra?"), a.replies("c5"))
+    } }
+
+    /** Which languages each model is offered for, as measured: Qwen3 English only, Gemma all three; an unmeasured model English only. */
+    @Test fun eachModelIsOfferedOnlyForTheLanguagesItWrites() {
+        val small = MODELS.first { it.name == "Qwen3 0.6B" }; val large = MODELS.first { it.name == "Gemma 4 E2B" }
+        assertTrue(small.writes("en")); assertFalse(small.writes("ta")); assertFalse(small.writes("tl"))
+        assertTrue(large.writes("ta") && large.writes("tl"))
+        assertFalse(Model("x", "Qwen3 1.7B", "", "", 1, "", 4, 5_000).writes("ta"))
+        assertTrue(Model("x", "Gemma 4 E4B", "", "", 1, "", 9, 10_000).writes("tl"))
+        assertTrue("an old note without languages still reads", kotlinx.serialization.json.Json.decodeFromString<Model>("""{"id":"x","name":"Phi","about":"","url":"","size":1,"sha256":"","memory":4,"reach":1}""").writes("en"))
+    }
+
+    /** A model that thinks on and on is stopped: no answer, said so, instead of minutes of nothing (seen with Qwen3 in the measurement). */
+    @Test fun aModelThatThinksOnAndOnIsStopped() {
+        assertFalse(app.relay.ai.Rules.lost("<think>short</think>The answer"))
+        assertFalse(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_000)))
+        assertTrue(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_600)))
+        assertFalse(app.relay.ai.Rules.lost("<think>" + "a".repeat(1_600) + "</think>Yes"))
+        assertEquals("The answer", app.relay.ai.Rules.clean("<think>short</think>The answer"))
+        assertTrue(app.relay.ai.Rules.system("Qwen3 0.6B", "Rules.").endsWith("/no_think")); assertEquals("Rules.", app.relay.ai.Rules.system("Gemma 4 E2B", "Rules."))
+    }
+    /** Below Android 13 (and here: Robolectric has no recogniser) voice becomes text only with a model that hears; the settings say which, never a dead button (row 214). */
+    @Test fun withoutAndroidsRecogniserAModelThatHearsWritesVoiceDown() { val echo = Echo(); bench(echo) { _, a ->
+        assertFalse(a.ears.can)
+        assertFalse("Qwen3 is here, it does not hear", a.canHear)
+        assertTrue(app.relay.ui.hearing(false, false), "Gemma 4 E2B" in app.relay.ui.hearing(false, false))
+        val large = MODELS.first { it.name == "Gemma 4 E2B" }
+        assertTrue(large.hears); assertFalse(MODELS.first { it.name == "Qwen3 0.6B" }.hears)
+        a.models.file(large).apply { parentFile!!.mkdirs(); writeText("model") }
+        try {
+            assertTrue(a.canHear)
+            assertTrue(app.relay.ui.hearing(false, true).startsWith("Gemma 4 writes voice messages down"))
+        } finally { a.models.drop(large) }
+        assertTrue(app.relay.ai.Rules.hear("ta").contains("Tamil script") && !app.relay.ai.Rules.hear("en").contains("Tamil"))
+    } }
 }

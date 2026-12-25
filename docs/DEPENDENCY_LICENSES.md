@@ -1,5 +1,18 @@
 # Dependency licences
 
+<!-- models -->
+## Models (apart from the engine)
+
+The app contains no model. A person downloads one when they choose it, straight from Hugging Face, without an account. Each model stands under its own licence, which the list in the app names beside its size. The engine that runs them, LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android`), is a part of the app under the Apache License 2.0 and is listed below with the other parts. Gemini Nano is not downloaded by the app: on phones that have it, it belongs to Android (AICore) and is used through ML Kit (`com.google.mlkit:genai-prompt`) under the ML Kit Terms of Service.
+
+| Model | Made by | File | Comes from | Licence of the model |
+| --- | --- | --- | --- | --- |
+| Qwen3 0.6B | Alibaba Cloud (Qwen team) | 0.34 GB | [litert-community/Qwen3-0.6B](https://huggingface.co/litert-community/Qwen3-0.6B) | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| Gemma 4 E2B | Google DeepMind | 2.48 GB | [litert-community/gemma-4-E2B-it-litert-lm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+
+Further models that the app finds on the site's list show their licence as the site gives it; the list keeps only those that need no account.
+<!-- /models -->
+
 <!-- generated -->
 ## App: parts by licence
 

@@ -93,7 +93,8 @@ class Assistant(
     private fun letGo() { brain?.takeIf { it !is Own }?.close(); brain = null }
 
     val memory: Int by lazy { ActivityManager.MemoryInfo().also { graph.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem.let { ((it + 700_000_000) / 1_000_000_000).toInt() } }
-    val canHear get() = ears.can
+    /** Android's own recogniser (Android 13 and later), or else a downloaded model that hears. */
+    val canHear get() = ears.can || models.here().any { it.hears }
 
     fun about(chat: String, name: String, sum: Int = 0) { scope.value = chat to name; fresh.value = sum }
 
@@ -160,20 +161,13 @@ class Assistant(
 
     enum class Task { ASK, CHATS, SUM, TRANSLATE, REWRITE, REPLY, EXPLAIN }
 
-    private fun rules(t: Task, language: String) = when (t) {
-        Task.ASK -> "You help a person on their phone. Answer shortly and plainly. If you do not know, say so."
-        Task.CHATS -> "You answer a person's question about their own chats. Me is that person. Use only the messages below. Say who wrote it and when. If the messages do not answer the question, say so. Answer shortly."
-        Task.SUM -> "Summarise the chat messages for the person called Me. At most five short points: decisions, questions waiting for Me, dates and tasks. Use only what is written. Do not invent anything."
-        Task.TRANSLATE -> "Translate the text. Give only the translation."
-        Task.REWRITE -> "Rewrite the text so that it is clear, friendly and correct. Keep the meaning and the length. Give only the new text."
-        Task.REPLY -> "Write one short, natural reply that Me could send to the last message. Give only the reply."
-        Task.EXPLAIN -> "Explain in two or three short sentences what the message means."
-    } + " " + when (language) { "ta" -> "Write in Tamil, in Tamil script."; "tl" -> "Write in Tanglish: spoken Tamil in Latin letters, mixed with English words, as people type it in chats."; else -> "Write in English." }
+    private fun rules(t: Task, language: String) = Rules.of(t.name, language)
 
     /** Null when there is no model; the caller then says what is missing. */
     suspend fun ask(t: Task, text: String, language: String = graph.engine.settings.value.aiLanguage): Flow<String>? {
         wake()
         val b = brain ?: return null
+        if (!b.writes(language)) return kotlinx.coroutines.flow.flowOf(cannot(b.name, language)) // a measured weak answer is worse than none
         quiet?.cancel()
         return b.ask(rules(t, language), text.takeLast(b.reach)).onCompletion { restSoon() }
     }
@@ -243,10 +237,10 @@ class Assistant(
         known[last.guid]?.let { return it }
         val quick = Simple.replies(last.body)
         wake()
-        if (brain?.asleep != false || graph.calls.now.value != null) return quick // not worth gigabytes of memory, nor a stutter in a call
+        if (brain?.asleep != false || graph.calls.now.value != null || brain?.writes(Simple.language(last.body)) == false) return quick // not worth gigabytes of memory, nor a stutter in a call
         val l = lines(chat, 8)
         val made = withTimeoutOrNull(8_000) {
-            ask(Task.REPLY, "Give three different short replies, one per line, no numbers.\n" + l.joinToString("\n") { "${it.first}: ${it.second}" }, Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
+            ask(Task.REPLY, Rules.replies(l.joinToString("\n") { "${it.first}: ${it.second}" }), Simple.language(last.body))?.last()?.lines()?.map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '.', ')', ' ').trim('"') }?.filter { it.isNotBlank() && it.length <= 60 }?.distinct()?.take(3)
         }
         return (if (made.isNullOrEmpty()) quick else made).also { known[last.guid] = it }
     }
@@ -262,10 +256,24 @@ class Assistant(
     /** Writes down a voice message, on this phone. Null when nothing was understood. A [language] given here is kept for this person. */
     suspend fun transcribe(f: FileRow, language: String? = null): String? {
         if (language != null) graph.engine.tx { message(f.message) }?.let { m -> graph.engine.save { it.copy(tongues = it.tongues + ((if (m.mine) "me" else m.sender) to language)) } }
-        return ears.write(graph.engine.media.open(f), if ((language ?: tongue(f)) == "ta") "ta-IN" else "en-IN")
+        val tongue = language ?: tongue(f)
+        if (ears.can) return ears.write(graph.engine.media.open(f), if (tongue == "ta") "ta-IN" else "en-IN")
+        // Below Android 13: the model hears it, if it is one that can. One that is not in use is opened for this and closed again.
+        wake()
+        val m = models.here().firstOrNull { it.hears } ?: return null
+        val b = brain?.takeIf { it.name == m.name }
+        val wav = ears.wav(graph.engine.media.open(f))
+        val ear = b ?: open(m, models.file(m))
+        return try { ear.hear(wav, if (tongue == "ta") "ta" else "en")?.last()?.trim()?.takeIf { it.isNotEmpty() } } finally { if (b == null) ear.close() }
     }
 
     companion object { /** The ids of all of Android's own models begin so. */ const val PHONE = "phone" }
 }
+
+/** Said instead of an answer in a language the model writes badly. */
+fun cannot(model: String, language: String) = "$model does not write ${if (language == "ta") "Tamil" else "Tanglish"} well enough, so it does not try. Gemma 4 E2B does: choose it in the assistant's settings, or choose English above."
+
+/** The reason given by a model that thought on and on without an answer. */
+const val LOST = "lost"
 
 const val NOTHING_WRITTEN = "There is no written message in this chat to read."

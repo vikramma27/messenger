@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "messenger"
-include(":core", ":app")
+include(":core", ":app", ":minds") // minds: the assistant's models measured on a computer, run only when asked

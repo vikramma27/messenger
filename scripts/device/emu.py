@@ -10,9 +10,9 @@ def adb(*a, raw=False, ok=True, t=60):
     if ok and r.returncode: raise RuntimeError(f"adb {a}: {(r.stderr or r.stdout)[:300]}")
     return r.stdout if raw else r.stdout.decode('utf-8', 'replace').strip()
 def sh(c, **k): return adb('shell', c, **k)
-def start(avd=None, port=5580, face=None):
+def start(avd=None, port=5580, face=None, memory=3072):
     """[face]: what the front camera sees, for example videofile:/path.mp4."""
-    a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', '3072', '-cores', '4']
+    a = [SDK + 'emulator/emulator' + EXE, '-avd', avd or os.environ.get('AVD', 'relay_s26u'), '-port', str(port), '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-dns-server', '1.1.1.1', '-gpu', 'swiftshader_indirect', '-memory', str(memory), '-cores', '4']
     if face: a += ['-camera-front', face]
     os.makedirs(OUT, exist_ok=True); log = f'{OUT}emulator{"" if port == 5580 else port}.log'
     p = subprocess.Popen(a, stdout=open(log, 'w'), stderr=subprocess.STDOUT, **QUIET)
