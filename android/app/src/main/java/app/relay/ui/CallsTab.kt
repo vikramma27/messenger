@@ -116,7 +116,7 @@ private fun CallLine(x: CallItem, time: String, onOpen: () -> Unit, onCall: () -
 
 /** Friends and groups with a voice and a video button. */
 @Composable
-private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = Sheet(onClose) {
+private fun PickCall(onClose: () -> Unit, onCall: (String, Boolean) -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val friends by remember { a.dao.friendsFlow() }.collectAsStateWithLifecycle(emptyList())
     val chats by remember { a.dao.chatListFlow() }.collectAsStateWithLifecycle(emptyList())

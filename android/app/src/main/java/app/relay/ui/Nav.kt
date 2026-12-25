@@ -181,3 +181,5 @@ fun rememberHub(): Hub {
 
 val LocalNav = staticCompositionLocalOf<Nav> { error("no nav") }
 val LocalActs = staticCompositionLocalOf<Acts> { error("no acts") }
+/** The same for what lies in a window of its own and covers the bottom of the page, where short messages stand: it shows them itself. */
+val LocalSaid = staticCompositionLocalOf<Acts?> { null }

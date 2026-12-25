@@ -26,7 +26,7 @@ import app.relay.core.Diary
 fun EventRecord(onClose: () -> Unit) {
     val c = LocalContext.current
     var lines by remember { mutableStateOf(Diary.readable()) }
-    Sheet(onClose, full = true) {
+    Sheet(onClose, full = true, own = true) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
             Say("What went wrong", Type.title, Modifier.semantics { heading() })
             Say("Only the kind of each error and when it happened. No names, numbers, messages, keys or addresses are in it, so you can pass it on to whoever helps you.", Type.bodySmall, color = Ui.c.text2)

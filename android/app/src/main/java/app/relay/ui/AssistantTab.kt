@@ -392,7 +392,7 @@ fun AssistSheet(m: Message, onClose: () -> Unit, onInsert: ((String) -> Unit)? =
     var turn by remember { mutableStateOf<Turn?>(null) }
     LaunchedEffect(Unit) { a.graph.assistant.wake() }
     fun go(t: Task, language: String = s.aiLanguage) { turn?.job?.cancel(); val n = Turn(t, "", m.body, m.chat); turn = n; a.run(n) { ask(t, m.body, language) } }
-    Sheet({ turn?.job?.cancel(); onClose() }) {
+    Sheet({ turn?.job?.cancel(); onClose() }, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Help with this message", Type.title)
             Say("The assistant reads only this message, on this phone.", Type.caption, color = Ui.c.success)

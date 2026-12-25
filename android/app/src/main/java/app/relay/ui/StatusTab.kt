@@ -215,7 +215,7 @@ fun StatusTab() {
 private fun AudienceSheet(start: StatusWho.Choice, friends: List<Pair<String, String>>, onClose: () -> Unit, onDone: (StatusWho.Choice) -> Unit) {
     var mode by rememberSaveable { mutableStateOf(start.mode) }
     var ids by rememberSaveable { mutableStateOf(start.ids.toList()) }
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         Say("Who sees my status", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             Chip("All contacts", mode == StatusWho.ALL) { mode = StatusWho.ALL }

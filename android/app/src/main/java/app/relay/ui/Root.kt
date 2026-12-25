@@ -14,12 +14,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -44,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.constrainHeight
@@ -60,6 +66,7 @@ import app.relay.MainActivity
 import app.relay.R
 import kotlinx.coroutines.flow.map
 import app.relay.calls.CallStrip
+import app.relay.calls.callLine
 import app.relay.core.Invite
 import app.relay.graph
 
@@ -78,6 +85,7 @@ fun room(): Room {
 @Composable
 fun Root(host: MainActivity, state: Graph.State) {
     Box(Modifier.fillMaxSize().background(Ui.c.bg)) {
+        Signed(host)
         when (state) {
             Graph.State.Opening -> Unit
             Graph.State.Locked -> LockedOut(host)
@@ -91,7 +99,7 @@ fun Root(host: MainActivity, state: Graph.State) {
                 val acts = remember { Acts(host.graph, host.graph.scope) }
                 val looks by remember(e) { e.dao.looksFlow().map(Looks::of) }.collectAsStateWithLifecycle(Looks())
                 val out by e.signedOut.collectAsStateWithLifecycle(); val reading by host.graph.reading.collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
+                CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalSaid provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     var started by remember { mutableStateOf(false) }
                     val cover = host.cover
@@ -193,19 +201,21 @@ private fun Pages(host: MainActivity, door: Door?) {
         // what was typed, chosen or begun in them would be gone if they were made anew.
         val tab = remember(nav) { movableContentOf { Tab(nav) } }
         val pages = remember(nav) { movableContentOf { Shown(stack, nav) { if (beside) Empty("Nothing open", "What you choose on the left opens here.") else Home(nav, tab) } } }
-        Box(Modifier.fillMaxSize()) {
-            Column {
-                CallStrip(host.graph)
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (wide) Row(Modifier.fillMaxSize()) {
-                        Rail(nav)
-                        Box(Modifier.width(360.dp).fillMaxHeight()) { tab() }
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
-                        Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
-                    } else pages()
-                }
+        // The line of a call stands under the clock: the pages begin right below it, and the clock takes the colour that can be read on the line.
+        val line = callLine(host.graph)
+        val white = Ui.c.onSuccess.luminance() > 0.5f
+        DisposableEffect(line, white) { host.signs.line = if (line) white else null; onDispose { host.signs.line = null } }
+        Column(Modifier.fillMaxSize()) {
+            CallStrip(host.graph)
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (line) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)) {
+                if (wide) Row(Modifier.fillMaxSize()) {
+                    Rail(nav)
+                    Box(Modifier.width(360.dp).fillMaxHeight()) { tab() }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
+                    Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
+                } else pages()
+                VoiceStrip()
             }
-            VoiceStrip()
         }
         link?.let { FriendLink(it) { link = null } }
     }

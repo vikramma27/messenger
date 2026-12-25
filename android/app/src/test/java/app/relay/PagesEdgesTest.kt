@@ -12,21 +12,31 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import app.relay.ai.Assistant
 import app.relay.ai.MODELS
 import app.relay.ai.Model
+import app.relay.calls.Call
+import app.relay.calls.Seat
+import app.relay.calls.Stage
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.Chats
@@ -37,6 +47,7 @@ import app.relay.core.FileState
 import app.relay.core.Message
 import app.relay.core.Phone
 import app.relay.core.Relay
+import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
@@ -64,6 +75,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -395,6 +407,55 @@ class PagesEdgesTest {
         assertFalse(app.graph.lock.tripping)
         // Nothing chosen: that is an absence like any other, and "at once" means at once.
         assertTrue(app.graph.lock.shown.value)
+    }
+
+    /** During a call its green line stands under the clock. The page below it left the room of the clock free a second time, and the clock was dark on dark green. */
+    @Test fun aPageBeginsRightBelowTheLineOfACall() {
+        val d = app.resources.displayMetrics.density
+        fun head() = rule.onAllNodes(hasText("Backup")).onFirst().fetchSemanticsNode().boundsInRoot.top / d
+        fun line() = rule.onAllNodes(SemanticsMatcher("the line of the call") { n -> n.config.getOrNull(SemanticsActions.OnClick)?.label == "Return to the call" }).onFirst().fetchSemanticsNode().boundsInRoot
+        fun bars() = rule.activity.window.let { w -> WindowCompat.getInsetsController(w, w.decorView) }
+        for (theme in listOf(Theme.LIGHT, Theme.DARK)) {
+            val day = theme == Theme.LIGHT
+            rule.work { e.save { it.copy(theme = theme) } }
+            go(Page.Backup); rule.see("Backup"); rule.clock(32)
+            val free = head() - 32
+            assertEquals("signs without a call, theme $theme", day, bars().isAppearanceLightStatusBars)
+            rule.runOnUiThread { app.graph.calls.now.value = Call("c1", other.id, false, true, other.id, "Contact", null, e.now(), false).also { it.seats += Seat(other.id, "Contact", null); it.stage = Stage.ON } }
+            rule.waitForIdle()
+            rule.shot("under-the-call-$theme")
+            assertEquals("the line begins at the top", 0f, line().top, 1f)
+            assertEquals("room between the line and the head of the page, theme $theme", free, head() - line().bottom / d, 1f)
+            assertEquals("signs on the line, theme $theme", !day, bars().isAppearanceLightStatusBars) // white on dark green by day, dark on light green at night
+            assertEquals("signs at the bottom, theme $theme", day, bars().isAppearanceLightNavigationBars)
+            // A page on colour has a wish of its own; the line stays the line, also after that page has gone.
+            rule.runOnUiThread { nav.go(Page.NewStatus(false)) }; rule.waitForIdle()
+            assertEquals("signs on the line over a page on colour, theme $theme", !day, bars().isAppearanceLightStatusBars)
+            rule.runOnUiThread { nav.back() }; rule.waitForIdle()
+            assertEquals("signs on the line after it, theme $theme", !day, bars().isAppearanceLightStatusBars)
+            rule.runOnUiThread { app.graph.calls.now.value = null }; rule.waitForIdle()
+            assertEquals("the page has its place again, theme $theme", free, head() - 32, 1f)
+            assertEquals("signs after the call, theme $theme", day, bars().isAppearanceLightStatusBars)
+        }
+    }
+
+    /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
+    @Config(qualifiers = "w320dp-h480dp-xhdpi", fontScale = 2f) @Test fun theLastButtonOfALongSheetIsReached() {
+        fun last(text: String) { rule.see(text); rule.onAllNodes(hasText(text) and hasClickAction()).onLast().performScrollTo().assertIsDisplayed() }
+        rule.runOnUiThread { nav.go(Page.Settings("privacy")) }
+        rule.tap("Delete my account"); rule.see("Delete your account?"); rule.write("Type DELETE", "DELETE"); last("Delete everything"); rule.shot("sheet-long-delete")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }
+        rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper")
+    }
+
+    /** The app's short messages stand at the bottom of the page, behind an open sheet: the sheet says them, too. */
+    @Test fun whatIsSaidWhileASheetIsOpenIsSeen() {
+        val g = rule.work { e.chats.createGroup("Circle", listOf(other.id)) }
+        fun said(t: String) = rule.onAllNodes(hasText(t)).fetchSemanticsNodes(false).size
+        rule.runOnUiThread { nav.go(Page.Info(g)) }
+        rule.tap("Link"); rule.tap("Make a link"); rule.tap("Copy")
+        rule.holds("on the page and on the sheet") { said("Copied") == 2 }; rule.shot("sheet-said")
+        rule.tap("Close"); rule.holds("only on the page") { said("Copied") <= 1 }
     }
 
     @Test fun twoQuickTouchesOnTheArrowCloseOnePage() {

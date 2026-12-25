@@ -369,7 +369,7 @@ private fun ChatTicks(picked: Set<String>, most: Int, modifier: Modifier = Modif
 }
 
 @Composable
-fun PickChats(title: String, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose) {
+fun PickChats(title: String, most: Int, onClose: () -> Unit, onDone: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var picked by remember { mutableStateOf(emptySet<String>()) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Type.title, Modifier.weight(1f)); if (most > 1) Button("Done", small = true, enabled = picked.isNotEmpty()) { onDone(picked.toList()) } }
     ChatTicks(picked, most, Modifier.weight(1f, false)) { if (most == 1 && it.isNotEmpty()) onDone(it.toList()) else picked = it }

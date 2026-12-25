@@ -107,7 +107,7 @@ class Chats internal constructor(private val e: Engine) {
             after { e.emit(Event.Planned) }
             dropChat(id)
         } else refresh(id)
-        after { e.emit(Event.Quiet(id)); e.emit(Event.Emptied(id)) }
+        after { e.emit(Event.Quiet(id, seen = true)); e.emit(Event.Emptied(id)) }
     }
 
     internal fun Tx.eraseStory(guid: String) {
@@ -432,7 +432,7 @@ class Chats internal constructor(private val e: Engine) {
         val c = chat(chat) ?: return@tx
         val all = unread(chat)
         if (c.markedUnread || c.mentions > 0) put(c.copy(markedUnread = false, mentions = 0))
-        if (all.isEmpty()) return@tx
+        if (all.isEmpty()) { after { e.emit(Event.Quiet(chat, seen = true)) }; return@tx } // a missed call or a reaction may still stand outside
         val upTo = all.maxOf { it.at }
         markRead(chat, upTo, e.now())
         refresh(chat)
@@ -440,7 +440,7 @@ class Chats internal constructor(private val e: Engine) {
             m.chunked(200).forEach { part -> with(e) { post(Receipts(true, part.map { it.guid }), listOf(who), group = chat.takeIf { c.kind == ChatKind.GROUP }) } }
         }
         sync(SyncRead(chat, upTo))
-        after { e.upkeep(); e.emit(Event.Quiet(chat)) }
+        after { e.upkeep(); e.emit(Event.Quiet(chat, seen = true)) }
     }
 
     /** News for this person's other phones only. */
@@ -634,7 +634,7 @@ class Chats internal constructor(private val e: Engine) {
         put(next)
         if (next.bond == Bond.FRIEND) ensure(id)
         syncContact(next)
-        after { e.emit(Event.Quiet(id)) }
+        after { e.emit(Event.Quiet(id, seen = on)) }
     }
 
     suspend fun remove(id: String) = e.tx {

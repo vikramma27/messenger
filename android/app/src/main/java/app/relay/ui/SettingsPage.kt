@@ -390,7 +390,7 @@ internal fun phoneFree(c: android.content.Context): Long? = runCatching { androi
 
 /** Chats by the room they take, or files to choose and take off this phone. */
 @Composable
-private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val c = LocalContext.current
     when (l) {
@@ -456,7 +456,7 @@ private fun AboutPart() {
     }
     if (record) EventRecord { record = false }
     Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-    if (parts) Sheet({ parts = false }, full = true) {
+    if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val text = remember { c.assets.open("licences.txt").use { it.readBytes().decodeToString() } }
         LazyColumn(contentPadding = PaddingValues(20.dp)) { item { Say(text, Type.bodySmall, color = Ui.c.text2) } }
@@ -465,8 +465,14 @@ private fun AboutPart() {
 
 /** Something that keeps the app from working as it should, with the way to fix it. */
 @Composable
-fun NoticeCard(text: String, action: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Glyph(R.drawable.ic_error, tint = Ui.c.warn)
-    Say(text, Type.bodySmall, Modifier.weight(1f))
-    Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+fun NoticeCard(text: String, action: String, onClick: () -> Unit) {
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // beside a large button the words would have no room and break in the middle
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_error, tint = Ui.c.warn)
+            Say(text, Type.bodySmall, Modifier.weight(1f))
+            if (!big) Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+        }
+        if (big) Button(action, Modifier.align(Alignment.End), kind = Btn.TEXT, small = true, onClick = onClick)
+    }
 }

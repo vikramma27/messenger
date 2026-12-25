@@ -94,7 +94,7 @@ internal object Days {
  * The exact minute can be typed. Times are the phone's own clock.
  */
 @Composable
-fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClose: () -> Unit, onTime: (Long) -> Unit) = Sheet(onClose) {
+fun TimeSheet(title: String, note: String? = null, verb: String = "Send", onClose: () -> Unit, onTime: (Long) -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val c = LocalContext.current
     val tap = haptics()

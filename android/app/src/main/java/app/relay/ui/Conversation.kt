@@ -92,8 +92,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Where the list starts: how many messages are new, and the position to show first. */
-private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "")
+/** Where the list starts: how many messages are new, and the position to show first. [top]: the message that had come last when the page opened. */
+private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0)
 
 @Composable
 fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(chat) {
@@ -103,7 +103,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false) = key(c
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
+            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -182,9 +182,12 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean) {
         placed = true
     }
     var below by remember { mutableIntStateOf(0) }
+    val top = remember { longArrayOf(start.top) }
     LaunchedEffect(newest?.message?.guid) {
         val m = newest?.message ?: return@LaunchedEffect
-        if (!placed) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
+        // One that was there already when the page opened, or that only changed its place, moves nothing: who jumped to an old message stays there.
+        val came = m.id > top[0]; if (came) top[0] = m.id
+        if (!placed || !came) Unit else if (m.mine && m.at > e.now() - 5_000 || !away) { list.animateScrollToItem(0); below = 0 } else if (away && !m.mine && !m.read) below++
         if (s.sounds && !m.mine && !m.read) Sounds.pluck(context, looks.dye(m.sender))
         if (!m.mine && m.at > e.now() - 4_000 && !still) pluck.go()
     }
@@ -436,7 +439,7 @@ private fun ActionSheet(x: MessageItem, chat: ChatItem, admin: Boolean, t: Threa
         "ai" -> return app.relay.ui.AssistSheet(m, onClose) { t -> onClose(); onInsert(t) }
     }
     val saver = rememberSaver()
-    Sheet(onClose) {
+    Sheet(onClose, own = true) {
         if (open && !m.deleted && m.kind != MessageKind.CALL && m.kind != MessageKind.LOST) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.SpaceBetween) {
             (listOfNotNull(mine?.takeIf { it !in QUICK }) + QUICK).take(6).forEach { e ->
                 Box(Modifier.size(48.dp).clip(Shape.full).background(if (e == mine) Ui.c.surface2 else androidx.compose.ui.graphics.Color.Transparent).clickable(onClickLabel = "React with $e", role = Role.Button) { tap.play(Tap.PICK); act { chats.react(m, if (e == mine) null else e) } }, Alignment.Center) { Text(e, fontSize = 26.sp) }

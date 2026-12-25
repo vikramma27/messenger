@@ -48,8 +48,8 @@ sealed interface Event {
     data class Table(val room: Room) : Event
     /** A fleeting signal from somebody at the table [room]: never stored. */
     data class Signal(val room: String, val seat: Int, val what: String, val value: Int) : Event
-    /** Read on another device, or erased: take the notification away. */
-    data class Quiet(val chat: String) : Event
+    /** Something in the chat was changed, taken back or erased: what stands of it is looked at again. [seen]: the chat was read, here or on another phone, and nothing of it needs to stand any more. */
+    data class Quiet(val chat: String, val seen: Boolean = false) : Event
     /** The chat was emptied or deleted, here or on another phone: what waits for it on this phone goes too. */
     data class Emptied(val chat: String) : Event
     /** The next scheduled message changed. */

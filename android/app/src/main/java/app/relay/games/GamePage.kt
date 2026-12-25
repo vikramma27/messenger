@@ -268,10 +268,10 @@ fun GamePage(room: String, secret: String) {
     }
 
     val home = chat
-    if (talking && home != null) Sheet({ talking = false }) {
+    if (talking && home != null) Sheet({ talking = false }, own = true, flush = true) {
         Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { Conversation(home, null, embedded = true) }
     }
-    if (rules && t != null) Sheet({ rules = false }, full = false) {
+    if (rules && t != null) Sheet({ rules = false }, full = false, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(10.dp)) {
             Say("How to play ${gameName(t.kind)}", Type.title)
             rulesOf(t.kind, t.twist != false).forEach { Say(it, Type.body) }
@@ -280,7 +280,7 @@ fun GamePage(room: String, secret: String) {
             hintOf(t.kind)?.let { Say("Hints", Type.titleSmall, Modifier.padding(top = 6.dp)); Say("$it They are ${if (hints) "on" else "off"} on this phone. The others at the table do not see them.", Type.body) }
         }
     }
-    if (inviting && t != null) Sheet({ inviting = false }) {
+    if (inviting && t != null) Sheet({ inviting = false }, own = true) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Section("Send the invitation to")
             ChatRows(chatTargets(), true) { to ->

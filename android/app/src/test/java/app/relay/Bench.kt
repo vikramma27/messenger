@@ -190,6 +190,15 @@ fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).
     if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
 }
 
+/** The phone's own bar with the clock, [high] dp high. */
+fun Rule.clock(high: Int) {
+    runOnUiThread {
+        val room = androidx.core.graphics.Insets.of(0, (high * activity.resources.displayMetrics.density).toInt(), 0, 0)
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), room).build())
+    }
+    waitForIdle()
+}
+
 /** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
 fun Rule.keyboard(high: Int) {
     runOnUiThread {
@@ -202,6 +211,32 @@ fun Rule.keyboard(high: Int) {
 
 /** All of what carries [text] is in sight: no edge, no field and no keyboard cuts any of it off. */
 fun Rule.whole(text: String): Boolean = onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }
+
+/**
+ * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
+ * line of its own (a key, an address) may be broken.
+ */
+fun Rule.crooked(): List<String> {
+    val seen = LinkedHashSet<String>()
+    onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).forEach { n ->
+        if (n.config.getOrNull(SemanticsProperties.EditableText) != null || n.size.width == 0 || n.size.height == 0) return@forEach
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid)
+        val l = laid.firstOrNull() ?: return@forEach
+        val t = l.layoutInput.text.text
+        for (i in 0 until l.lineCount - 1) {
+            val at = l.getLineEnd(i)
+            if (at <= 0 || at >= t.length || !t[at - 1].isLetter() || !t[at].isLetter()) continue
+            val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
+            if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
+        }
+        // A name on a button stands there alone; where more words stand in one key, it is a row with a person's name or a message, and those may be long.
+        val key = generateSequence(n) { it.parent }.take(4).firstOrNull { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
+        fun texts(x: androidx.compose.ui.semantics.SemanticsNode): Int = (if (x.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null) 1 else 0) + x.children.sumOf(::texts)
+        if (key != null && texts(key) == 1 && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
+    }
+    return seen.toList()
+}
 
 fun Rule.shot(name: String) { waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }
 

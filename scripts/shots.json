@@ -1,0 +1,112 @@
+{
+ "assistant": {
+  "pages": {
+   "ui/AssistantTab.kt": "b548f45aca38da88",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "assistant-dark.webp": "a8e55915d2de8091",
+   "assistant.webp": "63ae067daa6d5be0"
+  }
+ },
+ "call": {
+  "pages": {
+   "calls/CallScreen.kt": "24411ca18c55e293",
+   "calls/Cords.kt": "b8ca555c00419dc8",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "call-dark.webp": "0febbc3b2f0c81cf",
+   "call.webp": "3f7fe1886979cb8d"
+  }
+ },
+ "chats": {
+  "pages": {
+   "ui/ChatList.kt": "43a9a44871c84cce",
+   "ui/Home.kt": "a4d12a9a77e75f00",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f",
+   "ui/Yarn.kt": "5890cc8ac3c75e3e"
+  },
+  "pictures": {
+   "chats-dark.webp": "12b7cc324e791b63",
+   "chats.webp": "75e6a8a3067b2af4"
+  }
+ },
+ "homeward": {
+  "pages": {
+   "games/Homeward.kt": "5b1a842248a849c5",
+   "games/Stage.kt": "1daae08d2d63de07",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "homeward-dark.webp": "f6267c14998fbed2",
+   "homeward.webp": "9eea19208c06f563"
+  }
+ },
+ "invite": {
+  "pages": {
+   "ui/Codes.kt": "b3f90bf328c2a15a",
+   "ui/People.kt": "3a91ad01ef3e9a44",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "invite-dark.webp": "7a2e1539437d6c07",
+   "invite.webp": "b468a06b3988e732"
+  }
+ },
+ "later": {
+  "pages": {
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f",
+   "ui/Waiting.kt": "0f9477148147583f"
+  },
+  "pictures": {
+   "later-dark.webp": "027bd906859c2867",
+   "later.webp": "dcfb9f0d6610c9a4"
+  }
+ },
+ "shades": {
+  "pages": {
+   "games/Shades.kt": "bfcfc2d18c18a91b",
+   "games/Stage.kt": "1daae08d2d63de07",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "shades-dark.webp": "2ce2d16b63f73350",
+   "shades.webp": "6dbb1b225604ec35"
+  }
+ },
+ "table": {
+  "pages": {
+   "calls/TableCall.kt": "a40dd9adf2115f26",
+   "calls/TableRoom.kt": "ea244059c8be96fa",
+   "games/Homeward.kt": "5b1a842248a849c5",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "table-dark.webp": "6a39e04ab320ac89",
+   "table.webp": "d9fcb5d69c27e9bf"
+  }
+ },
+ "talk": {
+  "pages": {
+   "ui/Bubble.kt": "b09789dd6ad0eeff",
+   "ui/Composer.kt": "875fe92ca44099f5",
+   "ui/Conversation.kt": "132d77b7d13b0322",
+   "ui/Strand.kt": "a04afe85a6182e67",
+   "ui/Theme.kt": "5147acdc65160094",
+   "ui/Tokens.kt": "7fa2a6c43181950f"
+  },
+  "pictures": {
+   "talk-dark.webp": "eeb0239adb270ee5",
+   "talk.webp": "6ffc865c94c83782"
+  }
+ }
+}

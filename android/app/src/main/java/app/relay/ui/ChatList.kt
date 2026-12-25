@@ -448,7 +448,7 @@ fun MuteSheet(onClose: () -> Unit, onPick: (Long) -> Unit) = Sheet(onClose) {
 }
 
 @Composable
-private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: Set<String>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun FolderSheet(f: app.relay.core.Folder?, all: List<ChatItem>, inside: Set<String>, onGone: () -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     var name by rememberSaveable { mutableStateOf(f?.name.orEmpty()) }
     var chosen by rememberSaveable { mutableStateOf(if (f == null) emptySet() else inside) }
