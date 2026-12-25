@@ -152,10 +152,7 @@ class CallActivity : ComponentActivity() {
 
     private fun shape(c: Call) {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
-        fun button(icon: Int, name: String, act: String) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getService(this, act.hashCode(), Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
-        if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(pictured(c)).setSeamlessResizeEnabled(false)
-        runCatching { setPictureInPictureParams(p.build()) }
+        runCatching { setPictureInPictureParams(callWindow(c, pictured(c))) }
     }
 
     private fun talking(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER
@@ -171,6 +168,14 @@ class CallActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); small = on; watched(!on) }
 
     companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table" }
+}
+
+/** The small window of a video call over other apps, with "Mute" and "End" in it. [auto]: from Android 12 on it opens by itself when the app is left. */
+internal fun android.app.Activity.callWindow(c: Call, auto: Boolean): PictureInPictureParams {
+    fun button(icon: Int, name: String, act: String) = RemoteAction(Icon.createWithResource(this, icon), name, name, PendingIntent.getService(this, act.hashCode(), Intent(this, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+    val p = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).setActions(listOf(button(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", CallService.MUTE), button(R.drawable.ic_call_end, "End", CallService.END)))
+    if (Build.VERSION.SDK_INT >= 31) p.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(false)
+    return p.build()
 }
 
 /** Whether a call's page must hide whose it is: over a locked phone for a hidden chat, or while it rings at "Nothing", as the notification does. */

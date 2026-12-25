@@ -601,7 +601,7 @@ private fun Over(c: Call) {
 
 /** What fits in the small window: the other person, or their rings. Nothing moves here. */
 @Composable
-private fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
+internal fun Small(c: Call) = Box(Modifier.fillMaxSize().background(Ui.dye.cloth), Alignment.Center) {
     val s = c.others.firstOrNull { it.camera && it.picture != null }
     if (s != null) Film(s.picture, false, Modifier.fillMaxSize())
     else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { Avatar(c.key, c.name, c.face, 56.dp, group = c.group); Text(if (c.sharing) "Sharing your screen" else status(c).substringBefore(" ·"), color = Color.White, style = Type.caption) }

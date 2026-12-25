@@ -42,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -89,7 +92,14 @@ fun Root(host: MainActivity, state: Graph.State) {
                 CompositionLocalProvider(LocalLooks provides looks, LocalHost provides host, LocalActs provides acts, LocalPictures provides { e.media.open(it) }, LocalHaptics provides s.haptics) {
                     val kept = rememberSaveableStateHolder() // after unlocking, the person is where they left
                     var started by remember { mutableStateOf(false) }
-                    when {
+                    val cover = host.cover
+                    val full = remember { arrayOfNulls<androidx.compose.ui.unit.Constraints>(1) }
+                    // Behind the small window of a call the pages keep the size they had: a board is not made for the size of a stamp.
+                    Box(Modifier.layout { page, room ->
+                        val size = if (cover != null) full[0] ?: room else room.also { full[0] = it }
+                        val p = page.measure(size)
+                        layout(room.constrainWidth(p.width), room.constrainHeight(p.height)) { p.place(0, 0) }
+                    }) { when {
                         locked -> LockScreen(host)
                         me != null && out > 0 && !reading -> SignedOutPage(host, host.graph, out)
                         // The last picture of the start is the empty chat list: the real one takes its place without a cut.
@@ -97,11 +107,12 @@ fun Root(host: MainActivity, state: Graph.State) {
                             if (begins) { SideEffect { started = true }; Onboarding(host.graph, (door as? Door.Link)?.text) { host.door.value = null } }
                             else CompositionLocalProvider(LocalLanded provides started) { kept.SaveableStateProvider("pages") { Pages(host, door) } }
                         }
-                    }
+                    } }
                     if (!locked) {
                         AskCode(host)
                         Notes(acts) // not over the lock: a message such as "... is blocked" says something about the person. It shows after unlocking.
                     }
+                    if (cover != null) Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) { cover() }
                 }
             }
         }

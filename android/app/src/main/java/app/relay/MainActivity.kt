@@ -10,9 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -73,8 +75,10 @@ class MainActivity : FragmentActivity() {
     override fun onPause() { away(); super.onPause() }
     private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 
-    /** Set while a film plays: before Android 12, leaving the app takes it along in a small window from here. */
+    /** Set while a film plays or a video call is at a game table: before Android 12, leaving the app takes it along in a small window from here. */
     internal var taken: (() -> Unit)? = null
+    /** What the small window shows in place of the pages. */
+    internal var cover by mutableStateOf<(@Composable () -> Unit)?>(null)
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 

@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -31,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.relay.Graph
 import app.relay.R
@@ -58,6 +62,7 @@ import app.relay.ui.Avatar
 import app.relay.ui.Glyph
 import app.relay.ui.IconBtn
 import app.relay.ui.LocalActs
+import app.relay.ui.LocalHost
 import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
@@ -126,6 +131,43 @@ private fun callable(graph: Graph, room: String): Boolean {
 private tailrec fun Context.activity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.activity()
 
 /**
+ * Leaving the app from the table during a video call: the other person stays in sight in a small window over the other apps, as
+ * from the call page. The table itself is not in sight then, and the others are told so; the call's end closes the window.
+ */
+@Composable
+private fun SmallWindow(c: Call?) {
+    val host = LocalHost.current ?: return
+    val graph = LocalActs.current.graph
+    val can = remember(host) { host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    if (!can) return
+    var small by remember(host) { mutableStateOf(host.isInPictureInPictureMode) }
+    DisposableEffect(host) {
+        val l = androidx.core.util.Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { small = it.isInPictureInPictureMode }
+        host.addOnPictureInPictureModeChangedListener(l)
+        onDispose { host.removeOnPictureInPictureModeChangedListener(l) }
+    }
+    val call by rememberUpdatedState(c)
+    val on = c?.video == true
+    fun shape(auto: Boolean) { call?.let { runCatching { host.setPictureInPictureParams(host.callWindow(it, auto)) } } }
+    LaunchedEffect(c, on, c?.muted) { shape(on) }
+    DisposableEffect(on) {
+        if (on && Build.VERSION.SDK_INT < 31) host.taken = { call?.let { runCatching { host.enterPictureInPictureMode(host.callWindow(it, false)) } } }
+        onDispose { if (on) { host.taken = null; if (Build.VERSION.SDK_INT >= 31) runCatching { host.setPictureInPictureParams(PictureInPictureParams.Builder().setAutoEnterEnabled(false).build()) } } }
+    }
+    val covered = small && c != null
+    DisposableEffect(covered) {
+        if (covered) { host.cover = { call?.let { Small(it) } }; graph.tables.shown(false); graph.calls.watched = false }
+        onDispose {
+            if (!covered) return@onDispose
+            host.cover = null
+            val back = host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) // the window was made large again, not closed
+            graph.tables.shown(back); graph.calls.watched = back && call != null
+        }
+    }
+    LaunchedEffect(small, c == null) { if (small && c == null) host.moveTaskToBack(true) }
+}
+
+/**
  * Around a game table: during a call the table is a room with everybody in the call in it ([LocalCallRoom]): their live
  * pictures, or their faces with a ring that moves with the voice, above the table (beside it on a wide screen) from the lobby
  * to the end of the game, with the call's buttons on one's own picture. Without a call, a strip to call the people at the table.
@@ -156,6 +198,7 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
             if (x.stage != Stage.OVER && x.stage != Stage.ASKING && a?.isFinishing != true) context.startActivity(Calls.intent(context))
         }
     }
+    SmallWindow(c)
     // The call ends at the table: the table goes on without it.
     val stage = now?.stage
     LaunchedEffect(stage) {

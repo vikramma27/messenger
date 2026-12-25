@@ -249,6 +249,31 @@ def atcall():
     callpage(B); time.sleep(1.5); shot('g-call-invited'); tap('Join', exact=True); time.sleep(3); shot('g-call-table-b'); front(A); time.sleep(1.5); shot('g-call-table-a'); print(words()[:24])
     if find('Roll', exact=True): tap('Roll', exact=True); time.sleep(2); shot('g-call-rolled')
     back(); time.sleep(1.5); shot('g-call-back'); print('after back:', words()[:12]); press('End'); time.sleep(3); shot('g-call-ended'); print('after the call:', words()[:12])
+def tablewindow():
+    """A video call at a game table: leaving the app keeps the other person in a small window, coming back brings the table, the call's end closes the window.
+    A voice call at the table leaves no window: there is nothing to see."""
+    from e2e import press, answer, callpage
+    from proofs import _pinned
+    for p in (A, B):
+        for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    def call(kind):
+        home(A); tap('Contact', exact=True); time.sleep(1.5); tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+        callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); tap('Homeward'); time.sleep(4)
+        front(A); time.sleep(2); at = [w for w in words() if 'in the call' in w]; assert at, f'not at the table during the call: {words()[:20]}'
+    def end():
+        callpage(A); press('End'); time.sleep(4)
+    call('Video call')
+    try:
+        assert not _pinned(), f'a small window before leaving: {_pinned()}'
+        sh('input keyevent 3'); time.sleep(4); shot('g-small-window'); assert _pinned(), 'no small window after leaving the table'
+        front(A); time.sleep(3); shot('g-small-back'); assert not _pinned(), 'the window stays small'; assert [w for w in words() if 'in the call' in w], f'not back at the table: {words()[:20]}'
+        sh('input keyevent 3'); time.sleep(3); assert _pinned(), 'no small window the second time'
+        front(B); callpage(B); press('End'); time.sleep(6); shot('g-small-over'); assert not _pinned(), f'the small window stays after the call: {_pinned()}'
+    except BaseException:
+        shot('g-small-FAIL'); end(); raise
+    call('Voice call')
+    try: sh('input keyevent 3'); time.sleep(4); shot('g-voice-left'); assert not _pinned(), 'a small window for a voice call'
+    finally: end()
 def watchplay():
     """The scene of two friends: a video call, a game set up out of it, both play, and both faces stay at the table."""
     from e2e import press, answer, callpage
