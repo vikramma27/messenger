@@ -238,6 +238,7 @@ def live():
                 if tapif('Move here', exact=True): time.sleep(1.5)
     print('now nobody moves:')
     for i in range(10): shot(f'live-out-{i}'); print([w for w in words() if 'second' in w or 'turn' in w or 'Time' in w or 'rolled' in w][:5]); time.sleep(1.2)
+    alone_again() # the next step wants each app on the whole phone
 def atcall():
     """A voice call, a table in it, both at the table, the call page and back, hang up: the game stays."""
     from e2e import press, answer, callpage
