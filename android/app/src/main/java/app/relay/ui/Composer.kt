@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -406,7 +407,10 @@ private fun MainButton(writes: Boolean, edits: Boolean, rec: Recording, onLater:
                 if (up > 0f) drawLine(c.ink, Offset(x, base), Offset(x, base + (top - base) * up), 2.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x, top), c.ink, ground, 7.dp.toPx() * (1f + 0.25f * up), open = true)
             }
-            Say("Lock", Type.caption, Modifier.offset { IntOffset(0, -(LOCK_AT + 34.dp).roundToPx()) }.clearAndSetSemantics { testTag = "lock" }, c.text2)
+            // Above the knot, on ground of its own: the chat lies behind it. It grows upward with the size of the text.
+            Box(Modifier.offset { IntOffset(0, -(LOCK_AT + 75.dp).roundToPx()) }.size(52.dp).wrapContentSize(Alignment.BottomCenter, unbounded = true).clip(Shape.full).background(c.surface).padding(horizontal = 9.dp, vertical = 3.dp).clearAndSetSemantics { testTag = "lock" }) {
+                Say("Lock", Type.caption, color = c.text2, lines = 1)
+            }
         }
         if (rec.active) Canvas(Modifier.size(52.dp)) { drawCircle(c.ink, size.minDimension / 2 + (grow + 6.dp).toPx(), alpha = 0.35f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx())); drawCircle(c.ink, size.minDimension / 2 + (grow / 2).toPx(), alpha = 0.3f) }
         if (pull.value > 0f) Canvas(Modifier.size(52.dp)) { drawLine(c.ink, center, Offset(center.x, center.y + pull.value), 2.4.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, future()) }
