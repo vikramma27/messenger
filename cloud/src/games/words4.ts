@@ -125,8 +125,11 @@ function fitting(word: string, rows: readonly Row4[]): string[] {
 export function newWords4(seats: number, rng: RNG | null | undefined, twist = true): Game {
   const r = rngOrDefault(rng);
   const words = new Set<string>();
-  // Four different words. A broken source of chance gives the ones that follow each other, never an endless search.
-  for (let at = pick(r, answers.length); words.size < CLOTHS; at = words.has(answers[at]!) ? (at + 1) % answers.length : pick(r, answers.length)) {
+  // Four different words, each drawn for itself. Only one that is there already gives way to the next in the list, so that a broken source of
+  // chance never makes an endless search.
+  while (words.size < CLOTHS) {
+    let at = pick(r, answers.length);
+    while (words.has(answers[at]!)) at = (at + 1) % answers.length;
     words.add(answers[at]!);
   }
   const each = <T>(v: () => T): T[] => Array.from({ length: seats }, v);

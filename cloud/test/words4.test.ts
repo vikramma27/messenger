@@ -24,6 +24,25 @@ const find = (g: Words4Game, seat: number): GameEvent[] => { const ev = guess(g,
 const by = (b: number, ...words: string[]): Row4[] => words.map((word) => ({ by: b, word }));
 const WRONG = ["fizzy", "vivid", "mummy", "jiffy", "kudzu", "dizzy", "giddy"]; // none of them has a letter of crane
 
+test("each of the four words is drawn for itself: one tells nothing about the others", () => {
+  let neighbours = 0, sameLetter = 0; const games = 400;
+  for (let seed = 1; seed <= games; seed++) {
+    const at = (newWords4(2, new Splitmix(seed)) as Words4Game).s.words.map((w) => answers.indexOf(w));
+    assert.equal(new Set(at).size, CLOTHS); assert.ok(at.every((i) => i >= 0));
+    for (let k = 1; k < CLOTHS; k++) {
+      if ((at[k - 1]! + 1) % answers.length === at[k]) neighbours++;
+      if (answers[at[k]!]![0] === answers[at[k - 1]!]![0]) sameLetter++;
+    }
+  }
+  // Of 1200 pairs about one stands side by side in the list by chance, and about one in fifteen begins with the same letter.
+  assert.ok(neighbours <= 8, `${neighbours} of ${games * (CLOTHS - 1)} words follow the one before in the alphabet`);
+  assert.ok(sameLetter < 200, `${sameLetter} of ${games * (CLOTHS - 1)} words begin like the one before`);
+});
+
+test("a broken source of chance still gives four different words, and never an endless search", () => {
+  for (const n of [0, answers.length - 1]) assert.equal(new Set((newWords4(2, { intn: () => n }) as Words4Game).s.words).size, CLOTHS);
+});
+
 test("a letter, a place and a word count once, for whoever is first", () => {
   const rows = [...by(0, "react"), ...by(1, "carol"), ...by(0, "crate"), ...by(1, "crane")];
   const w = weave("crane", rows);
