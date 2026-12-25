@@ -172,5 +172,7 @@ class FakePush : app.relay.work.Pusher {
     @Volatile var address: String? = null
     @Volatile var renewed = 0
     override suspend fun address(): String? = address.takeIf { ready }
-    override suspend fun renew() { renewed++; address = address?.let { "$it-new" } }
+    /** What Google gives when it is asked for a new one. */
+    @Volatile var next: String? = null
+    override suspend fun renew() { renewed++; address = next }
 }

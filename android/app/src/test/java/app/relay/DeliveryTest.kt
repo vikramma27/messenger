@@ -54,6 +54,9 @@ class DeliveryTest {
     private fun until(what: String, seconds: Int = 20, ok: () -> Boolean) =
         try { rule.waitUntil(seconds * 1000L) { rule.waitForIdle(); ok() } } catch (x: Throwable) { throw AssertionError("$what. There is: line ${LinkService.on}, google ${delivery.viaGoogle.value}, wake phones ${relay.count("wakePhones")}", x) }
 
+    /** The app's own clock goes on; the test machine does not move it by itself. */
+    private fun time(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+
     private var line: org.robolectric.android.controller.ServiceController<LinkService>? = null
 
     /** What the own line shows while it runs: Robolectric does not start services by itself, so this does what Android would. */
@@ -73,7 +76,7 @@ class DeliveryTest {
         // The app is left: the line closes after a moment; a message from somebody wakes the phone through Google.
         val c = contact()
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
-        until("the line is closed", 40) { e.online.value == Online.OFF }
+        until("the line is closed", 40) { time(500); e.online.value == Online.OFF }
         rule.work { c.e.chats.send(bench.phone.id, "are you there") }
         until("woken through Google") { relay.wakes() == listOf("address-local-user") }
         bench.graph.delivery.hold(Delivery.AFTER_WAKE); e.kick() // what the wake-up does on the phone
@@ -135,12 +138,30 @@ class DeliveryTest {
         line.destroy(); send.destroy(); call.destroy()
     }
 
-    @Test fun anAddressTheServiceRefusesKeepsTheOwnLineAndAsksGoogleForANewOne() {
+    @Test fun anAddressTheServiceRefusesKeepsTheOwnLineUntilGoogleGivesANewOne() {
         push.address = "dead-address"
         push.ready = true
         rule.work { e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
         until("a new address was asked for") { push.renewed > 0 }
         assertFalse(delivery.viaGoogle.value)
         assertTrue("the own line stays meanwhile", LinkService.on)
+        push.address = "address-fresh"; delivery.newAddress()
+        until("the new one is taken") { delivery.viaGoogle.value && !LinkService.on && relay.count("wakePhones") == 1 }
+        assertEquals("asked for once, not again and again", 1, push.renewed)
+    }
+
+    /** Google changes the address of a phone now and then, and does not always answer. */
+    @Test fun aChangedAddressIsToldAndSilenceChangesNothing() {
+        join(google = true)
+        until("via Google") { delivery.viaGoogle.value }
+        push.address = null; delivery.newAddress()
+        repeat(10) { rule.waitForIdle(); Thread.sleep(50) }
+        assertTrue("no permanent notification because Google is silent for a moment", delivery.viaGoogle.value && !LinkService.on)
+        push.address = "address-second"; delivery.newAddress()
+        val c = contact()
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        until("the line is closed", 40) { time(500); e.online.value == Online.OFF }
+        rule.work { c.e.chats.send(bench.phone.id, "to the new address") }
+        until("woken at the new address") { relay.wakes() == listOf("address-second") }
     }
 }

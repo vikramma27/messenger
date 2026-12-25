@@ -233,7 +233,10 @@ class Engine(
     }
 
     /** Tells the service where Google can wake this phone, or (null) that it must not. Throws [Refused] or [IOException]. */
-    suspend fun wakeAt(address: String?) { if (address == null) net().noWake() else net().wakeAt(address) }
+    suspend fun wakeAt(address: String?) {
+        if (address == null) net().noWake() else net().wakeAt(address)
+        wakeKnown.value = address != null // the service says it by itself only when a line opens
+    }
 
     /** Try again now: the network came back or the person opened the app. */
     fun kick() { connectWake.trySend(Unit) }

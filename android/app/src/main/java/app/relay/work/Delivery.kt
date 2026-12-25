@@ -88,25 +88,28 @@ class Delivery(private val graph: Graph) {
             }
         }
         graph.scope.launch {
-            combine(e.online, e.wakeKnown, e.settings.map { it.withoutGoogle }.distinctUntilChanged(), e.me.map { it != null }.distinctUntilChanged(), renewed) { on, known, no, joined, _ ->
-                Triple(on == Online.ON, known, no || !joined)
-            }.distinctUntilChanged().collect { (on, known, no) ->
+            combine(e.online, e.wakeKnown, e.settings.map { it.withoutGoogle }.distinctUntilChanged(), e.me.map { it != null }.distinctUntilChanged(), renewed) { on, known, no, joined, new ->
+                Triple(on == Online.ON, known, no || !joined) to new // a new address is a reason of its own to tell the service
+            }.distinctUntilChanged().collect { (now, _) ->
+                val (on, known, no) = now
                 if (no || !possible) forget() // the own line opens at once
                 if (on) settle(e, known, no)
             }
         }
     }
 
+    private var asked = false
     private suspend fun settle(e: Engine, known: Boolean?, no: Boolean) {
         if (!no && possible) {
-            val a = graph.pusher.address() ?: return forget()
+            // No answer from Google just now: what the service took before still holds, and no permanent notification comes back for that.
+            val a = graph.pusher.address() ?: return if (known == false) forget() else Unit
             if (a == confirmed.value && known != false) return // taken already (or the service has not said yet)
             try {
                 e.wakeAt(a)
                 confirm(a)
             } catch (x: Refused) {
                 forget() // the service cannot wake this phone: its own line stays
-                if (x.code == "address") graph.pusher.renew()
+                if (x.code == "address" && !asked) { asked = true; graph.pusher.renew(); newAddress() } // once: Google gives another one
             } catch (_: IOException) { } // tried again with the next line
         } else if (known == true) {
             try { e.wakeAt(null) } catch (_: IOException) { } // the service forgets the address; if not now, the next time
