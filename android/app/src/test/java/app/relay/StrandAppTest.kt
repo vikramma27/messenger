@@ -64,7 +64,7 @@ class StrandAppTest {
         }
     }
     private fun moving() { Global.putFloat(bench.contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f); rule.activityRule.scenario.recreate(); rule.waitForIdle() }
-    private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
+    private fun top(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot
 
     @Test fun whoWritesIsSaidOnceAndRunsOutByItself() {
         talk()
