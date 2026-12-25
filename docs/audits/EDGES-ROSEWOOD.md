@@ -60,6 +60,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | Pulled far to one side | never wider than the arrows, and always a shot the service takes | `RosewoodTest.neverWiderThanTheArrows`, `RosewoodPlanTest.everyShotOfTheHandIsAllowed` |
 | The system takes the finger away (a call, the back gesture) | no shot | `RosewoodTest.aTouchTheSystemTakesAwayIsNoShot` |
 | Slid and pulled in one touch | first the place, then the thread | `RosewoodTest.slidAndPulledInOneTouch` |
+| A coin lies in the middle of the line while somebody else's striker waits there | it was drawn over the coin; now it stands at the nearest free place, for everybody who looks on | `RosewoodPlanTest.aWaitingStrikerLiesOnNoCoin` |
 | Slid into a coin on the line, or off its end | stands at the nearest free place | `RosewoodTest.offTheEndOfTheLineItStops`, `RosewoodPlanTest.theStrikerFindsTheNearestFreePlace` |
 | Two quick shots, two shots at once | one goes | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.twoShotsAtOnceAreOne` |
 | The service refuses, or the answer never comes | the striker is back on the line and can be shot | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.whatTheServiceRefusesChangesNothing` |

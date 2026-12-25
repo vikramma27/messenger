@@ -170,6 +170,38 @@ class RosewoodPlanTest {
         assertTrue("$what: $met was met after ${way(met)} instead of $meant after ${way(meant)}", abs(way(met) - way(meant)) < 500)
     }
 
+    /** Somebody else's striker was drawn over a coin that lay in the middle of their line. The phone reckons the free places like the service, coin for coin. */
+    @Test fun aWaitingStrikerLiesOnNoCoin() {
+        var told = 0; var shut = 0
+        for (s in roseSheets.filter { !it.done && it.name != "left" }) {
+            val t = RoseTable(s.view); val seat = s.view.int("turn")
+            val free = s.view.objs("legal").firstOrNull()?.ints("free") ?: continue
+            assertEquals(s.name, free, freeOn(sideOf(seat, s.seats), t.xy, t.on))
+            told++
+        }
+        assertTrue("$told tables with a list", told > 3)
+        val touch = COIN + DISC
+        for (s in roseSheets) for (side in 0..3) {
+            val t = RoseTable(s.view); val free = freeOn(side, t.xy, t.on)
+            for (want in -10..10) {
+                val p = nearestFree(free, want * 2190f)
+                if (p != want * 2190f) shut++
+                for (i in 0 until ROSE_COINS) if (t.on[i]) assertTrue("${s.name}, side $side: on coin $i", hypot(rightOf(side, t.xy[2 * i].toFloat(), t.xy[2 * i + 1].toFloat()) - p, aheadOf(side, t.xy[2 * i].toFloat(), t.xy[2 * i + 1].toFloat()) + BASE) >= touch - 0.01)
+            }
+        }
+        assertTrue("$shut places had a coin", shut > 5)
+        // The hand of somebody else, before it takes the striker to its place.
+        val o = Spot(); var seen = 0
+        for (s in shots) {
+            val before = RoseTable(s.first?.game ?: continue)
+            val p = RosePlan.of(s.after.copy(you = (s.you + 1) % s.seats))
+            if (!p.striker(0, 0f, o)) continue
+            for (i in 0 until ROSE_COINS) if (before.on[i]) assertTrue("${s.name}: the hand stands on coin $i", hypot(before.xy[2 * i] - o.x, before.xy[2 * i + 1] - o.y) >= touch - 1)
+            seen++
+        }
+        assertTrue("$seen hands", seen > 3)
+    }
+
     /** "Aim at" keeps its word: the striker, sent there, meets this coin first; and it lists every coin that can be reached. */
     @Test fun aimedAtACoinTheStrikerMeetsIt() {
         var tried = 0

@@ -128,6 +128,33 @@ internal class RoseHand(at: Int) {
 private val REACH_F = LINE_REACH.toFloat()
 private val BASE_F = BASE.toFloat()
 
+/** Where on this side's line the striker touches no coin, as the service reckons it: it tells only the one whose turn it is. */
+internal fun freeOn(side: Int, xy: IntArray, on: BooleanArray): List<Int> {
+    val touch = (COIN + DISC).toLong()
+    val shut = ArrayList<IntArray>()
+    for (i in 0 until ROSE_COINS) {
+        if (!on[i]) continue
+        val x = xy[2 * i].toFloat(); val y = xy[2 * i + 1].toFloat()
+        val up = aheadOf(side, x, y).toLong() + BASE
+        val room = touch * touch - up * up
+        if (room <= 0) continue
+        var h = floor(sqrt(room.toDouble())).toInt()
+        while (h.toLong() * h >= room) h--
+        val right = rightOf(side, x, y).toInt()
+        shut += intArrayOf(right - h, right + h)
+    }
+    shut.sortBy { it[0] }
+    val out = ArrayList<Int>()
+    var from = -LINE_REACH
+    for ((a, b) in shut) {
+        if (a > LINE_REACH) break
+        if (a - 1 >= from) { out += from; out += a - 1 }
+        if (b + 1 > from) from = b + 1
+    }
+    if (from <= LINE_REACH) { out += from; out += LINE_REACH }
+    return out.ifEmpty { listOf(-LINE_REACH, LINE_REACH) }
+}
+
 /** The nearest place to [want] where the striker touches no coin; [free] is the service's list of stretches. */
 internal fun nearestFree(free: List<Int>, want: Float): Float {
     var best = want.coerceIn(-REACH_F, REACH_F)
@@ -483,6 +510,8 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             delay(260)
         }
     }
+    // A striker that waits stands beside the coins on its line, also somebody else's and also before their first sign.
+    val gaps = remember(act.id, act.rev) { freeOn(sideOf(turn.coerceAtLeast(0), seats), table.xy, table.on) }
     val sign = if (theirs) signOf(turn, "flick")?.value?.takeIf { it >= 0 } else null
     val theirPlace = remember(t.id) { Animatable(0f) }
     val theirAngle = remember(t.id) { Animatable(0f) }
@@ -568,7 +597,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         arrows(hand.place, dp, if (hold == Hold.PULL) 0.9f else 0.45f)
                         if (sights) sight(way, side, table, hand, hints, target, dp, dyes[me.coerceIn(0, 3)])
                     }
-                    if (theirs && ms == REST && theirLight.value > 0f) withTransform({ rotate(((sideOf(turn, seats) - side + 4) % 4) * 90f, Offset.Zero) }) { beam(theirPlace.value, theirAngle.value, theirPull.value, theirLight.value, dyes[turn.coerceIn(0, 3)]) }
+                    if (theirs && ms == REST && theirLight.value > 0f) withTransform({ rotate(((sideOf(turn, seats) - side + 4) % 4) * 90f, Offset.Zero) }) { beam(nearestFree(gaps, theirPlace.value), theirAngle.value, theirPull.value, theirLight.value, dyes[turn.coerceIn(0, 3)]) }
 
                     // Coins: first those that lie, then those that are held over them.
                     for (pass in 0..1) for (i in ROSE_COINS - 1 downTo 0) {
@@ -593,10 +622,11 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                                 if (pulled) slingInHand(hand, dp, dyes[me.coerceIn(0, 3)], ink)
                                 // Let go, and the answer is not here yet: the thread stays drawn until the shot runs.
                                 else if (hold == Hold.GONE && ms == REST) sling(hand.place, hand.right, hand.ahead, hand.strength, -1, dp, dyes[me.coerceIn(0, 3)], ink)
-                                striker(ink, me, hand.place, BASE_F, 1f + 0.25f * (1 - come), 0f, come)
+                                striker(ink, me, nearestFree(gaps, hand.place), BASE_F, 1f + 0.25f * (1 - come), 0f, come)
                             } else {
                                 val s = sideOf(turn, seats)
-                                val x = boardX(s, theirPlace.value, -BASE_F); val y = boardY(s, theirPlace.value, -BASE_F)
+                                val at = nearestFree(gaps, theirPlace.value)
+                                val x = boardX(s, at, -BASE_F); val y = boardY(s, at, -BASE_F)
                                 striker(ink, turn, sx(x, y), sy(x, y), 1f + 0.25f * (1 - come), 0f, come)
                             }
                         }
