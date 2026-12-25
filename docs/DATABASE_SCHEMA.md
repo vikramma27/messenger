@@ -4,7 +4,7 @@ Databases: the service's (SQLite in Durable Objects), the app's and the vault's 
 
 ## Service
 
-Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store.ts`, `files.ts`). All tables are `WITHOUT ROWID`; the only secondary indexes are `accounts_handle` (unique) and `blobs_owner`. Migrations are the list `migrations` in `store.ts` (now one step); a new step is added at the end, an old one never changes. No plain contents, no names; internet addresses only in `signups`.
+Two kinds of Durable Object, each with its own SQLite database (`cloud/src/store.ts`, `files.ts`). All tables are `WITHOUT ROWID`; the only secondary indexes are `accounts_handle` (unique) and `blobs_owner`. Migrations are the list `migrations` in `store.ts` (now six steps); a new step is added at the end, an old one never changes. No plain contents, no names; internet addresses only in `signups`.
 
 **`Home` (one object)**
 
