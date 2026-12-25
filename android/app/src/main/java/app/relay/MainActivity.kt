@@ -69,13 +69,12 @@ class MainActivity : FragmentActivity() {
      * are told not to take the picture at all.
      */
     private var leaving = false
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); away() }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); taken?.invoke(); away() }
     override fun onPause() { away(); super.onPause() }
     private fun away() { if (Build.VERSION.SDK_INT < 33 && (graph.state.value as? Graph.State.Open)?.engine?.settings?.value?.lock == true) { leaving = true; secure() } }
 
     /** Set while a film plays: before Android 12, leaving the app takes it along in a small window from here. */
-    internal var leaving: (() -> Unit)? = null
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); leaving?.invoke() }
+    internal var taken: (() -> Unit)? = null
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); take(intent) }
 
