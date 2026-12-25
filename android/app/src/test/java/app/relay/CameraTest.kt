@@ -170,6 +170,20 @@ class CameraTest {
         rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE } } } }
     }
 
+    /** Android ends the app while the camera is open, as phones with little memory do: the camera's answer comes to a page made anew, and the photo is there. */
+    @Test fun aPhotoComesBackToAPageMadeAnew() {
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Camera(b.id)) }
+        var q: org.robolectric.shadows.ShadowActivity.IntentForResult? = null
+        rule.waitUntil(10_000) { rule.waitForIdle(); q = shadowOf(rule.activity).nextStartedActivityForResult; q != null }
+        film(address(q!!.intent))
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        assertNull("the camera is not opened a second time", shadowOf(rule.activity).nextStartedActivityForResult)
+        rule.runOnUiThread { rule.activity.activityResultRegistry.dispatchResult(q!!.requestCode, Activity.RESULT_OK, null) }
+        rule.tap("Send")
+        rule.work { until("it arrives") { b.e.dao.latest(app.phone.id, 5).any { m -> b.e.dao.files(m.message.guid).any { it.kind == FileKind.IMAGE && it.state == FileState.READY } } } }
+    }
+
     @Test fun aCameraTurnedOffByThePhonesAdministrator() {
         val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
         val admin = android.content.ComponentName(app, "app.relay.Admin")

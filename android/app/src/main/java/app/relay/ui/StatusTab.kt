@@ -201,7 +201,8 @@ fun StatusTab() {
         open = { nav.go(Page.Status(it)) }, openMine = { me?.id?.let { nav.go(Page.Status(it)) } }, seenBy = { me?.id?.let { nav.go(Page.Status(it, seen = true)) } }, camera = { nav.go(Page.NewStatus(true)) }, words = { nav.go(Page.NewStatus(false)) },
         gallery = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         mute = { id, on -> a.run { chats.changeContact(id) { it.copy(hideStory = on) }; say(if (on) "Their status is muted." else "Their status shows again.") } },
-        chat = { nav.go(Page.Talk(it)) }, page = { nav.go(Page.Info(it)) }, // back from there is the status place again retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
+        chat = { nav.go(Page.Talk(it)) }, page = { nav.go(Page.Info(it)) }, // back from there is the status place again
+        retry = { a.engine.media.retry("story:$it") }, stop = { a.engine.media.stopPosting(it) },
         audience = { who = choice },
         again = { val l = Unposted.left(c); Unposted.forget(c); unposted = 0; StatusDraft.picked = l; nav.go(Page.NewStatus(false)) },
         forget = { Unposted.forget(c); unposted = 0 },

@@ -1,8 +1,10 @@
 package app.relay
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.net.toUri
@@ -108,6 +110,40 @@ class StartEdgesTest {
         rule.tap("Continue")
         rule.see("Let it reach you")
         assertEquals("local_user_typed", e.me.value!!.handle)
+    }
+
+    /** A backup chosen, its key half typed, and the page is made anew (the phone turned, or Android ended the app): both are still there. A damaged file is called that, a wrong key too, and the whole one opens after them. */
+    @Test fun restoringOutlivesANewPageADamagedFileAndAWrongKey() {
+        val key = other.e.account.newRecoveryKey()
+        val whole = File(app.cacheDir, "whole"); val cut = File(app.cacheDir, "cut")
+        rule.work { other.e.account.setRecoveryKey(key); whole.outputStream().use { other.e.account.backup(it, media = true) } }
+        whole.readBytes().let { cut.writeBytes(it.copyOf(it.size - 40)) }
+        fun choose(button: String, f: File) {
+            rule.tap(button)
+            var i: Intent? = null
+            rule.waitUntil(10_000) { rule.waitForIdle(); i = shadowOf(rule.activity).nextStartedActivityForResult?.intent; i != null }
+            rule.runOnUiThread { shadowOf(rule.activity).receiveResult(i, Activity.RESULT_OK, Intent().setData(Uri.fromFile(f))) }
+            rule.see("Backup file chosen")
+        }
+        rule.tap("Restore from a backup")
+        choose("Choose the backup file", cut)
+        rule.write("Recovery key", key.take(12))
+        rule.activityRule.scenario.recreate()
+        rule.see("Backup file chosen")
+        assertTrue("what was typed: ${rule.words()}", key.take(12) in rule.words().replace("-", ""))
+        rule.write("Recovery key", key)
+        rule.tap("Restore")
+        rule.see("This is not a backup made by this app, or it is damaged.")
+        rule.shot("start-restore-damaged")
+        choose("Change", whole)
+        rule.write("Recovery key", other.e.account.newRecoveryKey())
+        rule.tap("Restore")
+        rule.see("That key does not open this backup")
+        assertNull("nothing half made", e.me.value)
+        rule.write("Recovery key", key)
+        rule.tap("Restore")
+        rule.see("Let it reach you", 60)
+        assertEquals("the account is back", "contact_one", e.me.value!!.handle)
     }
 
     /** Refused, and refused again: the page says where it can be changed, sees the change when the person comes back, and never stands in the way. */

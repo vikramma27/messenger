@@ -131,7 +131,7 @@ private val INK_NAMES = listOf("White", "Black", "Red", "Yellow", "Green", "Blue
 private enum class Tool { NONE, CROP, DRAW, BLUR, TEXT }
 
 /** Where a status goes: for how long, and who does not see it. */
-class StatusTo(val hours: Int, val hidden: Set<String>)
+class StatusTo(val hours: Int, val hidden: Set<String>, val among: Set<String>)
 
 /** The last look before pictures, videos or documents leave: words, cutting, turning, drawing, blurring, order, view once. */
 @Composable
@@ -215,7 +215,7 @@ fun SendPage(chat: String, uris: List<Uri>, asDocs: Boolean, text: String, reply
             val sources = made.map { it.first }
             val mark = Unposted.mark()
             Unposted.keep(app, mark, sources)
-            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) },
+            a.engine.media.postMaking(made.map { it.second }, to.hours, to.hidden, among = to.among, onFail = { x, again -> a.say(Attach.words(x) ?: explain(x), "Try again", again) },
                 onGone = { Unposted.drop(app, mark); sources.distinct().forEach(::drop) }, onPosted = { i -> Unposted.keep(app, mark, sources.drop(i)) })
             return went()
         }

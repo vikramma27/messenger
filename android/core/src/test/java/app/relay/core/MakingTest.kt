@@ -115,6 +115,18 @@ class MakingTest {
         assertEquals("asked once, then kept", p, b.e.media.linkPicture(r))
     }
 
+    /** Making a video takes minutes. Whoever becomes a contact meanwhile was not there when the people were chosen, so they do not get it. */
+    @Test fun whoBecomesAContactWhileAStatusIsMadeDoesNotGetIt() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Player"); befriend(a, b)
+        val gate = CompletableDeferred<Unit>()
+        a.e.media.postMaking(listOf(Media.Piece("for those who were there") { gate.await(); a.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30) { it.write(bytes) } }), 24, emptySet(), among = setOf(b.id))
+        befriend(a, c)
+        gate.complete(Unit)
+        until("the one who was there has it") { b.e.dao.storiesFlow(a.id, 0).first().isNotEmpty() }
+        a.e.chats.send(c.id, "after it"); until("what comes after it has arrived") { c.text(a.id).any { it.body == "after it" } }
+        assertTrue("the new contact does not", c.e.dao.storiesFlow(a.id, 0).first().isEmpty())
+    }
+
     @Test fun anAnswerToAStatusShowsItsPicture() = runBlocking {
         val a = person("Host"); val b = person("Guest"); befriend(a, b)
         val pic = a.e.media.prepare(FileKind.IMAGE, "image/jpeg", width = 40, height = 30, thumb = byteArrayOf(9, 8, 7)) { it.write(bytes) }

@@ -234,6 +234,21 @@ class ProofsAppTest {
         assertFalse("with sound when not asked", Shrink.item(uri, false, Shrink.Cut()).removeAudio)
     }
 
+    /** A quarter of an hour of film is more than the service takes: said before anything goes, with what to do, and the page stays. */
+    @Test fun aVideoAboveTheLimitIsRefusedBeforeItGoes() {
+        val f = File(app.cacheDir, "long.mp4").apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(600_000_000) } }
+        val uri = Uri.fromFile(f)
+        ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), MediaMetadataRetriever.METADATA_KEY_DURATION, "900000")
+        talk()
+        pick(uri)
+        rule.see("Sound off")
+        rule.tap("Send")
+        rule.see("make it shorter")
+        rule.see("Sound off")
+        assertTrue("nothing went", rule.work { e.dao.latest(b.id, 5).none { e.dao.files(it.message.guid).isNotEmpty() } })
+        f.delete()
+    }
+
     /** B3: view once holds for a moving picture too, and a picture that cannot be read is refused instead of going as an ordinary file. */
     @Test fun viewOnceHoldsForMovingAndUnreadablePictures() {
         val gif = File(app.cacheDir, "wave.gif").apply { writeBytes(java.util.Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")) }

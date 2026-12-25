@@ -780,14 +780,15 @@ class Chats internal constructor(private val e: Engine) {
 
     // ---- status
 
-    suspend fun postStory(text: String, style: Int, file: FileRow?, hours: Int, hideFrom: Set<String>) = e.tx {
+    /** [among]: who was there to choose from. Somebody who has become a contact since then does not get it: nobody could have left them out. */
+    suspend fun postStory(text: String, style: Int, file: FileRow?, hours: Int, hideFrom: Set<String>, among: Set<String>? = null) = e.tx {
         val me = e.need()
         val guid = newId()
         val t = e.now()
         add(Story(guid, me.id, t, t + hours * Engine.HOUR, text, style, true))
         file?.let { add(it.copy(id = 0, message = guid, state = FileState.READY)) }
         if (contact(me.id) == null) put(Contact(me.id, me.name, me.handle, bond = Bond.ME, avatar = me.picture))
-        with(e) { post(StoryPost(text, style, file?.ref(), hours), friends().map { it.id }.filter { it !in hideFrom }, guid, chat = me.id, ready = file == null) }
+        with(e) { post(StoryPost(text, style, file?.ref(), hours), friends().map { it.id }.filter { it !in hideFrom && (among == null || it in among) }, guid, chat = me.id, ready = file == null) }
         after { e.media.resume(); e.upkeep() }
     }
 

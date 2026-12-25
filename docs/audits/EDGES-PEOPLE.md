@@ -19,13 +19,14 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Device code opened on a phone that has an account | "This link is not an invitation, or it is damaged." | better | says "This code links a device. Open it on the new phone" (ui/Root.kt:139); PeopleAppTest.aDeviceCodeOnAPhoneWithAnAccountSaysWhereItBelongs |
 | A link that is no invitation, opened before sign-up | nothing said | wrong | "That is not an invitation..." on the first page; StartEdgesTest.aLinkThatIsNoInvitationIsSaid |
 | Invitation of another service | sheet "This invitation is not for this app" (ui/Onboarding.kt:215) | right | StartEdgesTest.anInvitationOfAnotherServiceIsSaid |
-| Rotation during sign-up / restore / linking | the activity handles configuration changes itself (AndroidManifest.xml:80), nothing restarts | right | - |
+| Rotation during sign-up / restore / linking | the activity handles configuration changes itself (AndroidManifest.xml:80), nothing restarts; and when it does, everything typed stays | right | StartEdgesTest.whatWasTypedIsThereAgainWhenAndroidEndedTheApp, restoringOutlivesANewPageADamagedFileAndAWrongKey |
 | App killed during sign-up | typed name, handle and mark survive (rememberSaveable); an account made just before the end goes on to permissions (ui/Onboarding.kt:128) | right | StartEdgesTest.whatWasTypedIsThereAgainWhenAndroidEndedTheApp |
 | App killed or connection lost while a linked phone gets its chats | the phone was linked but stayed without its chats for good: one try only (core/Accounts.kt link) | wrong | the copy is remembered and fetched again at the next connection; `PeopleEdgesTest.aLinkedPhoneGetsItsChatsAfterABreak` |
 | Permissions refused, refused for good | button turns to "Settings" (ui/Onboarding.kt:332), read again on return (`rememberAccess`) | right | StartEdgesTest.refusedNotificationsLeadToTheSettingsAndNothingStandsInTheWay |
 | First start in aeroplane mode | sign-up says "No connection"; restore works offline and leaves the phone signed out with readable chats (core/Accounts.kt:240-252) | right | needs a real phone for the look; StartEdgesTest.withoutAConnectionNothingIsLostAndTheSecondTryWorks, MoveTest.aBackupOpensWithoutTheService |
 | Wrong phone clock | all times follow the service's clock (core/Engine.kt:127-143); invitation codes count days by it too | right | TalkTest.aMovedClockDoesNotMoveMessages |
 | Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | not checked again here; MigrationTest.everyOlderDatabaseBecomesTheOneOfToday |
+| A backup that is damaged or cut off, a wrong key, the page made anew in between | a damaged file was called "No connection to the service" (every fault of reading looked like the network) | wrong | each has its own sentence and the page keeps file and key; StartEdgesTest.restoringOutlivesANewPageADamagedFileAndAWrongKey, MoveTest.aBackupThatCannotBeOpenedLeavesNothingAndSaysWhy |
 
 ## Contacts, requests, blocking, invitations
 
@@ -53,6 +54,7 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Join link renewed or switched off | old asks are ignored (core/Joins.kt asked) | right | JoinTest.aNewLinkEndsTheOldOneAndALinkCanBeSwitchedOff |
 | Only admins write | not there | better | switch "Only admins write" for admins (ui/Info.kt); the others see why; every receiving phone leaves new messages from others aside; reactions and votes stay (core/Chats.kt setQuiet, core/Inbox.kt) - GroupEdgesTest.onlyAdminsWriteAndEveryPhoneKeepsToIt |
 | Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | wrong | the link names the other admins; asks and answers travel between all admins (GroupDoor), and to who becomes admin or inherits; letting in wins over a decline - GroupEdgesTest (3 tests); GroupEdgesTest.anAdminWhoCameLaterAndAnAdminWhoLeftAreNoObstacle |
+| Two admins change a group in the same moment, and the answer to one change is lost or late | each phone could keep another order of the two, so both admins could end up outside | wrong | a repeated change keeps the time of its first acceptance, and news waits until the own change is answered; GroupsAtOnceTest.aLostAnswerDoesNotTurnTheOrderRound, twoAdminsRemoveEachOtherTheFirstOneCounts |
 
 ## Several phones, recovery, account
 

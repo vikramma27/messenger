@@ -7,9 +7,11 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.os.Looper
 import android.os.Vibrator
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import app.relay.calls.Call
@@ -27,6 +29,7 @@ import app.relay.core.Relay
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.core.until
+import app.relay.ui.Page
 import app.relay.work.BootReceiver
 import app.relay.work.LinkService
 import app.relay.work.Notifier
@@ -214,6 +217,25 @@ class OutsideEdgesTest {
         assertEquals("Sharing works with up to 4 people", c.note)
         assertFalse(c.sharing)
         assertEquals(Stage.ON, c.stage)
+    }
+
+    /** The chat in sight needs no notification. Another page, or the app put away with the chat still open, does. */
+    @Test fun theChatInSightShowsNoNotification() {
+        fun says(words: String) = rule.work { b.e.chats.send(bench.phone.id, words); until(words) { e.dao.latest(b.id, 10).any { it.message.body == words } } }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Talk(b.id)) }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.open.value == b.id }
+        says("In sight"); rule.see("In sight"); rule.work { delay(1_500) }
+        assertNull("nothing for the chat in sight", shown(b.id, Notifier.MESSAGE))
+        rule.runOnUiThread { rule.activity.nav!!.back() }
+        rule.waitUntil(20_000) { rule.waitForIdle(); e.open.value == null }
+        says("On another page")
+        waitFor("shown on another page") { shown(b.id, Notifier.MESSAGE)?.let { "On another page" in said(it) } == true }
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Talk(b.id)) }
+        waitFor("opened, so gone") { shown(b.id, Notifier.MESSAGE) == null }
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        waitFor("the app is put away") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1)); !bench.graph.visible.value }
+        says("Put away")
+        waitFor("shown while the app is away") { shown(b.id, Notifier.MESSAGE)?.let { "Put away" in said(it) } == true }
     }
 
     /** A muted group stays silent until somebody names this person; the same for a group that may only speak up when they are named. */

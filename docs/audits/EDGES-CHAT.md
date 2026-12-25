@@ -49,23 +49,24 @@ Line numbers are those of the code before the repair.
 | A new kind of message from a newer app shows nothing | core/Content.kt:171 | better possible | "Update the app to see it" (`aKindOfMessageOnlyANewerAppKnowsSaysSoInsteadOfNothing`) |
 | `remindersTheyCouldNotShowAreToldLater` flaky | app SafetyAppTest | wrong | the activity is stopped before the reminder, so the race cannot happen |
 | The message being answered is deleted meanwhile | the bar stayed | wrong | the bar goes, the answer goes without a quote: ChatPagesEdgesTest.theBarOfAnAnswerGoesWhenItsMessageIsDeleted |
-| Emoji panel and keyboard at once | both open | wrong | one closes the other |
-| Sliding a message to answer it, in a right-to-left language | slid the wrong way | wrong | follows the direction of reading |
-| A pinned photo, poll, place or event | an empty bar | wrong | its kind is named |
-| Every word of a change erased, then sent | nothing happened | better possible | offers to delete the message instead |
-| Several messages copied | only the words, without who and when | better possible | who and when with each; one alone stays plain |
-| The filter chosen in the list: its folder is removed, nothing waits any more, the app is ended | an empty list | wrong | back to all chats; the choice is kept |
-| Archived by a swipe or a selection, then taken back | the pin was lost | wrong | pinned as before |
-| Search with more than 200 hits | the rest was cut without a word | wrong | says so, "Show more" |
-| The card of a link closed just before sending | went along | wrong | stays away |
-| An event, a poll or a place deleted while its page is open | an old page | wrong | the page closes or says so |
-| "Close" on a poll touched by mistake | closed at once | better possible | asks first |
-| Reminders of hidden chats in the list of reminders | shown to everybody | wrong, privacy | only how many, until it is confirmed |
-| A time chosen shortly before midnight | "today" was yesterday | wrong | worked out from the moment of choosing |
-| Muting for a while, for ever, and again | no way back in the sheet | better possible | "Turn sound back on" |
-| Forwarding to more than ten chats | the eleventh was not taken, without a word | wrong | it is said |
-| Another sound begins while recording (a call, an alarm) | the voice was lost | wrong | it stops and waits as a draft |
-| A shared photo or file read after the app was started again | no longer allowed to read it | wrong | read at once, or the right to read is kept |
+| Emoji panel and keyboard at once | both open | wrong | one closes the other; `ChatRowsEdgesTest.theEmojiGoWhenTheFieldIsTouched`, `ChatPagesEdgesTest.backClosesTheEmojiBeforeTheChat` |
+| Sliding a message to answer it, in a right-to-left language | slid the wrong way | wrong | follows the direction of reading; the page lies the same way round on every phone, so it is slid as everywhere: `ChatRowsEdgesTest.onAPhoneReadFromTheRightItIsSlidAsEverywhere`, `aMessageIsSlidInTheDirectionOfReading` |
+| A pinned photo, poll, place or event | an empty bar | wrong | its kind is named; `ChatRowsEdgesTest.whatIsPinnedIsNamedByItsKind` |
+| Every word of a change erased, then sent | nothing happened | better possible | offers to delete the message instead; `ChatRowsEdgesTest.everyWordErasedFromAMessageOffersToDeleteIt` |
+| Several messages copied | only the words, without who and when | better possible | who and when with each; one alone stays plain; `ChatRowsEdgesTest.severalMessagesAreCopiedWithWhoAndWhenOneOnlyWithItsWords` |
+| The filter chosen in the list: its folder is removed, nothing waits any more, the app is ended | an empty list | wrong | back to all chats; the choice is kept; `ChatPagesEdgesTest.aFolderRemovedElsewhereLeavesAllChats`, `aChosenFolderStaysChosenWhenThePageComesBack` |
+| Archived by a swipe or a selection, then taken back | the pin was lost | wrong | pinned as before; `ChatRowsEdgesTest.anArchivedChatTakenBackIsPinnedAsBefore` |
+| Search with more than 200 hits | the rest was cut without a word | wrong | says so, "Show more"; `ChatRowsEdgesTest.moreThanTwoHundredHitsAreSaidAndShown` |
+| The card of a link closed just before sending | went along | wrong | stays away; `ChatRowsEdgesTest.theCardOfALinkClosedJustBeforeSendingStaysAway` |
+| An event, a poll or a place deleted while its page is open | an old page | wrong | the page closes or says so; `ChatRowsEdgesTest.aPlaceDeletedWhileItsPageIsOpenClosesThePage`, `anEventDeletedWhileItIsBeingChangedIsNotSentAgain` |
+| "Close" on a poll touched by mistake | closed at once | better possible | asks first; `ChatRowsEdgesTest.closingAPollAsksFirst` |
+| Reminders of hidden chats in the list of reminders | shown to everybody | wrong, privacy | only how many, until it is confirmed; `ChatRowsEdgesTest.remindersOfHiddenChatsAreOnlyCounted` |
+| A time chosen shortly before midnight | "today" was yesterday | wrong | worked out from the moment of choosing; `DaysTest.aSheetOpenOverMidnightKeepsTheChosenMoment` |
+| Muting for a while, for ever, and again | no way back in the sheet | better possible | "Turn sound back on"; `ChatRowsEdgesTest.mutingAndHearingAgain` |
+| Forwarding to more than ten chats | the eleventh was not taken, without a word | wrong | it is said; `ChatRowsEdgesTest.theEleventhChatOfAForwardIsRefusedInWords` |
+| Another sound begins while recording (a call, an alarm) | the voice was lost | wrong | it stops and waits as a draft; `ChatRowsEdgesTest.anotherSoundWhileRecordingLeavesADraft` |
+| A shared photo or file read after the app was started again | no longer allowed to read it | wrong | read at once, or the right to read is kept; `ProofsAppTest.whatWasSharedBeforeTheAppWasClosedIsAskedForAgain` |
+| Words in Arabic, Hebrew and the like, on any phone, and a phone set to such a language | they began at the left; on such a phone the page was turned round, but sliding was not | wrong | the words begin at the right, the page lies the same way round everywhere; `ChatRowsEdgesTest.whatIsWrittenFromTheRightBeginsAtTheRight` |
 
 ## Right as it is
 

@@ -17,8 +17,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
 import app.relay.core.FileState
+import app.relay.core.Media
 import app.relay.core.Phone
 import app.relay.core.Quote
+import app.relay.core.Refused
 import app.relay.core.Relay
 import app.relay.core.Story
 import app.relay.core.befriend
@@ -26,6 +28,12 @@ import app.relay.core.join
 import app.relay.core.json
 import app.relay.core.until
 import app.relay.ui.Page
+import app.relay.ui.StatusWho
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -158,6 +166,64 @@ class StatusEdgesTest {
         val words = rule.work { e.chats.send(other.id, "After it").let { until("and what comes after") { other.text(me).any { it.body == "After it" } } }; other.text(me) }
         assertEquals("one", 1, words.count { it.body == "❤️" && !it.deleted })
         assertEquals("one here too", 1, bench.phone.text(other.id).count { it.body == "❤️" && !it.deleted })
+    }
+
+    private fun share() = rule.onAllNodes(hasText("Share") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).onLast()
+    private fun canShare() = share().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Disabled) == null
+    private fun only(vararg who: String) = rule.work { e.tx { StatusWho.write(this, StatusWho.Choice(StatusWho.ONLY, who.toSet())) } }
+
+    /** The phone is busy and "Who sees my status" has not been read yet: nothing can go, for it could reach somebody it is hidden from. */
+    @Test fun shareWaitsUntilItIsKnownWhoMaySeeIt() {
+        val host = person("Host", "host_one")
+        only(other.id)
+        val held = CountDownLatch(1); val go = CountDownLatch(1)
+        val busy = thread { runBlocking { e.tx { held.countDown(); go.await(60, TimeUnit.SECONDS) } } }
+        try {
+            assertTrue(held.await(20, TimeUnit.SECONDS))
+            rule.runOnUiThread { rule.activity.nav!!.go(Page.NewStatus(false)) }
+            rule.write("Words of your status", "For one person")
+            assertFalse("not before it is known", canShare())
+        } finally { go.countDown(); busy.join() }
+        rule.waitUntil(20_000) { rule.waitForIdle(); canShare() }
+        rule.see("1 of 2")
+        rule.tap("Share")
+        rule.work { until("the chosen one has it") { other.e.dao.storiesFlow(me, 0).first().any { it.text == "For one person" } } }
+        rule.work { e.chats.send(host.id, "After it"); until("what comes after it is there") { host.text(me).any { it.body == "After it" } } }
+        assertTrue("the other one never", rule.work { host.e.dao.storiesFlow(me, 0).first() }.isEmpty())
+    }
+
+    /** Somebody becomes a contact while a status "only for these" is being written. */
+    @Test fun aNewContactDoesNotSeeAStatusMeantForOthers() {
+        only(other.id)
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.NewStatus(false)) }
+        rule.write("Words of your status", "Between us")
+        rule.waitUntil(20_000) { rule.waitForIdle(); canShare() }
+        val host = person("Host", "host_one")
+        rule.see("1 of 2")
+        rule.tap("Share")
+        rule.work { until("the chosen one has it") { other.e.dao.storiesFlow(me, 0).first().any { it.text == "Between us" } } }
+        rule.work { e.chats.send(host.id, "After it"); until("what comes after it is there") { host.text(me).any { it.body == "After it" } } }
+        assertTrue("the new contact never", rule.work { host.e.dao.storiesFlow(me, 0).first() }.isEmpty())
+    }
+
+    /** On the status place: a part the service refused is sent again by a tap, and one that is still being made can be stopped. Both did nothing once. */
+    @Test fun aPartThatDidNotGoIsSentAgainAndOneBeingMadeIsStopped() {
+        rule.work { e.chats.postStory("My part", 0, null, 24, emptySet()) }
+        val mine = rule.work { stories(me).single().guid }
+        rule.tap("Status")
+        e.media.refused.value = mapOf("story:$mine" to Media.Refusal(-1, Refused(413, "too_large")))
+        rule.see("Tap it to send it again")
+        rule.onAllNodes(SemanticsMatcher("sends it again") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Send again" }).onFirst().performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); e.media.refused.value.isEmpty() }
+        rule.gone("A part did not reach the others. Tap it to send it again.")
+
+        var stopped = false
+        e.media.postMaking(listOf(Media.Piece("A long video") { share -> share(0.4f); try { awaitCancellation() } finally { stopped = true } }), 24, emptySet())
+        rule.see("Being sent, 40%")
+        rule.shot("status-edge-making")
+        rule.tap("Stop sending")
+        rule.waitUntil(10_000) { rule.waitForIdle(); stopped && e.media.posting.value.isEmpty() }
+        assertEquals("only the part from before", 1, rule.work { stories(me).size })
     }
 
     @Test fun aScreenReaderGoesBackAndForth() {

@@ -98,7 +98,13 @@ fun NewStatusPage(camera: Boolean) {
     val friends = loaded.orEmpty()
     var primed by rememberSaveable { mutableStateOf(false) }
     // Nothing goes before "Who sees my status" is known: a status that should be hidden from somebody must never reach them first.
-    LaunchedEffect(loaded) { val l = loaded ?: return@LaunchedEffect; if (!primed) { if (l.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.clear(); hidden.addAll(StatusWho.hidden(w, l.map { it.id })) }; primed = true } } // as chosen under "Who sees my status"
+    // Somebody who becomes a contact while this page is open follows the same choice: "only these" must not reach a new contact.
+    val known = rememberSaveable(saver = listSaver<MutableList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf<String>() }
+    LaunchedEffect(loaded) {
+        val new = (loaded ?: return@LaunchedEffect).map { it.id } - known.toSet()
+        if (new.isNotEmpty()) { val w = a.engine.tx { StatusWho.read(this) }; hidden.addAll(StatusWho.hidden(w, new) - hidden.toSet()); known.addAll(new) } // as chosen under "Who sees my status"
+        primed = true
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) { files.clear(); files.addAll(it) } }
     var gone by remember { mutableStateOf(false) }
     fun leave(keep: Boolean = false) { if (gone) return; gone = true; if (!keep) files.forEach(::drop); nav.back() } // what is sent is still being made from the camera's file
@@ -112,13 +118,13 @@ fun NewStatusPage(camera: Boolean) {
         shoot -> Shutter({ shoot = false; if (files.isEmpty() && camera) nav.back() }, Shrink.STATUS_LONGEST) { files.clear(); files += it; shoot = false }
         // Photos and videos get the same last look as in a chat: words and drawing on them, cutting, sound off; videos longer than 90 seconds are cut or split.
         files.isNotEmpty() && !primed -> Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { Spinner(color = Color.White) }
-        files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
+        files.isNotEmpty() -> SendPage("", files.toList(), false, words, status = { StatusTo(hours, hidden.toSet(), known.toSet()) }, extra = { Reach() }, onClose = { files.forEach(::drop); files.clear(); if (camera) leave() }) { leave(keep = true) }
         else -> {
             androidx.activity.compose.BackHandler { leave() }
             LightBars()
             fun post() {
                 busy = true
-                a.run { try { chats.postStory(words.trim(), style, null, hours, hidden.toSet()); leave() } finally { busy = false } }
+                a.run { try { chats.postStory(words.trim(), style, null, hours, hidden.toSet(), known.toSet()); leave() } finally { busy = false } }
             }
             Column(Modifier.fillMaxSize().behind(style).statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {

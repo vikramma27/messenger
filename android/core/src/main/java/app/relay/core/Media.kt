@@ -192,7 +192,7 @@ class Media internal constructor(private val e: Engine) {
      * Makes the parts one after the other in the background, also after the page that asked has closed, and posts each when it is made, so
      * that they keep their order. A failure stops there and goes to [onFail] with a way to go on from the part that failed.
      */
-    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
+    fun postMaking(pieces: List<Piece>, hours: Int, hideFrom: Set<String>, style: Int = 0, among: Set<String>? = null, onGone: () -> Unit = {}, onPosted: (Int) -> Unit = {}, onFail: (Throwable, () -> Unit) -> Unit = { _, _ -> }): String {
         val mark = newId()
         fun from(k: Int) {
             val job = e.scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -204,7 +204,7 @@ class Media internal constructor(private val e: Engine) {
                         try {
                             val f = pieces[i].make { share -> posting.update { m -> m + (mark to Posting(share.coerceIn(0f, 1f), pieces.size - i)) } }
                             made = f
-                            e.chats.postStory(pieces[i].text, style, f, hours, hideFrom)
+                            e.chats.postStory(pieces[i].text, style, f, hours, hideFrom, among)
                         } catch (x: Throwable) { made?.path?.let(e.files::drop); throw x }
                         i++
                         onPosted(i)

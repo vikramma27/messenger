@@ -210,8 +210,6 @@ class CallLooksTest {
         assertTrue("still open: ${rule.words()}", rule.words().contains("What the others see"))
     }
 
-    /** Sharing the screen sits out of the way: not in More, but behind a long press on Video, and as actions for screen readers. Stopping is always in sight. */
-    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     /** Android refused the camera or the microphone, for good or during the call: the page says so and leads to the settings; the call goes on. */
     @Test fun aRefusedCameraOrMicrophoneIsSaidWithTheWayToTheSettings() {
         val c = call()
@@ -231,6 +229,8 @@ class CallLooksTest {
         }
     }
 
+    /** Sharing the screen sits out of the way: not in More, but behind a long press on Video, and as actions for screen readers. Stopping is always in sight. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @Test fun theScreenIsSharedFromALongPressOnVideo() {
         val c = call()
         app.graph.calls.now.value = c

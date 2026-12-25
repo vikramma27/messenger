@@ -228,7 +228,7 @@ def asleep():
     if lasting() != '0': raise AssertionError('the permanent notification is there: is the wake-up signal set up?')
     sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: A's message would drop down over B's call button
     try: sleeping()
-    except BaseException: google(); print(sh("ss -tno state all | head -20; dumpsys activity processes | grep -E 'Proc #.*wagtongue|isFrozen' | head -8", ok=False)[:2500]); raise
+    except BaseException: google(); print(sh(f"ss -tno state all | head -20; dumpsys activity processes | grep -E 'Proc #.*{A}|isFrozen' | head -8", ok=False)[:2500]); raise
     finally: sh('dumpsys deviceidle unforce; dumpsys battery reset; settings put global heads_up_notifications_enabled 1')
     if lasting() != '0': raise AssertionError('a permanent notification came back')
 def rings(pkg):
