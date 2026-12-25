@@ -162,20 +162,22 @@ fun AssistantTab() {
         val looks = LocalLooks.current
         val own = chats.filter { !it.chat.locked && !it.chat.archived }.map { looks.dye(it.chat.id) }.distinct().take(5)
         val dyes = (own + listOf(0, 4, 6, 2)).distinct().take(maxOf(4, own.size)).map { Ui.c.dyes[it].solid }
-        val slim = turns.isNotEmpty() || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        val near = androidx.compose.ui.platform.LocalDensity.current
+        val short = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 680.dp || near.fontScale > 1.3f // there the tasks need the room
+        val slim = short || turns.isNotEmpty() || WindowInsets.ime.getBottom(near) > 0
         val high by androidx.compose.animation.core.animateDpAsState(if (slim) 40.dp else 118.dp, Motion.soft(Ui.still), label = "spindle")
         Spindle(dyes, turns.lastOrNull()?.busy == true, (mind as? Mind.Loading)?.share, Modifier.fillMaxWidth().height(high))
         if (!slim) Say("Ask your chats", Type.headline, Modifier.padding(horizontal = 20.dp).padding(top = 6.dp).semantics { heading() })
-        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
+        Say("Runs on this phone. It reads your chats here and sends nothing anywhere.", Type.bodySmall, Modifier.padding(horizontal = 20.dp).padding(top = if (slim) 6.dp else 0.dp), Ui.c.text2)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { TONGUES.forEach { (id, n) -> Chip(n, s.aiLanguage == id) { a.run { engine.save { it.copy(aiLanguage = id) } } } } }
         LazyColumn(Modifier.weight(1f), at, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item("top") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MindCard(mind) { nav.go(Page.Settings("assistant")) }
-                    if (turns.isEmpty()) {
+                    if (turns.isEmpty()) { // what it can do comes before what it is made of
                         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Sum up a chat", R.drawable.ic_summarize, 0, Modifier.weight(1f)) { if (scope != null) send(Task.SUM, "", scope) else pick = Task.SUM }; Quick("Translate a text", R.drawable.ic_translate, 4, Modifier.weight(1f)) { task = Task.TRANSLATE } }
                         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) { Quick("Rewrite my text", R.drawable.ic_edit_note, 6, Modifier.weight(1f)) { task = Task.REWRITE }; Quick("Draft a reply", R.drawable.ic_reply, 2, Modifier.weight(1f)) { if (scope != null) send(Task.REPLY, "", scope) else pick = Task.REPLY } }
                     }
+                    MindCard(mind) { nav.go(Page.Settings("assistant")) }
                 }
             }
             items(turns, { System.identityHashCode(it) }) { t -> TurnView(t, mind is Mind.Ready, { send(Task.ASK, t.source, null, alone = true) }) { how -> val n = Turn(Task.ASK, how, t.text, t.chat); turns += n; val from = t.text; a.run(n) { ask(Task.REWRITE, if (how == "Shorter") "Make this much shorter:\n$from" else from, TONGUES.find { it.second == how }?.first ?: app.relay.ai.Simple.language(from)) } } }

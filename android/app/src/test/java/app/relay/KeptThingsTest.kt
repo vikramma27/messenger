@@ -87,8 +87,8 @@ class KeptThingsTest {
     }
 
     @Test fun wordsOnEveryPageWaitThroughTheLock() {
-        go(Page.NewGroup()); rule.write("Name", "The long walk"); rule.tap("Contact"); rule.see("Members: 2 with you")
-        lock(); rule.see("The long walk"); rule.see("Members: 2 with you")
+        go(Page.NewGroup()); rule.write("Name", "The long walk"); rule.tap("Contact"); rule.see("MEMBERS: 2 WITH YOU")
+        lock(); rule.see("The long walk"); rule.see("MEMBERS: 2 WITH YOU")
 
         go(Page.Info(other.id)); rule.tap("Your name for them"); rule.write("Your name for them", "The neighbour"); rule.write("Note", "Has the spare key")
         lock(); rule.see("The neighbour"); rule.see("Has the spare key"); rule.tap("Save")
@@ -196,6 +196,6 @@ class KeptThingsTest {
             rule.work { e.save { it.copy(lock = true, preview = level) } }
             go(Page.Settings("privacy")); rule.see("Notifications show"); rule.see(words)
         }
-        rule.tap("Notifications show"); rule.see("Notifications and sounds")
+        rule.tap("Notifications show"); rule.see("WHAT THEY SHOW")
     }
 }

@@ -117,9 +117,9 @@ internal fun LooseEnds(list: LazyListState, last: String, dyes: List<Color>, mod
         if (high < 120.dp.toPx()) return@drawWithCache onDrawBehind { }
         val x0 = 22.dp.toPx(); val n = dyes.size; val steps = 260
         val r = minOf(high * 0.17f, 40.dp.toPx()); val a = Offset(x0, free); val b = Offset(x0, free + high * 0.95f); val c = Offset(size.width * 0.42f, to.y - high * 0.08f)
+        val fall = ((free - top) / (free - top + 1.6f * high)).coerceIn(0f, 0.4f) // the share of the way beside what stands below the last chat
         /** The middle of the bundle: straight down past what stands there, then a long bend with one loop in it. */
         fun mid(u: Float): Offset {
-            val fall = 0.12f
             if (u < fall) return Offset(x0, turn(top, free, u / fall))
             val s = (u - fall) / (1 - fall); val v = 1 - s
             val on = a * (v * v * v) + b * (3 * v * v * s) + c * (3 * v * s * s) + to * (s * s * s)
@@ -132,7 +132,7 @@ internal fun LooseEnds(list: LazyListState, last: String, dyes: List<Color>, mod
             Path().apply {
                 points.forEachIndexed { k, p ->
                     val u = k / steps.toFloat(); val d = points[minOf(k + 1, steps)] - points[maxOf(k - 1, 0)]; val l = d.getDistance().coerceAtLeast(0.01f)
-                    val off = turn(side, if (n == 1) 0f else sin(from + u * 34f) * turn(6f, 3f, u).dp.toPx(), smooth(part(u, 0.1f, 0.42f)))
+                    val off = turn(side, if (n == 1) 0f else sin(from + u * 34f) * turn(6f, 3f, u).dp.toPx(), smooth(part(u, 0.1f, 0.42f))) * smooth(part(u, 0f, 0.09f)) // they come out of the one thread of the last chat
                     val q = p + Offset(-d.y / l, d.x / l) * off
                     if (k == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
                 }

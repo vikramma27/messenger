@@ -132,7 +132,7 @@ internal fun Loft(kinds: List<String>, columns: Int, high: Dp, onStart: (String)
                         kind, Modifier.weight(1f).padding(top = top(i)).height(high),
                         { out3(part(rise.value * HANG, begins(n), begins(n) + 560f)) },
                         { leans(rise.value * HANG, begins(n) + 380f, 1150f, n, 2.8f) + leans(breeze.value * BREEZE, n * 60f, 700f, n, 1.6f) },
-                        { if (actor == n) scene.value else 1f },
+                        { if (actor == n) scene.value else 1f }, if (high < 200.dp) 74.dp else 92.dp,
                     ) { onStart(kind) }
                 }
             }
@@ -153,7 +153,7 @@ private object FlagShape : androidx.compose.ui.graphics.Shape {
 
 /** One game on its cloth: [down] is how far it has unrolled, [lean] how it hangs in degrees, [play] where its scene stands. A finger on it pulls it down a little. */
 @Composable
-private fun Flag(kind: String, modifier: Modifier, down: () -> Float, lean: () -> Float, play: () -> Float, onClick: () -> Unit) = Dyed(gameDye(kind)) {
+private fun Flag(kind: String, modifier: Modifier, down: () -> Float, lean: () -> Float, play: () -> Float, emblem: Dp, onClick: () -> Unit) = Dyed(gameDye(kind)) {
     val ink = Ui.dye.onCloth
     val dye = Ui.dye.cloth
     val touch = remember { MutableInteractionSource() }
@@ -184,8 +184,8 @@ private fun Flag(kind: String, modifier: Modifier, down: () -> Float, lean: () -
             .clickable(touch, ripple(), role = Role.Button, onClickLabel = "Start ${gameName(kind)}", onClick = onClick).padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 18.dp),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Emblem(kind, 92.dp, ink, dye, play)
-        Say(gameName(kind), Type.title, Modifier.padding(top = 10.dp), ink, 1)
+        Emblem(kind, emblem, ink, dye, play)
+        Say(gameName(kind), Type.title, Modifier.padding(top = if (emblem < 92.dp) 6.dp else 10.dp), ink, 1)
         Say(crowd(kind), Type.caption, color = ink, lines = 1)
     }
 }

@@ -1,5 +1,6 @@
 package app.relay
 
+import android.provider.Settings.Global
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -40,6 +41,9 @@ class ScenesTest {
     private lateinit var relay: Relay
     private val folk = ArrayList<Phone>()
 
+    /** The test phone stands still otherwise; it is told before the app starts. */
+    init { Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) }
+
     @Before fun setUp() {
         relay = Relay()
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, backupNoted = true) } }
@@ -55,7 +59,7 @@ class ScenesTest {
     /** Pictures while it moves, at these times after the page was opened. */
     private fun film(name: String, open: () -> Unit, vararg times: Long) {
         rule.mainClock.autoAdvance = false
-        open(); var now = 0L
+        open(); rule.waitForIdle(); var now = 0L
         for (t in times) { rule.mainClock.advanceTimeBy(t - now); now = t; rule.shot("$name-$t") }
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
     }
@@ -76,7 +80,7 @@ class ScenesTest {
     @Test fun aGameOpensWhileItsClothStillUnrolls() {
         look(false)
         rule.mainClock.autoAdvance = false
-        at(Spot.PLAY); rule.mainClock.advanceTimeBy(500)
+        at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(700)
         rule.onAllNodes((hasText("Homeward") or hasContentDescription("Homeward")) and hasClickAction()).onLast().performClick()
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         assertEquals(Page.NewGame("ludo"), nav.stack.last())
@@ -86,7 +90,7 @@ class ScenesTest {
     @Test fun whoWantsNoMovementSeesTheGamesAtOnce() {
         look(false, still = true)
         rule.mainClock.autoAdvance = false
-        at(Spot.PLAY); rule.mainClock.advanceTimeBy(200)
+        at(Spot.PLAY); rule.waitForIdle(); rule.mainClock.advanceTimeBy(400)
         rule.shot("scene-play-still")
         val then = rule.words(); rule.mainClock.advanceTimeBy(8_000)
         assertEquals("nothing changes any more", then, rule.words())
@@ -107,8 +111,8 @@ class ScenesTest {
         rule.gone("Ask your chats") // the page is there for the answer now
         look(true); rule.waitForIdle(); rule.shot("scene-spindle-dark")
     }
-    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Ask your chats"); rule.see("Draft a reply"); rule.shot("scene-spindle-small") }
-    @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Ask your chats"); rule.shot("scene-spindle-large-text") }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theAssistantOnASmallPhone() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-small") }
+    @Config(fontScale = 2f) @Test fun theAssistantInLargeText() { look(false); rule.work { e.save { it.copy(ai = true) } }; at(Spot.ASSISTANT); rule.see("Draft a reply"); rule.gone("Ask your chats"); rule.shot("scene-spindle-large-text") }
 
     @Test fun theThreadsOfAFewChatsRunOnToThePencil() {
         look(false)

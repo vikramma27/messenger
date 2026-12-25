@@ -39,8 +39,9 @@ class ModelListTest {
         start()
     }
 
+    init { modelSite = "http://127.0.0.1:${site.address.port}" } // before the app starts: it asks for the address once
+
     @Before fun setUp() {
-        modelSite = "http://127.0.0.1:${site.address.port}"
         relay = Relay()
         shadowOf(app.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12_000_000_000 })
         rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true, ai = true) } }

@@ -79,9 +79,11 @@ def write(label, text):
     want = text.replace("'", "")
     for again in (False, True):
         sh("input text '" + want.replace(' ', '%s') + "'")
-        for _ in range(12 if not again else 30):
+        end = time.time() + 90; since = time.time(); was = None
+        while time.time() < end and time.time() - since < (6 if not again else 14): # a busy phone types slowly: it is over when nothing more comes
             have = [n[1] for n in nodes() if 'EditText' in (n[4] or '')]
             if any(want in h for h in have): return
+            if have != was: was = have; since = time.time()
             time.sleep(0.4)
         print(f'   NOT WHOLE: typed {want!r}, there is {have}', flush=True) # new:typing measures whether the app or the typing loses it
         if not again: shot('typed-not-whole'); sh('input keycombination 113 29; input keyevent 67'); time.sleep(.5)

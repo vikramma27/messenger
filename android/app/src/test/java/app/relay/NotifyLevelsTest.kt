@@ -151,7 +151,7 @@ class NotifyLevelsTest {
         assertEquals("the locked screen says what it is", "New reaction", shown("r-${b.id}")!!.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         rule.work { b.e.chats.react(b.e.dao.message(g)!!, null) }; waitFor("it goes with the reaction") { shown("r-${b.id}") == null }
         // a status that was seen, and one that was deleted
-        rule.work { b.e.chats.postStory("Good morning", 0, null, 24, emptySet(), emptySet()) }; waitFor("the status") { shown("s-${b.id}") != null }
+        rule.work { b.e.chats.postStory("Good morning", 0, null, 24, emptySet()) }; waitFor("the status") { shown("s-${b.id}") != null }
         assertTrue("it goes by itself with the status", shown("s-${b.id}")!!.timeoutAfter in 1..24 * 3_600_000L)
         assertEquals("New status", shown("s-${b.id}")!!.publicVersion.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         rule.work { e.tx { storiesOf(b.id, e.now()).forEach { storySeen(it.guid) } } }; waitFor("it goes when it is seen") { shown("s-${b.id}") == null }

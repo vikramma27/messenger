@@ -20,8 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,12 +109,14 @@ fun PlayTab() {
                 // What is shown is only as good as the last word of the service: say when that was, never "no games" when it is unknown.
                 val again: () -> Unit = { acts.run { graph.tables.refresh() } }
                 val known = fresh || asOf > 0
+                var slow by remember { mutableStateOf(false) } // an answer that comes at once must not push the page down and up again
+                androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(900); slow = true }
                 if (!fresh) when {
                     asOf > 0 && online != Online.ON -> Note("Not connected. As of ${asOfWords(context, asOf)}.")
                     asOf > 0 && failed -> Note("Your games could not be updated. As of ${asOfWords(context, asOf)}.", again)
                     online != Online.ON -> Note("Not connected. Your games appear here when the app is back online.")
                     failed -> Note("Your games could not be loaded.", again)
-                    asOf == 0L -> Skeleton(3)
+                    asOf == 0L && slow -> Skeleton(3)
                 }
                 val mine = tables.filter { it.myTurn() }
                 if (mine.isNotEmpty()) Section("Your turn")
