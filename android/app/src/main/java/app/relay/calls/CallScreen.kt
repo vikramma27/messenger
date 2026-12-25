@@ -152,7 +152,7 @@ fun rememberCaller(): (String, Boolean) -> Unit {
 
 /** A group of more than six: up to five others are rung; the rest see the call in the chat and can join while there is room. */
 @Composable
-private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit) = Sheet(onClose) {
+private fun Choose(p: Pick, onClose: () -> Unit, onRing: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var on by remember { mutableStateOf(setOf<String>()) }
     val most = Calls.PEOPLE - 1
     Say("Whom to ring", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
@@ -619,7 +619,7 @@ private fun Controls(c: Call, onCamera: (Boolean) -> Unit, onShare: (Boolean) ->
 
 /** Whom to add to the running call. */
 @Composable
-private fun Add(people: List<Pair<String, String>>, room: Int, onClose: () -> Unit, onAdd: (List<String>) -> Unit) = Sheet(onClose) {
+private fun Add(people: List<Pair<String, String>>, room: Int, onClose: () -> Unit, onAdd: (List<String>) -> Unit) = Sheet(onClose, own = true) {
     var on by remember { mutableStateOf(setOf<String>()) }
     Say("Add somebody", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
     if (people.isEmpty()) Say("Everybody you could add is in the call already.", Type.body, Modifier.padding(horizontal = 20.dp, vertical = 12.dp), Ui.c.text2)

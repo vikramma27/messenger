@@ -421,9 +421,10 @@ fun Field(
 }
 
 
+/** What does not fit scrolls, so that the last button can be reached on a small phone and with large text. [own]: the content brings a list or a scroller of its own. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClose: () -> Unit, full: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> ModalBottomSheet(
+fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Waits { waits -> ModalBottomSheet(
     onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = full), shape = Shape.sheet, containerColor = Ui.c.surface, contentColor = Ui.c.text, scrimColor = Ui.c.scrim.copy(alpha = 0.42f),
     dragHandle = {
         // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
@@ -431,7 +432,7 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, content: @Composable Column
         LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
         Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp)) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
     },
-) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp), content = content) } } }
+) { waits { Column((if (own) Modifier else Modifier.verticalScroll(rememberScrollState())).navigationBarsPadding().padding(bottom = 12.dp), content = content) } } }
 
 /**
  * A sheet is a window of its own, and Android gives each window its own memory for what is typed in it. That one is gone when the lock
@@ -447,7 +448,7 @@ internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Un
 @Composable
 fun Ask(title: String, body: String, yes: String, danger: Boolean = true, no: String = "Cancel", onNo: () -> Unit, extra: @Composable (() -> Unit)? = null, onYes: () -> Unit) = Waits { waits -> AlertDialog(
     onNo, confirmButton = { Button(yes, kind = if (danger) Btn.DANGER else Btn.PRIMARY, small = true, onClick = onYes) }, dismissButton = { Button(no, kind = Btn.TEXT, small = true, onClick = onNo) },
-    title = { Say(title, Type.title) }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { if (body.isNotEmpty()) Say(body, Type.body, color = Ui.c.text2); if (extra != null) waits(extra) } },
+    title = { Say(title, Type.title) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) { if (body.isNotEmpty()) Say(body, Type.body, color = Ui.c.text2); if (extra != null) waits(extra) } },
     shape = Shape.xl, containerColor = Ui.c.surface, titleContentColor = Ui.c.text,
 ) }
 

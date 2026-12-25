@@ -12,11 +12,14 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -61,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -352,6 +356,15 @@ class PagesEdgesTest {
         assertFalse(app.graph.lock.tripping)
         // Nothing chosen: that is an absence like any other, and "at once" means at once.
         assertTrue(app.graph.lock.shown.value)
+    }
+
+    /** A sheet with more in it than fits, on the smallest phone with the largest text: the last button is still reached. */
+    @Config(qualifiers = "w320dp-h480dp-xhdpi", fontScale = 2f) @Test fun theLastButtonOfALongSheetIsReached() {
+        fun last(text: String) { rule.see(text); rule.onAllNodes(hasText(text) and hasClickAction()).onLast().performScrollTo().assertIsDisplayed() }
+        rule.runOnUiThread { nav.go(Page.Settings("privacy")) }
+        rule.tap("Delete my account"); rule.see("Delete your account?"); rule.write("Type DELETE", "DELETE"); last("Delete everything"); rule.shot("sheet-long-delete")
+        rule.runOnUiThread { nav.home(); nav.go(Page.Settings("look")) }
+        rule.tap("Wallpaper"); last("Set for all chats"); rule.shot("sheet-long-wallpaper")
     }
 
     @Test fun twoQuickTouchesOnTheArrowCloseOnePage() {
