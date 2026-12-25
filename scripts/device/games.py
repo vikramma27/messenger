@@ -127,7 +127,7 @@ def personal():
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
 def invite(kind, bots=0):
     """A opens a table for B, B joins from the chat."""
-    play(A); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
+    play(A); down(kind); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
     home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); tap('Join', exact=True); time.sleep(2); shot(f'g-{kind}-joined')
     front(A); start_game(); time.sleep(2)
 def together():

@@ -5,8 +5,10 @@ import emu
 from emu import sh, see, tap, tapif, shot, words, nodes
 from e2e import A, B, home, front, down, press, answer, callpage
 from games import play as page, start_game, invite, hints
+import e2e
 
 MINE = ('Your turn', 'Go on.', 'Now find the other one', 'Turn another one', 'Touch a cloth to unfold it')
+def tile(): page(A); shot('t-page'); down('Twofold'); time.sleep(.6); shot('t-page-down'); tap('Twofold', exact=True); time.sleep(1.5)
 def look():
     """One look at the screen: what stands at each place, where it is, and every word on it."""
     n = nodes(); tray = {}
@@ -76,7 +78,7 @@ def go(head, k, name=None):
 
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""
-    page(A); shot('t-page'); tap('Twofold', exact=True); time.sleep(1.5); shot('t-new'); tap('Play against the app'); see('Draught'); time.sleep(1); shot('t-lobby')
+    tile(); shot('t-new'); tap('Play against the app'); see('Draught'); time.sleep(1); shot('t-lobby')
     down('do not see your hints'); shot('t-lobby-hints'); start_game()
     for i in range(7): shot(f't-open-{i}') # the cloth of the opening, then the deal
     head = Head(); turn(head); hints(True); pairs = tries = 0
@@ -100,7 +102,7 @@ def play():
 
 def alone():
     """The whole tray alone; the tries are kept as the own best and stand there in the next game."""
-    page(A); tap('Twofold', exact=True); time.sleep(1.5); tap('Play alone'); time.sleep(1.5); start_game(); time.sleep(4); head = Head(); tries = 0
+    tile(); tap('Play alone'); time.sleep(1.5); start_game(); time.sleep(4); head = Head(); tries = 0
     for k in range(90):
         if go(head, k) is None: break
         tries += 1
@@ -108,13 +110,20 @@ def alone():
     time.sleep(4); s = ' | '.join(words()); shot('t-alone-end'); print(tries, 'tries;', s[:500]); assert 'All pairs found' in s and 'Your best so far' in s, s
     n = int(re.search(r'(\d+) tries', s)[1]); tap('Play again'); time.sleep(1.5); start_game(); time.sleep(5); s = ' | '.join(words()); shot('t-alone-best'); assert f'Your best: {n} tries' in s, s
 
+def lies(c, s=12):
+    """What lies open at this place on the phone in front, once the app is back on its line and knows."""
+    end = time.time() + s
+    while True:
+        what = look()[0].get(c, ('no tray',))[0]
+        if what.endswith(', turned') or time.time() > end: return what
+        time.sleep(.4)
 def pair():
     """Two people: what one unfolds lies open on the other's phone too; one leaves in the middle and the other has won."""
     invite('Twofold'); time.sleep(4); shot('t-pair-start'); heads = {A: Head(), B: Head()}
     for k in range(4):
         for p, o, n in ((A, B, 'a'), (B, A, 'b')):
             front(p); t = turn(heads[p]); assert t
-            c = heads[p].new(hidden(t), k); what = unfold(heads[p], c); front(o); time.sleep(1); there = look()[0][c][0]; shot(f't-pair-{k}{n}'); assert there == f'{what}, turned', f'{c} is {what} here and {there} there'
+            c = heads[p].new(hidden(t), k); what = unfold(heads[p], c); front(o); there = lies(c); shot(f't-pair-{k}{n}'); assert there == f'{what}, turned', f'{c} is {what} here and {there} there'
             heads[o].see(*look()); front(p); go(heads[p], k)
             for _ in range(6): # a pair gives another turn: play until it is the other's
                 time.sleep(2.5); t, w = look()
@@ -128,7 +137,9 @@ def call():
     """Twofold out of a video call: the tray stands under the two faces, and cloths are turned on both phones."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
-    home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
+    home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call')
+    if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
+    tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('t-call-choice'); tap('Twofold'); time.sleep(4)
     front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); time.sleep(6); shot('t-call-start')
     try:
