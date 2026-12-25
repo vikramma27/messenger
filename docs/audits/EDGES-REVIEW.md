@@ -91,3 +91,6 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A colour is chosen in Shades on a narrow phone, or the boards are used with large letters | "Ma…", "Draw a …", "Giv…"; now the letters get smaller until the word on a button is whole | `BoardLooksTest.narrow`, `BoardLooksTest.largeText` |
 | The clock runs while the line above the buttons has two lines of words | its thread lay over the first line; now it runs in the gap above | `BoardLooksTest.clockTablet`, its picture looked at |
 | "Make your mark" on a phone: the handle beside the tag | it was drawn at a quarter of its strength, pale blue on blue; now it is as strong as the name | `BareLooksTest.theHandleOnTheClothCanBeRead` |
+| Android does not show the notifications, or a sound was changed there | the notice ran from edge to edge over cards with a margin; now it has their margin | `QuietPagesTest.aNoticeHasTheMarginOfTheCards` |
+| Names of the others beside the words in Hushword, with large letters | "Con...", "Foun..."; now the letters get smaller until the name is whole | `BoardLooksTest.largeText` |
+| The line above the buttons of a board has two lines, with large letters | the second one was cut to three dots; now there is room for both | `BoardLooksTest.largeText`, its picture looked at |

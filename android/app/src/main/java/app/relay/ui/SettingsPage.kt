@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
@@ -210,7 +211,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
     val nav = LocalNav.current
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
-    if (!allowed) NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() }
+    if (!allowed) NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings", out = 16.dp) { access.openNotifications() }
     Card { Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } } }
     if (s.notify) {
         Section("What they show")
@@ -465,7 +466,7 @@ private fun AboutPart() {
 
 /** Something that keeps the app from working as it should, with the way to fix it. */
 @Composable
-fun NoticeCard(text: String, action: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+fun NoticeCard(text: String, action: String, out: Dp = 0.dp, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     Glyph(R.drawable.ic_error, tint = Ui.c.warn)
     Say(text, Type.bodySmall, Modifier.weight(1f))
     Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
