@@ -84,7 +84,7 @@ class NotesPageTest {
             e.chats.send(me, "Buy lamp oil and wicks"),
         )
         e.tx { sent.forEachIndexed { i, g -> update(message(g)!!.copy(at = e.now() - (sent.size - i) * 20 * 60_000L)) }; put(Reminder(text = "Buy lamp oil", at = System.currentTimeMillis() + day, chat = me, message = sent[4])) }
-        for (i in listOf(n - 1, n - 3, n - 7, n - 8, n - 15)) e.chats.react(e.dao.message("n$i")!!, Notes.DONE)
+        for (i in listOf(n - 1, n - 3, n - 7, n - 8, n - 15).filter { it >= 0 }) e.chats.react(e.dao.message("n$i")!!, Notes.DONE)
         e.chats.pin(e.dao.message("n${n - 2}")!!, true)
         sent
     }
@@ -102,7 +102,7 @@ class NotesPageTest {
         fill(); open(); rule.see("Buy lamp oil and wicks"); rule.see("Rings tomorrow"); rule.shot("notes-light")
         for ((n, t) in listOf("dark" to Theme.DARK, "black" to Theme.BLACK)) { rule.work { e.save { it.copy(theme = t) } }; rule.waitForIdle(); rule.see("Buy lamp oil and wicks"); rule.shot("notes-$n") }
         rule.work { e.save { it.copy(theme = Theme.LIGHT) } }
-        for (kind in listOf("Pictures", "Sound", "Files", "Links", "Done", "Not done", "Pinned")) { rule.tap(kind); rule.waitForIdle(); if (kind in listOf("Pictures", "Done")) rule.shot("notes-kind-${kind.lowercase()}"); rule.tap(kind) }
+        for (kind in listOf("Pictures", "Sound", "Files", "Links", "Done", "Not done", "Pinned")) { rule.tap(kind); rule.waitForIdle(); if (kind in listOf("Pictures", "Done")) rule.holds("the list has $kind") { rule.onAllNodes(hasContentDescription("Done: ", substring = true)).fetchSemanticsNodes(false).isNotEmpty() }; if (kind in listOf("Pictures", "Done")) rule.shot("notes-kind-${kind.lowercase()}"); rule.tap(kind) }
         assertEquals(emptyList<String>(), rule.stumbles())
     }
 
@@ -169,7 +169,7 @@ class NotesPageTest {
         val other = rule.work { relay.join("Contact", "contact_one") }
         try {
             rule.work { befriend(bench.phone, other); val g = other.e.chats.send(me, "The door code changes on Friday"); until("arrives") { e.dao.message(g) != null } }
-            rule.runOnUiThread { nav.talk(other.id) }
+            rule.runOnUiThread { nav.talk(other.id) }; rule.see("The door code changes")
             rule.onAllNodes(hasContentDescription("The door code changes", substring = true)).onFirst().performTouchInput { longClick() }
             rule.tap("Note to self"); rule.see("Kept in your notes"); rule.tap("Open")
             rule.see("Done: The door code changes on Friday"); assertEquals(1, notes().size)
@@ -190,7 +190,7 @@ class NotesPageTest {
         assertNotNull(rule.see("Open a hidden chat"))
     }
 
-    private fun looks(name: String, scale: Float = 1f) { fill(40); rule.work { e.save { it.copy(textScale = scale) } }; open(); rule.see("Buy lamp oil and wicks"); rule.shot("notes-$name"); assertEquals(name, emptyList<String>(), rule.stumbles()) }
+    private fun looks(name: String, scale: Float = 1f) { fill(40); rule.work { e.save { it.copy(textScale = scale) } }; open(); rule.see("Rings tomorrow"); rule.shot("notes-$name"); assertEquals(name, emptyList<String>(), rule.stumbles()) }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = looks("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = looks("large", 1.6f)

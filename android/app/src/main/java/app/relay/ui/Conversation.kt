@@ -109,7 +109,7 @@ fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: 
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) newerThan(chat, target.at, target.id) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
+            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) })
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
@@ -149,7 +149,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     val tagged = remember(rows, what) { if (what == Notes.TAGGED) rows.map { it.guid } else emptyList() }
     val namedNow by rememberUpdatedState(tagged)
     val items = pages(if (self) Triple(chat, what, tag) else chat, PagingConfig(60, 40, true, 120, jumpThreshold = 300), tagged) {
-        when (what) { Notes.ALL -> a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
+        when (what) { Notes.ALL -> if (self) a.dao.notesPage(chat, what) else a.dao.page(chat); Notes.TAGGED -> a.dao.notesNamed(chat, namedNow); else -> a.dao.notesPage(chat, what) }
     }
     val paged by rememberUpdatedState(items)
     val list = rememberLazyListState()
@@ -321,7 +321,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         Column(pad) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
-                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Write a note" else "Message") { if (s.sounds) Sounds.sent(context) }
+                Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
     }

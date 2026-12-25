@@ -318,6 +318,7 @@ interface Dao {
         WHEN ${Notes.WORDS} THEN $FIRST<0 AND m.kind=0 AND m.body NOT LIKE '%http%://%' WHEN ${Notes.LINKS} THEN $FIRST<0 AND m.kind=0 AND m.body LIKE '%http%://%'
         WHEN ${Notes.LOOKS} THEN $FIRST IN (0,1,5) WHEN ${Notes.SOUNDS} THEN $FIRST IN (2,3) WHEN ${Notes.FILES} THEN $FIRST=4 WHEN ${Notes.CARDS} THEN $FIRST<0 AND m.kind<>0
         ELSE 1 END ORDER BY m.at DESC, m.id DESC""") fun notesPage(chat: String, what: Int): PagingSource<Int, MessageItem>
+    @Query("SELECT COUNT(*) FROM Message m WHERE m.chat=:chat AND $NOTE AND (m.at>:at OR (m.at=:at AND m.id>:id))") fun newerNotes(chat: String, at: Long, id: Long): Int
     @Query("SELECT * FROM Reminder WHERE done=0 AND chat=:chat AND message IS NOT NULL ORDER BY at DESC") fun bellsFlow(chat: String): Flow<List<Reminder>>
     @Transaction @Query("SELECT m.* FROM Message m WHERE m.chat=:chat AND $NOTE AND m.guid IN (:guids) ORDER BY m.at DESC, m.id DESC") fun notesNamed(chat: String, guids: List<String>): PagingSource<Int, MessageItem>
     /** A chat from its start, a part at a time: what comes after [at] and [id]. */

@@ -226,7 +226,7 @@ internal fun NotesCloth(rows: List<NoteRow>, small: Boolean, at: () -> Float, se
     val drag = rememberDraggableState { d -> place = (place + d / pass).coerceIn(0f, (all.size - 1).coerceAtLeast(0).toFloat()) }
     Box(Modifier.fillMaxWidth()) {
         Canvas(
-            Modifier.fillMaxWidth().height(high + if (small) 0.dp else 20.dp).clipToBounds().testTag("notes-cloth")
+            Modifier.fillMaxWidth().height(high + if (small) 0.dp else with(LocalDensity.current) { meta.lineHeight.toDp() } + 4.dp).clipToBounds().testTag("notes-cloth")
                 .then(if (n < 2) Modifier.semantics { contentDescription = "The cloth of your notes" } else Modifier
                     .pointerInput(Unit) { detectTapGestures { p ->
                         val to = (place + (size.width * eyeShare - p.x) / PASS.toPx()).coerceIn(0f, (all.size - 1).toFloat())

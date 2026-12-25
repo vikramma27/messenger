@@ -63,6 +63,7 @@ import app.relay.ui.Day
 import app.relay.ui.Looks
 import app.relay.ui.face
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -158,7 +159,7 @@ class Notifier(private val graph: Graph) {
         graph.scope.launch { lost(e) }
         graph.scope.launch { e.open.collect { it?.let(::clear) } }
         graph.scope.launch { e.beside.collect { it?.let(::clear) } }
-        graph.scope.launch { e.dao.seenFlow().collect { forget(e, it) } }
+        graph.scope.launch { combine(e.dao.seenFlow(), e.me.map { it?.id }.distinctUntilChanged()) { all, _ -> all }.collect { forget(e, it); way(e) } }
         graph.scope.launch { e.dao.shareFlow(SHARED).distinctUntilChanged().collect { offer(e, it) } }
         graph.scope.launch { PlaceService.resume(app) }
         // A notification goes when its reason has gone, wherever that happened: in the app, on the other phone, or by the clock.
@@ -208,10 +209,13 @@ class Notifier(private val graph: Graph) {
     private suspend fun offer(e: Engine, chats: List<ShareChat>) = runCatching {
         for (x in chats) offer(e, ShortcutInfoCompat.Builder(app, x.id).setLongLived(true).setShortLabel(x.title.ifBlank { "Chat" })
             .setIntent(intent("chat/${x.id}")).setIcon(face(e, x.avatar, x.id, x.kind == ChatKind.GROUP)).setCategories(setOf(SHARE)).build())
-        // A long press on the app's sign: straight to a new note. Not while the notes are hidden.
+    }
+
+    /** A long press on the app's sign: straight to a new note. Not while the notes are hidden. */
+    private suspend fun way(e: Engine) = runCatching {
         offering.withLock {
             val me = e.me.value?.id
-            if (me != null && e.tx { chat(me)?.locked } != true) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
+            if (me != null && e.tx { chat(me)?.locked } != true && ShortcutManagerCompat.getDynamicShortcuts(app).none { it.id == NOTE }) ShortcutManagerCompat.pushDynamicShortcut(app, ShortcutInfoCompat.Builder(app, NOTE).setShortLabel("New note").setLongLabel("New note to self").setIntent(intent("note")).setIcon(IconCompat.createWithBitmap(patch())).setRank(0).build())
         }
     }
 
