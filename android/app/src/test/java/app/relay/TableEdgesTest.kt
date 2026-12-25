@@ -215,6 +215,12 @@ class TableEdgesTest {
         assertTrue("not called closed: ${app.graph.tables.closed.value}", app.graph.tables.closed.value.isEmpty())
         assertFalse("no turn is waited for any more: ${titles()}", "Your turn" in titles())
         rule.work { app.graph.tables.leave(t.id) }
+        // Left here, from the list of the tables: the sign goes too.
+        val u = game()
+        rule.work { mine(0, u.id); theirs(1, u.id) }
+        until("the turn is said") { "Your turn" in titles() }
+        rule.work { app.graph.tables.leave(u.id) }
+        until("and not any more") { "Your turn" !in titles() }
     }
 
     /** The invitation cannot be sent: no empty table stays behind. */

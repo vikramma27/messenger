@@ -576,6 +576,25 @@ class TalkTest {
         assertEquals(1, b.text(a.id).count { it.body == "are you there?" })
     }
 
+    /** A message can be changed for a day. Later the app says why not, and a change that another app sends all the same is left aside. */
+    @Test fun aMessageCanBeChangedForADayOnly() = runBlocking {
+        val (a, b) = pair()
+        val g = a.e.chats.send(b.id, "first")
+        until("there") { b.text(a.id).any { it.body == "first" } }
+        a.moved = Chats.EDIT_TIME - 60_000
+        a.e.chats.edit(a.e.dao.message(g)!!, "second")
+        until("changed on both") { listOf(a, b).all { it.e.dao.message(g)?.body == "second" } }
+        a.moved = Chats.EDIT_TIME + 60_000
+        assertEquals("too_late", runCatching { a.e.chats.edit(a.e.dao.message(g)!!, "third") }.exceptionOrNull()?.message)
+        assertEquals("second", a.e.dao.message(g)!!.body)
+        a.moved = 0
+        b.e.tx { message(g)!!.let { update(it.copy(at = it.at - Chats.EDIT_TIME - 120_000)) } } // for the other phone it is older than a day
+        a.e.chats.edit(a.e.dao.message(g)!!, "third")
+        a.e.chats.send(b.id, "after it")
+        until("everything has arrived") { b.text(a.id).any { it.body == "after it" } }
+        assertEquals("the change that came too late is left aside", "second", b.e.dao.message(g)!!.body)
+    }
+
     @Test fun leavingDeletesTheAccount() = runBlocking {
         val (a, b) = pair()
         a.e.account.deleteAccount()

@@ -58,6 +58,7 @@ fun DevicesPage() {
     var drop by remember { mutableStateOf<DeviceInfo?>(null) }
     var link by remember { mutableStateOf(false) }
     val copying by a.engine.account.copying.collectAsStateWithLifecycle()
+    val others by remember { a.engine.account.others }.collectAsStateWithLifecycle(emptyMap())
     if (link) return LinkPage { link = false; again++ }
     Column(Modifier.fillMaxSize()) {
         TopBar("Devices", { nav.back() })
@@ -71,7 +72,7 @@ fun DevicesPage() {
                     all.devices.sortedByDescending { it.id == all.current }.forEachIndexed { i, d ->
                         if (i > 0) Line()
                         val here = d.id == all.current
-                        Item(d.name.ifEmpty { "Phone" }, if (here) "This phone" else "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}", R.drawable.ic_devices, end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } })
+                        Item(d.name.ifEmpty { "Phone" }, if (here) "This phone" else others[d.id]?.let { "Getting photos and files: ${it.done} of ${it.all}. Keep this phone online until all are there." } ?: "Last used ${day(d.seenDay * DAY).replaceFirstChar { it.lowercase() }}", R.drawable.ic_devices, end = { if (!here) Button("Remove", kind = Btn.TEXT, small = true) { drop = d } })
                     }
                 }
                 Button("Link a device", Modifier.fillMaxWidth(), icon = R.drawable.ic_qr_code, enabled = all.devices.size < 5) { if (host?.canLock() == true) host.confirm("Link a device") { link = true } else link = true }

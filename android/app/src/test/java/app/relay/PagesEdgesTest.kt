@@ -346,6 +346,7 @@ class PagesEdgesTest {
         val i = asked()
         assertTrue("the lock knows of it", app.graph.lock.tripping)
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)) // Android calls an app left only after a moment
         answer(i, null)
         rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         assertFalse(app.graph.lock.tripping)

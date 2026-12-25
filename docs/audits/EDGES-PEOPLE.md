@@ -42,6 +42,7 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Handle search, not found or not allowed | "Nobody with this handle can be found..." (ui/People.kt:87) | right | PeopleEdgesTest.aHandleIsFoundOnlyWhileItsOwnerAllowsIt |
 | Report a person | no such action: there is no moderator behind the service | decided | none: there is no moderator; Block is the honest action, and no text promises a report; CANNOT: the action does not exist, by decision; blocking is tested in PeopleEdgesTest |
 | Invitation answered on the inviter's second phone | that phone has no copy of the code and shows a request until the first phone's answer arrives | wrong | codes and their use travel to the other phones (SyncLooks); whichever is on connects (core/Accounts.kt redeem) - GroupEdgesTest.theSecondPhoneAnswersAnInvitationWhileTheFirstIsOff |
+| The safety page of somebody without a key yet | it says that there is no code yet and offers nothing to scan | right | MoreProofsTest.theSafetyPageWithoutAKey |
 
 ## Groups
 
@@ -57,6 +58,8 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | A message crosses the news that only admins write | its writer saw it as sent while nobody showed it | wrong | it is marked as not sent, with the reason in words (core/Engine.kt, core/Inbox.kt) - GroupEdgesTest.aMessageThatCrossesTheNewsIsNotCalledSent |
 | Admin who shared the link leaves | the people who asked wait for ever, unseen by the other admins | wrong | the link names the other admins; asks and answers travel between all admins (GroupDoor), and to who becomes admin or inherits; letting in wins over a decline - GroupEdgesTest (3 tests); GroupEdgesTest.anAdminWhoCameLaterAndAnAdminWhoLeftAreNoObstacle |
 | Two admins change a group in the same moment, and the answer to one change is lost or late | each phone could keep another order of the two, so both admins could end up outside | wrong | a repeated change keeps the time of its first acceptance, and news waits until the own change is answered; GroupsAtOnceTest.aLostAnswerDoesNotTurnTheOrderRound, twoAdminsRemoveEachOtherTheFirstOneCounts |
+| A temporary group ends while a phone is away | it was opened there after its end, for a moment | wrong | news of a group that is over is left aside (core/Inbox.kt); on the others its messages, members and files are gone - GroupEdgesTest.aTemporaryGroupEndsOnEveryPhone |
+| A call in a group with nobody else in it | "Nobody else is in this group yet." | right | MoreProofsTest.aCallInAGroupWithNobodyElse |
 
 ## Several phones, recovery, account
 

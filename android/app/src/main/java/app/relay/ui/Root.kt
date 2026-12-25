@@ -34,8 +34,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -179,16 +181,21 @@ private fun Pages(host: MainActivity, door: Door?) {
     }
     CompositionLocalProvider(LocalNav provides nav) {
         val wide = room() == Room.WIDE
+        val beside by rememberUpdatedState(wide)
+        // Many phones have room for two pages when they are turned. The pages move to their other place then and stay as they are:
+        // what was typed, chosen or begun in them would be gone if they were made anew.
+        val tab = remember(nav) { movableContentOf { Tab(nav) } }
+        val pages = remember(nav) { movableContentOf { Shown(stack, nav) { if (beside) Empty("Nothing open", "What you choose on the left opens here.") else Home(nav, tab) } } }
         Box(Modifier.fillMaxSize()) {
             Column {
                 CallStrip(host.graph)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (wide) Row(Modifier.fillMaxSize()) {
                         Rail(nav)
-                        Box(Modifier.width(360.dp).fillMaxHeight()) { Tab(nav) }
+                        Box(Modifier.width(360.dp).fillMaxHeight()) { tab() }
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
-                        Box(Modifier.weight(1f).fillMaxHeight()) { Shown(stack, nav) { Empty("Nothing open", "What you choose on the left opens here.") } }
-                    } else Shown(stack, nav) { Home(nav) }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
+                    } else pages()
                 }
             }
             VoiceStrip()

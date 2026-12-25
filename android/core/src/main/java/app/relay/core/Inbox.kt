@@ -109,7 +109,7 @@ internal class Inbox(private val e: Engine) {
         when (val b = p.body) {
             is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
-            is SyncLooks -> with(e.mirror) { take(b) }
+            is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } } }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = b.mark?.let(Mark::checked) ?: c.mark))
@@ -335,6 +335,7 @@ internal class Inbox(private val e: Engine) {
         val knows = b.knows.orEmpty()
         fun GroupState.admin(who: String) = people.any { it.id == who && it.admin }
         if (old == null || old.left) {
+            if (b.until in 1..e.now()) return // a temporary group that is over does not come up again on a phone that was away
             // A newcomer only hears from a friend who is admin in it. A group this phone left counts too: news written before leaving
             // cannot bring it back, nor news of an admin who does not know yet that this person is out, only a new addition.
             if (from != m.id && !(friend && b.admin(from)) || old != null && b.rev <= old.rev) return

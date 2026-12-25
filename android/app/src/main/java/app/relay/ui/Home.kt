@@ -74,10 +74,10 @@ private fun spots(): List<Spot> {
 
 /** The places of the app. The bar below them never hides and never moves. */
 @Composable
-fun Home(nav: Nav) {
-    if (room() == Room.MEDIUM) Row(Modifier.fillMaxSize()) { Rail(nav); Box(Modifier.weight(1f)) { Tab(nav) } }
+fun Home(nav: Nav, tab: @Composable () -> Unit = { Tab(nav) }) {
+    if (room() == Room.MEDIUM) Row(Modifier.fillMaxSize()) { Rail(nav); Box(Modifier.weight(1f)) { tab() } }
     else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { Tab(nav) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { tab() }
         BottomBar(nav)
     }
 }

@@ -68,6 +68,8 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | The phone fills up while a model comes | tried again, then said | `AssistantTest.aModelThatDoesNotFitAnyMoreSaysSo`; `AssistantTest.aFullPhoneSaysSoWhenAModelIsFetched` |
 | Memory is asked back; the model is taken away in the middle of a sentence | it leaves; it waits | `AssistantTest.theModelLeavesTheMemory`; `AssistantTest.nobodyTakesTheModelAwayInTheMiddleOfASentence` |
 | The site of the models is out of reach | said, tried again | `ModelListTest.aModelIsChosenAndFetched`; `AssistantTest.aBusyModelSiteIsTriedAgain` |
+| Spoken twice into the same question; the page is left while it listens | the second part stands behind the first; the microphone stayed open until it was quiet | `MoreProofsTest.whatIsSpokenIsTypedAndGoesOn` |
+| A voice message is written down, in another language, or nothing is understood | the words stand under it with the hint that they may be wrong, or it says that nothing was understood | `MoreProofsTest.aVoiceMessageIsWrittenDownUnderItsBubble` |
 
 ## Pictures, films, documents, search
 
@@ -81,6 +83,10 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A search for _ or %; a photo just deleted here | every file was found; the photo still showed | `SharedEdgesTest.signsInAFilesNameAreLookedForAsTheyAre` |
 | "… freed" counts files that are kept | a wrong number | `SharedEdgesTest.freedSpaceCountsOnlyWhatReallyWent` |
 | A drawing is left on purpose, or covered by the lock | gone; there again | `PagesEdgesTest.aDrawingLeftOnPurposeIsGone` |
+| Words drawn to another place on a picture; a part of it blurred | the other person gets exactly that, and nothing can be read under the blur | `MoreProofsTest.wordsOnAPictureGoWithItWhereTheyWereDrawnTo`; `MoreProofsTest.whatWasBlurredCannotBeReadInThePictureThatGoes` |
+| A video is played before it goes and the app is left | it stops | `MoreProofsTest.aVideoIsLookedAtBeforeItGoes` |
+| One of the chosen files, or the only one, cannot be read any more | it is said, the others stay; there is a way out | `MoreProofsTest.aFileThatCannotBeReadIsLeftOutAndSaid` |
+| A picture that is not on this phone yet is shared outside | it is fetched first | `MoreProofsTest.aPictureIsFetchedBeforeItIsShared` |
 
 ## Sounds, wallpapers, movement, the way back
 
@@ -94,6 +100,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Movement is switched off in Android while the app is open | the threads kept moving | `MovementTest.movementTurnedOffInAndroidStopsHereToo` |
 | Two write in a group | the threads swapped their colours | `StrandLooksTest.everybodyKeepsTheirColourWhoeverGaveTheLastSign` |
 | The typing sign still, with large text, from right to left | readable | `StrandLooksTest.stillLargeTextAndRightToLeft` |
+| The phone is turned and has room for two pages now | every page was made anew: what was typed or chosen in it was gone | `MoreProofsTest.whatWasTypedStaysWhenThePhoneIsTurned` |
 
 ## Two phones of one person, a new account
 
@@ -103,3 +110,4 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | A chat in several folders | the folder was empty on the other phone | `LinkedEdgesTest.everyFolderOfAChatIsOnBothPhones`; `LinkedEdgesTest.anOlderAppThatKnowsOneFolderTakesNoneAway` |
 | A star is set and taken away on two phones | they could stay different | `LinkedEdgesTest.aStarTakenAwayLaterStaysAwayWhateverComesFirst` |
 | A contact, or I, get a new account | folders and reminders were lost | `LinkedEdgesTest.foldersAndRemindersFollowSomebodyToTheirNewAccount` |
+| The old phone is put away while the new one still gets its photos and files | nothing said there that it was still needed | `MoveTest.aLinkedPhoneGetsThePhotosAndFilesInTheBackground`; `MoveTest.howFarTheNewPhoneIsStaysTrueOnTheOldOne` |

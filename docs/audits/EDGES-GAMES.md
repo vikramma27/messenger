@@ -24,6 +24,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Sentences that were not true (ten minutes, a week, "took you out", "up to a day") | corrected; when a table goes is now worked out from the table itself | `TableEdgesTest.aForgottenTableSaysWhenItGoes` |
 | Hushword: others are done while I still guess | not said anywhere; now it is | `TableEdgesTest.inHushwordTheOneWhoStillGuessesHearsThatOthersAreDone` |
 | Half a word is typed when the app lock closes over the table | the letters were gone | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
+| A table is left in the list while "Your turn" stands outside the app | the notification stayed | `TableEdgesTest.aTableLeftOnTheOtherPhoneGoesQuietly` |
 
 ## What was right and had no test
 
@@ -39,7 +40,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Ten open tables, a computer at a full table, computers left alone, the host leaves a game of three | refused, refused, the table goes, the next person leads | edges.test.ts: ten open tables, a full table, computers alone, a host who leaves in the middle |
 | A table of a game that is no longer in the app | said, and nothing else offered | `TableEdgesTest.aTableOfTheGameThatWasTakenOut` |
 | Notifications are not allowed | the game goes on | `TableEdgesTest.withoutTheRightToNotifyTheGameGoesOn` |
-| The phone is turned during a game | nothing is lost | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
+| The phone is turned during a game | the half word was gone where two pages stand side by side; nothing is lost now | `TableEdgesTest.aHalfTypedWordStaysThroughTheLockAndATurnedPhone` |
 | Somebody calls during a game, and the call lies over it | away for the others meanwhile, then back in the same game | `TableEdgesTest.aCallOverTheTableTakesNothingFromTheGame` |
 | A blocked contact sits at the same table | the game goes on and can be left at any time | `TableEdgesTest.aBlockedContactAtTheTable` |
 

@@ -32,7 +32,12 @@ import kotlinx.serialization.Serializable
     val links: Map<String, String> = emptyMap(), val waits: Map<String, String> = emptyMap(),
     /** Invitation codes and until when they work; codes used, and by whom. */
     val codes: Map<String, Long> = emptyMap(), val usedCodes: Map<String, String> = emptyMap(),
+    /** How far the phone that says it is with getting the photos and files of its chats. */
+    val copied: Copied? = null,
 ) : Content
+
+/** [done] of [all] are there, as of [at]; all of them: it needs nothing more. */
+@Serializable data class Copied(val done: Int, val all: Int, val at: Long)
 
 internal class Mirror(private val e: Engine) {
     private fun Tx.at(key: String) = kv(AT + key)?.decodeToString()?.toLongOrNull() ?: 0

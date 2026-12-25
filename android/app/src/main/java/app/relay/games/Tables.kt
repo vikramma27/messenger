@@ -160,7 +160,7 @@ class Tables(private val graph: Graph) {
     /** What the service told of a table: by itself ([asked] null), or as the answer to a question asked at [asked]. */
     internal fun keep(answer: Table, asked: Long?) {
         val r = if (answer.got > 0) answer else answer.copy(got = mono() - runCatching { net().delay }.getOrDefault(0L))
-        if (r.left) { all.update { it - r.id }; forget(r.id); return } // left on another phone of this person: no news to them
+        if (r.left) { all.update { it - r.id }; forget(r.id); graph.notifier.left(r.id); return } // left on another phone of this person: no news to them
         if (r.you < 0) {
             // The service tells a person once more when it took them out of a game: the table is not theirs any more.
             val me = graph.engine.me.value?.id
@@ -229,6 +229,7 @@ class Tables(private val graph: Graph) {
         try { net().leaveRoom(id) } catch (x: Refused) { if (x.status != 404) throw x } // not there any more, or left on another phone: that is what was wanted
         all.update { it - id }
         forget(id)
+        graph.notifier.left(id)
     }
 
     /** A new table with the timer this person chose last ([clock] when given). */

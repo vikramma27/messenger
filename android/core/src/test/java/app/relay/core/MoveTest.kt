@@ -277,12 +277,34 @@ class MoveTest {
         until("on the old phone") { sent.all { a.e.dao.files(it).singleOrNull()?.state == FileState.READY } }
         val n = phone("Tablet")
         val count = async { n.e.account.copying.first { it != null }!! }
+        val seen = async { a.e.account.others.first { it.isNotEmpty() } }
         link(a, n)
         n.online()
+        assertEquals("the old phone knows that it is needed, and for how many", listOf(n.e.need().device to 3), seen.await().map { it.key to it.value.all })
         assertEquals("a count of what is to come", 3, count.await().all)
         until("all here", 60) { sent.all { n.e.dao.files(it).singleOrNull()?.state == FileState.READY } && n.e.account.copying.value == null }
         sent.forEachIndexed { i, g -> assertEquals("text ${i + 1}", n.e.media.open(n.e.dao.files(g).single()).use { it.readBytes().decodeToString() }) }
         assertNull("nothing left to resume", n.e.tx { kv(Accounts.COPY) })
+        until("the old phone is not needed any more") { a.e.account.others.first().isEmpty() }
+    }
+
+    /** What the old phone shows of the new one: the latest word counts, also after a restart; not for ever; not after the phone was removed. */
+    @Test fun howFarTheNewPhoneIsStaysTrueOnTheOldOne() = runBlocking {
+        val a = person("Host"); val n = phone("Tablet")
+        link(a, n); n.online()
+        val id = n.e.need().device
+        assertTrue("it has nothing to get", a.e.account.others.first().isEmpty())
+        val t = a.e.now()
+        suspend fun says(done: Int, all: Int, at: Long) = n.e.tx { with(n.e.chats) { sync(SyncLooks(copied = Copied(done, all, at))) } }
+        suspend fun shown() = a.e.account.others.first()[id]
+        says(3, 12, t + 10); until("three of twelve") { shown() == Accounts.Copying(3, 12) }
+        says(1, 12, t + 5); says(5, 12, t + 20); until("five: the older word that came later is left aside") { shown() == Accounts.Copying(5, 12) }
+        a.down(); a.up(); a.online()
+        assertEquals("after the app was ended", Accounts.Copying(5, 12), shown())
+        a.e.tx { with(a.e.account) { heard(9, Copied(1, 2, t - 4 * Engine.DAY)); heard(8, Copied(-1, 2, t)) } }
+        assertEquals("nothing from days ago and no nonsense", setOf(id), a.e.account.others.first().keys)
+        a.e.account.removeDevice(id)
+        assertTrue("a removed phone needs nothing", a.e.account.others.first().isEmpty())
     }
 
     @Test fun copyingGoesOnAfterABreak() = runBlocking {

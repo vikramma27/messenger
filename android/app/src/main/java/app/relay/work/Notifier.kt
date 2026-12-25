@@ -400,6 +400,9 @@ class Notifier(private val graph: Graph) {
 
     private var said: Map<String, Said>? = null
 
+    /** This person is no longer at the table: what was said of it goes, no turn waits there. */
+    fun left(table: String) = manager.cancel("g-$table", MESSAGE)
+
     /**
      * The service tells of every table again on each connection, so the phone keeps what it has said, also when the app is ended.
      * Each turn, each nudge and each call back is said once; what the person sees because the table is open counts as said.

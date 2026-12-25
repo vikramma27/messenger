@@ -286,6 +286,9 @@ private fun Dictate(language: String, had: () -> String, onText: (String) -> Uni
     val c = LocalContext.current
     var job by remember { mutableStateOf<Job?>(null) }
     fun go() { val before = had().trim(); job = a.graph.scope.launch { try { a.graph.assistant.ears.listen(if (language == "en") "en-IN" else "ta-IN").collect { onText("$before $it".trim()) } } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { job = null } } }
+    // Nobody listens on when the page is left or the app goes to the back.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { job?.cancel() } }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { job?.cancel() }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) go() else a.say("Allow the microphone in Android's settings to speak instead of typing.") }
     IconBtn(if (job != null) R.drawable.ic_close else R.drawable.ic_mic, if (job != null) "Stop listening" else "Speak", tint = if (job != null) Ui.c.danger else Ui.c.text2) {
         if (job != null) job?.cancel() else if (ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == 0) go() else ask.launch(Manifest.permission.RECORD_AUDIO)

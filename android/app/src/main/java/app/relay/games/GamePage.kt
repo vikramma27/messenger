@@ -684,6 +684,9 @@ internal fun roomCardsOf(t: Table, names: List<String>, shown: List<SeatChip>, p
 @Composable
 internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: String, lobby: Boolean, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth > maxHeight
+    // The board goes to its other place when the phone is turned, with the half word typed at it.
+    val now by androidx.compose.runtime.rememberUpdatedState(content)
+    val board = remember { androidx.compose.runtime.movableContentOf { now() } }
     val mw = maxWidth
     val mh = maxHeight
     // Back while a face is shown large makes it small again before it leaves the table.
@@ -692,13 +695,13 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
     fun mix(a: Dp, b: Dp) = a + (b - a) * g
     val gap = 6.dp
     if (wide) Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+        Box(Modifier.weight(1f).fillMaxHeight()) { board() }
         if (room != null) {
             val base = (mw * 0.24f).coerceIn(176.dp, 300.dp)
             // Beside the board stands a column for the turn and the keys. A large face takes no more than a sixth of the board here either.
             val column = sideColumn(mw - base) + 28.dp
-            val board = minOf(mw - base - column, mh - 16.dp).coerceAtLeast(0.dp)
-            room.room(cards, true, Modifier.width(mix(base, minOf(mw * 0.42f, mw - column - board * 5f / 6f).coerceAtLeast(base))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
+            val side = minOf(mw - base - column, mh - 16.dp).coerceAtLeast(0.dp)
+            room.room(cards, true, Modifier.width(mix(base, minOf(mw * 0.42f, mw - column - side * 5f / 6f).coerceAtLeast(base))).fillMaxHeight().navigationBarsPadding().padding(top = 8.dp, end = 8.dp, bottom = 8.dp))
         }
     } else Column(Modifier.fillMaxSize()) {
         if (room != null) {
@@ -712,6 +715,6 @@ internal fun TableWithRoom(room: CallRoomUi?, cards: List<RoomCard>, kind: Strin
             room.room(cards, false, Modifier.fillMaxWidth().height(mix(base, minOf(base + spare, maxOf(base, minOf(mh * 0.46f, mw * 0.95f))))).padding(start = 8.dp, end = 8.dp, top = 4.dp))
             Spacer(Modifier.height(gap))
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        Box(Modifier.weight(1f).fillMaxWidth()) { board() }
     }
 }

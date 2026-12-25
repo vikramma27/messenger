@@ -67,6 +67,7 @@ Line numbers are those of the code before the repair.
 | Another sound begins while recording (a call, an alarm) | the voice was lost | wrong | it stops and waits as a draft; `ChatRowsEdgesTest.anotherSoundWhileRecordingLeavesADraft` |
 | A shared photo or file read after the app was started again | no longer allowed to read it | wrong | read at once, or the right to read is kept; `ProofsAppTest.whatWasSharedBeforeTheAppWasClosedIsAskedForAgain` |
 | Words in Arabic, Hebrew and the like, on any phone, and a phone set to such a language | they began at the left; on such a phone the page was turned round, but sliding was not | wrong | the words begin at the right, the page lies the same way round everywhere; `ChatRowsEdgesTest.whatIsWrittenFromTheRightBeginsAtTheRight` |
+| A change that reaches the other phone more than a day after the message | left aside there (core/Inbox.kt) | right | `TalkTest.aMessageCanBeChangedForADayOnly` |
 
 ## Right as it is
 

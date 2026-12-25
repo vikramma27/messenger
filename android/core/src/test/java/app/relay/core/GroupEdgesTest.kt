@@ -58,6 +58,31 @@ class GroupEdgesTest {
         until("arrives") { c.text(g).any { it.body == "Thank you" } }
     }
 
+    /** A temporary group is over at its hour on every phone, and nothing of it is left; a phone that was away all the time never shows it. */
+    @Test fun aTemporaryGroupEndsOnEveryPhone() = runBlocking {
+        val a = person("Host"); val b = person("Guest"); val c = person("Contact")
+        befriend(a, b); befriend(a, c)
+        c.offline()
+        val hour = 3_600_000L
+        val end = a.e.now() + hour
+        val g = a.e.chats.createGroup("This evening", listOf(b.id, c.id), until = end)
+        until("the group is there, with its end") { b.e.dao.chat(g)?.until == end }
+        val f = a.e.media.prepare(FileKind.FILE, "text/plain", "plan.txt") { it.write("the plan".encodeToByteArray()) }
+        a.e.chats.send(g, "Where do we meet?", listOf(f))
+        until("the message with its file") { b.e.dao.latest(g, 10).flatMap { it.files }.singleOrNull()?.state == FileState.READY }
+        val there = listOf(a, b).associateWith { p -> java.io.File(p.root, "files").walk().count { it.isFile } }
+        listOf(a, b, c).forEach { it.moved = 2 * hour } // two hours later
+        listOf(a, b).forEach { it.e.upkeep() }
+        until("over on both") { listOf(a, b).all { it.e.dao.chat(g) == null } }
+        for (p in listOf(a, b)) for (t in listOf("Message", "Member")) assertEquals("$t of ${p.name}", 0, count(p, "SELECT COUNT(*) FROM $t WHERE chat=?", g))
+        for (p in listOf(a, b)) until("the file is erased too, on ${p.name}", why = { "${there[p]} before" }) { java.io.File(p.root, "files").walk().count { it.isFile } < there[p]!! }
+        assertTrue("nothing can be written there", runCatching { b.e.chats.send(g, "still there?") }.isFailure)
+        c.back()
+        a.e.chats.send(c.id, "after it")
+        until("the phone that was away has heard everything") { c.text(a.id).any { it.body == "after it" } }
+        assertNull("and does not open what is over", c.e.dao.chat(g))
+    }
+
     /** The admin switches it on without a connection. What the others write until the service has the news is a message like any other, also on the admin's phone. */
     @Test fun whatIsWrittenBeforeTheNewsIsOutIsShownEverywhere() = runBlocking {
         val a = person("Host"); val b = person("Guest"); val c = person("Contact")

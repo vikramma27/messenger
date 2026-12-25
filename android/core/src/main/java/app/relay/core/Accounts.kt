@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -211,7 +212,7 @@ class Accounts internal constructor(private val e: Engine) {
 
     suspend fun removeDevice(id: Int) {
         e.net().removeDevice(id)
-        e.tx { e.crypto.forget(e.need().id, id) }
+        e.tx { e.crypto.forget(e.need().id, id); dropKv(COPIED + id) }
     }
 
     /** Whether this person's other phones were asked for since the connection came up. */
@@ -510,6 +511,30 @@ class Accounts internal constructor(private val e: Engine) {
     val copying = kotlinx.coroutines.flow.MutableStateFlow<Copying?>(null)
     private val copyLock = kotlinx.coroutines.sync.Mutex()
 
+    /** The same of the other phones of this account, by their number: they need this one until they have everything. */
+    val others: kotlinx.coroutines.flow.Flow<Map<Int, Copying>> get() = e.dao.kvStartingFlow(COPIED).map { all ->
+        all.mapNotNull { kv -> (kv.k.removePrefix(COPIED).toIntOrNull() ?: return@mapNotNull null) to (copied(kv.v) ?: return@mapNotNull null) }
+            // One that says nothing for days gave up or is switched off; it says so again when it goes on.
+            .filter { (_, c) -> c.done < c.all && e.now() - c.at < 3 * Engine.DAY }.associate { (id, c) -> id to Copying(c.done, c.all) }
+    }
+    private fun copied(v: ByteArray) = runCatching { json.decodeFromString(Copied.serializer(), v.decodeToString()) }.getOrNull()
+
+    /** Another phone of this person says how far it is. What it said later counts, whatever comes last. */
+    internal fun Tx.heard(device: Int, c: Copied) {
+        if (c.all < 0 || c.done < 0 || (kv(COPIED + device)?.let(::copied)?.at ?: 0) > c.at) return
+        put(Kv(COPIED + device, json.encodeToString(Copied.serializer(), c).encodeToByteArray()))
+    }
+
+    private var told: Copied? = null
+    /** Says it to the other phones: at the beginning, about every tenth, once in a while when it is slow, and at the end. */
+    private suspend fun tell(done: Int, all: Int) {
+        val t = told
+        if (t != null && t.all == all && done < all && done - t.done < maxOf(1, all / 10) && e.now() - t.at < Engine.DAY / 2) return
+        val c = Copied(done, all, e.now())
+        e.tx { with(e.chats) { sync(SyncLooks(copied = c)) } }
+        told = c
+    }
+
     /**
      * A linked phone, or one restored from a backup without photos, gets the files the other phone had, in the background, a few at
      * a time: from the service while it still has them, otherwise from the other phone of the account or of the chat. Newest first,
@@ -525,7 +550,9 @@ class Accounts internal constructor(private val e: Engine) {
             var since = e.now()
             while (true) {
                 val left = e.tx { ids.chunked(500).sumOf { leftToCopy(it) } }
-                copying.value = Copying((all - left).coerceIn(0, all), all)
+                val done = (all - left).coerceIn(0, all)
+                copying.value = Copying(done, all)
+                if (done < all) tell(done, all)
                 val next = e.tx { ids.chunked(500).flatMap { toCopy(it) } }.sortedDescending().filter { (tried[it] ?: 0) < 2 }.take(4)
                 if (next.isEmpty()) {
                     // The rest was asked of the other phone, or failed twice: after a day of waiting it is left to a tap.
@@ -541,6 +568,7 @@ class Accounts internal constructor(private val e: Engine) {
             }
             e.tx { dropKv(COPY) }
             copying.value = null
+            tell(all, all) // also when some cannot be had any more: the other phone is not needed for them
         } catch (x: Exception) {
             if (x is kotlinx.coroutines.CancellationException || x is java.io.IOException) throw x
             e.fault("copying files", x)
@@ -566,6 +594,7 @@ class Accounts internal constructor(private val e: Engine) {
         const val SIGNUP = "signup"
         const val BACKUP_KEY = "backupKey"
         const val COPY = "copyFiles"
+        const val COPIED = "copied/"
         const val MAX_USED = 200
         const val HANDING = "handover"
         const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford's Base32
