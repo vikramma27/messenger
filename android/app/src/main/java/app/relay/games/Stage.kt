@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -83,6 +85,7 @@ import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.cloth
 import app.relay.ui.cord
+import app.relay.ui.forText
 import app.relay.ui.gameName
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -204,7 +207,7 @@ fun CallFaces(accounts: List<String>, all: List<Int>, turn: Int, me: Int, names:
  * The handover: a bead of light runs along a thread from the seat that played to the seat that plays next.
  */
 @Composable
-fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier) {
+fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, modifier: Modifier = Modifier, high: Boolean = false) {
     Publish(all)
     // In a call the room above the table carries the faces, names and scores of everybody in it; the rest keep their places here.
     val out = outsideRoom(all.map { it.seat }, accounts)
@@ -217,7 +220,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         val gap = 6.dp
         val each = (maxWidth - gap * (n - 1)) / n
         val two = n >= 3 && each < 118.dp * fs
-        val cols = if (two) (if (n > 4) 3 else 2) else n
+        val cols = if (two) (if (n > 4 && !high) 3 else 2) else n // five and six stand in two lines, or in three where there is height for them
         // In a call the places become windows: the faces large enough to see a reaction, for the whole call.
         val call = LocalSeatVideo.current != null
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
@@ -264,7 +267,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         ) {
             list.chunked(cols).forEach { line ->
                 Row(Modifier.fillMaxWidth().height(h), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f)) }
+                    line.forEach { p -> Chip(p, accounts, reel, face, Modifier.weight(1f), cols > 2) }
                     repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
@@ -273,7 +276,7 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
 }
 
 @Composable
-private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier) {
+private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, modifier: Modifier, narrow: Boolean) {
     val c = Ui.c
     val color = seatColor(p.seat)
     // Away: the person has left the table's screen; their place stays, dimmed, and lives again when they come back.
@@ -302,7 +305,8 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
     ) {
         SeatFace(accounts.getOrElse(p.seat) { "" }, Modifier.size(face), p.seat)
         Column(Modifier.weight(1f)) {
-            Say(p.name, Type.labelSmall, lines = 1)
+            // Where a name is cut, its end stays: "Computer 4" and "Computer 5" must not look the same.
+            Text(p.name, style = Type.labelSmall.forText(p.name), maxLines = 1, overflow = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             Say(p.note.ifEmpty { " " }, Type.meta, color = c.text2, lines = 1)
         }
     }
@@ -311,7 +315,8 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
 /** One line of what is happening, in a room for two lines that never grows. */
 @Composable
 fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.text2) {
-    val h = with(LocalDensity.current) { (Type.bodySmall.lineHeight * 2).toDp() } + 4.dp
+    // Android sets large letters with more room between the lines than the number for the line alone would give.
+    val h = with(LocalDensity.current) { Type.bodySmall.let { maxOf(it.lineHeight.toDp(), it.fontSize.toDp() * (it.lineHeight.value / it.fontSize.value)) } } * 2 + 4.dp
     val fs = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {

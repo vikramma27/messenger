@@ -60,6 +60,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -392,6 +393,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
     fun place(i: Int) = geoNow?.let { "row ${it.row(i) + 1}, card ${it.col(i) + 1}" } ?: "card ${i + 1}"
     fun who(seat: Int) = nameAt(names, seat)
     val events = act.events.orEmpty()
+    // Where it lies everybody sees, except who listens to the screen; with large letters the line has no room for what is seen anyway.
+    val places = fs < 1.3f || (LocalContext.current.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
     val told by remember(plan) { derivedStateOf { reel.ms >= plan.tellAt } }
     val yours = !over && turn == me && me >= 0
     val status = run {
@@ -404,7 +407,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
             shut -> "Both are folded back."
             unfolded != null -> {
                 val p = unfolded.d.int("card"); val by = unfolded.seat
-                val what = "${who(by)} turned ${oneOf(p)}: ${place(unfolded.d.int("cell"))}."
+                val what = "${who(by)} turned ${oneOf(p)}" + if (places) ": ${place(unfolded.d.int("cell"))}." else "."
                 when {
                     !told -> what
                     plan.landAt >= 0 -> "${who(by)} found the ${manyOf(p)}." + if (over) "" else if (by == me) " Go on." else if (alone) "" else " Another turn for ${within(who(by))}."
@@ -445,6 +448,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
         val inCall = LocalCallRoom.current != null
         val beside = maxWidth > maxHeight * 1.3f // the finale hangs its banner on the left and lets the result rise on the right
         val stageHigh = maxHeight - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val stageWide = maxWidth
         val shelf = shelfHeight(maxWidth, maxHeight, n, if (inCall) 0 else players.size, fs, density.fontScale)
 
         Box(Modifier.fillMaxSize().onGloballyPositioned { root[0] = it }) {
@@ -464,7 +468,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                             val seat = pl.int("seat")
                             val note = listOf(pairsWords(pl.int("pairs", 0)), if (alone) triesWords(pl.int("tries", 0)) else "", t.presence(seat).ifEmpty { if (pl.flag("out")) "Left" else "" })
                             SeatChip(seat, nameAt(names, seat), note.filter { it.isNotEmpty() }.joinToString(" · "), seat == shownTurn && !over)
-                        }, t.seats.orEmpty().map { it.account }, reel)
+                        }, t.seats.orEmpty().map { it.account }, reel, high = tallSeats(stageWide, stageHigh, density.fontScale))
                     }
                 },
                 status = { StatusLine(status) },
@@ -517,7 +521,8 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                 val high = foot - top
                 if (high >= with(density) { 56.dp.toPx() }) Band(
                     tray!!, bandOf, dye(if (me in winners || winners.isEmpty() && me >= 0) me else winners.firstOrNull() ?: 0), "Found: " + bandOf.joinToString(", ") { manyOf(it) },
-                    Modifier.offset { IntOffset(boardAt.left.toInt(), top.toInt()) }.size(with(density) { boardAt.width.toDp() }, with(density) { high.toDp() }),
+                    if (beside) Modifier.offset(12.dp, with(density) { top.toDp() }).size(stageWide / 2 - 20.dp, with(density) { high.toDp() }) // as wide as the banner
+                    else Modifier.offset { IntOffset(boardAt.left.toInt(), top.toInt()) }.size(with(density) { boardAt.width.toDp() }, with(density) { high.toDp() }),
                 ) { unroll.value }
             }
             // What moves lies over everything: a pair flies from the tray to its shelf, or to the seat of its finder.
@@ -586,7 +591,7 @@ fun Twofold(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -> 
                         val small = minOf(geo.cardW, geo.cardH).toFloat()
                         val goal: Offset; val side: Float
                         if (shelfAt.width > 0f && who >= 0) { val s = ShelfGeo(shelfAt.size, seats.size, density.density); side = s.side; goal = shelfAt.topLeft + s.spot(who, count - 1, count) + Offset(side / 2, side / 2) }
-                        else { val across = if (seats.size > 4) 3 else if (seatsAt.height > 72 * density.density * density.fontScale && seats.size > 2) 2 else seats.size.coerceAtLeast(1); side = small * 0.4f
+                        else { val across = if (seats.size > 4) (if (tallSeats(stageWide, stageHigh, density.fontScale)) 2 else 3) else if (seatsAt.height > 72 * density.density * density.fontScale && seats.size > 2) 2 else seats.size.coerceAtLeast(1); side = small * 0.4f
                             goal = if (seatsAt.height > 1f && who >= 0) Offset(seatsAt.left + seatsAt.width * ((who % across) + 0.5f) / across, seatsAt.top + seatsAt.height * ((who / across) + 0.5f) / ((seats.size + across - 1) / across)) else Offset(size.width / 2, -side) }
                         fun along(k: Float): Offset { val q = 1 - k; val bend = Offset(mix(meet.x, goal.x, 0.35f), minOf(meet.y, goal.y) - geo.cardH * 0.5f); return meet * (q * q) + bend * (2 * q * k) + goal * (k * k) }
                         val color = dye(plan.pairSeat)
@@ -623,6 +628,9 @@ private const val LAID = 0.12f
 private const val DEAL_EACH = 30L
 private const val DEAL_WAY = 460L
 
+/** Beside the tray there is height for three lines of seats, and so for whole names; not above it, and not with large letters. */
+internal fun tallSeats(w: Dp, h: Dp, scale: Float) = (w >= 720.dp || w > h) && scale <= 1.15f
+
 /**
  * How high the shelf with the piles may be on a stage of [w] by [h]: as high as looks well, less where the cloths need the room, and gone
  * where they would get smaller than a finger wants them. [chips]: how many seats stand in the row above the tray.
@@ -632,7 +640,8 @@ internal fun shelfHeight(w: Dp, h: Dp, n: Int, chips: Int, fs: Float, scale: Flo
     val wide = w >= 720.dp || w > h
     val across = if (wide) sideColumn(w) else w - 16.dp
     val two = chips >= 3 && (across - 6.dp * (chips - 1)) / chips < 118.dp * large
-    val lines = if (chips == 0) 0 else if (two) (chips + (if (chips > 4) 2 else 1)) / (if (chips > 4) 3 else 2) else 1
+    val cols = if (chips > 4 && !tallSeats(w, h, scale)) 3 else 2
+    val lines = if (chips == 0) 0 else if (two) (chips + cols - 1) / cols else 1
     val seats = (if (two) 40.dp else 48.dp) * large * lines + 6.dp * lines
     if (wide) { val left = h - 32.dp - seats - 46.dp * large; return listOf(76.dp, 60.dp, 48.dp).firstOrNull { it * fs <= left } ?: 0.dp }
     fun cell(shelf: Dp) = TrayGeo.cell(w - 16.dp, h - 8.dp - seats - 46.dp * large - 12.dp - shelf * fs, n)
