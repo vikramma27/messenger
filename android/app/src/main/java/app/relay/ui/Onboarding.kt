@@ -77,6 +77,7 @@ import app.relay.core.Invite
 import app.relay.core.Mark
 import app.relay.core.Refused
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -123,6 +124,8 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
     var others by remember { mutableStateOf<Chapter?>(null) }
 
     fun go(c: Chapter) { problem = null; bad = null; chapter = c }
+    /** Runs to its end also when the page changes meanwhile, as it does the moment the account is here: what follows then must not be left half done. */
+    suspend fun whole(work: suspend () -> Unit) = graph.scope.async { work() }.await()
     fun take(text: String): Boolean {
         val i = Invite.parse(text, BuildConfig.SCHEME) ?: return false
         if (i.server.host != graph.home.host) { foreign = true; return true }
@@ -235,13 +238,13 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
             if (cloud == "key") {
                 busy = true; problem = null
                 scope.launch {
-                    try { e.attic.openWithKey(graph.attics.shelf, key); station = -1; chapter = Chapter.REACH }
+                    try { whole { e.attic.openWithKey(graph.attics.shelf, key) }; station = -1; chapter = Chapter.REACH }
                     catch (x: CancellationException) { throw x } catch (x: Exception) { problem = whyNot(x) } finally { busy = false }
                 }
             } else if (f != null) {
                 busy = true; problem = null
                 scope.launch {
-                    try { (context.contentResolver.openInputStream(f) ?: throw java.io.FileNotFoundException()).use { e.account.restore(it, key) }; station = -1; chapter = Chapter.REACH }
+                    try { whole { (context.contentResolver.openInputStream(f) ?: throw java.io.FileNotFoundException()).use { e.account.restore(it, key) } }; station = -1; chapter = Chapter.REACH }
                     catch (x: CancellationException) { throw x } catch (x: Exception) { problem = explain(x) } finally { busy = false }
                 }
             }
@@ -265,7 +268,7 @@ fun Onboarding(graph: Graph, link: String?, onLinkTaken: () -> Unit) {
         asked && !allowed[0], self?.id, cloud = graph.attics.grant.possible, fromCloud = cloud == "key",
     )
     if (chapter == Chapter.RESTORE && cloud == "code") CloudBack(e.attic, { cloud = "" }, { problem = null; key = ""; cloud = "key" }) { x ->
-        e.attic.open(graph.attics.shelf, graph.home, x); station = -1; chapter = Chapter.REACH
+        whole { e.attic.open(graph.attics.shelf, graph.home, x) }; station = -1; chapter = Chapter.REACH
     } else OnboardingView(story, turns, sound)
     others?.let { way ->
         Ask("The chats of another account are here", "This phone was signed out of the account they belong to. To keep them, go back and link this phone to that account again. To use another account here, they have to be erased first.", "Erase them", onNo = { others = null }) {

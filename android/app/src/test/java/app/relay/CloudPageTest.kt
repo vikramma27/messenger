@@ -24,7 +24,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import java.io.File
 
 /** The copy in the person's own Google Drive, as they meet it: on the page Backup, on a new phone, and when something is wrong with it. */
@@ -123,7 +126,7 @@ class CloudPageTest {
         rule.tap("Switch this copy off"); rule.see("Switch the copy off?"); rule.shot("cloud-switch-off"); rule.tap("Switch off and leave it there")
         rule.see("Connect Google Drive"); assertFalse(e.settings.value.attic); assertEquals(1, cloud.names("chats-").size)
         rule.tap("Connect Google Drive"); rule.holds("the same code goes on") { e.settings.value.attic && e.attic.now.value == null }; rule.see("Copy now")
-        rule.tap("Switch this copy off"); cloud.trouble = { java.net.SocketException("no network") }; rule.tap("Delete it from my Drive"); rule.see("No connection"); assertTrue("not off before it is gone", e.settings.value.attic)
+        rule.tap("Switch this copy off"); cloud.trouble = { java.net.SocketException("no network") }; rule.tap("Delete it from my Drive"); rule.see("The copy is still there. No connection"); rule.shot("cloud-stuck"); assertTrue("not off before it is gone", e.settings.value.attic)
         cloud.trouble = null; rule.tap("Delete it from my Drive"); rule.see("Connect Google Drive"); assertEquals(0, cloud.names("").size)
     }
 
@@ -138,6 +141,9 @@ class CloudPageTest {
     }
 
     @Test fun aDeletedAccountTakesItsCopyAlong() {
+        // This phone has no lock of its own that would be asked first.
+        shadowOf(bench.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false)
+        Shadow.extract<ShadowBiometricManager>(bench.getSystemService(android.hardware.biometrics.BiometricManager::class.java)).setCanAuthenticate(false)
         enter(); note("Lamp oil"); connect(); rule.work { e.save { it.copy(atticMail = "person@example.org") } }
         rule.runOnUiThread { nav.home(); nav.go(Page.Settings("privacy")) }; rule.waitForIdle()
         rule.tap("Delete my account"); rule.see("The copy in your Google Drive is deleted, too."); rule.write("Type DELETE", "DELETE")
