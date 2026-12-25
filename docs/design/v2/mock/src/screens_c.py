@@ -5,8 +5,8 @@ CSS_C = """
 .s-play .sec{display:flex;align-items:baseline;padding:14px 20px 8px}
 .s-play .yt{margin:0 16px 10px;border-radius:26px;background:var(--dt);display:flex;align-items:center;padding:16px 14px 16px 18px;gap:12px;position:relative;overflow:hidden}
 .s-play .wt{display:flex;align-items:center;gap:12px;padding:0 20px;height:64px}
-.s-play .tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:0 16px}
-.s-play .tile{border-radius:22px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);height:150px;padding:12px;display:flex;flex-direction:column;justify-content:space-between}
+.s-play .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 16px}
+.s-play .tile{border-radius:22px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);height:88px;padding:10px 12px;display:flex;align-items:center;gap:12px}
 .s-asst .q{align-self:flex-end;margin:0 20px 0 60px;background:var(--bubbleOut);color:var(--onBubbleOut);border-radius:20px 6px 20px 20px;padding:10px 14px}
 .s-asst .a{margin:18px 20px 0 44px;position:relative}
 .s-asst .src{display:inline-flex;align-items:center;gap:6px;margin-top:10px;height:34px;padding:0 12px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;font-weight:560}
@@ -41,19 +41,30 @@ def homeward_mini(size, dn="marigold"):
     return f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">{g}<rect x="{c-s:.1f}" y="{c-s:.1f}" width="{2*s:.1f}" height="{2*s:.1f}" rx="{w*.02:.1f}" fill="{col}" transform="rotate(45 {c} {c})"/></svg>'
 
 def shades_mini(w, h):
+    """Three cards of a hand. The room around them is theirs (the view is a little larger than the cards), so none is cut at an edge; each shows its sign where the next card leaves it free."""
     g = ""
     for i, (dn, rot) in enumerate([("rose", -14), ("woad", -2), ("marigold", 10)]):
-        g += f'<g transform="translate({w/2-18+i*14} {h/2+6}) rotate({rot})"><rect x="-17" y="-26" width="34" height="48" rx="6" fill="var(--surface)" stroke="var(--{dn})" stroke-width="2"/><circle cx="0" cy="-2" r="6" fill="var(--{dn})"/></g>'
+        g += f'<g transform="translate({w/2-14+i*14} {h/2+2}) rotate({rot})"><rect x="-17" y="-24" width="34" height="48" rx="6" fill="var(--surface)" stroke="var(--{dn})" stroke-width="2"/><circle cx="-9" cy="-15" r="3.6" fill="var(--{dn})"/>' + (f'<circle cx="2" cy="3" r="7" fill="var(--{dn})"/>' if i == 2 else "") + '</g>'
+    return f'<svg width="{w}" height="{h}" viewBox="-8 -8 {w+16} {h+16}">{g}</svg>'
+
+def hushword_mini(w, h):
+    """Rows of a word being found, as in the app (games/Hushword.kt)."""
+    g = ""
+    for r, row in enumerate(("oh..x", "xh.x.", "xxxxx")):
+        for k, m in enumerate(row):
+            x, y = w/2-31+k*13, h/2-19+r*13
+            g += f'<rect x="{x}" y="{y}" width="10" height="10" rx="3" fill="{"var(--indigo)" if m == "x" else "none"}" stroke="var(--indigo)" stroke-width="1.6" stroke-opacity="{1 if m in "xh" else .45}"/>'
+            if m == "h": g += f'<path d="M{x+1} {y+1} L{x+9} {y+9} H{x+1}Z" fill="var(--indigo)"/>'
     return f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{g}</svg>'
 
-def bazaar_mini(w, h):
-    g = ""
-    cols = ["spruce", "marigold", "plum", "moss", "rose", "woad"]
-    for i in range(3):
-        for j in range(2):
-            dn = cols[i*2+j]
-            g += f'<rect x="{w/2-36+i*25}" y="{h/2-24+j*25}" width="22" height="22" rx="5" fill="var(--{dn}-tint)" stroke="var(--{dn})" stroke-width="1.6"/>'
-    g += f'<path d="M{w/2-40} {h/2+2} H{w/2+40}" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="3 3"/>'
+def beadfall_mini(w, h):
+    """Three cords on a rail with the beads of two players, as in the app (games/Beadfall.kt)."""
+    c, t = w/2, h/2-24; g = f'<path d="M{c-28} {t} H{c+28}" stroke="var(--marigold)" stroke-width="4" stroke-linecap="round"/>'
+    for x, beads in ((c-18, "or"), (c, "oo"), (c+18, "r")):
+        g += f'<path d="M{x} {t} V{t+48}" stroke="var(--marigold)" stroke-width="2"/>'
+        for n, b in enumerate(beads):
+            y = t+40-n*15
+            g += f'<circle cx="{x}" cy="{y}" r="6.5" fill="var(--marigold)"/>' if b == "o" else f'<rect x="{x-6}" y="{y-6}" width="12" height="12" rx="2" fill="var(--surface)" stroke="var(--marigold)" stroke-width="2.4"/>'
     return f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">{g}</svg>'
 
 def s_play(th):
@@ -64,11 +75,12 @@ def s_play(th):
 <div class="btn ink" style="height:44px;width:120px;border-radius:15px;margin-top:12px;font-size:16px">Play</div></div>{homeward_mini(128)}</div>
 <div class="yt" style="{dye("rose")};padding:12px 14px 12px 18px"><div style="flex:1"><div class="titleS">Shades</div><div class="bodyS t2">Contact · your turn since 20:40</div></div>{shades_mini(96, 64)}</div>
 <div class="sec"><span class="label" style="letter-spacing:.5px;font-weight:650">WAITING FOR OTHERS</span></div>
-<div class="wt">{mark("group", "plum", 44)}<div style="flex:1"><div class="titleS">Bazaar · Family group</div><div class="bodyS t2">Host is thinking · move 14</div></div><span style="color:var(--text2)">{ic("chev", 20)}</span></div>
+<div class="wt">{mark("group", "plum", 44)}<div style="flex:1"><div class="titleS">Hushword · Family group</div><div class="bodyS t2">Host is thinking · move 14</div></div><span style="color:var(--text2)">{ic("chev", 20)}</span></div>
 <div class="sec"><span class="label" style="letter-spacing:.5px;font-weight:650">START A GAME IN A CHAT</span></div>
-<div class="tiles"><div class="tile" style="{dye("marigold")}">{homeward_mini(64)}<div><div class="titleS">Homeward</div><div class="caption t2">Race home, 2 to 4</div></div></div>
-<div class="tile">{shades_mini(70, 64)}<div><div class="titleS">Shades</div><div class="caption t2">Match colours, 2 to 6</div></div></div>
-<div class="tile">{bazaar_mini(90, 64)}<div><div class="titleS">Bazaar</div><div class="caption t2">Trade stalls, 2 to 4</div></div></div></div>
+<div class="tiles"><div class="tile">{hushword_mini(64, 64)}<div><div class="titleS">Hushword</div><div class="caption t2">1 to 6 people</div></div></div>
+<div class="tile">{beadfall_mini(64, 64)}<div><div class="titleS">Beadfall</div><div class="caption t2">2 people</div></div></div>
+<div class="tile">{homeward_mini(64, "madder")}<div><div class="titleS">Homeward</div><div class="caption t2">2 to 4 people</div></div></div>
+<div class="tile">{shades_mini(64, 64)}<div><div class="titleS">Shades</div><div class="caption t2">2 to 6 people</div></div></div></div>
 {bottombar("play")}{gesture()}'''
 
 def needle(size=28):
