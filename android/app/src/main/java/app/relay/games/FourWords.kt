@@ -632,12 +632,12 @@ internal class FourGeo(size: Size, d: Density, tries: Int, under: Int = 1, val l
         private val space = (cell.bottom - cell.height * 0.06f - hem - foot).coerceAtLeast(0f)
         val digit = if (line) small * 0.86f else minOf(space * 0.8f, small * 1.2f)
         private val first = if (line) 0f else digit * 0.9f
-        val bead = minOf(small * 0.42f, space / 2, (across - first) / 11f)
+        val bead = minOf(small * 0.5f, space / 2, (across - first) / 11f)
         fun place(j: Int) = Offset(x0 + j * pitch, y0)
         fun waiting(n: Int) = Offset(x0 + first + (1.1f + n * 2.2f) * bead, foot + space / 2)
         val numeral = if (line) Offset(cell.left + number * 0.66f, y0 + small / 2) else Offset(x0 + digit * 0.3f, foot + space / 2)
         /** Whose hand is at work there, on the cloth's upper corner. */
-        val badge = Offset(cell.right - hem, cell.top + hem)
+        val badge = Offset(cell.right - 0.3f * hem, cell.top + 0.3f * hem)
     }
 }
 
@@ -841,7 +841,7 @@ private fun Weaving(
             val whole = lit?.whole == true
             val stirring = ms < When.ends(whole)
             fun strung(from: Float, long: Float) = ((grown - from) / long).coerceIn(0f, 1f)
-            val foot = g.y(tries - 1, roll) + r + 0.18f * r
+            val foot = g.y(maxOf(tries, if (n == at && w.open) their + 1 else 0) - 1, roll) + r + 0.18f * r // the threads end below the last letters, also when the other one's stand under the last row
             val under = if (g.rolls) g.end + 0.1f * r else size.height
             for (j in 0 until FIVE) {
                 val x = g.x(j) + r / 2; val e = g.beam + (minOf(foot, under) - g.beam) * inOut(strung(0.1f + j * 0.07f, 0.38f))
@@ -992,7 +992,7 @@ private fun Weaving(
                             if (row != null && by == row.by && hidden.remove(ch)) return@forEachIndexed
                             val o = i.waiting(n); val dn = finder(by)
                             drawCircle(dn.tint, i.bead, o); drawCircle(dn.solid, i.bead * 0.9f, o, style = Stroke((i.bead * 0.2f).coerceAtLeast(1.4.dp.toPx())))
-                            if (i.bead >= 7.dp.toPx()) write(ch.uppercase(), o, i.bead * 1.15f, c.text)
+                            if (i.bead >= 6.dp.toPx()) write(ch.uppercase(), o, i.bead * 1.25f, c.text)
                         }
                         // The rows that are used, along its hem, each in the dye of whoever wove it.
                         val each = i.across / tries; val y = cell.bottom - cell.height * 0.055f - 1.dp.toPx()
@@ -1001,7 +1001,7 @@ private fun Weaving(
                             drawLine(if (by == null) c.line else finder(by).solid, Offset(i.x0 + q * each + each * 0.14f, y), Offset(i.x0 + (q + 1) * each - each * 0.14f, y), if (by == null) hair else 2.6.dp.toPx(), StrokeCap.Round)
                         }
                         if (their >= 0 && !draft?.word.isNullOrEmpty()) {
-                            val u = 7.dp.toPx(); val dt = finder(other)
+                            val u = (cell.height * 0.14f).coerceIn(5.5f.dp.toPx(), 7.dp.toPx()); val dt = finder(other)
                             drawCircle(dt.solid.copy(alpha = 0.16f + 0.2f * breath()), u * (1.1f + 0.25f * breath()), i.badge); drawCircle(c.surface, u, i.badge); drawCircle(dt.solid, u, i.badge, style = Stroke(1.4.dp.toPx())); seatShape(other, i.badge, u * 0.55f, dt.solid)
                         }
                     }
