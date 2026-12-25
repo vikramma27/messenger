@@ -28,7 +28,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -150,10 +152,11 @@ class RosewoodTest {
         val cut = ArrayList<String>()
         fun look(where: String) {
             val texts = rule.onAllNodes(SemanticsMatcher("a text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false)
+            val smaller = rule.onAllNodes(hasAnyAncestor(hasTestTag("status")), useUnmergedTree = true).fetchSemanticsNodes(false).map { it.id } // its letters get smaller before a word is cut: the size it asks for is not the one it has
             for (n in texts) {
                 val laid = mutableListOf<TextLayoutResult>()
                 rule.runOnUiThread { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid) }
-                for (l in laid) if (l.didOverflowHeight || (0 until l.lineCount).any { l.isLineEllipsized(it) }) cut += "$where: ${l.layoutInput.text}"
+                for (l in laid) if (n.id !in smaller && l.didOverflowHeight || (0 until l.lineCount).any { l.isLineEllipsized(it) }) cut += "$where: ${l.layoutInput.text}"
             }
         }
         for (c in listOf(false, true)) for (n in listOf("start-2", "middle", "theirs", "queen", "covered", "covered-by-other", "foul", "owes", "few-shots", "four", "left", "powder")) {
@@ -162,6 +165,7 @@ class RosewoodTest {
             val where = "$n${if (c) " in a call" else ""}"
             look(where)
             if (rule.onAllNodes(hasText("Aim at") and SemanticsMatcher("open") { SemanticsProperties.Disabled !in it.config }).fetchSemanticsNodes(false).isNotEmpty()) { press("Aim at"); look("$where, a coin chosen"); if (n == "middle") picture("chosen-${if (c) "call" else "alone"}-${app.resources.configuration.screenWidthDp}-${app.resources.configuration.fontScale}"); press("Cancel") }
+            if (n == "middle") { press("Powder"); look("$where, powdered"); press("Powdered") }
         }
         assertTrue(cut.joinToString("\n"), cut.isEmpty())
     }
@@ -470,7 +474,7 @@ class RosewoodTest {
     @Test fun powderIsForOneShot() = ready {
         press("Powder")
         assertTrue(sees("Powder: this shot runs much further."))
-        press("Powder: on"); press("Powder")
+        press("Powdered"); press("Powder")
         touch { down(line(placeOf())); moveBy(Offset(0f, dp(30f))); moveBy(Offset(0f, dp(60f))); up() }
         assertTrue(sent.single().flag("powder"))
     }

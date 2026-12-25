@@ -637,7 +637,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         if (!over && !large && left in 1..12) Say(if (left == 1) "1 shot left" else "$left shots left", Type.meta, color = c.text2, lines = 1)
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(52.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.2f)), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (aiming) {
                         if (slim) IconBtn(R.drawable.ic_close, "Cancel") { target = -1 }
                         for ((name, power) in strengths) {
@@ -646,7 +646,7 @@ fun Rosewood(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                         }
                         if (slim) IconBtn(R.drawable.ic_chevron_right, "Next coin", enabled = reachable.size > 1) { next(1) }
                     } else {
-                        if (twist) Button(if (dusted) "Powder: on" else "Powder", Modifier.weight(1f), if (dusted) Btn.PRIMARY else Btn.TONAL, enabled = ready && legal?.flag("powder") == true && hold != Hold.GONE) { dusted = !dusted; tap.play(Tap.PICK) }
+                        if (twist) Button(if (dusted) "Powdered" else "Powder", Modifier.weight(1f), if (dusted) Btn.PRIMARY else Btn.TONAL, enabled = ready && legal?.flag("powder") == true && hold != Hold.GONE) { dusted = !dusted; tap.play(Tap.PICK) }
                         Button("Aim at", Modifier.weight(1f), Btn.TONAL, enabled = ready && reachable.isNotEmpty() && hold != Hold.GONE) { aimAt(reachable.first()); tap.play(Tap.PICK) }
                     }
                 }
