@@ -233,8 +233,8 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         if (i == 0) list.scrollToItem(0) else show(at, 0.35f)
     } }
     val bells = remember { if (self) a.dao.bellsFlow(chat).map { l -> l.associate { it.message!! to it.at } } else flowOf(emptyMap()) }.collectAsStateWithLifecycle(emptyMap())
-    var opened by rememberSaveable { mutableStateOf(false) } // once: not on the way back from another page
-    LaunchedEffect(Unit) { if (write && !opened && w.edit == null) runCatching { w.focus.requestFocus() }; opened = true }
+    var begun by rememberSaveable { mutableStateOf(false) } // once: not on the way back from another page
+    LaunchedEffect(Unit) { if (write && !begun && w.edit == null) runCatching { w.focus.requestFocus() }; begun = true }
     fun openFile(m: MessageItem, f: FileRow) {
         when {
             f.once && m.message.mine -> Unit
