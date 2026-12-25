@@ -131,6 +131,24 @@ class SafetyTest {
         assertEquals(600, a.e.dao.chat(c.id)!!.timer); assertEquals(600, c.e.dao.chat(a.id)!!.timer)
     }
 
+    /** 261: typing, "online" and "last seen" switched off really send nothing, and typing alone does not show somebody as online. */
+    @Test fun typingAndLastSeenSwitchedOffStaySilent() = runBlocking {
+        val (a, b) = pair()
+        b.e.save { it.copy(presence = false, typing = false) }
+        a.e.chats.hereIAm(listOf(b.id)) // the other one is there, so that typing has somebody to go to
+        until("the other is known to be there") { b.e.live.value[a.id]?.online == true }
+        b.e.chats.hereIAm(listOf(a.id)); b.e.chats.typing(a.id, true)
+        delay(1500)
+        assertTrue("nothing at all: ${a.e.live.value[b.id]}", a.e.live.value[b.id].let { it == null || !it.online && it.seen == 0L && it.typingUntil == 0L })
+        b.e.save { it.copy(typing = true) }
+        b.e.chats.typing(a.id, true)
+        until("typing is seen") { (a.e.live.value[b.id]?.typingUntil ?: 0) > 0 }
+        assertFalse("but not shown as online", a.e.live.value[b.id]!!.online)
+        b.e.save { it.copy(presence = true) }
+        b.e.chats.hereIAm(listOf(a.id))
+        until("online once allowed") { a.e.live.value[b.id]?.online == true }
+    }
+
     /** B13: without own read receipts one does not see those of others. */
     @Test fun readReceiptsOffCountBothWays() = runBlocking {
         val (a, b) = pair()
