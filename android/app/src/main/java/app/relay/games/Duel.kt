@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -594,7 +595,7 @@ fun HeadToHeadBody(id: String, name: String, scores: Map<String, Score>, modifie
 private fun GameScore(kind: String, them: String, s: Score, onPlay: () -> Unit) {
     val c = Ui.c
     val dye = gameDye(kind)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).background(dye.tint).padding(16.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).background(dye.tint).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), Arrangement.spacedBy(6.dp)) { // the button below brings air of its own
         Row(Modifier.clearAndSetSemantics { contentDescription = spoken(kind, them, s) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             Emblem(kind, 40.dp, dye.solid)
             Column(Modifier.weight(1f)) {
@@ -606,7 +607,7 @@ private fun GameScore(kind: String, them: String, s: Score, onPlay: () -> Unit) 
         Rope({ s.lean() }, dye.solid, Modifier.fillMaxWidth().height(44.dp).clearAndSetSemantics { })
         if (s.past.isNotEmpty()) Games(s.past, 20, dye.solid, Modifier.fillMaxWidth().height(22.dp).clearAndSetSemantics { })
         listOfNotNull(streak(s, them), if (s.drawn > 0) count(s.drawn, "draw") else null).takeIf { it.isNotEmpty() }?.let { Say(it.joinToString(" \u00b7 "), Type.caption, color = c.text2) }
-        Button("Play again", kind = Btn.TEXT, small = true, onClick = onPlay)
+        Button("Play again", Modifier.offset(x = (-14).dp), Btn.TEXT, small = true, onClick = onPlay) // its word, not its unseen edge, stands in line with the words above
     }
 }
 

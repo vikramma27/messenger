@@ -170,6 +170,8 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | Who has read a message | names on empty paper; now each with the face | `EvenTest.whatIsFoundStandsInTheSameColumns` |
 | A call on hold | the page said it three times; now the short word at the name, and the reason once, beside the way back | `ProofsCallTest.theCallSaysHowGoodTheConnectionIs` |
 | A big button on a tablet | it went over the whole pane like a bar; now it is never wider than 480 dp, and on the pages for a backup the words, the cards and the button are one column with one left edge | `EvenTest.aBigButtonKeepsItsSizeOnATablet` |
+| A big button under a card that is wider than the button, on a tablet | it stood at the left edge; now in the middle of its place | `DuelLooksTest.theBigButtonStandsInTheMiddleUnderItsCard` |
+| "Play again" in the scores with one person | its words began 10 dp beside the words above them; now in line | `DuelLooksTest.playAgainStandsInLineWithTheWordsOfItsCard` |
 | Seven games in the row of scores, on a phone 360 dp wide | they broke into four and three with a hole at the end; now they stand in one row, and on the narrowest phone the shorter line stands in the middle | `DuelLooksTest.sevenGamesStandEvenly` |
 | The page of scores with somebody one has played only some games with | each game that was never played took a card as tall as a played one, and buried the scores; now one list of invitations below them | `DuelLooksTest.sevenGamesStandEvenly` |
 | Seven games over a call, on a small phone, with double text, in the dark | another order than on the Play page; now the same, and the last one can be reached | `CallLooksTest.gamesOverACall`, `CallLooksTest.gamesOverACallOnASmallPhone` |

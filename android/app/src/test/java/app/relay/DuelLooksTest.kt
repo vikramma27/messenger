@@ -195,6 +195,23 @@ class DuelLooksTest {
         rule.onAllNodes(hasText("PLAY TOGETHER")).fetchSemanticsNodes().single()
     }
 
+    private fun words(t: String) = rule.onAllNodes(hasText(t), useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+
+    /** The words of the button began 10 dp beside the words above them. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun playAgainStandsInLineWithTheWordsOfItsCard() {
+        rule.setContent { Stage(true) }; shown = { Person() }; rule.waitForIdle()
+        assertEquals(words("You have won the last 2").left, words("Play again").left, 1.5f * rule.density.density)
+    }
+
+    /** On a tablet the big button keeps its width; it stood at the left edge under a card that is wider. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun theBigButtonStandsInTheMiddleUnderItsCard() {
+        rule.setContent { Stage(true) }; val end = states().first { it.first == "end-lead" }.second; shown = { end() }; rule.waitForIdle()
+        val key = rule.onAllNodes(hasText("Play again") and hasClickAction()).fetchSemanticsNodes().single().boundsInRoot
+        assertEquals(words("The board and its own win card").center.x, key.center.x, 2f); assertTrue("$key", key.width / rule.density.density <= 480.5f)
+    }
+
     @Config(qualifiers = "w412dp-h892dp-xhdpi")
     @Test fun phone() {
         shoot("phone", states())
