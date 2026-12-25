@@ -159,6 +159,41 @@ describe("wake-ups through Google", () => {
     }
   });
 
+  it("Google was not reached for a moment: the wake-up is tried again by itself", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0014" }));
+      g.down = true;
+      await send(a, b, "in-a-bad-moment");
+      await settle();
+      assert.equal(g.wakes.length, 0);
+      g.down = false;
+      await new Promise((r) => setTimeout(r, 2_500));
+      assert.deepEqual(g.wakes.map((w) => w.address), ["address-of-b-0014"]);
+      await send(a, b, "a-moment-later-1");
+      await settle();
+      assert.equal(g.wakes.length, 1, "and still only once until the phone comes");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("a call after wake-ups that never left is not held back by them", async () => {
+    const { g, s, a, b } = await world();
+    try {
+      await b.want(200, b.do("PUT", "/v1/wake", { address: "address-of-b-0015" }));
+      g.down = true;
+      await send(a, b, "before-the-call-1");
+      await new Promise((r) => setTimeout(r, 11_000)); // all tries have failed
+      g.down = false;
+      await send(a, b, "the-call-itself-1", { wake: 2 });
+      await settle();
+      assert.equal(g.wakes.length, 1);
+    } finally {
+      await s.stop();
+    }
+  });
+
   it("without the key: nothing is woken and the phones keep their own line", async () => {
     const { g, s, a, b } = await world(false);
     try {

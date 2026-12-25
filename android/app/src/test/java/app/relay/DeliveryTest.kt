@@ -7,6 +7,7 @@ import app.relay.calls.CallService
 import app.relay.core.Online
 import app.relay.core.Phone
 import app.relay.core.Relay
+import app.relay.core.Wire
 import app.relay.core.befriend
 import app.relay.core.join
 import app.relay.ui.Page
@@ -154,6 +155,25 @@ class DeliveryTest {
         push.address = "address-fresh"; delivery.newAddress()
         until("the new one is taken") { delivery.viaGoogle.value && !LinkService.on && relay.count("wakePhones") == 1 }
         assertEquals("asked for once, not again and again", 1, push.renewed)
+    }
+
+    /** The app was frozen with its line open: when Google wakes it, the message is there before the phone may sleep again. */
+    @Test fun aWakeUpOverALineThatDiedUnnoticedBringsTheMessage() {
+        push.ready = true; push.address = "address-local-user"
+        val wire = Wire(relay)
+        try {
+            rule.work { e.account.join(wire.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+            until("via Google") { delivery.viaGoogle.value && relay.count("wakePhones") == 1 }
+            val c = contact()
+            until("caught up") { e.caughtUp.value }
+            wire.die()
+            rule.work { c.e.chats.send(bench.phone.id, "ring ring") }
+            until("the service has noticed and asks Google") { relay.wakes().isNotEmpty() }
+            assertEquals("the phone still believes in its line", Online.ON, e.online.value)
+            val google = kotlin.concurrent.thread { app.relay.work.woken(bench) } // Google's thread: the phone may sleep again when it ends
+            until("the wake-up has done its work", 25) { !google.isAlive }
+            assertTrue("the message is there when Google's thread ends: ${bench.phone.text(c.id).map { it.body }}", bench.phone.text(c.id).any { it.body == "ring ring" })
+        } finally { wire.close() }
     }
 
     /** Google changes the address of a phone now and then, and does not always answer. */

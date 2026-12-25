@@ -96,6 +96,50 @@ class Relay : AutoCloseable {
     override fun close() { down(); dir.deleteRecursively() }
 }
 
+/**
+ * A wire between one phone and the service that can go dead without a word, as when Android freezes an app it has put away or cuts
+ * its network while the phone sleeps: what is said over it is lost, and neither end hears that it closed. What connects afterwards gets through.
+ */
+class Wire(private val relay: Relay) : AutoCloseable {
+    private val door = ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+    private val ends = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
+    private val died = java.util.concurrent.atomic.AtomicInteger()
+
+    init {
+        kotlin.concurrent.thread(isDaemon = true, name = "wire") {
+            runCatching {
+                while (true) {
+                    val phone = door.accept()
+                    val service = java.net.Socket("127.0.0.1", relay.host.substringAfter(':').toInt())
+                    ends += phone; ends += service
+                    val born = died.get()
+                    carry(phone, service, born); carry(service, phone, born)
+                }
+            }
+        }
+    }
+
+    private fun carry(from: java.net.Socket, to: java.net.Socket, born: Int) = kotlin.concurrent.thread(isDaemon = true, name = "wire") {
+        runCatching {
+            val part = ByteArray(8192)
+            while (true) {
+                val n = from.getInputStream().read(part)
+                if (n < 0) break
+                if (died.get() == born) to.getOutputStream().write(part, 0, n)
+            }
+        }
+        if (died.get() == born) { runCatching { from.close() }; runCatching { to.close() } }
+    }
+
+    /** Where the phone at this wire finds the service. */
+    fun door(): ServerRef = ServerRef("127.0.0.1:${door.localPort}", relay.door().pin)
+
+    /** Everything that is connected now goes dead. */
+    fun die() { died.incrementAndGet() }
+
+    override fun close() { door.close(); ends.forEach { runCatching { it.close() } } }
+}
+
 /** One phone: an engine with its own database and files. */
 class Phone(val name: String, val root: File = JFiles.createTempDirectory("phone").toFile(), private val start: Boolean = true,
     private val context: android.content.Context = ApplicationProvider.getApplicationContext()) : AutoCloseable {

@@ -112,6 +112,36 @@ class WakeTest {
         assertEquals("forgotten on request", false, b.e.wakeKnown.value)
     }
 
+    /** Android froze the app or cut its network: the service has noticed, the phone has not. The wake-up must not be answered with "I am connected". */
+    @Test fun aWakeUpOverALineThatDiedUnnoticedOpensANewOne() = runBlocking {
+        val a = person("Host")
+        Wire(relay).use { wire ->
+            val b = Phone("Guest phone").also { phones += it }
+            b.e.account.join(wire.door(), "guest", "Guest"); b.online()
+            befriend(a, b)
+            b.e.wakeAt("address-guest-wire")
+            until("caught up") { b.e.caughtUp.value }
+            wire.die()
+            a.e.chats.send(b.id, "are you there")
+            until("the service has noticed and asks Google") { relay.wakes() == listOf("address-guest-wire") }
+            assertEquals("the phone still believes in its line", Online.ON, b.e.online.value)
+            b.e.kick() // as the app does it when Google wakes it, when it is opened and when the network changes
+            until("it arrives", 15) { b.text(a.id).any { it.body == "are you there" } }
+            b.e.chats.send(a.id, "here I am")
+            until("and the answer goes", 15) { a.text(b.id).any { it.body == "here I am" } }
+        }
+    }
+
+    @Test fun aLineThatLivesIsLeftAlone() = runBlocking {
+        val (_, b) = pair()
+        until("caught up") { b.e.caughtUp.value }
+        val lines = b.e.connects.value
+        repeat(5) { b.e.kick(); quietFor(100) }
+        quietFor(7_000)
+        assertEquals("no new line for one that answers", lines, b.e.connects.value)
+        assertEquals(Online.ON, b.e.online.value)
+    }
+
     /** Closes the line and opens it again: the service says anew whether it can wake this phone. */
     private suspend fun again(p: Phone) {
         p.e.wanted.value = false
