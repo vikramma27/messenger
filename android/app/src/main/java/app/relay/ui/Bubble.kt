@@ -653,7 +653,7 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
             Box(Modifier.size(40.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 10.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 24.dp) }
             Column(Modifier.weight(1f)) {
                 Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
-                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
+                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; p.map.isNotEmpty() -> "Chosen on the map"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -690,9 +690,9 @@ private fun PollPiece(x: MessageItem, t: Thread) {
                 Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid)) }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
-            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }

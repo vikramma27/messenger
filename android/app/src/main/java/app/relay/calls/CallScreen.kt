@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -345,11 +346,11 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
     val d = androidx.compose.ui.platform.LocalDensity.current
     Stage2(c, if (c.video) "Video call" else "Voice call", if (c.group) "${c.seats.find { it.who == c.caller }?.name ?: "Somebody"} is calling \u00b7 Encrypted" else "Encrypted \u00b7 " + androidx.compose.ui.res.stringResource(R.string.app_name), low, true, false, 0f)
     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { low = with(d) { it.height.toDp() } }.clip(Shape.sheet).background(Ui.c.bg).navigationBarsPadding().padding(top = 26.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 20.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Round(R.drawable.ic_call_end, "Decline", 76.dp, Ui.c.danger, Ui.c.onDanger) { a.graph.calls.decline() }
-            if (!c.group) Round(R.drawable.ic_chat_bubble, "Message", 56.dp, Ui.c.surface2, Ui.c.text) { words = true }
-            if (c.video) Round(R.drawable.ic_call, "Voice only", 56.dp, Ui.c.surface2, Ui.c.text) { onAnswer(false) }
-            Round(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, "Accept", 76.dp, Ui.c.success, Ui.c.onSuccess) { onAnswer(c.video) }
+        Buttons(listOfNotNull("Decline", "Message".takeIf { !c.group }, "Voice only".takeIf { c.video }, "Accept"), 76.dp, Modifier.widthIn(max = 520.dp).padding(horizontal = 8.dp)) { row ->
+            Round(row, R.drawable.ic_call_end, "Decline", 76.dp, Ui.c.danger, Ui.c.onDanger) { a.graph.calls.decline() }
+            if (!c.group) Round(row, R.drawable.ic_chat_bubble, "Message", 56.dp, Ui.c.surface2, Ui.c.text) { words = true }
+            if (c.video) Round(row, R.drawable.ic_call, "Voice only", 56.dp, Ui.c.surface2, Ui.c.text) { onAnswer(false) }
+            Round(row, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill, "Accept", 76.dp, Ui.c.success, Ui.c.onSuccess) { onAnswer(c.video) }
         }
         KnotSlide({ a.graph.calls.decline() }, { onAnswer(c.video) }, Modifier.widthIn(max = 520.dp).padding(horizontal = 20.dp, vertical = 6.dp))
         Say("Or slide the knot left or right", Type.caption, color = Ui.c.text2)
@@ -367,34 +368,42 @@ private fun Incoming(c: Call, onAnswer: (Boolean) -> Unit) = Box(Modifier.fillMa
     }
 }
 
-/** A round button with its name under it, so that nobody has to guess. The name keeps clear of the round corners, which would cut its last letter. */
+/**
+ * The round buttons of a call, each with its name under it, so that nobody has to guess. They share the width in equal parts, stand on one
+ * line whatever their size, and their names have one size and one line: with large text on a narrow phone all of them are smaller together,
+ * until the longest fits. [big]: the widest button of the row.
+ */
+@Composable
+private fun Buttons(names: List<String>, big: Dp, modifier: Modifier = Modifier, content: @Composable RowScope.(Rowed) -> Unit) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val style = Type.caption
+    val measure = androidx.compose.ui.text.rememberTextMeasurer(24)
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val room = constraints.maxWidth / names.size - with(d) { 6.dp.roundToPx() }
+    val fit = remember(names, style, room, d) {
+        fun wide(x: Float) = names.maxOf { measure.measure(it, style.copy(fontSize = style.fontSize * x), softWrap = false, maxLines = 1).size.width }
+        // Measured again until it fits: the gaps between the letters stay as they are, and Android enlarges small letters more than big ones.
+        var x = 1f; var w = wide(x); var go = 0
+        while (w > room && x > 0.3f && go++ < 12) { x *= minOf(0.98f, room.coerceAtLeast(1).toFloat() / w); w = wide(x) }
+        x
+    }
+    Row(Modifier.fillMaxWidth()) { content(Rowed(big, if (fit < 1f) style.copy(fontSize = style.fontSize * fit, lineHeight = style.lineHeight * fit) else style)) }
+}
+
+/** What the buttons of one row have in common: the height their circles stand in, and the letters of their names. */
+private class Rowed(val big: Dp, val letters: androidx.compose.ui.text.TextStyle)
+
+/** One of them. [says]: what it does, for who hears it read out, when the name is only what it is about. */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun Round(icon: Int, name: String, size: Dp, back: Color, ink: Color, label: Color = Ui.c.text2, modifier: Modifier = Modifier.widthIn(min = 64.dp), onLong: (() -> Unit)? = null, actions: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) = Column(
-    modifier.clip(Shape.s)
-        .then(if (onLong == null) Modifier.clickable(onClickLabel = name, role = Role.Button, onClick = onClick) else Modifier.combinedClickable(onClickLabel = name, role = Role.Button, onLongClick = onLong, onClick = onClick))
-        .semantics { if (actions.isNotEmpty()) customActions = actions.map { (n, act) -> androidx.compose.ui.semantics.CustomAccessibilityAction(n) { act(); true } } }
+private fun RowScope.Round(row: Rowed, icon: Int, name: String, size: Dp, back: Color, ink: Color, says: String = name, onLong: (() -> Unit)? = null, actions: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) = Column(
+    Modifier.weight(1f).clip(Shape.s)
+        .then(if (onLong == null) Modifier.clickable(onClickLabel = says, role = Role.Button, onClick = onClick) else Modifier.combinedClickable(onClickLabel = says, role = Role.Button, onLongClick = onLong, onClick = onClick))
+        .semantics { if (says != name) contentDescription = says; if (actions.isNotEmpty()) customActions = actions.map { (n, act) -> androidx.compose.ui.semantics.CustomAccessibilityAction(n) { act(); true } } }
         .padding(bottom = 6.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
-    Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) }
-    Under(name, label)
-}
-
-/** The name under a button. Two words may stand on two lines; one word is never broken: with large text on a narrow phone its letters are smaller instead. */
-@Composable
-private fun Under(name: String, color: Color) = BoxWithConstraints(contentAlignment = Alignment.TopCenter) {
-    val style = Type.caption
-    val measure = androidx.compose.ui.text.rememberTextMeasurer(12)
-    val room = constraints.maxWidth
-    val fit = remember(name, style, room, androidx.compose.ui.platform.LocalDensity.current) {
-        fun wide(x: Float) = name.split(' ').maxOf { measure.measure(it, style.copy(fontSize = style.fontSize * x), softWrap = false, maxLines = 1).size.width }
-        // Measured again until it fits: the gaps between the letters stay as they are, and Android enlarges small letters more than big ones.
-        var x = 1f; var w = wide(x); var go = 0
-        while (constraints.hasBoundedWidth && w >= room && x > 0.3f && go++ < 8) { x *= minOf(0.98f, (room - 1f).coerceAtLeast(1f) / w); w = wide(x) }
-        x
-    }
-    Say(name, if (fit < 1f) style.copy(fontSize = style.fontSize * fit) else style, color = color, lines = 2, align = TextAlign.Center)
+    Box(Modifier.height(row.big), Alignment.Center) { Box(Modifier.size(size).clip(Shape.full).background(back), Alignment.Center) { Glyph(icon, tint = ink, size = if (size > 60.dp) 30.dp else 24.dp) } }
+    Say(name, row.letters, color = Ui.c.text2, lines = 1, align = TextAlign.Center)
 }
 
 @Composable
@@ -607,18 +616,19 @@ private fun Controls(c: Call, words: Words, onCamera: (Boolean) -> Unit, onShare
         if (c.note.isNotEmpty()) Say(c.note, Type.bodySmall, Modifier.padding(bottom = 10.dp, start = 16.dp, end = 16.dp), p.warn, align = TextAlign.Center)
         if (c.writing) WriteLine(c, words)
         else if (c.stage == Stage.ON && !c.held) WriteHandle(c, words, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
-        if (!c.writing) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-            val share = Modifier.weight(1f) // five equal parts, or the last one is squeezed on a narrow phone
-            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, modifier = share, onClick = act)
-            flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (c.muted) "Unmute" else "Mute", c.muted) { calls.mute(!c.muted) }
-            flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }, way?.kind == Route.Kind.SPEAKER) {
+        val mute = if (c.muted) "Unmute" else "Mute"
+        val sound = when (way?.kind) { Route.Kind.BLUETOOTH -> "Bluetooth"; Route.Kind.WIRED -> "Headset"; else -> "Speaker" }
+        if (!c.writing) Buttons(listOf(mute, sound, "Video", "More", "End"), 60.dp, Modifier.padding(horizontal = 8.dp)) { row ->
+            @Composable fun flat(icon: Int, name: String, on: Boolean, act: () -> Unit) = Round(row, icon, name, 56.dp, if (on) p.ink else p.surface2, if (on) p.onInk else p.text, onClick = act)
+            flat(if (c.muted) R.drawable.ic_mic_off else R.drawable.ic_mic, mute, c.muted) { calls.mute(!c.muted) }
+            flat(when (way?.kind) { Route.Kind.BLUETOOTH -> R.drawable.ic_bluetooth; Route.Kind.WIRED -> R.drawable.ic_headphones; else -> R.drawable.ic_volume_up }, sound, way?.kind == Route.Kind.SPEAKER) {
                 if (ways.size > 2) pick = true else ways.find { it != way }?.let(calls.route::choose)
             }
             // A long press chooses what the others see; the screen is shared from there, out of the way. Screen readers get the same as actions.
-            Round(if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, if (c.camera) "Stop video" else "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text, modifier = share,
+            Round(row, if (c.camera) R.drawable.ic_videocam else R.drawable.ic_videocam_off, "Video", 56.dp, if (c.camera) p.ink else p.surface2, if (c.camera) p.onInk else p.text, says = if (c.camera) "Stop video" else "Video",
                 onLong = { tick.play(app.relay.ui.Tap.LONG); seen = true }, actions = looks) { onCamera(!c.camera) }
             flat(R.drawable.ic_more_vert, "More", false) { more = true }
-            Round(R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger, modifier = share) { calls.hangUp() }
+            Round(row, R.drawable.ic_call_end, "End", 60.dp, p.danger, p.onDanger) { calls.hangUp() }
         }
         Spacer(Modifier.height(12.dp))
     }

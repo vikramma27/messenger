@@ -293,9 +293,9 @@ fun WaitingPage(chat: String?) {
     fun close() { opened = null; part = "" }
     Column(Modifier.fillMaxSize()) {
         val list = all
-        TopBar("Sends later", { nav.back() })
+        TopBar("Scheduled messages", { nav.back() })
         if (list == null) Skeleton()
-        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.")
+        else if (list.isEmpty()) Empty("Nothing waiting", "Hold the send button in any chat to choose a time.", scene = Bare.CLOCK)
         else {
             Say("${list.size} waiting. They go from this phone. If it is off then, they go once it is back on; after 12 hours they wait for your word.", Type.bodySmall, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Ui.c.text2)
             if (!Timers.exact(c)) Box(Modifier.padding(horizontal = 20.dp)) { PermissionRow(R.drawable.ic_alarm, "Exact times", "Without this Android may send scheduled messages some minutes late.", false, false) { access.askExact() } }

@@ -196,6 +196,43 @@ fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).
     if (name.isBlank()) "no name: $w x $h dp $at" else if (w < 24 || h < 24) "small: \"${name.take(40)}\" $w x $h dp $at" else null
 }
 
+/** The keyboard comes up, [high] dp high, or goes with 0. There is none here, so its room is told to the page as Android does it. */
+fun Rule.keyboard(high: Int) {
+    runOnUiThread {
+        val kind = androidx.core.view.WindowInsetsCompat.Type.ime()
+        val room = androidx.core.graphics.Insets.of(0, 0, 0, (high * activity.resources.displayMetrics.density).toInt())
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(activity.findViewById(android.R.id.content), androidx.core.view.WindowInsetsCompat.Builder().setInsets(kind, room).setVisible(kind, high > 0).build())
+    }
+    waitForIdle()
+}
+
+/** All of what carries [text] is in sight: no edge, no field and no keyboard cuts any of it off. */
+fun Rule.whole(text: String): Boolean = onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }
+
+/**
+ * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
+ * line of its own (a key, an address) may be broken.
+ */
+fun Rule.crooked(): List<String> {
+    val seen = LinkedHashSet<String>()
+    onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).forEach { n ->
+        if (n.config.getOrNull(SemanticsProperties.EditableText) != null || n.size.width == 0 || n.size.height == 0) return@forEach
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid)
+        val l = laid.firstOrNull() ?: return@forEach
+        val t = l.layoutInput.text.text
+        for (i in 0 until l.lineCount - 1) {
+            val at = l.getLineEnd(i)
+            if (at <= 0 || at >= t.length || !t[at - 1].isLetter() || !t[at].isLetter()) continue
+            val word = t.substring(0, at).takeLastWhile { it.isLetter() } + t.substring(at).takeWhile { it.isLetter() }
+            if (word.length <= 16) seen += "broken: \"$word\" in \"${t.take(60)}\""
+        }
+        val key = generateSequence(n) { it.parent }.take(4).any { it.config.getOrNull(SemanticsProperties.Role) in listOf(androidx.compose.ui.semantics.Role.Button, androidx.compose.ui.semantics.Role.Tab) }
+        if (key && t.length <= 24 && l.lineCount > 0 && l.isLineEllipsized(l.lineCount - 1)) seen += "cut off: \"$t\""
+    }
+    return seen.toList()
+}
+
 fun Rule.shot(name: String) { waitForIdle(); captureScreenRoboImage("build/shots/$name.png") }
 
 /** Stands in for Google: whether Play services and the project are there, and this phone's address. */

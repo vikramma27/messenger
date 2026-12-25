@@ -68,6 +68,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -241,11 +242,16 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
     }
     val wait = until > 0 && left > 0
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Ui.c.bg).statusBarsPadding().navigationBarsPadding()) {
-    val knot = (maxHeight - (if (foot == null) 620 else 700).dp) // the line at the foot is seen without scrolling
-        .coerceIn(0.dp, 210.dp)
+    // The knot stands in the row of the cross, so that also a phone of 780 dp has room for it; the line at the foot is seen without scrolling.
+    val large = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
+    val knot = (maxHeight - ((if (foot == null) 560 else 652) + 150 * large).dp).coerceIn(0.dp, 210.dp)
+    val seen = knot >= 84.dp
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) { if (onBack != null) IconBtn(R.drawable.ic_close, "Close", onClick = onBack) else Spacer(Modifier.height(48.dp)); Spacer(Modifier.weight(1f)); if (note != null) Say(note, Type.caption, Modifier.padding(end = 16.dp), Ui.c.text2) }
-        if (knot > 90.dp) TiedKnot(pin.length, bad != null, Modifier.size(knot)) else Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), Alignment.TopCenter) {
+            if (seen) TiedKnot(pin.length, bad != null, Modifier.testTag("knot").padding(top = 6.dp).size(knot))
+            if (onBack != null) IconBtn(R.drawable.ic_close, "Close", Modifier.align(Alignment.TopStart).padding(4.dp), onClick = onBack)
+        }
+        if (!seen) Spacer(Modifier.height(12.dp))
         Say(title, Type.headline, Modifier.padding(top = 8.dp))
         Say(if (wait) "Try again in ${length(left + 999)}" else bad ?: line, Type.bodySmall, Modifier.padding(top = 6.dp, start = 24.dp, end = 24.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (bad != null || wait) Ui.c.danger else Ui.c.text2, align = TextAlign.Center)
         Row(Modifier.height(56.dp).offset(x = shake.value.dp).semantics(mergeDescendants = true) { contentDescription = "${pin.length} digits entered" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -261,7 +267,9 @@ fun PinPad(title: String, line: String, busy: Boolean, onBack: (() -> Unit)?, mi
         } } }
         Button("Continue", Modifier.widthIn(max = 480.dp).padding(start = 24.dp, end = 24.dp, top = 12.dp), enabled = pin.length >= min && !busy && !wait) { onPin(pin, ::wrong) }
         if (help != null) Button(help.first, kind = Btn.TEXT, small = true, enabled = !busy, onClick = help.second)
-        if (foot != null) Say(foot, Type.caption, Modifier.padding(horizontal = 32.dp, vertical = 12.dp), Ui.c.text2, align = TextAlign.Center)
+        if (foot != null) Say(foot, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 12.dp), Ui.c.text2, align = TextAlign.Center)
+        if (note != null) Say(note, Type.caption, Modifier.padding(start = 32.dp, end = 32.dp, top = 4.dp), Ui.c.text2, align = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
     } }
 }
 
@@ -364,13 +372,13 @@ private fun Inside(v: Vault, trips: Trips) {
                 }
                 if (busy.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Spinner(); Say(busy, Type.bodySmall) }
                 val dirs = if (top) folders else emptyList()
-                if (list.itemCount == 0 && list.loadState.refresh is LoadState.Loading) Skeleton() else if (list.itemCount == 0 && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f))
+                if (list.itemCount == 0 && list.loadState.refresh is LoadState.Loading) Skeleton() else if (list.itemCount == 0 && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f), scene = if (!text.isNullOrBlank()) Bare.LENS else when (kind) { VaultKind.PHOTO -> Bare.FRAMES; VaultKind.DOCUMENT, VaultKind.NOTE -> Bare.SHEETS; else -> Bare.LOCK })
                 else {
                     LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Item(f.name, null, R.drawable.ic_folder) { folder = f } }
                         items(list.itemCount, list.itemKey { it.id }, { i -> GridItemSpan(if (list.peek(i)?.picture == true) 1 else maxLineSpan) }) { i ->
                             val x = list[i] ?: return@items
-                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, listOfNotNull(if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), moment(c, x.changedAt)).joinToString(" · "), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x }
+                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3); Say(moment(c, x.changedAt), Type.meta, color = Ui.c.text2, lines = 1) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x }
                             else {
                                 val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { tiny(x.thumb) } }
                                 Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {

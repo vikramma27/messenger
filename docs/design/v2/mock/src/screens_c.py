@@ -7,14 +7,6 @@ CSS_C = """
 .s-play .wt{display:flex;align-items:center;gap:12px;padding:0 20px;height:64px}
 .s-play .tiles{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:0 16px}
 .s-play .tile{border-radius:22px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);height:150px;padding:12px;display:flex;flex-direction:column;justify-content:space-between}
-.s-game .pls{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 16px 0}
-.s-game .pl{height:40px;border-radius:13px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:15px;font-weight:600}
-.s-game .pl.on{box-shadow:inset 0 0 0 2px var(--ink)}
-.s-game .pl span{font-weight:460;color:var(--text2);font-size:13px;margin-left:auto}
-.s-game .peek{margin:6px 16px 0;display:flex;flex-direction:column;gap:6px}
-.s-game .pk{display:flex;align-items:center;gap:8px;font-size:15px;line-height:20px;color:var(--text2)}
-.s-game .pk b{color:var(--text);font-weight:620}
-.s-game .turn{position:absolute;left:12px;right:12px;bottom:36px;border-radius:28px;background:var(--surface);box-shadow:0 0 0 1px var(--line);padding:14px;display:flex;align-items:center;gap:14px}
 .s-asst .q{align-self:flex-end;margin:0 20px 0 60px;background:var(--bubbleOut);color:var(--onBubbleOut);border-radius:20px 6px 20px 20px;padding:10px 14px}
 .s-asst .a{margin:18px 20px 0 44px;position:relative}
 .s-asst .src{display:inline-flex;align-items:center;gap:6px;margin-top:10px;height:34px;padding:0 12px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:14px;font-weight:560}
@@ -39,13 +31,14 @@ CSS_C = """
 """
 
 def homeward_mini(size, dn="marigold"):
-    c = size/2; r = size*0.42
-    g = f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="var(--{dn})" stroke-width="2"/>'
-    for i in range(20):
-        a = 2*math.pi*i/20; g += f'<circle cx="{c+r*math.cos(a):.1f}" cy="{c+r*math.sin(a):.1f}" r="{2.2 if i%5 else 3.6}" fill="var(--{dn})"/>'
-    for i in range(4):
-        a = 2*math.pi*i/4; g += f'<path d="M{c+r*math.cos(a):.1f} {c+r*math.sin(a):.1f} L{c:.1f} {c:.1f}" stroke="var(--{dn})" stroke-width="1.2" stroke-dasharray="2 3"/>'
-    return f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">{g}<circle cx="{c}" cy="{c}" r="{size*0.08}" fill="var(--{dn})"/></svg>'
+    """The board from above, as in the app (games/Pieces.kt): a yard in each corner and four lanes of knots that meet at home."""
+    w = size; a = w*.11; cell = (w-2*a)/15; yard = cell*6; pen = w*.04; c = w/2; col = f"var(--{dn})"; g = ""
+    for x, y in ((a, a), (a+cell*9, a), (a, a+cell*9), (a+cell*9, a+cell*9)):
+        g += f'<rect x="{x+pen/2:.1f}" y="{y+pen/2:.1f}" width="{yard-pen:.1f}" height="{yard-pen:.1f}" rx="{w*.05:.1f}" fill="{col}" fill-opacity=".18" stroke="{col}" stroke-width="{pen:.1f}"/><circle cx="{x+yard/2:.1f}" cy="{y+yard/2:.1f}" r="{w*.05:.1f}" fill="{col}"/>'
+    for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        for n in range(5): g += f'<circle cx="{c+dx*cell*(2.6+n*1.1):.1f}" cy="{c+dy*cell*(2.6+n*1.1):.1f}" r="{w*.02:.1f}" fill="{col}"/>'
+    s = cell*1.15
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">{g}<rect x="{c-s:.1f}" y="{c-s:.1f}" width="{2*s:.1f}" height="{2*s:.1f}" rx="{w*.02:.1f}" fill="{col}" transform="rotate(45 {c} {c})"/></svg>'
 
 def shades_mini(w, h):
     g = ""
@@ -77,50 +70,6 @@ def s_play(th):
 <div class="tile">{shades_mini(70, 64)}<div><div class="titleS">Shades</div><div class="caption t2">Match colours, 2 to 6</div></div></div>
 <div class="tile">{bazaar_mini(90, 64)}<div><div class="titleS">Bazaar</div><div class="caption t2">Trade stalls, 2 to 4</div></div></div></div>
 {bottombar("play")}{gesture()}'''
-
-def token(shape, dn, x, y, s=12):
-    if shape == "circle": g = f'<circle cx="{x}" cy="{y}" r="{s}"/>'
-    elif shape == "square": g = f'<rect x="{x-s*.9}" y="{y-s*.9}" width="{s*1.8}" height="{s*1.8}" rx="3.5"/>'
-    elif shape == "triangle": g = f'<path d="M{x} {y-s*1.1} L{x+s*1.1} {y+s*.85} L{x-s*1.1} {y+s*.85}z" stroke-linejoin="round"/>'
-    else: g = f'<path d="M{x} {y-s*1.2} L{x+s*1.05} {y} L{x} {y+s*1.2} L{x-s*1.05} {y}z" stroke-linejoin="round"/>'
-    return f'<g fill="var(--{dn})" stroke="var(--surface)" stroke-width="2.4">{g}</g>'
-
-def s_game(th):
-    S = 400; c = S/2; r = 168
-    P = [("indigo", "circle"), ("marigold", "square"), ("moss", "triangle"), ("rose", "diamond")]
-    g = f'<circle cx="{c}" cy="{c}" r="{r+22}" fill="var(--surface)" stroke="var(--line)"/>'
-    g += f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="var(--ink)" stroke-width="2"/>'
-    def pt(i, rr=r): a = -math.pi/2 + 2*math.pi*i/40; return c+rr*math.cos(a), c+rr*math.sin(a)
-    for i in range(40):
-        x, y = pt(i)
-        if i % 10 == 0:
-            dn = P[i//10][0]; g += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11" fill="var(--{dn})"/>'
-        elif i % 10 == 5: g += f'<path d="M{x:.1f} {y-8:.1f} L{x+7:.1f} {y:.1f} L{x:.1f} {y+8:.1f} L{x-7:.1f} {y:.1f}z" fill="var(--surface)" stroke="var(--text2)" stroke-width="1.5"/>'
-        else: g += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5.5" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6"/>'
-    for k in range(4):
-        dn = P[k][0]; x0, y0 = pt(k*10, r-18)
-        g += f'<path d="M{x0:.1f} {y0:.1f} L{c} {c}" stroke="var(--{dn})" stroke-width="2"/>'
-        for j in range(5):
-            x, y = pt(k*10, r-36-j*22); g += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="7.5" fill="var(--{dn}-tint)" stroke="var(--{dn})" stroke-width="1.6"/>'
-    g += f'<circle cx="{c}" cy="{c}" r="24" fill="var(--ink)"/><circle cx="{c}" cy="{c}" r="10" fill="var(--bg)"/>'
-    # pieces
-    x, y = pt(13); tx, ty = pt(18)
-    g += f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="17" fill="none" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 4"/>'
-    arc = f'M{x:.1f} {y:.1f} A{r} {r} 0 0 1 {tx:.1f} {ty:.1f}'
-    g += f'<path d="{arc}" fill="none" stroke="var(--indigo)" stroke-width="5" stroke-linecap="round" opacity=".45"/>'
-    g += f'<circle cx="{x:.1f}" cy="{y:.1f}" r="19" fill="none" stroke="var(--indigo)" stroke-width="2.2"/>' + token("circle", "indigo", x, y)
-    for (i, k) in [(27, 1), (33, 2), (7, 3), (36, 1)]:
-        x, y = pt(i); g += token(P[k][1], P[k][0], x, y)
-    x, y = pt(0, r-36-22*3); g += token("circle", "indigo", x, y, 9)
-    x, y = pt(20, r-36-22*2); g += token("triangle", "moss", x, y, 8)
-    die = '<svg width="60" height="60" viewBox="0 0 60 60"><rect x="2" y="2" width="56" height="56" rx="16" fill="var(--ink)"/>' + "".join(f'<circle cx="{px}" cy="{py}" r="5" fill="var(--onInk)"/>' for px, py in [(18, 18), (42, 18), (30, 30), (18, 42), (42, 42)]) + "</svg>"
-    pl = [("You", "indigo", "circle", "1 home", True), ("Host", "marigold", "square", "0 home", False), ("Guest", "moss", "triangle", "1 home", False), ("Contact", "rose", "diamond", "0 home", False)]
-    chips = "".join(f'<div class="pl{" on" if on else ""}"><svg width="22" height="22" viewBox="0 0 22 22">{token(sh, dn, 11, 11, 8)}</svg>{n}<span>{h}</span></div>' for n, dn, sh, h, on in pl)
-    return f'''{statusbar()}<div class="tb back"><span class="ib">{ic("back")}</span><div style="flex:1"><div class="title" style="font-stretch:112%;line-height:24px">Homeward</div><div class="caption t2">Weekend circle · no timer</div></div><span class="ib">{ic("rules")}</span><span class="ib">{ic("chats")}</span><span class="ib" style="width:40px">{ic("more")}</span></div>
-<div class="pls">{chips}</div>
-<svg style="display:block;margin:8px auto 0" width="{S}" height="{S}" viewBox="0 0 {S} {S}">{g}</svg>
-<div class="peek"><div class="pk"><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" rx="2.5" fill="var(--marigold)"/></svg><span><b>Host</b> moved 4 · 21:10</span></div><div class="pk"><svg width="14" height="14"><path d="M7 1.5L12.5 11.5H1.5z" fill="var(--moss)"/></svg><span><b>Guest:</b> careful, I'm right behind you</span><span class="sp"></span><span class="label" style="text-decoration:underline;text-underline-offset:4px">Chat</span></div></div>
-<div class="turn">{die}<div style="flex:1"><div class="titleS">You rolled 5</div><div class="caption t2">Move your circle 5 steps to the dashed ring</div></div><div class="btn line" style="height:48px;padding:0 12px;font-size:15px;border-radius:15px">Other</div><div class="btn ink" style="height:48px;padding:0 16px;font-size:15px;border-radius:15px">Move</div></div>{gesture()}'''
 
 def needle(size=28):
     return f'<svg width="{size}" height="{size}" viewBox="0 0 28 28"><path d="M5 23 L20 8" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="21.6" cy="6.4" rx="2.2" ry="3.6" transform="rotate(45 21.6 6.4)" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="M3 18 c3 -2 5 2 8 0" stroke="var(--madder)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'

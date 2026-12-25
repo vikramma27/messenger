@@ -105,6 +105,7 @@ import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.future
@@ -398,8 +399,8 @@ private fun SideKey(label: String, note: String?, framed: Boolean, enabled: Bool
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
         if (icon != null) { val ink = c.text; Canvas(Modifier.size(18.dp)) { icon(ink) } }
-        Say(label, Type.label, lines = 1, align = TextAlign.Center)
-        if (note != null) Say(note, Type.meta, color = c.text2, lines = 2, align = TextAlign.Center)
+        Whole(label, Type.label.copy(textAlign = TextAlign.Center), color = c.text)
+        if (note != null) Whole(note, Type.meta.copy(textAlign = TextAlign.Center), color = c.text2, lines = 2)
     }
 }
 

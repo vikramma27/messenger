@@ -159,6 +159,9 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         val pose = remember(s.chapter, s.station, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
         val l = rememberLive(s, pose, wide || panel > 0, sound, t)
         val still = Ui.still
+        // The clock and the battery stand on dyed cloth here: light signs, until the cloth gives way to the paper of the list.
+        val cloth by remember(l) { androidx.compose.runtime.derivedStateOf { l.land.value < 0.4f } }
+        if (cloth && !wide) LightBars(bottom = false)
         Scene(s, l, Modifier.fillMaxSize())
         Words(s, l, (if (wide) maxWidth / 2 else maxWidth) - 48.dp)
         Tag(s, l, t.drawn)
@@ -211,7 +214,7 @@ private fun Words(s: Story, l: Live, width: Dp) {
     Box(Modifier.fillMaxSize().hang({ l.nx.value }, { l.ny.value }, { l.nk.value }, { l.nameA.value * (1 - l.land.value) })) {
         Column(Modifier.width(width).clearAndSetSemantics { }) {
             BasicText(s.name.ifBlank { "Your name" }, Modifier, Type.display.copy(color = on.copy(alpha = if (s.name.isBlank()) 0.55f else 1f)), maxLines = 1, autoSize = TextAutoSize.StepBased(20.sp, Type.display.fontSize, 1.sp))
-            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.label.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = ((l.nk.value - 0.5f) / 0.4f).coerceIn(0f, 1f) }, on.copy(alpha = 0.86f), lines = 1)
+            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.title.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = handleShows(l.nk.value) }, on.copy(alpha = 0.86f), lines = 1)
         }
     }
 }
@@ -262,6 +265,15 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
 
 // ---- the paper panel
 
+/** How much of the handle is seen under a name of the size [k]: all of it beside the tag on a phone (0.6), nothing in the small line of the later pages (0.42). */
+internal fun handleShows(k: Float) = ((k - 0.44f) / 0.12f).coerceIn(0f, 1f)
+
+/** Wider than its place by [out] to each side: what has air around it for the finger then begins where the text begins. */
+private fun Modifier.hemmed(out: Dp) = layout { m, c ->
+    val e = out.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
 @Composable
 private fun Head(onBack: (() -> Unit)?, end: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", Modifier.padding(start = 0.dp), onClick = onBack) else Spacer(Modifier.size(1.dp))
@@ -280,7 +292,7 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
             Button("Begin") { t.go(Chapter.MARK) }
             Spacer(Modifier.height(10.dp))
             Button("I have an invitation", kind = Btn.OUTLINE) { t.go(Chapter.INVITE) }
-            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
+            FlowRow(Modifier.hemmed(14.dp).fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) { // the words, not their touch places, stand in line with the text
                 Button("Restore from a backup", kind = Btn.TEXT, small = true) { t.go(Chapter.RESTORE) }
                 Button("Link to my other phone", kind = Btn.TEXT, small = true) { t.go(Chapter.LINK) }
             }

@@ -71,3 +71,31 @@ Two fresh readers went through the pages and the engine on 25 December 2026. Eac
 | A chat in which nothing is new is opened while a missed call or a reaction of it stands outside | the sign stayed; now it goes, as after reading | `OutsideEdgesTest.aMissedCallStandsUntilTheChatWasSeen` |
 | A sheet or a question holds more than the screen shows: a small phone, the largest text, many people who ask to join | the last button lay below the edge and could not be reached; now what does not fit scrolls | `PagesEdgesTest.theLastButtonOfALongSheetIsReached` |
 | The app says something while a sheet is open: "Copied" on the page of a group's link, or that something did not work | the words stood at the bottom of the page, behind the sheet, and nobody saw them; now the sheet shows them as well | `PagesEdgesTest.whatIsSaidWhileASheetIsOpenIsSeen` |
+
+## A critic's look at every page
+
+| Case | What happens | Closed by |
+|---|---|---|
+| A question is sent to the assistant while the keyboard is up, on a phone of ordinary size | the head of the page left 60 dp: the question was cut and the answer out of sight, and the room of the bar was taken off twice; now the head folds away during a talk, the keyboard goes, and the answer is seen at once | `PagesEdgesTest.theAnswerIsSeenAtOnceAlsoOverTheKeyboard` |
+| The assistant's answer grows below the edge; somebody scrolls up meanwhile | the list follows the answer; it stops following as soon as the person scrolls up, and follows again from the end | `PagesEdgesTest.theListFollowsAGrowingAnswerUntilThePersonScrollsUp` |
+| A page with nothing on it | every one showed the same loop; now the thread becomes what belongs there: photo frames, a telephone cord, a star, a clock, knots of a list, a lock | `BareLooksTest.everyEmptyPageHasAFigureOfItsOwn`, `QuietPagesTest.theEmptyPagesShowWhatBelongsThere`, `QuietPagesTest.theEmptyPlacesOfTheBar` |
+| An empty page beside the list of chats, on a tablet | its thread began 12 dp to the left and lay over the list; now it ends at its own edge | `BareLooksTest.aFigureStaysInsideItsPage` |
+| A button that cannot be used yet | a grey block with pale words that looked broken; now a quiet place with words that can be read | `BareLooksTest.aButtonThatWaitsCanBeRead` |
+| A title beside a button, or one that is long | "Temporary gro…"; now the letters get smaller before a word is cut | `BareLooksTest.aTitleIsReadToItsEnd` |
+| The person wants no movement, and something is loading | the signs of waiting stood still, but their clocks ran on behind them; now nothing runs | `BareLooksTest.signsOfWaitingStandStillWithoutMovement` |
+| The start of the app in daylight | the clock and the battery were dark on dark cloth; now they are light there and dark again on the paper of the list | `QuietPagesTest.theClockCanBeReadOnTheClothOfTheStart` |
+| "Tie the knot with your PIN" on a phone of 832 dp | there was no knot for want of room; now it stands in the row of the cross, and the line at the foot is still seen without scrolling | `BareLooksTest.theKnotOfThePinHasItsPlaceOnASmallPhone` |
+| A list read by somebody who does not see the screen | a line did not say whether it was done; now it says "Done" or "To do", and shows it with a sign as well as a colour | `BareLooksTest.theLinesOfAListAreKnotsThatAreTied`, `QuietPagesTest.aListIsAThreadWithKnots` |
+| Reminders for several days, and one that was missed | bare rows with two signs without words; now day by day on the thread of what is to come, the missed one first, with "Done" and "Another time" in words | `QuietPagesTest.remindersHangOnTheThreadOfWhatIsToCome` |
+| A long word in a status, seen on its small paper | it was broken in two, "mornin / g"; now the letters get smaller until the longest word has room | `StatusLooksTest.noWordOfAStatusIsBrokenInTwo` |
+| Somebody's invitation is opened | two people, two threads with their ends apart; they are tied when the answer is yes | `BareLooksTest.twoThreadsAreTiedWhenYouSayYes`, `StartEdgesTest` |
+| One's own page and the settings | the same person looked different on each; now the same cloth, name, handle and thread | `QuietPagesTest.oneselfAndTheSettings` |
+| A row that cannot be used yet, such as "Large files" while nothing is stored | its words were too pale to read; now they step back and stay readable | `BareLooksTest.aButtonThatWaitsCanBeRead`, `QuietPagesTest.oneselfAndTheSettings` |
+| One device, several, or five | they hang on one thread, a dashed end shows how many more can be linked; with five there is none | `QuietPagesTest.oneselfAndTheSettings` |
+| Large letters in "Photos and files" | "Voice" was three dots and "Links" was outside the screen, out of reach; now the row can be pushed | `QuietPagesTest.largeLettersBreakNothing` |
+| Large letters on the assistant's page | "Transl / ate a text"; now the tasks stand one below the other | `QuietPagesTest.largeLettersBreakNothing` |
+| Large letters in the bar at the foot | "Assistan"; now the names there end at a size at which the longest one fits | `QuietPagesTest.largeLettersBreakNothing` |
+| A colour is chosen in Shades on a narrow phone, or the boards are used with large letters | "Ma…", "Draw a …", "Giv…"; now the letters get smaller until the word on a button is whole | `BoardLooksTest.narrow`, `BoardLooksTest.largeText` |
+| The clock runs while the line above the buttons has two lines of words | its thread lay over the first line; now it runs in the gap above | `BoardLooksTest.clockTablet`, its picture looked at |
+| "Make your mark" on a phone: the handle beside the tag | it was drawn at a quarter of its strength, pale blue on blue; now it is as strong as the name | `BareLooksTest.theHandleOnTheClothCanBeRead` |
+| The keyboard is up on a page with a field at its bottom, or with fields in a long page | on the assistant a strip as high as the bar lay empty between the field and the keyboard; now every page with a field is held against the keyboard: the field in sight, nothing empty below it | `TourTest.nothingIsLostOverTheKeyboard` |
