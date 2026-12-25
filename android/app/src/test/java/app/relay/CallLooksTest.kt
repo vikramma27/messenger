@@ -48,10 +48,12 @@ import app.relay.core.Relay
 import app.relay.core.Theme
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.games.gameKinds
 import app.relay.ui.Acts
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
+import app.relay.ui.gameName
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -175,7 +177,7 @@ class CallLooksTest {
         for ((name, theme, scale) in listOf(Triple("light", Theme.LIGHT, 1f), Triple("dark", Theme.DARK, 1f), Triple("large", Theme.LIGHT, 2f))) {
             show(theme, scale) { CallScreen(call(), false, false, {}, {}) }
             rule.tap("More"); rule.tap("Play a game together"); rule.see("Play over the call"); rule.waitForIdle(); rule.shot("call-games-$look-$name")
-            val all = app.relay.games.gameKinds.map { app.relay.ui.gameName(it) }
+            val all = gameKinds.map { gameName(it) }
             for (g in all) rule.onAllNodes(hasText(g) and hasClickAction()).onFirst().performScrollTo() // the last one, too, can be brought up
             val now = all.map { g -> rule.onAllNodes(hasText(g) and hasClickAction()).onFirst().fetchSemanticsNode().positionInRoot.y } // where they stand to each other at one moment
             assertEquals("$look-$name: the order of the Play page", now.sorted(), now)
