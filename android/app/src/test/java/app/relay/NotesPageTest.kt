@@ -165,6 +165,15 @@ class NotesPageTest {
         rule.tap("Edit"); rule.write("Message", "Ask about the lamp"); rule.tap("Save"); rule.holds("changed") { notes().any { it.start == "Ask about the lamp" } }
     }
 
+    /** "You pinned a message" is told to the chat, but is no note: a jump to an old note counts only notes, and lands on it. */
+    @Test fun aJumpAmongTheNotesCountsOnlyNotes() {
+        fill(60); rule.work { for (i in 25..54) e.chats.pin(e.dao.message("n$i")!!, true) }
+        rule.work { val m = e.dao.message("n6")!!; e.tx { update(m.copy(body = "The very note I look for")) } }
+        rule.runOnUiThread { nav.talk(me, "n6") }; rule.see("The very note I look for"); rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_500); rule.waitForIdle(); rule.see("The very note I look for"); rule.gone("Buy lamp oil and wicks")
+        rule.shot("notes-jumped")
+    }
+
     @Test fun aMessageOfAnotherChatIsKept() {
         val other = rule.work { relay.join("Contact", "contact_one") }
         try {
