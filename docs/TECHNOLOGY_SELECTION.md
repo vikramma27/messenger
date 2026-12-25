@@ -23,7 +23,7 @@ What was chosen, what else was looked at, and why. Every part is free of charge 
 
 ## The assistant's models, measured
 
-52 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
+47 tasks in English, Tamil and Tanglish (`android/minds/questions.json`), each model on a GitHub computer with four cores, 25 December 2026. The answers were read and judged one by one. A phone may be slower or faster; that is not measured.
 
 | Model | Download | Memory at most | First word | English | Tamil | Tanglish |
 |---|---|---|---|---|---|---|
