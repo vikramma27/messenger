@@ -36,3 +36,22 @@ Tests use the real thing wherever that is possible: real engines, the real encry
 ## Not tested
 
 On the real service: billing of rows and requests, hibernation timing, the TURN interface, CPU time with 100 MB uploads, the proof of work on a phone, the limits under real traffic, and everything that needs a phone (listed in [CHECKLIST](CHECKLIST.md)). The real service itself is checked with `cloud/test/probe.ts`: two pretend phones sign up, write, send files, play, and delete their accounts.
+
+## Measured on 25 December 2026
+
+Release build on GitHub's virtual phone (Android 16, x86_64, no graphics chip, shared machine: a real phone is faster), by `scripts/device/measure.py`. Each number has a limit in that file; a run whose number gets worse than its limit fails.
+
+| What | Measured | Limit |
+|---|---|---|
+| Size of the app for this phone | 35.5 MB | 50 MB |
+| Cold start, median of 5 | 1.8 s | 4 s |
+| Warm start, median of 5 | 0.6 s | 1.5 s |
+| Processor with the chat list open and nothing happening | 0.0 % of one core | 3 % |
+| Processor in the background | 0.0 % of one core | 1 % |
+| Voice call connected after "Answer" | 2.5 s | 8 s |
+| Processor in a voice call | 8.3 % of one core | 60 % |
+| Data in a minute of a voice call, both directions | 774 kB | 1,500 kB |
+| Frames missed more in a chat of 5,000 messages than in one of 60 | none | 10 points |
+| Memory grown by opening and closing twelve pages | 2.4 MB | 40 MB |
+
+Scrolling against Android's own settings list is measured by the same script. Nothing here was measured on a real phone.
