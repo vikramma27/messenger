@@ -27,9 +27,11 @@ import app.relay.core.Place
 import app.relay.core.Poll
 import app.relay.core.Relay
 import app.relay.core.Reminder
+import app.relay.core.Quote
 import app.relay.core.SendState
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.json
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.WebCard
@@ -91,7 +93,7 @@ class ChatRowsEdgesTest {
         }
         // the answer really carries the message
         pull("Shall we meet at six", 130); rule.write("Message", "Yes, at six"); rule.tap("Send")
-        rule.work { until("it is an answer") { other.text(me).any { it.body == "Yes, at six" && it.reply == theirs } } }
+        rule.work { until("it is an answer") { other.text(me).any { it.body == "Yes, at six" && json.decodeFromString(Quote.serializer(), it.reply).id == theirs } } }
     }
 
     @Test fun whatCannotBeAnsweredOrSentOnDoesNotMove() {
@@ -118,7 +120,7 @@ class ChatRowsEdgesTest {
         talk()
         press("I bring the lamp"); rule.see("Delete")
         for (w in listOf("👍", "🙏", "More reactions", "Reply", "Copy", "Forward", "Pin for everybody", "Edit", "Star", "Remind me", "Details", "Select")) rule.see(w)
-        rule.shot("press-mine"); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.gone("More reactions")
+        rule.shot("press-mine"); rule.tap("Copy"); rule.gone("More reactions"); assertEquals("I bring the lamp", clip())
         press("Bring the lamp"); rule.see("Delete")
         for (w in listOf("Reply", "Copy", "Forward", "Star", "Remind me", "Select")) rule.see(w)
         rule.gone("Edit"); rule.gone("Details"); rule.shot("press-theirs")
