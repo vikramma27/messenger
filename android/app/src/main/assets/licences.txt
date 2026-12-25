@@ -6,7 +6,8 @@ org.signal: libsignal-android, libsignal-client
 
 ANDROID SDK LICENCE
 
-com.google.android.gms: play-services-base, play-services-basement, play-services-tasks
+com.google.android.gms: play-services-auth, play-services-auth-api-phone, play-services-auth-base, play-services-base, play-services-basement, play-services-cloud-messaging, play-services-fido, play-services-stats, play-services-tasks
+com.google.firebase: firebase-iid-interop, firebase-measurement-connector
 com.google.mlkit: genai-schema
 
 APACHE-2.0
@@ -32,18 +33,23 @@ androidx.concurrent: concurrent-futures, concurrent-futures-ktx
 androidx.core: core, core-backported-fixes, core-ktx, core-splashscreen, core-telecom, core-viewtree
 androidx.cursoradapter: cursoradapter
 androidx.customview: customview, customview-poolingcontainer
+androidx.datastore: datastore, datastore-android, datastore-core, datastore-core-android, datastore-core-okio, datastore-core-okio-jvm, datastore-preferences, datastore-preferences-android, datastore-preferences-core, datastore-preferences-core-android, datastore-preferences-proto
+androidx.documentfile: documentfile
 androidx.drawerlayout: drawerlayout
 androidx.emoji2: emoji2, emoji2-emojipicker, emoji2-views-helper
 androidx.exifinterface: exifinterface
 androidx.fragment: fragment
 androidx.graphics: graphics-path, graphics-shapes, graphics-shapes-android
 androidx.interpolator: interpolator
+androidx.legacy: legacy-support-core-utils
 androidx.lifecycle: lifecycle-common, lifecycle-common-java8, lifecycle-common-jvm, lifecycle-livedata, lifecycle-livedata-core, lifecycle-livedata-core-ktx, lifecycle-livedata-ktx, lifecycle-process, lifecycle-runtime, lifecycle-runtime-android, lifecycle-runtime-compose, lifecycle-runtime-compose-android, lifecycle-runtime-ktx, lifecycle-runtime-ktx-android, lifecycle-service, lifecycle-viewmodel, lifecycle-viewmodel-android, lifecycle-viewmodel-compose, lifecycle-viewmodel-compose-android, lifecycle-viewmodel-ktx, lifecycle-viewmodel-navigation3, lifecycle-viewmodel-navigation3-android, lifecycle-viewmodel-savedstate, lifecycle-viewmodel-savedstate-android
 androidx.loader: loader
+androidx.localbroadcastmanager: localbroadcastmanager
 androidx.media3: media3-common, media3-container, media3-database, media3-datasource, media3-decoder, media3-effect, media3-exoplayer, media3-extractor, media3-muxer, media3-transformer
 androidx.navigation3: navigation3-runtime, navigation3-runtime-android, navigation3-ui, navigation3-ui-android
 androidx.navigationevent: navigationevent, navigationevent-android, navigationevent-compose, navigationevent-compose-android
 androidx.paging: paging-common, paging-common-android, paging-common-ktx, paging-compose, paging-compose-android, paging-runtime, paging-runtime-ktx
+androidx.print: print
 androidx.profileinstaller: profileinstaller
 androidx.recyclerview: recyclerview
 androidx.resourceinspection: resourceinspection-annotation
@@ -66,7 +72,7 @@ com.google.code.gson: gson
 com.google.crypto.tink: tink-android
 com.google.dagger: dagger
 com.google.errorprone: error_prone_annotations
-com.google.firebase: firebase-annotations, firebase-components, firebase-encoders, firebase-encoders-json
+com.google.firebase: firebase-annotations, firebase-common, firebase-components, firebase-datatransport, firebase-encoders, firebase-encoders-json, firebase-encoders-proto, firebase-installations, firebase-installations-interop, firebase-messaging
 com.google.guava: failureaccess, guava, listenablefuture
 com.google.j2objc: j2objc-annotations
 com.google.zxing: core
@@ -75,12 +81,13 @@ com.squareup.okio: okio, okio-jvm
 jakarta.inject: jakarta.inject-api
 javax.inject: javax.inject
 org.jetbrains: annotations
-org.jetbrains.kotlin: kotlin-reflect, kotlin-stdlib
-org.jetbrains.kotlinx: atomicfu, atomicfu-jvm, kotlinx-coroutines-android, kotlinx-coroutines-bom, kotlinx-coroutines-core, kotlinx-coroutines-core-jvm, kotlinx-coroutines-guava, kotlinx-serialization-bom, kotlinx-serialization-core, kotlinx-serialization-core-jvm, kotlinx-serialization-json, kotlinx-serialization-json-jvm
+org.jetbrains.kotlin: kotlin-android-extensions-runtime, kotlin-parcelize-runtime, kotlin-reflect, kotlin-stdlib, kotlin-stdlib-jdk7, kotlin-stdlib-jdk8
+org.jetbrains.kotlinx: atomicfu, atomicfu-jvm, kotlinx-coroutines-android, kotlinx-coroutines-bom, kotlinx-coroutines-core, kotlinx-coroutines-core-jvm, kotlinx-coroutines-guava, kotlinx-coroutines-play-services, kotlinx-serialization-bom, kotlinx-serialization-core, kotlinx-serialization-core-jvm, kotlinx-serialization-json, kotlinx-serialization-json-jvm
 org.jspecify: jspecify
 
 BSD-3-CLAUSE
 
+androidx.datastore: datastore-preferences-external-protobuf
 io.github.webrtc-sdk: android
 net.zetetic: sqlcipher-android
 

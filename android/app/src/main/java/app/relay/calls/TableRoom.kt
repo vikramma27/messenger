@@ -280,6 +280,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
             Buttons(c, acts, timed, !apart, across, size, Modifier.align(Alignment.TopCenter))
             if (apart) Round(R.drawable.ic_call_end, "End the call", p.onDanger, acts.end, p.danger, Modifier.align(Alignment.BottomEnd).padding(4.dp))
         }
+        if (s != null && filmed) VoiceThread(s.voice, filmDye(who), Color.White, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(26.dp), who = name, thick = 2.dp)
         // Name and score on the picture, in their seat's colour while it is their turn.
         Row(
             Modifier.align(Alignment.BottomStart).padding(6.dp).widthIn(max = tileW - if (apart) 56.dp else 12.dp).clip(Shape.s)

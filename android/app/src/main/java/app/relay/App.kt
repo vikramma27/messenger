@@ -25,9 +25,11 @@ import app.relay.ui.Recorder
 import app.relay.ui.Taken
 import app.relay.ui.Talk
 import app.relay.ui.Walls
+import app.relay.work.Attics
 import app.relay.work.Backups
 import app.relay.work.Delivery
 import app.relay.work.Pusher
+import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
 import app.relay.work.Notifier
@@ -61,6 +63,9 @@ open class App : Application() {
 }
 
 val Context.graph: Graph get() = (applicationContext as App).graph
+
+/** Outside the vault's own folder: the way to open it with a finger. And the models of the assistant, which know nothing of anybody. */
+private val STAYS = setOf("vault.finger", "models")
 
 /** All long-lived parts of the app, made once. */
 open class Graph(val app: Application) {
@@ -101,6 +106,8 @@ open class Graph(val app: Application) {
     /** Google's wake-up signal; tests put a stand-in here. */
     open val pusher: Pusher by lazy { googlePush(app) }
     val delivery by lazy { Delivery(this) }
+    /** The copy in the person's own Google Drive; tests put a folder here. */
+    open val attics by lazy { Attics(app, googleGrant(app)) }
 
     val lock = AppLock(this)
     /** The person's own code for the app, if they do not want the phone's lock to open it. */
@@ -136,6 +143,7 @@ open class Graph(val app: Application) {
                 return@launch
             }
             lock.begin(e)
+            e.attic.shelf = { attics.shelf }
             state.value = State.Open(e)
             launch(Dispatchers.Main) { run(e) }
         }
@@ -180,6 +188,7 @@ open class Graph(val app: Application) {
                 if (joined) Backups.plan(app)
             }
         }
+        scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
         scope.launch {
             var was = false
@@ -191,13 +200,23 @@ open class Graph(val app: Application) {
         }
     }
 
-    /** Leaves nothing behind and starts again as after installing. */
-    fun reset() {
+    /** Leaves nothing behind and starts again as after installing. [keepVault]: only the vault stays, see [Store.wipe]. */
+    open fun reset(keepVault: Boolean = false) {
         LinkService.stop(app)
         (state.value as? State.Open)?.engine?.let { it.stop(); it.db.close() }
-        Store.wipe(app, secrets)
-        app.getSystemService(android.app.ActivityManager::class.java).clearApplicationUserData()
+        Store.wipe(app, secrets, keepVault)
+        val system = app.getSystemService(android.app.ActivityManager::class.java)
+        if (!keepVault) { system.clearApplicationUserData(); return }
+        // Android can only clear everything. So what it would take with it goes one by one: names in the share sheet, notifications, choices.
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        runCatching { androidx.core.content.pm.ShortcutManagerCompat.removeAllDynamicShortcuts(app) }
+        app.noBackupFilesDir.listFiles().orEmpty().forEach { if (it.name !in STAYS && !it.name.startsWith("androidx")) it.deleteRecursively() }
+        java.io.File(app.applicationInfo.dataDir, "shared_prefs").list().orEmpty().filter { it.endsWith(".xml") && !it.startsWith("androidx") }.forEach { app.deleteSharedPreferences(it.removeSuffix(".xml")) }
+        system.appTasks.forEach { it.finishAndRemoveTask() }
+        end()
     }
+    /** Nothing in memory may write back what was erased. */
+    protected open fun end() = android.os.Process.killProcess(android.os.Process.myPid())
 }
 
 /** Hides the app after some time away. The phone's own lock opens it, or the person's own code ([Graph.code]). */

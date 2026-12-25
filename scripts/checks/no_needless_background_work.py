@@ -23,6 +23,8 @@ ALLOWED = {
     "manifest .work.RingReceiver": (1, "the buttons Done and In 10 minutes on a reminder"),
     "periodic work Check": (1, "every 15 minutes, with a network: collects messages if the connection was stopped"),
     "periodic work Daily": (1, "the daily backup, when battery and storage allow"),
+    "periodic work Copy": (1, "every 6 hours, only when the person switched on the copy in their own Google Drive, and only when something is new"),
+    "one-time work Copy": (1, "photos and files that are still missing in that copy, as soon as there is Wi-Fi"),
     "one-time work ModelWork": (1, "downloads a model the person asked for"),
     "one-time work Check": (1, "sends what is due when the alarm rings"),
     "alarm Timers.kt": (3, "one alarm for the next thing due: exact, or not exact when that is not allowed"),

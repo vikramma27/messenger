@@ -1,5 +1,7 @@
 package app.relay
 
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -249,6 +251,55 @@ class TourTest {
         }
     }
 
+    /** Every page with a field, with the keyboard up: the field is in sight, and between a field that stands at the bottom and the keyboard lies no empty strip. */
+    @Test fun nothingIsLostOverTheKeyboard() {
+        runBlocking { until("engine") { e.ready.value } }
+        val group = rule.work { settle(Theme.LIGHT) }
+        val list = runBlocking { e.dao.listsFlow(null).first() }.first()
+        val nav = rule.activity.nav!!
+        val m = app.resources.displayMetrics
+        val high = 300; val top = m.heightPixels - high * m.density
+        val bad = ArrayList<String>()
+        val fields = hasSetTextAction()
+        fun page(name: String, low: Boolean, go: () -> Unit) {
+            rule.keyboard(0); go(); rule.waitForIdle()
+            val n = try { rule.waitUntil(5_000) { rule.onAllNodes(fields).fetchSemanticsNodes(false).isNotEmpty() }; rule.onAllNodes(fields).fetchSemanticsNodes().size } catch (x: Throwable) { bad += "$name: no field. There is: ${rule.words().take(200)}"; return }
+            for (i in 0 until n) {
+                rule.onAllNodes(fields)[i].performClick(); rule.keyboard(high); rule.waitForIdle()
+                val f = rule.onAllNodes(fields).fetchSemanticsNodes(false).getOrNull(i) ?: continue
+                val b = f.boundsInRoot
+                if (b.height < minOf(f.size.height.toFloat(), 24 * m.density) - 1 || b.bottom > top + 1) bad += "$name: field ${i + 1} lies behind the keyboard: ${b.top / m.density} to ${b.bottom / m.density} of ${top / m.density} dp"
+                if (low && i == n - 1 && top - b.bottom > 44 * m.density) bad += "$name: ${((top - b.bottom) / m.density).toInt()} dp are empty between the field and the keyboard"
+                if (i == 0) rule.shot("keyboard-$name")
+                rule.keyboard(0)
+            }
+        }
+        fun to(p: Page) = rule.runOnUiThread { nav.home(); nav.go(p) }
+        page("assistant", true) { rule.runOnUiThread { nav.home(); nav.tab = Spot.ASSISTANT } }
+        page("search", false) { rule.runOnUiThread { nav.home(); nav.tab = Spot.CHATS }; rule.tap("Search") }
+        page("talk", true) { to(Page.Talk(other.id)) }
+        page("group", true) { to(Page.Talk(group)) }
+        page("list", true) { to(Page.OneList(list.id)) }
+        page("new-chat", false) { to(Page.NewChat) }
+        page("new-group", false) { to(Page.NewGroup()) }
+        page("edit-group", false) { to(Page.EditGroup(group)) }
+        page("give-card", false) { to(Page.GiveCard(other.id)); rule.tap("Type it in") }
+        page("meeting", false) { to(Page.Meeting(other.id)) }
+        page("new-status", false) { to(Page.NewStatus(false)) }
+        page("profile", false) { to(Page.Profile) }
+        page("status-reply", true) { to(Page.Status(other.id)); rule.see("Reply to Contact") }
+        page("search-in-chat", false) { to(Page.Talk(other.id)); rule.tap("More"); rule.tap("Search in this chat") }
+        page("forward", false) { to(Page.Forward(listOf(e.dao.latest(other.id, 100).first { it.message.body.isNotEmpty() }.message.guid))) }
+        page("reminder", false) { to(Page.Nudge(other.id)); rule.see("Remind of") }
+        page("place", false) { to(Page.PickPlace(other.id)); rule.see("Send this point") }
+        page("check-the-key", false) { to(Page.Backup); rule.tap("Turn backups on"); rule.tap("I have written it down"); rule.see("Five letters and digits") }
+        rule.work { app.graph.vault.create("258025") }
+        page("vault-search", false) { to(Page.Vault); rule.see("Nothing here yet"); rule.tap("Search") }
+        page("vault-note", false) { rule.tap("Add"); rule.tap("Note"); rule.see("Title") } // from the search: a vault that is left locks itself
+        rule.keyboard(0)
+        assertEquals("", bad.joinToString("\n"))
+    }
+
     /** Opens every page with real data in it, in the light and the dark theme. A page that fails does not hide the next one. */
     private fun sweep(theme: Int, prefix: String) {
         runBlocking { until("engine") { e.ready.value } }
@@ -266,7 +317,7 @@ class TourTest {
         listOf("privacy", "chats", "notifications", "calls", "delivery", "assistant", "look", "storage", "about").forEach { pages["settings-$it"] = Page.Settings(it) }
         val bad = ArrayList<String>()
         val hard = LinkedHashSet<String>()
-        fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); rule.stumbles().forEach { hard += "$name: $it" }; println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
+        fun page(name: String, go: () -> Unit) = try { rule.runOnUiThread(go); rule.waitForIdle(); Thread.sleep(250); rule.shot("$prefix-$name"); (rule.stumbles() + rule.crooked()).forEach { hard += "$name: $it" }; println("PAGE $name: ${rule.words().take(600)}") } catch (x: Throwable) { bad += "$name: $x\n${x.stackTrace.take(12).joinToString("\n")}\n cause ${x.cause}" }
         val nav = rule.activity.nav!!
         Spot.entries.forEach { s -> page("tab-${s.name.lowercase()}") { nav.home(); nav.tab = s }; rule.see("You") } // one's own picture is at every place
         pages.forEach { (name, p) -> page(name) { nav.home(); nav.go(p!!) } }
@@ -283,7 +334,7 @@ class TourTest {
         call("group", group = true) { stage = Stage.ON; since = 1; muted = true; seats[0].place = Place.ON }
         call("over") { stage = Stage.OVER; note = "No answer" }
         if (bad.isNotEmpty()) throw AssertionError("${bad.size} pages failed:\n" + bad.joinToString("\n\n"))
-        if (hard.isNotEmpty()) throw AssertionError("${hard.size} things without a name or too small to touch:\n" + hard.joinToString("\n"))
+        if (hard.isNotEmpty()) throw AssertionError("${hard.size} things without a name, too small to touch, or with crooked words:\n" + hard.joinToString("\n"))
     }
 
     /** An account with a bit of everything. Returns the group. */

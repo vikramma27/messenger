@@ -220,6 +220,7 @@ class Together internal constructor(private val e: Engine) {
         val me = e.need().id
         val old = nudge(b.id)
         if (old != null && (old.chat != chat || old.at >= b.at)) return
+        if (b.start !in DAYS || b.end != 0L && b.end !in DAYS) return // no calendar has such a day, and the alarms would trip over it
         val people = if (c.kind == ChatKind.GROUP) b.people.filter { member(chat, it) != null } else b.people.filter { it == me || it == chat }
         if (b.people.isNotEmpty() && people.isEmpty()) return
         if (old == null) {
@@ -240,6 +241,7 @@ class Together internal constructor(private val e: Engine) {
 
     internal fun Tx.mark(chat: String, from: String, b: NudgeMark) {
         val n = nudge(b.id)?.takeIf { it.chat == chat } ?: return
+        if (b.slot != 0L && Nudges.day(b.slot) !in DAYS) return
         val was = seenOf(n.id).find { it.who == from }
         if (was != null && was.seen > b.seen && was.stateAt >= b.stateAt) return // an older word overtaken
         put(NudgeSeen(n.id, from, maxOf(b.seen, was?.seen ?: 0), b.slot, b.state, b.stateAt, b.flags, b.zone.take(60), b.offset, e.now()))
@@ -276,9 +278,15 @@ class Together internal constructor(private val e: Engine) {
     internal fun Tx.asked(chat: String, from: String) {
         val c = chat(chat)?.takeIf { !it.left } ?: return
         if (from == e.need().id) return
+        // The answer can be long, and all of it counts against what this person may send in a day. So one for each chat in an hour, and
+        // to each person no more in a day than one full answer.
+        val t = mono()
+        if (answered["$chat/$from"]?.let { t - it < Engine.HOUR } == true) return
+        val day = given[from]?.takeIf { t - it.first < Engine.DAY } ?: (t to 0)
+        var sent = day.second
+        after { answered["$chat/$from"] = t; given[from] = day.first to sent }
         val group = chat.takeIf { c.kind == ChatKind.GROUP }
-        var sent = 0
-        fun send(b: Content) { if (sent++ < MOST_ANSWERS) with(e) { post(b, listOf(from), group = group) } }
+        fun send(b: Content) { if (sent < MOST_ANSWERS) { sent++; with(e) { post(b, listOf(from), group = group) } } }
         listsOf(chat).forEach { l ->
             send(ListState(l.id, l.title, l.at, l.gone, l.kind))
             if (!l.gone) {
@@ -292,6 +300,9 @@ class Together internal constructor(private val e: Engine) {
             seenOf(n.id).find { it.who == me }?.let { s -> send(NudgeMark(n.id, s.seen, s.slot, s.state, s.stateAt, s.flags, s.zone, s.offset)) }
         }
     }
+
+    private val answered = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val given = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
 
     private fun Nudge.state() = NudgeState(id, text, folk, clock, repeat, days, start, end, at, maker, gone)
 
@@ -313,6 +324,8 @@ class Together internal constructor(private val e: Engine) {
     internal fun Tx.plan(now: Long, zone: ZoneId) {
         val me = e.me.value?.id ?: return
         liveNudges().forEach { n ->
+            // Taken in by an earlier version of the app: it must not keep the others from ringing, nor the page from opening.
+            if (n.start !in DAYS || n.end != 0L && n.end !in DAYS) return@forEach put(n.copy(gone = true, start = 0, end = 0, next = 0, slot = 0, snooze = 0))
             val ring = rings(n, me)
             // Due and not rung yet, because Android was late with the alarm: it stays, or it would never ring.
             val due = n.slot.takeIf { ring && n.next in 1..now && it > n.rang && Nudges.instant(it, zone) <= now && Nudges.next(n.repeat, n.days, n.start, n.end, n.clock, it - 1) == it }
@@ -365,11 +378,13 @@ class Together internal constructor(private val e: Engine) {
         /** Times in one day, as 8:00 and 20:00 for medicine. */
         const val MOST_TIMES = 6
         private const val MOST_ANSWERS = 2_000
+        /** The days a reminder can name, as days since 1970: the years 2000 to 2199. */
+        internal val DAYS = LocalDate.of(2000, 1, 1).toEpochDay() until LocalDate.of(2200, 1, 1).toEpochDay()
         private const val KEEP_VERSIONS = 24
         internal const val LINE = "r-"
         /** The base of a note sent whole, as an answer to [SharedAsk]. */
         internal const val WHOLE = -1L
-        private const val REFUSED = "nudgesOff/"
+        internal const val REFUSED = "nudgesOff/"
         private const val FLAGS = "nudgeFlags"
         private const val ASKED = "sharedAsked"
     }

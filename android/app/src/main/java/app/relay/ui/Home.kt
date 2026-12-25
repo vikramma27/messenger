@@ -18,6 +18,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,12 +78,15 @@ private fun spots(): List<Spot> {
     return if (s.showStatus) Spot.entries else Spot.entries - Spot.STATUS
 }
 
+private val BAR = 80.dp
+
 /** The places of the app. The bar below them never hides and never moves. */
 @Composable
 fun Home(nav: Nav, tab: @Composable () -> Unit = { Tab(nav) }) {
     if (room() == Room.MEDIUM) Row(Modifier.fillMaxSize()) { Rail(nav); Box(Modifier.weight(1f)) { tab() } }
     else Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { tab() }
+        // The bar's room is told to the page above it: a field there rises only by what the keyboard covers, not by the bar once more.
+        Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).add(WindowInsets(bottom = BAR)))) { tab() }
         BottomBar(nav)
     }
 }
@@ -150,7 +159,7 @@ private fun BottomBar(nav: Nav) {
                 quadraticTo((x + w + size.width) / 2, f(1f) - swing * 2 * pluck.at(0.3f, 1f), size.width, f(1f))
             }, c.ink, style = Stroke(f(1.5f), cap = StrokeCap.Round))
             drawCircle(c.ink, f(3.5f), Offset(x, f(9.5f)))
-        }.navigationBarsPadding().height(80.dp).selectableGroup(),
+        }.navigationBarsPadding().height(BAR).selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) { spots.forEach { s -> Place(s, nav.tab == s, n[s], Modifier.weight(1f).fillMaxHeight()) { nav.tab = s } } }
 }
@@ -183,14 +192,14 @@ private fun Place(d: Spot, on: Boolean, sign: Sign?, modifier: Modifier, onClick
     val n = sign?.n ?: 0
     val said = d.label + when { n > 0 -> ", $n new"; sign?.dot != null -> ", ${sign.dot}"; else -> "" }
     val tap = haptics()
-    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 17.dp.toPx()).toSp() } // the bar keeps its height at every text size
+    val px = with(LocalDensity.current) { minOf(13.sp.toPx(), 15.dp.toPx()).toSp() } // the bar keeps its height at every text size, and "Assistant" its last letter
     Column(modifier.clickable(quiet(), null, role = Role.Tab) { tap.play(Tap.PICK); onClick() }.semantics(mergeDescendants = true) { selected = on; contentDescription = said }.padding(top = 10.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Box(Modifier.size(56.dp, 30.dp), Alignment.Center) {
             Glyph(if (on) d.on else d.icon, tint = if (on) c.text else c.text2)
             if (n > 0) Box(Modifier.align(Alignment.TopEnd).offset(0.dp, (-4).dp).clip(Shape.full).background(c.bg).padding(2.dp).heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Shape.full).background(c.ink).padding(horizontal = 5.dp), Alignment.Center) { Text(if (n > 99) "99+" else "$n", Modifier.clearAndSetSemantics { }, color = c.onInk, style = Type.meta.copy(fontSize = px * 0.88f, fontWeight = FontWeight(650))) }
             if (sign?.dot != null) Box(Modifier.align(Alignment.TopEnd).offset((-12).dp, 1.dp).size(9.dp).clip(Shape.full).background(c.dyes[0].solid))
         }
-        Text(d.label, Modifier.clearAndSetSemantics { }, color = if (on) c.text else c.text2, style = Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500)), maxLines = 1, textAlign = TextAlign.Center)
+        Whole(d.label, Type.labelSmall.copy(fontSize = px, lineHeight = px * 1.35f, fontWeight = FontWeight(if (on) 680 else 500), textAlign = TextAlign.Center), Modifier.clearAndSetSemantics { }, if (on) c.text else c.text2)
     }
 }
 

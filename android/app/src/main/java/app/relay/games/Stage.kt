@@ -83,6 +83,7 @@ import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.cloth
 import app.relay.ui.cord
 import app.relay.ui.forText
@@ -321,7 +322,7 @@ fun StatusLine(text: String, modifier: Modifier = Modifier, color: Color = Ui.c.
     val now = LocalTurnClock.current
     Box(modifier.fillMaxWidth().height(h).testTag("status"), Alignment.Center) {
         // The words keep room at both sides for the turn clock's seconds, so they stand in the same place with a clock or without.
-        Say(text, Type.bodySmall, Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color = color, lines = 2, align = TextAlign.Center)
+        Whole(text, Type.bodySmall.copy(textAlign = TextAlign.Center), Modifier.padding(horizontal = CLOCK_SIDE * fs).semantics { liveRegion = LiveRegionMode.Polite }, color, 0.7f, 2)
         if (now != null) TurnClock(now, LocalStageKind.current, Modifier.matchParentSize())
         CheerKey(Modifier.align(Alignment.CenterStart).size(CLOCK_SIDE * fs, h))
     }

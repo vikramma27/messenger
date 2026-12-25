@@ -229,9 +229,11 @@ class Vault(private val dir: File, private val secrets: Secrets, private val bui
      */
     private suspend fun sweep(dao: VaultDao, folder: File) {
         val used = dao.paths().toHashSet()
+        // A list that is empty while files lie there was lost, not emptied: they are all that is left, and are not tidied away.
+        val lost = used.isEmpty()
         val old = System.currentTimeMillis() - 10 * 60_000L
         folder.listFiles()?.forEach { f ->
-            val left = if (f.name.endsWith(".part")) importing.get() == 0 || f.lastModified() < old else f.name !in used && f.lastModified() < old
+            val left = if (f.name.endsWith(".part")) importing.get() == 0 || f.lastModified() < old else !lost && f.name !in used && f.lastModified() < old
             if (left) f.delete()
         }
     }

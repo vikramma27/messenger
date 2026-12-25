@@ -155,6 +155,7 @@ if __name__ == '__main__':
     p.add_argument('--dark', action='store_true')
     p.add_argument('--runs', help='numbers of runs already started, as i:id,i:id')
     a = p.parse_args()
+    a.out = os.path.abspath(a.out)  # gh works in another folder than the one this was started in
     os.makedirs(a.out, exist_ok=True)
     if a.runs:
         follow(a, {int(i): int(n) for i, n in (x.split(':') for x in a.runs.split(','))}, [])

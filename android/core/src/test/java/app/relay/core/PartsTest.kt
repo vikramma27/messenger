@@ -140,6 +140,32 @@ class PartsTest {
         assertFalse(File(box.dir, "vault").exists())
     }
 
+    /** The list of what is in the vault was lost, by whatever: the files are all that is left of it, and are not tidied away as leftovers. */
+    @Test fun aVaultWhoseListIsLostKeepsItsFiles() = runBlocking {
+        val box = Box(folder()); val v = box.vault(); v.create("2468")
+        v.addFile(VaultKind.DOCUMENT, "Passport", "application/pdf") { it.write("scan".encodeToByteArray()) }
+        val slot = v.space!!.slot; v.close()
+        listOf("", "-wal", "-shm", "-journal").forEach { File(box.dir, "vault$slot$it").delete() }
+        val all = File(box.dir, "vault/files$slot").listFiles()!!
+        assertEquals(1, all.size); all.forEach { it.setLastModified(System.currentTimeMillis() - 3_600_000) }
+        repeat(2) { val w = box.vault(); assertEquals(Vault.Answer.Open, w.unlock("2468")); w.close() }
+        assertTrue("the file is still there", all.single().exists())
+    }
+
+    /** Erasing the chats, after a damage or after this phone was signed out, is not erasing the vault: it is in no backup. */
+    @Test fun erasingTheChatsLeavesTheVault() = runBlocking {
+        val c = ApplicationProvider.getApplicationContext<android.content.Context>(); val secrets = SoftSecrets(); val made = secrets.authKey()
+        fun lay() = listOf(File(c.filesDir, "vault/files0/one"), File(c.filesDir, "files/a-photo"), File(c.cacheDir, "seen/b"), File(c.noBackupFilesDir, "key"), c.getDatabasePath("app.db"), c.getDatabasePath("vault0.db"), c.getDatabasePath("vault1.db"))
+            .onEach { it.parentFile!!.mkdirs(); it.writeText("x") }
+        val all = lay()
+        Store.wipe(c, secrets, keepVault = true)
+        assertEquals(listOf("one", "vault0.db", "vault1.db"), all.filter { it.exists() }.map { it.name })
+        assertTrue("the chip keeps the key the PIN needs", made.contentEquals(secrets.authKey()))
+        lay(); Store.wipe(c, secrets)
+        assertEquals("the person leaves for good", emptyList<File>(), all.filter { it.exists() })
+        assertFalse(made.contentEquals(secrets.authKey()))
+    }
+
     @Test fun theAppsOwnCode() = runBlocking {
         val dir = folder(); val secrets = SoftSecrets(); var time = 1_000L
         fun code() = AppCode(File(dir, "app.code"), secrets) { time }

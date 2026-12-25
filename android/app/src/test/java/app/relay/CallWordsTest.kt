@@ -1,0 +1,228 @@
+package app.relay
+
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.relay.calls.Call
+import app.relay.calls.CallScreen
+import app.relay.calls.LocalFilm
+import app.relay.calls.Place
+import app.relay.calls.QUICK
+import app.relay.calls.Seat
+import app.relay.calls.Stage
+import app.relay.calls.stays
+import app.relay.core.Phone
+import app.relay.core.Relay
+import app.relay.core.Theme
+import app.relay.core.befriend
+import app.relay.core.join
+import app.relay.core.until
+import app.relay.ui.Acts
+import app.relay.ui.AppTheme
+import app.relay.ui.LocalActs
+import app.relay.ui.LocalHaptics
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** One speaks and the other cannot: what is written during a call, and who is seen to be speaking. */
+@RunWith(RobolectricTestRunner::class)
+class CallWordsTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val bench get() = ApplicationProvider.getApplicationContext<BenchApp>()
+    private val e get() = bench.phone.e
+    private val me get() = e.me.value!!.id
+    private lateinit var relay: Relay
+    private lateinit var b: Phone
+
+    @Before fun setUp() {
+        relay = Relay()
+        rule.work { e.wanted.value = true; e.account.join(relay.door(), "local_user", "Local User"); e.save { it.copy(introDone = true) } }
+        b = rule.work { relay.join("Contact", "contact_one") }
+        rule.work { befriend(bench.phone, b) }
+        rule.see("Chats")
+    }
+    @After fun tearDown() { bench.graph.calls.now.value = null; b.close(); bench.phone.close(); relay.close() }
+
+    private fun call(video: Boolean = true, group: Boolean = false, more: Int = 0) = Call("c1", b.id, group, false, b.id, if (group) "Weekend circle" else "Contact", null, e.now(), video).also { c ->
+        c.seats += Seat(b.id, "Contact", null)
+        repeat(more) { c.seats += Seat("guest$it", if (it == 0) "Guest" else "Host", null) }
+        c.stage = Stage.ON
+        c.seats.forEach { it.device = 1; it.place = Place.ON; if (video) { it.camera = true; it.picture = "picture of ${it.name}" } }
+        if (video) c.camera = true
+        bench.graph.calls.now.value = c
+    }
+
+    private var shows = 0
+    /** Drawn people in the place of the live pictures. */
+    private val film: @Composable (Any?, Boolean, Modifier) -> Unit = { who, _, m -> Canvas(m) {
+        val k = (who.hashCode() and 7) / 7f
+        drawRect(Brush.linearGradient(listOf(Color(0xFF3B4A50 + (k * 0x20).toLong()), Color(0xFF9A7F62)), Offset.Zero, Offset(size.width, size.height)))
+        val r = size.minDimension * 0.22f
+        drawCircle(Color(0xFF7A4F3A), r, Offset(size.width / 2, size.height * 0.40f)); drawCircle(Color(0xFF26343B), r * 2.1f, Offset(size.width / 2, size.height * 0.40f + r * 3.05f))
+    } }
+    private fun show(c: Call, theme: Int = Theme.LIGHT, scale: Float = 1f, still: Boolean = true, small: Boolean = false) {
+        val n = ++shows
+        val acts = Acts(bench.graph, bench.graph.scope)
+        rule.runOnUiThread { rule.activity.setContent { AppTheme(theme, scale, still) { CompositionLocalProvider(LocalActs provides acts, LocalHaptics provides false, LocalFilm provides film) { androidx.compose.runtime.key(n) {
+            if (small) Box(Modifier.size(180.dp, 320.dp)) { CallScreen(c, true, false, {}, {}) } else CallScreen(c, false, false, {}, {})
+        } } } } }
+        rule.waitForIdle()
+        if (!small) rule.waitUntil(10_000) { rule.waitForIdle(); c.from >= 0 }
+    }
+    private fun says(text: String) = rule.work { b.e.chats.send(me, text).also { g -> until("it arrives") { e.dao.message(g) != null } } }
+    private fun speak(v: app.relay.calls.Voice, times: Int = 60) = rule.runOnUiThread { repeat(times) { i -> v.add(0.45f + 0.5f * kotlin.math.abs(kotlin.math.sin(i * 0.55f) * kotlin.math.cos(i * 0.13f))) } }
+    private fun shown(tag: String) = rule.onAllNodes(hasTestTag(tag), true).fetchSemanticsNodes(false).isNotEmpty()
+
+    /** The owner's case: they speak, I cannot; I write, they answer with their voice or in writing. All of it is in the chat afterwards. */
+    @Test fun oneSpeaksAndTheOtherWrites() {
+        val c = call()
+        show(c)
+        rule.tap("Write to Contact"); rule.see("Back to the buttons")
+        rule.shot("words-write")
+        rule.tap(QUICK[0])
+        rule.work { until("they have it") { b.text(me).any { it.body == QUICK[0] } } }
+        rule.write("Message", "The train is loud"); rule.tap("Send")
+        rule.work { until("they have it too") { b.text(me).any { it.body == "The train is loud" } } }
+        val g = says("Then I will talk and you write")
+        rule.see("Then I will talk and you write"); rule.see("The train is loud")
+        rule.shot("words-both")
+        rule.work { until("seen on the page, so it is read") { b.e.dao.message(g)?.state == app.relay.core.SendState.READ } }
+        rule.tap("Back to the buttons"); rule.see("End")
+        assertEquals("the call went on", Stage.ON, c.stage)
+        assertEquals(3, e.let { rule.work { bench.phone.text(b.id).size } })
+    }
+
+    @Test fun whatComesStandsAsLongAsItTakesToReadAndGoes() {
+        val c = call(); show(c)
+        val t = "Can you hear me? I will come a little later."
+        says(t); rule.see(t); rule.shot("words-come")
+        rule.mainClock.advanceTimeBy(stays(t) - 2_500); rule.waitForIdle(); assertTrue("too soon: ${rule.words()}", t in rule.words())
+        rule.mainClock.advanceTimeBy(4_000); rule.waitForIdle(); rule.gone(t)
+        // it is still there for whoever wants to answer; the buttons have stepped aside meanwhile
+        rule.onAllNodes(isRoot()).onFirst().performTouchInput { click(center) }
+        rule.tap("Write to Contact"); rule.see(t)
+        assertTrue(stays("Yes") >= 6_000 && stays("a".repeat(5_000)) <= 25_000)
+    }
+
+    @Test fun aTouchOnTheWordsLeadsToTheAnswer() {
+        val c = call(); show(c)
+        says("Tea or coffee?"); rule.tap("Tea or coffee?"); rule.see("Back to the buttons")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.see("End")
+        assertFalse("Back closed the line, not the call page", c.writing)
+    }
+
+    @Test fun wordsBegunWaitInTheChatWhenTheCallEnds() {
+        val c = call(); show(c)
+        rule.work { e.chats.change(b.id) { it.copy(draft = "From before") } }
+        rule.tap("Write to Contact"); rule.write("Message", "I will be there at")
+        show(c); assertEquals("turned round, they are still there", "I will be there at", c.draft); rule.see("I will be there at")
+        rule.runOnUiThread { bench.graph.calls.hangUp() }
+        rule.work { until("they wait in the chat") { e.dao.chat(b.id)?.draft == "From before\nI will be there at" } }
+        rule.see("What you wrote waits in the chat.")
+    }
+
+    @Test fun nothingWrittenIsShownOverALockedPhone() {
+        val c = call().also { it.shut = true }
+        show(c)
+        val g = says("The code is 2580"); rule.see("Something was written to you"); rule.see("Unlock")
+        assertFalse("${rule.words()}", "2580" in rule.words())
+        rule.shot("words-locked")
+        rule.tap("Write to Contact"); assertFalse("also not in the whole exchange", "2580" in rule.words())
+        rule.tap("Yes"); rule.work { until("an answer is possible") { b.text(me).any { it.body == "Yes" } } }
+        assertTrue("it is not said to be read", rule.work { b.e.dao.message(g)!!.state } != app.relay.core.SendState.READ)
+        rule.runOnUiThread { c.shut = false }
+        rule.see("The code is 2580")
+    }
+
+    @Test fun aHiddenChatAndTheAppsOwnLockKeepTheWords() {
+        rule.work { bench.graph.code.set("2580"); e.chats.change(b.id) { it.copy(locked = true) } }
+        val c = call(); show(c)
+        says("Only for you"); rule.see("Something was written to you"); rule.see("Open the chat")
+        assertFalse("Only for you" in rule.words())
+        rule.work { e.chats.change(b.id) { it.copy(locked = false) } }; rule.see("Only for you")
+        rule.runOnUiThread { bench.graph.lock.shown.value = true }; rule.gone("Only for you")
+        rule.runOnUiThread { bench.graph.lock.shown.value = false }
+    }
+
+    @Test fun whatWaitedUnreadBeforeTheCallIsNotSaidToBeRead() {
+        val before = says("Before the call")
+        val c = call(); show(c)
+        val g = says("During the call"); rule.see("During the call")
+        assertFalse("only what belongs to the call", "Before the call" in rule.words())
+        rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+        rule.work { kotlinx.coroutines.delay(1_500) }
+        assertTrue(rule.work { listOf(before, g).none { b.e.dao.message(it)!!.state == app.relay.core.SendState.READ } })
+    }
+
+    @Test fun whoWasAddedDoesNotGetTheWordsAndThatIsSaid() {
+        val c = call(more = 1); show(c)
+        rule.tap("Write to Contact"); rule.see("Only Contact reads this. The others in the call do not.")
+        rule.shot("words-added")
+    }
+
+    @Test fun whoCannotWriteIsNotOfferedIt() {
+        rule.work { e.chats.block(b.id, true) }
+        val c = call(); show(c); rule.see("End"); rule.gone("Write to Contact")
+        assertFalse("Write" in rule.words().split(" | "))
+    }
+
+    @Test fun theSpeakerIsSeen() {
+        android.provider.Settings.Global.putFloat(bench.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) // with movement, as on most phones
+        for ((name, theme) in listOf("light" to Theme.LIGHT, "dark" to Theme.DARK)) {
+            val c = call(); show(c, theme, still = false)
+            assertFalse("nobody speaks", shown("call-voice"))
+            speak(c.seats[0].voice); rule.mainClock.advanceTimeBy(400); assertTrue(shown("call-voice")); rule.see("Contact is speaking"); rule.shot("voice-one-$name")
+            says("Yes, I hear you well"); rule.see("Yes, I hear you well"); speak(c.voice); rule.mainClock.advanceTimeBy(300); assertTrue(shown("own-voice")); rule.shot("voice-one-words-$name")
+            rule.runOnUiThread { c.seats[0].voice.rest() }; rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle(); assertFalse("silent again", shown("call-voice"))
+
+            val g = call(group = false, more = 2); show(g, theme, still = false)
+            speak(g.seats[1].voice); rule.mainClock.advanceTimeBy(400); assertTrue(shown("voice-guest0")); assertFalse(shown("voice-${b.id}")); rule.see("Guest is speaking"); rule.shot("voice-group-$name")
+
+            val v = call(video = false); show(v, theme, still = false)
+            speak(v.seats[0].voice); rule.mainClock.advanceTimeBy(400); rule.shot("voice-only-$name")
+            val m = call(video = false, more = 2); show(m, theme, still = false)
+            speak(m.seats[2].voice); rule.mainClock.advanceTimeBy(400); rule.shot("voice-only-group-$name")
+        }
+    }
+
+    @Test fun theSmallWindowShowsWhoSpeaks() {
+        val c = call(more = 2); show(c, small = true)
+        speak(c.seats[2].voice); rule.waitForIdle(); rule.shot("voice-small")
+    }
+
+    private fun fits(name: String, scale: Float = 1f) {
+        val c = call(); show(c, scale = scale)
+        val t = "Shall we take the longer way along the river, or are you already on the train? I can wait at the corner."
+        says(t); rule.see(t)
+        speak(c.seats[0].voice, 20); rule.shot("words-$name")
+        rule.tap("Write to Contact"); rule.see("Send"); rule.shot("words-$name-write")
+        rule.tap("Back to the buttons"); rule.see("End")
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = fits("narrow")
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = fits("flat")
+    @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = fits("large", 1.6f)
+    @Config(qualifiers = "w840dp-h1000dp-xhdpi") @Test fun onATablet() = fits("tablet")
+}

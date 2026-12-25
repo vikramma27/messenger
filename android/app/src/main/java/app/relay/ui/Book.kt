@@ -136,7 +136,7 @@ private fun Leaf(d: Pdf, i: Int, side: Int) {
 @Composable
 fun SoundRoom(key: Any, title: String, open: () -> SeekableByteChannel, onClose: () -> Unit, wave: String = "", tools: @Composable RowScope.() -> Unit = {}, head: @Composable ColumnScope.() -> Unit = { Say(title, Type.titleSmall, color = LocalContentColor.current, lines = 1) }) {
     val art by produceState<ImageBitmap?>(null, key) {
-        value = withContext(Dispatchers.IO) { runCatching { android.media.MediaMetadataRetriever().use { m -> m.setDataSource(ChannelSource(open)); m.embeddedPicture?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } } }.getOrNull() }?.also { b -> Glow.of(b)?.let { Glow.keep(key, it) } }?.asImageBitmap()
+        value = withContext(Dispatchers.IO) { runCatching { android.media.MediaMetadataRetriever().use { m -> m.setDataSource(ChannelSource(open)); decode(m.embeddedPicture, DOTS) } }.getOrNull() }?.also { b -> Glow.of(b)?.let { Glow.keep(key, it) } }?.asImageBitmap()
     }
     Lightbox(1, 0, key = { key }, onClose = onClose, film = { true }, head = { head() }, tools = { tools() }) { _, front ->
         FilmPlayer(key, open, 0, 0, front, this, keep = "s$key", window = false, title = title, sound = true, art = art, wave = wave)

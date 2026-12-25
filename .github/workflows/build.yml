@@ -194,6 +194,12 @@ jobs:
       - name: Lint
         working-directory: android
         run: ./gradlew :app:lintRelease
+      - name: The licences of all parts, as the app shows them
+        if: always()
+        run: |
+          python3 scripts/licences.py; mkdir -p android/app/build/reports/lint-licences
+          cp android/app/src/main/assets/licences.txt docs/DEPENDENCY_LICENSES.md android/app/build/reports/lint-licences/
+          git diff --exit-code -- android/app/src/main/assets/licences.txt docs/DEPENDENCY_LICENSES.md || { echo "::error::The list of licences is not up to date: take it from the artifact evidence-lint"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: evidence-lint, path: "android/app/build/reports/lint-*", retention-days: 14 }
@@ -234,6 +240,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE"
           { echo hw.lcd.width=1440; echo hw.lcd.height=3120; echo hw.lcd.density=600; echo hw.keyboard=no; echo disk.dataPartition.size=4G; echo hw.camera.front=emulated; } >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          case "$STEPS" in *media*) timeout 240 sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null;; esac # a film to send
           case "$STEPS" in two:*) # two phones, each with a drawn person before its camera
             echo no | "$SDK/avdmanager" create avd -n phone2 -k "$IMAGE"
             cp "$ANDROID_AVD_HOME/phone.avd/config.ini" /tmp/one.ini; sed 's/phone\b/phone2/g' /tmp/one.ini > "$ANDROID_AVD_HOME/phone2.avd/config.ini"

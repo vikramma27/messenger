@@ -96,6 +96,21 @@ class ChatRowsEdgesTest {
         rule.work { until("it is an answer") { other.text(me).any { it.body == "Yes, at six" && json.decodeFromString(Quote.serializer(), it.reply).id == theirs } } }
     }
 
+    /** From the search to an old message, straight after something was sent: the page stays there, and goes down only for something new. */
+    @Test fun aJumpRightAfterAnOwnMessageStaysWhereItLeads() {
+        val old = rule.work { e.now() } - 200 * 60_000L
+        rule.work { e.tx { repeat(60) { i -> add(Message(guid = "old-message-$i", chat = other.id, sender = me, mine = true, at = old + i * 60_000L, body = "Line number $i.", state = SendState.SENT)) } } }
+        repeat(3) { n ->
+            says("Just sent $n")
+            rule.runOnUiThread { rule.activity.nav!!.talk(other.id, "old-message-${5 + n}") }
+            rule.see("Line number ${5 + n}."); rule.waitForIdle(); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
+            rule.see("Line number ${5 + n}."); rule.gone("Just sent $n")
+        }
+        rule.shot("jump-stays")
+        rule.write("Message", "And this is new"); rule.tap("Send"); rule.see("And this is new") // own words are always seen
+        rule.gone("Line number 7.")
+    }
+
     @Test fun whatCannotBeAnsweredOrSentOnDoesNotMove() {
         val g = hears("Take this back please"); hears("Read this one"); hears("Still here")
         talk()

@@ -12,13 +12,17 @@ internal class Inbox(private val e: Engine) {
                 val was = e.caughtUp.value
                 e.caughtUp.value = false
                 e.settled()
-                for (d in f.msgs) open(d)
+                // A phone that cannot keep a message must not say that it has it, or nobody has it any more. What came before it counts;
+                // the rest stays with the service, and the line opens again after a while (see [Engine.connectLoop]).
+                val done = ArrayList<Long>()
+                val stuck = try { for (d in f.msgs) { open(d); if (d.id > 0) done += d.id }; null } catch (x: Exception) { if (!Trouble.storage(x)) throw x; x }
                 if (owed.isNotEmpty()) {
                     val all = owed.toMap()
-                    owed.clear()
-                    e.tx { with(e) { all.forEach { (to, ids) -> post(Receipts(false, ids), listOf(to.first), group = to.second) } } }
+                    try { e.tx { with(e) { all.forEach { (to, ids) -> post(Receipts(false, ids), listOf(to.first), group = to.second) } } }; owed.clear() }
+                    catch (x: Exception) { if (stuck == null || !Trouble.storage(x)) throw x } // owed until there is room again
                 }
-                f.msgs.map { it.id }.filter { it > 0 }.ifEmpty { null }?.let(socket::ack)
+                done.ifEmpty { null }?.let(socket::ack)
+                if (stuck != null) throw stuck
                 if (was) e.caughtUp.value = true // the service says "idle" only after what had waited there, not after each message on the open line
             }
             "room" -> f.room?.let { e.emit(Event.Table(it.copy(got = mono() - e.net().delay))); socket.fresh() }
@@ -45,9 +49,10 @@ internal class Inbox(private val e: Engine) {
             e.onFault(x)
             if (d.id > 0) e.tx { askAgain(m, d) }
         } catch (x: Exception) {
+            owed.values.forEach { it.remove(d.guid) }; owed.values.removeAll { it.isEmpty() }
+            if (Trouble.storage(x)) throw x
             // Our own fault, not the message's: keep the encryption in step and go on.
             e.fault("message skipped", x)
-            owed.values.forEach { it.remove(d.guid) }; owed.values.removeAll { it.isEmpty() }
             runCatching { e.tx { e.crypto.open(m.id, m.device, d) } }
         }
     }
@@ -112,12 +117,14 @@ internal class Inbox(private val e: Engine) {
     /** A copy from another phone of the same person. */
     private fun Tx.own(m: Me, d: Delivery, p: Packet) {
         when (val b = p.body) {
-            is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat)); e.upkeep() } }
+            is SyncRead -> { markRead(b.chat, b.at, e.now()); refresh(b.chat); after { e.emit(Event.Quiet(b.chat, seen = true)); e.upkeep() } }
             is Past -> if (b.to == m.device && b.packet.body !is Past) handle(m, Delivery(1, b.wire, b.from, b.device, "", "", b.at), b.packet)
             is SyncErase -> with(e.chats) { b.chat?.let { eraseChat(it, false) }; b.ids.forEach { id -> message(id)?.let { erase(id); refresh(it.chat) } } }
-            is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } } }
+            is SyncLooks -> { with(e.mirror) { take(b) }; b.copied?.let { with(e.account) { heard(d.fromDevice, it) } }; b.link?.let { e.account.came(d.fromDevice, it) } }
             is SyncContact -> {
                 val c = contact(b.person.id) ?: Contact(b.person.id)
+                val was = b.was ?: if (c.bond == Bond.FRIEND) Bond.FRIEND else null
+                if (b.state != Bond.BLOCKED || was == Bond.STRANGER) dropKv(Chats.BLOCKED_FROM + c.id) else if (was != null) put(Kv(Chats.BLOCKED_FROM + c.id, was.toString().encodeToByteArray()))
                 put(c.copy(name = b.person.name, handle = b.person.handle, about = b.about, bond = b.state, alias = b.alias, mark = b.mark?.let(Mark::checked) ?: c.mark))
                 if (b.person.key.isNotEmpty()) e.crypto.learn(b.person.id, b.person.key.unb64())
                 if (b.state == Bond.FRIEND) with(e.chats) { ensure(b.person.id) }
@@ -138,6 +145,9 @@ internal class Inbox(private val e: Engine) {
 
     private fun Tx.content(m: Me, chat: String, from: String, device: Int, p: Packet, ts: Long) {
         val mine = from == m.id
+        // What others send keeps its files and its state here under the name they gave it. So only names as this app gives them count,
+        // and none that something else here has already: a changed app could otherwise reach the stickers or another message's photos.
+        if (!mine && (!OWN_FORM.matches(p.id) || p.body.new && (story(p.id) != null || later(p.id) != null))) return
         fun insert(kind: Int, body: String, extra: String = "", reply: String = "", timer: Int = 0, forwarded: Int = 0, mention: Boolean = false): Boolean {
             val here = e.shows(chat)
             // Written on this person's other phone while the news that only admins write was on its way: nobody shows it, so it is not called sent here either.
@@ -180,7 +190,7 @@ internal class Inbox(private val e: Engine) {
                     }
                 }
             }
-            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && ts - it.at <= Chats.EDIT_TIME + 60_000 && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
+            is EditText -> mineOrTheirs(b.target)?.takeIf { it.kind == MessageKind.TEXT && (it.chat == e.need().id || ts - it.at <= Chats.EDIT_TIME + 60_000) && it.edited != ts }?.let { x -> // the time of sending counts, not of arriving
                 add(OldText(message = x.guid, body = x.body, at = maxOf(x.edited, x.at)))
                 val old = if (x.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), x.extra)
                 update(x.copy(body = b.text, edited = ts, extra = old.edited(b.text, b.mentions)))
@@ -233,6 +243,7 @@ internal class Inbox(private val e: Engine) {
             }
             is CallSignal -> after { e.emit(Event.Call(from, device, chat, b, ts)) }
             is StoryPost -> {
+                if (p.group != null || message(p.id) != null) return // a status belongs to a person, never to a group
                 val hours = b.hours.coerceIn(1, 72)
                 if (e.now() < ts + hours * Engine.HOUR && add(Story(p.id, from, ts, ts + hours * Engine.HOUR, b.text.take(700), b.style, mine)) >= 0) {
                     b.file?.let { f -> add(f.row(p.id)).let { id -> after { e.media.offer(id) } } }
@@ -446,7 +457,11 @@ internal class Inbox(private val e: Engine) {
         }
     }
 
-    companion object { const val MAX_FILES = 30 }
+    companion object {
+        const val MAX_FILES = 30
+        /** What [newId] makes. */
+        private val OWN_FORM = Regex("[A-Za-z0-9_-]{22}")
+    }
 }
 
 /** What a text message carries besides the text. */

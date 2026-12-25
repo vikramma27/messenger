@@ -218,7 +218,7 @@ private val shuttlePath = Path()
 
 /** One row of weaving along the top edge: warp threads for the seconds, the weft laid behind the shuttle. */
 private fun DrawScope.weave(kind: String, total: Long, rest: Long, dye: Color, line: Color, ink: Color, mine: Boolean, still: Boolean, side: Float) {
-    val y = 2.dp.toPx()
+    val y = -3.dp.toPx() // in the gap above the words, not over their first line
     val x0 = side // the room at the start holds the cheer key
     val x1 = size.width - side
     if (x1 <= x0) return

@@ -90,6 +90,16 @@ class StatusLooksTest {
     }
     @Config(qualifiers = "w360dp-h800dp-night-xhdpi") @Test fun emptyNight() = shoot("360-empty", StatusBoardState(emptyList(), emptyList(), emptyList(), "All contacts"), true)
 
+    /** On the small paper of a part no word is broken in two: "mornin / g" was. */
+    @Config(qualifiers = "w360dp-h800dp-xhdpi") @Test fun noWordOfAStatusIsBrokenInTwo() {
+        val words = listOf("Good morning by the riverside", "Congratulations everybody", "Hi")
+        shoot("360-words", StatusBoardState(words.mapIndexed { i, w -> MyPart("w$i", w, i, null, 0, 0, false) }, emptyList(), words.mapIndexed { i, w -> StatusCard("x$i", "Contact", null, 1, 1, now - hour, false, w, i) }, "All contacts", 0, me, null), false)
+        for (w in words) for (n in rule.onAllNodes(hasText(w), useUnmergedTree = true).fetchSemanticsNodes()) {
+            val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out); val l = out.single()
+            for (i in 0 until l.lineCount - 1) { val end = l.getLineEnd(i); assertTrue("\"$w\" is broken after \"${w.take(end)}\"", end >= w.length || w[end - 1] == ' ' || w[end] == ' ') }
+        }
+    }
+
     @Config(qualifiers = "w360dp-h1400dp-xhdpi") @Test fun mutedUnfoldAndActions() {
         var opened = ""; var muted = ""
         draw(full, false, StatusActs(open = { opened = it }, mute = { id, on -> if (on) muted = id }))

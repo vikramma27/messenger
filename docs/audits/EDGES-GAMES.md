@@ -67,4 +67,7 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | Large text, a small screen, sideways | the board comes first | `GamesTest.theLobbyTurnedSideways`; `TableRoomTest.theBoardComesFirstOnTheSmallestPhone`; `TableRoomTest.theBoardComesFirstWithLargeText`; `TableRoomTest.theBoardComesFirstLyingDown` |
 | A game in a call: declined, taken back, both ask at once, somebody joins later, the call ends | each leads somewhere | `CallTest.theSecondPersonDeclinesTheTable`; `CallTest.anAskTakenBackOrEndedGoes`; `CallTest.twoAsksThatCrossMeetAtOneTable`; `CallTest.theCallEndsAtTheTable` |
 | The small window during a game in a call | the other person stays in sight | `SmallWindowTest.theOtherPersonStaysInSightAndTheTableIsLeftMeanwhile` |
+| Any number of games on the page Play, on a phone, a tablet and a small phone | no row has a gap: the first cloth is as broad as two when a place would stay empty | `ScenesTest.theClothsFillTheirRows` |
+| Games below the edge of the screen | their row waits rolled up and unrolls when it is seen; only a cloth on the screen plays its scene, and after ten scenes all is quiet | `ScenesTest.onlyWhatIsSeenPlays`; `ScenesTest.theGamesUnrollFromTheirCord` |
+| All games in a sheet (from a chat, in a call) on a small phone | the sheet scrolls to the last one | `ScenesTest.theLastGameInTheSheetIsReached` |
 | Sound, vibration and smooth movement in the hand | only there | PHONE: a virtual phone has no vibration and draws at another speed than a real one |

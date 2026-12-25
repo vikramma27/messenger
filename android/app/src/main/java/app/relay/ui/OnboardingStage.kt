@@ -102,6 +102,8 @@ internal data class Story(
     val refused: Boolean = false,
     /** The account's id once it exists: its sign is drawn for you when you drew none. */
     val me: String? = null,
+    /** This phone can open a person's Google Drive; and the recovery key being typed is for the copy there. */
+    val cloud: Boolean = false, val fromCloud: Boolean = false,
 ) {
     /** Groups of five letters of the recovery key typed so far, up to six. */
     val groups get() = (key.count { it.isLetterOrDigit() } / 5).coerceAtMost(6)
@@ -123,6 +125,7 @@ internal class Turns(
     val choose: () -> Unit = {},
     val key: (String) -> Unit = {},
     val restore: () -> Unit = {},
+    val drive: () -> Unit = {},
     val linkCode: (String) -> Unit = {},
     val allow: (Int) -> Unit = {},
     val next: () -> Unit = {},
@@ -156,6 +159,9 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         val pose = remember(s.chapter, s.station, s.who != null, s.check != null, fw, fh, top, sw, sh, d.fontScale) { poseOf(s, fw, fh, top, sw, sh, d.density, d.fontScale) }
         val l = rememberLive(s, pose, wide || panel > 0, sound, t)
         val still = Ui.still
+        // The clock and the battery stand on dyed cloth here: light signs, until the cloth gives way to the paper of the list.
+        val cloth by remember(l) { androidx.compose.runtime.derivedStateOf { l.land.value < 0.4f } }
+        if (cloth && !wide) LightBars(bottom = false)
         Scene(s, l, Modifier.fillMaxSize())
         Words(s, l, (if (wide) maxWidth / 2 else maxWidth) - 48.dp)
         Tag(s, l, t.drawn)
@@ -208,7 +214,7 @@ private fun Words(s: Story, l: Live, width: Dp) {
     Box(Modifier.fillMaxSize().hang({ l.nx.value }, { l.ny.value }, { l.nk.value }, { l.nameA.value * (1 - l.land.value) })) {
         Column(Modifier.width(width).clearAndSetSemantics { }) {
             BasicText(s.name.ifBlank { "Your name" }, Modifier, Type.display.copy(color = on.copy(alpha = if (s.name.isBlank()) 0.55f else 1f)), maxLines = 1, autoSize = TextAutoSize.StepBased(20.sp, Type.display.fontSize, 1.sp))
-            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.label.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = ((l.nk.value - 0.5f) / 0.4f).coerceIn(0f, 1f) }, on.copy(alpha = 0.86f), lines = 1)
+            if (s.handle.isNotEmpty()) Say(if (s.taken) "@${s.handle} is taken" else "@${s.handle}", Type.title.copy(textDecoration = if (s.taken) TextDecoration.LineThrough else null), Modifier.graphicsLayer { translationX = l.shake.value * 10.dp.toPx(); alpha = handleShows(l.nk.value) }, on.copy(alpha = 0.86f), lines = 1)
         }
     }
 }
@@ -259,6 +265,15 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
 
 // ---- the paper panel
 
+/** How much of the handle is seen under a name of the size [k]: all of it beside the tag on a phone (0.6), nothing in the small line of the later pages (0.42). */
+internal fun handleShows(k: Float) = ((k - 0.44f) / 0.12f).coerceIn(0f, 1f)
+
+/** Wider than its place by [out] to each side: what has air around it for the finger then begins where the text begins. */
+private fun Modifier.hemmed(out: Dp) = layout { m, c ->
+    val e = out.roundToPx(); val p = m.measure(c.copy(minWidth = c.maxWidth + 2 * e, maxWidth = c.maxWidth + 2 * e))
+    layout(c.maxWidth, p.height) { p.place(-e, 0) }
+}
+
 @Composable
 private fun Head(onBack: (() -> Unit)?, end: @Composable () -> Unit = {}) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 2.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", Modifier.padding(start = 0.dp), onClick = onBack) else Spacer(Modifier.size(1.dp))
@@ -277,7 +292,7 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
             Button("Begin") { t.go(Chapter.MARK) }
             Spacer(Modifier.height(10.dp))
             Button("I have an invitation", kind = Btn.OUTLINE) { t.go(Chapter.INVITE) }
-            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) {
+            FlowRow(Modifier.hemmed(14.dp).fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) { // the words, not their touch places, stand in line with the text
                 Button("Restore from a backup", kind = Btn.TEXT, small = true) { t.go(Chapter.RESTORE) }
                 Button("Link to my other phone", kind = Btn.TEXT, small = true) { t.go(Chapter.LINK) }
             }
@@ -313,16 +328,17 @@ private fun Panel(s: Story, t: Turns, room: Dp) {
         Chapter.RESTORE -> {
             Head(if (s.busy) null else t.back)
             Title("Restore from a backup")
-            Say("You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out.", Type.body, Modifier.padding(bottom = 18.dp), c.text2)
+            Say(if (s.fromCloud) "The recovery key opens the copy in your Google Drive without the code. Your account moves to this phone, and other phones are signed out." else if (s.cloud && !s.chosen) "Everything comes back: from your Google Drive with your code of six digits, or from a backup file with the recovery key. Your account moves to this phone, and other phones are signed out." else "You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out.", Type.body, Modifier.padding(bottom = 18.dp), c.text2)
             if (s.chosen) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check_circle, tint = c.success); Say("Backup file chosen", Type.titleSmall, Modifier.weight(1f)); if (!s.busy) Button("Change", kind = Btn.TEXT, small = true, onClick = t.choose) }
+                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check_circle, tint = c.success); Say(if (s.fromCloud) "The copy in your Google Drive" else "Backup file chosen", Type.titleSmall, Modifier.weight(1f)); if (!s.busy && !s.fromCloud) Button("Change", kind = Btn.TEXT, small = true, onClick = t.choose) }
                 Field(s.key, t.key, "Recovery key", hint = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", single = false, bad = s.problem != null,
                     note = s.problem ?: "Six groups of five letters and digits, as you wrote them down. Spaces and dashes do not matter. ${s.groups} of 6 so far.",
                     keyboard = KeyboardOptions(KeyboardCapitalization.Characters, false, KeyboardType.Password))
                 if (s.busy) Say("Restoring. Large backups can take a few minutes; keep the app open.", Type.bodySmall, Modifier.padding(top = 14.dp), c.text2)
             } else {
                 if (s.problem != null) Say(s.problem, Type.bodySmall, Modifier.padding(bottom = 10.dp), c.danger)
-                Button("Choose the backup file", icon = R.drawable.ic_folder, onClick = t.choose)
+                if (s.cloud) { Button("From my Google Drive", busy = s.busy, onClick = t.drive); Spacer(Modifier.height(10.dp)) }
+                Button("Choose the backup file", kind = if (s.cloud) Btn.OUTLINE else Btn.PRIMARY, icon = R.drawable.ic_folder, enabled = !s.busy, onClick = t.choose)
             }
         }
         Chapter.LINK -> if (s.check != null) {

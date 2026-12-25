@@ -1,0 +1,305 @@
+package app.relay.ui
+
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import app.relay.R
+import app.relay.core.Attic
+import app.relay.core.Settings
+import app.relay.work.Drive
+import app.relay.work.Grant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.sin
+
+/**
+ * Asks Google for this app's own folder, on Google's own page when it wants to ask the person. The result is a function to start with:
+ * [onOpen] runs once the folder is open, [onNot] with a sentence when it is not. No sentence: the person went back.
+ */
+@Composable
+internal fun rememberDrive(grant: Grant, onNot: (String?) -> Unit, onOpen: () -> Unit): (Boolean) -> Unit {
+    val scope = rememberCoroutineScope()
+    val open by rememberUpdatedState(onOpen); val not by rememberUpdatedState(onNot)
+    fun heard(a: Grant.Answer) = if (a is Grant.Answer.Pass) open() else not(if (a is Grant.Answer.No) "Google did not open the folder. On its page, leave the tick for this app's own data in Drive." else null)
+    val page = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode != Activity.RESULT_OK) not(null) else try { heard(grant.read(r.data ?: Intent())) } catch (_: java.io.IOException) { not(NO_GOOGLE) }
+    }
+    return { choose ->
+        scope.launch {
+            try {
+                when (val a = grant.ask(choose)) { is Grant.Answer.Page -> page.launch(IntentSenderRequest.Builder(a.go).build()); else -> heard(a) }
+            } catch (x: CancellationException) { throw x } catch (_: Exception) { not(NO_GOOGLE) }
+        }
+    }
+}
+private const val NO_GOOGLE = "Google could not be reached. Check your network and try again."
+
+/** The part of the page Backup about the person's own Google Drive. [onCode]: the page asks for a new code of six digits. */
+@Composable
+internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
+    val a = LocalActs.current
+    val c = LocalContext.current
+    val attics = a.graph.attics
+    val e = a.engine
+    val going by e.attic.now.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var other by rememberSaveable { mutableStateOf<Attic.Found?>(null) }
+    var off by remember { mutableStateOf(false) }
+    var stuck by remember { mutableStateOf<String?>(null) }
+    val held by produceState(0 to 0L, going == null, s.atticLast) { value = e.attic.held() }
+    val owner by produceState<Drive.Owner?>(null, s.attic, s.atticError) { if (s.attic) value = attics.owner(e) }
+    val connect = rememberDrive(attics.grant, { busy = false; if (it != null) a.say(it) }) {
+        a.graph.scope.launch {
+            try {
+                when (val f = e.attic.look(attics.shelf)) {
+                    // Only allowed again, or another account of the same person: the code stays as it is.
+                    Attic.Found.MINE -> if (s.attic || e.attic.known()) { e.save { it.copy(attic = true, atticError = "") }; attics.owner(e); copy(a) } else onCode()
+                    Attic.Found.NOTHING -> onCode()
+                    else -> other = f
+                }
+            } catch (x: CancellationException) { throw x } catch (x: Exception) { a.say(explain(x)) } finally { busy = false }
+        }
+    }
+    fun start(choose: Boolean) { busy = true; connect(choose) }
+
+    val at = going
+    val part by animateFloatAsState(if (at == null) (if (s.atticLast > 0 && s.attic) 1f else 0f) else if (!at.files) 0.12f * at.part() else 0.12f + 0.88f * at.part(), tween(500), label = "cloth")
+    TwinCloth(part, moving = at != null, on = s.attic, Modifier.padding(vertical = 4.dp))
+    if (!s.attic) {
+        if (s.atticError == Attic.MOVED) NoticeCard("Another phone of yours keeps the copy in Google Drive now.", "Keep it here") { start(false) }
+        Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp)) {
+            Say("Your own copy in Google Drive", Type.title)
+            Say("Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves. They are encrypted on this phone first: Google cannot read them, and we never get them. On a new phone you choose your Google account, type a code of six digits, and go on where you left off.", Type.body, color = Ui.c.text2)
+        }
+        Button("Connect Google Drive", Modifier.fillMaxWidth(), busy = busy, enabled = enabled) { start(true) }
+    } else {
+        when (s.atticError) {
+            Attic.ASK -> NoticeCard("Google asks you to allow this app its folder again.", "Allow") { start(false) }
+            Attic.FULL -> NoticeCard("Your Google Drive is full. Free some space there, or leave photos and files out.", "Try again") { copy(a) }
+            Attic.PHONE_FULL -> NoticeCard("This phone is full: the copy could not be prepared.", "Free up space") { freeSpace(c) }
+            Attic.CODE -> NoticeCard("Somebody typed ten wrong codes, so the old code no longer opens the copy.", "New code", onCode)
+            "" -> Unit
+            else -> if (at == null) NoticeCard("The last copy did not get through. It is tried again by itself.", "Try now") { copy(a) }
+        }
+        val wrong by produceState(0, s.atticLast) { value = e.attic.wrong() }
+        if (wrong in 1 until Attic.TRIES) NoticeCard("$wrong wrong codes were tried for your copy. If that was not you, change the password of your Google account.", "New code", onCode)
+        Card(out = 0.dp) {
+            val now = at?.let { if (!it.files) "Copying the chats" else "Copying photos and files: ${size(c, it.done)} of ${size(c, it.all)}" }
+            Item(now ?: if (s.atticLast > 0) "In your Drive since ${dayAndTimeIn(c, s.atticLast)}" else "Nothing is there yet",
+                if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
+            val mail = owner?.mail ?: s.atticMail
+            Item(mail.ifEmpty { "Google account" }, owner?.room?.let { "${size(c, it)} free there. Tap to use another account." } ?: "Tap to use another account.", R.drawable.ic_person, enabled = at == null && !busy) { start(true) }; Line()
+            Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your Drive.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
+            Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
+            Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
+            Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { stuck = null; off = true }
+        }
+        Button("Copy now", Modifier.fillMaxWidth(), busy = at != null, enabled = !busy && enabled) { copy(a) }
+    }
+    other?.let { f ->
+        if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this Drive. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = { other = null }) { other = null; onCode() }
+        else Ask("Replace the copy that is there?", "This Drive holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another Google account.", "Replace it", onNo = { other = null }) { other = null; onCode() }
+    }
+    if (off) Sheet({ if (!busy) off = false }) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+            Say("Switch the copy off?", Type.title)
+            Say("Nothing new goes to your Drive any more. What is there can stay, and still opens with your code or the recovery key.", Type.body, color = Ui.c.text2)
+            stuck?.let { Say("The copy is still there. $it", Type.body, color = Ui.c.danger) }
+            Button("Switch off and leave it there", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { off = false; a.run { engine.attic.end(null, erase = false) } }
+            Button("Delete it from my Drive", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) {
+                busy = true; stuck = null
+                a.run {
+                    try { eraseCloud(a); off = false; say("The copy is gone from your Google Drive") }
+                    catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false }
+                }
+            }
+        }
+    }
+}
+
+private fun Attic.Now.part() = if (all <= 0) 0f else (done.toFloat() / all).coerceIn(0f, 1f)
+
+/** Takes the copy out of the person's Drive, then hands Google's permission back. */
+internal suspend fun eraseCloud(a: Acts) {
+    val mail = a.engine.settings.value.atticMail
+    a.engine.attic.end(a.graph.attics.shelf, erase = true)
+    if (mail.isNotEmpty()) runCatching { a.graph.attics.grant.giveBack(mail) }.onFailure { if (it is CancellationException) throw it }
+}
+
+/** Goes on after the page is closed. */
+private fun copy(a: Acts) {
+    a.graph.scope.launch {
+        try { a.graph.words.emit(if (a.graph.attics.now(a.engine)) "Everything is in your Google Drive" else "The chats are in your Google Drive. Photos and files follow on Wi-Fi.") }
+        catch (x: CancellationException) { throw x } catch (_: Exception) { /* the card says what is wrong */ }
+    }
+}
+
+/** A new code: typed twice, and never one that is guessed first. */
+@Composable
+internal fun CloudCode(onClose: () -> Unit, onDone: () -> Unit) {
+    val a = LocalActs.current
+    var first by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Private()
+    val f = first
+    if (f == null) PinPad("Choose a code of six digits", "On a new phone it opens your copy, together with your Google account.", false, onClose, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS,
+        foot = "Remember it well: we cannot tell it to you. If you forget it, the recovery key on this page still opens the copy.") { x, wrong -> if (Attic.plain(x)) wrong("Too easy to guess. Choose another one.") else first = x }
+    else PinPad("The same code again", "So that no digit is wrong.", busy, { if (!busy) first = null }, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS) { x, wrong ->
+        if (x != f) { wrong("That was a different code. Go back to choose a new one."); return@PinPad }
+        busy = true
+        a.graph.scope.launch {
+            try { a.engine.attic.begin(a.graph.attics.shelf, x); a.graph.attics.owner(a.engine); onDone(); copy(a) }
+            catch (y: CancellationException) { throw y } catch (y: Exception) { wrong(explain(y)) } finally { busy = false }
+        }
+    }
+}
+
+/** What happened when a copy was opened on a new phone. */
+internal fun whyNot(x: Throwable): String = when {
+    x is Attic.WrongCode && x.left > 0 -> "Wrong code. ${plural(x.left, "more try", "more tries")}, then only the recovery key opens it."
+    x is Attic.WrongCode -> "This code opens nothing any more. Use the recovery key."
+    x.message == "nothing" -> "There is no copy in this Google Drive. Perhaps it is in another Google account."
+    else -> explain(x)
+}
+
+/** Brings everything back on a new phone: the code, or the 30 letters for whoever forgot it. */
+@Composable
+internal fun CloudBack(attic: Attic, onClose: () -> Unit, onKey: () -> Unit, open: suspend (String) -> Unit) {
+    val c = LocalContext.current
+    val going by attic.now.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Private()
+    val at = going
+    if (busy && at != null) {
+        Column(Modifier.fillMaxWidth().padding(24.dp).safeBottom(), Arrangement.spacedBy(16.dp, androidx.compose.ui.Alignment.CenterVertically), androidx.compose.ui.Alignment.CenterHorizontally) {
+            TwinCloth(at.part(), moving = true, on = true, back = true)
+            Say("Bringing your chats back", Type.headline, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Say(if (at.done < at.all) "${size(c, at.done)} of ${size(c, at.all)}. Keep the app open." else "Putting everything in its place. Keep the app open.", Type.body, color = Ui.c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
+            Say("Photos and files follow by themselves afterwards.", Type.bodySmall, color = Ui.c.text3, align = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    } else PinPad("Your code of six digits", "You chose it when you connected Google Drive.", busy, { if (!busy) onClose() }, Attic.DIGITS, word = "code", note = null, max = Attic.DIGITS, help = "Use the recovery key" to onKey) { x, wrong ->
+        busy = true
+        scope.launch { try { open(x) } catch (y: CancellationException) { throw y } catch (y: Exception) { wrong(whyNot(y)) } finally { busy = false } }
+    }
+}
+
+/**
+ * Two cloths of the same weave and a thread between them: this phone and the person's cloud. While a copy is made, the second one is
+ * woven row by row and closed knots run along the thread. [back]: from the cloud to a new phone. [part]: how much of it is woven.
+ */
+@Composable
+internal fun TwinCloth(part: Float, moving: Boolean, on: Boolean, modifier: Modifier = Modifier, back: Boolean = false) {
+    val c = Ui.c
+    val own = Ui.dye.solid
+    val second = c.dyes[(c.dyes.indexOfFirst { it.solid == own }.coerceAtLeast(0) + 3) % c.dyes.size].solid
+    val still = Ui.still
+    val run = if (moving && !still) rememberInfiniteTransition(label = "copy").animateFloat(0f, 1f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "run") else null
+    val sway = if (!still) rememberInfiniteTransition(label = "air").animateFloat(0f, 1f, infiniteRepeatable(tween(6_000, easing = LinearEasing), RepeatMode.Restart), label = "sway") else null
+    val words = when { moving && back -> "Coming back from your cloud"; moving -> "Being copied into your cloud"; on && part >= 1f -> "This phone and your cloud hold the same"; on -> "Waiting for the first copy"; else -> "This phone, and an empty place in your cloud" }
+    val line = Path(); val measure = PathMeasure()
+    Canvas(modifier.fillMaxWidth().widthIn(max = 420.dp).height(132.dp).clearAndSetSemantics { contentDescription = words }) {
+        val side = 84.dp.toPx(); val y = (size.height - side) / 2 + 6.dp.toPx()
+        val w = minOf(size.width, 380.dp.toPx()); val x0 = (size.width - w) / 2
+        val swing = sin((sway?.value ?: 0f) * 2 * PI).toFloat()
+        val left = Offset(x0 + 14.dp.toPx(), y); val right = Offset(x0 + w - side - 14.dp.toPx(), y - 8.dp.toPx())
+        // the thread between them hangs, and moves a little in the air
+        val from = Offset(left.x + side, y + side * 0.62f); val to = Offset(right.x, right.y + side * 0.5f)
+        line.reset(); line.moveTo(from.x, from.y)
+        val low = maxOf(from.y, to.y) + (18.dp.toPx() + 3.dp.toPx() * swing)
+        line.cubicTo(from.x + (to.x - from.x) * 0.3f, low, from.x + (to.x - from.x) * 0.7f, low, to.x, to.y)
+        drawPath(line, if (on || moving) own else c.lineStrong, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (on || moving) null else future()))
+        cloud(right, side, c.lineStrong)
+        cloth(left, side, if (back) part else 1f, own, second, c.line)
+        cloth(right, side, if (back) 1f else part, own, second, c.line)
+        measure.setPath(line, false)
+        if (moving) for (i in 0..2) { // what travels is closed: knots, not beads
+            val u = (((run?.value ?: 0.5f) + i / 3f) % 1f).let { if (back) 1 - it else it }
+            knot(measure.getPosition(measure.length * u), if (i == 1) second else own, c.bg, 4.dp.toPx())
+        }
+        if (moving) { // the shuttle weaves the row that is being made
+            val at = if (back) left else right; val u = 0.5f - 0.5f * kotlin.math.cos((run?.value ?: 0.25f) * 4 * PI).toFloat()
+            shuttle(Offset(at.x + side * u, at.y + side * (1 - part.coerceIn(0f, 0.98f))), own, c.text)
+        } else if (on && part >= 1f) knot(measure.getPosition(measure.length / 2), own, c.bg, 7.dp.toPx())
+    }
+}
+
+private const val ROWS = 7
+
+/** Beads over and under, woven from below up to [part]; what is still missing are bare threads. */
+private fun DrawScope.cloth(at: Offset, side: Float, part: Float, a: Color, b: Color, bare: Color) {
+    val cell = side / ROWS; val r = cell * 0.36f
+    for (i in 0 until ROWS) drawLine(bare, Offset(at.x + cell * (i + 0.5f), at.y), Offset(at.x + cell * (i + 0.5f), at.y + side), 1.2.dp.toPx())
+    for (row in 0 until ROWS) {
+        val grown = (part * ROWS - row).coerceIn(0f, 1f); if (grown <= 0f) break
+        for (i in 0 until ROWS) {
+            if ((i + 0.5f) / ROWS > grown) break
+            val over = (row + i) % 2 == 0; val m = maxOf(kotlin.math.abs(row - ROWS / 2), kotlin.math.abs(i - ROWS / 2)) // rings, as in a drawing on a doorstep
+            val color = if (m % 2 == 1) b else a
+            val x = at.x + cell * (i + 0.5f); val y = at.y + side - cell * (row + 0.5f); val l = if (over) cell * 0.2f else 0f; val h = if (over) 0f else cell * 0.2f
+            drawLine(color, Offset(x - l, y - h), Offset(x + l, y + h), r * 2, StrokeCap.Round)
+        }
+    }
+}
+
+/** The outline of a cloud, laid with one thread, above the second cloth. */
+private fun DrawScope.cloud(at: Offset, side: Float, color: Color) {
+    val p = Path(); val w = side * 1.36f; val x = at.x - side * 0.18f; val y = at.y + side * 1.14f
+    p.moveTo(x + w * 0.16f, y)
+    p.cubicTo(x - w * 0.06f, y, x - w * 0.06f, y - side * 0.6f, x + w * 0.15f, y - side * 0.62f)
+    p.cubicTo(x + w * 0.12f, y - side * 1.22f, x + w * 0.5f, y - side * 1.44f, x + w * 0.62f, y - side * 1.06f)
+    p.cubicTo(x + w * 0.86f, y - side * 1.2f, x + w * 0.98f, y - side * 0.86f, x + w * 0.88f, y - side * 0.66f)
+    p.cubicTo(x + w * 1.08f, y - side * 0.56f, x + w * 1.06f, y, x + w * 0.84f, y)
+    p.close()
+    drawPath(p, color, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = future()))
+}
+
+private fun DrawScope.shuttle(at: Offset, thread: Color, wood: Color) {
+    val l = 11.dp.toPx(); val h = 3.6.dp.toPx()
+    val p = Path().apply { moveTo(at.x - l, at.y); quadraticTo(at.x, at.y - h * 2, at.x + l, at.y); quadraticTo(at.x, at.y + h * 2, at.x - l, at.y); close() }
+    drawPath(p, wood); drawLine(thread, Offset(at.x - l * 0.42f, at.y), Offset(at.x + l * 0.42f, at.y), h, StrokeCap.Round)
+}

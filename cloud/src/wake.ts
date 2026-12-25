@@ -33,6 +33,15 @@ export const REWAKE_MS = 10 * 60_000;
 export const LONGEST_REWAKE_MS = 60 * 60_000;
 /** For a call (the sender says "urgent"), sooner. */
 export const URGENT_REWAKE_MS = 30_000;
+/**
+ * What one sender can do to one phone, whoever they are (the service is never told who is blocked): so many wake-ups in a row, then
+ * one a minute. An active chat hardly notices; somebody who only wants to empty the battery gets no further.
+ */
+export const SENDER_WAKES = 60;
+export const SENDER_WAKE_EVERY_MS = 60_000;
+/** The same for "urgent"; beyond that a call wakes like a message. */
+export const SENDER_URGENT = 10;
+export const SENDER_URGENT_EVERY_MS = 3 * 60_000;
 /** Google was not reached or was busy: tried again after these pauses, */
 const RETRY_MS = [2_000, 8_000];
 /** and when that was in vain, the next message may try again this long after. */
@@ -56,6 +65,8 @@ const b64url = (b: Uint8Array | string): string => {
 export class Waker {
   /** When each phone ("account|device") was last woken, and how often in vain; forgotten when it comes. In memory only: no writes. */
   private readonly woken = new Map<string, { at: number; n: number }>();
+  /** What each sender has left for each phone. In memory only. */
+  private readonly senders = new Map<string, { at: number; all: number; urgent: number }>();
   private access: { token: string; until: number } | null = null;
   private signer: CryptoKey | null = null;
   /** Counted for the meter test: requests to Google. */
@@ -85,25 +96,44 @@ export class Waker {
 
   forgetMemory(): void {
     this.woken.clear();
+    this.senders.clear();
     this.access = null;
     this.refusing = undefined;
   }
 
   /**
    * Something waits for this phone and its line is not open. [level]: 0 never wakes (signals that show nothing),
-   * 1 a message, 2 urgent (a call). At most one wake-up until the phone has come.
+   * 1 a message, 2 urgent (a call). At most one wake-up until the phone has come. [sender]: whose message it is.
    */
-  want(account: string, device: number, level: number): void {
+  want(account: string, device: number, level: number, sender = ""): void {
     if (!this.key || level <= 0) return;
     const k = `${account}|${device}`;
     const now = Date.now();
+    const left = sender && sender !== account ? this.left(`${k}|${sender}`, now) : null;
+    if (left && left.all < 1) return;
+    if (left && left.urgent < 1) level = 1;
     const last = this.woken.get(k);
     if (last && now - last.at < pause(last.n, level)) return;
     const address = this.store.wakeAddress(account, device);
     if (!address) return;
     if (this.woken.size > 10_000) for (const [x, t] of this.woken) if (now - t.at > LONGEST_REWAKE_MS) this.woken.delete(x);
+    if (left) {
+      left.all--;
+      if (level >= 2) left.urgent--;
+    }
     this.woken.set(k, { at: now, n: (last?.n ?? 0) + 1 });
     this.later(this.wake(k, account, device, address).catch((e: unknown) => fault("wake", e)));
+  }
+
+  /** What this sender has left for this phone now; it fills up again with time. */
+  private left(k: string, now: number): { at: number; all: number; urgent: number } {
+    const s = this.senders.get(k) ?? { at: now, all: SENDER_WAKES, urgent: SENDER_URGENT };
+    s.all = Math.min(SENDER_WAKES, s.all + (now - s.at) / SENDER_WAKE_EVERY_MS);
+    s.urgent = Math.min(SENDER_URGENT, s.urgent + (now - s.at) / SENDER_URGENT_EVERY_MS);
+    s.at = now;
+    if (this.senders.size > 10_000) for (const [x, t] of this.senders) if (now - t.at > 3600_000) this.senders.delete(x);
+    this.senders.set(k, s);
+    return s;
   }
 
   private async wake(k: string, account: string, device: number, address: string): Promise<void> {

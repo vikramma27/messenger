@@ -90,7 +90,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         val ink = Ui.dye.onCloth
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(Shape.l).cloth(Ui.dye.cloth).clickable(onClickLabel = "Change your profile") { nav.go(Page.Profile) }.padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Avatar(m.id, m.name, m.picture, 64.dp)
-            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle} \u00b7 ${Ui.dye.name} thread", Type.bodySmall, color = ink) }
+            Column(Modifier.weight(1f)) { Say(m.name, Type.title, color = ink, lines = 2); Say("@${m.handle}", Type.bodySmall, color = ink, lines = 1); Say("${Ui.dye.name} thread", Type.bodySmall, color = ink, lines = 1) }
             Glyph(R.drawable.ic_edit, tint = ink)
         }
     } }
@@ -104,9 +104,9 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Card {
         Item("Privacy", "Receipts, last seen, app lock, maps, links", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
         if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
-        val keyed by androidx.compose.runtime.produceState(false, s.backupLast) { value = a.engine.account.recoveryKey() != null }
+        val keyed by androidx.compose.runtime.produceState(false, s.backupLast, s.attic) { value = a.engine.account.recoveryKey() != null }
         val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
-        Item("Backup and recovery", backupLine(health, s.backupLast, c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
+        Item("Backup and recovery", backupLine(health, app.relay.work.Backups.last(s), c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
         Item("Devices", "Use your account on a second phone or tablet", R.drawable.ic_devices) { nav.go(Page.Devices) }
     }
     Card {
@@ -170,14 +170,23 @@ private fun DeleteAccount(onClose: () -> Unit) {
     val name = stringResource(R.string.app_name)
     var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val cloud = remember { a.engine.settings.value.run { attic || atticMail.isNotEmpty() } }
+    var stuck by remember { mutableStateOf<String?>(null) }
+    /** [leave]: the copy in the person's Drive could not be removed, and they said to go on all the same. */
+    fun go(leave: Boolean) { busy = true; stuck = null; a.run {
+        try {
+            if (cloud && !leave) try { eraseCloud(a) } catch (x: kotlinx.coroutines.CancellationException) { throw x } catch (x: Exception) { stuck = explain(x); return@run }
+            engine.account.deleteAccount(); graph.reset()
+        } finally { busy = false }
+    } }
+    stuck?.let { why -> Ask("The copy in your Google Drive is still there", "$why You can go on and remove it yourself: on Google Drive's page in a browser, open Settings, then Manage apps, and delete the hidden data of $name. Without your code nobody can read it.", "Delete the account anyway", onNo = { stuck = null }) { go(true) } }
     Sheet({ if (!busy) onClose() }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Delete your account?", Type.title)
-            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
+            Say("Your name, devices and waiting messages are deleted from the service. Chats, files, the vault and keys are deleted from this phone. Contacts keep what you sent them. ${if (cloud) "The copy in your Google Drive is deleted, too. " else ""}Nobody can undo this, not even with a backup file on the service's old account.", Type.body, color = Ui.c.text2)
             Field(typed, { typed = it }, "Type DELETE", single = true)
             Button("Delete everything", Modifier.fillMaxWidth(), Btn.DANGER, enabled = typed.trim().equals("DELETE", true), busy = busy) {
-                fun go() { busy = true; a.run { try { engine.account.deleteAccount(); graph.reset() } finally { busy = false } } }
-                if (host?.canLock() == true) host.confirm("Delete your $name account", ::go) else go()
+                if (host?.canLock() == true) host.confirm("Delete your $name account") { go(false) } else go(false)
             }
         }
     }
@@ -330,7 +339,8 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var look by remember { mutableStateOf<StoreLook?>(null) }
     val room = remember(used) { phoneFree(c) }
     Card {
-        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_storage) { nav.go(Page.Gallery(null)) }; Line()
+        if (room != null) Room(used, room)
+        Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
         Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
         Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
@@ -356,7 +366,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
             val before = engine.now() - 30 * 86_400_000L
             val all = engine.tx { bigFiles(before) }
             val gone = engine.media.free(all)
-            say(if (gone == 0L) "There is nothing older than 30 days." else "${size(c, gone)} freed")
+            say(if (all.isEmpty()) "There is nothing older than 30 days." else if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed")
         }
     }
 }
@@ -371,11 +381,25 @@ private const val BIG = 5L * 1024 * 1024
 private const val OFTEN = 5
 
 /** Room left for the app's files, as Android counts it; null when it cannot tell. */
+private const val ONLY_HERE = "Nobody else has these files yet, so they stay on this phone."
+/** The room on this phone as one thread: whole as far as the files of the chats reach, dashed for what is free. The rows below say it in words. */
+@Composable
+private fun Room(used: Long, free: Long) {
+    val dye = Ui.dye.solid; val c = Ui.c
+    val share = (used / (used + free).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 24.dp)) {
+        val y = size.height * 0.62f; val r = 7.dp.toPx(); val at = r + (size.width - 2 * r) * share
+        thread(androidx.compose.ui.geometry.Offset(at, y), androidx.compose.ui.geometry.Offset(size.width, y), c.lineStrong, 2.dp.toPx(), effect = future())
+        if (used > 0) thread(androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(at, y), dye, 4.dp.toPx())
+        knot(androidx.compose.ui.geometry.Offset(at, y), dye, c.surface, r, open = used == 0L)
+    }
+}
+
 internal fun phoneFree(c: android.content.Context): Long? = runCatching { android.os.StatFs(c.filesDir.path).availableBytes }.getOrNull()
 
 /** Chats by the room they take, or files to choose and take off this phone. */
 @Composable
-private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val c = LocalContext.current
     when (l) {
@@ -414,7 +438,7 @@ private fun StorageSheet(l: StoreLook, go: (StoreLook) -> Unit, onClose: () -> U
                 ask = false
                 val files = chosen.map { it.file }
                 picked = emptySet()
-                a.run { val gone = engine.media.free(files); say(if (gone == 0L) "These files are still to be sent, so they stay." else "${size(c, gone)} freed") }
+                a.run { val gone = engine.media.free(files); say(if (gone == 0L) ONLY_HERE else "${size(c, gone)} freed") }
             }
         }
     }
@@ -441,7 +465,7 @@ private fun AboutPart() {
     }
     if (record) EventRecord { record = false }
     Say("The service sees which accounts exchange data, when, how much, and from which internet address. It cannot read messages, files, names of groups or calls.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
-    if (parts) Sheet({ parts = false }, full = true) {
+    if (parts) Sheet({ parts = false }, full = true, own = true) {
         Say("Open-source parts", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         val text = remember { c.assets.open("licences.txt").use { it.readBytes().decodeToString() } }
         LazyColumn(contentPadding = PaddingValues(20.dp)) { item { Say(text, Type.bodySmall, color = Ui.c.text2) } }
@@ -450,8 +474,14 @@ private fun AboutPart() {
 
 /** Something that keeps the app from working as it should, with the way to fix it. */
 @Composable
-fun NoticeCard(text: String, action: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Glyph(R.drawable.ic_error, tint = Ui.c.warn)
-    Say(text, Type.bodySmall, Modifier.weight(1f))
-    Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+fun NoticeCard(text: String, action: String, onClick: () -> Unit) {
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // beside a large button the words would have no room and break in the middle
+    Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_error, tint = Ui.c.warn)
+            Say(text, Type.bodySmall, Modifier.weight(1f))
+            if (!big) Button(action, kind = Btn.TEXT, small = true, onClick = onClick)
+        }
+        if (big) Button(action, Modifier.align(Alignment.End), kind = Btn.TEXT, small = true, onClick = onClick)
+    }
 }

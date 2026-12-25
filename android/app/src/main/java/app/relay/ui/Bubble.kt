@@ -1,7 +1,5 @@
 package app.relay.ui
 
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
 import android.widget.ImageView
@@ -86,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import app.relay.R
 import app.relay.core.CallEnd
@@ -101,6 +100,7 @@ import app.relay.core.Mention
 import app.relay.core.Message
 import app.relay.core.MessageItem
 import app.relay.core.MessageKind
+import app.relay.core.Notes
 import app.relay.core.Notice
 import app.relay.core.Place
 import app.relay.core.Poll
@@ -124,6 +124,7 @@ class Thread(
     val onPlay: (MessageItem, FileRow) -> Unit, val onCall: (Boolean) -> Unit,
     /** How far the thread of the page is off its line beside a message, while it swings. */ val sway: (String) -> Float = { 0f }, val fresh: (Message) -> Boolean = { false },
     /** Whether a new message takes over the thread its sender was working ([Handover]). */ val tied: (Message) -> Boolean = { false },
+    /** Set in the notes to oneself: there every message is a patch on the cloth ([NotesHead]). */ val kept: Patches? = null,
 )
 
 /** Position in a run of messages from one sender. */
@@ -179,12 +180,16 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val said = say(x, t)
     val still = Ui.still
     val named = t.group && !m.mine
+    val kept = t.kept
+    val done = kept != null && x.done(t.me)
+    val weave = if (kept != null) x.weft.color() else Color.Unspecified
+    val seam = if (done) c.lineStrong else weave
     val tieAt = if (named) maxOf(28f, 19f * density.fontScale).dp / 2 - 3.dp else 14.dp // the tie meets the face in a group, the bubble elsewhere
     val tie = if (named) senderColor(m.sender) else Ui.dye.solid
     val ground = Ui.dye.ground
     val fresh = remember(m.guid) { !still && t.fresh(m) }
     val tied = remember(m.guid) { fresh && !m.mine && t.tied(m) } // it was being sewn: it is pulled tight where it is, it does not swing in
-    val hang = remember(m.guid) { Animatable(if (fresh && !tied) (if (m.mine) 3f else -6f) else 0f) }
+    val hang = remember(m.guid) { Animatable(if (fresh && !tied) (if (kept != null) -2.5f else if (m.mine) 3f else -6f) else 0f) }
     val grow = remember(m.guid) { Animatable(if (fresh && !tied) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
@@ -195,41 +200,53 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                 drag.drag { animate(to, 0f, animationSpec = Motion.soft()) { at, _ -> dragBy(at - shift.floatValue) } } // a new finger on it takes over
             }) else Modifier)
             .drawBehind {
+                if (kept != null) { val y = 32.dp.toPx(); return@drawBehind drawLine(seam, Offset(24.dp.toPx() + 9.dp.toPx(), y), Offset(52.dp.toPx() + shift.floatValue.coerceAtLeast(0f), y), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
                 if (m.mine || !run.first) return@drawBehind
                 val y = (12.dp + tieAt).toPx(); val x0 = 10.dp.toPx() + t.sway(m.guid)
                 drawLine(tie, Offset(x0, y), Offset(33.dp.toPx() + shift.floatValue, y), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
                 knot(Offset(x0, y), tie, ground, 6.dp.toPx() * grow.value)
             }
-            .padding(start = 32.dp, end = 14.dp, top = if (!run.first) 3.dp else if (named) 9.dp else 12.dp),
+            .padding(start = if (kept != null) 0.dp else 32.dp, end = 14.dp, top = if (kept != null) 8.dp else if (!run.first) 3.dp else if (named) 9.dp else 12.dp),
     ) {
+        if (kept != null) KnotTick(done, seam, preview(m, x.files.firstOrNull()?.kind ?: -1).take(80), !picking && !m.deleted && !closed && m.kind != MessageKind.LOST, Modifier) { kept.onDone(x, it) }
         val pull = (abs(shift.floatValue) / far).coerceAtMost(1f)
         if (pull > 0) Box(Modifier.align(if (shift.floatValue < 0) Alignment.CenterEnd else Alignment.CenterStart).scale(pull).size(36.dp).clip(Shape.full).background(c.surface), Alignment.Center) { Glyph(if (shift.floatValue < 0) R.drawable.ic_forward else R.drawable.ic_reply, size = 20.dp, tint = c.text2) }
-        Row(Modifier.fillMaxWidth().offset { IntOffset(shift.floatValue.roundToInt(), 0) }, if (m.mine) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().padding(start = if (kept != null) 48.dp else 0.dp).offset { IntOffset(shift.floatValue.roundToInt(), 0) }, if (m.mine && kept == null) Arrangement.End else Arrangement.Start, Alignment.Bottom) {
             BoxWithConstraints(Modifier.weight(1f, false)) {
-                val room = minOf(maxWidth * 0.86f, 480.dp)
-                Column(Modifier.graphicsLayer { rotationZ = hang.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
+                val room = if (kept != null) minOf(maxWidth, 560.dp) else minOf(maxWidth * 0.86f, 480.dp)
+                Column(Modifier.graphicsLayer { rotationZ = hang.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (m.mine && kept == null) 1f else 0f, 0f) }, horizontalAlignment = if (m.mine && kept == null) Alignment.End else Alignment.Start) {
                     if (named && run.first) Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Who is this") { t.onWho(m.sender) }.heightIn(min = 28.dp).padding(end = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
                         Avatar(m.sender, t.name(m.sender), t.picture(m.sender), 22.dp); Say(t.name(m.sender), Type.captionBold, color = tie, lines = 1)
                     }
                     Box(if (named && run.first) Modifier.padding(top = 1.dp) else Modifier) {
                         val big = 20.dp; val small = Shape.tie
-                        val shape = if (m.mine) RoundedCornerShape(big, if (run.first) small else big, big, big) else RoundedCornerShape(if (run.first) small else big, big, big, big)
+                        val shape = if (kept != null) RoundedCornerShape(14.dp) else if (m.mine) RoundedCornerShape(big, if (run.first) small else big, big, big) else RoundedCornerShape(if (run.first) small else big, big, big, big)
                         val sticker = !m.deleted && x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()
-                        val base = if (sticker) Modifier else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
+                        val base = if (sticker) Modifier else if (kept != null) Modifier.clip(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
                             Column(
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
-                                Inside(x, t)
+                                if (kept != null) Paper { Inside(x, t); kept.rings(m.guid)?.let { RingsAt(it) } } else Inside(x, t)
                             }
                         }
                     }
-                    if (x.reactions.isNotEmpty()) Reactions(x, t)
+                    if (x.reactions.any { kept == null || it.emoji != Notes.DONE }) Reactions(x, t)
                     if (m.state == SendState.FAILED && m.mine) NotSentLine(m) else if (m.state == SendState.WAITING && m.mine) WaitingWhy(m)
                 }
             }
         }
+    }
+}
+
+/** When the phone will ring for this note. */
+@Composable
+private fun RingsAt(at: Long) {
+    val nav = LocalNav.current
+    Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Show the reminders") { nav.go(Page.Reminders) }.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Glyph(R.drawable.ic_alarm, size = 16.dp, tint = Ui.dye.solid)
+        Say("Rings ${dayAndTimeIn(LocalContext.current, at)}", Type.caption, color = Ui.c.text2)
     }
 }
 
@@ -245,7 +262,8 @@ private fun say(x: MessageItem, t: Thread): String {
         append(", ").append(clock(c, m.at))
         if (m.edited > 0 && !m.deleted) append(", edited")
         if (m.mine && !t.self) append(", ").append(when (m.state) { SendState.WAITING -> "waiting"; SendState.SENT -> "sent"; SendState.DELIVERED -> "delivered"; SendState.READ -> "read"; else -> "not sent" })
-        if (x.reactions.isNotEmpty()) append(", ").append(plural(x.reactions.size, "reaction")).append(": ").append(x.reactions.joinToString(" ") { it.emoji })
+        if (t.kept != null) { if (x.done(t.me)) append(", done") }
+        else if (x.reactions.isNotEmpty()) append(", ").append(plural(x.reactions.size, "reaction")).append(": ").append(x.reactions.joinToString(" ") { it.emoji })
     }
 }
 
@@ -254,7 +272,7 @@ private fun Reactions(x: MessageItem, t: Thread) {
     var who by remember { mutableStateOf(false) }
     val a = LocalActs.current
     Row(Modifier.offset(y = (-7).dp).padding(horizontal = 10.dp), Arrangement.spacedBy(4.dp)) {
-        x.reactions.groupBy { it.emoji }.entries.sortedByDescending { it.value.size }.take(5).forEach { (emoji, all) ->
+        x.reactions.filter { t.kept == null || it.emoji != Notes.DONE }.groupBy { it.emoji }.entries.sortedByDescending { it.value.size }.take(5).forEach { (emoji, all) ->
             val mine = all.any { it.who == t.me }
             val pop = remember { Animatable(if (all.size == 1) 0.6f else 1f) }
             LaunchedEffect(all.size) { pop.animateTo(1f, Motion.snappy()) }
@@ -319,7 +337,9 @@ private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
 private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mention> = emptyList(), italic: Boolean = false) {
     val mine = x.message.mine
     val c = Ui.c
-    val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
+    val kept = t.kept
+    val strong = if (mine && kept == null) Ui.c.onBubbleOut else Ui.dye.solid
+    val struck by androidx.compose.animation.core.animateFloatAsState(if (kept != null && x.done(t.me)) 1f else 0f, tween(if (Ui.still) 0 else 420), label = "struck")
     val shown = remember(text, mentions, strong) {
         buildAnnotatedString {
             var at = 0
@@ -335,6 +355,11 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
                 addStyle(look, f.range.first + 1, f.range.last)
                 addStyle(HIDDEN, f.range.first, f.range.first + 1); addStyle(HIDDEN, f.range.last, f.range.last + 1)
             }
+            if (kept != null) {
+                val head = text.indexOf('\n') // the first line of a longer note is its name
+                if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)
+                Notes.TAG.findAll(text).forEach { g -> if (links(text).none { it.range.first <= g.range.first && g.range.last <= it.range.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(strong, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
+            }
             if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
         }
     }
@@ -342,7 +367,11 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
     var whole by remember { mutableStateOf(false) }
     Layout({
-        Text(shown, Modifier.clearAndSetSemantics { }, color = if (italic) (if (mine) c.bubbleOutMeta else c.text2) else Color.Unspecified,
+        Text(shown, Modifier.clearAndSetSemantics { }.drawWithContent { // a thread through what is done
+            drawContent()
+            val r = lines
+            if (struck > 0f && r != null) for (i in 0 until r.lineCount) { val k = (struck * r.lineCount - i).coerceIn(0f, 1f); val a = r.getLineLeft(i); val z = r.getLineRight(i); val y = r.getLineTop(i) + (r.getLineBottom(i) - r.getLineTop(i)) * 0.54f; if (k > 0f && z > a) drawLine(c.text2, Offset(a, y), Offset(a + (z - a) * k, y), 1.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
+        }, color = if (italic) (if (mine) c.bubbleOutMeta else c.text2) else Color.Unspecified,
             style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).written().let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
         Meta(x, t)
     }, Modifier.padding(start = 14.dp, end = 13.dp, top = 9.dp, bottom = 9.dp)) { m, k ->
@@ -448,11 +477,11 @@ private val drawn = object : android.util.LruCache<String, ImageBitmap>(48 shl 2
 @Composable
 fun Picture(f: FileRow, modifier: Modifier, scale: ContentScale = ContentScale.Crop, side: Int = 720, blank: Color = Ui.c.surface2) {
     val e = LocalActs.current.engine
-    val small = remember(f.id, f.thumb == null) { f.thumb?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val small = remember(f.id, f.thumb == null) { tiny(f.thumb) }
     val key = "${f.path}/$side"
     val moving = Build.VERSION.SDK_INT >= 28 && f.kind != FileKind.VIDEO && (f.mime == "image/gif" || f.mime == "image/webp")
     if (moving && f.state == FileState.READY) {
-        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeDrawable(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(e.media.open(f).use { it.readBytes() }))) else null }.getOrNull() } }
+        val d by produceState<android.graphics.drawable.Drawable?>(null, key) { value = withContext(Dispatchers.IO) { runCatching { if (Build.VERSION.SDK_INT >= 28) movingPicture(e.media.open(f).use { it.readBytes() }) else null }.getOrNull() } }
         val still = Ui.still
         return AndroidView({ ImageView(it) }, modifier, update = { v -> v.scaleType = if (scale == ContentScale.Fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP; v.setImageDrawable(d); if (Build.VERSION.SDK_INT >= 28 && !still) (d as? AnimatedImageDrawable)?.start() })
     }
@@ -624,7 +653,7 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
             Box(Modifier.size(40.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 10.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 24.dp) }
             Column(Modifier.weight(1f)) {
                 Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
-                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
+                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; p.map.isNotEmpty() -> "Chosen on the map"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -661,9 +690,9 @@ private fun PollPiece(x: MessageItem, t: Thread) {
                 Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid)) }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
-            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.padding(horizontal = 8.dp, vertical = 6.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
+            if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
             Spacer(Modifier.weight(1f)); Meta(x, t)
         }
     }
