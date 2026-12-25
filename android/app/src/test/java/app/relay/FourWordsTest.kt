@@ -275,6 +275,64 @@ class FourWordsTest {
     @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 2f) @Test fun severalPeopleWithTheLargestText() = crowds("crowd-large-text", 3, 6)
     @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun severalPeopleLyingDown() = crowds("crowd-land", 3, 6)
     @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun severalPeopleOnATablet() = crowds("crowd-tablet", 5)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun severalPeopleOnATabletLyingDown() = crowds("crowd-tablet-land", 5)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun onATabletLyingDown() = sizes("tablet-land")
+
+    /** Seen on an upright tablet: the cells were as small as on a phone, and a third of the board stood empty under them. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theLoomFillsAnUprightTablet() = roomy("tablet", 66f)
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theLoomFillsATabletLyingDown() = roomy("tablet-land", 60f)
+
+    private fun roomy(name: String, least: Float) {
+        page()
+        for (n in listOf(2, 5)) {
+            here = List(n) { it }; show(Woven.table(90L + n, Woven.game(Woven.MIDDLE, people = n), people = n)); shot("$name-room-$n")
+            val board = rule.onNodeWithTag("board").fetchSemanticsNode().size; val loom = rule.onNodeWithTag("loom").fetchSemanticsNode().size
+            val g = FourGeo(Size(board.width.toFloat(), board.height.toFloat()), rule.density, if (n == 2) 7 else 9, if (n == 2) 1 else 0, false, n > 2)
+            assertEquals("$name, $n people: the loom is the one that is measured here", g.loom.height, loom.height.toFloat(), 2f)
+            assertTrue("$name, $n people: a letter of ${g.r / rule.density.density} dp", g.r / rule.density.density >= least)
+            assertTrue("$name, $n people: the rows take ${(g.end - g.beam) / board.height} of the height", (g.end - g.beam) / board.height >= 0.78f)
+        }
+    }
+
+    /** Seen on an upright tablet: the winner's card covered half of the places, and it stood far from the rest of the end with nothing between them. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theEndStandsTogetherOnATablet() = together("tablet")
+    @Config(qualifiers = "w1200dp-h900dp-land-xhdpi") @Test fun theEndStandsTogetherOnATabletLyingDown() = together("tablet-land")
+    @Test fun theEndStandsTogetherOnAPhone() = together("phone")
+    @Config(qualifiers = "w800dp-h360dp-land-xhdpi") @Test fun theEndStandsTogetherOnAPhoneLyingDown() = together("land")
+
+    private fun together(name: String) {
+        page()
+        val again = hasText("Play again") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
+        for (n in listOf(2, 5)) {
+            show(Woven.table(95L + n, Woven.game(Woven.END, over = true, people = n), people = n)); shot("$name-together-$n"); val what = "$name, $n people"
+            for (gone in listOf("You, circle", "Contact, square")) assertEquals("$what: the places have stepped back", 0, rule.onAllNodes(hasContentDescription(gone, substring = true)).fetchSemanticsNodes(false).size)
+            val stage = rule.onNodeWithTag("finale").fetchSemanticsNode().boundsInRoot; val won = rule.onNode(hasText("You won")).fetchSemanticsNode().boundsInRoot
+            val rest = listOf(rule.onNode(again).fetchSemanticsNode().boundsInRoot, rule.onNodeWithTag("who found what").fetchSemanticsNode().boundsInRoot); val d = rule.density.density
+            if (stage.width > stage.height * 1.3f) assertEquals("$what: the banner hangs in the middle of its half", stage.center.y, won.center.y, 24 * d)
+            else {
+                val top = rest.minOf { it.top }; val foot = rest.maxOf { it.bottom }
+                assertTrue("$what: ${(top - won.bottom) / d} dp between the banner and the rest", top >= won.bottom - 1 && (n == 2 || top - won.bottom <= 24 * d)) // for two the card with the score between them may stand there
+                if (name == "tablet") assertEquals("$what: as much room above as below", won.top - stage.top, stage.bottom - foot, 60 * d)
+            }
+        }
+    }
+
+    /** With movement: the banner comes down alone, into the middle; as the result rises it goes up, and the two never stand on each other. */
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi") @Test fun theBannerMakesRoomForTheResult() {
+        moving(); put(Woven.table(98, Woven.game(Woven.END, over = true, people = 5), people = 5)); val d = rule.density.density
+        fun banner() = rule.onAllNodes(hasText("You won")).fetchSemanticsNodes(false).singleOrNull()
+        var last = 0f; var steps = 0
+        repeat(60) { k ->
+            pass(100); val b = banner() ?: return@repeat; steps++
+            if (steps in listOf(2, 5, 9, 12, 16)) shot("tablet-end-moving-$steps")
+            val table = rule.onAllNodes(hasTestTag("who found what")).fetchSemanticsNodes(false).singleOrNull()
+            if (table != null) assertTrue("frame $k: the banner ends at ${(b.positionInRoot.y + b.size.height) / d}, the result begins at ${table.positionInRoot.y / d}", b.positionInRoot.y + b.size.height <= table.positionInRoot.y + 40 * d)
+            last = b.positionInRoot.y
+        }
+        assertTrue("the banner was there for $steps steps", steps > 15)
+        val stage = rule.onNodeWithTag("finale").fetchSemanticsNode().boundsInRoot
+        assertTrue("it hangs in the upper half, off the edge: ${last / d}", last > stage.top + 40 * d && last < stage.center.y)
+    }
 
     /** One person alone: the same four words with their own rows, the line before extra time, and one end for all four. */
     private fun solo(name: String) {

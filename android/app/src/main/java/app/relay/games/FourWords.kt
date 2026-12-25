@@ -420,7 +420,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
         val lying = maxWidth > maxHeight && maxWidth >= 584.dp
         // More than two: where the points stand each has a strip with the letters they are typing. In a call the places with the faces tell them.
         val crowd = players.size > 2
-        val places = if (inCall) 0.dp else (if (crowd) handsHigh(players.size, if (lying) sideColumn(maxWidth) else maxWidth - 16.dp) else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)) + 8.dp
+        val places = if (inCall) 0.dp else (if (crowd) handsHigh(players.size, if (lying) sideColumn(maxWidth) else minOf(maxWidth - 16.dp, 720.dp)) else 58.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)) + 8.dp
         val full = sideKeys(maxHeight, places, statusHigh, most)
         val cramped = lying && (!full.offer || full.keys < 36.dp)
         // Lying down with a crowd the line of news gives way first: the strips with the letters are worth more than it, and it is then said over the board.
@@ -450,6 +450,8 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             },
             seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { if (crowd && !inCall) Hands(chips, names, shownPoints, { i -> if (i == me) said.word else live[i]?.word.orEmpty() }, finder) else SeatRow(chips, seats.map { it.account }) } } },
             square = false,
+            stacked = true, // the loom is higher than wide: beside a column of keys an upright tablet left a third of its room empty
+            closing = true,
             least = 236.dp,
             controlsHeight = (keyHeight * 3 + 12.dp) / fs, // the keys do not grow with the size of text: what they do not need is the board's
             status = if ((low || strips) && !clock) null else { { StatusLine(status, if (lying) Modifier.height(side.news) else Modifier) } },
@@ -599,7 +601,7 @@ internal class FourGeo(size: Size, d: Density, tries: Int, under: Int = 1, val l
             val fewest = minOf(if (low) 3 else 4, all)
             fun high(n: Int) = 0.55f + n * 1.1f
             val e = (h * 0.15f).coerceIn((if (low) 30.dp else 44.dp).toPx(), 72.dp.toPx())
-            val rail = (w * 0.26f).coerceIn(84.dp.toPx(), 168.dp.toPx()); val each = ((h - 3 * g) / 5).coerceAtMost(44.dp.toPx())
+            val rail = (w * 0.26f).coerceIn(84.dp.toPx(), 168.dp.toPx()); val each = ((h - 3 * g) / 5).coerceAtMost((h * 0.08f).coerceIn(44.dp.toPx(), 64.dp.toPx()))
             fun above(n: Int) = minOf((w - aside - g) / wide, (h - e - g) / high(n), most)
             fun next(n: Int) = if (each < 20.dp.toPx()) 0f else minOf((w - rail - aside - 2 * g) / wide, h / high(n), most) * 0.98f
             fun best(n: Int) = maxOf(above(n), next(n))
