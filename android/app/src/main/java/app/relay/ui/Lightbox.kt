@@ -583,11 +583,25 @@ fun Trouble(text: String, action: String? = null, above: @Composable () -> Unit 
 /** White or dark signs on the system bars, as the room needs. */
 @Composable
 internal fun LightBars(dark: Boolean = true, bottom: Boolean = true) {
-    val host = LocalHost.current ?: return
+    val signs = LocalHost.current?.signs ?: return
+    androidx.compose.runtime.DisposableEffect(signs, dark, bottom) { val mine = Signs.Wish(dark, bottom); signs.pages += mine; onDispose { signs.pages -= mine } }
+}
+
+/** What stands behind the clock decides its colour: the line of a call over every page first, then the page that came last, then the theme. */
+internal class Signs {
+    class Wish(val dark: Boolean, val bottom: Boolean)
+    val pages = androidx.compose.runtime.mutableStateListOf<Wish>()
+    var line by mutableStateOf<Boolean?>(null)
+}
+
+@Composable
+internal fun Signed(host: app.relay.MainActivity) {
     val night = Ui.c.dark
-    androidx.compose.runtime.DisposableEffect(dark, night, bottom) {
+    val top = host.signs.line ?: host.signs.pages.lastOrNull()?.dark ?: night
+    val low = host.signs.pages.lastOrNull { it.bottom }?.dark ?: night
+    androidx.compose.runtime.DisposableEffect(top, low, night) {
         val c = androidx.core.view.WindowCompat.getInsetsController(host.window, host.window.decorView)
-        c.isAppearanceLightStatusBars = !dark; if (bottom) c.isAppearanceLightNavigationBars = !dark
-        onDispose { c.isAppearanceLightStatusBars = !night; c.isAppearanceLightNavigationBars = !night }
+        c.isAppearanceLightStatusBars = !top; c.isAppearanceLightNavigationBars = !low
+        onDispose { }
     }
 }
