@@ -127,7 +127,7 @@ def personal():
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
 def invite(kind, bots=0, one=False):
     """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two."""
-    play(A); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
+    play(A); down(kind, exact=True); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
     if one: down('Four words at once'); tap('Four words at once', exact=True); time.sleep(1.5)
     home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); tap('Join', exact=True); time.sleep(2); shot(f'g-{kind}-joined')
     front(A); start_game(); time.sleep(2)

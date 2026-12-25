@@ -129,7 +129,8 @@ jobs:
         with: { packages: "platforms;android-37.1 build-tools;36.1.0 ndk;29.0.14206865" }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
       - name: The wake-up signal (the owner's Firebase project), if there is one
-        env: { GS: "${{ secrets.GOOGLE_SERVICES }}" }
+        # A try-out with a service of its own goes without: that service cannot send the signal, so the app keeps its own line.
+        env: { GS: "${{ !(inputs.server && !inputs.pin) && secrets.GOOGLE_SERVICES || '' }}" }
         run: |
           if [ -n "$GS" ]; then printf %s "$GS" > android/app/google-services.json; echo "wake-up signal: set up for the app"
           else echo "wake-up signal: not set up (the app keeps its own line with its quiet notification)"; fi

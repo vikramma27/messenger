@@ -407,6 +407,7 @@ fun FourWords(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) -
             header = { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { FourResult(words, players, names); header() } },
             seats = if (low && !inCall) null else { { Box(Modifier.onGloballyPositioned { row = it.boundsInRoot() }) { SeatRow(chips, seats.map { it.account }) } } },
             square = false,
+            least = 236.dp,
             controlsHeight = (keyHeight * 3 + 12.dp) / fs, // the keys do not grow with the size of text: what they do not need is the board's
             status = if (low && !clock) null else { { StatusLine(status) } },
             controls = {

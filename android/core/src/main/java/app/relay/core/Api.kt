@@ -3,6 +3,7 @@ package app.relay.core
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -134,7 +135,9 @@ data class Room(
      * were last nudged, when the others called them back. [left]: this person left the table on another of their phones.
      */
     val turnAt: Long = 0, val nudgeAt: Long = 0, val calledAt: Long = 0, val left: Boolean = false,
-    /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft] and [startsIn] count from here. 0: not known. */
+    /** Twofold: two that differ lie open and fold back by themselves in so many ms; until then nothing can be done. 0: nothing waits. */
+    val settlesIn: Long = 0,
+    /** When this phone heard it, by [mono], less the time the news was on its way: [timeLeft], [startsIn] and [settlesIn] count from here. 0: not known. */
     @Transient val got: Long = 0,
     /** Hushword: whether two play for four words at once (the host chooses before the start); null from a service that does not know it. */
     val four: Boolean? = null,
@@ -518,7 +521,8 @@ class Api(val server: ServerRef, private val signIn: suspend (Api) -> String) {
             c.invokeOnCancellation { cancel() }
             enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = c.resumeWithException(e)
-                override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> r.close() }
+                // Nobody waits for it any more: it is let go on a thread of its own, for that may write to the line, and here it can be the one that draws.
+                override fun onResponse(call: Call, response: Response) = c.resume(response) { _, r, _ -> Dispatchers.IO.asExecutor().execute { r.close() } }
             })
         }
 

@@ -12,6 +12,9 @@ REL = os.environ.get('REL', 'dist/app-x86_64.apk')
 DBG = os.environ.get('SECOND', 'second/app-x86_64-debug.apk')
 MAIN = '/app.relay.MainActivity'
 
+# A try-out against the service of its own branch: Google is played by a stand-in there, and nothing wakes a phone that is not in front.
+OWN = os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'service', 'runtime.json'))
+
 def front(pkg): sh(f'am start -n {pkg}{MAIN}'); time.sleep(1.6) # without -W: Android sometimes never says that an app already in front has been shown
 def home(pkg):
     front(pkg)
@@ -74,12 +77,12 @@ def mark(kind):
     else: pts = [(cx + r*(0.12+0.88*k/n)*cos(k/n*4.4*pi), cy + r*(0.12+0.88*k/n)*sin(k/n*4.4*pi)) for k in range(n+1)]
     cmd = [f'input motionevent {"DOWN" if k == 0 else "UP" if k == n else "MOVE"} {x:.0f} {y:.0f}' for k, (x, y) in enumerate(pts)]
     for k in range(0, len(cmd), 12): sh('; '.join(cmd[k:k+12]))
-def down(text, times=8):
+def down(text, times=8, exact=False):
     """Scrolls until this is on the screen."""
     for _ in range(times):
-        if find(text): return
+        if find(text, exact): return
         emu.swipe(540, 1700, 540, 700, 300); time.sleep(.8)
-    see(text, 2)
+    see(text, 2, exact)
 def myself(pkg):
     """One's own page. Its button says more once a status is up: "You, your status: 1 part, 23 h left"."""
     home(pkg); end = time.time() + 25
@@ -127,6 +130,7 @@ def accept():
     front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1); hide()
     tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); t = time.time()
+    if OWN and not appears('You are connected', 6): front(A); time.sleep(6); front(B)
     if not appears('You are connected', 12): shot('b-waiting'); see('Waiting for Local User', 5); see('You are connected', 150)
     print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():

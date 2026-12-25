@@ -52,11 +52,13 @@ import app.relay.games.LocalRoomCards
 import app.relay.games.LocalTurnClock
 import app.relay.games.Lobby
 import app.relay.games.SeatChip
+import app.relay.games.Rosewood
 import app.relay.games.Shades
 import app.relay.games.TableWithRoom
 import app.relay.games.TurnStrip
 import app.relay.games.absentWords
 import app.relay.games.roomCardsOf
+import app.relay.games.rose
 import app.relay.ui.AppTheme
 import app.relay.ui.LocalHaptics
 import app.relay.ui.TopBar
@@ -179,7 +181,7 @@ class TableRoomTest {
             val cards = remember(t.id) { mutableStateOf<List<SeatChip>>(emptyList()) }
             CompositionLocalProvider(LocalHaptics provides false, LocalCallRoom provides ui, LocalCallStrip provides if (alone) ({ androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) }) else null, LocalFilm provides fakeFilm, LocalTurnClock provides clock, LocalRoomCards provides cards) {
                 Column(Modifier.then(if (high > 0) Modifier.fillMaxWidth().height(high.dp) else Modifier.fillMaxSize()).background(Ui.c.bg)) {
-                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
+                    TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; "carrom" -> "Rosewood"; else -> "Shades" }, {})
                     if (t.status == "playing") TurnStrip(t, names, true, false, {}, {}, {}, {})
                     androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
                         TableWithRoom(ui, roomCardsOf(t, names, cards.value, false), t.kind, t.status == "lobby") {
@@ -188,6 +190,7 @@ class TableRoomTest {
                                 "words" -> if (t.fourWords) app.relay.games.FourWords(t, names, false, {}, {}) else Hushword(t, names, false, {}, {})
                                 "beads" -> Beadfall(t, names, false, {}, {})
                                 "ludo" -> Homeward(t, names, false, {}, {})
+                                "carrom" -> Rosewood(t, names, false, {}, {})
                                 else -> Shades(t, names, false, {}, {})
                             }
                         }
@@ -208,6 +211,8 @@ class TableRoomTest {
             "hushword-four" to Woven.table(71, Woven.game(Woven.MIDDLE)).human(),
             "shades" to s.getValue("shades-choose").human(),
             "finale" to h.getValue("ludo-won").human(),
+            "rosewood" to rose("middle").after.human(),
+            "rosewood-four" to rose("four").after.human(),
         )
     }
 

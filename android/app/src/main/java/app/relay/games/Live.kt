@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import app.relay.core.Room as Table
 import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Ui
@@ -88,6 +89,9 @@ data class Draft(val cloth: Int, val word: String) {
         }
     }
 }
+
+/** Who is at the table: the people who have it open, as the service says, and the computer players, which never leave it. */
+internal fun atTable(t: Table): List<Int> = t.here + t.seats.orEmpty().indices.filter { t.seats.orEmpty()[it].bot }
 
 /** Tells the others what my hand is doing. */
 val LocalTell = compositionLocalOf<(String, Int) -> Unit> { { _, _ -> } }

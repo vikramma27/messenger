@@ -59,6 +59,8 @@ export interface Game {
   waiting?(): number[];
   /** Only where people guess on common rows: what the app plays for somebody who is away takes something from the others. */
   readonly shared?: boolean;
+  /** Only in games in which a move takes its time to watch: how many ms the last one needs. The next turn's time starts after it. */
+  shown?(): number;
   /** A sensible legal action (raw JSON text) for computer players and timeouts, or null. [late]: for a person whose time is up. */
   auto(seat: number, late?: boolean): string | null;
   /** Only where typing is seen: a computer player starts to type what auto will then send; the number of the sign, or null if it does already. */
@@ -67,6 +69,10 @@ export interface Game {
   typing?(seat: number): number | null;
   /** How long a computer player thinks while people still play, in units of the shortest pause; without it the usual time. */
   pace?(): number;
+  /** Only where the table itself does something after a moment (two cards that differ fold back): whether it is waiting for that. Nobody acts until then. */
+  settling?(): boolean;
+  /** What the table does when that moment is over. */
+  settle?(): GameEvent[];
   /** Remove a seat that left for good. */
   forfeit(seat: number): GameEvent[];
   /** null while the game is running. */

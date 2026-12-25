@@ -42,6 +42,7 @@ export interface Env {
   NUDGE_AFTER_MS?: string;
   COUNT_IN_MS?: string;
   BOT_DELAY_MS?: string;
+  LOOK_MS?: string;
   PAIR_LIFE_MS?: string;
   PAIR_WAIT_MS?: string;
   HAND_MS?: string;
@@ -82,6 +83,7 @@ export interface Config {
   nudgeAfterMs: number;
   countInMs: number;
   botDelayMs: number;
+  lookMs: number;
   pairLifeMs: number;
   pairWaitMs: number;
   handMs: number;
@@ -136,6 +138,8 @@ export function loadConfig(env: Env): Config {
     nudgeAfterMs: num(env.NUDGE_AFTER_MS, 86400000, 1),
     countInMs: num(env.COUNT_IN_MS, 3000), // the common count-in before the first turn of a timed game
     botDelayMs: num(env.BOT_DELAY_MS, 900, 1),
+    // Two cards that differ lie open so long: about half a second goes for the way and for turning the second one.
+    lookMs: num(env.LOOK_MS, 1900, 1),
     pairLifeMs: num(env.PAIR_LIFE_MS, 300000, 1),
     pairWaitMs: num(env.PAIR_WAIT_MS, 25000, 1),
     handMs: num(env.HAND_MS, 2500, 1), // how long a connected phone may take to confirm before a message is stored for it
