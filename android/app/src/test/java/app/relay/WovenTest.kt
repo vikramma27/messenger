@@ -60,6 +60,28 @@ fun View.press(word: String) { all().single { (it is Button && it.text.toString(
 @Suppress("DEPRECATION")
 fun Notification.drawn(c: Context): List<String> = listOfNotNull(contentView, bigContentView, headsUpContentView).flatMap { it.open(c).said() }
 
+/** Every kind in every size on one sheet, in the frame that this Android draws around it. No word of a button may be cut. */
+fun sheet(bench: Context, all: List<Pair<String, Notification>>, name: String, night: Boolean, scale: Float = 1f, wide: Int = 380) {
+    val c = bench.createConfigurationContext(Configuration(bench.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO })
+    val d = bench.resources.displayMetrics.density; val w = (wide * d).toInt()
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * d; color = if (night) Color.LTGRAY else Color.DKGRAY }
+    fun box(v: RemoteViews?): View? = v?.open(c)?.also { it.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); it.layout(0, 0, w, it.measuredHeight) }
+    val rows = all.map { (what, n) -> val b = Notification.Builder.recoverBuilder(c, n); what to listOf(box(b.createContentView()), box(b.createHeadsUpContentView()), box(b.createBigContentView())) }
+    val gap = (14 * d).toInt(); val head = (18 * d).toInt()
+    val high = rows.sumOf { (_, v) -> head + gap + v.maxOf { it?.height ?: 0 } } + gap
+    val out = Bitmap.createBitmap(3 * w + 4 * gap, high, Bitmap.Config.ARGB_8888); val k = Canvas(out)
+    k.drawColor(if (night) 0xFF000000.toInt() else 0xFFD5D5DA.toInt()); val card = Paint().apply { color = if (night) 0xFF2A2A2D.toInt() else 0xFFFBFBFD.toInt() }
+    var y = gap
+    for ((what, v) in rows) {
+        k.drawText(what, gap.toFloat(), y + head * 0.7f, p); y += head
+        v.forEachIndexed { i, x -> if (x != null) { k.save(); k.translate((gap + i * (w + gap)).toFloat(), y.toFloat()); k.drawRect(0f, 0f, w.toFloat(), x.height.toFloat(), card); x.draw(k); k.restore() } }
+        y += v.maxOf { it?.height ?: 0 } + gap
+    }
+    File("build/shots").mkdirs(); File("build/shots/notes-$name-${Build.VERSION.SDK_INT}-${if (night) "night" else "day"}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    // no word of a button is cut
+    for ((what, v) in rows) for (x in v.filterNotNull()) for (t in x.all().filterIsInstance<Button>()) if (t.id == R.id.woven_press) assertTrue("$what: \"${t.text}\" is cut at $scale", t.layout == null || t.layout.getLineWidth(0) <= t.width - t.paddingLeft - t.paddingRight + 1 && t.layout.lineCount == 1)
+}
+
 /** The notifications in the app's own look: what they say, that their buttons work, that Android's own abilities stay, and how they look. */
 @Suppress("DEPRECATION")
 @RunWith(RobolectricTestRunner::class)
@@ -146,28 +168,7 @@ class WovenTest {
 
     private fun every(): List<Pair<String, Notification>> = rule.work { Show.every(bench.graph, b.id) }
 
-    /** Every kind in every size on one sheet, in the frame that this Android draws around it. */
-    private fun sheet(name: String, night: Boolean, scale: Float = 1f, wide: Int = 380) {
-        val all = every()
-        val c = bench.createConfigurationContext(Configuration(bench.resources.configuration).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO })
-        val d = bench.resources.displayMetrics.density; val w = (wide * d).toInt()
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11 * d; color = if (night) Color.LTGRAY else Color.DKGRAY }
-        fun box(v: RemoteViews?): View? = v?.open(c)?.also { it.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED); it.layout(0, 0, w, it.measuredHeight) }
-        val rows = all.map { (what, n) -> val b = Notification.Builder.recoverBuilder(c, n); what to listOf(box(b.createContentView()), box(b.createHeadsUpContentView()), box(b.createBigContentView())) }
-        val gap = (14 * d).toInt(); val head = (18 * d).toInt()
-        val high = rows.sumOf { (_, v) -> head + gap + v.maxOf { it?.height ?: 0 } } + gap
-        val out = Bitmap.createBitmap(3 * w + 4 * gap, high, Bitmap.Config.ARGB_8888); val k = Canvas(out)
-        k.drawColor(if (night) 0xFF000000.toInt() else 0xFFD5D5DA.toInt()); val card = Paint().apply { color = if (night) 0xFF2A2A2D.toInt() else 0xFFFBFBFD.toInt() }
-        var y = gap
-        for ((what, v) in rows) {
-            k.drawText(what, gap.toFloat(), y + head * 0.7f, p); y += head
-            v.forEachIndexed { i, x -> if (x != null) { k.save(); k.translate((gap + i * (w + gap)).toFloat(), y.toFloat()); k.drawRect(0f, 0f, w.toFloat(), x.height.toFloat(), card); x.draw(k); k.restore() } }
-            y += v.maxOf { it?.height ?: 0 } + gap
-        }
-        File("build/shots").mkdirs(); File("build/shots/notes-$name-${Build.VERSION.SDK_INT}-${if (night) "night" else "day"}.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        // no word of a button is cut
-        for ((what, v) in rows) for (x in v.filterNotNull()) for (t in x.all().filterIsInstance<Button>()) if (t.id == R.id.woven_press) assertTrue("$what: \"${t.text}\" is cut at $scale", t.layout == null || t.layout.getLineWidth(0) <= t.width - t.paddingLeft - t.paddingRight + 1 && t.layout.lineCount == 1)
-    }
+    private fun sheet(name: String, night: Boolean, scale: Float = 1f, wide: Int = 380) = sheet(bench, every(), name, night, scale, wide)
 
     @Test fun picturesByDayAndNight() { sheet("all", false); sheet("all", true) }
 

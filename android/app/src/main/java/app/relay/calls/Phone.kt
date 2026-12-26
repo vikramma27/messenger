@@ -18,9 +18,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.telecom.DisconnectCause
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
@@ -28,17 +30,23 @@ import androidx.core.telecom.CallAttributesCompat
 import androidx.core.telecom.CallControlScope
 import androidx.core.telecom.CallEndpointCompat
 import androidx.core.telecom.CallsManager
+import androidx.core.graphics.drawable.IconCompat
 import app.relay.Graph
 import app.relay.R
 import app.relay.core.CallEnd
 import app.relay.core.CallRow
 import app.relay.core.ChatKind
 import app.relay.core.Preview
+import app.relay.ui.Day
+import app.relay.ui.Looks
 import app.relay.ui.gameName
 import app.relay.graph
+import app.relay.work.Face
 import app.relay.work.Notifier
+import app.relay.work.Press
 import app.relay.work.Tone
 import app.relay.work.Voice
+import app.relay.work.Woven
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,22 +134,24 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         if (c == null) { beep?.release(); beep = null; m.cancel(WAITING); return }
         soft()
         scope.launch {
-            val e = graph.engine
-            val hide = e.settings.value.preview == Preview.NOTHING || secret(c)
-            val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
-            fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val who = Person.Builder().setName(if (hide) "Contact" else c.title.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
-            // From Android 12 on Android refuses the look of a call for everything that is neither a running service nor able to fill the screen: without the way
-            // to the full page nobody saw this note there. It fills nothing all the same, because its channel is a quiet one.
-            // On a locked phone that hides private content Android shows the public version: a call, not whose.
-            fun note(who: Person, public: Boolean) = NotificationCompat.Builder(app, Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
-                .setContentIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-                .setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setOngoing(true).setContentText("Calling while you are in a call")
-                .setFullScreenIntent(PendingIntent.getActivity(app, 7, Calls.intent(app), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE), false)
-                .setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.WAIT_DECLINE), PendingIntent.getActivity(app, 8, Calls.intent(app, CallActivity.SWAP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)))
-            val n = note(who, false).setPublicVersion(note(Person.Builder().setName("Contact").setImportant(true).build(), true).build()).build()
+            val hide = graph.engine.settings.value.preview == Preview.NOTHING || secret(c)
+            val n = beside(c, if (hide) "" else c.title, look(c, hide), false)
             if (graph.calls.waiting.value === c) put(WAITING, n)
         }
+    }
+
+    /**
+     * The quiet note of a call that waits while another one runs. From Android 12 on Android refuses the look of a call for everything that is neither
+     * a running service nor able to fill the screen (IllegalArgumentException): without the way to the full page nobody saw this note there. It fills
+     * nothing all the same, because its channel is a quiet one.
+     */
+    internal fun beside(c: Call, name: String, look: Look, public: Boolean): Notification {
+        val swap = page(CallActivity.SWAP)
+        val b = begin(c, Notifier.ONGOING, name, look, public).setContentText("Calling while you are in a call")
+        b.call(listOf(Press("Decline", tell(CallService.WAIT_DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", swap, Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
+            .setFullScreenIntent(page(""), false).setStyle(incoming(person(name, look), CallService.WAIT_DECLINE, swap))
+        if (!public) b.setPublicVersion(beside(c, "", Look(), true))
+        return b.build()
     }
 
     /** The tone of a waiting call, through the call's own sound, so that it never drowns the voice. */
@@ -346,25 +356,50 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         val e = graph.engine
         val hide = e.settings.value.preview == Preview.NOTHING && c.stage == Stage.ASKING || secret(c)
         val name = if (hide) "Contact" else c.title
-        val face = withContext(Dispatchers.IO) { graph.notifier.face(e, if (hide) null else c.avatar, if (hide) "" else c.chat, c.group) }
-        return build(c, name, face, seen = seen)
+        return build(c, name, look(c, hide), seen = seen)
+    }
+
+    /** Colour and picture of a caller; [icon] is for the data that Android reads. Empty for somebody whose name is not said. */
+    internal class Look(val dye: Int = 0, val face: Face? = null, val icon: IconCompat? = null)
+    private suspend fun look(c: Call, hide: Boolean): Look {
+        val e = graph.engine; val id = if (hide) "" else c.chat; val ref = if (hide) null else c.avatar
+        return withContext(Dispatchers.IO) { Look(Looks.of(e.dao.looksFlow().first()).dye(id), graph.notifier.portrait(e, ref, id, c.group), graph.notifier.face(e, ref, id, c.group)) }
+    }
+
+    private fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun person(name: String, look: Look) = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(look.icon).setImportant(true).build()
+
+    /** Android's own look of a call, in the colours of the app as far as Android takes them: it is what keeps a call at the top, and from being swiped away. */
+    private fun incoming(who: Person, no: String, yes: PendingIntent) = NotificationCompat.CallStyle.forIncomingCall(who, tell(no), yes).setAnswerButtonColorHint(Day.success.toArgb()).setDeclineButtonColorHint(Day.danger.toArgb())
+
+    /** What every note of a call has. Up to Android 11 the content is the app's own, from Android 12 on Android draws it and takes no other, see [incoming]. */
+    private fun begin(c: Call, channel: String, name: String, look: Look, public: Boolean): Woven {
+        val b = graph.notifier.plain(channel, name.ifBlank { "Contact" }, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill).of(look.dye, look.face)
+        b.setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE)
+        return b
     }
 
     /** The call's notification. On a locked phone that hides private content Android shows its public version, without name or face. [seen]: its page is on the screen. */
-    internal fun build(c: Call, name: String, face: androidx.core.graphics.drawable.IconCompat?, public: Boolean = false, seen: Boolean = false): Notification {
-        fun page(act: String) = PendingIntent.getActivity(app, act.hashCode(), Calls.intent(app, act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        fun tell(act: String) = PendingIntent.getService(app, act.hashCode(), Intent(app, CallService::class.java).setAction(act), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val who = Person.Builder().setName(name.ifBlank { "Contact" }).setIcon(face).setImportant(true).build()
+    internal fun build(c: Call, name: String, look: Look = Look(), public: Boolean = false, seen: Boolean = false): Notification {
+        val who = person(name, look)
         val asking = c.stage == Stage.ASKING; val loud = asking && !seen
-        val b = NotificationCompat.Builder(app, if (loud) Notifier.CALLS else Notifier.ONGOING).setSmallIcon(if (c.video) R.drawable.ic_videocam else R.drawable.ic_call).setColor(Notifier.COLOR)
-            .setContentIntent(page("")).setOngoing(true).setCategory(NotificationCompat.CATEGORY_CALL).setVisibility(if (public) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE).setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else "Call in progress").setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
-        if (asking) b.setFullScreenIntent(page(""), loud).setStyle(NotificationCompat.CallStyle.forIncomingCall(who, tell(CallService.DECLINE), page(CallActivity.ANSWER)).setIsVideo(c.video))
+        val b = begin(c, if (loud) Notifier.CALLS else Notifier.ONGOING, name, look, public)
+            .setContentText(if (asking) (if (c.video) "Incoming video call" else "Incoming voice call") else if (c.held) "On hold" else if (c.sharing) "Sharing your screen" else "Call in progress")
+        b.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).setPriority(if (loud) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_LOW)
+        if (asking) b.call(listOf(Press("Decline", tell(CallService.DECLINE), Press.Kind.NO, R.drawable.ic_call_end), Press("Answer", page(CallActivity.ANSWER), Press.Kind.YES, if (c.video) R.drawable.ic_videocam else R.drawable.ic_call_fill)))
+            .setFullScreenIntent(page(""), loud).setStyle(incoming(who, CallService.DECLINE, page(CallActivity.ANSWER)).setIsVideo(c.video))
         else {
-            b.setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setIsVideo(c.video)); if (c.answeredAt > 0 && !c.held) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
-            if (c.sharing) b.setContentText("Sharing your screen").addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
+            val runs = c.answeredAt > 0 && !c.held
+            // Coloured like the page of the call; Android allows that to the note of a running service only, and puts such a one at the top.
+            b.setColorized(true).setStyle(NotificationCompat.CallStyle.forOngoingCall(who, tell(CallService.END)).setDeclineButtonColorHint(Day.danger.toArgb()).setIsVideo(c.video))
+            if (runs) b.setUsesChronometer(true).setWhen(c.answeredAt).setShowWhen(true)
+            val end = Press("End", tell(CallService.END), Press.Kind.NO, R.drawable.ic_call_end)
+            b.call(if (c.sharing) listOf(Press("Stop sharing", tell(CallService.STOP_SHARING)), end) else listOf(end), if (runs) SystemClock.elapsedRealtime() - (System.currentTimeMillis() - c.answeredAt) else 0)
+            if (c.sharing) b.addAction(R.drawable.ic_close, "Stop sharing", tell(CallService.STOP_SHARING))
         }
-        if (!public) b.setPublicVersion(build(c, "", null, true, seen))
+        if (!public) b.setPublicVersion(build(c, "", Look(), true, seen))
         return b.build()
     }
 }
@@ -372,6 +407,9 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
 /** Keeps the microphone and the camera working while the person uses other apps during a call. */
 class CallService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
+
+    /** The last whole notification of this call: shown again at once when the service is started anew, so that name and colour do not blink. Only while it still says the same: an answered call must not be announced once more. */
+    private var full: Triple<Call, Stage, Notification>? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val calls = (graph.state.value as? Graph.State.Open)?.let { graph.calls }
@@ -384,7 +422,7 @@ class CallService : Service() {
         val c = calls?.now?.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING }
         val out = PhoneOutside(graph)
         // Android wants an answer at once: first a plain one, then the one with the picture.
-        val plain = if (c != null) out.build(c, "", null) else NotificationCompat.Builder(this, Notifier.ONGOING).setSmallIcon(R.drawable.ic_call).setContentTitle("Call").build()
+        val plain = full?.takeIf { it.first === c && it.second == c?.stage }?.third ?: if (c != null) out.build(c, "") else graph.notifier.plain(Notifier.ONGOING, "Call", R.drawable.ic_call_fill).build()
         fun front(types: Int) = try { ServiceCompat.startForeground(this, Notifier.CALL, plain, types); true } catch (_: Exception) { false }
         // Answered from outside the app (a headset, a car, the system's own button): the microphone may be named only once the call page is open.
         running = front(types(c)) || Build.VERSION.SDK_INT >= 30 && front(ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
@@ -394,7 +432,7 @@ class CallService : Service() {
         if (go != null) { if (running && c != null) go() else c?.note = "Your screen cannot be shared at the moment" }
         if (!running) { stopSelf(); return START_NOT_STICKY }
         if (c == null) { stopForeground(STOP_FOREGROUND_REMOVE); running = false; stopSelf(); return START_NOT_STICKY }
-        graph.scope.launch { val n = out.notification(c); if (running && c.stage != Stage.OVER) getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) }
+        graph.scope.launch { val n = out.notification(c); full = Triple(c, c.stage, n); if (running && c.stage != Stage.OVER) getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) }
         return START_NOT_STICKY
     }
 
