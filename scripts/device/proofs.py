@@ -292,9 +292,7 @@ def answered(rounds=13):
             shot(f'p-answered-{n}'); sh('input keyevent 4'); time.sleep(2.5); again = not _sheet(); stayed.append(n)
             print(f'{n}: STAYED, the next key closes it: {again}\n  ' + '\n  '.join(x[:230] for x in log[-45:]) + '\n' + focus[:500] + '\n' + queue[:1800], flush=True)
             if not again: sh('input keyevent 4'); time.sleep(2)
-        try: e2e.press('End')
-        except AssertionError: _hang()
-        time.sleep(3)
+        _hang(); print(f'{n}: closed' if n not in stayed else f'{n}: stayed', flush=True) # both ends are gone: a second call beside a running one rings differently
     print(f'answered: {len(stayed)} of {rounds} stayed: {stayed}', flush=True); assert not stayed, f'stayed open after answering: {stayed}'
 
 # ---- the line to the service
