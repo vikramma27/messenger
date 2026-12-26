@@ -113,10 +113,20 @@ def held(name):
     panel(); w = hang()
     if not w: o = there('Expand', 3); o and touch(o); time.sleep(1); w = hang()
     shot('own-running'); assert w, f'no way to end it: {[n[0] for n in seen() if n[0]][:40]}'
-    aside(there(w)); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; counts = 'showChronometer=Boolean (true)' in note(); press(w, gone, name)
-    assert counts, 'the notification does not say how long the call has lasted'
+    aside(there(w)); assert 'Call in progress' in note(), 'pushed aside, it is lost'; panel(False); panel(); w = hang(); assert w, 'no way to end it after that'; ran = counts(); press(w, gone, name)
+    assert ran, 'the notification does not say how long the call has lasted'
+def counts(): return 'showChronometer=Boolean (true)' in note()
+def hold(name):
+    """An ordinary call of the phone comes and is taken: this one waits, its note says so and counts no longer. Afterwards it goes on."""
+    ring(name); panel(); press('Answer', talks, 'it runs'); panel(False); until('the clock runs', counts); adb('emu', 'gsm', 'call', '5550100')
+    try:
+        until('the phone itself rings', lambda: 'mCallState=1' in sh('dumpsys telephony.registry'), 20); time.sleep(2); sh('input keyevent 5')
+        until('the note says that it waits', lambda: 'On hold' in note() and not counts(), 25); panel(); shot('own-on-hold'); panel(False)
+    finally: adb('emu', 'gsm', 'cancel', '5550100', ok=False); time.sleep(4)
+    if 'On hold' in note(): e2e.callpage(A); shot('own-on-hold-page'); tap('Back to this call')
+    until('it goes on, with its clock', lambda: 'Call in progress' in note() and counts(), 25)
 def ringing():
-    rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)), ('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away), ('running', held))
+    rows(('heads-up answer', heads('Answer', talks)), ('heads-up decline', heads('Decline', gone)), ('panel answer', drawn('Answer', talks)), ('panel decline', drawn('Decline', gone)), ('pushed away', away), ('running', held), ('on hold', hold))
 
 def closed(): return re.search(r'(KeyguardShowing|mKeyguardShowing|showing)=true', sh('dumpsys activity activities | grep -i keyguard', ok=False)) is not None
 def open_up():
@@ -145,21 +155,24 @@ def waiting():
     panel(); shot('own-waiting'); ok = there('Decline', 5) or there('Expand', 2); panel(False); show('clear'); assert ok, 'no buttons'
 
 KINDS = ('one message', 'a long one', 'a photo', 'a group', 'nothing said', 'reaction', 'missed', 'missed, no name', 'reminder', 'not sent', 'a turn', 'location', 'sending', 'download', 'connection', 'locked', 'a full Drive')
+def kind(n, k, bad):
+    name = f'kind-{n:02}-' + re.sub('[^a-z]+', '-', k); show(k); shot(name + '-down'); panel(); shot(name + '-panel')
+    o = there('Expand', 2)
+    if o: touch(o); time.sleep(1.2); shot(name + '-large')
+    said = [bare(x[0]) for x in seen() if x[0]]
+    if k in ('reminder', 'location', 'download'):
+        for w in {'reminder': ('Done', 'In 10 minutes')}.get(k, ('Stop',)):
+            if said.count(w) != 1: bad.append(f'{k}: {w} stands there {said.count(w)} times')
+        b = there('Done' if k == 'reminder' else 'Stop', 3)
+        if b:
+            touch(b); time.sleep(3); top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False)
+            if B not in top: bad.append(f'{k}: its button does nothing')
+            sh('input keyevent 3')
+    panel(False); show('clear')
 def kinds():
     """Every kind as it comes down, small and large in the panel; and the app's own buttons answer to a touch there."""
     sh('input keyevent 3'); bad = []
     for n, k in enumerate(KINDS):
-        name = f'kind-{n:02}-' + re.sub('[^a-z]+', '-', k); show(k); shot(name + '-down'); panel(); shot(name + '-panel')
-        o = there('Expand', 2)
-        if o: touch(o); time.sleep(1.2); shot(name + '-large')
-        said = [bare(x[0]) for x in seen() if x[0]]
-        if k in ('reminder', 'location', 'download'):
-            for w in {'reminder': ('Done', 'In 10 minutes')}.get(k, ('Stop',)):
-                if said.count(w) != 1: bad.append(f'{k}: {w} stands there {said.count(w)} times')
-            b = there('Done' if k == 'reminder' else 'Stop', 3)
-            if b:
-                touch(b); time.sleep(3); top = sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'", ok=False)
-                if B not in top: bad.append(f'{k}: its button does nothing')
-                sh('input keyevent 3')
-        panel(False); show('clear')
+        try: kind(n, k, bad)
+        except Exception as x: bad.append(f'{k}: {str(x)[:200]}'); panel(False)
     assert not bad, bad

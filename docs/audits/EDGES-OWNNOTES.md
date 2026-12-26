@@ -59,7 +59,7 @@ A row is closed by the named test, by a step on the virtual phone (`shade:...`),
 | Case | What happens now | Verdict | What was done |
 |---|---|---|---|
 | Second call while one runs, Android 12 and later | Android refused the note; nobody saw it outside the page of the call | wrong | repaired: `androidTakesTheNoteOfASecondCall`, `shade:waiting` |
-| Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp` |
+| Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp`, `shade:ringing` |
 | Both begin to hear each other after the note was made | the note never showed how long the call lasts | wrong | repaired: `theNoteOfTheCallHearsOfItsClockAndOfAHold`, `shade:ringing` |
 | Answered call whose note is made once more | is not announced again as one that rings | right | `shade:ringing` |
 | Rings for a while, nobody touches it | it stays over the other app | right | `shade:ringing` |
