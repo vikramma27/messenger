@@ -7,6 +7,7 @@ from emu import sh, see, tap, words, find, back, nodes
 
 TONES = {1: 500, 2: 820}
 LONG = int(os.environ.get('LONG', '120'))
+QUIET = 'quiet' in os.environ.get('STEPS', '') # phones without a microphone and a loudspeaker, as in all other runs: everything but the voices
 FOLDER = f'/sdcard/Documents/{e2e.APP}/Recordings'
 seen = {}
 
@@ -119,7 +120,7 @@ def file(name='saved', least=0.8):
     print('HEARD', name, json.dumps(dict(seconds=round(s, 1), own=one, other=other, of=len(q), own_loud=loud(0), other_loud=loud(1), megabytes_an_hour=round(int(info['format']['size']) / s * 3600 / 1e6, 1))), flush=True)
     if any('width' in x for x in info['streams']):
         for at in (2, s / 2, s - 3): subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-ss', str(at), '-i', p, '-frames:v', '1', f'{emu.OUT}{name}-{int(at)}.png'], check=True)
-    assert one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
+    assert QUIET or one > len(q) * .15 and other > len(q) * .15, 'one of the voices is missing'
     sh(f"rm '/sdcard/Download/{f}'"); return s
 def cut():
     """The app is killed in the middle of a recorded call. At its next start everything up to then is there."""
