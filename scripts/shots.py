@@ -25,6 +25,7 @@ PAGES = {
     "call": ["calls/CallScreen.kt", "calls/Cords.kt"],
     "table": ["calls/TableRoom.kt", "calls/TableCall.kt", "games/Homeward.kt"],
     "homeward": ["games/Homeward.kt", "games/Stage.kt"],
+    "beadfall": ["games/Beadfall.kt", "games/Stage.kt"],
     "shades": ["games/Shades.kt", "games/Stage.kt"],
     "hushword": ["games/FourWords.kt", "games/Stage.kt"],
     "rosewood": ["games/Rosewood.kt", "games/RosewoodArt.kt", "games/Stage.kt"],

@@ -162,7 +162,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 .film .none { height: 330svh; }
 .film .say { height: 430svh; }
 .film .reel { height: 980svh; }
-.film .parade { height: 620svh; }
+.film .parade { height: 668svh; }
 .film .finale { height: 190svh; }
 
 /* Overture: the name hangs on the thread */
@@ -215,11 +215,13 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 
 /* The games come by like flags on a line */
 .film .line-of-flags { position: absolute; left: 0; top: 0; flex-wrap: nowrap; gap: 0; will-change: transform; }
-.film .flag { flex: none; width: clamp(236px, 25vw, 372px); display: grid; justify-items: center; transform-origin: 50% 0; will-change: transform; }
+.film .flag { --w: clamp(236px, 25vw, 372px); flex: none; width: var(--w); display: grid; justify-items: center; transform-origin: 50% 0; will-change: transform; }
 .film .cloth-of { width: 84%; height: min(50svh, 440px); padding: 9% 9% 7%; clip-path: polygon(0 0, 100% 0, 100% 97%, 87.500% 100%, 75% 97%, 62.500% 100%, 50% 97%, 37.500% 100%, 25% 97%, 12.500% 100%, 0 97%); }
 .film .cloth-of svg { width: min(76%, 25svh); height: auto; margin-bottom: auto; }
 .film .hung .cloth-of { padding: 0; }
 .film .hung img { height: 100%; object-fit: cover; object-position: top; }
+/* A board whose pieces lie low in the picture: where the flag is short, the picture hangs higher, so that the hem never cuts the pieces */
+.film .low img { object-position: 0 calc(var(--w) * -.84 * var(--up, 0)); }
 .film .parade .copy { position: absolute; left: var(--gut); right: var(--gut); bottom: max(11svh, 92px); margin: 0; }
 
 /* The credits: each line lights up as it passes the middle */
@@ -243,6 +245,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
   .film .shot .copy { left: var(--gut); top: 50%; width: min(44vw, 640px); }
   .film .device { height: min(78svh, 820px); right: 13vw; top: 11svh; }
   .film .cloth-of { height: min(46svh, 440px); }
+  .film .low { --up: .2136; }
   .film .parade .copy { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 5vw; align-items: end; }
   .film .parade .copy > * { margin: 0; }
   .film .parade .copy h2 { grid-row: 1 / 3; font-size: clamp(38px, 5.4vw, 84px); }
@@ -266,6 +269,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 }
 @media (max-height: 720px) and (max-aspect-ratio: 5/4) {
   .film .cloth-of { height: 36svh; }
+  .film .low { --up: .346; }
   .film .parade .copy { bottom: 82px; }
   .film .parade .copy h2 { font-size: 32px; }
   .film .overture .small { display: none; }
@@ -285,6 +289,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
   .film .shot .big, .film .parade .copy .big, .film .beat .big { font-size: 16px; }
   .film .parade .copy { bottom: 14px; right: 250px; }
   .film .cloth-of { height: 39svh; }
+  .film .low img { object-position: 0 calc(38svh - var(--w) * 1.2264); }
   .film .cloth-of i { display: none; }
   .film .line { top: 66svh; font-size: 44px; }
   .film .finale h2 { font-size: 34px; }
