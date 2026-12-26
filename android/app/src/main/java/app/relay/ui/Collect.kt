@@ -428,6 +428,7 @@ fun ForwardPage(guids: List<String>) {
     val all by produceState<List<Message>?>(null) { value = a.engine.tx { guids.mapNotNull { message(it) }.filter { !it.deleted }.sortedBy { it.at } } }
     val kept = rememberKept("forward/" + guids.joinToString(","), kotlinx.serialization.builtins.SetSerializer(kotlinx.serialization.serializer<String>())) { emptySet() }
     var picked by kept::value
+    val own = rememberKept("forward-words/" + guids.joinToString(","), kotlinx.serialization.serializer<String>()) { "" }
     var getting by remember { mutableIntStateOf(-1) } // files still on their way; -1: not sending
     val list = all
     LaunchedEffect(list) { if (list?.isEmpty() == true) nav.back() }
@@ -436,13 +437,13 @@ fun ForwardPage(guids: List<String>) {
         ChatTicks(picked, 10, Modifier.weight(1f)) { picked = it }
         Column(Modifier.fillMaxWidth().background(Ui.c.surface).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             if (getting > 0) Say("Getting ${plural(getting, "file")} from the chat first…", Type.caption, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Ui.c.text2)
-            Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", Modifier.fillMaxWidth(), enabled = picked.isNotEmpty() && list != null, busy = getting >= 0) {
+            ForwardLine(own.value, { if (it.length > app.relay.core.Chats.MAX_TEXT) a.say("This is as long as a message can be."); own.value = it.take(app.relay.core.Chats.MAX_TEXT) }) { m -> Button(if (picked.size > 1) "Forward to ${picked.size} chats" else "Forward", m, enabled = picked.isNotEmpty() && list != null, busy = getting >= 0) {
                 if (getting >= 0) return@Button
                 val to = picked.toList(); val here = Page.Forward(guids)
                 getting = 0
                 a.run {
                     try {
-                        val r = chats.forward(list!!, to) { getting = it }
+                        val r = chats.forward(list!!, to, own.value) { getting = it }
                         val missing = forwardWords(r)
                         val refused = if (r.refused == 0) null else if (r.refused == to.size) "You are no longer in ${if (to.size == 1) "this chat" else "these chats"} or connected, so nothing went." else "${plural(r.refused, "chat")} could not take it: you are no longer in it or connected."
                         if (r.sent == 0) return@run say(refused ?: missing ?: "Nothing could be forwarded.")
@@ -450,10 +451,16 @@ fun ForwardPage(guids: List<String>) {
                         say(refused ?: missing ?: if (to.size == 1) "Forwarded" else "Forwarded to ${to.size} chats")
                     } finally { getting = -1 }
                 }
-            }
+            } }
         }
     }
 }
+
+/** A line of one's own that goes before what is forwarded, over the button; beside it where a phone lies down, so that the chats keep their room. */
+@Composable
+private fun ForwardLine(words: String, onWords: (String) -> Unit, button: @Composable (Modifier) -> Unit) =
+    if (low()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Field(words, onWords, "", Modifier.weight(1f), "Add a line of your own", single = false, lines = 1); button(Modifier.weight(0.7f)) }
+    else { Field(words, onWords, "", hint = "Add a line of your own", single = false, lines = 3); button(Modifier.fillMaxWidth()) }
 
 /** What forwarding left out, in plain words; null when everything went. */
 fun forwardWords(r: app.relay.core.Chats.Forwarded): String? {

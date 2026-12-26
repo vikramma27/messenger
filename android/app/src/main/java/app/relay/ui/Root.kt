@@ -87,7 +87,7 @@ fun room(): Room {
 
 /** A phone that lies down: often as broad as a tablet, but too low for a game beside a list. */
 @Composable
-private fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+internal fun low() = with(androidx.compose.ui.platform.LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
 
 @Composable
 fun Root(host: MainActivity, state: Graph.State) {

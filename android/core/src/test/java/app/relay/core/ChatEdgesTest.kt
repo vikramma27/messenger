@@ -104,6 +104,26 @@ class ChatEdgesTest {
         assertEquals("the deleted one is not sent again", listOf("this one stays", "this one stays"), a.text(b.id).filter { !it.deleted }.map { it.body })
     }
 
+    /** A line of one's own goes before what is passed on, to each chat, as a message of its own: the forwarded words stay as they were written. */
+    @Test fun ownWordsGoBeforeWhatIsForwarded() = runBlocking {
+        val (a, b) = pair()
+        val c = person("Contact", "contact_one"); befriend(a, c)
+        val g = b.e.chats.send(a.id, "The boat goes at nine."); until("it arrives") { a.e.dao.message(g) != null }
+        val m = listOf(a.e.dao.message(g)!!)
+        val r = a.e.chats.forward(m, listOf(b.id, c.id), "  Shall we?  ")
+        assertEquals("the own line is not counted as forwarded", 1, r.sent)
+        until("both have both") { listOf(b, c).all { it.text(a.id).takeLast(2).map { x -> x.body } == listOf("Shall we?", "The boat goes at nine.") } }
+        assertEquals("only what was passed on says so", listOf(0, 1), c.text(a.id).takeLast(2).map { it.forwarded })
+        // Nothing to pass on: then no lonely line goes either. And a chat that takes nothing gets neither.
+        val empty = a.e.chats.send(b.id, "gone soon"); a.e.chats.delete(listOf(a.e.dao.message(empty)!!), everywhere = true)
+        val before = a.text(c.id).size
+        assertEquals(0, a.e.chats.forward(listOf(a.e.dao.message(empty)!!), listOf(c.id), "Look").sent); assertEquals(before, a.text(c.id).size)
+        a.e.tx { put(contact(c.id)!!.copy(bond = Bond.STRANGER)) }
+        assertEquals(1, a.e.chats.forward(m, listOf(c.id), "Look").refused); assertEquals(before, a.text(c.id).size)
+        // As long as a message can be, not longer.
+        a.e.chats.forward(m, listOf(b.id), "x".repeat(Chats.MAX_TEXT + 5)); assertEquals(Chats.MAX_TEXT, a.text(b.id).dropLast(1).last().body.length)
+    }
+
     @Test fun aPlannedMessageChangedAfterItWentSaysSo() = runBlocking {
         val (a, b) = pair()
         val link = LinkCard("https://example.com/a", "A page")
