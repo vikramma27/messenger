@@ -116,28 +116,43 @@
         android:maxHeight="112dp"
         android:visibility="gone" />
 
+    <FrameLayout
+        android:id="@+id/woven_air"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/woven_bar"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="8dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="4dp"
         android:progressDrawable="@drawable/woven_bar"
         android:visibility="gone" />
 
     <ImageView
         android:id="@+id/woven_way"
         android:layout_width="match_parent"
-        android:layout_height="8dp"
-        android:layout_marginTop="8dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="4dp"
         android:importantForAccessibility="no"
         android:src="@drawable/woven_way"
         android:visibility="gone" />
 
+    <FrameLayout
+        android:id="@+id/woven_room"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:visibility="gone" />
+
+    <!-- The edge of the first button stands under the edge of the face: the room around each button is taken back at both ends. -->
     <LinearLayout
         android:id="@+id/woven_presses"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="-4dp"
+        android:layout_marginStart="-4dp"
         android:orientation="horizontal"
         android:visibility="gone" />
 </LinearLayout>

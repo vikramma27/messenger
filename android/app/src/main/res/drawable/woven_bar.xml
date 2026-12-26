@@ -11,8 +11,8 @@
     <item android:id="@android:id/progress" android:gravity="center_vertical">
         <clip>
             <shape>
-                <size android:height="6dp" />
-                <corners android:radius="3dp" />
+                <size android:height="4dp" />
+                <corners android:radius="2dp" />
                 <solid android:color="@color/dye_woad" />
             </shape>
         </clip>

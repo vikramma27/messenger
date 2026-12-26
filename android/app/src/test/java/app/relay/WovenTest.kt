@@ -114,7 +114,9 @@ class WovenTest {
         assertNotNull(Drawn.name(bench, "Host", 200)); assertNotNull("Tamil", Drawn.name(bench, "வணக்கம்", 200)); assertNotNull("from the right", Drawn.name(bench, "שלום", 200))
         assertNull("a picture keeps its colours", Drawn.name(bench, "Host reacted 👍", 200)); assertNull(Drawn.name(bench, "  ", 200))
         val long = Drawn.name(bench, "Everybody who wants to walk around the lake on Sunday", 150)!!
-        assertTrue("${long.width}", long.width <= 150 * bench.resources.displayMetrics.density + 3)
+        assertTrue("${long.picture.width}", long.picture.width <= 150 * bench.resources.displayMetrics.density + 3); assertTrue("a name ends in dots", !long.whole && long.lines == 1)
+        // What the app itself says is never cut, also on a narrow phone: "A scheduled message was ..." would say the opposite.
+        for (t in listOf("A scheduled message was not sent", "Downloading the assistant's model", "This phone was signed out", "Your answer was not sent", "Location sharing has stopped")) Drawn.name(bench, t, 128, 2)!!.let { assertTrue("$t: ${it.lines} lines, whole ${it.whole}", it.whole) }
         val n = notes.base(Notifier.QUIET, "Host reacted 👍", "Dinner at eight").build()
         assertEquals(listOf("Host reacted 👍", "Dinner at eight"), n.contentView.open(bench).said())
     }

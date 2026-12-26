@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 40 dp to see, 48 dp to touch. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/cloth_line">
-    <item android:bottom="4dp" android:top="4dp">
+    <item android:bottom="2dp" android:top="6dp">
         <shape>
             <corners android:radius="14dp" />
             <solid android:color="@color/cloth_ink" />

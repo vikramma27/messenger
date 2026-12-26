@@ -536,7 +536,7 @@ class Notifier(private val graph: Graph) {
 
     /** Every notification of the app begins here: its sign, its colour and its look, and what it is about. */
     fun plain(channel: String, title: CharSequence, sign: Int? = null): Woven {
-        val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND -> R.drawable.ic_alarm to 1; else -> R.drawable.mark to 0 }
+        val (glyph, dye) = when (channel) { MISSED -> R.drawable.ic_call_missed to 0; GAMES -> R.drawable.ic_casino to 6; REMIND, Rings.CHANNEL -> R.drawable.ic_alarm to 1; CONNECTION -> R.drawable.ic_sync to 0; ONGOING -> R.drawable.mark to 0; else -> R.drawable.ic_chat_bubble_fill to 0 }
         val b = Woven(app, channel).of(dye).sign(sign ?: glyph).setContentTitle(title)
         b.setSmallIcon(R.drawable.mark)
         return b
