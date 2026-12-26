@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
@@ -68,7 +67,8 @@ class WhenTest {
     @After fun tearDown() { TimeZone.setDefault(zone0); Cal.held = null; Daylight.held = null; other?.close(); app.phone.close(); relay.close() }
 
     private fun go(p: Page) { rule.runOnUiThread { rule.activity.nav!!.home(); rule.activity.nav!!.go(p) }; rule.waitForIdle() }
-    private fun back() { rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
+    /** Back goes to the window in front, which is the sheet. */
+    private fun back() { rule.runOnUiThread { (org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
     private fun contact(): Phone = other ?: rule.work { relay.join("Contact", "contact_one") }.also { p -> other = p; rule.work { befriend(app.phone, p) } }
     private fun next() = rule.work { e.tx { nextReminder() } }
     /** A new reminder, up to the question when. */
@@ -192,7 +192,8 @@ class WhenTest {
         rule.write("Day", "${then.dayOfMonth}"); rule.write("Month", "${then.monthValue}"); rule.write("Year", "${then.year}"); rule.write("Hour", "23"); rule.write("Minute", "7")
         rule.tap("Send ${named(if (then.year == LocalDate.now().year) "EEEdMMM" else "EEEdMMMyyyy", then)}")
         rule.gone("Type it"); rule.gone("Type a time")
-        rule.work { until("it waits") { e.tx { dueLater(at(then, 23, 7)) }.size == 1 && e.tx { dueLater(at(then, 23, 7) - 1) }.isEmpty() } }
+        val due = at(then, 23, 7) // messages are timed by the common clock, which may be some moments off this one
+        rule.work { until("it waits") { e.tx { dueLater(due + 5_000) }.size == 1 } }; assertTrue(rule.work { e.tx { dueLater(due - 5_000) } }.isEmpty())
     }
 
     // ---- the clock of this phone

@@ -247,7 +247,7 @@ private fun Choosing(title: String, startDay: LocalDate?, startTime: Int?, from:
         val go: @Composable (Modifier) -> Unit = { m -> Button(said, m, enabled = wrong == null, icon = if (wrong != null) null else if (startTime != null) R.drawable.ic_schedule else R.drawable.ic_event) { take() } }
         val month: @Composable (Modifier) -> Unit = { m -> MonthCloth(shown, least, today, row, m) { day = it.toEpochDay() } }
         val cords: @Composable (Dp, Modifier) -> Unit = { high, m -> ClockCloth(time, whole, high, m) { time = it } }
-        if (beside) Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 16.dp, bottom = 6.dp)) {
+        if (beside) Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 16.dp, bottom = 14.dp)) {
             month(Modifier.weight(1.12f))
             Column(Modifier.weight(1f).padding(top = if (low) 0.dp else 4.dp), Arrangement.spacedBy(if (low) 8.dp else 14.dp)) {
                 head()
@@ -315,7 +315,7 @@ private fun MonthCloth(chosen: LocalDate, least: LocalDate, today: LocalDate, ro
     fun turn(by: Int) { val to = (pager.targetPage + by).coerceIn(0, pages - 1); scope.launch { if (still) pager.scrollToPage(to) else pager.animateScrollToPage(to, animationSpec = Motion.page()) } }
     val wide = maxWidth - SIDE * 2; val locale = LocalConfiguration.current.locales[0] // follows the phone's language while the sheet is open
     val say = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMMyyyy"), locale) }
-    HorizontalPager(pager, Modifier.fillMaxWidth(), PaddingValues(horizontal = SIDE), pageSpacing = SIDE + 6.dp) { p ->
+    HorizontalPager(pager, Modifier.fillMaxWidth(), PaddingValues(horizontal = SIDE), pageSpacing = SIDE + 14.dp) { p ->
         val n = from + p
         Month(YearMonth.of(n / 12, n % 12 + 1), chosen, least, today, row, wide, say, Modifier.graphicsLayer {
             if (still) return@graphicsLayer
@@ -352,9 +352,9 @@ private fun Month(month: YearMonth, chosen: LocalDate, least: LocalDate, today: 
             for (d in 1..n) {
                 val o = w.at(d) + Offset(0f, down)
                 if (d <= gone) for (s in 0..1) { val x = 2.6.dp.toPx(); val y = if (s == 0) x else -x; drawLine(pale, o - Offset(x, y), o + Offset(x, y), 1.4.dp.toPx(), StrokeCap.Round, alpha = 0.8f) } // over: crossed out with two stitches
-                else drawLine(dye.onCloth, o - Offset(5.dp.toPx(), 0f), o + Offset(5.dp.toPx(), 0f), 2.dp.toPx(), StrokeCap.Round, alpha = 0.6f)
+                else if (d != now) drawLine(dye.onCloth, o - Offset(5.dp.toPx(), 0f), o + Offset(5.dp.toPx(), 0f), 2.dp.toPx(), StrokeCap.Round, alpha = 0.6f)
             }
-            if (now > 0) drawCircle(dye.onCloth, w.r * 0.95f, w.at(now), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.5.dp.toPx()))))
+            if (now > 0) drawCircle(dye.onCloth, w.r * 0.86f, w.at(now), style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.5.dp.toPx()))))
         })
         SewnOn(on, lead, row, dye, still)
         Column(Modifier.fillMaxWidth().padding(horizontal = EDGE).selectableGroup()) {
