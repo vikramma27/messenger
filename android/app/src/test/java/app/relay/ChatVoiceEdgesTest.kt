@@ -21,6 +21,8 @@ import app.relay.core.until
 import app.relay.ui.Recorder
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.graphics.toArgb
+import app.relay.ui.Day
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -66,9 +68,9 @@ class ChatVoiceEdgesTest {
         val key = rule.onNode(hasContentDescription("Record a voice message")).fetchSemanticsNode().boundsInRoot
         rule.onNode(hasContentDescription("Record a voice message")).performTouchInput { down(center) }
         rule.see("Lock")
-        val f = "build/shots/chat-way-to-lock.png"; com.github.takahirom.roborazzi.captureScreenRoboImage(f)
+        val f = "build/shots/chat-way-to-lock.png"; captureScreenRoboImage(f)
         val b = android.graphics.BitmapFactory.decodeFile(f); val d = rule.density.density
-        for (up in listOf(24, 40, 56)) assertEquals("$up dp above the key, beside the line", Integer.toHexString(app.relay.ui.Day.surface.toArgb()), Integer.toHexString(b.getPixel((key.center.x + 10 * d).toInt(), (key.top - up * d).toInt())))
+        for (up in listOf(24, 40, 56)) assertEquals("$up dp above the key, beside the line", Integer.toHexString(Day.surface.toArgb()), Integer.toHexString(b.getPixel((key.center.x + 10 * d).toInt(), (key.top - up * d).toInt())))
         rule.runOnUiThread { voice.stop() }
     }
 
