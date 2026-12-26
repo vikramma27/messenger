@@ -74,7 +74,7 @@ internal fun ByteArrayOutputStream.num(x: Int) = num(x.toLong())
  * then records: kind, number, length; a random nonce, the contents under AES-256-GCM, its mark. File, kind, number and length are
  * signed along, so a record cannot be changed, moved or taken out without being noticed. The last record says where the index is.
  */
-class Reel private constructor(private val ch: Disk, private val key: ByteArray, val id: ByteArray) {
+class Reel private constructor(private val ch: Disk, private val key: ByteArray, val id: ByteArray) : java.io.Closeable {
     var meta: Meta? = null; private set
     var pieces: List<Piece> = emptyList(); private set
     var tracks: List<Track> = emptyList(); private set
@@ -86,7 +86,7 @@ class Reel private constructor(private val ch: Disk, private val key: ByteArray,
     fun body(p: Piece): ByteArray = try { val x = record(ch, key, id, p.at, p.seq, DATA); val r = Reader(x); val h = r.int(); x.copyOfRange(r.at + h, x.size).also { if (it.size != p.body) throw IOException("piece") } }
         catch (_: GeneralSecurityException) { damaged++; ByteArray(p.body) } catch (_: IOException) { if (!ch.isOpen) throw IOException("closed"); damaged++; ByteArray(p.body) }
 
-    fun close() = ch.close()
+    override fun close() = ch.close()
 
     /** Adds what changed at the end: a name, a note, a star, or a new recovery key. */
     fun add(m: Meta? = null, recovery: String? = null) {
