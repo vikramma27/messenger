@@ -15,12 +15,16 @@ import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.FileKind
@@ -31,6 +35,8 @@ import app.relay.core.join
 import app.relay.ui.Page
 import app.relay.ui.PhoneBook
 import app.relay.ui.PhonePictures
+import app.relay.ui.Shot
+import app.relay.ui.Thumbs
 import app.relay.ui.Ways
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -218,6 +224,27 @@ class GalleryTest {
         assertEquals(10_000, rule.work { var n = 0; PhonePictures.read(app, true) { n = it.all.size }; n })
     }
 
+    /** Far down among very many: a picture that arrives meanwhile, or a new start of the page, must not throw away what is chosen there, nor the place. */
+    @Test fun aNewPictureLeavesTheChosenOneAndThePlaceAmongTenThousand() {
+        for (i in 10L..10_000L) shelf.rows += PhoneShelf.Row(i, 1, 320, "Camera", 0)
+        allowPhotos(); gallery(); rule.holds("pictures are there") { count() > 6 }
+        rule.holds("all of them") { runCatching { rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("Photo, ", substring = true))).performScrollToIndex(5_000) }.isSuccess }
+        pictures()[4].performClick(); rule.see("1 of 20"); val before = days()
+        fun same(what: String) { rule.see("1 of 20"); val now = days(); assertTrue("$what: $before were seen, and now $now", now.count { it in before } >= 6) }
+        val reads = shelf.lists.get(); shelf.put(10_001, 400, "Camera"); app.contentResolver.notifyChange(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, null)
+        rule.holds("the phone was asked again") { shelf.lists.get() > reads }; Thread.sleep(1_500); rule.waitForIdle()
+        same("a new picture")
+        rule.activityRule.scenario.recreate(); rule.waitForIdle(); Thread.sleep(1_500); rule.waitForIdle()
+        same("a new start")
+    }
+    private fun days() = pictures().fetchSemanticsNodes(false).map { it.config[SemanticsProperties.ContentDescription].first() }
+
+    /** The phone is turned while a small picture is still on its way: the threads that make them are gone, and nothing falls over. */
+    @Test fun aSmallPictureAskedForTooLateIsNoCrash() {
+        val t = Thumbs(app, 200); t.close()
+        assertNull(rule.work { t.get(Shot(9, false, 0, 0, 0)) })
+    }
+
     // ---- at night, on a small phone, with large text
 
     @Test fun howItLooks() {
@@ -252,7 +279,7 @@ class GalleryTest {
         rule.see("Check before sending"); rule.see("+1 555 0102")
         assertFalse("nothing goes before Send", e.dao.latest(other.id, 10).any { it.message.mine && "555" in it.message.extra })
         rule.tap("Back"); rule.see("Your address book")
-        assertEquals("the same number of two accounts stands there once", listOf(2, 1), PhoneBook.read(app).map { it.numbers.size })
+        assertEquals("the same number of two accounts stands there once", listOf("Guest 2", "Player 1", "Contact 1", "Local User 1"), PhoneBook.read(app).map { "${it.name} ${it.numbers.size}" })
     }
 
     @Test fun whoKeepsTheAddressBookClosedGetsAndroidsWindow() {
@@ -267,6 +294,7 @@ class PhoneShelf : ContentProvider() {
     class Row(val id: Long, val type: Int, val width: Int, val folder: String, val millis: Long)
     val rows = java.util.Collections.synchronizedList(ArrayList<Row>())
     val made = AtomicInteger()
+    /** How often the whole list was asked for. */ val lists = AtomicInteger()
     lateinit var dir: File
     /** Holds back whoever weighs a photo, until a test lets go. */ @Volatile var gate: java.util.concurrent.CountDownLatch? = null
     fun put(id: Long, width: Int, folder: String) { rows += Row(id, 1, width, folder, 0); file(width) }
@@ -274,7 +302,7 @@ class PhoneShelf : ContentProvider() {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) }
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor {
-        val id = uri.lastPathSegment?.toLongOrNull()
+        val id = uri.lastPathSegment?.toLongOrNull(); if (id == null) lists.incrementAndGet()
         val cols = projection ?: arrayOf("_id"); val c = MatrixCursor(cols)
         val films = selection == null || "3" in selection
         synchronized(rows) { rows.sortedByDescending { it.id } }.filter { (id == null || it.id == id) && (films || it.type == 1) }.forEach { r ->
@@ -299,6 +327,7 @@ class PhoneNames : ContentProvider() {
     override fun onCreate() = true
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor = MatrixCursor(projection ?: arrayOf("lookup", "display_name", "data1")).apply {
         addRow(arrayOf("k1", "Guest", "+1 555 0100")); addRow(arrayOf("k1", "Guest", "+15550100")); addRow(arrayOf("k1", "Guest", "+1 555 0102")); addRow(arrayOf("k2", "Player", "+1 555 0177")); addRow(arrayOf("k3", "Host", null))
+        addRow(arrayOf(null, "Contact", "+1 555 0190")); addRow(arrayOf("", "Local User", "+1 555 0191")) // just added: the phone has no key for them yet
     }
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
