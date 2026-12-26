@@ -174,7 +174,7 @@ private val holdSteps = listOf(true to 1f, true to 0.85f, false to 1f, false to 
 private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
     val p = Ui.c
     BoxWithConstraints(Modifier.fillMaxSize().clip(Shape.m).background(p.surface2).clickable(onClickLabel = "Open the call page", onClick = acts.page)) {
-        val beside = maxWidth > maxHeight * 1.7f // the way back stands beside the words where the place is low
+        val beside = maxWidth > maxHeight * 1.7f // where the place is low the way back stands beside the words, and what everybody has below them, over the whole width
         val d = LocalDensity.current
         var step by remember(maxWidth, maxHeight, d.fontScale, cards.size) { mutableIntStateOf(0) }
         var fits by remember(maxWidth, maxHeight, d.fontScale, cards.size) { mutableStateOf(false) }
@@ -193,18 +193,20 @@ private fun OnHold(cards: List<RoomCard>, acts: RoomActs) {
             layout(all.width, all.height.coerceAtMost(k.maxHeight)) { all.place(0, 0) }
         }.drawWithContent { if (fits) drawContent() }
         val words: @Composable (Modifier, Alignment.Horizontal) -> Unit = { m, side ->
-            Column(m, Arrangement.spacedBy(4.dp), side) {
+            Column(m, Arrangement.spacedBy(2.dp), side) {
                 val lines = if (beside) TextAlign.Start else TextAlign.Center
                 Say("On\u00a0hold", Type.titleSmall, whole.semantics { liveRegion = LiveRegionMode.Polite }, p.text, align = lines)
                 if (sentence) Say("Another call is active. The game goes on.", Type.caption, color = p.text2, align = lines)
-                if (cards.isNotEmpty()) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp, side), Arrangement.spacedBy(4.dp)) { cards.forEach { Has(it, whole) } }
             }
         }
+        val points: @Composable (Alignment.Horizontal) -> Unit = { side -> if (cards.isNotEmpty()) FlowRow(Modifier, Arrangement.spacedBy(6.dp, side), Arrangement.spacedBy(4.dp)) { cards.forEach { Has(it, whole) } } }
         val back: @Composable () -> Unit = { Button("Back to this call", kind = Btn.TONAL, small = true, onClick = acts.resume) }
         CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale * scale), LocalLetters provides d.fontScale * scale) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp), Alignment.Center) {
-                if (beside) Row(measured.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { words(Modifier.weight(1f), Alignment.Start); back() }
-                else Column(measured.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { words(Modifier, Alignment.CenterHorizontally); back() }
+            Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 2.dp), Alignment.Center) {
+                if (beside) Column(measured.fillMaxWidth(), Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { words(Modifier.weight(1f), Alignment.Start); back() }
+                    points(Alignment.Start)
+                } else Column(measured.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { words(Modifier, Alignment.CenterHorizontally); points(Alignment.CenterHorizontally); back() }
             }
         }
     }

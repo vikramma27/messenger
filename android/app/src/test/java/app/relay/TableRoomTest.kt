@@ -355,7 +355,9 @@ class TableRoomTest {
             // Four in the call, and all of them or only two sit at the table: what those at the table have, and nobody else is named.
             if (people == 4) assertEquals("$what: what each at the table has: ${told()}", names.take(t.seats.orEmpty().size).toSet(), told().map { it.substringBefore(": ") }.filter { it in names }.toSet())
             val way = texts.first { words(it) == "Back to this call" }.boundsInRoot; val said = texts.first { words(it) == "On hold" }.boundsInRoot; val far = rule.density.density
-            assertTrue("$what: the words and the way back stand together", maxOf(way.right, said.right) - minOf(way.left, said.left) <= 440 * far && way.top - said.bottom <= 160 * far)
+            assertTrue("$what: the words and the way back stand together", maxOf(way.right, said.right) - minOf(way.left, said.left) <= 440 * far)
+            val above = texts.map { it.boundsInRoot }.filter { it.bottom <= way.top }.maxOfOrNull { it.bottom } ?: way.top // the sentence and what everybody has may stand between them, but no empty place
+            assertTrue("$what: ${(way.top - above) / far} dp of nothing above the way back", way.top - above <= 40 * far)
             for (n in notes) assertTrue("$what: \"$n\" is told nowhere: ${told()}", n in told())
             for ((i, a) in texts.withIndex()) {
                 val at = a.boundsInRoot; val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { a.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.single()
