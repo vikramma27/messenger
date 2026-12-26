@@ -67,3 +67,26 @@ def cost():
     def flings():
         for _ in range(4): emu.swipe(540, 700, 540, 1900, 120); time.sleep(.4); emu.swipe(540, 1900, 540, 700, 120); time.sleep(.4)
     times('to compare: flings in this chat', flings)
+
+def shares(times=30):
+    """Texts shared from another app one after the other, as fast as measure:scroll once did it when two of nine never went out (run 51930244022).
+    Every tap tells what it was aimed at, and a text that is not in the chat afterwards tells what is there instead."""
+    lost = []
+    def aim(t):
+        seen = [n for n in emu.nodes() if t in (n[1], n[2])]
+        end = time.time() + 25
+        while not seen and time.time() < end: time.sleep(.4); seen = [n for n in emu.nodes() if t in (n[1], n[2])]
+        assert seen, f'not on screen: {t}. There is: {emu.words()}'
+        b = seen[-1][3]; sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}'); time.sleep(.5)
+        return f'{t} at {b}{"" if seen[-1][5] else " OFF"}' + (f' of {[n[3] for n in seen]}' if len(seen) > 1 else '')
+    for k in range(1, times + 1):
+        said = f'Number {k}. ' + 'We meet at the station and walk to the garden from there. ' * 6; t0 = time.time()
+        out = sh(f"am start -n {A}{e2e.MAIN} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{said}'").replace('\n', ' ')
+        see('Send to', 30); t1 = time.time(); one = aim('Contact'); time.sleep(.6); chosen = [w[:40] for w in emu.words()]; two = aim('Send'); t2 = time.time(); time.sleep(2.5)
+        there = any(f'Number {k}. ' in (w or '') for w in emu.words())
+        print(f'   {k}: page after {t1 - t0:.1f} s, sent after {t2 - t0:.1f} s; {one}; {"chosen" if "Chosen" in chosen else "NOT CHOSEN"}; {two}; {"in the chat" if there else "NOT IN THE CHAT"}', flush=True)
+        if not there:
+            shot(f'share-{k}'); print('      there is:', [w[:50] for w in emu.words()], '| before Send:', chosen, '|', out[-160:], flush=True); time.sleep(6)
+            late = any(f'Number {k}. ' in (w or '') for w in emu.words()); print('      six seconds later:', 'in the chat' if late else 'still not', flush=True)
+            if not late: lost.append(k)
+    assert not lost, f'never sent: {lost}'
