@@ -75,14 +75,15 @@ internal fun DrawScope.fill(f: Flat, to: Rect, alpha: Float = 1f) {
     drawContext.canvas.nativeCanvas.drawBitmap(f.picture, null as android.graphics.Rect?, room, faint(alpha))
 }
 
-private val part = android.graphics.Rect()
+private val part = android.graphics.Rect(); private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
 /** Only [high] of the picture's cloth is unrolled yet: its upper part, and at the end of that its lower edge, [edge] high, as it is. */
 internal fun DrawScope.rolled(f: Flat, high: Float, edge: Float) {
     val c = drawContext.canvas.nativeCanvas; val b = f.box; val k = f.picture.height / b.height; val less = (b.height - (high - b.top * 2)).coerceAtLeast(0f) // the box is as much larger below as it is above
+    if (less < 0.5f) return put(f)
     val upper = b.height - edge - less
     if (upper <= 0f) return fill(f, Rect(b.left, b.top, b.right, b.bottom - less))
-    part.set(0, 0, f.picture.width, (upper * k).toInt()); room.set(b.left, b.top, b.right, b.top + part.bottom / k); c.drawBitmap(f.picture, part, room, faint(1f))
-    val at = room.bottom; part.set(0, f.picture.height - (edge * k).toInt(), f.picture.width, f.picture.height); room.set(b.left, at, b.right, b.bottom - less); c.drawBitmap(f.picture, part, room, faint(1f))
+    part.set(0, 0, f.picture.width, (upper * k).toInt()); room.set(b.left, b.top, b.right, b.top + part.bottom / k); c.drawBitmap(f.picture, part, room, plain)
+    val at = room.bottom - 1f; part.set(0, f.picture.height - (edge * k).toInt(), f.picture.width, f.picture.height); room.set(b.left, at, b.right, b.bottom - less); c.drawBitmap(f.picture, part, room, plain) // the two lie over each other by one pixel, with hard edges: no line is seen between them
 }
 
 /** The soft shadow of [form]: its picture is coarse, since nothing in it is sharp. */
@@ -113,15 +114,27 @@ internal class Strand(val cells: Int = 72) {
         val all = long.coerceAtLeast(1f); val step = maxOf(f.box.width * big, all + run) / cells; val half = f.box.height / 2 * big
         for (i in 0..cells) {
             val s = (i * step - run).coerceIn(0f, all) // what is over at both ends has no length and is not seen
-            val p = way(s); val a = way((s - 3f).coerceAtLeast(0f)); val b = way((s + 3f).coerceAtMost(all))
+            val p = way(s); val a = way((s - step).coerceAtLeast(0f)); val b = way((s + step).coerceAtMost(all)) // over a whole piece to both sides: in a narrow bend its edges do not cross
             val dx = b.x - a.x; val dy = b.y - a.y; val h = half * thick(s / all) / hypot(dx, dy).coerceAtLeast(0.001f)
             val k = (cells + 1) * 2 + i * 2
             v[i * 2] = p.x + dy * h; v[i * 2 + 1] = p.y - dx * h; v[k] = p.x - dy * h; v[k + 1] = p.y + dx * h
         }
     }
+    private val x = FloatArray(BITS + 1); private val y = FloatArray(BITS + 1); private val l = FloatArray(BITS + 1)
+    /** Lays [f] along the bow from [a] over [b] and [c] to [d]. Its length is measured, so that the yarn is nowhere pressed together or drawn out. */
+    fun bend(f: Flat, a: Offset, b: Offset, c: Offset, d: Offset, run: Float = 0f, big: Float = 1f, end: Float = 1f) {
+        for (i in 0..BITS) { val p = bow(a, b, c, d, i / BITS.toFloat()); x[i] = p.x; y[i] = p.y; l[i] = if (i == 0) 0f else l[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1]) }
+        lay(f, l[BITS], run, big, { mid(1f, end, it) }) { s ->
+            var i = 0; var o = BITS; while (o - i > 1) { val m = (i + o) / 2; if (l[m] <= s) i = m else o = m }
+            val k = if (l[o] > l[i]) ((s - l[i]) / (l[o] - l[i])).coerceIn(0f, 1f) else 0f
+            Offset(mid(x[i], x[o], k), mid(y[i], y[o], k))
+        }
+    }
+    /** The same over one point only. */
+    fun bend(f: Flat, a: Offset, b: Offset, c: Offset, run: Float = 0f, big: Float = 1f, end: Float = 1f) = bend(f, a, mid(a, b, 2 / 3f), mid(c, b, 2 / 3f), c, run, big, end)
+    private companion object { const val BITS = 48 }
     fun DrawScope.put(f: Flat, alpha: Float = 1f) { if (alpha > 0f) drawContext.canvas.nativeCanvas.drawBitmapMesh(f.picture, cells, 1, v, 0, null, 0, faint(alpha)) }
 }
-internal fun bow(a: Offset, b: Offset, c: Offset, u: Float): Offset { val v = 1 - u; return Offset(v * v * a.x + 2 * v * u * b.x + u * u * c.x, v * v * a.y + 2 * v * u * b.y + u * u * c.y) }
 internal fun bow(a: Offset, b: Offset, c: Offset, d: Offset, u: Float): Offset { val v = 1 - u; val p = v * v * v; val q = 3 * v * v * u; val r = 3 * v * u * u; val s = u * u * u; return Offset(p * a.x + q * b.x + r * c.x + s * d.x, p * a.y + q * b.y + r * c.y + s * d.y) }
 
 /** Yarn that was knitted and keeps its curls, with its shadow. After [curlLong] it looks the same again. */

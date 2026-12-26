@@ -115,8 +115,7 @@ internal class Unravel(private val layer: GraphicsLayer, private var at: Offset,
         val start = mid(from, Offset(side, from.y - 70.dp.toPx()), leave * leave)
         val out = Offset(mid(from.x, side, reach), mid(from.y, at.y - 150.dp.toPx() - 40.dp.toPx() * sin(t * 0.012f), reach))
         val bend = Offset(mid(start.x, size.width * 0.5f, reach * (1 - leave)), start.y + 150.dp.toPx() * reach * (0.7f + 0.3f * sin(t * 0.02f)) * (1 - leave))
-        val long = (bend - start).getDistance() + (out - bend).getDistance()
-        yarn.lay(curls, long, run = curlLong - t * 0.09f * 4.2.dp.toPx() % curlLong, thick = { 1f - 0.4f * it }) { bow(start, bend, out, it / long.coerceAtLeast(1f)) }; with(yarn) { put(curls) }
+        yarn.bend(curls, start, bend, out, run = curlLong - t * 0.09f * 4.2.dp.toPx() % curlLong, end = 0.6f); with(yarn) { put(curls) }
     }
 }
 
@@ -132,8 +131,8 @@ internal class Reweave(private val old: GraphicsLayer, private val at: Offset, p
         drawLine(p.dye.solid, Offset(at.x, at.y + y), Offset(at.x + w, at.y + y), 3.dp.toPx(), StrokeCap.Round, alpha = a)
         val tip = Offset(x, at.y + y); val turn = 62f * cos(t / LONG * 5 * PI.toFloat())
         val from = Offset(if (mine) at.x + w * 0.2f else at.x + w * 0.8f, at.y + y + 4.dp.toPx()); val bend = Offset(size.width / 2, at.y + y + 90.dp.toPx()); val out = Offset(if (mine) -20f else size.width + 20f, at.y + y + 30.dp.toPx())
-        val long = (bend - from).getDistance() + (out - bend).getDistance(); val curls = s.once(listOf("yarn", p.c.text3)) { curlyYarn(p.c.text3) }
-        yarn.lay(curls, long, run = (curlLong - t * 0.11f * 4.2.dp.toPx() % curlLong) * 0.7f, big = 0.7f, thick = { 1f - 0.4f * it }) { bow(from, bend, out, it / long.coerceAtLeast(1f)) }; with(yarn) { put(curls, a * 0.9f) }
+        val curls = s.once(listOf("yarn", p.c.text3)) { curlyYarn(p.c.text3) }
+        yarn.bend(curls, from, bend, out, run = (curlLong - t * 0.11f * 4.2.dp.toPx() % curlLong) * 0.7f, big = 0.7f, end = 0.6f); with(yarn) { put(curls, a * 0.9f) }
         needle(s, tip, turn, 92.dp.toPx(), if (p.c.dark) Color(0xFFE6E2DA) else Color(0xFF8D8A84), p.dye.solid, a)
     }
     companion object { const val LONG = 460f }

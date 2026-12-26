@@ -130,11 +130,10 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
         fill(dark, Rect(l.x - 0.2f * w, l.y - 0.05f * w + under, r.x + 0.2f * w, l.y + deep * 1.15f + under), 0.30f * a)
         line.rewind(); line.moveTo(l.x, l.y); line.quadraticTo(c.x, c.y, r.x, r.y); line.cubicTo(r1.x, r1.y, l1.x, l1.y, l.x, l.y); line.close(); drawPath(line, Color(0xFF4A120D), a)
         line.rewind(); line.moveTo(l.x + w * 0.10f, l.y + w * 0.03f); line.quadraticTo(m.x, m.y + w * 0.22f, r.x - w * 0.10f, r.y + w * 0.03f); line.quadraticTo(m.x, m.y + w * 0.52f, l.x + w * 0.10f, l.y + w * 0.03f); line.close(); drawPath(line, Color(0xFFF6EFE2), a)
-        fun rope(a0: Offset, b0: Offset, c0: Offset, big: Float) { val long = ((c0 - a0).getDistance() + (b0 - a0).getDistance() + (c0 - b0).getDistance()) / 2; yarn.lay(gold, long, big = big) { bow(a0, b0, c0, it / long.coerceAtLeast(1f)) }; with(yarn) { put(gold, a) } }
+        fun rope(a0: Offset, b0: Offset, c0: Offset, big: Float) { yarn.bend(gold, a0, b0, c0, big = big); with(yarn) { put(gold, a) } }
         // the ends of the thread run out to both edges of the page
         rope(Offset(-10f, l.y - 60.dp.toPx() * (1 - ha)), Offset(l.x * 0.5f, l.y - 10.dp.toPx()), l, 0.6f); rope(Offset(size.width + 10f, r.y - 60.dp.toPx() * ha), Offset((r.x + size.width) / 2, r.y - 10.dp.toPx()), r, 0.6f)
-        val long = (2 * w + (r1 - r).getDistance() + (l1 - r1).getDistance() + (l - l1).getDistance()) / 2
-        yarn.lay(gold, long) { bow(r, r1, l1, l, it / long.coerceAtLeast(1f)) }; with(yarn) { put(gold, a) }
+        yarn.bend(gold, r, r1, l1, l); with(yarn) { put(gold, a) }
         rope(l, c, r, 1f); drawCircle(GOLD, 6.5.dp.toPx(), l, a); drawCircle(GOLD, 6.5.dp.toPx(), r, a)
         for (side in intArrayOf(-1, 1)) {
             val e = Offset(m.x + side * w * 0.55f, m.y - w * 0.52f - 12.dp.toPx() * ha)
@@ -185,7 +184,7 @@ internal class Feeling(private val e: String, private val f: Fabric, private val
             val e = Offset(m.x + x * w * 1.35f, m.y - w * 1.15f - 10.dp.toPx() * k); val r = w * 0.52f
             drawCircle(Color(0xFFFBF7EF), r, e, a); drawCircle(GOLD, r, e, a, Stroke(8.dp.toPx() * k.coerceAtLeast(0f))); drawCircle(Color(0xFF1C1A17), r * 0.38f, e, a)
             val b0 = Offset(e.x - r, e.y - r * 1.5f); val b1 = Offset(e.x, e.y - r * 2.35f); val b2 = Offset(e.x + r, e.y - r * 1.5f)
-            yarn.lay(gold, 2.3f * r, big = 9f / 13f, thick = { k.coerceAtLeast(0f) }) { bow(b0, b1, b2, it / (2.3f * r).coerceAtLeast(1f)) }; with(yarn) { put(gold, a) }
+            if (k > 0f) { yarn.bend(gold, b0, b1, b2, big = 9f / 13f * k); with(yarn) { put(gold, a) } }
         }
     }
 

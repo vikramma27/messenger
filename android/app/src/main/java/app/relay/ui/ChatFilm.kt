@@ -206,7 +206,8 @@ class Theatre internal constructor(private val context: GraphicsContext) {
 
     /** Where a part of the page lies on the stage; null when it is not there any more. */
     internal fun at(c: LayoutCoordinates?): Rect? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localBoundingBoxOf(c, false) }
-    internal fun corner(c: LayoutCoordinates?): Offset? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localPositionOf(c, Offset.Zero) }
+    /** Where the point [of] of a part lies on the stage. A message of one's own swings round its upper right corner, so that one stays where it is. */
+    internal fun corner(c: LayoutCoordinates?, of: Offset = Offset.Zero): Offset? { val p = page; return if (p == null || c == null || !p.isAttached || !c.isAttached) null else p.localPositionOf(c, of) }
     /** Whether somebody who looks at the page sees any of it. */
     internal fun seen(f: Fabric): Boolean { val r = at(f.place) ?: return false; val h = page?.size?.height ?: return false; return r.bottom > h * 0.08f && r.top < h * 0.92f }
 
@@ -444,7 +445,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
     /** The size the piece in the air goes to: a message is often a little wider or higher than the words alone. One that is quite another, such as an answer with what it answers, is not drawn out: the words keep their size and come down at its lower end. */
     private fun like(f: Fabric): Size { val z = f.size; return if (words == null || abs(z.width - flat.width) < flat.width * 0.12f && abs(z.height - flat.height) < flat.height * 0.12f) z else flat }
     private val there get() = cloth?.takeIf { it.alive && it.size.width >= 1f }
-    private fun target(s: Theatre, w: Float): Offset = there?.let { f -> s.corner(f.place)?.let { Offset(it.x + f.size.width, it.y + f.size.height - like(f).height) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
+    private fun target(s: Theatre, w: Float): Offset = there?.let { f -> s.corner(f.place, Offset(f.size.width, 0f))?.let { Offset(it.x, it.y + f.size.height - like(f).height) } } ?: guess.let { if (words == null) it.copy(x = it.x.coerceAtLeast(w)) else it }
 
     override fun ended(t: Float) = t >= long && (landed >= 0 || t > PATIENCE) || cloth?.let { !it.alive && t > 60f } == true
     override fun step(s: Theatre, t: Float) {
@@ -497,7 +498,7 @@ internal class Flight(private val corner: Offset, private val guess: Offset, pri
         if (landed >= 0) {
             // The message hangs there already, and swings: the picture of its words fades over it and swings along.
             val k = 1f - (t - landed) / 90f
-            if (words != null && f != null && k > 0f) s.corner(f.place)?.let { val c = Offset(to.x, to.y); rotate(-s.swing(0), c) { translate(c.x - full.width, c.y) { fill(words, Rect(words.box.left, words.box.top, full.width - words.box.left, full.height - words.box.top), k) } } }
+            if (words != null && f != null && k > 0f) target(s, full.width).let { c -> rotate(-s.swing(0), c) { translate(c.x - full.width, c.y) { fill(words, Rect(words.box.left, words.box.top, full.width - words.box.left, full.height - words.box.top), k) } } }
             return
         }
         // The cloth hangs from its upper right corner; what is farther from the hand comes later, and billows.
@@ -551,8 +552,7 @@ internal class Lasso(private val f: Fabric, private val color: Color, private va
             if (end >= 0) drawLine(color, a, Offset(at.x, y0), 5.dp.toPx() * (1f - 0.5f * rest), StrokeCap.Round, alpha = 1f - rest)
             else {
                 val b = Offset(size.width * (0.30f + 0.62f * out), a.y - 80.dp.toPx() * out); val c = Offset(size.width * (0.25f + 0.85f * out), tip.y - 30.dp.toPx() * out)
-                val long = ((tip - a).getDistance() + (b - a).getDistance() + (c - b).getDistance() + (tip - c).getDistance()) / 2
-                yarn.lay(rope, long) { bow(a, b, c, tip, it / long.coerceAtLeast(1f)) }; with(yarn) { put(rope) }
+                yarn.bend(rope, a, b, c, tip); with(yarn) { put(rope) }
             }
         }
         if (v > 0f && end < 0) { val q = needleAt(f.size, v); val right = (weft(f.size, v).toInt() and 1) == 0; shuttle(s, Offset(at.x + q.x, at.y + q.y), if (right) 90f else -90f, 19.dp.toPx(), p.c.ink, color, p.c.bg) }
