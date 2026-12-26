@@ -280,9 +280,9 @@ def _back(what, limit):
     """The line above the chat has gone, seconds after the network came back."""
     t = time.time(); looks = []
     while True: # one look at a time, by the clock before it: reading the screen takes seconds itself
-        at = time.time() - t; there = words(); looks.append(f'{at:.1f}')
+        at = time.time() - t; there = words(); looks.append(f'{at:.1f} to {time.time() - t:.1f}')
         if not any(x in w for x in OFFLINE for w in there) or at > limit: break
-    shot('p-line-' + what); print(f'{what}: the line is there again after {at:.1f} s; looked at {" ".join(looks)}')
+    shot('p-line-' + what); print(f'{what}: the line was there again in the look from {looks[-1]} s after the network, number {len(looks)}')
     assert at < limit, f'{what}: no line {limit} s after the network came back: {words()[:9]}'
 
 def _arrives(text): home(B); tap('Local User', exact=True); see(text, 40)
