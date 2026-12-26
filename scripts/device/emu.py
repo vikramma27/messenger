@@ -39,7 +39,18 @@ def start(avd=None, port=5580, face=None, memory=3072, ear=None):
         time.sleep(4)
     print(open(log, encoding='utf-8', errors='replace').read()[-1500:])
     sys.exit('did not boot')
+calmed = False # the movement was switched off for this visit, see nodes()
+def restless():
+    """Which windows keep telling a screen reader that something changed: the reading waits until nobody does for a second, and gives up after ten."""
+    import collections; n = collections.Counter()
+    try: said = sh('timeout 6 uiautomator events', ok=False, t=25)
+    except Exception as x: return [f'nobody can say ({type(x).__name__})']
+    for l in said.splitlines():
+        m = [re.search(k + r': ([^;\]]*)', l) for k in ('EventType', 'PackageName', 'ContentChangeTypes', 'ClassName')]
+        if m[0]: n[' '.join(x.group(1).strip(' []') for x in m if x)] += 1
+    return [f'{k} x {w}' for w, k in n.most_common(6)] or ['nobody said anything in 6 s', said[:200]]
 def nodes():
+    global calmed
     for _ in range(4):
         x = adb('exec-out', 'uiautomator dump /dev/tty', raw=True, ok=False).decode('utf-8', 'replace')
         i, j = x.find('<?xml'), x.rfind('</hierarchy>')
@@ -56,6 +67,9 @@ def nodes():
             return out
         time.sleep(0.6)
     print('   the screen could not be read:', x.strip()[:200] or 'no answer', flush=True)
+    if 'idle state' in x and not calmed and int(sh('getprop ro.build.version.sdk', ok=False) or 99) <= 28: # Android 9 cannot read a page on which something moves all the time. Said aloud, because from here on the visit says nothing about movement.
+        calmed = True; print('   never at rest:', restless(), '; from here on this visit goes on without movement', flush=True)
+        sh('settings put global animator_duration_scale 0'); time.sleep(1.5); return nodes()
     return []
 def words(): return [n[0] for n in nodes() if n[0]]
 def high():
