@@ -2,6 +2,7 @@ package app.relay
 
 import android.provider.Settings.Global
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,26 +20,27 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import androidx.compose.foundation.layout.Arrangement
 import app.relay.core.Duel
 import app.relay.core.GameEvent
-import app.relay.games.EndScore
-import app.relay.games.score
-import app.relay.ui.Button
+import app.relay.core.Room as Table
 import app.relay.core.Seat
 import app.relay.core.Theme
+import app.relay.games.EndScore
 import app.relay.games.Hushword
+import app.relay.games.LocalCallStrip
 import app.relay.games.Shades
+import app.relay.games.score
 import app.relay.ui.AppTheme
+import app.relay.ui.Button
 import app.relay.ui.LocalHaptics
 import app.relay.ui.Say
 import app.relay.ui.Shape
@@ -57,7 +59,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import app.relay.core.Room as Table
 
 /** Shades with the new cards and Hushword, drawn from hand-written tables as the service sends them: pictures in build/shots/cards. */
 @RunWith(RobolectricTestRunner::class)
@@ -321,6 +322,56 @@ class CardsAndWordsTest {
         }
     }
 
+    /** On a phone that lies down, under its bars and the line of news, also with the offer to call: no key of Hushword is cut. */
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi") @Test fun theKeysStayWholeLyingDown() = keysUnderBars("real", 34f)
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun theKeysStayWholeLyingDownWithTheLargestText() = keysUnderBars("real-large", 27f)
+
+    /** Texts that do not stand there to their end. */
+    private fun cut() = nodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+        val l = ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }.firstOrNull()
+        l?.takeIf { it.lineCount > 0 && it.isLineEllipsized(it.lineCount - 1) }?.layoutInput?.text?.text
+    }
+    private fun sizeOf(text: String) = nodes(hasText(text)).firstNotNullOf { n -> ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { l -> n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(l) }.firstOrNull() }.layoutInput.style.fontSize
+
+    /** The words between the sixth row and extra time: as much room as they need at least, on any board, and no row leaves the board for it. */
+    @Test fun theWordsOfExtraTimeStandBetweenTheRows() {
+        for (w in 180..700 step 40) for (h in 150..900 step 10) {
+            val g = app.relay.games.WordGeo(androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()), 8, 6, 64f, 19f); val what = "$w x $h, a letter of ${g.u}"
+            assertTrue(what, g.y(6) - (g.y(5) + g.u) >= 18.9f)
+            assertTrue("$what: all rows are on the board", g.beam >= -0.5f && g.end(8) <= h + 0.5f)
+            assertTrue(what, g.u >= 12f)
+            if (h >= 190 && w >= 260) assertTrue(what, g.u >= 16f)
+        }
+    }
+
+    private fun keysUnderBars(name: String, least: Float) {
+        var offer by mutableStateOf(false)
+        rule.setContent { Box(Modifier.fillMaxSize().padding(top = 64.dp, bottom = 24.dp)) { CompositionLocalProvider(LocalCallStrip provides if (offer) theOffer else null) { Stage(true) } } }
+        for (o in listOf(false, true)) {
+            offer = o; show(hush().toMap().getValue("middle")); captureScreenRoboImage("build/shots/cards/hush-$name-$o.png")
+            assertEquals("$name, offer $o", emptyList<String>(), halfKeys(nodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button), false), rule.density.density, least))
+            assertEquals("$name, offer $o: nothing is cut", emptyList<String>(), cut())
+            assertEquals("$name, offer $o: names side by side have one size", sizeOf("Contact"), sizeOf("Guest"))
+        }
+    }
+
+    /** The reveal of today's game as a row of moments: a guess of one's own, and the one that is the word. */
+    @Config(qualifiers = "w412dp-h892dp-xhdpi")
+    @Test fun aRevealMomentByMoment() {
+        Global.putFloat(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Stage(false) }
+        val h = hush().toMap()
+        shown = h.getValue("middle") to false
+        repeat(3) { rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        for ((state, at) in listOf("middle" to listOf(150L, 450L, 700L, 950L, 1300L), "found" to listOf(700L, 1300L, 1750L, 2150L, 2600L, 3200L))) {
+            shown = null; rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
+            shown = h.getValue(state) to false; rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            var now = 0L
+            for (ms in at) { rule.mainClock.advanceTimeBy(ms - now); rule.waitForIdle(); now = ms; captureScreenRoboImage("build/shots/cards/hush-reveal-$state-$ms.png") }
+        }
+    }
+
     /**
      * Quick typing never loses a letter: each key counts when the finger lands, while room updates arrive between down and up,
      * and when a second finger lands before the first is up. Ten letters: STONE one by one, five deletes, CRANE in pairs.
@@ -373,6 +424,31 @@ class CardsAndWordsTest {
         assertTrue("under the result there is still: ${all.filter { it == "Game over" || it == "Draw a card" }}", all.none { it == "Game over" || it == "Draw a card" })
     }
 
+    /** Seen on a virtual phone: the word that was sent vanished from its row until the service had answered, on a slow line for seconds. */
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun theSentWordStaysInItsRowUntilTheAnswerComes() {
+        rule.setContent { Stage(true) }
+        show(hush().toMap().getValue("start"))
+        fun key(name: String) { val n = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).fetchSemanticsNodes().first(); rule.runOnUiThread { n.config[SemanticsActions.OnClick].action?.invoke() }; rule.waitForIdle() }
+        "STONE".forEach { key("$it") }; key("Send the guess"); waits = true; rule.waitForIdle()
+        captureScreenRoboImage("build/shots/cards/phone-hush-sent.png")
+        assertTrue("it went out: $sent", sent.any { "stone" in it })
+        assertTrue("the word stands in its row: ${said()}", said().any { "Row 1, S T O N E: on its way." in it })
+        key("L"); assertTrue("the next one can be typed meanwhile: ${said()}", said().any { "Row 1, typing: L." in it } && said().none { "on its way" in it })
+    }
+
+    /** Seen on a virtual phone after both had given up: pieces of the empty rows and half of "Gave up" looked out between the cards of the result. */
+    @Config(qualifiers = "w384dp-h832dp-xhdpi") @Test fun nobodyFoundTheWordAndTheLoomStepsBack() = loomStepsBack("phone")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nobodyFoundTheWordOnTheSmallestPhone() = loomStepsBack("small")
+    @Config(qualifiers = "w832dp-h384dp-land-xhdpi") @Test fun nobodyFoundTheWordLyingDown() = loomStepsBack("land")
+    private fun loomStepsBack(name: String) {
+        rule.setContent { Stage(true) }
+        val over = """,{"seat":1,"out":false,"done":true,"found":false,"used":0,"rows":[]}"""
+        show(table("words", 206, words(row("crane"), over, ""","answer":"snoop","result":{"winner":-1,"ranks":[0,0],"places":[1,1]}""", "[]", "over", """"out":false,"done":true,"found":false"""), listOf(ev("gameOver", -1)), 2, done = true))
+        captureScreenRoboImage("build/shots/cards/$name-hush-nobody.png")
+        assertTrue("the result tells the word: ${said()}", has("The word was") && has("Play again"))
+        assertEquals("nothing of the loom looks out between the cards: ${said()}", emptyList<String>(), said().filter { it == "Gave up" || it == "Row 1" || it.startsWith("Your cloth:") })
+    }
+
     /**
      * The host's board opens while the start is still on its way. The key for sending kept that first moment for ever, under a finger only
      * (a screen reader's click was right), so the host's first guess waited for a guess that did not exist.
@@ -402,3 +478,5 @@ class CardsAndWordsTest {
         assertEquals("and sent by itself: ${said()}", listOf("stone", "crane", "light"), guesses())
     }
 }
+
+private val theOffer: @Composable () -> Unit = { Say("Talk while you play", Type.caption) }

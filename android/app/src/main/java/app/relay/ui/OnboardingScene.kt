@@ -114,7 +114,12 @@ internal fun poseOf(s: Story, fw: Float, fh: Float, ft: Float, sw: Float, sh: Fl
     fun pose(ax: Float, ay: Float, mx: Float, my: Float, ma: Float, tx: Float, ty: Float, ta: Float, gx: Float = tx, gy: Float = ty, gr: Float = 0f, nx: Float = 24 * dp, ny: Float = low - 20 * dp, nk: Float = 1f, depth: Float = 0f) =
         Pose(ax, ay, mx, my, ma, tx, ty, ta, gx, gy, gr, nx, ny, nk, depth, ph, ft)
     return when (s.chapter) {
-        Chapter.BEGIN -> pose(left, ft + 0.40f * avail, 0.40f * fw, ft + 0.20f * avail, -8f, 0.76f * fw, ft + 0.50f * avail, 128f)
+        Chapter.BEGIN -> {
+            // Between the clock and the name. On a low phone little is left there: the thread runs across it, and never through the letters.
+            val free = low - 20 * dp - words - (if (s.who != null) (24 * dp * fs).coerceAtMost(40 * dp) else 0f) - ft
+            if (free < 0.5f * avail + 48 * dp) pose(left, ft + 0.12f * free, 0.40f * fw, ft + 0.42f * free, 3f, 0.72f * fw, ft + 0.22f * free, -4f)
+            else pose(left, ft + 0.40f * avail, 0.40f * fw, ft + 0.20f * avail, -8f, 0.76f * fw, ft + 0.50f * avail, 128f)
+        }
         Chapter.INVITE, Chapter.PASTE -> pose(left, ft + 0.16f * avail, 0.34f * fw, ft + 0.30f * avail, 38f, 0.54f * fw, fh + 40 * dp, 90f, depth = 150 * dp)
         Chapter.MARK -> {
             val tagTop = ft + 34 * dp
@@ -177,6 +182,7 @@ internal class Live(val scope: CoroutineScope, introAt: Float) {
     val land = Animatable(0f)
     /** Where the empty list of chats will draw its loose loop (from the list laid out under the last frame); below zero until known. */
     var loopTop by mutableFloatStateOf(-1f)
+    var loopHigh by mutableIntStateOf(0)
     val ripple = Animatable(0f)
     var origin by mutableStateOf(Offset.Zero)
     val px = Animatable(0f); val py = Animatable(0f)
@@ -344,7 +350,7 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
         val pts = FloatArray(N * 2)
         val knot = knotPoints(size.width / 2, size.height / 2, 17 * dp)
         val tied = Knot.running(size.width / 2, size.height / 2, 17 * dp, w, size.width / 2 - 3.6f * 17 * dp, size.width / 2 + 3.6f * 17 * dp).whole
-        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), dp)
+        val loop = loopPoints(size.width, l.loopTop.takeIf { it >= 0f } ?: ((l.pose?.ft ?: 0f) + 282 * dp), if (l.loopHigh > 0) l.loopHigh.toFloat() else 128 * dp, dp)
         val one = Path(); val two = Path(); val other = Path()
         val main = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val shade = Stroke(1.1f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -458,7 +464,9 @@ internal fun Scene(s: Story, l: Live, modifier: Modifier) {
                 spool(l.gx.value, l.gy.value, l.gr.value, sp, s.chosen, if (s.busy) l.spin else 0f, cloth, thin, dash2)
                 if (s.chosen) for (k in 0 until 6) { val i = N / 2 + 8 + k * 8; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = sp), cloth, (if (k < s.groups) 6.5f else 5f) * dp, open = k >= s.groups, ring = ring) }
             }
-            if (reach && s.station == 4) for (k in 0 until 5) { val i = N / 2 + 14 + k * 9; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = v[4].value), cloth, 5 * dp, open = true, ring = ring) }
+            // five knots for what is asked later; on a small phone there is no room between your mark and the paper, and they would lie on each other
+            val room4 = ((l.ty.value - l.gy.value - l.gr.value - 40 * dp) / (40 * dp)).coerceIn(0f, 1f)
+            if (reach && s.station == 4 && room4 > 0f) for (k in 0 until 5) { val i = N / 2 + 14 + k * 9; tie(Offset(pts[2 * i], pts[2 * i + 1]), CREAM.copy(alpha = v[4].value * room4), cloth, 5 * dp, open = true, ring = ring) }
             // where the thread meets the tag, and the end inside the phone
             val g = l.tagA.value
             if (g > 0.3f && s.chapter == Chapter.MARK) { val k = Offset(pts[N - 2], pts[N - 1]); val wo2 = l.wagOffset(16 * dp); drawLine(CREAM, k, Offset(l.gx.value + wo2.x, l.gy.value - l.gr.value + 14 * dp * l.gr.value / (TAG * dp) + wo2.y), 2.5f * dp, StrokeCap.Round); tie(k, CREAM, cloth, 7 * dp, ring = ring) }
@@ -563,9 +571,9 @@ private fun knotPoints(cx: Float, cy: Float, s: Float): FloatArray {
     return sample(p)
 }
 
-/** The loose loop of the empty list of chats (Parts.Empty), where the thread comes to rest. [top] is the top of its drawing. */
-private fun loopPoints(w: Float, top: Float, dp: Float): FloatArray {
-    val k = 128 * dp / 190
+/** The loose loop of the empty list of chats (Parts.Empty), where the thread comes to rest. [top] is the top of its drawing, [high] its height. */
+private fun loopPoints(w: Float, top: Float, high: Float, dp: Float): FloatArray {
+    val k = high / 190
     val p = Path().apply {
         moveTo(-12 * dp, top + 20 * k); cubicTo(w * 0.3f, top + 14 * k, w * 0.52f, top + 52 * k, w * 0.6f, top + 98 * k)
         cubicTo(w * 0.65f, top + 140 * k, w * 0.52f, top + 184 * k, w * 0.44f, top + 166 * k); cubicTo(w * 0.4f, top + 152 * k, w * 0.47f, top + 128 * k, w * 0.55f, top + 138 * k)

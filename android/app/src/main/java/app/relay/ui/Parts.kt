@@ -50,7 +50,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -104,10 +106,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -121,8 +125,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -135,8 +142,17 @@ import java.io.InputStream
 
 /** Text that gives Tamil its taller line. Used for everything a person wrote or could write. */
 @Composable
-fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(text, modifier, color = color, style = style.forText(text), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+fun Say(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = Color.Unspecified, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
+    val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale
+    Text(text, modifier, color = color, style = style.forText(text).let { if (kotlin.math.abs(letters / here.fontScale - 1f) < 0.01f) it else it.larger(it.fontSize.grown(here, letters)) }, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+}
+
+/** How much larger these letters must be in a window that forgot the chosen size, to be as large as on the pages: Android lets large letters grow less than small ones. */
+private fun TextUnit.grown(here: Density, letters: Float): Float =
+    if (!isSp || value <= 0f) letters / here.fontScale else with(here) { with(Density(here.density, letters)) { this@grown.toPx() }.toSp() }.value / value
+
+private fun TextUnit.by(k: Float): TextUnit = if (isSp) this * k else this
+private fun TextStyle.larger(k: Float): TextStyle = copy(fontSize = fontSize.by(k), lineHeight = lineHeight.by(k), letterSpacing = letterSpacing.by(k))
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = LocalContentColor.current, label: String? = null) =
@@ -151,7 +167,7 @@ fun IconBtn(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier
 enum class Btn { PRIMARY, OUTLINE, TONAL, TEXT, DANGER }
 
 @Composable
-fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY, small: Boolean = false, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false, onClick: () -> Unit) {
+fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY, small: Boolean = false, enabled: Boolean = true, @DrawableRes icon: Int? = null, busy: Boolean = false, /** In a place that cannot grow: one line, smaller rather than cut. */ tight: Boolean = false, onClick: () -> Unit) {
     val c = Ui.c
     val (bg, fg) = when (kind) { Btn.PRIMARY -> c.ink to c.onInk; Btn.OUTLINE -> Color.Transparent to c.text; Btn.TONAL -> (if (small) c.surface else c.surface2) to c.text; Btn.TEXT -> Color.Transparent to c.text; Btn.DANGER -> c.danger to c.onDanger }
     val shape = if (small) Shape.s else Shape.button
@@ -162,15 +178,17 @@ fun Button(text: String, modifier: Modifier = Modifier, kind: Btn = Btn.PRIMARY,
     val touch = remember { MutableInteractionSource() }
     val down by touch.collectIsPressedAsState()
     val press by animateFloatAsState(if (down && !Ui.still) 0.97f else 1f, Motion.soft(), label = "press")
-    Box(modifier.defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
+    val big = !small && kind != Btn.TEXT // it fills a phone; on a tablet it keeps the width of a hand and stands in the middle of its place
+    Box(modifier.then(if (big) Modifier.fillMaxWidth() else Modifier).defaultMinSize(minHeight = 48.dp), Alignment.Center, propagateMinConstraints = false) {
         Row(
-            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (small || kind == Btn.TEXT) Modifier else Modifier.fillMaxWidth()).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
+            Modifier.graphicsLayer { scaleX = press; scaleY = press }.then(if (big) Modifier.widthIn(max = 480.dp).fillMaxWidth() else Modifier).heightIn(min = if (small) 40.dp else if (kind == Btn.TEXT) 44.dp else 56.dp).clip(shape).background(ground)
                 .then(if (kind == Btn.OUTLINE) Modifier.border(1.5.dp, if (enabled) c.lineStrong else c.line, shape) else if (kind == Btn.TONAL && small) Modifier.border(1.2.dp, c.line, shape) else Modifier)
                 .clickable(touch, ripple(), enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = if (small) 14.dp else 20.dp, vertical = 6.dp),
             Arrangement.Center, Alignment.CenterVertically,
         ) {
             if (busy) { Spinner(18.dp, words); Spacer(Modifier.size(10.dp)) } else if (icon != null) { Glyph(icon, size = if (small) 18.dp else 22.dp, tint = words); Spacer(Modifier.size(8.dp)) }
-            Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = words, align = TextAlign.Center)
+            if (tight) Whole(text, if (small) Type.label else Type.button, color = words, least = 0.55f)
+            else Say(text, (if (small) Type.label else Type.button).let { if (kind == Btn.TEXT) it.copy(textDecoration = TextDecoration.Underline) else it }, color = words, align = TextAlign.Center)
         }
     }
 }
@@ -326,10 +344,13 @@ fun Rings(modifier: Modifier = Modifier, inner: Dp = 60.dp, count: Int = 4, peri
 
 /** One line, or a few ([lines]), that is read to its end: the letters get smaller before a word is cut. Only what is far too long ends in dots. */
 @Composable
-fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1) =
+fun Whole(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalContentColor.current, least: Float = 0.6f, lines: Int = 1, dots: TextOverflow = TextOverflow.Ellipsis) {
+    val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale // as in [Say]: a new window forgets the chosen size
+    val large = if (kotlin.math.abs(letters / here.fontScale - 1f) < 0.01f) style else style.larger(style.fontSize.grown(here, letters))
     // Lines come closer with the letters. Android sets small letters larger than their share when somebody wants large ones: at a fixed height of a line, smaller letters needed more room, never fitted, and the second line was gone.
-    androidx.compose.foundation.text.BasicText(text, modifier, style.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = TextOverflow.Ellipsis, maxLines = lines,
-        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(style.fontSize * least, style.fontSize, 0.5.sp))
+    androidx.compose.foundation.text.BasicText(text, modifier, large.forText(text).let { if (lines > 1 && it.lineHeight.isSp) it.copy(color = color, lineHeight = (it.lineHeight.value / it.fontSize.value).em) else it.copy(color = color) }, overflow = dots, maxLines = lines,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(large.fontSize * least, large.fontSize, 0.5.sp))
+}
 
 /** Top bar: 64 dp, no fill of its own; a hairline shows when content is under it. */
 /** The arrow of a page that is already leaving is still under the finger: a second quick touch must not close the next page too. */
@@ -355,9 +376,9 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, modifier: Modifier = Mod
 }
 
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier) = Text(
+fun Section(text: String, modifier: Modifier = Modifier, side: Dp = 20.dp) = Text(
     if (text.none { it in '\u0B80'..'\u0BFF' }) text.uppercase() else text,
-    modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
+    modifier.padding(start = side, end = side, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = Wide).forText(text),
 )
 
 /** Two things side by side, equally high; with large letters one below the other, so that no word is broken. */
@@ -369,7 +390,15 @@ internal fun Pair2(one: @Composable (Modifier) -> Unit, two: @Composable (Modifi
 
 /** A group of rows on one quiet card. */
 @Composable
-fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l), content = content)
+fun Card(modifier: Modifier = Modifier, out: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().padding(horizontal = out).clip(Shape.l).background(Ui.c.surface).border(1.dp, Ui.c.line, Shape.l)) {
+    CompositionLocalProvider(LocalInCard provides true) { content() }
+}
+
+/** A page that explains something and asks for one big button: on a tablet it is one column as wide as the button, with one left edge under its name, and no line of text runs over the whole pane. */
+internal fun Modifier.oneColumn() = wrapContentWidth(Alignment.Start).widthIn(max = 512.dp).fillMaxWidth()
+
+/** Inside a card a row keeps to the edge of the card; on the bare page or a sheet a row without a sign begins where the headings begin. */
+private val LocalInCard = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable fun Line(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(Ui.c.line))
 
@@ -379,18 +408,23 @@ fun Item(
     onLong: (() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val c = Ui.c
-    Row(
+    // A longer explanation goes below, from edge to edge, and not beside the switch in a column of three words.
+    val below = end != null && (note?.length ?: 0) > 110
+    Column(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLong, onClick = onClick) else Modifier.semantics(mergeDescendants = true) { })
-            .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            .heightIn(min = 56.dp).padding(horizontal = if (icon == null && !LocalInCard.current) 20.dp else 16.dp, vertical = 10.dp),
+        Arrangement.Center,
     ) {
-        // What cannot be used now steps back, but its words can still be read.
-        if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
-        Column(Modifier.weight(1f)) {
-            Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
-            if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            // What cannot be used now steps back, but its words can still be read.
+            if (icon != null) Glyph(icon, tint = if (!enabled) c.text3 else if (danger) c.danger else c.text2)
+            Column(Modifier.weight(1f)) {
+                Say(title, Type.titleSmall, color = if (!enabled) c.text3 else if (danger) c.danger else c.text)
+                if (!note.isNullOrEmpty() && !below) Say(note, Type.bodySmall, color = if (enabled) c.text2 else c.text3)
+            }
+            end?.invoke(this)
         }
-        end?.invoke(this)
+        if (below) Say(note.orEmpty(), Type.bodySmall, Modifier.padding(top = 2.dp, start = if (icon != null) 40.dp else 0.dp), if (enabled) c.text2 else c.text3)
     }
 }
 
@@ -460,10 +494,10 @@ fun Field(
         value, onChange, Modifier.fillMaxWidth().bringIntoViewRequester(near).onSizeChanged { room = it }.semantics { contentDescription = label.ifEmpty { hint } }.onFocusChanged { focused = it.isFocused }, textStyle = Type.body.forText(value).written().copy(color = c.text), singleLine = single, maxLines = if (single) 1 else lines,
         cursorBrush = SolidColor(Ui.dye.solid), keyboardOptions = keyboard, keyboardActions = actions, visualTransformation = visual,
         decorationBox = { inner ->
-            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 12.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 58.dp).clip(Shape.m).background(c.surface).border(if (focused || bad) 2.dp else 1.2.dp, if (bad) c.danger else if (focused) c.ink else c.lineStrong, Shape.m).padding(horizontal = 16.dp, vertical = 4.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { // with a button inside a field is as high as without one
                 start?.invoke()
-                Box(Modifier.weight(1f), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
+                Box(Modifier.weight(1f).padding(vertical = 8.dp), Alignment.CenterStart) { if (value.isEmpty() && hint.isNotEmpty()) Say(hint, Type.body, color = c.text3, lines = 1); inner() }
                 end?.invoke()
             }
         },
@@ -508,7 +542,10 @@ private fun Said() {
 @Composable
 internal fun Waits(window: @Composable (waits: @Composable (@Composable () -> Unit) -> Unit) -> Unit) {
     val page = LocalSaveableStateRegistry.current
-    window { inside -> CompositionLocalProvider(LocalSaveableStateRegistry provides page, content = inside) }
+    window { inside ->
+        val here = LocalDensity.current; val letters = LocalLetters.current ?: here.fontScale // a new window forgets the size of text chosen in the app
+        CompositionLocalProvider(LocalSaveableStateRegistry provides page, LocalInCard provides false, LocalDensity provides if (kotlin.math.abs(here.fontScale - letters) < 0.01f) here else Density(here.density, letters), content = inside) // nor does it stand in the card it was opened from
+    }
 }
 
 /** Only for things that cannot be undone, and for short questions. */
@@ -528,19 +565,34 @@ fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int =
     DropdownMenu(open, { open = false }, containerColor = Ui.c.surface, shape = Shape.m) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text
-            DropdownMenuItem({ Say(x.text, Type.body, color = color) }, { open = false; x.onClick() }, leadingIcon = { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) })
+            MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }) { open = false; x.onClick() }
         }
     }
 }
 
-/** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). */
+/** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
+@Composable
+internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, leadingIcon = icon)
+
+/**
+ * How high an empty page may be that stands in the list of chats, at most [most]: on a low phone its buttons must be seen above the bar of places, not only
+ * after scrolling. The end of the start lays out the same page, so both ask here.
+ */
+@Composable
+internal fun emptyHigh(most: Dp): Dp {
+    val here = LocalDensity.current; val bars = WindowInsets.systemBars; val page = LocalWindowInfo.current.containerSize.height
+    return minOf(most, maxOf(with(here) { (page - bars.getTop(here) - bars.getBottom(here)).toDp() } - 208.dp, 240.dp)) // without the title, the chips and the bar
+}
+
+/** What an empty page says: what belongs here and how to begin. A loose thread runs in and becomes the thing that belongs here ([scene]). On a low page the drawing gives way to the words and the buttons. */
 @Composable
 fun Empty(
     title: String, body: String, modifier: Modifier = Modifier, action: String? = null, second: String? = null, onSecond: () -> Unit = {},
-    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie. */
-    cord: Boolean = true, onCord: ((Float) -> Unit)? = null, scene: Bare = Bare.LOOP, onClick: () -> Unit = {},
-) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp), Arrangement.Center) {
-    val place = Modifier.fillMaxWidth().height(if (second != null) 128.dp else 190.dp).then(if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y) } else Modifier) // two buttons need the room
+    /** Off where somebody else draws the thread (the end of the start); [onCord] then tells where it must lie: its top and its height. */
+    cord: Boolean = true, onCord: ((Float, Int) -> Unit)? = null, scene: Bare = Bare.LOOP, onClick: () -> Unit = {},
+) = Layout({
+    val place = if (onCord != null) Modifier.onGloballyPositioned { onCord(it.positionInRoot().y, it.size.height) } else Modifier
     if (cord) BareSign(scene, place) else Spacer(place)
     // On a wide screen the words hang below the loop, on a phone they begin at the edge.
     BoxWithConstraints { Column(Modifier.padding(start = if (maxWidth > 520.dp) maxWidth * 0.42f else 24.dp, end = 24.dp), Arrangement.spacedBy(10.dp)) {
@@ -549,6 +601,11 @@ fun Empty(
         if (action != null) Button(action, Modifier.padding(top = 10.dp).widthIn(max = 420.dp), onClick = onClick)
         if (second != null) Button(second, Modifier.widthIn(max = 420.dp), Btn.OUTLINE, onClick = onSecond)
     } }
+}, modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) { (sign, words), room ->
+    val w = words.measure(Constraints(maxWidth = room.maxWidth)); val most = (if (second != null) 128.dp else 190.dp).roundToPx() // two buttons need the room
+    val s = sign.measure(Constraints.fixed(room.maxWidth, (room.minHeight - w.height).coerceIn(40.dp.roundToPx(), most)))
+    val high = maxOf(room.minHeight, s.height + w.height)
+    layout(room.maxWidth, high) { val top = (high - s.height - w.height) / 2; s.place(0, top); w.place(0, top + s.height) }
 }
 
 /** Grey rows in the shape of what is coming. */

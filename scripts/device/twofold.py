@@ -20,7 +20,16 @@ def look():
         if m: tray[int(m[1]), int(m[2])] = (m[3], x[3])
     return tray, ' | '.join(x[0] for x in n if x[0])
 def said(w): return re.findall(r'(?:Both are folded back|Not the same|A draught: )[^|]*', w)
-def touch(b): sh(f'input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}')
+CALL = [] # during a call: the small window of the other phone, which is this same phone, can lie over a cloth
+def touch(b):
+    x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    for ms in (700, 400, 250) if CALL else ():
+        r = re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', ' '.join(CALL[0]()))
+        if not r: break
+        l, t, rr, bb = map(int, r.groups())
+        if not (l - 12 <= x <= rr + 12 and t - 12 <= y <= bb + 12): break
+        w = int(re.search(r'(\d+)x\d+', sh('wm size')).group(1)); sh(f'input swipe {(l + rr) // 2} {(t + bb) // 2} {w * 5 // 6 if x < w // 2 else w // 6} {(t + bb) // 2} {ms}'); time.sleep(1.8) # to the other side, as a person does
+    sh(f'input tap {x} {y}')
 def hidden(tray): return sorted(p for p, (w, _) in tray.items() if w == 'hidden')
 def over(w): return 'Play again' in w or 'another round' in w
 
@@ -76,13 +85,16 @@ def go(head, k, name=None):
     same = what is not None and what == second or t.get(b, ('',))[0].startswith('empty') # found: it lies on a pile already
     if not same and len(free) > 2:
         c = next(p for p in free if p != b)
-        if sum(v[0].endswith(', turned') for v in t.values()) == 2:
-            touch(t[c][1]); touch(t[c][1]); t, w = look(); assert t[c][0] == 'hidden', f'a third cloth was turned while two lay open: {t[c]} {w[:300]}'
+        lying = [v[0] for v in t.values() if v[0].endswith(', turned')]
+        if len(lying) == 2 and lying[0] != lying[1]: # two alike are a pair on its way to the pile, and the same person goes on at once
+            touch(t[c][1]); touch(t[c][1]); t, w = look()
+            open_ = sum(v[0].endswith(', turned') for v in t.values()) # one alone: the two were folded back before the touch came, and it began the next turn
+            assert t[c][0] == 'hidden' or open_ == 1, f'a third cloth was turned while two lay open: {t[c]} {w[:300]}'
     return same
 
 def play():
     """A whole game against the app, with the app left, ended and turned in the middle of it."""
-    tile(); shot('t-new'); tap('Play against the app'); see('Draught'); time.sleep(1); shot('t-lobby')
+    tile(); shot('t-new'); tap('Play against the app'); see('Start the game'); shot('t-seats'); down('Draught'); time.sleep(1); shot('t-lobby')
     down('do not see your hints'); shot('t-lobby-hints'); start_game()
     for i in range(7): shot(f't-open-{i}') # the cloth of the opening, then the deal
     head = Head(); turn(head); hints(True); pairs = tries = 0
@@ -139,14 +151,15 @@ def pair():
 
 def call():
     """Twofold out of a video call: the tray stands under the two faces, and cloths are turned on both phones."""
-    from proofs import aside # the small window of the other phone lies over the tray: pushed aside with a finger
+    from proofs import aside, _pinned # the small window of the other phone lies over the tray: pushed aside with a finger
+    CALL[:] = [_pinned]
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
     home(A); tap('Contact', exact=True); time.sleep(1.5); see('Video call')
     if e2e.OWN: front(B); time.sleep(3); front(A) # it hears the call only a few seconds after it was in front
     tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); shot('t-call-choice'); tap('Twofold'); time.sleep(4)
-    front(B); time.sleep(2); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 20); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
+    home(B); time.sleep(1); shot('t-call-asked'); e2e.maybe('Join', 8); time.sleep(4); e2e.maybe('Back to this call', 3); see('Tray with', 30); shot('t-call-start') # who has the table open already is not asked to join; two accounts on one phone: Android puts one of the two calls on hold
     try:
         done = 0
         for k in range(12):
@@ -156,6 +169,7 @@ def call():
         assert done >= 2, 'no cloth was turned in the call'
         faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
     finally:
+        CALL.clear()
         for n in range(3): # both calls are on this one phone: Android lets only one of them run
             front(A); time.sleep(1); aside()
             if e2e.maybe('Back to this call', 2): time.sleep(3); aside()

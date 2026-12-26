@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.FlowRow
@@ -13,10 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -37,9 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,10 +96,23 @@ private fun Face(id: String, name: String, ref: String?, under: String, group: B
     if (under.isNotEmpty()) Say(under, Type.bodySmall, Modifier.padding(top = 2.dp), Ui.c.text2, align = TextAlign.Center)
 }
 
+private class Reach(val icon: Int, val name: String, val go: () -> Unit)
+
+/** The ways to a person or a group, all in one row: with large letters the names get smaller together, so that none is cut and none falls into a row of its own. */
 @Composable
-private fun Quick(icon: Int, name: String, onClick: () -> Unit) = Column(Modifier.clip(Shape.m).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-    Box(Modifier.size(48.dp).clip(Shape.full).background(Ui.c.surface2), Alignment.Center) { Glyph(icon, tint = Ui.c.text) }
-    Say(name, Type.caption, color = Ui.c.text2)
+private fun Ways(all: List<Reach>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), Alignment.Center) {
+    val here = LocalDensity.current; val measure = rememberTextMeasurer(); val plain = Type.caption; val names = all.map { it.name }; val most = maxWidth / all.size
+    val long = remember(names, here, plain) { names.maxOf { measure.measure(it, plain, maxLines = 1, softWrap = false).size.width } }
+    val size = with(here) { (plain.fontSize.toPx() * minOf(1f, (most - 8.dp).toPx() / long)).toSp() }
+    val wide = with(here) { minOf(most, maxOf(long.toDp() + 28.dp, 76.dp)) }
+    Row {
+        all.forEach { w ->
+            Column(Modifier.width(wide).clip(Shape.m).clickable(onClick = w.go).padding(vertical = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.size(48.dp).clip(Shape.full).background(Ui.c.surface2), Alignment.Center) { Glyph(w.icon, tint = Ui.c.text) }
+                Say(w.name, plain.copy(fontSize = size), Modifier.testTag("way"), Ui.c.text2, 1)
+            }
+        }
+    }
 }
 
 @Composable
@@ -112,13 +131,11 @@ private fun PersonInfo(p: Contact, x: ChatItem?) {
     if (play) app.relay.games.PlayWith(p.id, p.shown) { play = false }
     Face(p.id, p.shown, p.avatar, listOf("@${p.handle}".takeIf { p.handle.isNotEmpty() }.orEmpty(), if (friend && s.presence) seen(c, p, live[p.id]?.online == true) else "").filter { it.isNotEmpty() }.joinToString(" · "))
     if (p.about.isNotBlank()) Say(p.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
-    FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
-        if (friend) {
-            Quick(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }
-            Quick(R.drawable.ic_call, "Call") { call(p.id, false) }
-            Quick(R.drawable.ic_videocam, "Video") { call(p.id, true) }
-            if (x != null) Quick(R.drawable.ic_casino, "Play") { play = true }
-        } else when (p.bond) {
+    if (friend) Ways(listOfNotNull(
+        Reach(R.drawable.ic_chat_bubble, "Message") { a.run { chats.change(p.id) { it }; nav.talk(p.id) } }, Reach(R.drawable.ic_call, "Call") { call(p.id, false) },
+        Reach(R.drawable.ic_videocam, "Video") { call(p.id, true) }, if (x != null) Reach(R.drawable.ic_casino, "Play") { play = true } else null,
+    )) else FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
+        when (p.bond) {
             Bond.ASKING -> { Button("Decline", Modifier.weight(1f).padding(start = 16.dp, end = 10.dp), Btn.TONAL) { a.run { chats.answer(p.id, false) } }; Button("Accept", Modifier.weight(1f).padding(end = 16.dp)) { a.run { chats.answer(p.id, true) } } }
             Bond.ASKED -> Say("Waiting for an answer", color = Ui.c.text2)
             Bond.BLOCKED -> Button("Unblock", kind = Btn.TONAL) { a.run { chats.block(p.id, false) } }
@@ -192,13 +209,10 @@ private fun GroupInfo(x: ChatItem) {
     var leave by remember { mutableStateOf(false) }
     Face(id, x.chat.title, x.chat.avatar, plural(people.size, "member") + if (x.chat.until > 0) " · ends ${dayAndTimeIn(c, x.chat.until)}" else "", true)
     if (x.chat.about.isNotBlank()) Say(x.chat.about, Type.body, Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), align = TextAlign.Center)
-    if (!x.chat.left) FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.Center) {
-        Quick(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }
-        Quick(R.drawable.ic_call, "Call") { call(id, false) }
-        Quick(R.drawable.ic_videocam, "Video") { call(id, true) }
-        if (admin) Quick(R.drawable.ic_person_add, "Add") { add = true }
-        if (admin) Quick(R.drawable.ic_link, "Link") { joinLink = true }
-    }
+    if (!x.chat.left) Ways(listOfNotNull(
+        Reach(R.drawable.ic_chat_bubble, "Message") { nav.talk(id) }, Reach(R.drawable.ic_call, "Call") { call(id, false) }, Reach(R.drawable.ic_videocam, "Video") { call(id, true) },
+        if (admin) Reach(R.drawable.ic_person_add, "Add") { add = true } else null, if (admin) Reach(R.drawable.ic_link, "Link") { joinLink = true } else null,
+    ))
     if (joinLink) GroupLinkSheet(id) { joinLink = false }
     Shared(id)
     ChatSettings(x, !x.chat.left && admin)
@@ -400,7 +414,7 @@ fun MessageInfoPage(guid: String) {
             if (m.mine) {
                 val people by produceState(emptyList<String>()) { value = a.engine.tx { members(m.chat).filter { it != a.engine.me.value?.id }.ifEmpty { listOf(m.chat) } } }
                 val by = receipts.associateBy { it.who }
-                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Item(names[id]?.shown ?: "Somebody", at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
+                @Composable fun part(title: String, who: List<String>, at: (String) -> Long) { if (who.isNotEmpty()) { Section(title); Card { who.forEachIndexed { i, id -> if (i > 0) Line(); Reader(id, names[id], at(id).takeIf { it > 0 }?.let { dayAndTime(c, it) }) } } } }
                 part("Read", people.filter { (by[it]?.read ?: 0) > 0 }) { by[it]!!.read }
                 part("Delivered", people.filter { by[it]?.let { r -> r.read == 0L && r.delivered > 0 } == true }) { by[it]!!.delivered }
                 part("Not delivered yet", people.filter { by[it] == null }) { 0 }
@@ -409,6 +423,16 @@ fun MessageInfoPage(guid: String) {
             Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+/** Somebody who has a message, or not yet: the face, the name, and when. */
+@Composable
+private fun Reader(id: String, p: Contact?, time: String?) = Row(
+    Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    val name = p?.shown ?: "Somebody"
+    Avatar(id, name, p?.avatar, 40.dp)
+    Column(Modifier.weight(1f)) { Say(name, Type.titleSmall, lines = 1); if (time != null) Say(time, Type.bodySmall, color = Ui.c.text2) }
 }
 
 // ---- nobody in between

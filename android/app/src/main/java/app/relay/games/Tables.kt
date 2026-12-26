@@ -20,8 +20,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
@@ -30,7 +33,7 @@ import app.relay.core.Room as Table
 /** A table that went away while this person sat at it. */
 @Serializable data class Closed(val kind: String)
 
-/** A fleeting signal from somebody at a table: [what] ("aim", "shake", "hold", "typing", "cheer"), one small number, when it came ([mono]). */
+/** A fleeting signal from somebody at a table: [what] ("aim", "shake", "hold", "typing", "cheer"), one small number, when it came ([mono]). Letters on their way are [Tables.drafts]. */
 data class Live(val what: String, val value: Int, val at: Long)
 
 /** What the phone keeps of the games, so that they are there without a connection: [at] is when the service last told it. */
@@ -61,6 +64,12 @@ class Tables(private val graph: Graph) {
     private val moving = MutableStateFlow<Map<String, JsonObject>>(emptyMap())
     /** The own move of each table that is on its way to the service: the board shows it at once; at most one at a time. */
     val pending: StateFlow<Map<String, JsonObject>> = moving
+    private val letters = MutableStateFlow<Map<String, Map<Int, Int>>>(emptyMap())
+    /**
+     * What the others at a table of four words are typing right now, by table and seat, as one number (see [Draft]). It is there as long as
+     * they have the table open and this phone is connected; never stored.
+     */
+    val drafts: StateFlow<Map<String, Map<Int, Int>>> = letters
     private val told = HashMap<String, ArrayDeque<Long>>()
     private val shown = MutableStateFlow(true)
     /** The game page is in front ([on]) or the screen went off, another app came in front: the page says it at once. */
@@ -70,16 +79,52 @@ class Tables(private val graph: Graph) {
      * Tells the others at the table what this person is doing right now (see [Live]). Sent only over the open connection, only
      * while somebody else has the table open, at most four a second; anything more is dropped, nothing waits.
      */
-    fun tell(id: String, what: String, value: Int = 0) {
-        val t = all.value[id] ?: return
-        if (t.here.none { it != t.you }) return
+    fun tell(id: String, what: String, value: Int = 0) { said(id, what, value) }
+
+    /** False: the four of this second are used up. */
+    private fun said(id: String, what: String, value: Int): Boolean = synchronized(told) {
+        val t = all.value[id] ?: return true
+        if (t.here.none { it != t.you }) return true
         val now = mono()
         val q = told.getOrPut(id) { ArrayDeque() }
         while (q.isNotEmpty() && now - q.first() >= 1000) q.removeFirst()
-        if (q.size >= 4) return
+        if (q.size >= 4) return false
         q.addLast(now)
         runCatching { net().tell(id, what, value) }
+        true
     }
+
+    /** What this person types now, by table, and the work that tells it. */
+    private val typed = HashMap<String, MutableStateFlow<Int>>()
+    private val typing = HashMap<String, Job>()
+
+    /**
+     * The letters this person types, for the others at the table: the newest always arrives, those between may be left out. At most
+     * three times a second, so that the four a second of [tell] are never used up by it, and once more when the hands rest: a sign
+     * that was lost on the way would leave a wrong letter standing on the other phone.
+     */
+    fun draft(id: String, value: Int): Unit = synchronized(typed) {
+        val now = typed.getOrPut(id) { MutableStateFlow(value) }
+        now.value = value
+        if (typing[id]?.isActive != true) typing[id] = graph.scope.launch {
+            while (true) {
+                val x = now.value
+                if (!said(id, "draft", x)) { delay(BETWEEN); continue }
+                delay(BETWEEN)
+                if (withTimeoutOrNull(SETTLED) { now.first { it != x } } != null) continue
+                said(id, "draft", x)
+                now.first { it != x }
+            }
+        }
+    }
+
+    /** This phone has come (back) to the table: it says what is typed here, and asks the others for theirs. */
+    fun askDrafts(id: String) { graph.scope.launch { resay(id); surely(id, -1) } }
+    private suspend fun resay(id: String) { synchronized(typed) { typed[id] }?.let { surely(id, it.value) } }
+    private suspend fun surely(id: String, value: Int) { repeat(5) { if (said(id, "draft", value)) return; delay(BETWEEN) } }
+
+    /** This person types there no longer: the table is left, or its round is over. */
+    fun noDrafts(id: String) { synchronized(typed) { typed.remove(id); typing.remove(id)?.cancel() }; letters.update { it - id } }
 
     fun start(e: Engine) {
         graph.scope.launch { e.events.collect { if (it is Event.Table) keep(it.room, null) else if (it is Event.Signal) heard(it) } }
@@ -91,7 +136,7 @@ class Tables(private val graph: Graph) {
 
         graph.scope.launch {
             restore(e)
-            launch { e.online.collect { now -> if (now != Online.ON) whole.value = false } }
+            launch { e.online.collect { now -> if (now != Online.ON) { whole.value = false; letters.value = emptyMap() } } } // what they type meanwhile is not heard
             // after every new connection: what was pushed while it was away (who is at a table, moves) is asked for again
             launch { e.connects.collect { if (it > 0) refresh() } }
             // Every change is written down at once (only the newest, when they come fast): a killed app starts with what it last knew.
@@ -158,6 +203,11 @@ class Tables(private val graph: Graph) {
 
     private fun heard(x: Event.Signal) {
         if (all.value[x.room]?.you == x.seat) return
+        if (x.what == "draft") {
+            if (x.value < 0) graph.scope.launch { resay(x.room) } // somebody came (back) and asks
+            else letters.update { all -> all + (x.room to (all[x.room].orEmpty() + (x.seat to x.value))) }
+            return
+        }
         val now = mono()
         // signals are fleeting: what is a few seconds old is gone (whoever draws them also looks at [Live.at])
         signals.update { all -> (all + (x.room to ((all[x.room] ?: emptyMap()) + (x.seat to Live(x.what, x.value, now))))).mapValues { (_, m) -> m.filterValues { now - it.at < OLD } }.filterValues { it.isNotEmpty() } }
@@ -179,6 +229,8 @@ class Tables(private val graph: Graph) {
         if (late(r.id, asked)) return
         leftAt.remove(r.id) // sat down there again
         all.update { m -> if (stays(m[r.id], r, asked)) m else m + (r.id to r) }
+        // Whoever has closed the table types no longer; computer players are always there.
+        all.value[r.id]?.let { t -> letters.update { all -> all[t.id]?.let { d -> all + (t.id to d.filterKeys { s -> t.status == "playing" && (s in t.here || t.seats?.getOrNull(s)?.bot == true) }) } ?: all } }
         val now = mono()
         keptAt[r.id] = now
         if (asked == null) pushedAt[r.id] = now
@@ -218,6 +270,8 @@ class Tables(private val graph: Graph) {
     suspend fun op(id: String, op: String, seat: Int = 0) { ask { net().roomOp(id, op, seat) } }
 
     suspend fun twist(id: String, on: Boolean) { ask { net().setRoom(id, on) } }
+    /** The host chooses for Hushword with several players: four words one after the other, or one. */
+    suspend fun four(id: String, on: Boolean) { ask { net().setFour(id, on) } }
     /** The host sets the turn timer (seconds, 0 none); this phone remembers it for the next table it opens. */
     suspend fun clock(id: String, seconds: Int) {
         ask { net().setClock(id, seconds) }
@@ -256,6 +310,9 @@ class Tables(private val graph: Graph) {
         private const val SCORES = "games/scores"
         private const val CLOCK = "games/clock"
         private const val OLD = 3_000L
+        /** From one sign of the letters to the next while somebody types, and from the last one to its repetition. */
+        private const val BETWEEN = 340L
+        private const val SETTLED = 500L
         /** So long after a table was left, word of it that the service sent before may still arrive. */
         private const val STRAY = 5_000L
         /** The seconds a turn timer may have. */

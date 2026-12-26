@@ -14,8 +14,12 @@ import app.relay.core.Engine
 import app.relay.core.Missed
 import app.relay.core.Preview
 import app.relay.graph
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Wakes the phone for reminders and for messages that wait for their time. The alarm itself knows nothing about them. */
@@ -23,7 +27,15 @@ object Timers {
     /** Without this permission Android may be some minutes late. */
     fun exact(c: Context) = Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
-    suspend fun plan(c: Context, e: Engine) {
+    private val turn = Mutex()
+
+    /**
+     * One after the other: two at once could leave the alarm of the one that had looked first, and a new reminder would never ring.
+     * Not on the thread of the page that asks: were that page's work never taken up again, the turn would stay taken and no reminder planned any more.
+     */
+    suspend fun plan(c: Context, e: Engine) = withContext(Dispatchers.IO) { turn.withLock { planned(c, e) } }
+
+    private suspend fun planned(c: Context, e: Engine) {
         val ahead = e.now() - System.currentTimeMillis()
         if (e.me.value != null) { // reminders of chats: worked out again on this clock and zone; the others hear when this phone cannot ring
             unlessFull { e.together.plan(System.currentTimeMillis()) }
@@ -87,7 +99,7 @@ class DueReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val done = goAsync()
         c.graph.scope.launch {
-            withTimeoutOrNull(8_500) {
+            try { withTimeoutOrNull(8_500) {
                 val e = c.graph.ready()
                 Timers.remind(c, e)
                 if (e.me.value != null && e.tx { nextLater() }?.let { it <= e.now() + 1_000 } == true) {
@@ -99,8 +111,7 @@ class DueReceiver : BroadcastReceiver() {
                     delay(1_200)
                 }
                 Timers.plan(c, e)
-            }
-            done.finish()
+            } } finally { done.finish() } // whatever went wrong: without this word Android calls the whole app stuck
         }
     }
 }

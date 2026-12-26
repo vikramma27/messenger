@@ -27,10 +27,16 @@ class Chats internal constructor(private val e: Engine) {
         say(c, Timer(c.timer, default = true), guid)
     }
 
-    internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now()) {
-        add(Message(guid = "n-$guid", chat = chat, sender = n.who.firstOrNull() ?: e.need().id, mine = false, at = at, kind = MessageKind.NOTICE,
-            extra = json.encodeToString(Notice.serializer(), n), state = SendState.READ, read = true))
+    /**
+     * [news]: it matters as much as a message, so it is counted and told like one. Every other line is never unread.
+     * What is read on one phone is read on the other up to a time: news carries the time the service got it, which is the same on both.
+     */
+    internal fun Tx.notice(chat: String, n: Notice, guid: String = newId(), at: Long = e.now(), news: Boolean = false) {
+        val x = Message(guid = "n-$guid", chat = chat, sender = n.who.firstOrNull() ?: e.need().id, mine = false, at = at, kind = MessageKind.NOTICE,
+            extra = json.encodeToString(Notice.serializer(), n), state = SendState.READ, read = !news)
+        val new = add(x) >= 0
         refresh(chat)
+        if (news && new) after { e.emit(Event.Incoming(x, false)); if (e.shows(chat)) readSoon(chat) }
     }
 
     /** Everybody who gets what is written in this chat, without this account itself. */
@@ -417,9 +423,9 @@ class Chats internal constructor(private val e: Engine) {
         return e.tx { search(words.joinToString(" ") { "\"$it*\"" }, chat, who, most) }
     }
 
-    /** The days of a chat that have messages, as days since 1970 in the phone's time zone. */
-    suspend fun days(chat: String, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Set<Long> =
-        e.tx { days(chat, zone.getOffset(e.now()).toLong()) }.toSet()
+    /** The days of a chat that have messages, as days since 1970 by the clock of [zone] on that day: summer time counts where it was. */
+    suspend fun days(chat: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Set<Long> =
+        e.tx { quarters(chat) }.mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it * 900_000).atZone(zone).toLocalDate().toEpochDay() }
 
     /** The first message of a chat on or after a time, to jump there. */
     suspend fun firstFrom(chat: String, at: Long): String? = e.tx { firstFrom(chat, at) }
@@ -566,7 +572,7 @@ class Chats internal constructor(private val e: Engine) {
 
     suspend fun clear(id: String, whole: Boolean) = e.tx {
         eraseChat(id, whole)
-        sync(SyncErase(chat = id))
+        sync(SyncErase(chat = id, whole = whole))
     }
 
     /** A folder with these chats. A chat may be in several folders. */
@@ -695,8 +701,9 @@ class Chats internal constructor(private val e: Engine) {
             else (contact(who) ?: Contact(who)).let { Person(who, it.name, it.handle, e.crypto.identityOf(who)?.b64().orEmpty(), admin) }
         }.filter { it.key.isNotEmpty() }
         val avatar = picture?.ref() ?: kv("picture/${c.id}")?.let { json.decodeFromString(FileRef.serializer(), it.decodeToString()) }
+        val told = past.map { it.rev to it.by }.ifEmpty { listOf(now.rev to "") }.filter { it.first > 0 }
         val state = GroupState(next.rev, next.title, people, next.about, avatar, next.timer, next.until, next.hue, next.creator, Everyone.naming(next.everyone), Everyone.quiet(next.everyone),
-            past.map { it.rev }.ifEmpty { listOf(now.rev) }.filter { it > 0 }.ifEmpty { null })
+            told.map { it.first }.ifEmpty { null }, told.map { it.second }.ifEmpty { null })
         keep(c.id, past + Known(me.id, state.bare(), mine = true))
         val guid = newId()
         with(e) { post(state, people.map { it.id }.filter { it != me.id } + also, guid, c.id, c.id, ready = picture == null) }
@@ -823,7 +830,7 @@ class Chats internal constructor(private val e: Engine) {
         // The leaving then stands right after it, on every phone: left out, the next admin would seem not to know of it, and whoever
         // left could never be added again.
         var t = at
-        while (true) { val x = all.find { it.rev == t } ?: break; if (x.by == who) return; t++ } // heard already
+        while (true) { val same = all.filter { it.rev == t }; if (same.isEmpty()) break; if (same.any { it.by == who }) return; t++ } // heard already
         if (all.none { it.rev > t }) return keep(chat, all + Known(who, now.copy(rev = t)))
         val before = (all.lastOrNull { it.rev < t }?.state ?: now).let { s -> s.copy(rev = t, knows = null, people = s.people.filter { it.id != who }) }
         keep(chat, all.dropLast(1) + all.last().copy(view = now) + Known(who, before))
@@ -917,14 +924,18 @@ class Chats internal constructor(private val e: Engine) {
     /** Moves or calls off a meeting. Answers given for another time no longer count. */
     suspend fun changeMeet(m: Message, x: Meet) = e.tx {
         val now = message(m.guid)?.takeIf { it.mine && it.kind == MessageKind.MEET && !it.deleted } ?: return@tx
-        moveMeet(now, x)
-        say(writable(now.chat), MeetMove(now.guid, x))
+        val guid = newId()
+        moveMeet(now, x, guid)
+        say(writable(now.chat), MeetMove(now.guid, x), guid)
     }
 
-    internal fun Tx.moveMeet(m: Message, x: Meet) {
+    internal fun Tx.moveMeet(m: Message, x: Meet, guid: String, at: Long = e.now()) {
         val old = json.decodeFromString(Content.serializer(), m.extra) as Meet
         if (old.from != x.from) { dropBallots(m.guid); put(Ballot(m.guid, m.sender, "0")) }
         update(m.copy(body = x.title, edited = e.now(), extra = json.encodeToString(Content.serializer(), x)))
+        // The card changed somewhere above. Whoever means to come has to hear of it, not find it by chance: a line of its own says so.
+        val what = if (x.off && !old.off) Notice.OFF else if (x.from != old.from || x.where != old.where) Notice.MOVED else null
+        if (what != null && maxOf(old.from, x.from) > e.now()) notice(m.chat, Notice(what, listOf(m.sender), "${m.guid} ${x.title}"), guid, at, news = !m.mine)
         // Reminders move with the meeting, by as much as it moved, and go when it is called off.
         val reminders = remindersOf(m.guid)
         if (reminders.isEmpty()) return

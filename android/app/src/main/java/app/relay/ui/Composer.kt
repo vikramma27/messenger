@@ -127,6 +127,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 private val FIELD = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
@@ -272,9 +274,9 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         // Only the rhythm goes out (core Rhythm): an edit, and whether it took something away. All of it erased ends the thread.
         val back = t.length < was[0]; was[0] = t.length
         if (t.isNotEmpty()) a.chats.typed(chat, back) else a.chats.typing(chat, false)
-        if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }
+        if (w.edit == null) { delay(500); val n = Writing.pairs(w.draftNamed); a.run { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }
     } }
-    DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = t) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
+    DisposableEffect(chat) { onDispose { val t = w.draft; val n = Writing.pairs(w.draftNamed); a.run { if (engine.tx { chat(chat) } != null) { chats.change(chat) { it.copy(draft = graph.going.with(chat, t)) }; chats.keepNames(chat, n) } }; a.chats.typing(chat, false) } }
     // Back while recording hands free: keep it as a draft, or throw it away. Nothing is thrown away without being asked.
     BackHandler(rec.active) { rec.leaving = true }
     BackHandler(emoji && !rec.active) { emoji = false } // Back closes the emoji first, as the keyboard does
@@ -290,14 +292,19 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
         val edit = w.edit
         val reply = w.reply
         val shown = looked?.takeIf { t.contains(it.first.url) }
+        if (edit == null) a.graph.going.put(chat, t)
         w.done()
         tap.play(Tap.SEND)
         a.chats.typing(chat, false)
-        a.run {
+        a.run { val turn = graph.turns.getOrPut(chat) { Mutex() }
+            if (edit == null && (shown?.second != null || turn.isLocked)) chats.change(chat) { it.copy(draft = graph.going.with(chat, w.draft)) } // it may take seconds: kept until they are a message
+            turn.withLock {
             val link = shown?.let { (k, picture) -> WebCard.finish(k, picture, engine.media) } // its picture is fetched only now
-            try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); chats.change(chat) { it.copy(draft = "") } } }
-            catch (x: Exception) { if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
-        }
+            /** They are a message now. What is kept may be older than the last letters: then what stands in the field counts. */
+            suspend fun gone() { graph.going.drop(chat, t); chats.change(chat) { it.copy(draft = if (it.draft.startsWith(t)) OnTheWay.less(it.draft, t) else graph.going.with(chat, w.draft)) } }
+            try { if (edit != null) chats.edit(edit, t, m) else if (at != null) { chats.schedule(chat, due(at), t, reply = reply, mentions = m, link = link); gone(); say("It goes out ${dayAndTimeIn(here, at)}.") } else { chats.send(chat, t, reply = reply, mentions = m, link = link); gone() } }
+            catch (x: Exception) { graph.going.drop(chat, t); if (edit != null && x.message != "gone") { w.change(edit); w.set(t) } else if (w.text.text.isBlank()) w.set(t) else w.set(w.text.text.toString().trimEnd() + " " + t); throw x } // nothing typed is ever lost, also when the message went meanwhile
+        } }
         if (at != null) { if (s.sounds) Sounds.later(here) } else if (edit == null) onSent()
     }
 
@@ -336,7 +343,7 @@ fun Composer(chat: String, w: Writing, people: List<Contact>, name: (String) -> 
                                 .contentReceiver(object : ReceiveContentListener { override fun onReceive(transferableContent: TransferableContent) = pictures(transferableContent, w.edit == null) { files(it, false) } }),
                             textStyle = Type.body.forText(text).written().copy(color = c.text), cursorBrush = SolidColor(Ui.dye.solid), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.enterSends) ImeAction.Send else ImeAction.Default), onKeyboardAction = if (s.enterSends) { { send() } } else null,
-                            decorator = { inner -> Box { if (text.isEmpty()) Say(hint, Type.body, color = c.text2, lines = 1); inner() } },
+                            decorator = { inner -> Box { if (text.isEmpty()) Whole(hint, Type.body, color = c.text2, least = 0.5f); inner() } },
                         )
                     }
                     IconBtn(if (emoji) R.drawable.ic_keyboard else R.drawable.ic_mood, if (emoji) "Keyboard" else "Emoji", Modifier.padding(vertical = 2.dp), c.text2) { if (emoji) { emoji = false; w.focus.requestFocus(); keys?.show() } else { keys?.hide(); emoji = true } }
@@ -372,7 +379,7 @@ private fun mentionAt(t: String, sel: TextRange): Pair<Int, String>? {
 @Composable
 private fun linkCard(text: String, on: Boolean, closed: Set<String>): Pair<LinkCard, String?>? {
     val url = if (on) links(text).firstOrNull()?.value?.takeIf { it.startsWith("https://", true) && it !in closed } else null
-    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.stand?.let { it(url)?.to(null) } ?: WebCard.look(url) } }.value
+    return produceState<Pair<LinkCard, String?>?>(null, url) { value = null; if (url != null) { delay(600); value = WebCard.stand?.let { it(url)?.to(url.takeIf { WebCard.pictures != null }) } ?: WebCard.look(url) } }.value
 }
 
 // ---- the round button: send, or talk
@@ -772,6 +779,7 @@ internal fun Beads(row: List<Way>, modifier: Modifier = Modifier, bead: androidx
 private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = true) {
     val a = LocalActs.current
     val k = rememberKept("poll/$chat", PollDraft.serializer()) { PollDraft() }
+    var sent by remember { mutableStateOf(false) }
     val d = k.value
     val q = d.q; val options = d.options; val many = d.many
     val good = options.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -780,7 +788,7 @@ private fun PollSheet(chat: String, onClose: () -> Unit) = Sheet(onClose, own = 
         item { Field(q, { k.value = k.value.copy(q = it.take(200)) }, "Question", single = false, lines = 3, keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         items(options.size) { i -> Field(options[i], { t -> val o = k.value.options.toMutableList().also { it[i] = t.take(100) }; if (i == o.lastIndex && t.isNotEmpty() && o.size < 12) o += ""; k.value = k.value.copy(options = o) }, "", hint = "Choice ${i + 1}", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
         item { Box(Modifier.clip(Shape.m)) { Toggle("Several choices", null, many) { k.value = k.value.copy(many = it) } } }
-        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
+        item { Button("Send", enabled = q.isNotBlank() && good.size >= 2) { if (sent) return@Button; sent = true; k.done(); onClose(); a.run { chats.sendPoll(chat, app.relay.core.Poll(q.trim(), good, many)) } } }
     }
 }
 

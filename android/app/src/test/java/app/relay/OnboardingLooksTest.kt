@@ -9,9 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.relay.core.Theme
 import app.relay.ui.Acts
@@ -20,8 +23,11 @@ import app.relay.ui.Chapter
 import app.relay.ui.LocalActs
 import app.relay.ui.LocalHaptics
 import app.relay.ui.OnboardingView
+import app.relay.ui.REASONS
 import app.relay.ui.Story
 import app.relay.ui.Turns
+import app.relay.ui.dotShare
+import app.relay.ui.poseOf
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +71,18 @@ class OnboardingLooksTest {
         Triple("reach-later", reach.copy(station = 3), reach.copy(station = 4, allowed = listOf(true, false, true, false))),
         Triple("land", reach.copy(station = 4), reach.copy(chapter = Chapter.LAND, station = 4)),
     )
+
+    /** On a low phone the thread of the first page ran through the letters of the app's name. */
+    @Test fun theThreadNeverRunsThroughTheName() {
+        val d = 2f; val ft = 24 * d; val sw = 320 * d
+        for (who in listOf(null, "Contact")) for (fs in listOf(1f, 1.3f, 2f)) for (h in 480..1000 step 20) {
+            val sh = h * d; val p = poseOf(Story(Chapter.BEGIN, who = who), sw, (sh - 408 * d).coerceAtLeast(sh * 0.22f), ft, sw, sh, d, fs)
+            val name = p.ny - minOf(64 * fs, 128f) * d - (if (who != null) minOf(24 * fs, 40f) * d else 0f)
+            if (name - ft < 16 * d) continue // the name stands right under the clock: there the thread is only a line at the edge
+            val lowest = listOf(p.ay, p.my, p.ty + (if (kotlin.math.abs(p.ta) > 45) 45 else 8) * d).max() // the loose end hangs down where it points down
+            assertTrue("$h dp, letters $fs, $who: the thread down to ${lowest / d}, the name from ${name / d}", lowest <= name + 1)
+        }
+    }
 
     private var shown by mutableStateOf<Story?>(null)
     private var dark = false
@@ -121,6 +139,53 @@ class OnboardingLooksTest {
 
     @Config(qualifiers = "w412dp-h892dp-xhdpi", fontScale = 2f)
     @Test fun largeText() { moving(); opening("large"); walk("large", all.filter { it.first in setOf("mark-filled", "mark-slow", "restore-key", "link-check", "reach-notifications", "reach-later") }, middle = false) }
+
+    /** Where there is little height the button of the camera was pushed out of its field: nobody could scan an invitation there. */
+    private fun theCameraCanBeAsked(name: String) {
+        shown = Story(Chapter.BEGIN); rule.setContent { Stage(true) }; rule.waitForIdle()
+        for ((state, chapter) in listOf("invite" to Chapter.INVITE, "link" to Chapter.LINK)) {
+            shown = Story(chapter); rule.waitForIdle(); shot("still", "$state-$name")
+            val field = rule.onNodeWithTag("camera", useUnmergedTree = true).fetchSemanticsNode()
+            val key = rule.onAllNodes(hasText("Use the camera") and hasClickAction()).fetchSemanticsNodes().single()
+            val d = rule.density.density
+            assertTrue("$name $state: the button is ${key.size.height / d} dp high", key.size.height >= 48 * d - 1)
+            assertTrue("$name $state: the button is in its field", key.positionInRoot.y >= field.positionInRoot.y && key.positionInRoot.y + key.size.height <= field.positionInRoot.y + field.size.height)
+            read("The camera is used only while this screen is open.", "$name $state")
+        }
+        shown = reach.copy(chapter = Chapter.LAND, station = 4); rule.waitForIdle(); shot("still", "land-$name"); if (name != "lying") read("Folder", name) // lying down there is only the title
+        shown = named; rule.waitForIdle(); shot("still", "mark-$name")
+    }
+    private fun read(words: String, where: String) {
+        val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
+        rule.onAllNodes(hasText(words, substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).forEach { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(laid) }
+        assertTrue("$where: $words is there", laid.isNotEmpty())
+        assertTrue("$where: $words is read to its end", laid.none { l -> l.didOverflowHeight || (0 until l.lineCount).any { l.isLineEllipsized(it) } })
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theCameraCanBeAskedOnTheSmallestPhone() = theCameraCanBeAsked("small")
+    @Config(qualifiers = "w360dp-h568dp-xhdpi") @Test fun theCameraCanBeAskedOnALowPhone() = theCameraCanBeAsked("low")
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f) @Test fun theCameraCanBeAskedWithDoubleText() = theCameraCanBeAsked("double")
+    @Config(qualifiers = "w780dp-h360dp-xhdpi") @Test fun theCameraCanBeAskedLyingDown() = theCameraCanBeAsked("lying")
+    @Test fun theColoursDoNotTouch() { for (w in listOf(320, 360, 412, 800)) { val each = androidx.compose.ui.unit.Dp((w - 48) / 8f); assertTrue("$w dp", (20f + 1.25f) * dotShare(each) <= each.value / 2) } }
+
+    /** What a step asks for has to be in sight without scrolling, whatever the phone: nobody looks for a button below the edge. */
+    private fun actions(name: String) {
+        shown = reach
+        rule.setContent { Stage(true) }
+        for (i in 0..4) for (ok in listOf(false, true)) {
+            shown = reach.copy(station = i, allowed = List(4) { ok }); rule.waitForIdle(); shot("actions", "$name-$i-$ok")
+            val page = rule.onRoot().fetchSemanticsNode().size
+            for (w in if (i == 4) listOf("Start") else if (ok) listOf("Next") else listOf("Allow", "Not now")) {
+                val b = rule.onNode(hasText(w) and hasClickAction()).fetchSemanticsNode()
+                val r = b.boundsInRoot
+                assertTrue("$name, step $i: \"$w\" at $r of $page", r.bottom <= page.height && r.height >= b.size.height - 1 && r.width >= b.size.width - 1 && r.height >= 44 * rule.density.density)
+            }
+            assertTrue("$name, step $i: the title is in sight", rule.onNode(hasText(if (i == 4) "The rest, when you first need them" else REASONS[i].first)).fetchSemanticsNode().boundsInRoot.height > 10 * rule.density.density)
+        }
+    }
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun theActionIsInSightOnTheSmallestPhone() = actions("small")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun theActionIsInSightWithTheLargestLetters() = actions("small-large")
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi") @Test fun theActionIsInSightLyingDown() = actions("land")
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi", fontScale = 2f) @Test fun theActionIsInSightLyingDownWithTheLargestLetters() = actions("land-large")
 
     /** Reduced motion: the same content as still pictures, and every word in reading order for a screen reader. */
     @Config(qualifiers = "w412dp-h892dp-xhdpi")

@@ -14,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -108,6 +109,11 @@ class Engine(
 
     /** Connected while somebody wants it: the app is open, or the background service runs. */
     val wanted = MutableStateFlow(false)
+
+    /** Somebody has the app on the screen: a lost line is looked for more eagerly, see [connectLoop]. */
+    private val looked = MutableStateFlow(false)
+    val watched: StateFlow<Boolean> = looked
+    fun look(on: Boolean) { looked.value = on; if (on) kick() }
 
     /** What the service said when this line opened: it can wake this phone through Google. Null: not said yet. */
     val wakeKnown = MutableStateFlow<Boolean?>(null)
@@ -237,6 +243,7 @@ class Engine(
     var onFault: (Throwable) -> Unit = {} // tests look closer
     /** Tests stand in for a service that refuses. */
     internal var beforeSend: suspend (List<Envelope>) -> Unit = {}
+    internal var beforeDial: suspend () -> Unit = {}
 
     // ---- connection
 
@@ -288,7 +295,11 @@ class Engine(
         givenUp.value = n
     }
 
-    /** Opens a line; ends with an [IOException] when [unstick] gives this attempt up. */
+    /**
+     * Opens a line; ends with an [IOException] when [unstick] gives this attempt up, or when it has taken too long while somebody
+     * looks at the app: an attempt that hangs does so for forty seconds, and the next one mostly gets through at once. Each that hung
+     * gives the next one more time, for a network that only crawls.
+     */
     private suspend fun dial(api: Api): Api.Socket {
         dialledAt = now()
         val n = ++dialled
@@ -296,13 +307,33 @@ class Engine(
         try {
             return coroutineScope {
                 val end = launch { givenUp.first { it == n }; throw IOException("given up") }
-                api.connect().also { made = it; end.cancel() }
+                val late = launch { delay(PATIENCE * (hung + 1)); looked.first { it }; hung++; throw IOException("no answer") }
+                beforeDial()
+                api.connect().also { made = it; end.cancel(); late.cancel() }
             }
         } catch (x: Throwable) { made?.close(); throw x }
     }
 
+    /** How long the next attempt waits after one that failed: longer each time. */
+    @Volatile internal var wait = 1_000L
+
+    /** Attempts since the last open line that were given up because nothing came. */
+    @Volatile private var hung = 0
+
+    /** The service was there and said no, as when its free day is used up: asking every few seconds would only make that worse. */
+    private var refused = false
+
+    /**
+     * Before the next attempt: [wait] and a little by chance, so that not all phones come back in the same moment, but [atLeast] so long.
+     * Before somebody's eyes it takes seconds, never a minute. Who asks for a line, see [kick], has it tried at once, and from there on quickly again.
+     */
+    private suspend fun rest(atLeast: Long = 0) {
+        val long = if (looked.value && !refused) wait.coerceAtMost(SEEN) else wait
+        val asked = withTimeoutOrNull(maxOf(atLeast, long + Random.nextLong(long / 2 + 1))) { connectWake.receive() } != null
+        wait = if (asked) 1_000 else (wait * 2).coerceAtMost(60_000)
+    }
+
     private suspend fun connectLoop() {
-        var wait = 1_000L
         var full = 0L // how long the next look waits while this phone can keep nothing
         while (true) {
             combine(me, wanted, signedOut) { m, w, out -> m != null && w && out == 0L }.first { it }
@@ -312,8 +343,7 @@ class Engine(
                 if (x is IOException || Trouble.storage(x)) {
                     noRoom.value = Trouble.storage(x)
                     online.value = Online.OFF
-                    withTimeoutOrNull(wait) { connectWake.receive() }
-                    wait = (wait * 2).coerceAtMost(60_000)
+                    rest()
                     continue
                 }
                 fault("chats of a linked phone", x)
@@ -323,6 +353,8 @@ class Engine(
             try {
                 val server = net().server
                 socket = dial(net())
+                hung = 0
+                refused = false
                 caughtUp.value = false
                 wakeKnown.value = null
                 line.value = socket
@@ -343,6 +375,7 @@ class Engine(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                refused = e is Refused
                 if (e is Refused && e.code == "device_removed") {
                     online.value = Online.OFF
                     account.removed()
@@ -358,8 +391,7 @@ class Engine(
                 line.value = null
             }
             if (!wanted.value) continue
-            withTimeoutOrNull(maxOf(full, wait + Random.nextLong(wait / 2 + 1))) { connectWake.receive() }
-            wait = (wait * 2).coerceAtMost(60_000)
+            rest(full)
         }
     }
 
@@ -381,7 +413,9 @@ class Engine(
 
     internal suspend fun topUpKeys() {
         val counts = net().keyCounts()
-        tx { crypto.topUp(counts) }?.let { net().putKeys(it) }
+        val up = tx { crypto.topUp(counts) } ?: return
+        try { net().putKeys(up) } catch (x: Refused) { if (x.status == 400) tx { crypto.refused() }; throw x }
+        tx { crypto.accepted(up) }
     }
 
     internal suspend fun attempt(block: suspend () -> Unit) {
@@ -739,6 +773,10 @@ class Engine(
         const val LOOK = 6_000L
         /** … and after a wake-up, when the service has already waited for this phone in vain. */
         const val WOKEN = 3_000L
+        /** The longest pause between two attempts while somebody looks at the app. */
+        private const val SEEN = 5_000L
+        /** How long the first attempt may take before somebody's eyes; the second twice as long, and so on. */
+        private const val PATIENCE = 15_000L
         /** An attempt to connect that is older than this and still waits is not merely slow. */
         const val HUNG = 10_000L
         const val DAY = 24 * HOUR

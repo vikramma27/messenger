@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -148,8 +150,8 @@ fun Notes(acts: Acts, modifier: Modifier = Modifier) {
     }
     Box(if (playing) modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp) else modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(bottom = 76.dp), if (playing) Alignment.TopCenter else Alignment.BottomCenter) {
         SnackbarHost(host) { d ->
-            // Only a message with a button takes touches; a plain one must not block what lies under it.
-            if (d.visuals.actionLabel == null) Box(Modifier.padding(12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).padding(16.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
+            // Only a message with a button takes touches; a plain one must not block what lies under it. A rim in the colour of the page keeps it apart from a black button below.
+            if (d.visuals.actionLabel == null) Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).fillMaxWidth().hung(Ui.dye.solid).background(Ui.c.text, Shape.s).border(2.dp, Ui.c.bg, Shape.s).padding(18.dp, 14.dp)) { Say(d.visuals.message, Type.body, color = Ui.c.bg) }
             else Snackbar(d, Modifier.hung(Ui.dye.solid), shape = Shape.s, containerColor = Ui.c.text, contentColor = Ui.c.bg, actionColor = if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta)
         }
     }
@@ -219,7 +221,7 @@ private fun Pages(host: MainActivity, door: Door?) {
             Box(Modifier.weight(1f).fillMaxWidth().then(if (line) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)) {
                 if (wide && !alone) Row(Modifier.fillMaxSize()) {
                     Rail(nav)
-                    Box(Modifier.width(360.dp).fillMaxHeight()) { lists.SaveableStateProvider("tab") { tab() } }
+                    Box(Modifier.width(360.dp).fillMaxHeight().clipToBounds()) { lists.SaveableStateProvider("tab") { tab() } }
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Ui.c.line))
                     Box(Modifier.weight(1f).fillMaxHeight()) { pages() }
                 } else if (alone) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { pages() } // clear of the camera and of buttons at the side
@@ -239,7 +241,7 @@ private fun Shown(stack: MutableList<NavKey>, nav: Nav, home: @Composable () -> 
 @Composable
 private fun pages(home: @Composable () -> Unit): (NavKey) -> androidx.navigation3.runtime.NavEntry<NavKey> = remember(home) { entryProvider<NavKey> {
             entry<Page.Home> { home() }
-            entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write) }
+            entry<Page.Talk> { Conversation(it.chat, it.jump, write = it.write, find = it.find) }
             entry<Page.Info> { ChatInfo(it.chat) }
             entry<Page.Gallery> { GalleryPage(it.chat) }
             entry<Page.Safety> { SafetyPage(it.who) }

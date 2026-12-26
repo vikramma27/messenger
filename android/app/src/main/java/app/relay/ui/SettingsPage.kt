@@ -103,7 +103,7 @@ private fun Overview(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     }
     Card {
         Item("Privacy", "Receipts, last seen, app lock, maps, links", R.drawable.ic_shield_person, onClick = go("privacy")); Line()
-        if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind their own PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
+        if (!s.vaultHidden) { Item("Vault", "Photos, documents and notes behind a PIN", R.drawable.ic_key) { nav.go(Page.Vault) }; Line() }
         val keyed by androidx.compose.runtime.produceState(false, s.backupLast, s.attic) { value = a.engine.account.recoveryKey() != null }
         val health = app.relay.work.Backups.health(s, keyed, System.currentTimeMillis())
         Item("Backup and recovery", backupLine(health, app.relay.work.Backups.last(s), c), R.drawable.ic_backup, danger = health != null) { nav.go(Page.Backup) }; Line()
@@ -229,7 +229,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
             Choice("Nothing", "“New message”", s.preview == Preview.NOTHING) { set { it.copy(preview = Preview.NOTHING) } }; Line()
             Item("On the lock screen", "Your phone decides. Where it hides sensitive content, only “New message” shows.", R.drawable.ic_visibility_off, end = { Glyph(R.drawable.ic_open_in_new, size = 18.dp, tint = Ui.c.text3) }) { access.openNotifications() }
         }
-        Say("Hidden chats never show a name or words.", Type.bodySmall, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), Ui.c.text2)
+        Say("Hidden chats never show a name or words.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
         Card {
             Toggle("In groups only when I am named", "Mentions and answers to you.", s.groupMentionsOnly, icon = R.drawable.ic_groups) { on -> set { it.copy(groupMentionsOnly = on) } }; Line()
             Toggle("Reactions", "When somebody reacts to your message.", s.reactionsNotify, icon = R.drawable.ic_mood) { on -> set { it.copy(reactionsNotify = on) } }; Line()
@@ -343,7 +343,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
         Item("Photos, videos and files", "${size(c, used)}, encrypted on this phone", R.drawable.ic_image) { nav.go(Page.Gallery(null)) }; Line()
         Item("Free on this phone", if (room == null) "The phone does not say" else size(c, room), R.drawable.ic_storage); Line()
         Item("By chat", "Which chats take the most room", R.drawable.ic_chat_bubble, enabled = used > 0) { look = StoreLook.Chats }; Line()
-        Item("Large files", "5 MB or more", R.drawable.ic_storage, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
+        Item("Large files", "5 MB or more", R.drawable.ic_description, enabled = used > 0) { look = StoreLook.Files("Large files", null, BIG, 0) }; Line()
         Item("Forwarded often", "Sent on five times or more", R.drawable.ic_forward, enabled = used > 0) { look = StoreLook.Files("Forwarded often", null, 0, OFTEN) }; Line()
         Item("Free up space", "Takes videos and files older than 30 days off this phone. They can come back from another phone.", R.drawable.ic_delete, enabled = used > 0) { free = true }
     }
@@ -351,6 +351,7 @@ private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     Section("Load by itself")
     fun words(x: Set<Int>) = KINDS.filter { it.second.any(x::contains) }.joinToString(", ") { it.first }.ifEmpty { "Nothing" }
     Card { Item("On Wi-Fi", words(s.autoWifi), R.drawable.ic_download) { which = true }; Line(); Item("On mobile data", words(s.autoMobile), R.drawable.ic_download) { which = false } }
+    Say("Abroad, while the phone is roaming, only voice messages load by themselves.", Type.bodySmall, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Ui.c.text2)
     Section("Sending")
     Card { Toggle("Best quality", "Photos up to 4096 pixels and sharper videos. They take longer and use more data.", s.bestQuality, icon = R.drawable.ic_hd) { on -> set { it.copy(bestQuality = on) } } }
     which?.let { wifi ->
@@ -457,7 +458,7 @@ private fun AboutPart() {
     var record by remember { mutableStateOf(false) }
     val info by produceState<String?>(null) { value = runCatching { a.engine.net().info().let { "Version ${it.version}, files up to ${size(c, it.maxBlob)}" } }.getOrNull() }
     Card {
-        Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).versionName }}", R.drawable.mark); Line()
+        Item(stringResource(R.string.app_name), "Version ${remember { c.packageManager.getPackageInfo(c.packageName, 0).let { "${it.versionName}, build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(it)}" } }}", R.drawable.mark); Line()
         Item("The service", listOfNotNull("Always on, nobody has to run anything for it.", info).joinToString("\n"), R.drawable.ic_dns); Line()
         Item("Encryption", "Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat.", R.drawable.ic_key); Line()
         Item("Open-source parts", "Who wrote what this app is built from", R.drawable.ic_description) { parts = true }; Line()

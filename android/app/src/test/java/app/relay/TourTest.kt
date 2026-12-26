@@ -2,6 +2,7 @@ package app.relay
 
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -253,25 +254,33 @@ class TourTest {
     }
 
     /** Every page with a field, with the keyboard up: the field is in sight, and between a field that stands at the bottom and the keyboard lies no empty strip. */
-    @Test fun nothingIsLostOverTheKeyboard() {
+    @Test fun nothingIsLostOverTheKeyboard() = overTheKeyboard(300)
+
+    /** The keyboard takes half of the smallest phone: there the assistant's own field lay behind it. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun nothingIsLostOverTheKeyboardOnTheSmallestPhone() = overTheKeyboard(275, "small-")
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.5f) @Test fun nothingIsLostOverTheKeyboardWithLargeLetters() = overTheKeyboard(275, "small-large-")
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi") @Test fun nothingIsLostOverTheKeyboardOnAPhoneOnItsSide() = overTheKeyboard(190, "side-")
+
+    private fun overTheKeyboard(high: Int, shots: String = "") {
         runBlocking { until("engine") { e.ready.value } }
         val group = rule.work { settle(Theme.LIGHT) }
         val list = runBlocking { e.dao.listsFlow(null).first() }.first()
         val nav = rule.activity.nav!!
         val m = app.resources.displayMetrics
-        val high = 300; val top = m.heightPixels - high * m.density
+        val top = m.heightPixels - high * m.density
         val bad = ArrayList<String>()
         val fields = hasSetTextAction()
         fun page(name: String, low: Boolean, go: () -> Unit) {
             rule.keyboard(0); go(); rule.waitForIdle()
             val n = try { rule.waitUntil(5_000) { rule.onAllNodes(fields).fetchSemanticsNodes(false).isNotEmpty() }; rule.onAllNodes(fields).fetchSemanticsNodes().size } catch (x: Throwable) { bad += "$name: no field. There is: ${rule.words().take(200)}"; return }
             for (i in 0 until n) {
+                try { rule.onAllNodes(fields)[i].performScrollTo() } catch (_: AssertionError) { } // a finger moves the page to a field further down; one that stands fast needs no moving
                 rule.onAllNodes(fields)[i].performClick(); rule.keyboard(high); rule.waitForIdle()
                 val f = rule.onAllNodes(fields).fetchSemanticsNodes(false).getOrNull(i) ?: continue
                 val b = f.boundsInRoot
                 if (b.height < minOf(f.size.height.toFloat(), 24 * m.density) - 1 || b.bottom > top + 1) bad += "$name: field ${i + 1} lies behind the keyboard: ${b.top / m.density} to ${b.bottom / m.density} of ${top / m.density} dp"
                 if (low && i == n - 1 && top - b.bottom > 44 * m.density) bad += "$name: ${((top - b.bottom) / m.density).toInt()} dp are empty between the field and the keyboard"
-                if (i == 0) rule.shot("keyboard-$name")
+                if (i == 0) rule.shot("keyboard-$shots$name")
                 rule.keyboard(0)
             }
         }
@@ -299,6 +308,22 @@ class TourTest {
         page("vault-note", false) { rule.tap("Add"); rule.tap("Note"); rule.see("Title") } // from the search: a vault that is left locks itself
         rule.keyboard(0)
         assertEquals("", bad.joinToString("\n"))
+    }
+
+    /** The code is made to be sent: on the smallest phone the ways to send it lay below the edge, and nothing said that there was more. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun anInvitationCanBeSentWithoutLookingForTheButton() = invitation("small", true)
+    @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 2f) @Test fun anInvitationCanBeSentWithTheLargestLetters() = invitation("small-large", false)
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi") @Test fun anInvitationCanBeSentOnAPhoneOnItsSide() = invitation("side", false)
+
+    private fun invitation(name: String, code: Boolean) {
+        begin()
+        rule.runOnUiThread { rule.activity.nav!!.go(Page.Invite()) }
+        rule.see("Invitation code from"); rule.shot("invite-$name")
+        for (t in listOf("Send as a link", "Copy", "New code")) assertTrue("$t is in sight: ${rule.words()}", rule.whole(t))
+        val rows = listOf("Copy", "New code").map { rule.see(it).fetchSemanticsNode().size.height }
+        assertEquals("each word in one line", rows[0], rows[1])
+        val b = rule.see("Invitation code from").fetchSemanticsNode()
+        if (code) assertTrue("the code too: ${b.boundsInRoot}, its size ${b.size}", b.boundsInRoot.height >= b.size.height - 1)
     }
 
     /** In a long page the field that is written in does not stand with its frame on the keyboard: a little of the page is seen between the two. */

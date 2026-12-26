@@ -1,7 +1,5 @@
 package app.relay.games
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.height
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +44,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.relay.R
+import app.relay.core.Room as Table
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Dye
@@ -63,14 +64,14 @@ import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.haptics
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-import app.relay.core.Room as Table
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 
 // Homeward is the Ludo everybody knows: a cross of 15 by 15 squares, a yard in each corner, three-wide arms,
 // a coloured column from each arm to the middle and four triangles that meet there. The squares stay where
@@ -359,8 +360,10 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
         ending = if (over && t.status == "done") finishOf("ludo", game.obj("result"), names, me, "All four home.") else null,
         ready = !reel.playing,
+        givesWay = true,
         header = header,
-        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = slimControls("ludo"), seats = {
+        // The slim controls are the keys and a card of two lines: as high as those need, which is less than large letters would take all around.
+        controlsHeight = if (twist) 216.dp else 160.dp, slimHeight = minOf(slimControls("ludo"), (52.dp + 6.dp + maxOf(56.dp, lineHigh(Type.titleSmall) + lineHigh(Type.bodySmall) + 8.dp)) / LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), seats = {
         SeatRow(players.map { p ->
             val seat = p.int("seat")
             val rank = p.int("rank", 0)
@@ -553,11 +556,11 @@ fun Homeward(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
             // Always the same row: Roll rests while it is not mine; with moves, it gives way to the two move buttons.
             Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp)) {
                 if (moves.isNotEmpty()) {
-                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL, small = LocalDensity.current.fontScale >= 1.3f) {
+                    if (moves.size > 1) Button("Other piece", Modifier.weight(1f), Btn.TONAL, small = LocalDensity.current.fontScale >= 1.3f, tight = true) {
                         val i = moves.indexOfFirst { it.int("token") == pick }
                         pick = moves[(i + 1) % moves.size].int("token")
                     }
-                    Button("Move here", Modifier.weight(1f), enabled = !busy) { move(pick) }
+                    Button("Move here", Modifier.weight(1f), enabled = !busy, tight = true) { move(pick) }
                 } else {
                     val who = if (turn >= 0) turn else me.coerceAtLeast(0)
                     val shaking = turn >= 0 && turn != me && !reel.playing && signOf(turn, "shake")?.value == 1
@@ -612,21 +615,21 @@ private fun TurnCard(t: Table, act: Table, plan: Plan, reel: Reel, names: List<S
             } else if (ms == REST && act.events.orEmpty().any { it.type == "tripleSix" }) drawLine(c.danger, Offset(at.x - h * 1.3f, at.y + h * 1.1f), Offset(at.x + h * 1.3f, at.y - h * 1.1f), 3.dp.toPx(), StrokeCap.Round)
         }
         Column(Modifier.weight(1f)) {
-            Say(
+            Whole(
                 when {
                     moves.isNotEmpty() -> "You rolled $dice"
                     rolling -> "Your turn"
                     turn >= 0 -> turnWords(names, turn)
                     else -> "Game over"
                 },
-                if (slim) Type.titleSmall else Type.title, lines = 1,
+                if (slim) Type.titleSmall else Type.title,
             )
-            val most = if (slim) 1 else 2
             val shape = shapeNames[me.coerceIn(0, 5)]
-            // Never more than two short lines under the title, so that the card holds them at any text size.
-            if (moves.isNotEmpty()) Say(if (moves.size == 1) "Tap the ring to move $dice." else "Tap a $shape, then its ring.", Type.bodySmall, color = c.text2, lines = most)
-            else if (rolling) Say(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.", Type.bodySmall, color = c.text2, lines = most)
-            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) Say("${nameAt(names, roller)} rolled $dice.", Type.bodySmall, color = c.text2, lines = most)
+            // Never more than two short lines under the title, and smaller ones where they would not fit, so that the card holds them at any text size.
+            val line: @Composable (String) -> Unit = { Whole(it, Type.bodySmall, color = c.text2, least = 0.5f, lines = 2) }
+            if (moves.isNotEmpty()) line(if (moves.size == 1) "Tap the ring to move $dice." else if (slim) "Tap one, then its ring." else "Tap a $shape, then its ring.")
+            else if (rolling) line(if (choices.isNotEmpty()) "Throw, or choose your number." else if (slim) "Tap it or throw below." else "Throw the die below, or tap it.")
+            else if (turn >= 0 && turn != me && dice in 1..6 && roller != me) line("${nameAt(names, roller)} rolled $dice.")
         }
         end?.invoke()
     }

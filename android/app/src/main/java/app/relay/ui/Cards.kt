@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -85,20 +86,21 @@ fun GiveCardPage(chat: String) {
     val scope = rememberCoroutineScope()
     val kept = rememberKept("card/$chat", PersonCard.serializer().nullable) { null } // what is being filled in waits through the lock
     var card by kept::value
+    var busy by remember { mutableStateOf(false) }
     val everyone by remember { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(null)
     val book = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> a.graph.lock.returned(r.data?.data != null); r.data?.data?.let { u -> scope.launch { card = picked(c, u) ?: return@launch a.say("This entry could not be read. Type it in instead.") } } }
     androidx.activity.compose.BackHandler(card != null) { card = null }
     val k = card
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (k == null) "Share a contact" else "Check before sending", { if (k == null) nav.back() else card = null })
-        if (k != null) return@Column CardForm(k, { card = it }) { done -> a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { chats.sendCard(chat, done) } }
+        if (k != null) return@Column CardForm(k, { card = it }, busy) { done -> if (!busy) { busy = true; a.run({ kept.done(); nav.done(Page.GiveCard(chat)) }) { try { chats.sendCard(chat, done) } catch (x: Throwable) { busy = false; throw x } } } } // sent: the key stays shut while the page goes
         val all = everyone ?: return@Column Skeleton()
         val friends = all.filter { it.bond == Bond.FRIEND && it.id != chat }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
+            if (friends.isEmpty()) item { BareSign(Bare.MEET, Modifier.fillMaxWidth().height(150.dp)) }
+            item { Card { Item("From your address book", "You pick one number. The app cannot see the others.", R.drawable.ic_person) {
                 a.graph.lock.trip(); try { book.launch(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE)) } catch (_: ActivityNotFoundException) { a.say("This phone has no address book app. Type it in instead.") }
-            } }
-            item { Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } }
+            }; Line(); Item("Type it in", "A name with a number or an email address", R.drawable.ic_edit) { card = PersonCard("", listOf("")) } } }
             if (friends.isNotEmpty()) item { Section("People you know") }
             items(friends, { it.id }) { p -> PersonRow(p) { a.run { val x = chats.cardOf(p.id); card = x } } }
         }
@@ -106,17 +108,17 @@ fun GiveCardPage(chat: String) {
 }
 
 @Composable
-private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, onSend: (PersonCard) -> Unit) {
+private fun CardForm(k: PersonCard, onChange: (PersonCard) -> Unit, busy: Boolean, onSend: (PersonCard) -> Unit) {
     val name = k.name
     val phone = k.phones.firstOrNull().orEmpty()
     val mail = k.mails.firstOrNull().orEmpty()
     val done = PersonCard(name.trim(), listOf(phone.trim()).filter { it.isNotEmpty() }, listOf(mail.trim()).filter { it.isNotEmpty() }, k.person)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).oneColumn().padding(20.dp), Arrangement.spacedBy(14.dp)) {
         if (k.person != null) Say("They can connect with @${k.person!!.handle} straight from your message. Ask first if you are not sure that is welcome.", Type.bodySmall, color = Ui.c.text2)
         Field(name, { onChange(k.copy(name = it.take(80))) }, "Name")
         Field(phone, { onChange(k.copy(phones = listOf(it.take(40)))) }, "Phone number", keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone))
         Field(mail, { onChange(k.copy(mails = listOf(it.take(120)))) }, "Email", keyboard = KeyboardOptions(keyboardType = KeyboardType.Email))
-        Button("Send", Modifier.fillMaxWidth(), enabled = done.name.isNotEmpty() && (done.phones.isNotEmpty() || done.mails.isNotEmpty() || done.person != null)) { onSend(done) }
+        Button("Send", Modifier.fillMaxWidth(), enabled = done.name.isNotEmpty() && (done.phones.isNotEmpty() || done.mails.isNotEmpty() || done.person != null), busy = busy) { onSend(done) }
     }
 }
 
@@ -135,7 +137,7 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     val known by remember(k) { a.dao.everyoneFlow() }.collectAsStateWithLifecycle(emptyList())
     var use by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // a number or an address, and whether it is a number
     val person = k.person
-    Column(Modifier.width(270.dp).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(person?.id ?: k.name, k.name, known.find { it.id == person?.id }?.avatar, 48.dp)
             Column(Modifier.weight(1f)) { Say(k.name, Type.titleSmall, lines = 2); Say(person?.let { "@${it.handle}" } ?: "Contact", Type.bodySmall, color = quiet, lines = 1) }
@@ -143,8 +145,8 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
         (k.phones.map { it to true } + k.mails.map { it to false }).forEach { v ->
             Row(Modifier.fillMaxWidth().clip(Shape.s).clickable { use = v }.heightIn(min = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Glyph(if (v.second) R.drawable.ic_call else R.drawable.ic_link, size = 18.dp, tint = quiet); Say(v.first, Type.body, lines = 1) }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 10.dp, horizontal = 4.dp), color = strong, style = Type.label)
+        Timed(meta) { FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.s).clickable(onClick = go).padding(vertical = 10.dp), color = strong, style = Type.label)
             if (person != null && person.id != t.me) when (known.find { it.id == person.id }?.bond) {
                 Bond.FRIEND -> act("Message") { nav.talk(person.id) }
                 Bond.ASKED -> Say("Asked to connect", Type.label, color = quiet)
@@ -156,8 +158,7 @@ internal fun CardPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
                 k.phones.firstOrNull()?.let { i.putExtra(ContactsContract.Intents.Insert.PHONE, it) }; k.mails.firstOrNull()?.let { i.putExtra(ContactsContract.Intents.Insert.EMAIL, it) }
                 if (!open(c, i)) a.say("This phone has no address book app.")
             }
-            Spacer(Modifier.weight(1f)); meta()
-        }
+        } }
     }
     use?.let { (v, phone) -> Sheet({ use = null }) {
         Say(v, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -197,6 +198,8 @@ fun MeetingPage(chat: String, guid: String?) {
         MeetDraft(Meet(o?.title.orEmpty(), o?.from ?: nextGoodHour(), 0, o?.where.orEmpty(), o?.note.orEmpty(), o?.place), o?.takeIf { it.to > 0 }?.let { (it.to - it.from) / 3_600_000 } ?: 0)
     }
     fun change(f: (MeetDraft) -> MeetDraft) { kept.value = f(kept.value) }
+    var busy by remember { mutableStateOf(false) }
+    fun once(block: suspend Acts.() -> Unit) { if (!busy) { busy = true; a.run({ nav.done(Page.Meeting(chat, guid)) }) { try { block() } catch (x: Throwable) { busy = false; throw x } } } }
     val title = kept.value.m.title; val from = kept.value.m.from; val last = kept.value.last; val where = kept.value.m.where; val note = kept.value.m.note; val place = kept.value.m.place
     if (kept.value.map) return PlacePicker("Where is it?", place, { change { it.copy(map = false) } }, "Use this point") { p -> change { d -> d.copy(m = d.m.copy(place = p, where = d.m.where.ifBlank { p.label }), map = false) } }
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -210,11 +213,11 @@ fun MeetingPage(chat: String, guid: String?) {
             Field(note, { t -> change { it.copy(m = it.m.copy(note = t.take(500))) } }, "Anything to know?", hint = "What to bring, how to get there…", single = false, lines = 5)
             val good = title.isNotBlank() && from > System.currentTimeMillis()
             if (!good && title.isNotBlank()) Say("Choose a time that is still to come.", Type.bodySmall, color = Ui.c.danger)
-            Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good) {
+            Button(if (o == null) "Send to the chat" else "Save the change", Modifier.fillMaxWidth(), enabled = good, busy = busy) {
                 val m = Meet(title.trim(), from, if (last > 0) from + last * 3_600_000 else 0, where.trim(), note.trim(), place)
-                a.run({ nav.done(Page.Meeting(chat, guid)) }) { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
+                once { if (guid == null) chats.sendMeet(chat, m) else engine.tx { message(guid) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, m) } ?: say("This event is not there any more.") }
             }
-            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER) { a.run({ nav.done(Page.Meeting(chat, guid)) }) { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
+            if (o != null && !o.off) Button("Call it off", Modifier.fillMaxWidth(), Btn.DANGER, busy = busy) { once { engine.tx { message(guid!!) }?.takeIf { !it.deleted }?.let { chats.changeMeet(it, o.copy(off = true)) } ?: say("This event is not there any more.") } }
         }
     }
 }
@@ -233,7 +236,7 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
     val my = said[t.me]
     var who by remember { mutableStateOf(false) }
     val over = maxOf(m.to, m.from + 3_600_000) < System.currentTimeMillis()
-    Column(Modifier.width(284.dp).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.clip(Shape.s).background(strong.copy(alpha = 0.14f)).width(52.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say(worded(m.from, "d"), Type.headline, color = strong)
@@ -256,13 +259,12 @@ internal fun MeetPiece(x: MessageItem, t: Thread, meta: @Composable () -> Unit) 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.full).clickable(onClick = go).padding(vertical = 8.dp, horizontal = 2.dp), color = strong, style = Type.label)
+        Timed(meta) { FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            @Composable fun act(text: String, go: () -> Unit) = Text(text, Modifier.clip(Shape.s).clickable(onClick = go).padding(vertical = 8.dp), color = strong, style = Type.label)
             if (!m.off && !over) { act("Remind me") { who = false; val at = maxOf(m.from - 3_600_000, System.currentTimeMillis() + 60_000)
                 a.run { engine.tx { val had = remindersOf(x.message.guid).firstOrNull(); put(had?.copy(at = at, text = m.title, missed = 0) ?: Reminder(text = m.title, at = at, chat = x.message.chat, message = x.message.guid)) }; Timers.plan(c, engine); say("Reminder set for ${dayAndTimeIn(c, at)}.") } } }
             if (said.isNotEmpty()) act("Answers") { who = true }
-            Spacer(Modifier.weight(1f)); meta()
-        }
+        } }
     }
     if (who) Sheet({ who = false }) {
         Say(m.title, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

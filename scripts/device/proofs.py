@@ -57,19 +57,21 @@ def aside():
     print('the small window does not go aside:', (l, t, rr, b))
 
 def pip():
-    """139: leaving a video call puts it into a small window over the home screen."""
-    # Both ends are on this one phone, and Android holds the call of one while the other talks: the one that talks is looked at.
-    _call(True)
+    """139: leaving a video call puts it into a small window over the home screen, if there is somebody to be seen in it; without a picture no window lies in the way."""
+    # Both ends are on this one phone, and Android holds the call of one while the other talks. The one that talks films; the one on hold sees that picture.
+    _call(True); seen = None
     try:
-        e2e.callpage(A); time.sleep(3)
-        assert not _small(A), f'small window before leaving: {_pinned()}'
-        sh('input keyevent 3'); time.sleep(4); shot('p-pip')
-        print('pinned:', _pinned()[:4])
-        assert _small(A), f'no small window after leaving the call page: {_pinned()}'
-        assert _services() == {A, B}, f'the call ended: {_services()}'
+        for talks, looks in ((A, B), (B, A)):
+            e2e.callpage(talks); time.sleep(1); emu.tapif('Back to this call'); time.sleep(5)
+            e2e.callpage(looks); time.sleep(3); w = ' | '.join(words()); print(looks, w[:300], flush=True); sees = not re.search('camera off|picture is coming', w, re.I); assert not _small(looks), f'small window before leaving: {_pinned()}'
+            sh('input keyevent 3'); time.sleep(4); shot('p-pip-' + ('picture' if sees else 'nothing')); print(looks, 'sees the other:', sees, 'pinned:', _pinned()[:4], flush=True)
+            assert _small(looks) == sees, f'the other is seen: {sees}, small window: {_pinned()}'
+            assert _services() == {A, B}, f'the call ended: {_services()}'
+            if sees: seen = looks; break
     finally:
         _hang()
     assert not _pinned(), f'the small window stays after the call: {_pinned()}'
+    assert seen, 'neither end saw the other, so the small window with a picture was not proven'
 
 def _clock(pkg):
     """Seconds on the call page's timer."""
@@ -199,6 +201,141 @@ def fingerprint():
         _destroy()
     finally:
         sh('locksettings clear --old 1111', ok=False)
+
+# ---- a phone that is opened, and one whose app was stopped
+
+def fold():
+    """534: a phone that opens while something is being written: both pages side by side, the words stay, also after closing it."""
+    before = sh('wm size').split()[-1], sh('wm density').split()[-1]
+    half = 'Half a sentence before the phone is opened'
+    home(A); tap('Contact', exact=True); emu.write('Message', half); see(half)
+    try:
+        sh('wm size 1768x2208; wm density 320'); time.sleep(4) # 884 dp wide: room for the list (it ends at 441 dp) beside the chat
+        field = see(half, 20)[3]; shot('p-unfolded')
+        assert field[0] > 870, f'the chat does not stand on the right: {field}'
+        assert any(n[3][2] < 890 and 'Contact' in (n[1], n[2]) for n in emu.nodes()), f'the list does not stand beside the chat: {words()}'
+    finally:
+        sh(f'wm size {before[0]}; wm density {before[1]}'); time.sleep(4)
+    see(half, 20); shot('p-folded'); tap('Send', exact=True)
+    home(B); tap('Local User', exact=True); see(half, 30)
+
+def _alarm():
+    """Whether Android holds an alarm of B for what is due. Its lists of past alarms do not count."""
+    return bool(re.search(r'#\d+: Alarm\{[^}\n]*' + re.escape(B) + r'\}\s*tag=\S*DueReceiver', sh('dumpsys alarm', ok=False)))
+
+def alarm():
+    """Android drops the alarms of an app that is stopped by force. Once it is opened again, a reminder has its alarm again."""
+    from album import hold, press
+    e2e.say(A, 'Contact', 'The boat leaves at noon')
+    home(B); tap('Local User', exact=True); see('The boat leaves at noon', 30); hold('The boat leaves at noon'); press('Remind me'); tap('In 1 hour'); time.sleep(3)
+    assert _alarm(), 'no alarm was set for the reminder'
+    _stop(); assert not _alarm(), 'the alarm outlived the stop: this step proves nothing on this Android'
+    front(B); time.sleep(8); assert _alarm(), 'after the stop the reminder has no alarm any more'
+
+def sounds():
+    """Android finds the sounds of the app by their names, which the shrinker does not see used: they must still stand in the finished app."""
+    import glob, zipfile
+    names = zipfile.ZipFile(e2e.REL).read('resources.arsc')
+    want = [os.path.basename(f)[:-4] for f in glob.glob(os.path.join(os.path.dirname(__file__), '../../android/app/src/main/res/raw/*.ogg')) if re.match(r'[vr]_|turn', os.path.basename(f))]
+    gone = [n for n in want if n.encode() not in names and n.encode('utf-16-le') not in names]
+    assert len(want) >= 17 and not gone, f'{len(want)} sounds, not in the finished app: {gone}'
+    print('sounds of the channels:', sorted(set(re.findall(r'android\.resource://' + re.escape(A) + r'/raw/\w+', sh('dumpsys notification', ok=False)))))
+
+def _sheet(): return any('Close sheet' in (n[0], n[2]) for n in emu.nodes())
+
+def _backs(where, open, rounds):
+    """Opens a sheet and closes it with "back", again and again. For each one that stays: did the key reach the app, and does the next key close it?"""
+    stayed = []; slow = 0
+    for n in range(rounds):
+        open(); time.sleep(1.4)
+        for _ in range(3):
+            if _sheet(): break
+            open(); time.sleep(1.4) # the touch that opens it can be lost as well
+        else: raise AssertionError(f'{where} {n}: the sheet does not open')
+        calm = n % 2 == 1
+        if calm: time.sleep(2) # the reading of the screen, which switches Android's helper for screen readers, is long over
+        sh('logcat -c', ok=False); sh('input keyevent 4'); t = time.time(); time.sleep(.6)
+        while _sheet() and time.time() - t < 7: pass
+        if not _sheet(): continue
+        log = [l for l in sh('logcat -d -v time', ok=False).splitlines() if re.search(r'InputDispatcher|InputReader|BackPreview|BackNav|BackInvoked|InputEventReceiver|ViewRootImpl|' + re.escape(A), l)]
+        focus = sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False); queue = sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows|PendingEvent'", ok=False)
+        shot(f'p-stays-{where}-{n}'); sh('input keyevent 4'); time.sleep(2.5); again = not _sheet()
+        stayed.append(n); print(f'{where} {n}: STAYED ({"calm" if calm else "at once"}), the next key closes it: {again}\n  ' + '\n  '.join(x[:230] for x in log[-25:]) + '\n' + focus[:400] + '\n' + queue[:2500], flush=True)
+        if not again: sh('input keyevent 4'); time.sleep(2)
+    print(f'{where}: {len(stayed)} of {rounds} stayed: {stayed}', flush=True); return stayed
+
+def sheets():
+    """"Back" closes an open sheet, every time: on the page of a call that is on hold, and on an ordinary page."""
+    home(A); plain = _backs('list', lambda: tap('Folder'), 24)
+    _call(False)
+    try: held = _backs('call', lambda: e2e.press('More'), 40)
+    finally: _hang()
+    assert not plain and not held, f'stayed open: {len(plain)} of 24 on an ordinary page, {len(held)} of 40 in a call'
+
+def answered(rounds=13):
+    """
+    A call that is answered from the notifications, as in e2e:call: there "back" left the sheet open twice in all these days, and never on a page that
+    was open for longer. So exactly that, again and again: ring, open the notifications, answer, "More", "back". What stays is looked into.
+    """
+    stayed = []
+    for p in (A, B): sh(f'pm grant {p} android.permission.RECORD_AUDIO', ok=False)
+    for n in range(rounds):
+        home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Voice call'); time.sleep(6); sh('cmd statusbar expand-notifications'); time.sleep(2)
+        e2e.answer(); time.sleep((3, 6, 10)[n % 3]); e2e.press('More'); time.sleep(1.4)
+        if not _sheet(): e2e.press('More'); time.sleep(1.4)
+        assert _sheet(), f'{n}: the sheet does not open: {words()[:20]}'
+        sh('logcat -b all -c', ok=False); sh('input keyevent 4'); t = time.time(); time.sleep(.6)
+        while _sheet() and time.time() - t < 8: pass
+        if _sheet():
+            log = [l for l in sh('logcat -b all -d -v time', ok=False).splitlines() if re.search(r'input_focus|input_interaction|InputDispatcher|InputReader|BackPreview|BackNav|CoreBack|BackInvoked|ViewRootImpl|wm_|sysui_|' + re.escape(A), l)]
+            focus = sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mImeTarget'", ok=False); queue = sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows|PendingEvent'", ok=False)
+            shot(f'p-answered-{n}'); sh('input keyevent 4'); time.sleep(2.5); again = not _sheet(); stayed.append(n)
+            print(f'{n}: STAYED, the next key closes it: {again}\n  ' + '\n  '.join(x[:230] for x in log[-45:]) + '\n' + focus[:500] + '\n' + queue[:1800], flush=True)
+            if not again: sh('input keyevent 4'); time.sleep(2)
+        _hang(); print(f'{n}: closed' if n not in stayed else f'{n}: stayed', flush=True) # both ends are gone: a second call beside a running one rings differently
+    print(f'answered: {len(stayed)} of {rounds} stayed: {stayed}', flush=True); assert not stayed, f'stayed open after answering: {stayed}'
+
+# ---- the line to the service
+
+OFFLINE = ('Waiting for the network', 'cannot be reached', 'has no internet')
+
+def _back(what, limit):
+    """The line above the chat has gone, seconds after the network came back."""
+    t = time.time(); looks = []
+    while True: # one look at a time, by the clock before it: reading the screen takes seconds itself
+        at = time.time() - t; there = words(); looks.append(f'{at:.1f} to {time.time() - t:.1f}')
+        if not any(x in w for x in OFFLINE for w in there) or at > limit: break
+    shot('p-line-' + what); print(f'{what}: the line was there again in the look from {looks[-1]} s after the network, number {len(looks)}')
+    assert at < limit, f'{what}: no line {limit} s after the network came back: {words()[:9]}'
+
+def _arrives(text): home(B); tap('Local User', exact=True); see(text, 40)
+
+def line():
+    """The internet goes away before the open app and comes back: the app connects by itself within seconds, and what was written meanwhile goes."""
+    home(A); tap('Contact', exact=True); time.sleep(1)
+    try:
+        sh('svc wifi disable; svc data disable'); see('Waiting for the network', 30); shot('p-line-gone')
+        emu.write('Message', 'Written without a network'); tap('Send', exact=True); e2e.hide(); time.sleep(40) # long enough for several attempts
+    finally: sh('svc wifi enable; svc data enable')
+    _back('network', 25); _arrives('Written without a network')
+    # A network that swallows everything without a word, as in a tunnel. Only a virtual phone that lets us be root can play it.
+    adb('root', ok=False); time.sleep(4)
+    if 'uid=0' not in sh('id', ok=False): return print('no root here: the silent network was not played')
+    home(A); tap('Contact', exact=True); time.sleep(1); wall = '-p tcp --dport 443 -j DROP'
+    try:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -I OUTPUT {wall}', ok=False)
+        emu.write('Message', 'Written in a tunnel'); tap('Send', exact=True); e2e.hide(); time.sleep(50); shot('p-line-tunnel'); print('in the tunnel:', [w for w in words() if any(x in w for x in OFFLINE)])
+    finally:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -D OUTPUT {wall}', ok=False)
+    _back('tunnel', 25); _arrives('Written in a tunnel')
+    # Left for a moment and opened again while the line is gone: it is asked for at once.
+    home(A); tap('Contact', exact=True); time.sleep(1)
+    try:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -I OUTPUT {wall}', ok=False)
+        emu.write('Message', 'Written before leaving'); tap('Send', exact=True); e2e.hide(); time.sleep(45); sh('input keyevent 3'); time.sleep(3)
+    finally:
+        for x in ('iptables', 'ip6tables'): sh(f'{x} -D OUTPUT {wall}', ok=False)
+    e2e.front(A); _back('returned', 15); _arrives('Written before leaving')
 
 # ---- what lies on the phone
 

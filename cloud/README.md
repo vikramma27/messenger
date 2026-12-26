@@ -74,7 +74,7 @@ Proof of work:
 3. `SHA-256` of the UTF-8 text `relay-signup-v1|<nonce>|<handle>|<solution>` must start with at least `difficulty` zero bits (counted from the most significant bit of the first byte).
 4. Send it in the register body as `"pow":{"nonce":"...","solution":"..."}`.
 
-Errors: `403 pow_required` (missing, bad or foreign nonce, too easy), `403 pow_invalid` (wrong solution or nonce already used), `403 signup_full` (account ceiling), `429 signup_today` (address limit per day, kept in storage). With difficulty 0 the challenge still works and no work is needed. Default difficulty 16 bits, about 262,000 hashes on average: roughly half a second at 0.5 million hashes a second on a phone (not measured on a phone; plain Node here reaches about 185,000 a second). An invitation created with `admin` skips the work and the limits.
+Errors: `403 pow_required` (missing, bad or foreign nonce, too easy), `403 pow_invalid` (wrong solution or nonce already used), `403 signup_full` (account ceiling), `429 signup_today` (address limit per day, kept in storage). With difficulty 0 the challenge still works and no work is needed. Default difficulty 16 bits, about 65,000 hashes on average: roughly a third of a second in plain Node here (about 185,000 a second); not measured on a phone. An invitation created with `admin` skips the work and the limits.
 
 ## Configuration
 
@@ -93,6 +93,7 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `MAX_BLOB_MB`, `BLOB_DAYS` | 100, 30 | Largest file, days kept (daily allowance is 20 times the largest file) |
 | `BLOB_QUOTA_BYTES` | 4,500,000,000 | Refuse new uploads beyond this total; one account holds at most a quarter of it |
 | `SENDER_PER_DAY` | 6000 | Stored messages per account and UTC day (one per receiving device) |
+| `MAILBOX_LIMIT`, `MAILBOX_SHARE` | 10,000, 5,000 | Messages that wait for one phone at most, and how many of them may be from one sender |
 | `MAIL_QUOTA_BYTES` | 400,000,000 | No new stored messages once the `Home` database is larger |
 | `FILE_SHARDS` | 16 | Number of `Files` objects |
 | `TURN_MONTHLY_GRANTS` | 300 | Cloudflare TURN credentials per month at most |
@@ -103,6 +104,8 @@ Variables in `wrangler.jsonc` (strings). Secrets are set with `wrangler secret p
 | `NO_LIMITS`, `TEST_HOOKS` | false | Tests and the local dev server only |
 | secrets `ADMIN_TOKEN` | none | Admin door; absent means `/admin/*` is 404 |
 | secrets `TURN_KEY_ID`, `TURN_KEY_TOKEN` | none | Cloudflare Realtime TURN; without them `/v1/turn` returns STUN only |
+| secret `FCM_KEY` | none | Google's key for waking phones; without it `PUT /v1/wake` answers 409 |
+| secret `BACKUP_KEY` | none | The owner's public key; without it there is no backup of the service |
 
 Admin (bearer `ADMIN_TOKEN`): `POST /admin/invite {uses,days,admin}`, `GET /admin/accounts`, `DELETE /admin/accounts/{id|handle}`, `GET /admin/stats`, `GET /admin/files`, `GET /admin/meter`, `POST /admin/meter/reset`. `/admin/test/forget` exists only with `TEST_HOOKS`.
 
@@ -123,7 +126,7 @@ The deployed Worker has a normal certificate; the app trusts public certificates
 
 ## Tests
 
-`npm run check` (types), `npm test` (<!--n:service-->303<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
+`npm run check` (types), `npm test` (<!--n:service-->355<!--/n--> tests; one process, runs the bundled Worker in Miniflare/workerd, nothing leaves the machine), `npm run dry-run` (wrangler bundle check, no upload). Set `WRANGLER_SEND_METRICS=false`. The Android tests (`:core`, `:app`) start the real service through `dev-server.mjs`; that needs Node 22 or newer and `npm ci` in this folder.
 
 `node dev-server.mjs serve --data DIR` reads `DIR/config.json` (`name`, `listen`, `publicHost`, `maxAttachmentMB`, `attachmentDays`), serves TLS with a self-signed certificate on `listen`, keeps data in `DIR/state`, and stops on SIGINT/SIGTERM. `node dev-server.mjs invite --data DIR [-uses 1] [-days 7] [-admin]` prints an invitation link (`relayapp://join?c=&h=&n=&p=`, `p` the key pin of the self-signed certificate) and needs the server running. Dev settings: proof of work off unless `DIR/config.json` sets `"powDifficulty"`, no per-address limits. A test build of the app names it with `-Pserver=host:port -PserverPin=<key>`.
 

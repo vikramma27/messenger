@@ -41,7 +41,7 @@ ${download ? `<p>A private messenger for the people you know. No phone number, n
 <div id="droid"><a class="open" id="get" href="${esc(download)}" rel="noreferrer">Get ${n}</a>
 <p class="said" id="said" role="status" hidden></p>
 <ol><li><b>Open the downloaded file.</b> Android asks once whether your browser may install apps: allow it.</li>
-<li><b>Start ${n}.</b> It finds this invitation by itself.</li>
+<li><b>Start ${n}.</b> It finds this invitation by itself. If it does not, open this link once more.</li>
 <li><b>Choose a name.</b> The two of you are connected.</li></ol></div>
 <div id="other" hidden><p class="said" id="else">${n} is an app for Android phones. Open this link on an Android phone.</p>
 <p><a id="anyway" href="${esc(download)}" rel="noreferrer">This is an Android phone: download ${n}</a></p></div>

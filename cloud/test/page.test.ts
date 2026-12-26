@@ -84,27 +84,36 @@ describe("the invitation page", () => {
 });
 
 describe("the website", () => {
-  const js = readFileSync(join(site, "main.js"), "utf8");
-  const css = readFileSync(join(site, "style.css"), "utf8");
+  const js = readFileSync(join(site, "film.js"), "utf8");
+  const css = readFileSync(join(site, "style.css"), "utf8") + readFileSync(join(site, "film.css"), "utf8");
 
-  it("an old browser shows the whole page: nothing is hidden that nobody would bring back", () => {
-    const run = (win: Record<string, unknown>) => {
-      const classes: string[] = [];
-      const document = { documentElement: { classList: { add: (c: string) => classes.push(c) } }, querySelectorAll: () => [], querySelector: () => { throw new Error("went on"); } };
-      const w: Record<string, unknown> = { document, ...win };
-      w.window = w;
-      try { vm.runInNewContext(js, w); } catch (e) { assert.equal((e as Error).message, "went on"); }
-      return classes;
-    };
-    const query = { matches: false, addEventListener: () => undefined };
-    assert.deepEqual(run({ matchMedia: () => query }), [], "cannot tell what is in sight");
-    assert.deepEqual(run({ matchMedia: () => ({ matches: false, addListener: () => undefined }), IntersectionObserver: class {} }), [], "cannot hear of a change");
-    assert.deepEqual(run({ matchMedia: () => query, IntersectionObserver: class { observe(): void { /* a new one */ } } }), ["js"]);
+  /** What the page's own script does to the page before it looks for anything on it. */
+  const run = (win: Record<string, unknown>): { classes: string[]; heard: string[]; hear: Record<string, () => void> } => {
+    const classes: string[] = [];
+    const hear: Record<string, () => void> = {};
+    const list = { add: (c: string) => classes.push(c), remove: (c: string) => classes.splice(classes.indexOf(c), 1) };
+    const document = { documentElement: { classList: list }, querySelectorAll: () => [], querySelector: () => { throw new Error("went on"); } };
+    const w: Record<string, unknown> = { document, addEventListener: (k: string, f: () => void) => { hear[k] = f; }, ...win };
+    w.window = w;
+    try { vm.runInNewContext(js, w); } catch { /* the page is only a stand-in: the script ends where it looks for the first thing on it */ }
+    return { classes, heard: Object.keys(hear), hear };
+  };
+  const query = (matches: boolean) => ({ matches, addEventListener: () => undefined });
+
+  it("a browser that lacks something shows the whole page: nothing is hidden that nobody would bring back", () => {
+    assert.deepEqual(run({}).classes, [], "cannot tell what the person asked for");
+    assert.deepEqual(run({ matchMedia: () => ({ matches: false, addListener: () => undefined }) }).classes, [], "cannot hear of a change");
+    assert.deepEqual(run({ matchMedia: () => query(true) }).classes, [], "less movement is asked for");
+    assert.deepEqual(run({ matchMedia: () => query(false) }).classes, ["film"]);
   });
 
-  it("printed, without movement and in the dark everything is there", () => {
-    assert.match(css, /@media print \{ \.js \[data-rise\] \{ opacity: 1/);
-    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.js \[data-rise\] \{ opacity: 1/);
+  it("printed and without movement everything is there", () => {
+    const page = run({ matchMedia: () => query(false) });
+    page.hear.beforeprint!();
+    assert.deepEqual(page.classes, [], "on paper there is no film");
+    assert.ok(page.heard.includes("afterprint"));
+    assert.match(css, /@media print \{ \.stage/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
     assert.match(css, /@media \(prefers-color-scheme: dark\)/);
   });
 

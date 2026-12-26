@@ -142,6 +142,7 @@ data class GroupState(
     /** [Everyone.ADMINS]: only admins may name everybody at once. */ val everyone: Int? = null,
     /** Only admins write; the others read, react and vote. Every phone that receives keeps to it. Older apps leave it aside. */ val quiet: Boolean? = null,
     /** The revisions its writer knew, see [Groups]. Null from an older app: it replaces everything before it. */ val knows: List<Long>? = null,
+    /** Who wrote each of [knows], in the same order: two people can have made the same revision. Null from an older app, empty where nobody is known. */ val whose: List<String>? = null,
 ) : Content
 
 /**
@@ -241,7 +242,7 @@ data class NudgeMark(val id: String, val seen: Long, val slot: Long = 0, val sta
 /** What a phone got or sent while the new one, [to], was being let in, as it was then: from [from], under the name [wire], with the service's time [at]. */
 @Serializable @SerialName("past") data class Past(val from: String, val device: Int, val at: Long, val wire: String, val packet: Packet, val to: Int = 0) : Content
 @Serializable @SerialName("syncRead") data class SyncRead(val chat: String, val at: Long) : Content
-@Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null) : Content
+@Serializable @SerialName("syncErase") data class SyncErase(val ids: List<String> = emptyList(), val chat: String? = null, val whole: Boolean = false) : Content
 @Serializable @SerialName("syncContact") data class SyncContact(val person: Person, val about: String, val state: Int, val alias: String? = null, /** Null: as before. */ val mark: String? = null,
     /** What somebody blocked was before, so that taking the block away on another phone makes them that again. Null: an app that does not say it. */ val was: Int? = null) : Content
 

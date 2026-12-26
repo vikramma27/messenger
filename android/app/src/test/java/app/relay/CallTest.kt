@@ -2,6 +2,7 @@ package app.relay
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import android.os.SystemClock
 import app.relay.calls.GroupRing
@@ -14,6 +15,7 @@ import app.relay.calls.UNHEARD
 import app.relay.calls.callTable
 import app.relay.calls.liveLine
 import app.relay.calls.setTable
+import app.relay.calls.startTables
 import app.relay.calls.startWhenAllSit
 import app.relay.calls.rates
 import app.relay.core.Bond
@@ -533,6 +535,23 @@ class CallTest {
         } finally { c.phone.close() }
     }
 
+    /** A video call waits while the person talks to somebody else, and Android has never been asked for the camera: they are connected, and the page says why there is no picture. */
+    @Test fun aWaitingVideoCallWithoutTheCameraSaysSo() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        val system = org.robolectric.Shadows.shadowOf(b.graph.app)
+        try {
+            work { befriend(c.phone, b.phone) }
+            connect()
+            system.denyPermissions(android.Manifest.permission.CAMERA)
+            c.ring(b.phone.id, true)
+            wait("it waits") { b.calls.waiting.value != null }
+            b.calls.endAndAnswer()
+            wait("B talks with C", 30) { b.call?.chat == c.phone.id && talking(b, c) }
+            assertEquals("said on the page, with the way to allow it", "camera", b.call!!.denied)
+            assertEquals("no picture is promised", false, b.call!!.camera)
+        } finally { system.grantPermissions(android.Manifest.permission.CAMERA); c.phone.close() }
+    }
+
     /** M12: not answered, the waiting call tells "busy" before the caller gives up. */
     @Test fun aWaitingCallNotAnsweredIsBusy() {
         val c = Side(work { relay.join("Third", "third_one") })
@@ -708,6 +727,37 @@ class CallTest {
         assertTrue(b.call!!.video)
     }
 
+    /** The one who asked has another app in front while the other sits down: no page of theirs is awake, and the game begins all the same. */
+    @Test fun theTableStartsWithoutThePageOfWhoSetIt() {
+        connect()
+        a.graph.tables.start(a.phone.e); a.graph.startTables()
+        val room = setTable("pairs")
+        assertEquals("one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
+        b.sit(room)
+        wait("it starts by itself") { work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+    }
+
+    /** One person is enough for some games, but a table set from a call waits for who is still rung. */
+    @Test fun aTableWaitsForWhoIsStillRung() {
+        a.ring(b.phone.id, false)
+        wait("ringing") { b.call?.stage == Stage.ASKING && a.call?.seats?.first()?.place == Place.RINGING }
+        for (kind in listOf("words", "pairs")) {
+            val room = work { a.graph.setTable(kind) }
+            a.calls.sitAt(room)
+            work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }
+            assertEquals("$kind began without them", "lobby", a.graph.tables.rooms.value[room]?.status)
+        }
+        b.calls.answer(false)
+        wait("both hear each other") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        val room = setTable("pairs")
+        a.calls.sitAt(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }
+        assertEquals("they hear each other, and one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
+        b.sit(room)
+        work { a.graph.tables.load(room); a.graph.startWhenAllSit(room) }
+        wait("it starts when both sit") { work { a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
+    }
+
     /** The call ends at the table: the table stays and goes on. */
     @Test fun theCallEndsAtTheTable() {
         connect()
@@ -827,6 +877,27 @@ class CallTest {
             wait("all four sit, it starts") { work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
             assertTrue(talking(a, b, c, d))
         } finally { c.phone.close(); d.phone.close() }
+    }
+
+    /** Three talk, two sit at the table, and the third goes away from the call instead: nobody waits for them any more. */
+    @Test fun theTableStartsWhenWhoDidNotSitLeavesTheCall() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(a.phone, c.phone); befriend(b.phone, c.phone) }
+            val g = work { a.phone.e.chats.createGroup("Circle", listOf(b.phone.id, c.phone.id)) }
+            wait("group everywhere") { listOf(b, c).all { it.phone.e.dao.chat(g) != null } }
+            a.graph.tables.start(a.phone.e); a.graph.startTables()
+            a.ring(g, false)
+            wait("two ring") { listOf(b, c).all { it.call?.stage == Stage.ASKING } }
+            listOf(b, c).forEach { it.calls.answer(false) }
+            wait("all three", 40) { talking(a, b, c) }
+            val room = setTable("ludo", b, c)
+            b.sit(room)
+            wait("A knows that B sits") { a.graph.tables.rooms.value[room]?.seats?.size == 2 }
+            assertEquals("not without the third", "lobby", a.graph.tables.rooms.value[room]?.status)
+            c.calls.hangUp()
+            wait("it starts with the two") { Snapshot.sendApplyNotifications(); work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+        } finally { c.phone.close() }
     }
 
     /** From a table without a call: "Call the table" rings the other, and on answering both are in their seats at once. */

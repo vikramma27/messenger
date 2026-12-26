@@ -17,6 +17,7 @@ import app.relay.core.Invite
 import app.relay.core.Phone
 import app.relay.core.Refused
 import app.relay.core.Relay
+import app.relay.core.Reminder
 import app.relay.core.ServerRef
 import app.relay.core.join
 import app.relay.core.until
@@ -74,6 +75,16 @@ class StartEdgesTest {
         rule.tap("Continue")
         rule.see("Let it reach you", 60)
         assertEquals("local_user", e.me.value!!.handle)
+    }
+
+    /** A reminder that came with a backup, or whose alarm Android dropped when the app was stopped by force: it has its alarm as soon as the app runs. */
+    @Test fun aReminderHasItsAlarmAgainWhenTheAppStarts() {
+        val at = System.currentTimeMillis() + 3 * 3_600_000L
+        rule.work { e.tx { put(Reminder(text = "Water the plants", at = at)) } }
+        fun next() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.minOfOrNull { it.triggerAtMs } ?: 0L
+        assertEquals(0L, next())
+        rule.work { e.account.join(relay.door(), "local_user", "Local User") }
+        rule.holds("the alarm is set") { next() == at }
     }
 
     /** Signed out of one account, whose chats are still here, and now a new one: they must not end up together. */

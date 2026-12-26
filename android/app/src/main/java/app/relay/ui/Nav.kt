@@ -24,7 +24,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface Page : NavKey {
     @Serializable data object Home : Page
-    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false) : Page
+    @Serializable data class Talk(val chat: String, val jump: String? = null, /** With the keyboard open, as for a quick note. */ val write: Boolean = false, /** The words the message was found by: they are marked. */ val find: String? = null) : Page
     @Serializable data class Info(val chat: String) : Page
     @Serializable data class Gallery(val chat: String?) : Page
     @Serializable data class Safety(val who: String) : Page
@@ -127,8 +127,11 @@ class Acts(val graph: Graph, private val scope: CoroutineScope) {
     fun clear() { note = null }
 
     fun run(onDone: () -> Unit = {}, block: suspend Acts.() -> Unit): Job = scope.launch {
-        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(explain(x), "Free up space") { freeSpace(graph.app) } else say(explain(x)) }
+        try { block(); onDone() } catch (x: CancellationException) { throw x } catch (x: Exception) { fault(x) }
     }
+
+    /** What went wrong, and the way to more room when that is what is missing. [before]: how much of it went well. */
+    fun fault(x: Exception, before: String = "") = if (app.relay.core.Trouble.of(x) == app.relay.core.Trouble.FULL) say(before + explain(x), "Free up space") { freeSpace(graph.app) } else say(before + explain(x))
 
     /** Gets a file that is not on this phone and says what happens when it is not here at once. */
     suspend fun load(f: FileRow): Boolean {

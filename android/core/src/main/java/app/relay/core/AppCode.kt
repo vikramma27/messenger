@@ -42,7 +42,9 @@ class AppCode(private val file: File, private val secrets: Secrets, private val 
         // Counted before trying, so that switching the phone off does not give a free guess.
         val tries = h.tries.another(now())
         save(h.copy(tries = tries))
-        if (MessageDigest.isEqual(stretch(secrets, code, h.salt.unb64()), h.proof.unb64())) { save(h.copy(tries = Tries())); Vault.Answer.Open } else Vault.Answer.Wrong(tries.wait)
+        if (!MessageDigest.isEqual(stretch(secrets, code, h.salt.unb64()), h.proof.unb64())) return@work Vault.Answer.Wrong(tries.wait)
+        runCatching { save(h.copy(tries = Tries())) } // the right code opens, also when the phone has just become full
+        Vault.Answer.Open
     }
 
     suspend fun off() = work { file.delete(); there.value = false }

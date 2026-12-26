@@ -23,7 +23,8 @@ def home(pkg):
         tap('Continue'); time.sleep(1.5)
     for _ in range(4):
         if find('Assistant', exact=True) and not find('Back', exact=True):
-            n = [x for x in nodes() if x[3][1] > emu.high() * 0.85 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
+            n = [x for x in nodes() if x[3][3] > emu.high() * 0.88 and x[3][1] > emu.high() * 0.75 and (x[1].startswith('Chats') or x[2].startswith('Chats'))]
+            if not n: wide = max(x[3][2] for x in nodes()); n = [x for x in nodes() if x[3][2] < wide * 0.2 and (x[1].startswith('Chats') or x[2].startswith('Chats'))] # on a tablet the pages stand in a bar at the left
             if n: b = n[-1][3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(0.8)
             return
         back(); front(pkg)
@@ -61,7 +62,7 @@ def permissions(pre):
         if not find('Allow', exact=True): tap('Next', exact=True); continue
         tap('Allow', exact=True); time.sleep(2); print('asked:', words()[:6]); shot(f'{pre}03-permission-{n}-android')
         if find('Allow setting alarms and reminders'): alarms()
-        elif not find('Let it reach you') and not maybe('Allow', 3): back()
+        elif not find('Let it reach you') and not maybe('Allow', 3) and not maybe('ALLOW', 1): back() # older phones write their buttons in capitals
         end = time.time() + 8
         while not find('Let it reach you') and time.time() < end: back(); time.sleep(1.5)
     tap('Start', exact=True)
@@ -130,7 +131,9 @@ def accept():
     front(B); tap('Invite someone'); tap('Scan a code', 30); time.sleep(2); shot('b-scan'); tap('Paste a link'); time.sleep(1.5)
     f = [n for n in nodes() if 'EditText' in (n[4] or '')][0][3]; sh(f'input tap {(f[0]+f[2])//2} {(f[1]+f[3])//2}'); time.sleep(1); sh('input keyevent 279'); time.sleep(1); hide()
     tap('Continue'); see('wants to connect', 20); shot('b-connect'); tap('Connect', exact=True); t = time.time()
-    if OWN and not appears('You are connected', 6): front(A); time.sleep(6); front(B)
+    for n in range(4): # a service of its own cannot wake a phone: the app that shall answer has to be in front, and a busy machine takes its time
+        if not OWN or appears('You are connected', 6): break
+        front(A); time.sleep(6 + 4 * n); front(B)
     if not appears('You are connected', 12): shot('b-waiting'); see('Waiting for Local User', 5); see('You are connected', 150)
     print(f'connected after {time.time() - t:.0f}s'); time.sleep(1); shot('b-connected'); print(words()[:20])
 def connect():
@@ -138,6 +141,9 @@ def connect():
     heartbeat(); front(A); print(words()[:20]); tap('Invite'); see('Copy', 30, True); time.sleep(1.5); shot('a-invitation'); print(words()[:20])
     sh('logcat -c', ok=False); tap('Copy', exact=True); time.sleep(1)
     accept()
+def connected():
+    """Both ends know of it, also when the page was closed in between."""
+    for p, n in ((B, 'Local User'), (A, 'Contact')): home(p); see(n, 90); tap(n, exact=True); see('You are connected', 60)
 def talk():
     home(A); tap('Contact'); write('Message', 'Hello from the first phone'); tap('Send'); time.sleep(2); shot('a-talk')
     home(B); see('Hello from the first phone', 30); shot('b-home'); tap('Local User'); write('Message', 'Got it. This is the second one'); tap('Send'); time.sleep(2); shot('b-talk')
@@ -157,6 +163,15 @@ def answer():
             if b: return sh(f'input tap {(b[3][0]+b[3][2])//2} {(b[3][1]+b[3][3])//2}') # touched where it was seen: looking again can be too late
         time.sleep(0.4)
     see('\u2068Answer', 1)
+def ring(kind='Video call'):
+    """A calls out of the open chat, B takes the call from its notification. Without a push service B may have to come to the front to hear it."""
+    if OWN: front(B); time.sleep(3); front(A)
+    tap(kind); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5)
+    try: answer()
+    except AssertionError:
+        if not OWN: raise
+        print('   the call was not heard behind the other app: B comes to the front', flush=True); sh('cmd statusbar collapse'); front(B); time.sleep(4); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer()
+    time.sleep(6)
 def callpage(pkg):
     """The page of the running call: from the line at the top of the app, when it is not in front."""
     front(pkg)
@@ -197,11 +212,18 @@ def call(video=False):
     press('End'); time.sleep(3); shot(f'b-{kind}-ended'); print('ended:', words()[:14])
 def videocall(): call(True)
 def shut():
-    """Back closes the open sheet, and only that. Says how long it took."""
+    """
+    Back closes the open sheet, and only that. Says how long it took. Twice in all these days a sheet stayed, and it could not be brought back: 154 sheets
+    in a row were closed by the first key (proofs:sheets, proofs:answered). The virtual phone loses about one touch in seventy before any app sees it, so
+    here too a second key is sent, and written down; a sheet that stays open after two is a fault of the app.
+    """
     assert any('Close sheet' in (n[0], n[2]) for n in nodes()), 'no sheet is open'
-    sh('input keyevent 4'); t = time.time()
+    sh('input keyevent 4'); t = time.time(); again = False
     while any('Close sheet' in (n[0], n[2]) for n in nodes()):
-        if time.time() - t > 15: shot('FAIL-sheet'); raise AssertionError('back does not close the sheet')
+        if time.time() - t > 10 and not again:
+            shot('sheet-stays'); again = True; print('key not delivered? The sheet is open 10 s after back:', sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'", ok=False)[:400], '\n', sh("dumpsys input | grep -iE -A8 'RecentQueue|FocusedWindows'", ok=False)[:1500], flush=True)
+            sh('input keyevent 4')
+        if time.time() - t > 22: shot('FAIL-sheet'); raise AssertionError('back does not close the sheet')
         time.sleep(.3)
     print(f'the sheet was gone at most {time.time() - t:.1f} s after back', flush=True)
 def press(name):

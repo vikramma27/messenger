@@ -2,8 +2,6 @@ package app.relay
 
 import android.app.Application
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.Network
 import android.os.Build
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -12,6 +10,7 @@ import app.relay.ai.Assistant
 import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
+import app.relay.calls.startTables
 import app.relay.core.AppCode
 import app.relay.core.Diary
 import app.relay.core.ServerRef
@@ -21,6 +20,7 @@ import app.relay.core.KeystoreSecrets
 import app.relay.core.Secrets
 import app.relay.core.Store
 import app.relay.core.Vault
+import app.relay.ui.OnTheWay
 import app.relay.ui.Recorder
 import app.relay.ui.Taken
 import app.relay.ui.Talk
@@ -32,7 +32,9 @@ import app.relay.work.Pusher
 import app.relay.work.googleGrant
 import app.relay.work.googlePush
 import app.relay.work.LinkService
+import app.relay.work.Net
 import app.relay.work.Notifier
+import app.relay.work.Timers
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,6 +74,10 @@ private val STAYS = setOf("vault.finger", "models")
 open class Graph(val app: Application) {
     /** The one service this app speaks to. It is built in: nobody types an address or runs anything. */
     open var home = ServerRef(BuildConfig.SERVER, BuildConfig.SERVER_PIN.ifEmpty { null })
+    /** What is written into a chat goes out in that order, also while the first message still waits for the picture of its link. */
+    val turns = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+    val going = OnTheWay()
+    val net by lazy { Net(app) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, x -> fault(x) })
 
     /** Work beside the screen failed, as on a full phone: it is left out and noted, and the app goes on. */
@@ -153,11 +160,9 @@ open class Graph(val app: Application) {
     fun openAgain() { if (state.value is State.Broken) { state.value = State.Opening; open() } }
 
     private fun run(e: Engine) {
-        val net = app.getSystemService(ConnectivityManager::class.java)
-        e.media.metered = { net.isActiveNetworkMetered }
-        net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = e.kick() // a new network: do not wait for the next attempt
-        })
+        e.media.metered = { net.metered }
+        e.media.roaming = { net.roaming }
+        net.listen { e.kick() } // do not wait for the next attempt
         scope.launch(Dispatchers.IO) {
             Taken.tidy(app)
             Recorder.sweep(app)
@@ -165,6 +170,7 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
+        startTables()
         scope.launch { e.events.collect { if (it is Event.Emptied) { // a voice draft goes with the chat, and its wallpaper when it is gone altogether
             voice.drafts.drop(it.chat)
             if (e.tx { chat(it.chat) } == null) Walls.of(app).clear(it.chat)
@@ -190,6 +196,10 @@ open class Graph(val app: Application) {
         }
         scope.launch { combine(e.me, e.settings) { me, s -> me != null && s.attic }.distinctUntilChanged().collect { Attics.plan(app, it) } }
         scope.launch { runCatching { if (e.me.value != null) Backups.warn(app, e) } } // the daily job may not have run for days
+        // Android drops an app's alarms when it is stopped by force, and a backup or a linked phone brings reminders that never had one here.
+        scope.launch { e.me.map { it != null }.distinctUntilChanged().collect { if (it) Timers.plan(app, e) } }
+        // For itself, not through "lately" above: who comes back within the moment for which the line stays open changes nothing there.
+        scope.launch { visible.collect { e.look(it) } }
         scope.launch {
             var was = false
             visible.collect { v ->

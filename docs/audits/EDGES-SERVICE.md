@@ -29,9 +29,9 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | The service restarts in the middle of a new file and the phone never comes back | the bytes stayed for ever | edges.test.ts: the service restarts in the middle of a file and the phone never comes back: the bytes go |
 | A file or its account is deleted while it still comes in | unreachable bytes stayed for days | edges.test.ts: a file deleted while it still comes in leaves nothing behind |
 | A version set free by a tag | it did not reach the website's button | CANNOT: that way is gone; one script puts every installer into both places and reads its size back |
-| A very old browser on the website | most of the page stayed invisible | page.test.ts: an old browser shows the whole page: nothing is hidden that nobody would bring back |
+| A very old browser on the website | most of the page stayed invisible | page.test.ts: a browser that lacks something shows the whole page: nothing is hidden that nobody would bring back |
 | The invitation page without scripts | a valid link looked wrong | page.test.ts: without scripts it says how the invitation still gets into the app, and offers the app |
-| The website printed, still, or in the dark | chapters not scrolled to were empty on paper | page.test.ts: printed, without movement and in the dark everything is there |
+| The website printed, still, or in the dark | chapters not scrolled to were empty on paper | page.test.ts: printed and without movement everything is there |
 | A # in the invitation that a messenger turned into %23 | raw code on the screen | page.test.ts: a # that became %23 on the way still opens the invitation |
 | A damaged address | an error of the service instead of "not there" | edges.test.ts: a person gets words, a program an error; never a fault of the service |
 | A new app version speaks to a service that is older | no such service exists | CANNOT: there is one service, and it is always renewed before an app that needs it is given out |
@@ -85,3 +85,4 @@ Read by a fresh reader on 25 December 2026, then each case brought about on purp
 | The service is lost and made again from the backup | the same accounts sign in | recovery.test.ts: is refused without the owner's key, never given in the clear |
 | An invitation copied before the app is there | picked up at the first start; anything else copied is left alone | `InviteArrivesTest.theInvitationThatLedToTheAppIsPickedUpAtTheFirstStart`; `InviteArrivesTest.anythingElseThatWasCopiedIsLeftAlone` |
 | What Cloudflare answers once the day is used up, how long a dead line stays listed, Google slowing silent wake-ups | seen only in life | CANNOT: these are other companies' machines on a bad day; the app's part (waiting, asking again, its own check every 15 minutes) is tested above |
+| The service is put back from a Windows computer | after everything was set up the script stopped at a harmless line of `gh`, before it showed the new operator key; it goes to its end now | recover.test.ts: deploys, checks, puts the accounts back and keeps the secrets, in this order; recover.test.ts: says what is missing, and shows a new operator token only when nothing else can keep it |

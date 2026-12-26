@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,6 +42,44 @@ class LinkedEdgesTest {
         n.e.chats.change(b.id) { it.copy(dye = 4) }
         until("the tablet reaches the phone") { a.e.dao.chat(b.id)?.dye == 4 }
         Triple(a, b, n)
+    }
+
+    /** "On all your devices" is what the sheet says: emptied is emptied and deleted is deleted, on both. */
+    @Test fun aChatDeletedOnOnePhoneIsDeletedOnTheOther() = runBlocking {
+        val (a, b, n) = three()
+        a.e.together.create(b.id, Shared.NOTE, "Recipe", "Rice")
+        until("the note is on both") { n.e.tx { listsOf(b.id) }.size == 1 }
+        a.e.chats.clear(b.id, false)
+        until("emptied on both") { listOf(a, n).all { it.text(b.id).isEmpty() } }
+        assertNotNull("the chat stays in both lists", n.e.dao.chat(b.id)); assertEquals("and its note", 1, n.e.tx { listsOf(b.id) }.size)
+        val g = b.e.chats.send(a.id, "once more"); until("arrives on both") { listOf(a, n).all { it.e.dao.message(g) != null } }
+        n.e.chats.clear(b.id, true)
+        until("gone from both lists", why = { "the phone still has ${a.e.dao.chat(b.id)}" }) { listOf(a, n).all { it.e.dao.chat(b.id) == null } }
+        assertEquals("with what they kept together", 0, a.e.tx { listsOf(b.id) }.size)
+        assertNotNull("the contact stays", a.e.dao.contact(b.id))
+    }
+
+    /** A group is only taken off the list once this person has left it. */
+    @Test fun aGroupIsNeverTakenOffTheOtherPhoneWhileOneIsInIt() = runBlocking {
+        val (a, b, n) = three()
+        val g = a.e.chats.createGroup("Trip", listOf(b.id))
+        until("the group is on both") { n.e.dao.chat(g) != null }
+        a.e.chats.clear(g, true) // no screen does this; another version of the app could
+        val m = a.e.chats.send(b.id, "after it"); until("the tablet has taken it in") { n.e.dao.message(m) != null }
+        assertNotNull("still in the list of the tablet", n.e.dao.chat(g))
+    }
+
+    /** It counts like a message, so it has to be read like one: once, for both phones, also when one of them was off. */
+    @Test fun beingAddedToAGroupIsReadOnBothPhonesAtOnce() = runBlocking {
+        val (a, b, n) = three()
+        n.offline()
+        val g = b.e.chats.createGroup("Trip", listOf(a.id))
+        until("counted on the phone") { a.e.dao.chat(g)?.unread == 1 }
+        Thread.sleep(50)
+        a.e.chats.read(g)
+        n.back()
+        val m = a.e.chats.send(b.id, "after it"); until("the tablet has taken all in") { n.e.dao.message(m) != null }
+        assertEquals("read on the tablet as well", 0, n.e.dao.chat(g)!!.unread)
     }
 
     @Test fun aChatHiddenOnOnePhoneIsNotBroughtBackByMutingItOnTheOther() = runBlocking {

@@ -45,7 +45,7 @@ the service, so those cases come first; then the hand, what is seen and said, th
 | Saved and read again after every single touch | goes on exactly there | pairs.test.ts: a snapshot goes on exactly where it was, in every phase |
 | The same touch arrives twice, the first answer was lost on the way | one cloth | pairs_live.test.ts: the same touch sent twice turns one cloth |
 | Nobody at the table touches anything any more | the app turns any folded cloth, and the game comes to its end | pairs_live.test.ts: people whose time runs out: the app turns any cloth for them, and the whole game comes to its end |
-| Alone with a timer switched on | nobody is hurried, nobody is waited for | pairs_live.test.ts: computer players finish a table by themselves, and alone there is neither a clock nor anybody to wait for |
+| Alone with a timer switched on | while two that differ lie open no time runs, then it does | pairs_live.test.ts: computer players finish a table by themselves, and alone two that differ lie open without a clock, then the time runs |
 | A misbehaving source of chance | no crash, no endless search | pairs.test.ts: a misbehaving source of chance does no harm |
 
 ## The hand

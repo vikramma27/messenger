@@ -86,6 +86,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import androidx.compose.foundation.layout.heightIn
 import app.relay.R
+import app.relay.core.Trouble
 import app.relay.core.Vault
 import app.relay.core.VaultFolder
 import app.relay.core.VaultItem
@@ -189,7 +190,7 @@ private fun NewVault(v: Vault, onBack: () -> Unit) {
     var ready by remember { mutableStateOf(false) }
     if (!ready) return Column(Modifier.fillMaxSize()) {
         TopBar("Vault", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).oneColumn().padding(24.dp).safeBottom(), Arrangement.spacedBy(14.dp)) {
             KnotSign(Ui.c.dyes[0].solid, Modifier.fillMaxWidth().height(200.dp), 8.dp)
             Say("A place of its own", Type.headline)
             Say("Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone.", Type.body, color = Ui.c.text2)
@@ -333,16 +334,24 @@ private fun Inside(v: Vault, trips: Trips) {
         if (uris.isEmpty()) return
         busy = "Encrypting…"
         a.run {
+            // Each for itself: one that cannot be read holds up none of the others, and what is in never goes in a second time.
+            val into = ArrayList<Uri>(); var why: Exception? = null
             try {
-                uris.forEachIndexed { i, u -> if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"; bringIn(c, v, u, folder?.id ?: 0) }
-                if (own) uris.forEach(::drop) else originals = withContext(Dispatchers.IO) { uris.filter { mayDelete(c, it) } }
+                for ((i, u) in uris.withIndex()) {
+                    if (uris.size > 1) busy = "Encrypting ${i + 1} of ${uris.size}"
+                    try { bringIn(c, v, u, folder?.id ?: 0); into += u; if (own) drop(u) }
+                    catch (x: CancellationException) { throw x }
+                    catch (x: Exception) { why = x; if (v.space == null || Trouble.of(x) == Trouble.FULL) break }
+                }
             } finally { busy = ""; if (own) uris.forEach(Taken::release) }
+            if (!own) originals = withContext(Dispatchers.IO) { into.filter { mayDelete(c, it) } }
+            why?.let { if (v.space == null) say(LOCKED_HALFWAY) else fault(it, if (uris.size > 1) "${uris.size - into.size} of ${uris.size} could not go in. " else "") }
         }
     }
     fun write(u: Uri) {
         val x = out; out = null
         if (x == null || v.space == null) { unmake(c, u); a.say(LOCKED_MEANWHILE) } // locked and opened again, or the page was made anew meanwhile
-        else { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
+        else { busy = "Writing the copy…"; a.run({ a.say("A readable copy is saved") }) { try { withContext(Dispatchers.IO) { local { (c.contentResolver.openOutputStream(u, "w") ?: throw IOException()).use { o -> if (x.path != null) v.open(x).use { it.copyTo(o) } else o.write((x.title + "\n\n" + x.body).trim().encodeToByteArray()) } } } } catch (t: Exception) { if (t !is kotlinx.coroutines.CancellationException) withContext(Dispatchers.IO) { unmake(c, u) }; throw t } finally { busy = "" } } }
     }
     DisposableEffect(trips) {
         val picked = { all: List<Uri> -> if (v.space != null) bring(all, false) else a.say(LOCKED_MEANWHILE) }; val made = ::write
@@ -375,10 +384,10 @@ private fun Inside(v: Vault, trips: Trips) {
                 if (list.itemCount == 0 && list.loadState.refresh is LoadState.Loading) Skeleton() else if (list.itemCount == 0 && dirs.isEmpty()) Empty(if (text.isNullOrBlank()) "Nothing here yet" else "Nothing found", if (text.isNullOrBlank()) "What you add is encrypted before it is written to this phone." else "Try a shorter word.", Modifier.weight(1f), scene = if (!text.isNullOrBlank()) Bare.LENS else when (kind) { VaultKind.PHOTO -> Bare.FRAMES; VaultKind.DOCUMENT, VaultKind.NOTE -> Bare.SHEETS; else -> Bare.LOCK })
                 else {
                     LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Item(f.name, null, R.drawable.ic_folder) { folder = f } }
+                        items(dirs, { "f${it.id}" }, { GridItemSpan(maxLineSpan) }) { f -> Card(out = 0.dp) { Item(f.name, null, R.drawable.ic_folder) { folder = f } } }
                         items(list.itemCount, list.itemKey { it.id }, { i -> GridItemSpan(if (list.peek(i)?.picture == true) 1 else maxLineSpan) }) { i ->
                             val x = list[i] ?: return@items
-                            if (!x.picture) Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3); Say(moment(c, x.changedAt), Type.meta, color = Ui.c.text2, lines = 1) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x }
+                            if (!x.picture) Card(out = 0.dp) { Item(x.title.ifEmpty { x.body.lineSequence().firstOrNull().orEmpty().ifEmpty { "Note" } }, if (x.kind == VaultKind.NOTE) x.body.lineSequence().firstOrNull { it.isNotBlank() }?.take(80) else size(c, x.size), if (x.kind == VaultKind.NOTE) R.drawable.ic_sticky_note_2 else R.drawable.ic_description, onLong = { acts = x }, end = { if (x.pinned) Glyph(R.drawable.ic_push_pin_fill, size = 16.dp, tint = Ui.c.text3); Say(moment(c, x.changedAt), Type.meta, color = Ui.c.text2, lines = 1) }) { if (x.kind == VaultKind.NOTE) note = x else if (x.kind == VaultKind.DOCUMENT && isPdf(x.mime) && Pdf.possible) open = x else acts = x } }
                             else {
                                 val b by produceState<ImageBitmap?>(null, x.id) { value = withContext(Dispatchers.Default) { tiny(x.thumb) } }
                                 Box(Modifier.aspectRatio(1f).clip(Shape.s).background(Ui.c.surface2).combinedClickable(onLongClickLabel = "More", onLongClick = { acts = x }, onClickLabel = "Open") { open = x }.semantics { contentDescription = if (x.kind == VaultKind.VIDEO) "Video ${x.title}" else "Photo ${x.title}" }, Alignment.Center) {
@@ -430,8 +439,11 @@ private suspend fun bringIn(c: Context, v: Vault, u: Uri, folder: Long) = withCo
     val kind = when { p.mime.startsWith("image/") -> VaultKind.PHOTO; p.mime.startsWith("video/") -> VaultKind.VIDEO; else -> VaultKind.DOCUMENT }
     if (kind == VaultKind.PHOTO) runCatching { Attach.bitmap(c, u, 320) }.getOrNull()?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) }
     if (kind == VaultKind.VIDEO) runCatching { MediaMetadataRetriever().use { m -> m.setDataSource(c, u); millis = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0; m.getFrameAtTime(0)?.let { w = it.width; h = it.height; small = Attach.thumb(it, 320) } } }
-    v.addFile(kind, p.name, p.mime, folder, w, h, millis, small) { o -> (c.contentResolver.openInputStream(u) ?: throw IOException("no file")).use { it.copyTo(o, 1 shl 16) } }
+    local { v.addFile(kind, p.name, p.mime, folder, w, h, millis, small) { o -> (c.contentResolver.openInputStream(u) ?: throw java.io.FileNotFoundException("no file")).use { it.copyTo(o, 1 shl 16) } } }
 }
+
+/** The vault never speaks to the service: a file that breaks off here is not a bad network, and must not be called one. */
+private inline fun <T> local(block: () -> T): T = try { block() } catch (x: IOException) { throw if (Trouble.of(x) == Trouble.NETWORK) IllegalStateException(x) else x }
 
 @Composable
 private fun VaultViewer(v: Vault, x: VaultItem, onTouch: () -> Unit, onMore: () -> Unit, onClose: () -> Unit) {
@@ -463,13 +475,19 @@ private fun NoteEditor(v: Vault, x: VaultItem, onTouch: () -> Unit, onClose: () 
         val now = System.currentTimeMillis()
         if (id == 0L) id = d.add(x.copy(title = title, body = body, changedAt = now)) else d.item(id)?.let { d.update(it.copy(title = title, body = body, changedAt = now)) }
     } finally { lock.unlock() } }
-    LaunchedEffect(title, body) { onTouch(); delay(600); save() }
-    fun leave() { a.graph.scope.launch { try { save() } catch (x: CancellationException) { throw x } finally { onClose() } } }
+    // On a full phone nothing is written: it is said, and the page stays with the words in it until the person gives them up.
+    var stuck by remember { mutableStateOf(false) }
+    suspend fun kept(): Boolean = try { save(); true } catch (x: CancellationException) { throw x } catch (x: Exception) { a.fault(x, "The note is not saved. "); false }
+    LaunchedEffect(title, body) { onTouch(); delay(600); kept() }
+    fun leave() { a.graph.scope.launch { if (kept()) onClose() else stuck = true } }
     BackHandler(onBack = ::leave)
+    if (stuck) Ask("Leave without saving?", "The note could not be saved. What you wrote since it was last saved would be lost.", "Leave", no = "Stay", onNo = { stuck = false }) { stuck = false; onClose() }
     PrivateKeys(true) {
         Column(Modifier.fillMaxSize().imePadding()) {
             TopBar("Note", ::leave)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).safeBottom(), Arrangement.spacedBy(10.dp)) {
+            // The note is a patch as large as the page: it is sewn on once, and what is long scrolls inside of it.
+            Column(Modifier.weight(1f).safeBottom().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp).fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(Ui.c.surface).sewn(Ui.dye.solid, 16.dp, true, false)
+                .padding(7.dp).verticalScroll(rememberScrollState()).padding(horizontal = 13.dp, vertical = 11.dp), Arrangement.spacedBy(10.dp)) {
                 Box { BasicTextField(title, { title = it.take(120) }, Modifier.fillMaxWidth().semantics { contentDescription = "Title" }, textStyle = Type.title.written().copy(color = Ui.c.text), singleLine = true, cursorBrush = SolidColor(Ui.c.ink)); if (title.isEmpty()) Say("Title", Type.title, color = Ui.c.text3) }
                 Box { BasicTextField(body, { body = it.take(100_000) }, Modifier.fillMaxWidth().semantics { contentDescription = "Note" }, textStyle = Type.body.written().copy(color = Ui.c.text), minLines = 12, cursorBrush = SolidColor(Ui.c.ink)); if (body.isEmpty()) Say("Write here", Type.body, color = Ui.c.text3) }
             }
@@ -516,4 +534,5 @@ private fun PinSheet(title: String, names: List<String>, onClose: () -> Unit, no
 /** Nothing readable that is only half there stays outside: the empty or cut file goes again. */
 private fun unmake(c: Context, u: Uri) { runCatching { android.provider.DocumentsContract.deleteDocument(c.contentResolver, u) } }
 
+private const val LOCKED_HALFWAY = "The vault locked itself meanwhile, so not everything went in. Open it and look what is there."
 private const val LOCKED_MEANWHILE = "The vault locked itself meanwhile, so nothing was done. Open it and try again."

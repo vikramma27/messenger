@@ -11,7 +11,7 @@ Encrypted | the same
 A readable copy leaves the encryption | a warning: saving outside
 Every device has its own keys. Messages are encrypted for each of them separately. | MoveTest.aSecondPhoneJoinsWithACode
 Choose where the encrypted file is kept. | the backup: AES-256-GCM with the recovery key (MoveTest.aBackupBringsEverythingBack)
-Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. | the same
+Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too. | the same
 You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out. | the same
 Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption. | says what it is not (ProofsVaultTest.hidingIsNotCalledEncryption)
 Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later. | DTLS-SRTP goes from phone to phone also through the relay
@@ -32,5 +32,5 @@ Messages, files and calls are end-to-end encrypted with Signal's own library: PQ
 Messages, files and calls are end-to-end encrypted. Only the phones in the chat can open them. | docs/SECURITY_ARCHITECTURE.md
 Your chats, contacts and the vault lie encrypted on your phone. The assistant works on the phone and sends nothing away. A backup is encrypted with a key that only you have. | SQLCipher, core/Vault.kt, work/Backups.kt; the models run on the phone
 Your chats and files are encrypted on the phone before they go there. Google stores them and cannot read them. | core/Attic.kt: the chats as a backup file (core/Archive.kt), each file under its own key; docs/SECURITY_ARCHITECTURE.md, The copy in Google Drive
-Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves. They are encrypted on this phone first: Google cannot read them, and we never get them. On a new phone you choose your Google account, type a code of six digits, and go on where you left off. | the same; the service holds only one half of the lock (cloud/src/store.ts, halves)
+They are encrypted on this phone first: Google cannot read them, and we never get them. | the chats, photos, videos and files of the line above it on the page; docs/SECURITY_ARCHITECTURE.md, The copy in Google Drive; the service holds only one half of the lock (cloud/src/store.ts, halves)
 The same, as one encrypted file every day in a folder you choose, such as a memory card. A recovery key of 30 letters opens it. | work/Backups.kt, core/Archive.kt

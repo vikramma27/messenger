@@ -2,10 +2,6 @@ package app.relay.games
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,11 +21,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +48,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -60,26 +60,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.relay.R
+import app.relay.core.Room as Table
 import app.relay.ui.Btn
 import app.relay.ui.Button
 import app.relay.ui.Motion
-import app.relay.ui.Say
 import app.relay.ui.Shape
 import app.relay.ui.Tap
 import app.relay.ui.Type
 import app.relay.ui.Ui
+import app.relay.ui.Whole
 import app.relay.ui.cord
 import app.relay.ui.haptics
 import app.relay.ui.knot
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.put
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
-import app.relay.core.Room as Table
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 
 // Beadfall: a loom frame at dusk. Seven cords hang from the beam between two wooden posts, and beads slide down them
 // to the lowest free place. Four of one player in a line, across, up or slanting, are tied together by a thread,
@@ -300,11 +300,11 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         if (still) swing.snapTo(to) else swing.animateTo(to, spring(dampingRatio = 0.42f, stiffness = 260f))
     }
     val status = note ?: when {
-        look >= 0 -> "A bead on thread ${look + 1} lets $them finish four next turn. Tap it again to drop it anyway."
-        pulling -> pulls[pick]?.let { d -> "Pull your bead off thread ${pick + 1}? The beads above fall by one." + if (risky(d)) " This lets $them finish four." else "" } ?: "Tap a thread with a ringed bead at its foot."
+        look >= 0 -> "That lets $them finish four. Tap again to drop it."
+        pulling -> pulls[pick]?.let { d -> "Pull your bead off thread ${pick + 1}?" + if (risky(d)) " That lets $them finish four." else " The beads above fall by one." } ?: "Tap a thread with a ringed bead at its foot."
         said != null -> said
         over -> ""
-        mineNow -> "Tap a thread, or hold the frame, slide to a thread and let go."
+        mineNow -> "Tap a thread, or slide along the frame and let go."
         else -> "Their bead is on its way."
     }
     val fresh = cells.all { it < 0 } && events.isEmpty() && !over
@@ -322,6 +322,7 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
         cast = players.map { it.int("seat") to nameAt(names, it.int("seat")) },
         ending = if (over && t.status == "done") finishOf("beads", newest.obj("result"), names, me, if (line.isNotEmpty()) "Four in a line, held by one thread." else "The game is yours.") else null,
         ready = !reel.playing,
+        givesWay = true,
         header = header,
         controlsHeight = 112.dp,
         seats = {
@@ -510,16 +511,16 @@ fun Beadfall(t: Table, names: List<String>, busy: Boolean, send: (JsonObject) ->
                     val who = if (shownTurn >= 0) shownTurn else me
                     val color = dye(who)
                     Canvas(Modifier.size(32.dp)) { bead(who.coerceIn(0, 1), center, size.minDimension * 0.36f, color) }
-                    Say(if (over) "The game is over" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), lines = 1)
+                    Whole(if (over) "The game is over" else if (mineNow) "Your turn" else if (shownTurn >= 0) turnWords(names, shownTurn) else "Waiting", Type.titleSmall, Modifier.weight(1f), c.text, 0.5f, 2)
                 } }
                 if (!slim) turnRow(Modifier.fillMaxWidth().height(48.dp))
                 // The same row on every turn: what can be done now, resting when it cannot.
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     when {
-                        look >= 0 -> { Button("Drop it anyway", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Choose again", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
+                        look >= 0 -> { Button("Drop it", Modifier.weight(1f), Btn.OUTLINE, enabled = !busy) { drop(look) }; Button("Back", Modifier.weight(1f), Btn.TEXT) { look = -1 } }
                         pulling -> { Button("Pull it", Modifier.weight(1f), enabled = !busy && pulls[pick] != null) { pull(pick) }; Button("Cancel", Modifier.weight(1f), Btn.TEXT) { pulling = false; pick = -1; note = null } }
-                        slim -> { turnRow(Modifier.weight(1f).fillMaxSize()); if (twist) Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null } }
-                        twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty()) { pulling = true; pick = -1; look = -1; note = null }
+                        slim -> { turnRow(Modifier.weight(1f).fillMaxSize()); if (twist) Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty(), tight = true) { pulling = true; pick = -1; look = -1; note = null } }
+                        twist -> Button("Pull a bead", Modifier.weight(1f), Btn.TONAL, enabled = !busy && pulls.isNotEmpty(), tight = true) { pulling = true; pick = -1; look = -1; note = null }
                         else -> Spacer(Modifier.weight(1f))
                     }
                 }

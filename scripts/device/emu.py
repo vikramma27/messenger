@@ -34,7 +34,7 @@ def nodes():
             for n in E.fromstring(x[i:j + 12]).iter('node'):
                 w = n.get('text') or n.get('content-desc')
                 b = list(map(int, re.findall(r'\d+', n.get('bounds'))))
-                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package')))
+                out.append((w, n.get('text') or '', n.get('content-desc') or '', b, n.get('class'), n.get('enabled') == 'true', n.get('package'), n.get('focused') == 'true', n.get('checked') == 'true' if n.get('checkable') == 'true' else None))
             # Android's own apps stand still now and then on a busy machine, and their message covers ours: wait, as a person would. Our own app never gets this help.
             m = next((w[1] for w in out if "isn't responding" in w[1]), ''); wait = next((w[3] for w in out if w[1] == 'Wait'), None)
             if m and wait and 'agtongue' not in m:
@@ -97,6 +97,34 @@ def back(): sh('input keyevent 4'); time.sleep(0.5)
 def shot(name):
     os.makedirs(OUT, exist_ok=True); p = f'{OUT}{name}.png'
     open(p, 'wb').write(adb('exec-out', 'screencap -p', raw=True)); return p
+def touches():
+    """What Android itself says about the last touches: when one had no effect, this tells whether it ever reached the app."""
+    said = [l[:230] for l in adb('logcat', '-d', '-t', '3000', ok=False).splitlines() if any(k in l for k in ('InputDispatcher', 'InputManager', 'Input channel', 'Choreographer', 'Davey', 'freez', 'Freez', 'AccessibilityInputFilter'))]
+    said += [l[:200] for l in adb('logcat', '-d', '-b', 'events', '-t', '300', ok=False).splitlines() if re.search(r'wm_(on_|relaunch|pause|resume|set_resumed|destroy|create)|input_focus|configuration_changed', l)][-25:]
+    print('\n'.join('. ' + l for l in said[-45:]), flush=True)
+def handed(app, act):
+    """Does [act] and counts what Android handed to [app] meanwhile: touches given to its window, and touches its page began to work on. Two for each: down and up."""
+    sh(f'atrace --async_stop > /dev/null; atrace --async_start -b 16384 -a {app} view input', ok=False); act(); time.sleep(.5)
+    said = adb('exec-out', 'atrace --async_stop', raw=True, ok=False).decode('utf-8', 'replace'); pid = sh(f'pidof {app}', ok=False).split()
+    mine = [l for l in said.splitlines() if any(f'B|{p}|' in l for p in pid)]
+    return {'to the window': sum('deliverInputEvent src=0x1002' in l for l in mine), 'in the page': sum('onTouch' in l for l in mine), 'lines': len(mine)}
+def checked(name):
+    """Whether the switch with this name is on, whether it can be used, and where it is."""
+    n = nodes(); t = [x for x in n if name in (x[1], x[2])]; assert t, f'{name}: not there'; b = t[-1][3]; at = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    s = [x for x in n if x[8] is not None and x[3][0] <= at[0] <= x[3][2] and x[3][1] <= at[1] <= x[3][3]]; assert s, f'{name}: no switch around it'
+    return s[-1][8], s[-1][5], at
+def switch(name, on):
+    """Turns a switch and looks whether it stands so. The virtual phone does not hand every touch to the app (9 of 660 in a count of their own): one without effect is written down and sent once more. Twice without effect is a fault."""
+    def look(): return checked(name)
+    end = time.time() + 20
+    while not (was := look())[1] and time.time() < end: time.sleep(1)
+    if was[0] == on: return
+    for n in (1, 2):
+        sh(f'input tap {was[2][0]} {was[2][1]}'); time.sleep(1.5); now = look()
+        if now[0] == on: return
+        print(f'touch not delivered: the switch "{name}", before {was}, after {now}', flush=True); shot(f'touch-switch-{n}'); touches(); time.sleep(3)
+        assert look()[0] != on, f'{name}: it turned only seconds after the touch'
+    raise AssertionError(f'{name}: touched twice, and it did not change: {was}, {now}')
 def crashes(pkg='app.relay'): return [l for l in adb('logcat', '-d', '-b', 'crash').splitlines() if l.strip()][-40:]
 def calm(most=240):
     """A phone that has just started is busy with itself for minutes. What is measured before that says nothing about the app."""

@@ -64,9 +64,9 @@ fun ModelList(s: Settings) {
         Section("This phone's own model")
         if (some.isEmpty()) {
             val here = remember { runCatching { c.packageManager.getPackageInfo("com.google.android.aicore", 0) }.isSuccess }
-            Item("Gemini Nano", reason(here, own.map { (it.status as Own.Status.No).code }.firstOrNull { it != 0 } ?: 0), R.drawable.ic_phone, end = { Button("Look again", kind = Btn.TONAL, small = true) { a.run { brain.lookAgain() } } })
+            Card { Item("Gemini Nano", reason(here, own.map { (it.status as Own.Status.No).code }.firstOrNull { it != 0 } ?: 0), R.drawable.ic_phone, end = { Button("Look again", kind = Btn.TONAL, small = true) { a.run { brain.lookAgain() } } }) }
         }
-        some.forEach { n -> NanoRow(n, n.name == name, s.aiEngine == n.id, busy) }
+        else Card { some.forEachIndexed { i, n -> if (i > 0) Line(); NanoRow(n, n.name == name, s.aiEngine == n.id, busy) } }
     }
 
     Section("Models for this phone, from Hugging Face")
@@ -76,9 +76,11 @@ fun ModelList(s: Settings) {
     // Half downloaded and stopped: shown with a way to remove what is there.
     val begun = remember(mind, all) { (all + brain.models.begun()).distinctBy { it.id }.filter { m -> here.none { it.id == m.id } && busy?.id != m.id && brain.models.started(m) > 0 } }
     val (fits, big) = all.filter { m -> here.none { it.id == m.id } && begun.none { it.id == m.id } }.partition { it.memory <= brain.memory }
-    here.forEach { ModelRow(it, it.name == name, true, it.id == best?.id, true, busy, { drop = it }) { a.run { brain.choose(it.id) } } }
-    begun.forEach { m -> ModelRow(m, false, false, m.id == best?.id, m.memory <= brain.memory, busy, { drop = m }, begun = true) { load = m } }
-    fits.sortedByDescending { it.id == best?.id }.forEach { m -> ModelRow(m, false, false, m.id == best?.id, true, busy, {}) { load = m } }
+    if (here.size + begun.size + fits.size > 0) Card {
+    here.forEachIndexed { i, it -> if (i > 0) Line(); ModelRow(it, it.name == name, true, it.id == best?.id, true, busy, { drop = it }) { a.run { brain.choose(it.id) } } }
+    begun.forEachIndexed { i, m -> if (i + here.size > 0) Line(); ModelRow(m, false, false, m.id == best?.id, m.memory <= brain.memory, busy, { drop = m }, begun = true) { load = m } }
+    fits.sortedByDescending { it.id == best?.id }.forEachIndexed { i, m -> if (i + here.size + begun.size > 0) Line(); ModelRow(m, false, false, m.id == best?.id, true, busy, {}) { load = m } }
+    }
     when (state) {
         Look.BUSY -> Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Spinner(); Say("Looking for more on Hugging Face", Type.bodySmall, color = Ui.c.text2) }
         Look.OFFLINE -> Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Say("Hugging Face could not be reached, so there may be more models than these.", Type.bodySmall, Modifier.weight(1f), Ui.c.text2); Button("Try again", kind = Btn.TONAL, small = true) { round++ } }
@@ -86,7 +88,7 @@ fun ModelList(s: Settings) {
     }
     if (big.isNotEmpty()) {
         Chip(if (more) "Hide the larger ones" else "${big.size} more need a phone with more memory", more, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { more = !more }
-        if (more) big.forEach { ModelRow(it, false, false, false, false, busy, {}) { } }
+        if (more) Card { big.forEachIndexed { i, it -> if (i > 0) Line(); ModelRow(it, false, false, false, false, busy, {}) { } } }
     }
 
     load?.let { m ->

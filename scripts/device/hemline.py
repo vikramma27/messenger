@@ -5,6 +5,7 @@ import emu
 from emu import sh, see, tap, tapif, shot, words, find, nodes
 from e2e import A, B, home, front, down, press, answer, callpage
 from games import play as page, start_game, hints
+from proofs import _pinned, aside
 
 SIDES = ('top', 'right', 'bottom', 'left')
 def look():
@@ -15,9 +16,17 @@ def look():
         if m: patches[int(m[1]), int(m[2])] = (x[3], {s for s in SIDES if f'{s} open' in m[3]}, m[3])
     return patches, ' | '.join(x[0] for x in n if x[0]).replace('\xa0', ' ')
 def beside(at, side): r, c = at; return {'top': (r - 1, c), 'bottom': (r + 1, c), 'left': (r, c - 1), 'right': (r, c + 1)}[side]
+def hidden(patches, at, side):
+    """Does the small window of the other call lie over the middle of this line? Both phones of the try-out are one."""
+    m = small and re.search(r'mBounds=Rect\((\d+), (\d+) - (\d+), (\d+)\)', small)
+    if not m: return False
+    l, t, r, b = map(int, m.groups()); x, y = middle(patches[at][0], side)
+    return l - 30 < x < r + 30 and t - 30 < y < b + 30
+small = ''
+def middle(b, side): l, t, r, b = b; return {'top': ((l + r) // 2, t), 'bottom': ((l + r) // 2, b), 'left': (l, (t + b) // 2), 'right': (r, (t + b) // 2)}[side]
 def choose(patches, k):
     """Closes what can be closed, else gives nothing away, else opens whatever is left."""
-    free = [(at, s) for at, (_, open_, _) in sorted(patches.items()) for s in SIDES if s in open_]
+    free = [(at, s) for at, (_, open_, _) in sorted(patches.items()) for s in SIDES if s in open_ and not hidden(patches, at, s)]
     closing = [f for f in free if len(patches[f[0]][1]) == 1]
     safe = [f for f in free if all(len(patches[p][1]) > 2 for p in (f[0], beside(*f)) if p in patches)]
     from_ = closing or safe or free
@@ -28,14 +37,14 @@ def sew(patches, at, side, drawn=False):
     x1, y1, x2, y2 = {'top': (l, t, r, t), 'bottom': (l, b, r, b), 'left': (l, t, l, b), 'right': (r, t, r, b)}[side]
     sh(f'input swipe {x1} {y1} {x2} {y2} 350' if drawn else f'input tap {(x1 + x2) // 2} {(y1 + y2) // 2}')
 def mine(s):
-    """The words below the cloth, or the seat: in a call the keys are small and only the seat says it."""
-    return 'Your turn' in s or 'Sew another line' in s or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
+    """The words below the cloth, or the seat: in a call the keys are small, and while the call is on hold the seats are covered."""
+    return any(x in s for x in ('Your turn', 'Sew another line', 'Touch between two pins')) or any(w.startswith('You, ') and 'playing now' in w for w in s.split(' | '))
 def turn(s=40):
     """Waits until this phone may sew or the game is over; gives the cloth then, or None."""
     end = time.time() + s
     while time.time() < end:
         p, w = look()
-        if 'Play again' in w or 'another round' in w or not any(o for _, o, _ in p.values()): return None, w
+        if 'Play again' in w or 'another round' in w or p and not any(o for _, o, _ in p.values()): return None, w # nothing to read yet: the cloth is still unrolled
         if mine(w): return p, w
         time.sleep(.5)
     shot('h-FAIL-turn'); raise AssertionError(f'it does not become my turn: {w[:600]}')
@@ -104,14 +113,16 @@ def call():
     """Hemline out of a video call: the cloth keeps its size under the two faces, and lines are sewn on both phones."""
     for p in (A, B):
         for r in ('RECORD_AUDIO', 'CAMERA'): sh(f'pm grant {p} android.permission.{r}', ok=False)
+    home(B) # away from the chat: an older invitation there has a "Join" of its own
     home(A); tap('Contact', exact=True); time.sleep(1.5); tap('Video call'); time.sleep(5); sh('cmd statusbar expand-notifications'); time.sleep(1.5); answer(); time.sleep(6)
     callpage(A); press('More'); time.sleep(1); tap('Play a game together'); time.sleep(1); see('Hemline', 5, True); shot('h-call-choice'); tap('Hemline', exact=True); time.sleep(4)
     front(B); time.sleep(1.5); see('Join', 30, True); tap('Join', exact=True); see('Hemline: a cloth', 45); time.sleep(3); shot('h-call-start')
+    global small
     try:
         for k in range(3):
-            for p, n in ((A, 'a'), (B, 'b')): front(p); time.sleep(1); assert line(k), 'no line in the call'; time.sleep(.6); shot(f'h-call-{k}{n}')
-        faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing'
+            for p, n in ((A, 'a'), (B, 'b')): front(p); time.sleep(1.5); small = ' '.join(_pinned()); assert line(k, drawn=k == 1), 'no line in the call'; time.sleep(.6); shot(f'h-call-{k}{n}')
+        front(A); time.sleep(1.5); faces = [w for w in words() if 'in the call' in w]; print('at the table:', faces); assert len(faces) >= 2, 'a face is missing' # on the other end the call is on hold, and that covers the faces
     finally:
-        front(A); time.sleep(1)
+        small = ''; front(A); time.sleep(1); aside()
         if not tapif('End the call'): callpage(A); press('End')
         time.sleep(3)

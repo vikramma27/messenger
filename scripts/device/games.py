@@ -110,7 +110,7 @@ def early():
     print('new games:', n, {w: (v[0], v[1]) for w, v in tally.items()}, flush=True)
     end = time.time() + 300
     while time.time() < end:
-        invite('Hushword'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
+        invite('Hushword', one=True); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the host', 'stone', t); front(B); see('Send the guess'); t = now(); press(keys(), 'stone'); time.sleep(.8); check('two people, the guest', 'stone', t)
         for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
     for w, v in tally.items(): print(f'EARLY {w}: {len(v[1])} of {v[0]} words not whole: {v[1]}', flush=True)
 def hints(on):
@@ -120,18 +120,23 @@ def hints(on):
     time.sleep(1.2)
 def personal():
     """Hints on for one of two people at the same table: the other must see nothing of them."""
-    invite('Hushword'); word('stone'); front(B); see('Send the guess'); word('stone')
+    invite('Hushword', one=True); word('stone'); front(B); see('Send the guess'); word('stone')
     front(A); hints(True); shot('g-hints-a'); a = ' | '.join(words()); front(B); time.sleep(1); shot('g-hints-b'); b = ' | '.join(words())
     print('A sees:', 'still fit' in a, '| B sees:', 'still fit' in b or 'Lamp' in b); assert 'still fit' in a and 'still fit' not in b and 'Lamp' not in b
     front(A); hints(False); assert not find('still fit')
     for p in (A, B): front(p); maybe('Give up'); tap('Give up', exact=True); time.sleep(2)
-def invite(kind, bots=0):
-    """A opens a table for B, B joins from the chat."""
+def invite(kind, bots=0, one=False):
+    """A opens a table for B, B joins from the chat. [one]: Hushword with one word, each on their own rows; four words are the rule for two. [bots]: so many computers sit down too."""
     play(A); down(kind, exact=True); tap(kind); time.sleep(1); tap('Contact', exact=True); time.sleep(2); shot(f'g-{kind}-lobby')
-    home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); tap('Join', exact=True); time.sleep(2); shot(f'g-{kind}-joined')
-    front(A); start_game(); time.sleep(2)
+    if one: down('Four words in a row'); emu.switch('Four words in a row', False)
+    home(B); tap('Local User', exact=True); time.sleep(2); shot(f'g-{kind}-invite'); see('Join', exact=True)
+    at(max((n[3] for n in nodes() if 'Join' in (n[1], n[2])), key=lambda b: b[1])); time.sleep(2); shot(f'g-{kind}-joined') # a large screen shows older invitations as well: the newest stands lowest
+    assert find(kind, exact=True), f'not at the table of {kind}: {words()[:6]}'
+    front(A)
+    for _ in range(bots): down('Add a computer player'); tap('Add a computer player', exact=True); time.sleep(1.5)
+    start_game(); time.sleep(2)
 def together():
-    invite('Hushword')
+    invite('Hushword', one=True)
     word('stone'); shot('g-both-a'); front(B); see('Send the guess'); word('light'); word('crane'); shot('g-both-b')
     maybe('Give up'); tap('Give up', exact=True); time.sleep(2); shot('g-both-b-done')
     front(A); time.sleep(1); shot('g-both-a-clock'); print('clock:', [w for w in words() if 'seconds left' in w])
@@ -148,7 +153,7 @@ def bot():
     for i in range(24):
         w = ' | '.join(words())
         if 'Play again' in w: break
-        if 'Drop it anyway' in w: shot('g-second-look'); tap('Drop it anyway'); time.sleep(2.5); continue
+        if 'Drop it' in w: shot('g-second-look'); tap('Drop it'); time.sleep(2.5); continue
         thread(random.choice((3, 4, 5, 2, 6))); time.sleep(1.5)
     shot('g-bot-end'); print(words()[:14])
 def ludo():
@@ -223,7 +228,7 @@ def bring(p, name):
 def table(kind, seconds):
     """A opens a table with a timer for B; both sit and see it."""
     play(A); tap(kind, exact=True); time.sleep(1); tap('Contact', exact=True); time.sleep(2); bring(A, 'No timer'); at(find('No timer', exact=True)[3]); time.sleep(1.2)
-    tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
+    bring(A, f'{seconds} s'); tap(f'{seconds} s', exact=True); time.sleep(1.2); shot(f'live-{kind}-timer'); print('A:', [w for w in words() if 'seconds' in w])
     home(B); tap('Local User', exact=True); time.sleep(1.5); tap('Join', exact=True); time.sleep(2); bring(B, f'{seconds} seconds a turn'); shot(f'live-{kind}-both'); front(A)
     for _ in range(4):
         if find('Start the game', exact=True): break

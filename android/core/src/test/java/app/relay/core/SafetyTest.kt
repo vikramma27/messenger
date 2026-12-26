@@ -31,6 +31,68 @@ class SafetyTest {
     private suspend fun <T : Any> PagingSource<Int, T>.all(): List<T> = (load(PagingSource.LoadParams.Refresh(null, 200, false)) as PagingSource.LoadResult.Page).data
     private fun extra(m: Message) = if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra)
 
+    /**
+     * End to end, looked at from the other end: while a message, a file and a picture of a place wait for a phone that is switched off, everything
+     * the service has written on its disk is searched for them. The handle, which it has to know, is found, so the search does find things.
+     */
+    @Test fun theServiceHoldsNothingReadable() = runBlocking {
+        val a = Phone("Host").also { phones += it; it.e.account.join(relay.door(), "keeper_of_lamps", "Contact 7391 of 2648"); it.online() }
+        val b = relay.join("Guest", "guest", wired = true).also { phones += it }; befriend(a, b)
+        until("nothing waits") { a.e.dao.outboxFlow().first() == 0 && b.e.dao.outboxFlow().first() == 0 }
+        b.offline()
+        val file = "Behind the third door on the left. ".repeat(3_000).encodeToByteArray()
+        val ref = a.e.media.prepare(FileKind.FILE, "text/plain", "harbourplan.txt") { it.write(file) }
+        val sent = listOf(a.e.chats.send(b.id, "Meet me at the lighthouse"), a.e.chats.send(b.id, "", listOf(ref)))
+        a.e.chats.sendPlace(b.id, Place(12.9, 77.6, label = "Boathouse")); a.e.chats.sendPoll(b.id, Poll("Which harbour?", listOf("Northquay", "Southquay")))
+        until("all of it lies with the service") { sent.all { a.e.dao.message(it)!!.state == SendState.SENT } && a.e.dao.outboxFlow().first() == 0 }
+        assertTrue("it waits there", relay.count("queued") >= 4 && relay.count("blobs") == 1)
+        relay.down()
+        val disk = relay.dir.walkTopDown().filter { it.isFile }.map { it.readBytes() }.toList()
+        // As it is, in two bytes a letter, or packed into letters at any of the three places where it may begin.
+        fun holds(w: String) = ((0..2).map { (ByteArray(it) + w.encodeToByteArray()).b64().drop(if (it == 0) 0 else 4).dropLast(3).encodeToByteArray() } + w.encodeToByteArray() + w.toByteArray(Charsets.UTF_16LE)).any { x -> disk.any { it.has(x) } }
+        assertTrue("the search finds what is there", holds("keeper_of_lamps"))
+        for (w in listOf("lighthouse", "Behind the third door", "harbourplan", "Boathouse", "Northquay", "7391 of 2648")) assertFalse("readable on the service's disk: $w", holds(w))
+        relay.up(); b.back()
+        until("and the other phone reads it", 40) { b.e.dao.message(sent[0])?.body == "Meet me at the lighthouse" && b.e.dao.files(sent[1]).singleOrNull()?.name == "harbourplan.txt" }
+    }
+
+    /** Whether [x] stands somewhere in it. */
+    private fun ByteArray.has(x: ByteArray): Boolean { var i = 0; while (i <= size - x.size) { var j = 0; while (j < x.size && this[i + j] == x[j]) j++; if (j == x.size) return true; i++ }; return false }
+
+    /**
+     * Somebody copies the state of a conversation off a phone once. It opens nothing from before (forward secrecy), and once both have written
+     * again nothing of what comes later (post-compromise security). What comes right after the theft it does open: so the copy is a good one.
+     */
+    @Test fun aStolenCopyOpensNothingFromBeforeAndSoonNothingMore() = runBlocking {
+        val (a, b) = pair()
+        until("nothing waits") { a.e.dao.outboxFlow().first() == 0 && b.e.dao.outboxFlow().first() == 0 }
+        for (p in listOf(a, b)) { p.e.wanted.value = false; until("off the line, so that nothing else is written between the two") { p.e.online.value == Online.OFF } }
+        val one = a.e.need().device; val two = b.e.need().device
+        suspend fun Phone.writes(other: Phone, text: String): Delivery {
+            val mine = e.need().device; val theirs = other.e.need().device
+            val s = e.tx { e.crypto.seal(id, mine, other.id, theirs, text.encodeToByteArray()) }
+            return Delivery(guid = newId(), from = id, fromDevice = mine, kind = s.kind, body = s.body.std(), ts = 0)
+        }
+        suspend fun Phone.reads(d: Delivery): String { val mine = e.need().device; return e.tx { e.crypto.open(id, mine, d) }.decodeToString() }
+        suspend fun round() { assertEquals("to", b.reads(a.writes(b, "to"))); assertEquals("fro", a.reads(b.writes(a, "fro"))) }
+        round()
+        val before = a.writes(b, "before"); assertEquals("before", b.reads(before))
+        val copy = b.e.tx { session(a.id, one)!!.record }
+        suspend fun thief(d: Delivery): String? = b.e.tx {
+            val now = session(a.id, one)!!
+            put(SessionRow(a.id, one, copy))
+            val got = runCatching { b.e.crypto.open(b.id, two, d).decodeToString() }.getOrNull()
+            put(now)
+            got
+        }
+        assertNull("what was read before the theft", thief(before))
+        val next = a.writes(b, "at once")
+        assertEquals("what comes at once can still be opened with it", "at once", thief(next)); assertEquals("at once", b.reads(next))
+        repeat(2) { round() }
+        val later = a.writes(b, "later")
+        assertNull("both have written since: the copy is worth nothing", thief(later)); assertEquals("later", b.reads(later))
+    }
+
     /** F5, F6, B11: one rule in the database. Outside the chat nothing of it shows; inside it everything does. */
     @Test fun aHiddenChatLeavesNoTraceOutside() = runBlocking {
         val (a, b) = pair()

@@ -25,7 +25,10 @@ Verdict: right / wrong / better (possible improvement). Paths are under `android
 | Permissions refused, refused for good | button turns to "Settings" (ui/Onboarding.kt:332), read again on return (`rememberAccess`) | right | StartEdgesTest.refusedNotificationsLeadToTheSettingsAndNothingStandsInTheWay |
 | First start in aeroplane mode | sign-up says "No connection"; restore works offline and leaves the phone signed out with readable chats (core/Accounts.kt:240-252) | right | needs a real phone for the look; StartEdgesTest.withoutAConnectionNothingIsLostAndTheSecondTryWorks, MoveTest.aBackupOpensWithoutTheService |
 | Wrong phone clock | all times follow the service's clock (core/Engine.kt:127-143); invitation codes count days by it too | right | TalkTest.aMovedClockDoesNotMoveMessages |
-| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | not checked again here; MigrationTest.everyOlderDatabaseBecomesTheOneOfToday |
+| Update from an older version with its data | database migrations (`Db.MIGRATIONS`), MigrationTest | right | `MigrationTest.everyOlderDatabaseBecomesTheOneOfToday`; on the phone the newest app over the one given away before: `older:update` |
+| Nobody opens the app after an update | Android tells it (`MY_PACKAGE_REPLACED`): the line and the reminders come back | right | a message comes before anybody opens it: `older:update` |
+| One of the two has the newest app, the other still the one before | both understand each other in both directions | right | `older:update` |
+| Which installer is on this phone? | was: every one said "Version 1.0.0" | repaired | `DeliveryTest.aboutSaysWhichInstallerThisIs` |
 | A backup that is damaged or cut off, a wrong key, the page made anew in between | a damaged file was called "No connection to the service" (every fault of reading looked like the network) | wrong | each has its own sentence and the page keeps file and key; StartEdgesTest.restoringOutlivesANewPageADamagedFileAndAWrongKey, MoveTest.aBackupThatCannotBeOpenedLeavesNothingAndSaysWhy |
 
 ## Contacts, requests, blocking, invitations
@@ -99,3 +102,5 @@ ui/Info.kt:111). Not every screen that shows "online" was checked for the presen
 | HTTP 429 from the model site | read as "no longer offered" (work/ModelWork.kt:52) | wrong | only 401, 403, 404, 410 mean gone; the rest is tried again; AssistantTest.aBusyModelSiteIsTriedAgain |
 | Too little memory, Nano busy, recogniser never answers | needs a real phone | - | PHONE: the built-in model and the recogniser of the phone's maker exist on real phones only |
 | Two admins remove each other in the same millisecond | the service gave both changes the same time, so each phone took its own for the first | wrong | every message has a time of its own; `GroupsAtOnceTest.twoAdminsRemoveEachOtherAtTheSameMoment`, `twoAdminsRemoveEachOtherTheFirstOneCounts` |
+| Two admins change a group within the same 64 milliseconds, and only one of them already sees a newcomer | both made the same revision; the second change passed for one already known and was lost on every phone | wrong | each change says who wrote those its writer knew; `GroupsAtOnceTest.twoChangesWithTheSameRevisionBothCount`, `GroupsAtOnceTest.aChangeIsKnownByItsRevisionAndItsWriter` |
+| The news of somebody's leaving is heard twice and has the time of another change | it was filed twice | wrong | looked for among all changes of that time; `GroupsAtOnceTest.aLeavingHeardTwiceAtTheTimeOfAChangeIsOneEntry` |

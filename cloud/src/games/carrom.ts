@@ -220,7 +220,7 @@ export class CarromGame implements Game {
     const ev: GameEvent[] = [{ type: "shot", seat, data: { place, dx, dy, power, powder, side: sideOf(seat, this.seats), from, ms } }];
     s.xy = r.xy;
     if (powder) s.used[seat] = true;
-    this.settle(seat, r, ev);
+    this.tally(seat, r, ev);
     // The next turn's time, and a computer's move, wait until everybody has seen this one: the hand, the powder, the shot, what
     // is hung in the nets, what comes back, the thread round the queen, and the turn passing on (RosewoodPlan.kt in the app).
     const backs = ev.filter((e) => e.type === "back").length;
@@ -233,7 +233,7 @@ export class CarromGame implements Game {
   }
 
   /** All discs rest: what fell is counted, what must come back comes back, and the turn passes or stays. */
-  private settle(seat: number, r: Outcome, ev: GameEvent[]): void {
+  private tally(seat: number, r: Outcome, ev: GameEvent[]): void {
     const s = this.s;
     const foul = r.fell.includes(STRIKER);
     const waits = s.at[QUEEN] === seat && !s.covered; // the queen was to be covered by this shot

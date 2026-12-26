@@ -72,18 +72,39 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
     fun newDevice(name: String, authKey: ByteArray): NewDevice {
         val reg = KeyHelper.generateRegistrationId(false)
         dao.put(Kv(REGISTRATION, reg.toString().encodeToByteArray()))
+        dao.dropKv(OFFERED) // for a device that is no more
         return batch { NewDevice(name, authKey.std(), reg, signed(), kyber(true), List(ONE_TIME_KEYS) { oneTime() }, List(ONE_TIME_KEYS) { kyber(false) }) }
     }
 
-    /** Keys the server is running out of, and new medium-term keys once a week. */
+    /**
+     * Keys the server is running out of, and new medium-term keys once a week. They are remembered until it has them ([accepted]):
+     * when the connection breaks before that, the same ones are offered again.
+     */
     fun topUp(counts: KeyCounts): KeyUpload? {
-        val old = dao.keys(Type.SIGNED).maxOfOrNull { it.at } ?: 0
-        val rotate = now() - old > ROTATE
-        if (rotate) for (t in listOf(Type.SIGNED, Type.KYBER_LAST)) dao.keys(t).filter { now() - it.at > KEEP }.forEach { dao.dropKey(t, it.id) }
         fun need(have: Int) = if (have < ONE_TIME_KEYS / 3) ONE_TIME_KEYS - have else 0
+        dao.kv(OFFERED)?.let { runCatching { json.decodeFromString(KeyUpload.serializer(), it.decodeToString()) }.getOrNull() }?.let { up ->
+            // Of the one-time keys only what is still missing there: they may have arrived, and only the answer was lost.
+            val again = up.copy(preKeys = up.preKeys.takeIf { need(counts.preKeys) > 0 }.orEmpty(), kyberPreKeys = up.kyberPreKeys.takeIf { need(counts.kyberPreKeys) > 0 }.orEmpty())
+            if (again != KeyUpload()) return again
+        }
+        val rotate = now() - (dao.keys(Type.SIGNED).maxOfOrNull { it.at } ?: 0) > ROTATE
         val up = batch { KeyUpload(if (rotate) signed() else null, if (rotate) kyber(true) else null, List(need(counts.preKeys)) { oneTime() }, List(need(counts.kyberPreKeys)) { kyber(false) }) }
-        return up.takeIf { rotate || it.preKeys.isNotEmpty() || it.kyberPreKeys.isNotEmpty() }
+        if (up == KeyUpload()) return null
+        dao.put(Kv(OFFERED, json.encodeToString(KeyUpload.serializer(), up).encodeToByteArray()))
+        return up
     }
+
+    /** The service gives out [up] from now on. The keys before them stay for as long as something written with them can still be on its way. */
+    fun accepted(up: KeyUpload) {
+        dao.dropKv(OFFERED)
+        for ((type, new) in listOf(Type.SIGNED to up.signedPreKey, Type.KYBER_LAST to up.kyberPreKey)) {
+            dao.key(type, new?.id ?: continue)?.let { dao.put(KeyRow(type, it.id, it.record, now(), it.last)) }
+            dao.keys(type).sortedBy { it.at }.zipWithNext { old, next -> if (now() - next.at > KEEP) { dao.dropKey(type, old.id); if (type == Type.KYBER_LAST) dao.dropKvStarting("used/${old.id}/") } }
+        }
+    }
+
+    /** The service does not take them: the next time others are made. */
+    fun refused() = dao.dropKv(OFFERED)
 
     /** Makes keys and writes them at the end in one go: one by one, two hundred of them kept a slow phone busy for ten seconds. */
     private inner class Batch {
@@ -279,6 +300,7 @@ class Crypto(private val dao: Dao, private val now: () -> Long, private val onNe
         const val RECOVERY_PUBLIC = "recoveryPublic"
         private const val REGISTRATION = "registration"
         private const val COUNTER = "keyCounter"
+        private const val OFFERED = "keysOffered"
         const val ONE_TIME_KEYS = 100
         private const val DAY = 86_400_000L
         private const val ROTATE = 7 * DAY

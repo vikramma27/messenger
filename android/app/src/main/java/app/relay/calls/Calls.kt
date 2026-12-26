@@ -131,6 +131,8 @@ class Call(val id: String, val chat: String, val group: Boolean, val mine: Boole
     internal var saved: Job? = null
     val seats = mutableStateListOf<Seat>()
     val others get() = seats.filter { it.here }
+    /** How many are in the call or still rung: a table waits for them. */
+    val expected get() = seats.count { it.place != Place.GONE }
     val weak get() = others.any { it.weak }
     /** More than two people: a group, or somebody was added. */
     val many get() = group || seats.size > 1
@@ -240,7 +242,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     var room: Studio? = null
         private set
     /** The call page is on screen and not small: worth looking at the connections often. */
-    @Volatile var watched = false
+    val looked = MutableStateFlow(false)
+    var watched: Boolean get() = looked.value; set(on) { looked.value = on }
     private var turn: Turn? = null
     private var clock: Job? = null
     private var alarm: Job? = null
@@ -435,7 +438,9 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         now.value?.takeIf { it.stage != Stage.OVER }?.let(::leaveCall)
         now.value = w
         outside.joined(w)
-        answer(w.video)
+        val sees = graph.app.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        answer(w.video && sees)
+        if (w.video && !sees) w.denied = "camera" // the call goes on without the picture, and says so with the way to allow it
     }
 
     private fun stopWaiting() { waitAlarm?.cancel(); waitAlarm = null; waiting.value = null; outside.waiting(null) }

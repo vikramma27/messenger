@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +56,7 @@ import app.relay.ui.Dyed
 import app.relay.ui.Film
 import app.relay.ui.Motion
 import app.relay.ui.Say
+import app.relay.ui.Whole
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import app.relay.ui.cloth
@@ -183,7 +187,7 @@ private fun Line(row: Int, list: List<Hung>, columns: Int, high: Dp, wait: () ->
             val n = one.n; val calm = if (one.broad) 0.4f else 1f // a broad cloth hangs heavier
             Flag(
                 one.kind, one.broad,
-                Modifier.weight(one.wide.toFloat()).padding(top = top(i)).height(high)
+                Modifier.weight(one.wide.toFloat()).padding(top = top(i)).then(if (one.broad) Modifier.heightIn(min = high) else Modifier.height(high)) // the one with a sentence on it grows before a word is cut
                     .onGloballyPositioned { onSeen(n, it.boundsInWindow().height > it.size.height * 0.9f) },
                 { out3(part(rise.value * HANG, begins(i), begins(i) + 560f)) },
                 { calm * (leans(rise.value * HANG, begins(i) + 380f, HANG - begins(i) - 380f, i + row, 2.8f) + leans(breeze.value * BREEZE, i * 60f, 700f, i + row, 1.6f)) },
@@ -242,16 +246,17 @@ private fun Flag(kind: String, broad: Boolean, modifier: Modifier, down: () -> F
             .clickable(touch, ripple(), role = Role.Button, onClickLabel = "Start ${gameName(kind)}", onClick = onClick).padding(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 18.dp),
         Alignment.Center,
     ) {
-        if (broad) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-            Emblem(kind, emblem, ink, dye, play)
+        // The cloth is asked how wide it is, not the screen: beside the list on a tablet it is as narrow as on a small phone. Where the words have little room, the picture gives them some.
+        if (broad) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { val tight = (maxWidth - emblem - 18.dp) / LocalDensity.current.fontScale < 190.dp; Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (tight) 12.dp else 18.dp), Alignment.CenterVertically) {
+            Emblem(kind, if (tight) 80.dp else emblem, ink, dye, play)
             Column(Modifier.weight(1f)) {
-                Say(gameName(kind), Type.headline, color = ink, lines = 1)
+                Whole(gameName(kind), Type.headline, color = ink) // a name is never cut: beside the picture it gets smaller
                 Say(about(kind), Type.bodySmall, Modifier.padding(top = 2.dp, bottom = 6.dp), ink, 4)
                 Say(crowd(kind), Type.caption, color = ink, lines = 1)
             }
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        } } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Emblem(kind, emblem, ink, dye, play)
-            Say(gameName(kind), Type.title, Modifier.padding(top = if (large) 10.dp else 6.dp), ink, 1)
+            Whole(gameName(kind), Type.title, Modifier.padding(top = if (large) 10.dp else 6.dp), ink)
             Say(crowd(kind), Type.caption, color = ink, lines = 1)
         }
     }

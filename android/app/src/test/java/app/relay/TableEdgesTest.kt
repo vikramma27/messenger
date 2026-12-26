@@ -108,8 +108,9 @@ class TableEdgesTest {
         runBlocking { app.phone.online(); other.online() }
     }
     /** A running game of two, this person begins; opened over the service, with no page in front. */
-    private fun game(kind: String = "beads"): Room = rule.work {
+    private fun game(kind: String = "beads", four: Boolean = true): Room = rule.work {
         val t = app.graph.tables.create(kind)
+        if (!four) app.graph.tables.four(t.id, false)
         other.e.net().joinRoom(t.id, t.secret)
         app.graph.tables.op(t.id, "start")
         e.net().room(t.id)
@@ -121,6 +122,18 @@ class TableEdgesTest {
     // ---- what is said of a table
 
     /** The app is ended and starts anew, or the line comes back: the service tells of every table again, the person hears nothing twice. */
+    /** Called back to the table, but the game was over before the person came: nobody waits there any more, and nothing says so. */
+    @Test fun aCallBackGoesWhenTheGameIsOver() {
+        val t = game()
+        until("it began") { "Your turn" in titles() }
+        fun tell(r: Room) { rule.work { e.events.emit(Event.Table(r)) }; rule.waitForIdle() }
+        val called = rule.work { e.net().room(t.id) }.copy(calledAt = System.currentTimeMillis())
+        tell(called)
+        until("they wait") { "The others are waiting for you at the table" in titles() }
+        tell(called.copy(status = "done", turnAt = 0))
+        until("nobody waits any more") { "The others are waiting for you at the table" !in titles() }
+    }
+
     @Test fun aTurnIsSaidOnceAlsoAfterANewStart() {
         val t = game()
         rule.work { mine(0, t.id); theirs(1, t.id) }
@@ -184,11 +197,16 @@ class TableEdgesTest {
         val t = game("words")
         until("the start is news") { "Your turn" in titles() }
         swipe()
-        rule.work { other.e.net().play(t.id, action("guess") { put("word", "stone") }); kotlinx.coroutines.delay(700) }
+        rule.work { other.e.net().play(t.id, action("guess") { put("cloth", 0); put("word", "stone") }); kotlinx.coroutines.delay(700) }
         rule.waitForIdle()
         assertTrue("a guess is no news: ${titles()}", titles().isEmpty())
         rule.work { other.e.net().play(t.id, action("stop")) }
-        until("somebody is done") { titles().any { it == "The others are waiting for your word" } || tables()[t.id]?.status == "done" }
+        until("somebody is done") { "The other one has stopped" in titles() }
+        // The same with one word, each on their own rows.
+        val u = game("words", four = false)
+        swipe()
+        rule.work { other.e.net().play(u.id, action("stop")) }
+        until("somebody is done with one word") { "The others are waiting for your word" in titles() }
     }
 
     /** The person has turned the app's notifications off in Android: the game goes on without them. */

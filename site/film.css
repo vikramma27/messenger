@@ -161,8 +161,8 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 .film .overture { height: 240svh; }
 .film .none { height: 330svh; }
 .film .say { height: 430svh; }
-.film .reel { height: 860svh; }
-.film .parade { height: 460svh; }
+.film .reel { height: 980svh; }
+.film .parade { height: 620svh; }
 .film .finale { height: 190svh; }
 
 /* Overture: the name hangs on the thread */
@@ -242,6 +242,7 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
 @media (min-aspect-ratio: 5/4) {
   .film .shot .copy { left: var(--gut); top: 50%; width: min(44vw, 640px); }
   .film .device { height: min(78svh, 820px); right: 13vw; top: 11svh; }
+  .film .cloth-of { height: min(46svh, 440px); }
   .film .parade .copy { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 5vw; align-items: end; }
   .film .parade .copy > * { margin: 0; }
   .film .parade .copy h2 { grid-row: 1 / 3; font-size: clamp(38px, 5.4vw, 84px); }
@@ -264,7 +265,9 @@ summary { min-height: 48px; display: inline-flex; align-items: center; cursor: p
   .bar nav a[href="#sealed"] { display: none; }
 }
 @media (max-height: 720px) and (max-aspect-ratio: 5/4) {
-  .film .cloth-of { height: 38svh; }
+  .film .cloth-of { height: 36svh; }
+  .film .parade .copy { bottom: 82px; }
+  .film .parade .copy h2 { font-size: 32px; }
   .film .overture .small { display: none; }
   .film .shot h2 { font-size: min(8.4vw, 34px); }
   .film .shot .copy { top: 64px; }

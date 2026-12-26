@@ -4,91 +4,83 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.PagingConfig
 import androidx.paging.compose.itemKey
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.style.TextOverflow
 import app.relay.R
 import app.relay.calls.rememberCaller
-import app.relay.core.Chats
 import app.relay.core.Bond
 import app.relay.core.ChatItem
 import app.relay.core.ChatKind
-import app.relay.core.Everyone
 import app.relay.core.Contact
+import app.relay.core.Everyone
 import app.relay.core.FileKind
 import app.relay.core.FileRow
 import app.relay.core.FileState
-import app.relay.core.Hit
 import app.relay.core.Message
 import app.relay.core.MessageItem
 import app.relay.core.MessageKind
 import app.relay.core.Notes
-import app.relay.work.Notifier
 import app.relay.work.ShareProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -102,25 +94,25 @@ import kotlinx.coroutines.withTimeoutOrNull
 private class Start(val fresh: Int, val index: Int, val draft: String, val first: String?, val names: String = "", val top: Long = 0)
 
 @Composable
-fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false) = key(chat) {
+fun Conversation(chat: String, jump: String?, embedded: Boolean = false, write: Boolean = false, /** The words by which [jump] was found: the chat opens with them marked. */ find: String? = null) = key(chat) {
     val a = LocalActs.current
     val start by produceState<Start?>(null) {
         value = a.engine.tx {
             val waiting = unread(chat)
             val fresh = waiting.size
             val target = jump?.let(::message)
-            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, chat(chat)?.draft.orEmpty(), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
+            Start(fresh, if (target != null) (if (!embedded && chat(chat)?.kind == ChatKind.SELF) newerNotes(chat, target.at, target.id) else newerThan(chat, target.at, target.id)) else if (fresh > 6) fresh - 1 else 0, a.graph.going.without(chat, chat(chat)?.draft.orEmpty()), waiting.firstOrNull()?.guid, with(a.chats) { namesOf(chat) }, latest(chat, 5).maxOfOrNull { it.message.id } ?: 0)
         }
     }
     val item by remember { a.dao.chatFlow(chat) }.collectAsStateWithLifecycle(null)
     val s = start
     val x = item
-    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write) }
+    if (s == null || x == null) Column(Modifier.fillMaxSize()) { if (!embedded) TopBar("", LocalNav.current::back) } else Dyed(chat) { Open(x, s, jump, embedded, write, find) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, write: Boolean = false) {
+private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, write: Boolean = false, find: String? = null) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = Ui.c
@@ -172,7 +164,12 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     var asDocs by rememberSaveable { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf(false) } // taken here, so that the answer in progress goes with the photo
     var shot by rememberSaveable { mutableStateOf(false) } // the files are the camera's: thrown away, they go
-    var seeking by remember { mutableStateOf(false) }
+    var seeking by rememberSaveable { mutableStateOf(find != null) }
+    var sought by rememberSaveable { mutableStateOf(find.orEmpty()) }
+    var stands by rememberSaveable { mutableStateOf(if (find != null) jump else null) } // the message the search is at, once the list shows it
+    var asking by remember { mutableStateOf(false) } // the keyboard writes what is looked for
+    var dating by rememberSaveable { mutableStateOf(false) }
+    val marks = remember(seeking, sought, stands) { if (seeking) Sought(sought, stands) else null }
     val later by remember { a.dao.laterFlow(chat) }.collectAsStateWithLifecycle(emptyList())
     val next = if (embedded) emptyList() else later.take(3)
     val ahead = if (next.isEmpty()) 0 else next.size + 1 + (if (later.size > next.size) 1 else 0) // rows below the NOW line
@@ -213,12 +210,17 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     LaunchedEffect(away) { if (!away) below = 0 }
     /** Where a message stands in the list, counted from the newest; among notes only notes count. Null: it is gone. */
     suspend fun placeOf(guid: String) = e.tx { message(guid)?.let { if (self) newerNotes(chat, it.at, it.id) else newerThan(chat, it.at, it.id) } }
-    fun jumpTo(guid: String) = scope.launch {
+    val going = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+    /** Goes to a message; the last wish counts. [found]: the search stands on it then. [day]: it is the first of a day, whose name comes to the top. */
+    fun jumpTo(guid: String, found: Boolean = false, day: Boolean = false) { going[0]?.cancel(); going[0] = scope.launch {
         val i = placeOf(guid)
         if (i == null) return@launch a.say("That message is no longer here.")
         if (sieve.isNotEmpty()) { val old = paged; sieve = ""; withTimeoutOrNull(4_000) { snapshotFlow { paged !== old && paged.itemCount > i }.first { it } } } // it may not be among the chosen ones
-        show(i, 0.4f); lit = null; delay(30); lit = guid
-    }
+        show(i, 0.4f)
+        if (day) withTimeoutOrNull(2_000) { snapshotFlow { list.layoutInfo.visibleItemsInfo.find { it.key == guid } }.first { it != null } }?.let { list.scrollBy((it.offset + it.size - list.layoutInfo.viewportEndOffset).toFloat()) }
+        if (found) stands = guid
+        lit = null; delay(30); lit = guid
+    } }
     val index = remember(rows) { HashMap<String, Int>(rows.size * 2).also { m -> rows.forEachIndexed { i, r -> m[r.guid] = i } } }
     val indexNow by rememberUpdatedState(index)
     val rowsNow by rememberUpdatedState(rows)
@@ -256,14 +258,16 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
     val thread = remember(who, me) { Thread(me, group, x.chat.kind == ChatKind.SELF, ::name, { names[it]?.avatar }, { actions = it }, ::pick, { if (w.edit != null) w.unchange(); w.reply = it; w.focus.requestFocus() }, { nav.go(Page.Forward(listOf(it.guid))) }, { jumpTo(it) }, ::openFile, { if (it != me) nav.go(Page.Info(it)) }, ::play, { v -> call(chat, v) }, { id -> if (pluck.still) 0f else list.layoutInfo.let { l -> l.visibleItemsInfo.find { it.key == id }?.let { i -> SWING * density * pluck.at(1f - (i.offset + i.size) / l.viewportSize.height.toFloat()) } ?: 0f } }, { it.at > e.now() - 3_000 }, tied = { hand.take(it.sender) },
         kept = if (self) Patches({ t -> sieve = if (sieve == "#$t") "" else "#$t"; scope.launch { list.scrollToItem(0) } }, { m, on -> a.run { chats.react(m.message, if (on) Notes.DONE else null) } }, bells) else null) }
     BackHandler(picked.isNotEmpty()) { picked = emptyMap() }
-    BackHandler(seeking && picked.isEmpty()) { seeking = false }
+    // Found by the common search: back goes to what was found there. Else it only ends the search.
+    fun unseek() { if (find != null && stands != null && sought == find) nav.back() else { seeking = false; sought = ""; stands = null; asking = false } }
+    BackHandler(seeking && picked.isEmpty()) { unseek() }
 
     val dye = Ui.dye
     Column(Modifier.fillMaxSize().background(dye.ground)) {
         when {
             picked.isNotEmpty() -> PickBar(picked.values.toList(), x.chat.kind == ChatKind.SELF, admin || !group, group && admin, ::name) { picked = emptyMap() }
-            seeking -> SeekBar(chat, members.map { it.contact }, { seeking = false }) { jumpTo(it) }
-            !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true })
+            seeking -> SeekBar(chat, members.map { it.contact }, sought, { sought = it }, stands, ::unseek, { dating = true }, { asking = it }) { g -> if (g == null) stands = null else jumpTo(g, found = true) }
+            !embedded -> TalkBar(x, notes?.size ?: 0, members.map { it.contact }, me, call, { seeking = true }) { dating = true }
         }
         ConnectionBanner()
         if (group) app.relay.calls.CallGoingOn(chat)
@@ -277,7 +281,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         if (self) {
             val high = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() }
             val typing = WindowInsets.isImeVisible
-            if (!notes.isNullOrEmpty() && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
+            if (notes != null && !seeking && !(typing && high < 480.dp)) NotesHead(notes!!, rows, sieve, typing || high < 520.dp, ::place, ::seen, { k -> sieve = k; scope.launch { list.scrollToItem(0) } }) { seek = it }
         } else PinnedStrip(chat, ::name) { jumpTo(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ChatWallpaper(chat, Modifier.matchParentSize())
@@ -291,7 +295,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                 if (items.itemCount > 0 && end > oldest) thread(Offset(x, oldest.coerceAtLeast(0f)), Offset(x, end), dye.solid, 4.dp.toPx(), pluck, SWING.dp.toPx())
                 if (ahead > 0 && end < h) thread(Offset(x, end), Offset(x, h), dye.solid, 2.4.dp.toPx(), effect = future())
             }
-            LazyColumn(Modifier.fillMaxSize().alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
+            CompositionLocalProvider(LocalSought provides marks) { LazyColumn(Modifier.fillMaxSize().alpha(if (placed) 1f else 0f).semantics { contentDescription = "Messages" }, list, PaddingValues(top = 12.dp, bottom = 8.dp), reverseLayout = true) {
                 if (next.isNotEmpty()) {
                     if (later.size > next.size) item("more") { MoreLater(later.size - next.size) { nav.go(Page.Waiting(chat)) } }
                     items(next.reversed(), { "later/${it.later.guid}" }) { LaterBubble(it) { nav.go(Page.Waiting(chat)) } }
@@ -315,6 +319,7 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
                     }
                 }
             }
+            }
             if (self && notes != null && rows.isEmpty()) NotesEmpty(sieve.isNotEmpty()) { sieve = "" }
             if (away) Row(Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(Shape.full).background(c.surface).border(1.dp, c.line, Shape.full).clickable(onClickLabel = "Go to the newest message") { scope.launch { if (list.firstVisibleItemIndex > 60) list.scrollToItem(30); list.animateScrollToItem(0) } }.heightIn(min = 44.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 writers(chat, ::name).firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else dye.solid) } // they write down there
@@ -324,12 +329,18 @@ private fun Open(x: ChatItem, start: Start, jump: String?, embedded: Boolean, wr
         }
         if (!embedded && later.any { it.later.failed.isNotEmpty() }) WaitingStrip(chat)
         val pad = if (embedded) Modifier.imePadding() else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-        Column(pad) {
+        // While the keyboard writes what is looked for, nothing is written here: the messages get that room. It stays as it is, only out of sight.
+        val aside = seeking && asking && WindowInsets.isImeVisible
+        Column(pad.layout { m, k -> val p = m.measure(k); layout(p.width, if (aside) 0 else p.height) { if (!aside) p.place(0, 0) } }) {
             if (writable(x) && (admin || !Everyone.quiet(x.chat.everyone))) {
                 if (!embedded && s.ai && s.aiReplies && newest?.message?.let { !it.mine && it.kind == MessageKind.TEXT && it.body.isNotBlank() } == true && w.text.text.isEmpty()) Replies(chat, newest.message.guid) { w.set(it); w.focus.requestFocus() }
                 Composer(chat, w, members.map { it.contact }.filter { it.id != me }, ::name, embedded, { all, docs -> files = all; asDocs = docs }, { f -> val r = w.reply; w.reply = null; try { a.chats.send(chat, "", listOf(f), r) } catch (x: Exception) { if (w.reply == null) w.reply = r; throw x } }, onCamera = { camera = true }, hint = if (x.chat.kind == ChatKind.SELF) "Note" else "Message") { if (s.sounds) Sounds.sent(context) }
             } else Closed(x)
         }
+    }
+    if (dating) {
+        val days by produceState<Set<Long>?>(null, chat) { value = runCatching { a.chats.days(chat) }.getOrDefault(emptySet()) }
+        DaySheet(days, { dating = false }) { d -> dating = false; a.run { chats.firstFrom(chat, d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())?.let { g -> jumpTo(g, day = true) } ?: say("Nothing was written from that day on.") } }
     }
     actions?.let { m -> ActionSheet(m, x, admin, thread, { actions = null }, { w.change(it); w.focus.requestFocus() }, ::pick, w::insert) }
     if (camera) Box(Modifier.fillMaxSize().background(Ui.c.bg)) { Shutter({ camera = false }) { u -> camera = false; asDocs = false; shot = true; files = listOf(u) } }
@@ -341,7 +352,7 @@ private const val SWING = 6f
 private fun writable(x: ChatItem) = !x.chat.left && (x.chat.kind != ChatKind.DIRECT || x.contact?.bond == Bond.FRIEND)
 
 @Composable
-private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit) {
+private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String, call: (String, Boolean) -> Unit, onSearch: () -> Unit, onDate: () -> Unit) {
     val a = LocalActs.current
     val nav = LocalNav.current
     val c = Ui.c
@@ -366,7 +377,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
                 Text(x.shown, style = Type.title.copy(lineHeight = 23.sp).forText(x.shown), maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(15.sp, 19.sp, 0.5.sp)) // a long name gets smaller before it is cut
                 Row(verticalAlignment = Alignment.CenterVertically) { // the small strand at the name, in the writer's dye
                     writing.firstOrNull()?.let { StrandMark(it, if (group) dyeOf(it.id).solid else Ui.dye.solid, Modifier.padding(end = 5.dp)) }
-                    Say(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, lines = 1)
+                    Whole(status, Type.caption, color = if (writing.isNotEmpty()) Ui.dye.solid else c.text2, least = 0.5f) // "45 notes · only on y…" with large text
                 }
             }
         }
@@ -377,6 +388,7 @@ private fun TalkBar(x: ChatItem, notes: Int, members: List<Contact>, me: String,
         val muted = x.chat.mutedUntil > now
         Menu(listOfNotNull(
             MenuItem("Search in this chat", R.drawable.ic_search, onClick = onSearch),
+            MenuItem("Go to a date", R.drawable.ic_event, onClick = onDate),
             if (s.ai && !x.chat.locked) MenuItem("Ask about this chat", R.drawable.ic_assist) { a.graph.assistant.about(x.chat.id, x.shown); nav.home(); nav.tab = Spot.ASSISTANT } else null,
             if (x.chat.kind != ChatKind.SELF) MenuItem(if (muted) "Turn sound back on" else "Mute", if (muted) R.drawable.ic_notifications else R.drawable.ic_notifications_off) { if (muted) a.run { chats.change(x.chat.id) { it.copy(mutedUntil = 0) } } else mute = true } else null,
             MenuItem("Lists, notes and reminders", R.drawable.ic_alarm) { nav.go(Page.Together(x.chat.id)) },
@@ -405,29 +417,6 @@ private fun PinnedStrip(chat: String, name: (String) -> String, onJump: (String)
         if (all.size > 1) Text("${i % all.size + 1} of ${all.size}", color = Ui.c.text3, style = Type.meta)
     }
     Line()
-}
-
-/** Finds words in this chat and walks from one place to the next. */
-@Composable
-private fun SeekBar(chat: String, people: List<Contact>, onClose: () -> Unit, onJump: (String) -> Unit) {
-    val a = LocalActs.current
-    val c = LocalContext.current
-    var text by remember { mutableStateOf("") }
-    var who by remember { mutableStateOf<Contact?>(null) } // only what this person wrote
-    var i by remember { mutableIntStateOf(0) }
-    val focus = remember { FocusRequester() }
-    val hits by produceState(emptyList<Hit>(), text, who) { value = if (text.isBlank() && who == null) emptyList() else { delay(150); runCatching { a.chats.search(text, chat, who?.id) }.getOrDefault(emptyList()) } }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    LaunchedEffect(hits) { i = 0; hits.firstOrNull()?.let { onJump(it.message.guid) } }
-    fun step(d: Int) { if (hits.isNotEmpty()) { i = (i + d).mod(hits.size); onJump(hits[i].message.guid) } }
-    TopBar("", onClose, line = true, actions = {
-        Field(text, { text = it }, "", Modifier.weight(1000f).focusRequester(focus), hint = "Search in this chat", keyboard = KeyboardOptions(imeAction = ImeAction.Search), actions = KeyboardActions { step(1) },
-            end = { if (text.isNotBlank()) Text(if (hits.isEmpty()) "None" else "${i + 1}/${hits.size}", color = Ui.c.text3, style = Type.meta) })
-        IconBtn(R.drawable.ic_arrow_upward, "Older", enabled = hits.isNotEmpty()) { step(1) }
-        IconBtn(R.drawable.ic_keyboard_arrow_down, "Newer", enabled = hits.isNotEmpty()) { step(-1) }
-        IconBtn(R.drawable.ic_event, "Go to a date") { askDay(c) { at -> a.run { chats.firstFrom(chat, at)?.let(onJump) ?: say("Nothing was written from that day on.") } } }
-        if (people.size > 1) Menu(listOf(MenuItem("Anybody", R.drawable.ic_person) { who = null }) + people.map { p -> MenuItem(p.shown, R.drawable.ic_person) { who = p } }, if (who == null) "By person" else "By ${who!!.shown}", R.drawable.ic_person, if (who == null) Ui.c.text else Ui.c.ink)
-    })
 }
 
 /** Why nothing can be written here, and what can be done about it. */

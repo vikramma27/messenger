@@ -8,7 +8,7 @@ View header, identical in all games:
 
 | key | meaning |
 |---|---|
-| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
+| `kind` | `"words"` (Hushword), `"beads"` (Beadfall), `"ludo"` (Homeward), `"vannam"` (Shades); `"words4"` while Hushword is played with four words (section 3b), `"carrom"` (Rosewood) or `"pairs"` (Twofold) or `"boxes"` (Hemline) |
 | `turn` | seat that must act now, `-1` when over (words: everybody plays at once, so it is the viewer's own seat while they can still guess) |
 | `phase` | game specific, see below; `"over"` at the end |
 | `seat` | the viewer (`-1` spectator) |
@@ -24,7 +24,7 @@ View header, identical in all games:
 
 Errors (codes, no text): `unknown_word` (words: not in the list, costs nothing), `not_your_turn`, `illegal_action` (rules refuse it), `bad_action` (malformed JSON or missing/wrong-typed field), `game_over`. A refused action never changes state. `Event` = `{"type","seat","data"}`; `seat` is the acting seat (`-1` = none). Events carry no hidden information.
 
-Timeouts and bots call `Auto(seat)`. The host picks a turn timer: none, or 10, 15, 30 or 60 seconds. Without one nobody is hurried; after a day of waiting the others may nudge and the host may let the app play that turn. With one, at a table with two or more people, the app moves for a person whose time is up, and after three in a row plays for them at once until they move again; somebody who is offline is waited for two minutes. A person alone against the app is never hurried. In `words` each person has the time for each guess on their own. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.
+Timeouts and bots call `Auto(seat)`. The host picks a turn timer: none, or 10, 15, 30 or 60 seconds. Without one nobody is hurried; after a day of waiting the others may nudge and the host may let the app play that turn. With one, the app moves for a person whose time is up, and after three in a row plays for them at once until they move again; somebody who is offline is waited for two minutes. It runs for a person alone against computers too; there nobody else waits, so while that person's phone is away the time stands still and nothing is played for them. Computer players have no timer. In `words` each person has the time for each guess on their own. After a rematch the next seat begins. `Forfeit(seat)` removes a seat that left.
 
 ---
 
@@ -117,6 +117,45 @@ Colours: all greens first; then, from left to right, yellow only while the word 
 Actions: `{"type":"guess","word":"crane"}`; `{"type":"lamp"}` shows one letter not yet known, costs a row, once a game, never the last row; `{"type":"stop"}` gives up and shows the word. A word twice is `illegal_action`.
 
 Events: `guess {row,marks}`; `lamp {row}`; `found {used}`; `missed`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
+
+## 3b. Four words, one after the other (`"words4"`, 1 to 6 seats)
+
+How Hushword is played, by one person alone or by two to six (people and computers), unless the host turns it off. It is no game of its own: a table is opened with `kind` `"words"`, and everything that is counted between people is counted as `words`. In the view of a table of Hushword `four` says what the host has chosen (`op` `set` with `{"four":false}`), and `seats[i].four` whether that person's app knows it: an app says so with `"four":true` when it opens a table or joins one, and with `"alone":true` beside it (`seats[i].alone`) that it also knows it for one seat. At the start four words are played if `four` holds and each at the table is a computer or has such an app (for one alone: such an app with `alone`); else the game with one word. **For older apps:** while four words are played the `kind` of the room view and of the game is `"words4"`; an app that does not know it says "Unknown game" and draws nothing. Before and after, it is `"words"`.
+
+One game is four hidden words, one after the other. Everybody looks for the same word at the same time; there are no turns. The rows are shared: seven for each word (eight with three or four people, nine with five or six), and all see every guess and whose it is. A word is `coming`, `open` (only `cloths[at]`), `found`, `closed` (its rows are used up; then it is shown), or `left` (not done when the game ended).
+
+**Alone** each word has eight rows, `par` (6) of them within time: a word found below them is found, with its letters and places, but without the 5 points. The lamp can be lit once for each word. It is won (`winner` 0) with all four words within `par` rows each; else `winner` is -1. The view has `par` only then, and the `kind` of the room view is `"words4alone"` (that of the game stays `"words4"`): the first apps with four words know them only for several and would tell the end wrongly, so they say "Unknown game".
+
+**Between two words.** When a word is found or closed and it was not the last, `phase` is `"between"` and the room view has `settlesIn` (ms): about 5 s after a found word, 4 s after a closed one, in which everybody sees it and nobody can guess (`word_closed` for this one, `illegal_action` for the next). Then the service begins the next word for everybody at once: event `next {cloth}`, `phase` `"play"`, `at` one further. The computer and the timer begin anew with it.
+
+**Points, in one sentence: the first to show that a letter is in the word gets 1 point, the first to put it in its place 2, and whoever finds the whole word 5 more; a letter the word has twice counts twice.** Exactly: green letters are looked at first, each place counts once, for whoever was first there. Then the others from left to right: a copy of a letter counts as found when the guess shows more copies of it than all rows before have shown. So a letter found (1) can still be placed by either of them (2), but a letter placed at once does not earn the 1 as well. A letter shown by the lamp earns nobody anything, then or later.
+
+More points win; if equal, more whole words; if those are equal too, both win. Who left has lost. If nobody found anything, nobody wins. It ends with the fourth word, or when all have stopped. With more than two, whoever leaves drops out and the others play on; the last one left has won.
+
+```json
+{"kind":"words4","turn":0,"phase":"play","at":0,"seat":0,"twist":true,"tries":7,"worth":{"near":1,"place":2,"word":5},
+ "cloths":[{"state":"open","by":-1,"fit":14,"lamp":true,
+            "rows":[{"by":0,"word":"react","marks":"yy-y-","finds":"nn-n-","points":3},{"by":1,"pos":2,"letter":"a"}],
+            "places":[{"letter":"","by":-1},{"letter":"","by":-1},{"letter":"a","by":-2},{"letter":"","by":-1},{"letter":"","by":-1}],
+            "near":[{"letter":"r","by":0},{"letter":"e","by":0},{"letter":"c","by":0}]}, ...],
+ "players":[{"seat":0,"out":false,"done":false,"words":0,"placed":0,"letters":3,"points":3}, ...],
+ "legal":[{"type":"guess","cloth":0},{"type":"lamp","cloth":0},{"type":"stop"}],"result":null}
+```
+
+* `finds`: for each letter of the row, whether it was new: `p` first in its place, `n` first shown to be in the word, `-` nothing new. `points` is what the row brought.
+* `places[i].by`: who first had that place; `-1` nobody, `-2` the lamp. `near`: letters known to be in the word that have no place yet, with their finder.
+* `answer` only when the word is found or closed, or the game is over. Who has stopped is not told the other words: somebody still plays. Of a word that is `coming` nothing is told.
+* Twist, for the open word: `fit` (how many everyday words agree with all its rows) and `lamp` (may this person use it now).
+
+Actions: `{"type":"guess","cloth":0-3,"word":"crane"}`; `{"type":"lamp","cloth":0-3}` shows all one letter in its place, takes a shared row, once in a game for each person, never the last row; `{"type":"stop"}`. `cloth` names the word a guess was meant for: one that comes too late for a word is refused and never counts for the next. Besides the errors above: `already_tried` (that word was tried here, by whomever), `word_closed`. Both cost nothing.
+
+Events: `guess {cloth,row,marks,finds,points}`; `lamp {cloth,row,pos}`; `word {cloth,used}`; `closed {cloth}`; `next {cloth}`; `stopped`; `forfeit`; `gameOver {ranks}`. They name no letters.
+
+**Letters while they are typed.** The fleeting signal `draft` (WebSocket `tell`, like `aim`) carries one number: which word (0 to 3) and five letters, `((((cloth*27+a)*27+b)*27+c)*27+d)*27+e` with `a` = 1 for A to 26 for Z and 0 for nothing. It is taken only while four words are played, is passed on to the others who have the table open, and is stored nowhere. `-1` asks the others to say theirs again (whoever comes, or comes back, sends it); the service answers for a computer. The app says at most three a second, always the newest, and the last one once more after half a second.
+
+**The computer** decides on a word, types it (signal `draft`, all letters at once; the phones show them one after the other, at the pace of a hand) and sends it 5 times the usual delay (0.9 s) later; after 13 to 25 times that delay it goes on. Before it sends it looks again whether the word still makes sense. It guesses like the computer of the one-word game and is beaten by a person who uses all that is known.
+
+**The timer.** Each has the time for each guess on their own. When it is up the app guesses any everyday word, using nothing of what is known; after three in a row it leaves the shared rows alone as long as somebody else plays. Between two words nobody has a time; with the next word everybody's begins anew.
 
 The hidden word is one of 1,920 everyday words, without plurals, names or rude words; 8,839 words are accepted as guesses (`cloud/src/games/wordlist.ts`). Computer players guess words that fit, but one time in three remember only the green letters; they need about 4.5 guesses.
 

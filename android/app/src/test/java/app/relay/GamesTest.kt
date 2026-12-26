@@ -164,6 +164,8 @@ open class GamesTest {
         go(Page.NewGame("words"))
         rule.shot("words-new")
         rule.tap("Play alone")
+        rule.see("Four words in a row"); rule.tap("Four words in a row")
+        until("one word is chosen") { table().four == false }
         rule.see("The others do not see your hints")
         assertFalse("hints are off when the app is new", e.settings.value.gameHints)
         rule.shot("words-table")
@@ -212,6 +214,9 @@ open class GamesTest {
         assertEquals("nobody else hears of it", rev to false, table().rev to other.e.settings.value.gameHints)
         rule.tap("Hints")
         until("no hints") { !e.settings.value.gameHints }
+        assertEquals("four words are the rule for two", true, table().four)
+        rule.tap("Four words in a row") // the host chooses the game with one word
+        until("one word") { table().four == false }
         rule.tap("Start the game")
         until("start") { table().status == "playing" }
         fun theirs(type: String, w: String = "") = runBlocking { other.e.net().play(t.id, action(type) { if (w.isNotEmpty()) put("word", w) }) }
@@ -344,9 +349,11 @@ open class GamesTest {
         go(Page.NewGame("ludo", other.id))
         rule.tap("Open a table")
         rule.see("Waiting for someone to join")
+        rule.see("3 open seats"); rule.shot("lobby-seats") // one row for all of them, not the same row three times
+        assertEquals(1, rule.onAllNodes(hasText("Waiting for someone to join")).fetchSemanticsNodes().size)
         val t = table()
         runBlocking { until("invitation") { other.text(e.me.value!!.id).isNotEmpty() || other.e.dao.latest(e.me.value!!.id, 10).isNotEmpty() }; other.e.net().joinRoom(t.id, t.secret) }
-        rule.see("Contact")
+        rule.see("Contact"); rule.see("2 open seats")
         rule.tap("Start the game")
         rule.waitUntil(20_000) { rule.waitForIdle(); table().status == "playing" }
         relay.down()
@@ -421,6 +428,36 @@ open class GamesTest {
         rule.see("No timer")
     }
 
+    /** A quick finger: "10 s" and "Start the game" came while the choice before was still on its way, and were lost without a word. */
+    @Test fun noChoiceBeforeTheStartIsLost() {
+        go(Page.NewGame("beads"))
+        rule.tap("Play against the app")
+        rule.tap("Turn timer"); rule.tap("60 s"); rule.tap("10 s"); rule.tap("Start the game")
+        until("it runs") { table().status == "playing" }
+        assertEquals("the last tap counts", 10, table().clock)
+    }
+
+    /** Alone against the computer the timer counts down as well; the time is up: the app makes one move and says so. */
+    @Test fun theTimerRunsAgainstTheComputer() {
+        go(Page.NewGame("beads"))
+        rule.tap("Play against the app")
+        rule.tap("Turn timer")
+        until("on") { table().clock == 30 }
+        rule.tap("10 s")
+        until("10") { table().clock == 10 }
+        rule.see("Computer players have no timer.")
+        rule.tap("Start the game")
+        until("my turn") { table().status == "playing" && table().myTurn() }
+        rule.see("Your turn, 10 seconds.")
+        rule.shot("game-timer-alone")
+        rule.see("5 seconds left.")
+        rule.shot("game-timer-alone-close")
+        until("the app played") { table().seats!![0].played == 1 }
+        rule.see("The app played for you.")
+        until("my turn again") { table().myTurn() && table().timeLeft > 0 }
+        rule.see("Your turn, 10 seconds.")
+    }
+
     /** With a timer, a person without a connection is not trapped: the table says so, and after a while the app plays for them. */
     @Test fun theAppPlaysForSomebodyWhoIsAway() {
         timers("CLOCK_SECOND_MS" to "200", "CLOCK_ALLOWANCE_MS" to "300", "CLOCK_GRACE_MS" to "300", "ABSENT_MS" to "1500")
@@ -459,6 +496,7 @@ open class GamesTest {
         until("Contact's turn") { !table().myTurn() }
         rule.see("The table has waited a whole day.")
         rule.shot("game-waited")
+        assertTrue("the line above the board is read to its end", rule.uncut("The table has waited a whole day."))
         rule.tap("Let the app play this turn")
         until("played for") { table().myTurn() }
         rule.see("The app played for Contact.")
@@ -541,6 +579,33 @@ open class GamesTest {
         rule.tap("Call back")
         until("Contact is called") { runBlocking { other.e.net().room(t.id) }.events.orEmpty().any { it.type == "call" } }
         listen.interrupt()
+    }
+
+    private fun strip() = rule.onNode(hasTestTag("turn-strip")).fetchSemanticsNode().size.height / rule.density.density
+
+    /** Against the computer nobody is away and nobody nudges: no empty strip stands above the board. */
+    @Test fun noEmptyStripAboveTheBoard() {
+        go(Page.NewGame("beads")); rule.tap("Play against the app"); rule.see("Start the game"); rule.tap("Start the game")
+        until("my turn") { table().status == "playing" && table().myTurn() }; rule.waitForIdle()
+        assertEquals("nothing to say, no room for it", 0f, strip(), 0.5f)
+        val bar = rule.onNode(hasTestTag("table-board")).fetchSemanticsNode().boundsInRoot.top / rule.density.density
+        assertTrue("the table begins under the title: $bar", bar < 100f)
+        rule.shot("game-no-strip")
+    }
+
+    /** The first word about somebody opens the line; it stays then, so that the board does not jump with every coming and going. */
+    @Test fun theLineAboveTheBoardStaysOnceItWasNeeded() {
+        val t = liveTable()
+        rule.gone("Start the game"); rule.waitForIdle()
+        assertEquals("both are here", 0f, strip(), 0.5f)
+        other.e.net().at("")
+        until("Contact left the page") { table().here == listOf(0) }
+        rule.see("Contact is not at the table."); rule.waitForIdle()
+        assertEquals(40f, strip(), 0.5f)
+        other.e.net().at(t.id)
+        until("Contact is back") { table().here == listOf(0, 1) }
+        rule.gone("Contact is not at the table."); rule.waitForIdle()
+        assertEquals("it stays", 40f, strip(), 0.5f)
     }
 
     /** With a timer and both at the table: a common count-in; the time of the first turn starts after it. */
@@ -646,6 +711,7 @@ open class GamesTest {
         until("the table waits", 60) { table().resting }
         rule.see("The app plays for you. Touch the table to go on yourself.")
         rule.shot("game-resting")
+        assertTrue("the line above the board is read to its end", rule.uncut("The app plays for you. Touch the table to go on yourself."))
         rule.onAllNodes(hasTestTag("table-board")).onFirst().performTouchInput { click() }
         until("back by a touch") { !table().seats!![0].auto && !table().resting }
         // away again; then this person leaves the table and opens it again: that is being back too
@@ -726,6 +792,7 @@ open class GamesTest {
         val t = runBlocking { other.e.net().createRoom("ludo") }
         go(Page.Game(t.id, t.secret))
         rule.see("Waiting for the host to start.")
+        rule.see("2 of 4 seats are taken. The host can start now.") // it said "You can start now", and there was nothing to start with
         rule.tap("Leave table"); rule.tap("Leave")
         until("left") { t.id !in app.graph.tables.rooms.value }
         go(Page.Game(t.id, t.secret)) // the invitation again

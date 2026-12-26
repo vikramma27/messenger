@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -168,7 +169,8 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
         if (s.chapter == Chapter.LAND) Landing(l, wide)
         val sheet = if (wide) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth / 2).background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight - 96.dp).onSizeChanged { panel = it.height }.clip(Shape.sheet).background(c.bg).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-        val room = (maxHeight * 0.44f).coerceIn(200.dp, 420.dp)
+        val least = 250.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f) // for the field of the camera with its words and its button; the panel can be moved
+        val room = (maxHeight * 0.44f).coerceIn(least, maxOf(least, 420.dp))
         Box(
             Modifier.matchParentSize().layout { m, k -> val p = m.measure(k); layout(p.width, p.height) { p.placeWithLayer(0, 0) { val rise = l.rise.value; val land = l.land.value; translationY = (1 - rise) * 120.dp.toPx(); alpha = (rise * (1 - land * 2.2f)).coerceIn(0f, 1f) } } },
         ) {
@@ -190,11 +192,23 @@ internal fun OnboardingView(s: Story, t: Turns, sound: Chime? = null) {
     }
 }
 
-private fun pinned(s: Story) = s.chapter == Chapter.MARK || (s.chapter == Chapter.RESTORE && s.chosen)
+private fun pinned(s: Story) = s.chapter == Chapter.MARK || s.chapter == Chapter.REACH || (s.chapter == Chapter.RESTORE && s.chosen)
 
 @Composable
 private fun Foot(s: Story, t: Turns) = when (s.chapter) {
     Chapter.MARK -> Dyed(Ui.c.dyes[s.dye]) { Button(if (s.busy) "Making your account" else "Continue", enabled = s.name.isNotBlank() && HANDLE.matches(s.handle), busy = s.busy, onClick = t.join) }
+    Chapter.REACH -> Dyed(Ui.c.dyes[s.dye]) {
+        val i = s.station; val d = LocalDensity.current
+        val beside = with(d) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp && d.fontScale < 1.25f // lying down the words need the height
+        val allow: @Composable (Modifier) -> Unit = { m -> Button(if (i == 0 && s.refused) "Open settings" else "Allow", m) { t.allow(i) } }
+        val later: @Composable (Modifier) -> Unit = { m -> Button("Not now", m, kind = Btn.OUTLINE, onClick = t.next) }
+        when {
+            i > 3 -> Button("Start", onClick = t.start)
+            s.allowed[i] -> Button("Next", onClick = t.next)
+            beside -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { later(Modifier.weight(1f)); allow(Modifier.weight(1f)) }
+            else -> Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { allow(Modifier); later(Modifier) }
+        }
+    }
     else -> Button("Restore", enabled = s.keyWhole, busy = s.busy, onClick = t.restore)
 }
 
@@ -242,8 +256,8 @@ private fun Landing(l: Live, wide: Boolean) = Box(Modifier.fillMaxSize().clearAn
                 Spacer(Modifier.size(48.dp)) // the picture: the tag shrinks into it
             }
             androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), userScrollEnabled = false) {
-                item { Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
-                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", cord = false, onCord = { l.loopTop = it }) }
+                item { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) { Chip("All", true) { }; Chip("Unread") { }; Chip("Groups") { }; Chip("Folder", icon = R.drawable.ic_add) { } } }
+                item { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = emptyHigh(560.dp)), "Invite someone", "Scan an invitation", cord = false, onCord = { top, high -> l.loopTop = top; l.loopHigh = high }) }
             }
         }
         val places = listOf(R.drawable.ic_chat_bubble_fill to "Chats", R.drawable.ic_status to "Status", R.drawable.ic_call to "Calls", R.drawable.ic_casino to "Play", R.drawable.ic_assist to "Assistant")
@@ -366,14 +380,9 @@ private fun Reach(s: Story, t: Turns) {
     if (i < 4) {
         val (title, why) = REASONS[i]
         Title(title)
-        Say(why, Type.body, Modifier.padding(bottom = 18.dp), c.text2)
+        Say(why, Type.body, Modifier.padding(bottom = 12.dp), c.text2)
         if (s.allowed[i]) {
             Row(Modifier.padding(bottom = 12.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_check, size = 20.dp, tint = c.success); Say("Allowed", Type.label, color = c.success) }
-            Button("Next", onClick = t.next)
-        } else {
-            Button(if (i == 0 && s.refused) "Open settings" else "Allow") { t.allow(i) }
-            Spacer(Modifier.height(10.dp))
-            Button("Not now", kind = Btn.OUTLINE, onClick = t.next)
         }
     } else {
         Title("The rest, when you first need them")
@@ -386,8 +395,7 @@ private fun Reach(s: Story, t: Turns) {
         val no = REASONS.indices.filter { !s.allowed[it] }.map { REASONS[it].first }
         if (no.isNotEmpty()) Say("Not allowed yet: ${no.joinToString(", ")}. Messages still arrive while the app is open.", Type.bodySmall, Modifier.padding(top = 8.dp), c.text2)
         else if (yes.isNotEmpty()) Say("Allowed: ${yes.joinToString(", ")}.", Type.bodySmall, Modifier.padding(top = 8.dp), c.text2)
-        Spacer(Modifier.height(16.dp))
-        Button("Start", onClick = t.start)
+        Spacer(Modifier.height(8.dp))
     }
 }
 

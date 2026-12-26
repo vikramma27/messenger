@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +68,10 @@ import app.relay.ui.Say
 import app.relay.ui.Type
 import app.relay.ui.Ui
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -113,13 +118,27 @@ internal suspend fun Graph.callTable(room: String, video: Boolean): String? {
     return null
 }
 
-/** The one who set the table from the call starts it once everybody in the call sits there (or every seat is taken). */
-internal suspend fun Graph.startWhenAllSit(room: String) {
-    val c = calls.now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return
-    val r = tables.rooms.value[room] ?: return
-    if (r.status != "lobby" || r.you != r.host || c.table?.let { it.room == room && it.mine } != true) return
+/**
+ * The one who set the table from the call starts it once everybody in the call, and everybody still rung, sits there (or every seat is taken);
+ * never for one alone. False when it should have begun and the service could not be reached.
+ */
+internal suspend fun Graph.startWhenAllSit(room: String): Boolean {
+    val c = calls.now.value?.takeIf { it.stage != Stage.OVER && it.stage != Stage.ASKING } ?: return true
+    val r = tables.rooms.value[room] ?: return true
+    if (r.status != "lobby" || r.you != r.host || c.table?.let { it.room == room && it.mine } != true) return true
     val sitting = r.seats.orEmpty().count { !it.bot && !it.left }
-    if (sitting >= minOf(r.maxSeats, c.others.size + 1) && sitting >= r.minSeats) runCatching { tables.op(room, "start") }
+    return sitting < minOf(r.maxSeats, c.expected + 1) || sitting < maxOf(2, r.minSeats) || runCatching { tables.op(room, "start") }.isSuccess
+}
+
+/**
+ * Everybody in the call is there: the table starts by itself. Not the page looks after that but the app, as long as it lives: with another
+ * app in front the page sleeps, and those who have sat down would wait in vain for the one who asked them.
+ */
+internal fun Graph.startTables() = scope.launch {
+    calls.now.collectLatest { c ->
+        if (c != null) combine(snapshotFlow { listOf(c.stage, c.others.size, c.expected, c.table?.room) }, tables.rooms) { call, all -> c.table?.takeIf { it.mine }?.let { all[it.room] }?.let { Triple(it.id, it.rev, call) } }
+            .distinctUntilChanged().conflate().collect { t -> if (t != null) for (n in 1..5) { if (startWhenAllSit(t.first)) break; delay(2_000) } }
+    }
 }
 
 /** Who at the table can be called: somebody else who is a person, not the app. */
@@ -211,9 +230,6 @@ fun TableCall(room: String, content: @Composable () -> Unit) {
         val x = calls.now.value ?: return@LaunchedEffect
         if (stage == Stage.OVER && x.atTable == room) { acts.say(x.note.ifEmpty { "Call ended. The game goes on." }); delay(1_500); calls.close() }
     }
-    // Everybody in the call is there: the table starts by itself.
-    LaunchedEffect(t?.rev, c?.others?.size) { graph.startWhenAllSit(room) }
-
     val meNow = graph.engine.me.collectAsStateWithLifecycle().value
     val me = meNow?.id
     // The small faces some boards draw at their seats (Shades) stay faces with a ring: the live pictures are in the room.

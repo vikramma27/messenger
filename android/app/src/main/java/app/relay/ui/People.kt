@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -151,6 +152,7 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(if (temporary) "Temporary group" else "New group", { nav.back() }) {
             Button("Create", small = true, enabled = title.isNotBlank() && picked.isNotEmpty(), busy = busy, modifier = Modifier.padding(end = 12.dp)) {
+                if (busy) return@Button
                 busy = true
                 a.run { try { nav.talk(chats.createGroup(title.trim(), picked.toList(), picture = picture, until = if (hours > 0) engine.now() + hours * 3_600_000L else 0, dye = dye)) } finally { busy = false } }
             }
@@ -160,11 +162,11 @@ fun NewGroupPage(add: String?, temporary: Boolean) {
             item { Column(Modifier.padding(horizontal = 16.dp)) { Swatches(dye) { dye = it } } }
             item { Field(title, { title = it.take(80) }, "Name", Modifier.padding(horizontal = 16.dp), "Weekend trip", keyboard = KeyboardOptions(KeyboardCapitalization.Sentences)) }
             if (temporary) item {
-                Section("Ends after")
+                Section("Ends after", side = 16.dp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { listOf(1 to "1 hour", 24 to "1 day", 72 to "3 days", 168 to "1 week").forEach { (h, n) -> Chip(n, hours == h) { hours = h } } }
-                Say("At ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)} the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
+                Say("It lives until ${dayAndTimeIn(c, System.currentTimeMillis() + hours * 3_600_000L)}. Then the group and its messages are erased on every phone. Somebody can still photograph a screen.", Type.bodySmall, Modifier.padding(16.dp), Ui.c.text2)
             }
-            item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you") }
+            item { Section(if (picked.isEmpty()) "Members" else "Members: ${picked.size + 1} with you", side = 16.dp) }
             item { PeopleTicks(picked, emptySet(), 49, Modifier.fillMaxWidth().height(420.dp)) { picked = it } }
         }
     }
@@ -216,9 +218,20 @@ fun InvitePage() {
     val swing = remember { androidx.compose.animation.core.Animatable(if (still) 0f else -5f) }
     androidx.compose.runtime.LaunchedEffect(again) { if (!still) { swing.snapTo(-5f); swing.animateTo(0f, androidx.compose.animation.core.spring(0.22f, 60f)) } }
     Private()
+    // On a low screen, or with large letters, what is done with the code stays below the page: it lay under the edge, and nothing said that there was more.
+    val near = androidx.compose.ui.platform.LocalDensity.current
+    val high = with(near) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / fontScale.coerceIn(1f, 1.35f) }
+    val low = high < 780.dp
+    val brand = stringResource(R.string.app_name)
+    val link: @Composable (Modifier) -> Unit = { m -> Button("Send as a link", m, icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, brand), null)) } } }
+    val others: @Composable () -> Unit = {
+        Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }
+        Button("New code", kind = Btn.TEXT) { again++ }
+    }
+    val side = if (low) 200.dp else 248.dp
     Dyed(me?.id.orEmpty()) { Column(Modifier.fillMaxSize()) {
         TopBar("Your invitation", { nav.back() }) { IconBtn(R.drawable.ic_qr_code_scanner, "Scan a code") { nav.go(Page.Scan(Scan.INVITE)) } }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).safeBottom(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(if (low) Modifier else Modifier.safeBottom()), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.fillMaxWidth().cloth(Ui.dye.cloth).padding(bottom = 32.dp), Alignment.TopCenter) {
                 Column(Modifier.graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f); rotationZ = swing.value }, horizontalAlignment = Alignment.CenterHorizontally) {
                     val paper = Ui.c.surface; val hole = Ui.dye.cloth
@@ -231,7 +244,7 @@ fun InvitePage() {
                         cord(androidx.compose.ui.graphics.Path().apply { moveTo(center.x, 64.dp.toPx()); quadraticTo(center.x + 8.dp.toPx(), 40.dp.toPx(), center.x + 9.dp.toPx(), 0f) }, androidx.compose.ui.graphics.Color(0xFFF8F6F1), 4.dp.toPx(), false)
                     }
                     Column(Modifier.width(300.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)).background(Ui.c.surface).padding(start = 20.dp, end = 20.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(248.dp).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
+                        Box(Modifier.size(side).semantics { if (x != null) contentDescription = "Invitation code from ${me?.name}" }, Alignment.Center) {
                             if (x != null) Qr(x.link(BuildConfig.SCHEME), Modifier.fillMaxSize(), "Invitation code")
                             else if (error != null) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) { Say(error!!, Type.body, align = TextAlign.Center); Button("Try again", kind = Btn.TONAL, small = true) { again++ } }
                             else Spinner(36.dp)
@@ -244,11 +257,13 @@ fun InvitePage() {
             }
             Column(Modifier.widthIn(max = 480.dp).padding(horizontal = 24.dp, vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Say("Good for one person, for 7 days. They install the app, scan this or open the link, and you are connected.", Type.body, Modifier.padding(bottom = 16.dp), Ui.c.text2, align = TextAlign.Center)
-                val app = stringResource(R.string.app_name)
-                Button("Send as a link", icon = R.drawable.ic_share, enabled = x != null) { x?.let { c.startActivity(Intent.createChooser(invitation(it, app), null)) } }
-                Row { Button("Copy", kind = Btn.TEXT, enabled = x != null) { x?.let { copy(c, it.web(), true); a.say("Copied. Send it only to the person it is for.") } }; Button("New code", kind = Btn.TEXT) { again++ } }
+                if (!low) { link(Modifier); Row { others() } }
                 Say("Whoever has the code can connect with you. In person is safest: then the safety code counts as checked.", Type.bodySmall, Modifier.padding(vertical = 8.dp), Ui.c.text2, align = TextAlign.Center)
             }
+        }
+        if (low) Column(Modifier.fillMaxWidth().background(Ui.c.bg).safeBottom().padding(horizontal = 24.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (high < 440.dp && near.fontScale < 1.3f) Row(verticalAlignment = Alignment.CenterVertically) { link(Modifier.weight(1f)); others() }
+            else { link(Modifier); FlowRow(horizontalArrangement = Arrangement.Center) { others() } } // with the largest letters one stands below the other
         }
     } }
 }
@@ -288,14 +303,14 @@ fun FriendLink(invite: Invite, scanned: Boolean = false, onClose: () -> Unit) = 
             Avatar(group, invite.title, null, 72.dp, group = true)
             Say(invite.title.ifEmpty { "A group" }, Type.headline, align = TextAlign.Center)
             Say("${invite.who.ifEmpty { "An admin" }} invites you to this group. You are in once an admin lets you in.", color = Ui.c.text2, align = TextAlign.Center)
-            Button("Ask to join", busy = busy) { busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
+            Button("Ask to join", busy = busy) { if (busy) return@Button; busy = true; a.run { try { engine.joins.ask(invite); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Asked. The group appears in your chats once an admin lets you in.") } finally { busy = false } } }
         }
         else {
             // Two people, two threads: the ends reach for each other, and are tied when you say yes.
             androidx.compose.runtime.CompositionLocalProvider(LocalLooks provides LocalLooks.current.meeting(who, invite.mark)) { TwoThreads({ Avatar(who, invite.who, null, 72.dp) }, { me?.let { Avatar(it.id, it.name, it.picture, 72.dp) } }, dyeOf(who).solid, dyeOf(me?.id.orEmpty()).solid, busy) }
             Say(invite.who.ifEmpty { "Somebody" }, Type.headline, align = TextAlign.Center)
             Say("wants to connect with you", color = Ui.c.text2)
-            Button("Connect", busy = busy) { busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
+            Button("Connect", busy = busy) { if (busy) return@Button; busy = true; a.run { try { chats.ask(who, invite.who, key = invite.key, secret = invite.secret, scanned = scanned, mark = invite.mark); onClose(); nav.home(); nav.tab = Spot.CHATS; say("Connected as soon as ${invite.who.ifEmpty { "the other phone" }} is online.") } finally { busy = false } } }
         }
         Button("Close", kind = Btn.TEXT, onClick = onClose)
     }

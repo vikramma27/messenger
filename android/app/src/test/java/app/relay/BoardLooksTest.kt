@@ -60,6 +60,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -176,6 +177,7 @@ class BoardLooksTest {
     // ---- the stage: the page's top bar above the board, and a result card as the page draws it
 
     private var shown by mutableStateOf<Pair<Table, Boolean>?>(null)
+    private var bars by mutableStateOf(0 to 0) // Android's bars above and below the page, in dp
     private var busy by mutableStateOf(false)
     private var clock by mutableStateOf<ClockNow?>(null)
     private var signs by mutableStateOf<Map<Int, Sign>>(emptyMap())
@@ -231,12 +233,12 @@ class BoardLooksTest {
         val (t, dark) = shown ?: return
         AppTheme(if (dark) Theme.DARK else Theme.LIGHT, 1f, still) {
             CompositionLocalProvider(LocalHaptics provides false, LocalTurnClock provides clock, LocalSigns provides signs, LocalHere provides here, app.relay.games.LocalSeatVideo provides (if (video) fakeFaces else null)) {
-                Column(Modifier.fillMaxSize().background(Ui.c.bg)) {
+                Column(Modifier.fillMaxSize().background(Ui.c.bg).padding(top = bars.first.dp, bottom = bars.second.dp)) {
                     TopBar(when (t.kind) { "words" -> "Hushword"; "beads" -> "Beadfall"; "ludo" -> "Homeward"; else -> "Shades" }, {})
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         // The page's result card as people see it: the score between the two, turning over, and Play again.
                         val header: @Composable () -> Unit = {
-                            if (t.status == "done") Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                            if (t.status == "done") Column(Modifier.fillMaxWidth().testTag("result"), Arrangement.spacedBy(8.dp)) {
                                 t.duels?.firstOrNull()?.let { EndScore(t, "Contact", it.score()) }
                                 Button("Play again") {}
                             }
@@ -279,11 +281,16 @@ class BoardLooksTest {
 
     /** What can be pressed on a board, and who plays, is read to its end: on a narrow phone "Marigold" was "Ma…", with large letters "Draw a card" was "Draw a …". */
     private fun wholeKeys(where: String) {
-        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3"))
+        for (w in listOf("Draw a card", "Last card!", "Catch", "Back", "Pass", "Lamp", "Costs a guess", "Give up", "Ink", "Marigold", "Leaf", "Rose", "Contact", "Guest", "Row 3", "Found in 3", "Drop it", "Pull it", "Pull a bead", "Cancel"))
             for (n in rule.onAllNodes(androidx.compose.ui.test.hasTextExactly(w), useUnmergedTree = true).fetchSemanticsNodes(false)) {
                 val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                 for (l in out) assertTrue("$where: \"$w\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
             }
+        // The sentence above the buttons, too: with large letters "Contact played Marigold 3. Guest's turn." ended in "G…", though there was room for a second line.
+        for (n in rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("status")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes(false)) {
+            val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            for (l in out) assertTrue("$where: \"${l.layoutInput.text}\" is whole", (0 until l.lineCount).none { l.isLineEllipsized(it) })
+        }
     }
 
     /** Whoever touched the board while the other one played found their own next tap dead: the board still held it against the turn before. */
@@ -337,6 +344,36 @@ class BoardLooksTest {
         captureScreenRoboImage("build/shots/boards/phone-hush-typed.png")
         assertTrue("guess sent: $sent", sent.any { it.contains("rhyme") })
         println("BOARD WORDS: " + rule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes(false).mapNotNull { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() }.take(6))
+    }
+
+    /** On a low phone the two cards of the end lay on the finished board, in Beadfall on the four that won. */
+    @Config(qualifiers = "w360dp-h640dp-xhdpi") @Test fun theFinishedBoardIsFreeOnALowPhone() = boardIsFree("low")
+    @Config(qualifiers = "w360dp-h720dp-xhdpi") @Test fun theFinishedBoardIsFreeOnAPhoneOfMiddleHeight() = boardIsFree("middle")
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun theFinishedBoardIsFreeOnATablet() = boardIsFree("tablet", wide = true)
+    @Config(qualifiers = "w800dp-h1280dp-mdpi") @Test fun theFinishedBoardIsFreeOnAnUprightTablet() = boardIsFree("tablet-upright", wide = true)
+    @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun theFinishedBoardIsFreeOnAPhoneOnItsSide() = boardIsFree("side", wide = true)
+    /** [wide]: the seats stand beside the board, away from the banner, and stay. */
+    private fun boardIsFree(name: String, wide: Boolean = false) {
+        bars = 24 to if (name == "side") 24 else 48
+        rule.setContent { Stage(true) }
+        fun seats() = rule.onAllNodes(androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("seats"))).fetchSemanticsNodes(false)
+        shown = bead().first { it.second.status == "playing" }.second to false; rule.waitForIdle(); assertFalse("$name: a running game shows its seats", !wide && seats().isEmpty())
+        for ((state, t) in (bead() + homeward()).filter { it.first == "bead-won" || it.first == "ludo-won" }) for (dark in listOf(false, true)) {
+            shown = null; rule.waitForIdle(); shown = t to dark; rule.waitForIdle()
+            val what = "$name-$state-bars${if (dark) "-dark" else ""}"; captureScreenRoboImage("build/shots/boards/$what.png")
+            fun at(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val lying = at("lying"); val stage = at("stage"); val result = at("result")
+            val banner = rule.onAllNodes(androidx.compose.ui.test.hasText("You won", substring = true)).fetchSemanticsNodes().single().boundsInRoot
+            assertFalse("$what: the board $lying lies under the banner $banner", lying.overlaps(banner))
+            assertFalse("$what: the board $lying lies under the result $result", lying.overlaps(result))
+            assertTrue("$what: no half of a seat looks out above the banner or beside the result", wide && name != "side" || seats().isEmpty()) // what stepped back is still there, but nobody sees or hears it
+            assertTrue("$what: the board $lying is inside $stage", lying.left >= stage.left && lying.right <= stage.right)
+            assertTrue("$what: it is still a board to look at: $lying of ${at("board")}", lying.height >= at("board").height * 0.4f - 1f)
+        }
+    }
+    @Test fun whichStagesAreLow() {
+        for ((w, h) in listOf(320 to 505, 360 to 505, 360 to 633)) assertTrue("$w x $h", app.relay.games.lowStage(w.dp, h.dp))
+        for ((w, h) in listOf(412 to 805, 360 to 717, 892 to 349, 1280 to 700)) assertFalse("$w x $h", app.relay.games.lowStage(w.dp, h.dp))
     }
 
     @Config(qualifiers = "w360dp-h640dp-xhdpi")

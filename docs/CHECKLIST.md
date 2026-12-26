@@ -17,14 +17,16 @@ Updated with every step of the work. Three columns, because they are different t
 | One to one, groups, real-time delivery | yes | yes | yes | |
 | End-to-end encryption | yes | yes | yes | |
 | Text, emoji, reactions, replies | yes | yes | yes | |
-| Edit, delete, forward, search | yes | yes | yes | search jumps to the message |
+| Edit, delete, forward, search | yes | yes | yes | search goes to the message, marks the words in it and stays there; arrows walk from place to place |
+| Go to a day, a month or a year of a chat | yes | yes | yes | from the menu of the chat and from the search; only days with messages can be chosen |
 | Read and delivery marks, typing, online and last seen | yes | yes | yes | each can be switched off |
 | Pins, mute, archive, folders | yes | yes | part | `ProofsAppTest`: a muted chat stays quiet, archiving puts a chat away; `MoveTest`, `LinkedEdgesTest`: the same on a second phone |
 | Scheduled messages (sent by the phone) | yes | yes | yes | arrives on time even when the process was ended by force; more than 12 hours late a message waits for the person to decide |
 | Formatted text, stickers, drawings, audio files, contact cards, events with answers | yes | part | yes | event with answers from both sides |
 | Drawn profile marks, chat colours | yes | part | yes | drawn with a finger at sign-up; also in notifications |
+| Notes to oneself: kinds, tags, tying off | yes | yes | yes | `NotesPageTest`; phone step `new:notes` |
 | Media, documents, voice messages | yes | part | yes | photo and video from the camera, picture from the gallery with words, recorded voice message, document |
-| Link previews | yes | yes | no | made by the sender's phone |
+| Link previews | yes | yes | yes | made by the sender's phone |
 | Location pin, live location, place search | yes | part | yes | pin, live location that moves on the other phone, place search (Android's test position). Pictures and search come from OpenStreetMap (setting "Maps"); the service is never used |
 | Pages for long chats, offline queue | yes | yes | part | a message written in flight mode goes out afterwards; very long chats only in tests |
 | Notifications | yes | yes | yes | messages, calls, reminders, answering from the notification (`SafetyAppTest`, `NotifyLevelsTest`), permanent connection |
@@ -41,6 +43,7 @@ Updated with every step of the work. Three columns, because they are different t
 | Incoming and outgoing screens, history, duration | yes | part | yes | |
 | Microphone, camera, speaker, Bluetooth | yes | no | part | microphone, camera, speaker; Bluetooth needs a phone |
 | Call quality, reconnection | yes | part | part | quality line seen; reconnection only in tests |
+| The voice as a thread, writing for whoever cannot speak | yes | yes | part | `CallWordsTest.oneSpeaksAndTheOtherWrites`, `StrandAppTest`; written into a call in the phone step `new:writecall`; the thread that follows a real voice needs a phone |
 | Picture in picture, background, notifications | yes | part | yes | small window, call in the background, both notifications; `CallLooksTest` for what the small window shows |
 | Android system call integration | yes | step | yes | phone step `proofs:telecom`; the call appears in Android's own call system and can be answered there |
 
@@ -48,10 +51,10 @@ Updated with every step of the work. Three columns, because they are different t
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Forward secrecy, recovery after a break-in | yes | yes | no | from the Signal library |
+| Forward secrecy, recovery after a break-in | yes | yes | no | from the Signal library; `SafetyTest.aStolenCopyOpensNothingFromBeforeAndSoonNothingMore`: a copied state opens nothing from before, and nothing more once both have written again |
 | Keys in Android's key store | yes | step | yes | phone step `proofs:keystore` with Android's real key store; the automatic tests use a stand-in |
 | Encrypted database | yes | step | yes | phone step `proofs:database`: no message text found in the app's files on the emulator |
-| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; not seen: own code, fingerprint |
+| App lock with the phone's lock or an own code, screenshot protection, private notifications | yes | part | part | own code by touch in `LockTest`; seen: lock with the phone's PIN, private notifications, vault black in screenshots; own code by touch in the phone step `new:lock`; not seen: fingerprint for the app |
 | Sessions, devices, safety numbers | yes | yes | part | device list and safety code page; linking a second phone only in tests |
 | Recovery | yes | yes | yes | |
 
@@ -61,7 +64,7 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|---|---|---|
 | Photos, videos, documents, notes, folders | yes | yes | part | `VaultTest`, `ProofsVaultTest`: pictures, videos and documents go in and out, folders keep things apart, notes behind the PIN |
 | PIN, waiting times, second PIN, hiding | yes | part | part | |
-| Fingerprint | yes | step | no | phone step `proofs:fingerprint` with the emulator's finger; a real finger needs a phone |
+| Fingerprint | yes | step | part | phone step `proofs:fingerprint` with the emulator's finger; a real finger needs a phone |
 | Import, export, deletion, automatic lock | yes | part | no | |
 
 ## Assistant
@@ -79,25 +82,27 @@ Updated with every step of the work. Three columns, because they are different t
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
 | Hushword, Beadfall, Homeward, Shades, Rosewood: rules | yes | yes | yes | in the service |
-| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn. Without a timer the app plays for nobody by itself |
-| Chat and calls during a game | yes | no | part | the game page opens the chat; the call screen offers "Play a game together" |
+| Hushword, one to six people: four words one after the other, shared rows, points, letters seen while they are typed | yes | yes | yes | `words4.test.ts`, `words4_live.test.ts`, `FourWordsTest`, `FourWordsTableTest`; cases in `audits/EDGES-FOURWORDS.md`; on virtual phones `fourwords:` alone, bot, pair, three, line, one, timer, call, and tablet on a large screen. Sounds and touch only on a real phone |
+| Rooms, invitations, turns, reconnection, saved games | yes | part | yes | against the app and between two people; the host may set a turn timer (10, 15, 30 or 60 seconds): when the time is up, the app plays that turn; it runs against the computer too and is a ring that counts down. Without a timer the app plays for nobody by itself |
+| Chat and calls during a game | yes | yes | part | `GamesTest.theChatOpensInsideAGame`, `CallTest.theCallGoesToTheTableAndBack`; the call screen offers "Play a game together" |
 
 ## More
 
 | | Built | Tested | Seen | Note |
 |---|---|---|---|---|
-| Contact labels, notification choices, status, galleries | yes | part | part | status written and seen by the other side |
+| Contact labels, notification choices, status, galleries | yes | part | part | status written and seen by the other side; `ChatPagesEdgesTest.whatWasSharedIsFoundByItsKind`: photos, documents, voice and links of a chat |
 | Polls, shared lists, places, temporary chats, reminders | yes | part | part | poll and shared list from both sides; reminders and disappearing messages in tests; `GroupEdgesTest`: a temporary group ends on every phone |
 | Several phones for one account | yes | yes | no | |
+| Encrypted copy in the person's own Google Drive | yes | part | no | `CloudPageTest`, `AtticTest`, all over a stand-in for Google: never tried with a real Google account |
 | Service address can be changed | no | no | no | a new address needs a new APK, and the app refuses invitations that name another address |
-| Tablets and foldables | yes | no | part | two panes on wide screens; page tour at tablet size, landscape on the emulator |
+| Tablets and foldables | yes | part | part | two panes on wide screens; every page is drawn and looked through at tablet size (`TourTest.everyPageOnATablet`), landscape on the emulator; `proofs:fold` opens and closes the screen while something is being written; no real foldable |
 | Accessibility: TalkBack, large text | yes | no | part | large text in the page tour; TalkBack not |
 
 ## Service
 
 | | State |
 |---|---|
-| Service code and its tests | done; <!--n:service-->303<!--/n--> tests, see Test status |
+| Service code and its tests | done; <!--n:service-->355<!--/n--> tests, see Test status |
 | Open sign-up with proof of work, limits per account | in the code and in tests; proof of work not measured on a phone |
 | Deployment workflow `service.yml` and `cloud/deploy.mjs` | in use since 24 December 2026; checks after each deployment that the stored part answers |
 | Real Cloudflare: billing of rows, hibernation timing, TURN interface, CPU time with 100 MB uploads | not verified |
@@ -109,7 +114,7 @@ Updated with every step of the work. Three columns, because they are different t
 |---|---|
 | Release build under 50 MB | `build.yml` fails above 50 MB; nothing of the app itself is shrunk away, and every build checks that all sounds are inside |
 | Signing key | `android/release.keystore` and `keystore.properties`, outside the repository; needs a safe copy |
-| Build workflow (`build.yml`) | runs on every push: service, engine and app tests, lint, known weaknesses, signed installers; all green on 25 December 2026 for `test-3`. Installers built there and here carry the same signature |
+| Build workflow (`build.yml`) | runs on every push to `main`, and by hand for a branch: service, engine and app tests, lint, known weaknesses, signed installers. Whole and green for `test-3`, and on 25 December 2026 for `41667b3` (run 51813530902), a state without the voice thread, writing in calls, the notes and the copy in Google Drive. A run called "Only what was asked for" is not a whole one, also when it is green. Installers built there and here carry the same signature |
 | Repository on GitHub with Actions and Pages | the source with Actions; a second, public repository holds the website and the installers |
 | Website | built by `scripts/site.py`, with pictures from the emulator; published since 25 December 2026, with the installer to download |
 | Product name | Wagtongue; on 24 December 2026 no same or similar app on Google Play or the App Store |
@@ -129,16 +134,16 @@ From the requirement text (the Maintainer keeps it, it is not in this repository
 | 4.3 | outside review | missing | no outside security audit |
 | 4.4 | vault: images, videos, documents, notes, biometric, encryption, folders, import and export, secure deletion, automatic lock, second PIN | ok | |
 | 4.5 | on-device AI, no paid API, English, Tamil, Tanglish, summaries, rewriting, translation, smart replies, model replacement | part | measured on a computer: Tanglish is weak even with the larger Gemma; not measured on a phone |
-| 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer |
-| 4.6 | Ludo, UNO-style games, later also a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
+| 4.5 | voice transcription | part | on-device recogniser, Android 13 or newer; on Android 8 to 12 only a downloaded model that hears. No test and no phone step has heard a real voice |
+| 4.6 | Ludo, UNO-style games, a hidden word and four in a row; rooms; invitations; turns; authoritative service; persistence; reconnection; chat; game in a call | ok | seen on the emulator, against the app and between two people |
 | 4.7 | privacy controls, contact labels, notification choices, status, galleries, shared lists, location with consent, temporary chats, devices, productivity (reminders, scheduled messages) | ok | |
 | 5, 5.2 | no mandatory paid service | part | free plans only; the limits stop the service instead of charging; Cloudflare is an outside service that sees metadata |
 | 5.3 | cost analysis | ok | [COST_AND_MAINTENANCE](COST_AND_MAINTENANCE.md) |
 | 5.3 | calls, TURN, without recurring cost | part | TURN is optional and capped; without it some calls fail |
 | 6.3 | AICore, other models replaceable | ok | the library for the phone's own model is not open source |
-| 7 | one setup command; few accounts | part | `scripts/setup`, played on an empty computer by the workflow Repro; deployment needs a Cloudflare account, a token and a GitHub secret |
+| 7 | one setup command; few accounts | part | `scripts/setup.sh`, played on an empty Linux computer by the workflow Repro; `setup.ps1` on an empty Windows computer by the same workflow |
 | 7 | automated database migrations | ok | service: a migration list; phone: Room, version 3, both steps made by Room and tested |
-| 8 | original design, dark and light, tablets, accessibility | ok | Loom; TalkBack and tablets untested on devices |
+| 8 | original design, dark and light, tablets, accessibility | part | Loom; no real tablet, no foldable, and nobody has listened to it with TalkBack |
 | 9 | tests of each kind; static analysis; vulnerability check | part | tests exist; lint and the check for known weaknesses run on GitHub with every full run and passed on 24 December; security tests are partial |
 | 12 | all listed documents | ok | |
 | 12 | repository under the owner's account, push, Actions installers, immersive Pages site | ok | |
@@ -170,13 +175,15 @@ Done once by the Maintainer, each described in [DEPLOYMENT_GUIDE](DEPLOYMENT_GUI
 | Signing key (`SIGN_KEYSTORE`, `SIGN_PASSWORD`, `SIGN_ALIAS`) | GitHub secrets, a copy kept safe | no installer that updates the app |
 | Firebase project (`FCM_KEY`, `GOOGLE_SERVICES`) | GitHub secrets | the app keeps its own line |
 | TURN key (`TURN_KEY_ID`, `TURN_KEY_TOKEN`), optional | GitHub secrets | some calls between strict mobile networks fail |
-| Backups (`ADMIN_TOKEN`, `BACKUP_KEY`), optional | GitHub secrets | the workflow Backup makes none and says so |
+| Backups (`ADMIN_TOKEN`, `BACKUP_KEY`) | GitHub secrets | **there is no copy of the accounts**: the workflow Backup has never run |
 | Words that must not appear (`PERSONAL_WORDS`), optional | GitHub secret | the check for personal names knows only its own list |
 
 ## Known faults
 
 - If the service loses an account, the person has to open a new one in the app. The chats on the phone stay; contacts with an older version of the app have to connect again (see [INFRASTRUCTURE](INFRASTRUCTURE.md#backups)).
 - The service address cannot be changed in the app.
+- The live service has no backup. If Cloudflare loses its storage, every account is gone; the chats on the phones stay.
+- The copy in Google Drive has never met a real Google account.
 - Nothing was seen on a real phone. The real service was checked with two pretend phones (`cloud/test/probe.ts`), not under load.
 
 ## Limits that stay
@@ -198,10 +205,10 @@ Written tests, counted from the source by `scripts/counts.py`; the rule check `t
 
 | Suite | Tests | Where |
 |---|---|---|
-| Service | <!--n:service-->303<!--/n--> | `cloud/test`, `npm test` |
-| Engine | <!--n:engine-->283<!--/n--> | `android/core/src/test` |
-| Screens and flows of the app | <!--n:app-->922<!--/n--> | `android/app/src/test` |
-| All | <!--n:all-->1508<!--/n--> | |
+| Service | <!--n:service-->355<!--/n--> | `cloud/test`, `npm test` |
+| Engine | <!--n:engine-->304<!--/n--> | `android/core/src/test` |
+| Screens and flows of the app | <!--n:app-->1154<!--/n--> | `android/app/src/test` |
+| All | <!--n:all-->1813<!--/n--> | |
 
 The engine and app tests run the real Android client (Robolectric) against the real service through `cloud/dev-server.mjs` (Node 22 or newer, `npm ci` in `cloud/`).
 

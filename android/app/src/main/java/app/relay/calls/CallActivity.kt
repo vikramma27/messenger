@@ -75,7 +75,7 @@ class CallActivity : ComponentActivity() {
                     val x = c
                     if (x == null) LaunchedEffect(Unit) { finishAndRemoveTask() }
                     else {
-                        LaunchedEffect(x.stage, x.muted, x.video) { shape(x) }
+                        LaunchedEffect(x.stage, x.muted, floats(x)) { shape(x) }
                         // Whose call it is stays hidden over a locked phone, as in the notification, until it is unlocked.
                         val locked by lock.collectAsState()
                         val w by calls.waiting.collectAsState()
@@ -154,13 +154,10 @@ class CallActivity : ComponentActivity() {
 
     private fun shape(c: Call) {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
-        runCatching { setPictureInPictureParams(callWindow(c, pictured(c))) }
+        runCatching { setPictureInPictureParams(callWindow(c, floats(c))) }
     }
 
-    private fun talking(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER
-    /** Only a call with a picture floats over other apps. A voice call has nothing to show there: the line at the top of the app and Android's own sign stand for it. */
-    private fun pictured(c: Call) = talking(c) && c.video
-    private fun shrink(): Boolean = graph.calls.now.value?.let(::pictured) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
+    private fun shrink(): Boolean = graph.calls.now.value?.let(::floats) == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) && runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16)).build()) }.getOrDefault(false)
 
     override fun onResume() { super.onResume(); lock.value = keyguard.isKeyguardLocked; CallService.refresh(this); if (graph.state.value is Graph.State.Open) graph.calls.wake() } // now the microphone may be named
     override fun onStart() { super.onStart(); follow(); watched(true); if (graph.state.value is Graph.State.Open) graph.calls.sitAt(null) } // the call page is in front, not the table
@@ -171,6 +168,12 @@ class CallActivity : ComponentActivity() {
 
     companion object { const val ANSWER = "answer"; const val SWAP = "swap"; const val TABLE = "table" }
 }
+
+/**
+ * Only a call in which somebody else is seen floats over other apps. A voice call, and a video call while the others have no camera on, have nothing
+ * to show there: the window would only lie over the field of a chat and say again what the line at the top of the app and Android's own sign say.
+ */
+internal fun floats(c: Call) = c.stage != Stage.ASKING && c.stage != Stage.OVER && c.others.any { it.camera && it.picture != null }
 
 /** The small window of a video call over other apps, with "Mute" and "End" in it. [auto]: from Android 12 on it opens by itself when the app is left. */
 internal fun android.app.Activity.callWindow(c: Call, auto: Boolean): PictureInPictureParams {

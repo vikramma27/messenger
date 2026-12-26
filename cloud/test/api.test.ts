@@ -832,7 +832,7 @@ describe("the turn timer", () => {
     }
   });
 
-  it("the service keeps the time: a reconnect reads it, each step of a turn has the full time, computers and a person alone are not timed, a rematch keeps it", async () => {
+  it("the service keeps the time: a reconnect reads it, each step of a turn has the full time, a rematch keeps it", async () => {
     const s = await Server.start({ vars: T });
     try {
       const { all: [a, b], see, act, op } = await table(s, "ludo", { clock: 10 });
@@ -850,13 +850,54 @@ describe("the turn timer", () => {
       assert.equal((await see(0)).status, "done");
       const again = (await op(0, "rematch")).json;
       assert.ok(again.clock === 10 && again.status === "lobby", "a rematch keeps the timer");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("against computers alone the timer runs too: the full time for each turn, played for when it is up, at rest after three; the computer has none", async () => {
+    const s = await Server.start({ vars: { ...T, BOT_DELAY_MS: "250" } });
+    try {
+      const { all: [a], see, act, op, until } = await table(s, "beads", { clock: 10 }, 1);
+      await a!.want(200, op(0, "addBot"));
+      const began = Date.now();
+      await a!.want(200, op(0, "start"));
+      const v = await see(0);
+      assert.ok(v.game.turn === 0 && fullTime(v.timeLeft, began), "my turn, with its full time: " + JSON.stringify(v));
+      await wait(150);
+      assert.ok((await see(0)).timeLeft < v.timeLeft - 100, "it goes down");
+      await a!.want(200, act(0, { type: "drop", col: 3 }));
+      const theirs = await see(0);
+      assert.ok(theirs.game.turn === 1 && theirs.timeLeft === undefined, "the computer moves without a clock: " + JSON.stringify(theirs));
+      const back = await until(0, (x) => x.game.turn === 0);
+      assert.ok(back.timeLeft > 0 && back.timeLeft <= 600, "and then my time again: " + back.timeLeft);
+      const late = await until(0, (x) => (x.seats[0].played ?? 0) === 1);
+      assert.ok(played(late, 0) || late.game.turn === 0, "the time was up: the app made one move for me");
+      const rest = await until(0, (x) => x.resting === true);
+      assert.ok(rest.seats[0].auto === true && rest.timeLeft === undefined, "after three it waits at no cost: " + JSON.stringify(rest));
+      await a!.want(200, op(0, "back"));
+      assert.ok((await see(0)).timeLeft > 0, "back: the time runs again");
+    } finally {
+      await s.stop();
+    }
+  });
+
+  it("alone against computers, and the phone goes away: nobody waits, so the time stops, nothing is played, and it is the full time after", async () => {
+    const s = await Server.start({ vars: { ...T, ABSENT_MS: "200" } });
+    try {
+      const { all: [a], see, op } = await table(s, "beads", { clock: 10 }, 1);
       await a!.want(200, op(0, "addBot"));
       await a!.want(200, op(0, "start"));
-      for (let i = 0; i < 20; i++) {
-        const x = await see(0);
-        assert.equal(x.timeLeft, undefined, "a person alone against the app is never hurried, the app's players have no clock");
-        await wait(20);
-      }
+      const rev = (await see(0)).rev;
+      a!.close();
+      for (const end = Date.now() + 5000; ;) { const v = await see(0); if (v.away === true) break; assert.ok(Date.now() < end, JSON.stringify(v)); await wait(15); }
+      await wait(1200);
+      const v = await see(0);
+      assert.deepEqual([v.game.turn, v.timeLeft, v.seats[0].played, v.away], [0, undefined, undefined, true], "waits, longer than the time and the patience for others");
+      assert.equal(v.rev, rev, "nothing was played");
+      const since = Date.now();
+      await a!.connect(); await a!.next("idle");
+      assert.ok(fullTime((await see(0)).timeLeft, since), "the full time from now on");
     } finally {
       await s.stop();
     }
@@ -927,7 +968,7 @@ describe("page, headers, pairing", () => {
     try {
       const r = await fresh(s).do("GET", "/");
       const page = r.bytes.toString();
-      for (const words of [`href="${download}"`, "Get Wagtongue", "It finds this invitation by itself.", "I have the app: Open in Wagtongue", "clipboard.writeText", "Copy"]) assert.ok(page.includes(words), words);
+      for (const words of [`href="${download}"`, "Get Wagtongue", "It finds this invitation by itself.", "If it does not, open this link once more.", "I have the app: Open in Wagtongue", "clipboard.writeText", "Copy"]) assert.ok(page.includes(words), words);
       assert.ok(!page.includes("Ask the person who invited you for it"), "nobody has to ask for the app any more");
       assert.ok(!/server/i.test(page), "no word server");
       // What stands in the page's script is a script: a quote too many would leave a page whose buttons do nothing.

@@ -58,6 +58,8 @@ class CloudPageTest {
     @Test fun aFewTouchesAndEverythingLiesInTheOwnDrive() {
         enter(); note("Lamp oil"); photo(3); page()
         rule.see("Your own copy in Google Drive"); rule.see("Use a folder"); rule.shot("cloud-off")
+        fun left(t: String) = rule.see(t).fetchSemanticsNode().boundsInRoot.left
+        assertEquals("the heading stands in line with the words under it", left("The same, as one encrypted file"), left("OR A FILE OF YOUR OWN"), 1f)
         rule.tap("Connect Google Drive"); assertEquals("Google asks which account", 1, google.chosen)
         rule.see("Choose a code of six digits"); rule.shot("cloud-code")
         type("111111"); rule.see("Too easy to guess"); type("482915")
@@ -80,6 +82,8 @@ class CloudPageTest {
         type("000111"); rule.see("Wrong code. 9 more tries"); rule.shot("cloud-wrong")
         type("482915"); rule.holds("the account is here") { e.me.value?.id == id }
         rule.see("Notifications"); assertTrue("the chats are here", rule.work { e.dao.latest(id, 10).any { it.message.body == "Lamp oil" } }); rule.holds("this phone goes on with the copy") { e.settings.value.attic }
+        assertTrue("with the same code and the same account at Google", rule.work { e.attic.known() })
+        note("Two wicks"); rule.work { bench.graph.attics.now(e) }; assertEquals("what is new goes there, too", 2, cloud.names("chats-").size)
     }
 
     @Test fun whoForgotTheCodeTypesTheKey() {
@@ -119,6 +123,18 @@ class CloudPageTest {
         enter(); note("Lamp oil"); photo(4); connect()
         assertEquals("the chats are there", 1, cloud.names("chats-").size); assertEquals("the photo waits", 0, cloud.names("f-").size); assertTrue(rule.work { e.attic.due() })
         rule.tap("Photos and files over mobile data"); rule.holds("now it goes") { cloud.names("f-").size == 1 && e.attic.now.value == null }; assertFalse(rule.work { e.attic.due() })
+    }
+
+    /** However often the copy is asked for without Wi-Fi: one job waits for it. And once mobile data is allowed, none waits for Wi-Fi in front of it. */
+    @Test fun oneJobWaitsForWifiAndNoneOnceMobileDataIsAllowed() {
+        network(android.net.ConnectivityManager.TYPE_MOBILE)
+        enter(); note("Lamp oil"); photo(4); connect()
+        fun jobs() = rule.work { androidx.work.WorkManager.getInstance(bench).getWorkInfosForUniqueWork(app.relay.work.Attics.MORE).get().filter { !it.state.isFinished } }
+        repeat(3) { rule.work { assertFalse("the photo waits", bench.graph.attics.now(e)) } }
+        assertEquals("one that waits for Wi-Fi", listOf(androidx.work.NetworkType.UNMETERED), jobs().map { it.constraints.requiredNetworkType })
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.KEEP); assertEquals("the regular round adds none", 1, jobs().size)
+        app.relay.work.Attics.more(bench, true, androidx.work.ExistingWorkPolicy.REPLACE)
+        assertEquals("only the one that takes any network", listOf(androidx.work.NetworkType.CONNECTED), jobs().map { it.constraints.requiredNetworkType })
     }
 
     @Test fun switchedOffItStaysOrGoes() {
@@ -165,10 +181,14 @@ class CloudPageTest {
     private fun looks(name: String, dark: Boolean = false, scale: Float = 1f) {
         enter(); note("Lamp oil"); photo(5); rule.work { e.save { it.copy(textScale = scale, theme = if (dark) app.relay.core.Theme.DARK else app.relay.core.Theme.LIGHT) } }
         page(); rule.see("Your own copy in Google Drive"); rule.shot("cloud-$name-off"); assertEquals(name, emptyList<String>(), rule.stumbles())
-        connect(); rule.see("In your Drive since"); rule.shot("cloud-$name-on"); assertEquals(name, emptyList<String>(), rule.stumbles())
+        connect(); rule.see("In your Drive since"); rule.shot("cloud-$name-on")
+        if (name != "flat") assertEquals("$name: the words of the message bar stand in line with those in the cards", 32f, rule.see("Everything is in your Google Drive").fetchSemanticsNode().boundsInRoot.left / rule.density.density, 1f)
+        assertEquals(name, emptyList<String>(), rule.stumbles())
     }
     @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun inTheDark() = looks("dark", dark = true)
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun onTheNarrowestPhone() = looks("narrow")
     @Config(qualifiers = "w892dp-h412dp-xhdpi") @Test fun lyingDown() = looks("flat")
     @Config(qualifiers = "w360dp-h780dp-xhdpi") @Test fun withLargeText() = looks("large", scale = 1.6f)
+    @Config(qualifiers = "w412dp-h892dp-xhdpi") @Test fun withDoubleText() = looks("double", scale = 2f)
+    @Config(qualifiers = "w412dp-h892dp-night-xhdpi") @Test fun withDoubleTextInTheDark() = looks("double-dark", dark = true, scale = 2f)
 }

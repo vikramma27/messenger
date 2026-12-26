@@ -4,6 +4,8 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.async
 import android.app.Application
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.provider.Settings.Global
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +40,8 @@ import app.relay.work.Attics
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
  * A test that stands still says where. Three minutes after its app has started, if no other has started since, the place of every thread is
@@ -72,9 +76,18 @@ class BenchApp : App() {
         Robolectric.buildContentProvider(InitializationProvider::class.java).create()
         aNewProcess(this)
         wakeTheScreen()
+        atHome(this)
         phone = Phone("Local User phone", start = false, context = this)
         return BenchGraph(this, phone)
     }
+}
+
+/** The stand-in for a phone knows nothing of its networks; the app would take it for a phone abroad, without internet. */
+private fun atHome(app: Application) {
+    val all = app.getSystemService(ConnectivityManager::class.java)
+    for (n in all.allNetworks) shadowOf(all).setNetworkCapabilities(n, ShadowNetworkCapabilities.newInstance().also { c ->
+        for (what in listOf(NetworkCapabilities.NET_CAPABILITY_INTERNET, NetworkCapabilities.NET_CAPABILITY_VALIDATED, NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)) shadowOf(c).addCapability(what)
+    })
 }
 
 /**
@@ -187,7 +200,8 @@ fun Rule.words(): String = onAllNodes(SemanticsMatcher("any") { true }).fetchSem
  * What somebody stumbles over who does not see the screen, or whose finger is not exact: something to touch, or to write in, that has no
  * name to be read out, or that is smaller than 24 dp to either side (Compose widens the place that takes the finger to 48 dp by itself).
  */
-fun Rule.stumbles(): List<String> = onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false).filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
+fun Rule.stumbles(): List<String> = stumblesIn(onAllNodes(touchable or hasSetTextAction()).fetchSemanticsNodes(false))
+fun stumblesIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> = nodes.filter { it.size.width > 0 && it.size.height > 0 }.mapNotNull { n ->
     val c = n.config; val dp = n.layoutInfo.density.density
     val name = c.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ") + c.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } +
         c.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty() + c.getOrNull(SemanticsActions.OnClick)?.label.orEmpty()
@@ -218,13 +232,20 @@ fun Rule.keyboard(high: Int) {
 /** All of what carries [text] is in sight: no edge, no field and no keyboard cuts any of it off. */
 fun Rule.whole(text: String): Boolean = onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes(false).any { it.size.height > 0 && it.boundsInRoot.height >= it.size.height - 1 }
 
+/** Whether [text] can be read to its end: it is on the page, and no line of it ends in dots. */
+fun Rule.uncut(text: String): Boolean {
+    val all = onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes(false).flatMap { n -> ArrayList<androidx.compose.ui.text.TextLayoutResult>().also { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) } }
+    return all.isNotEmpty() && all.all { l -> (0 until l.lineCount).none { l.isLineEllipsized(it) } }
+}
+
 /**
  * Words that stand crooked: a word broken in two in the middle, or a name on a button that is cut off. A word that is wider than a whole
  * line of its own (a key, an address) may be broken.
  */
-fun Rule.crooked(): List<String> {
+fun Rule.crooked(): List<String> = crookedIn(onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false))
+fun crookedIn(nodes: List<androidx.compose.ui.semantics.SemanticsNode>): List<String> {
     val seen = LinkedHashSet<String>()
-    onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsActions.GetTextLayoutResult) != null }, useUnmergedTree = true).fetchSemanticsNodes(false).forEach { n ->
+    nodes.forEach { n ->
         if (n.config.getOrNull(SemanticsProperties.EditableText) != null || n.size.width == 0 || n.size.height == 0) return@forEach
         val laid = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
         n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(laid)
@@ -269,4 +290,13 @@ class FakeGrant : app.relay.work.Grant {
     override fun read(said: Intent?) = says!!
     override suspend fun forget(pass: String) = Unit
     override suspend fun giveBack(mail: String) { back = mail }
+}
+
+/** The keys of Hushword that are not whole on the glass, or lower than [least] dp; or a word about it when some of the 28 are missing. */
+fun halfKeys(keys: List<androidx.compose.ui.semantics.SemanticsNode>, density: Float, least: Float): List<String> {
+    fun name(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull().orEmpty()
+    val k = keys.filter { name(it).length == 1 && name(it)[0] in 'A'..'Z' || name(it) == "Send the guess" || name(it) == "Delete the last letter" }
+    val bad = k.filter { it.boundsInRoot.height < it.size.height - 1 || it.boundsInRoot.width < it.size.width - 1 || it.size.height < least * density - 1 }
+        .map { "${name(it)}: ${it.boundsInRoot.height / density} of ${it.size.height / density} dp" }
+    return if (k.size == 28) bad else bad + "${k.size} keys of 28"
 }

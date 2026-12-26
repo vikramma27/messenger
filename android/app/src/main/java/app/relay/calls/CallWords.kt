@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,7 +51,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -243,10 +243,10 @@ private fun Said(c: Call, m: MessageItem, who: String, whole: Boolean, modifier:
     val words = preview(m.message, m.files.firstOrNull()?.kind ?: -1).let { if (whole && m.message.body.isNotBlank()) m.message.body else it }
     Box(modifier.fillMaxWidth(), if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp).clip(if (mine) RoundedCornerShape(20.dp, 5.dp, 20.dp, 20.dp) else RoundedCornerShape(5.dp, 20.dp, 20.dp, 5.dp)).background(if (mine) p.bubbleOut else p.surface)
-                .then(if (mine) Modifier else Modifier.drawBehind { drawRect(dye, Offset.Zero, Size(4.dp.toPx(), size.height)) })
+            Modifier.widthIn(max = 420.dp).padding(start = if (mine) 40.dp else 0.dp, end = if (mine) 0.dp else 40.dp).clip(if (mine) RoundedCornerShape(20.dp, 5.dp, 20.dp, 20.dp) else RoundedCornerShape(20.dp, 20.dp, 20.dp, 5.dp)).background(if (mine) p.bubbleOut else p.surface)
+                .then(if (mine) Modifier else Modifier.drawBehind { val x = 10.dp.toPx(); drawLine(dye, Offset(x, 12.dp.toPx()), Offset(x, size.height - 12.dp.toPx()), 3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) })
                 .clickable(onClickLabel = if (lost) "Try again" else if (whole) null else "Read and answer", role = Role.Button) { if (lost) a.run { chats.retry(m.message.guid) } else if (!whole) onTap() else if (m.files.isNotEmpty()) onTap() }
-                .padding(start = if (mine) 14.dp else 18.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+                .padding(start = if (mine) 14.dp else 20.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
         ) {
             if (who.isNotEmpty()) Say(who, Type.label, color = dye, lines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
@@ -292,11 +292,15 @@ internal fun WriteLine(c: Call, w: Words) {
     }
     Column(Modifier.fillMaxWidth()) {
         if (c.many && !c.group) Say("Only ${w.chat?.title ?: c.name} reads this. The others in the call do not.", Type.caption, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp), Ui.c.text2)
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_keyboard_arrow_down, "Back to the buttons") { c.writing = false }
             Field(c.draft, { t -> val less = t.length < c.draft.length; c.draft = t.take(LONGEST); if (t.isEmpty()) a.chats.typing(c.chat, false) else a.chats.typed(c.chat, less) }, "", Modifier.weight(1f).focusRequester(focus),
                 hint = "Message", single = false, lines = 3, keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), actions = KeyboardActions(onSend = { val t = c.draft; c.draft = ""; send(t) }))
-            IconBtn(R.drawable.ic_arrow_upward, "Send", tint = Ui.c.ink, enabled = c.draft.isNotBlank()) { val t = c.draft; c.draft = ""; send(t) }
+            // The same round key as in a chat.
+            val ready = c.draft.isNotBlank()
+            Box(Modifier.size(52.dp).clip(Shape.full).background(if (ready) Ui.c.ink else Ui.c.surface2).clickable(ready, onClickLabel = "Send", role = Role.Button) { val t = c.draft; c.draft = ""; send(t) }, Alignment.Center) {
+                Glyph(R.drawable.ic_arrow_upward, tint = if (ready) Ui.c.onInk else Ui.c.text3, label = "Send")
+            }
         }
         if (c.draft.isBlank()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) { QUICK.forEach { q -> Chip(q) { send(q) } } }
     }

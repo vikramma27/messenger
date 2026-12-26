@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,12 +29,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,42 +51,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
 import app.relay.R
 import app.relay.core.CallEnd
 import app.relay.core.CallNote
@@ -110,11 +115,11 @@ import app.relay.core.json
 import app.relay.graph
 import app.relay.work.PlaceService
 import app.relay.work.ShareProvider
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** What a bubble needs to know about the chat around it, and what it reports back. */
 @Stable
@@ -152,7 +157,7 @@ fun SystemLine(m: Message, t: Thread) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Say(noticeWords(n) { t.name(it) }, Type.caption, color = Ui.c.text2, align = TextAlign.Center)
         if (n.what == "key") Button("Check", kind = Btn.TEXT, small = true) { nav.go(Page.Safety(n.who.first())) }
-        if (n.what == "pinned" && n.value.isNotEmpty()) Button("Show", kind = Btn.TEXT, small = true) { t.onQuote(n.value) }
+        if ((n.what == "pinned" || n.what == Notice.OFF || n.what == Notice.MOVED) && n.value.isNotEmpty()) Button("Show", kind = Btn.TEXT, small = true) { t.onQuote(n.value.substringBefore(' ')) }
     }
 }
 
@@ -165,6 +170,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val shift = remember { mutableFloatStateOf(0f) } // set at once with the finger: a step that waits in line would come after the finger is gone and stop the way back
     val wash = remember { Animatable(0f) }
     LaunchedEffect(lit) { if (lit) { wash.snapTo(1f); wash.animateTo(0f, tween(1_600)) } }
+    val stands = LocalSought.current?.at == m.guid // the search is here: it stays lit
     val density = androidx.compose.ui.platform.LocalDensity.current
     val far = with(density) { 64.dp.toPx() }
     val canReply = !m.deleted && m.kind != MessageKind.LOST && m.kind != MessageKind.CALL
@@ -193,7 +199,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
     val grow = remember(m.guid) { Animatable(if (fresh && !tied) 0f else 1f) }
     LaunchedEffect(m.guid) { if (fresh) { launch { grow.animateTo(1f, Motion.tie()) }; hang.animateTo(0f, Motion.tie()) } }
     Box(
-        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = 0.18f * wash.value)).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
+        Modifier.fillMaxWidth().background(if (picked) Ui.dye.solid.copy(alpha = 0.14f) else Ui.dye.solid.copy(alpha = maxOf(0.18f * wash.value, if (stands) 0.12f else 0f))).then(if (picking) Modifier.pickOnTap { t.onPick(x) }.clickable { t.onPick(x) } else Modifier)
             .then(if (swipe && (answers || sends) && !picking) Modifier.draggable(drag, Orientation.Horizontal, onDragStopped = {
                 val to = shift.floatValue
                 if (to >= far) t.onReply(m) else if (to <= -far) t.onForward(m)
@@ -224,7 +230,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
                         val sticker = !m.deleted && x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()
                         val base = if (sticker) Modifier else if (kept != null) Modifier.clip(shape).background(c.surface).sewn(seam, 14.dp, fresh, done).padding(3.dp).then(if (x.files.isEmpty()) Modifier else Modifier.clip(RoundedCornerShape(11.dp))) else if (m.mine) Modifier.clip(shape).background(c.bubbleOut) else Modifier.clip(shape).background(if (named) dyeOf(m.sender).tint else Ui.dye.tint)
                         Tint(if (m.mine && !sticker) c.onBubbleOut else c.text) {
-                            Column(
+                            Pieces(
                                 Modifier.widthIn(max = room).pulledTight(tied && !sticker, shape, tie).then(base).onHold { if (!picking) { tap.play(Tap.LONG); t.onLong(x) } }.combinedClickable(onClickLabel = null, onDoubleClick = if (picking || !canReply) null else { { t.onLong(x) } }) { if (picking) t.onPick(x) }
                                     .semantics(mergeDescendants = false) { contentDescription = said; onLongClick("More") { t.onLong(x); true }; customActions = listOfNotNull(if (answers) CustomAccessibilityAction("Reply") { t.onReply(m); true } else null, if (sends) CustomAccessibilityAction("Forward") { t.onForward(m); true } else null, CustomAccessibilityAction("More") { t.onLong(x); true }) },
                             ) {
@@ -244,7 +250,7 @@ fun Bubble(x: MessageItem, run: Run, t: Thread, picked: Boolean, picking: Boolea
 @Composable
 private fun RingsAt(at: Long) {
     val nav = LocalNav.current
-    Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Show the reminders") { nav.go(Page.Reminders) }.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.clip(Shape.s).clickable(onClickLabel = "Show the reminders") { nav.go(Page.Reminders) }.heightIn(min = 40.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Glyph(R.drawable.ic_alarm, size = 16.dp, tint = Ui.dye.solid)
         Say("Rings ${dayAndTimeIn(LocalContext.current, at)}", Type.caption, color = Ui.c.text2)
     }
@@ -302,28 +308,76 @@ private fun Inside(x: MessageItem, t: Thread) {
         MessageKind.LIST -> ListPiece(x, t)
         MessageKind.CARD -> CardPiece(x, t) { Meta(x, t) }
         MessageKind.MEET -> MeetPiece(x, t) { Meta(x, t) }
-        MessageKind.GAME -> Column(Modifier.padding(6.dp)) { app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }); Meta(x, t, Modifier.align(Alignment.End).padding(end = 6.dp)) }
+        MessageKind.GAME -> app.relay.games.InviteCard(m, remember(m.extra) { json.decodeFromString(Content.serializer(), m.extra) as GameInvite }) { Meta(x, t) }
         else -> {
             if (m.forwarded > 0) Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Glyph(R.drawable.ic_forward, size = 14.dp, tint = quiet); Say(if (m.forwarded > 4) "Forwarded many times" else "Forwarded", Type.caption, color = quiet) }
             if (m.reply.isNotEmpty()) { val q = remember(m.reply) { json.decodeFromString(Quote.serializer(), m.reply) }; val acts = LocalActs.current; val nav = LocalNav.current
-                QuoteBlock(q, m.mine, t.name, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp)) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
+                QuoteBlock(q, m.mine, t.name, Modifier.layoutId(FILL).padding(start = 6.dp, end = 6.dp, top = 6.dp), full = true) { if (q.status) acts.run { Stories.open(acts, nav, q) } else t.onQuote(it) } }
             val looks = x.files.filter { (it.kind == FileKind.IMAGE || it.kind == FileKind.VIDEO) && !it.once }
             if (looks.isNotEmpty()) Pictures(x, looks, t, m.body.isEmpty() && looks.size == x.files.size)
-            x.files.filter { it !in looks }.forEach { f -> when {
-                f.once -> OncePiece(x, f, t)
-                f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t)
-                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
-                else -> FilePiece(x, f, t)
-            } }
             val extra = remember(m.extra) { if (m.extra.isEmpty()) Extra() else json.decodeFromString(Extra.serializer(), m.extra) }
+            // A document, a recording and a picture for one look have room for the time in their last line: no empty line for it below.
+            val last = x.files.lastOrNull { it !in looks }?.takeIf { m.body.isEmpty() && (it.once || it.kind != FileKind.STICKER) && extra.link == null }
+            val time: @Composable () -> Unit = { Meta(x, t) }
+            x.files.filter { it !in looks }.forEach { f -> when {
+                f.once -> OncePiece(x, f, t, if (f === last) time else null)
+                f.kind == FileKind.VOICE || f.kind == FileKind.AUDIO -> VoicePiece(x, f, t, if (f === last) time else null)
+                f.kind == FileKind.STICKER -> Picture(f, Modifier.size(150.dp).padding(4.dp), ContentScale.Fit)
+                else -> FilePiece(x, f, t, if (f === last) time else null)
+            } }
             extra.link?.let { LinkPiece(it, m.mine) }
             if (m.body.isNotEmpty()) Words(m.body, x, t, extra.mentions)
-            else if (looks.isEmpty() || looks.size != x.files.size) Meta(x, t, Modifier.align2(m.mine).padding(end = 12.dp, bottom = 8.dp, start = 12.dp), page = x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()) // a sticker has no bubble
+            else if (last == null && (looks.isEmpty() || looks.size != x.files.size)) Meta(x, t, Modifier.layoutId(TIMED).padding(end = 12.dp, bottom = 8.dp, start = 12.dp), page = x.files.singleOrNull()?.kind == FileKind.STICKER && m.body.isEmpty()) // a sticker has no bubble
         }
     }
 }
 
-private fun Modifier.align2(mine: Boolean) = this.then(Modifier.fillMaxWidth())
+/** What a piece of a message asks of the card it stands in, see [Pieces]. */
+private const val TIMED = "timed"
+private const val FILL = "fill"
+private const val FRAME = "frame"
+private const val WIDE = "wide"
+
+/** As wide as every card in a chat: a picture, a file, a place, a poll. Cards below each other end at one edge. */
+private val CARD = 288.dp
+
+/** A piece that is a card by itself: [Pieces] gives it the width of all cards, or of the widest piece beside it; on a narrow phone all the room there is. */
+internal fun Modifier.asCard() = layoutId(WIDE)
+
+/**
+ * The pieces of a message, one below the other, all of them ending at the edge of one card. The words with the time ([TIMED]) are as wide as
+ * the widest of the others, so the time stands at the edge also under a quote or a line that is wider than they are. A quote ([FILL]) and a
+ * card in the message ([asCard]) go from edge to edge. Under a picture ([FRAME]) the words keep to its width.
+ */
+@Composable
+private fun Pieces(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { m, k ->
+    val loose = k.copy(minWidth = 0, minHeight = 0)
+    val all = arrayOfNulls<Placeable>(m.size)
+    m.forEachIndexed { i, one -> if (one.layoutId != TIMED && one.layoutId != FILL && one.layoutId != WIDE) all[i] = one.measure(loose) }
+    val own = maxOf(k.minWidth, all.maxOfOrNull { it?.width ?: 0 } ?: 0)
+    val room = if (m.any { it.layoutId == FRAME }) own else k.maxWidth
+    val wide = maxOf(own, m.maxOfOrNull { one -> when (one.layoutId) { FILL -> one.maxIntrinsicWidth(Constraints.Infinity); WIDE -> CARD.roundToPx(); else -> 0 } } ?: 0).coerceAtMost(room)
+    m.forEachIndexed { i, one -> if (one.layoutId == TIMED) all[i] = one.measure(loose.copy(minWidth = wide, maxWidth = room)) }
+    val w = maxOf(wide, all.maxOfOrNull { it?.width ?: 0 } ?: 0)
+    m.forEachIndexed { i, one -> if (all[i] == null) all[i] = one.measure(loose.copy(minWidth = w, maxWidth = w)) }
+    layout(w, maxOf(k.minHeight, all.sumOf { it?.height ?: 0 })) {
+        var y = 0
+        all.forEach { p -> if (p != null) { p.placeRelative(0, y); y += p.height } }
+    }
+}
+
+/** The last line of a piece with the [time] of the message at its end; where both have no room side by side, the time stands below it. A row with a Spacer between them had no room left for the time with large text: it was cut, or not there at all. */
+@Composable
+internal fun Timed(time: (@Composable () -> Unit)?, line: @Composable () -> Unit) {
+    if (time == null) return line()
+    Layout({ Box { line() }; Box { time() } }, Modifier.fillMaxWidth()) { m, k ->
+        val loose = k.copy(minWidth = 0, minHeight = 0)
+        val end = m[1].measure(loose); val own = m[0].measure(loose); val both = own.width + 10.dp.roundToPx() + end.width
+        val same = both <= k.maxWidth
+        val w = maxOf(k.minWidth, if (same) both else maxOf(own.width, end.width)); val h = if (same) maxOf(own.height, end.height) else own.height + end.height
+        layout(w, h) { own.placeRelative(0, if (same) (h - own.height) / 2 else 0); end.placeRelative(w - end.width, if (same) (h - end.height) / 2 else own.height) }
+    }
+}
 
 private val WEB = Regex("""\bhttps?://[^\s<>"]+[^\s<>".,;:!?)\]}']""", RegexOption.IGNORE_CASE)
 fun links(text: String) = WEB.findAll(text)
@@ -331,6 +385,8 @@ fun links(text: String) = WEB.findAll(text)
 private fun form(sign: String) = Regex("""(?<![\p{L}\p{N}$sign])$sign(?=\S)[^$sign\n]+(?<=\S)$sign(?![\p{L}\p{N}$sign])""")
 private val FORMS = listOf(form("""\*""") to SpanStyle(fontWeight = FontWeight.Bold), form("_") to SpanStyle(fontStyle = FontStyle.Italic), form("~") to SpanStyle(textDecoration = TextDecoration.LineThrough), form("`") to SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
 private val HIDDEN = SpanStyle(Color.Transparent, 0.sp)
+/** Where a text is bold, slanted, struck or code, never inside one of its addresses ([web]). A long text can hold thousands of each: it is read through once for the addresses, not once for every bold word. */
+internal fun forms(text: String, web: List<IntRange>): List<Pair<IntRange, SpanStyle>> = FORMS.flatMap { (form, look) -> form.findAll(text).map { it.range to look }.filter { (r, _) -> web.none { it.first < r.last && r.first < it.last } } }
 
 /** The text of a message with its links and mentions; time and state sit at the end of the last line. */
 @Composable
@@ -340,41 +396,50 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
     val kept = t.kept
     val strong = if (mine && kept == null) Ui.c.onBubbleOut else Ui.dye.solid
     val struck by androidx.compose.animation.core.animateFloatAsState(if (kept != null && x.done(t.me)) 1f else 0f, tween(if (Ui.still) 0 else 420), label = "struck")
-    val shown = remember(text, mentions, strong) {
+    val sought = LocalSought.current
+    val here = sought?.at == x.message.guid
+    val marks = remember(text, sought?.words) { if (sought == null || italic) emptyList() else found(text, sought.words) }
+    val shown = remember(text, mentions, strong, marks, here) {
         buildAnnotatedString {
             var at = 0
-            for (l in links(text)) {
+            val web = links(text).toList(); val taken = web.map { it.range }
+            for (l in web) {
                 append(text.substring(at, l.range.first))
-                withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(strong, textDecoration = TextDecoration.Underline)))) { append(l.value) }
+                withLink(LinkAnnotation.Url(l.value, TextLinkStyles(SpanStyle(if (marks.isEmpty()) strong else Color.Unspecified, textDecoration = TextDecoration.Underline)))) { append(l.value) } // a mark brings its own letters
+                if (marks.isNotEmpty()) addStyle(SpanStyle(strong), l.range.first, l.range.last + 1)
                 at = l.range.last + 1
             }
             append(text.substring(at))
             mentions.filter { it.from in 0 until it.to && it.to <= text.length }.forEach { addStyle(SpanStyle(strong, fontWeight = FontWeight.Bold), it.from, it.to) }
-            for ((form, look) in FORMS) form.findAll(text).forEach { f ->
-                if (links(text).any { it.range.first < f.range.last && f.range.first < it.range.last }) return@forEach // never inside an address
-                addStyle(look, f.range.first + 1, f.range.last)
-                addStyle(HIDDEN, f.range.first, f.range.first + 1); addStyle(HIDDEN, f.range.last, f.range.last + 1)
-            }
+            for ((f, look) in forms(text, taken)) { addStyle(look, f.first + 1, f.last); addStyle(HIDDEN, f.first, f.first + 1); addStyle(HIDDEN, f.last, f.last + 1) }
             if (kept != null) {
                 val head = text.indexOf('\n') // the first line of a longer note is its name
                 if (head in 1..60 && text.length > head + 1) addStyle(SpanStyle(fontWeight = FontWeight(680)), 0, head)
-                Notes.TAG.findAll(text).forEach { g -> if (links(text).none { it.range.first <= g.range.first && g.range.last <= it.range.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(strong, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
+                Notes.TAG.findAll(text).forEach { g -> if (taken.none { it.first <= g.range.first && g.range.last <= it.last }) addLink(LinkAnnotation.Clickable(g.value, TextLinkStyles(SpanStyle(if (marks.isEmpty()) strong else Color.Unspecified, fontWeight = FontWeight(620)))) { kept.onTag(g.value.drop(1).lowercase()) }, g.range.first, g.range.last + 1) }
             }
             if (text.any { it in '\u0B80'..'\u0BFF' }) addStyle(SpanStyle(localeList = LocaleList("ta")), 0, text.length)
+            for (r in marks) addStyle(SpanStyle(MARK_INK, background = if (here) MARK_HERE else MARK), r.first, r.last + 1)
         }
     }
     val onlyEmoji = !italic && remember(text) { text.length <= 24 && text.isNotBlank() && text.none { it.isLetterOrDigit() || it in '!'..'/' || it in ':'..'@' } && android.icu.text.BreakIterator.getCharacterInstance().run { setText(text.trim()); var n = 0; while (next() != android.icu.text.BreakIterator.DONE) n++; n <= 3 } }
     var lines by remember { mutableStateOf<TextLayoutResult?>(null) }
     var whole by remember { mutableStateOf(false) }
+    // The search stands here: the found word itself comes into view, also in a message longer than the screen, or folded.
+    val view = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(here, marks, whole, lines?.size) {
+        val r = lines; val at = marks.firstOrNull()?.first
+        if (!here || at == null || r == null || r.layoutInput.text.text != text) return@LaunchedEffect
+        if (!whole && r.hasVisualOverflow && at >= r.getLineEnd(r.lineCount - 1, true)) whole = true else view.bringIntoView(r.getBoundingBox(at).inflate(48f))
+    }
     Layout({
-        Text(shown, Modifier.clearAndSetSemantics { }.drawWithContent { // a thread through what is done
+        Text(shown, Modifier.bringIntoViewRequester(view).clearAndSetSemantics { }.drawWithContent { // a thread through what is done
             drawContent()
             val r = lines
             if (struck > 0f && r != null) for (i in 0 until r.lineCount) { val k = (struck * r.lineCount - i).coerceIn(0f, 1f); val a = r.getLineLeft(i); val z = r.getLineRight(i); val y = r.getLineTop(i) + (r.getLineBottom(i) - r.getLineTop(i)) * 0.54f; if (k > 0f && z > a) drawLine(c.text2, Offset(a, y), Offset(a + (z - a) * k, y), 1.6.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round) }
         }, color = if (italic) (if (mine) c.bubbleOutMeta else c.text2) else Color.Unspecified,
             style = (if (onlyEmoji) Type.display else Type.bubble).forText(text).written().let { if (italic) it.copy(fontStyle = FontStyle.Italic) else it }, maxLines = if (whole) Int.MAX_VALUE else 24, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { lines = it })
         Meta(x, t)
-    }, Modifier.padding(start = 14.dp, end = 13.dp, top = 9.dp, bottom = 9.dp)) { m, k ->
+    }, Modifier.layoutId(TIMED).padding(start = 14.dp, end = 13.dp, top = 9.dp, bottom = 9.dp)) { m, k ->
         val body = m[0].measure(k.copy(minWidth = 0, minHeight = 0))
         val meta = m[1].measure(k.copy(minWidth = 0, minHeight = 0))
         val gap = 10.dp.roundToPx()
@@ -392,7 +457,7 @@ private fun Words(text: String, x: MessageItem, t: Thread, mentions: List<Mentio
 private fun Meta(x: MessageItem, t: Thread, modifier: Modifier = Modifier, over: Boolean = false, page: Boolean = false) {
     val m = x.message
     val color = if (over) Color.White else if (m.mine && !page) Ui.c.bubbleOutMeta else Ui.c.text2
-    Row(modifier.clearAndSetSemantics { }, Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
+    Row(modifier.clearAndSetSemantics { testTag = "time" }, Arrangement.spacedBy(4.dp, Alignment.End), Alignment.CenterVertically) {
         if (m.starred) Glyph(R.drawable.ic_star_fill, size = 12.dp, tint = color)
         if (m.pinned > 0) Glyph(R.drawable.ic_push_pin_fill, size = 12.dp, tint = color)
         if (m.timer > 0) Glyph(R.drawable.ic_timer, size = 13.dp, tint = color)
@@ -444,12 +509,12 @@ private fun Modifier.onHold(go: () -> Unit): Modifier {
 }
 
 @Composable
-fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modifier = Modifier, onClick: ((String) -> Unit)? = null) {
+fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modifier = Modifier, full: Boolean = false, onClick: ((String) -> Unit)? = null) {
     val c = Ui.c
     val rule = if (mine) c.bubbleOutMeta else senderColor(q.who)
     Row(modifier.clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)).then(if (onClick != null) Modifier.clickable { onClick(q.id) } else Modifier).height(IntrinsicSize.Min)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
-        Column(Modifier.weight(1f, false).padding(horizontal = 8.dp, vertical = 5.dp)) {
+        Column(Modifier.weight(1f, full).padding(horizontal = 8.dp, vertical = 5.dp)) {
             Say(name(q.who), Type.captionBold, color = if (mine) c.onBubbleOut else rule, lines = 1)
             Say(q.text.replace('\n', ' ').ifEmpty { when (q.kind) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> "Message"; else -> "Document" } }, Type.bodySmall, color = if (mine) c.bubbleOutMeta else c.text2, lines = 1)
         }
@@ -460,7 +525,7 @@ fun QuoteBlock(q: Quote, mine: Boolean, name: (String) -> String, modifier: Modi
 @Composable
 private fun LinkPiece(l: LinkCard, mine: Boolean) {
     val c = LocalContext.current
-    Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
+    Column(Modifier.asCard().padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().clip(Shape.quote).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f))
         .clickable { if (l.url.startsWith("https://", true) || l.url.startsWith("http://", true)) runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l.url))) } }.padding(10.dp)) { // a web page, nothing else
         LinkPicture(l, Modifier.padding(bottom = 8.dp))
         Say(android.net.Uri.parse(l.url).host.orEmpty(), Type.caption, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2, lines = 1)
@@ -527,7 +592,7 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
         if (f.kind == FileKind.VIDEO) Text(length(f.millis), Modifier.align(Alignment.TopStart).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, style = Type.meta)
         if (i == 3 && all.size > 4) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) { Text("+${all.size - 4}", color = Color.White, style = Type.headline) }
     }
-    Box(Modifier.padding(4.dp)) {
+    Box(Modifier.layoutId(FRAME).padding(4.dp)) {
         if (shown.size == 1) { val f = shown[0]; val r = if (f.width > 0 && f.height > 0) (f.width.toFloat() / f.height).coerceIn(0.56f, 1.9f) else 1.3f; one(f, 0, Modifier.width(if (r >= 1) 280.dp else (330 * r).dp).aspectRatio(r)) }
         else Column(Modifier.width(280.dp), Arrangement.spacedBy(3.dp)) { shown.chunked(2).forEachIndexed { row, two -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { two.forEachIndexed { i, f -> one(f, row * 2 + i, Modifier.weight(1f).aspectRatio(if (two.size == 1) 2f else 1f)) } } } }
         if (bare) Meta(x, t, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 2.dp), over = true)
@@ -536,35 +601,35 @@ private fun Pictures(x: MessageItem, all: List<FileRow>, t: Thread, bare: Boolea
 
 /** A photo or video that can be opened once. */
 @Composable
-private fun OncePiece(x: MessageItem, f: FileRow, t: Thread) {
+private fun OncePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
     val open = !x.message.mine && !f.opened && f.state != FileState.GONE
-    Row(Modifier.then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.asCard().then(if (open) Modifier.clickable { t.onFile(x, f) } else Modifier).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp), Alignment.Center) { if (open && f.state != FileState.READY && f.state != FileState.REMOTE) Loading(f, false, LocalTint()) else Glyph(if (open || x.message.mine) R.drawable.ic_looks_one else R.drawable.ic_visibility_off) }
-        Column { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) }
+        Column(Modifier.weight(1f)) { Say(if (f.kind == FileKind.VIDEO) "Video" else "Photo", Type.titleSmall); Timed(time) { Say(if (x.message.mine) (if (f.opened) "Opened" else "Can be opened once") else if (open) "Tap to open once" else "Opened", Type.bodySmall, color = quiet) } }
     }
 }
 
 @Composable private fun LocalTint() = androidx.compose.material3.LocalContentColor.current
 
 @Composable
-private fun FilePiece(x: MessageItem, f: FileRow, t: Thread) {
+private fun FilePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val c = LocalContext.current
     val mine = x.message.mine
-    Row(Modifier.clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.asCard().clickable(onClickLabel = "Open") { t.onFile(x, f) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(Shape.s).background(if (mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) {
             val busy = mine && x.message.state == SendState.WAITING
             if (f.state != FileState.READY || busy) Loading(f, busy, LocalTint()) else Glyph(R.drawable.ic_description)
         }
-        Column(Modifier.weight(1f, false)) {
+        Column(Modifier.weight(1f)) {
             Say(f.name.ifEmpty { "Document" }, Type.titleSmall, lines = 2)
-            Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2)
+            Timed(time) { Say(listOf(f.name.substringAfterLast('.', "").uppercase(), size(c, f.size), when (f.state) { FileState.ASKED -> FILE_ASKED; FileState.GONE -> FILE_GONE; else -> "" }).filter { it.isNotEmpty() }.joinToString(" · "), Type.bodySmall, color = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
         }
     }
 }
 
 @Composable
-private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
+private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread, time: (@Composable () -> Unit)?) {
     val a = LocalActs.current
     val c = Ui.c
     val mine = x.message.mine
@@ -584,7 +649,7 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
     fun hear(language: String? = null) { if (!busy && (text == null || language != null)) { busy = true; a.run { try { tongue = language ?: graph.assistant.tongue(f); text = graph.assistant.transcribe(f, language).orEmpty() } finally { busy = false } } } }
     LaunchedEffect(f.id, f.state) { if (f.state == FileState.READY) a.graph.voice.measure(a.engine, f) }
     LaunchedEffect(s.transcripts, f.state) { if (s.transcripts && can && f.state == FileState.READY && f.kind == FileKind.VOICE) hear() }
-    Column(Modifier.width(262.dp).padding(start = 10.dp, end = 12.dp, top = 8.dp)) {
+    Column(Modifier.asCard().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = if (time != null) 2.dp else 0.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             val ink = if (mine) c.bubbleOut else Ui.dye.onSolid
             val left = if (long > 0) 1f - (at ?: 0L).toFloat() / long else 1f
@@ -597,21 +662,20 @@ private fun VoicePiece(x: MessageItem, f: FileRow, t: Thread) {
                 YarnLine(f.wave, long, at, on?.playing == true, on?.speed ?: 1f, if (mine) c.onBubbleOut else c.text, if (mine) c.bubbleOut else Ui.dye.tint, lead = f.kind == FileKind.VOICE || f.name.isEmpty()) { share -> a.graph.voice.seek(f, share) }
             }
         }
-        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Timed(if (text == null) time else null) { Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(if (at != null && at > 0) "${length(at)} / ${length(long)}" else length(long), color = quiet, style = Type.meta)
             if (on != null) Text(when (on.speed) { 1f -> "1×"; 1.5f -> "1.5×"; else -> "2×" }, Modifier.clip(Shape.full).clickable(onClickLabel = "Speed") { a.graph.voice.faster() }.padding(horizontal = 8.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
             if (on?.ear == true) Glyph(R.drawable.ic_phone, size = 16.dp, tint = quiet, label = "Through the earpiece")
             if (can && f.kind == FileKind.VOICE && f.state == FileState.READY && text == null) Text(if (busy) "Listening…" else "Show text", Modifier.clip(Shape.full).clickable { hear() }.padding(horizontal = 6.dp, vertical = 6.dp), color = strong, style = Type.captionBold)
-            Spacer(Modifier.weight(1f))
-        }
+        } }
         text?.let {
             Say(it.ifEmpty { "Nothing could be understood." }, Type.bodySmall)
             if (it.isNotEmpty()) Say("Transcript may contain mistakes", Type.caption, color = quiet)
-            Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Timed(time) { Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (busy) Text("Listening…", Modifier.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
                 else for ((code, word) in listOf("en" to "In English", "ta" to "In Tamil")) if (code != tongue)
                     Text(word, Modifier.clip(Shape.full).clickable(role = Role.Button, onClickLabel = "Listen again") { hear(code) }.padding(horizontal = 6.dp, vertical = 8.dp), color = strong, style = Type.captionBold)
-            }
+            } }
         }
     }
 }
@@ -628,10 +692,10 @@ internal fun counted(p: Poll, all: List<app.relay.core.Ballot>): Map<String, Lis
 private fun CallPiece(x: MessageItem, t: Thread) {
     val n = remember(x.message.extra) { json.decodeFromString(CallNote.serializer(), x.message.extra) }
     val missed = !x.message.mine && n.end == CallEnd.MISSED
-    Row(Modifier.clickable(onClickLabel = "Call back") { t.onCall(n.video) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.asCard().clickable(onClickLabel = "Call back") { t.onCall(n.video) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).clip(Shape.full).background(if (x.message.mine) Ui.c.onBubbleOut.copy(alpha = 0.12f) else Ui.c.surface.copy(alpha = 0.7f)), Alignment.Center) { Glyph(if (n.video) R.drawable.ic_videocam else R.drawable.ic_call, size = 20.dp, tint = if (missed) Ui.c.danger else LocalTint()) }
-        Column(Modifier.weight(1f, false)) { Say(callWords(n, x.message.mine), Type.titleSmall); Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
-        Text(clock(LocalContext.current, x.message.at), Modifier.align(Alignment.Bottom), color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
+        Column(Modifier.weight(1f)) { Say(callWords(n, x.message.mine), Type.titleSmall); Say(if (n.millis > 0) length(n.millis) else "Tap to call", Type.bodySmall, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2) }
+        Text(clock(LocalContext.current, x.message.at), Modifier.align(Alignment.Bottom).semantics { testTag = "time" }, color = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2, style = Type.meta)
     }
 }
 
@@ -647,19 +711,18 @@ private fun PlacePiece(x: MessageItem, t: Thread) {
     val quiet = if (mine) Ui.c.bubbleOutMeta else Ui.c.text2
     val strong = if (mine) Ui.c.onBubbleOut else Ui.dye.solid
     fun see() = nav.go(Page.SeePlace(x.message.guid))
-    Column(Modifier.width(272.dp).padding(6.dp)) {
+    Column(Modifier.asCard().padding(6.dp)) {
         if (p.map.isNotEmpty()) MapPicture(p, Modifier.fillMaxWidth().height(136.dp).clip(Shape.m), live) { see() }
         Row(Modifier.fillMaxWidth().clip(Shape.s).clickable(onClickLabel = "Open the map") { see() }.padding(horizontal = 6.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp), Alignment.Center) { if (live) Rings(Modifier.fillMaxSize(), inner = 10.dp, count = 3, color = LocalTint()); Glyph(R.drawable.ic_location_on, size = 24.dp) }
             Column(Modifier.weight(1f)) {
                 Say(p.label.ifEmpty { if (p.until > 0) "Live location" else "Location" }, Type.titleSmall)
-                Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; p.map.isNotEmpty() -> "Chosen on the map"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet)
+                Timed(if (mine && live) null else ({ Meta(x, t) })) { Say(when { live -> placeAge(now, maxOf(x.message.edited, x.message.at))?.let { "$it · until ${clock(c, p.until)}" } ?: "Until ${clock(c, p.until)}"; p.until > 0 -> "Sharing has ended"; p.accuracy > 0 -> "Within ${p.accuracy.roundToInt()} m"; p.map.isNotEmpty() -> "Chosen on the map"; else -> "%.5f, %.5f".format(java.util.Locale.ROOT, p.lat, p.lon) }, Type.bodySmall, color = quiet) }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (mine && live) Text("Stop sharing", Modifier.clip(Shape.full).clickable { a.run { PlaceService.stop(c, x.message.guid) } }.padding(vertical = 10.dp), color = strong, style = Type.label)
-            Spacer(Modifier.weight(1f)); Meta(x, t)
-        }
+        if (mine && live) Box(Modifier.padding(horizontal = 6.dp)) { Timed({ Meta(x, t) }) {
+            Text("Stop sharing", Modifier.clip(Shape.full).clickable { a.run { PlaceService.stop(c, x.message.guid) } }.padding(vertical = 10.dp), color = strong, style = Type.label)
+        } }
     }
 }
 
@@ -676,7 +739,7 @@ private fun PollPiece(x: MessageItem, t: Thread) {
     val my = votes[t.me].orEmpty()
     val people = votes.count { it.value.isNotEmpty() }
     var who by remember { mutableStateOf(false) }
-    Column(Modifier.width(280.dp).padding(12.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.asCard().padding(12.dp), Arrangement.spacedBy(6.dp)) {
         Say(p.question, Type.titleSmall)
         Say(if (p.closed) "Closed" else if (p.many) "Choose one or more" else "Choose one", Type.caption, color = quiet)
         p.options.forEachIndexed { i, o ->
@@ -690,11 +753,10 @@ private fun PollPiece(x: MessageItem, t: Thread) {
                 Box(Modifier.padding(start = 28.dp, top = 4.dp).fillMaxWidth().height(4.dp).clip(Shape.full).background(quiet.copy(alpha = 0.25f))) { if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / people.coerceAtLeast(1)).height(4.dp).clip(Shape.full).background(if (mine) Ui.c.onBubbleOut else Ui.dye.solid)) }
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Timed({ Meta(x, t) }) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (people == 0) "No votes yet" else plural(people, "vote"), Modifier.clip(Shape.full).then(if (people > 0) Modifier.clickable { who = true } else Modifier).padding(vertical = 6.dp), color = if (people == 0) quiet else if (mine) Ui.c.onBubbleOut else Ui.dye.solid, style = Type.captionBold)
             if (mine && !p.closed) Text("Close", Modifier.clip(Shape.full).clickable(onClickLabel = "Close the poll") { closing = true }.border(1.2.dp, quiet.copy(alpha = 0.6f), Shape.full).padding(horizontal = 12.dp, vertical = 5.dp), color = Ui.c.onBubbleOut, style = Type.captionBold)
-            Spacer(Modifier.weight(1f)); Meta(x, t)
-        }
+        } }
     }
     if (who) Sheet({ who = false }) {
         Say(p.question, Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -710,10 +772,10 @@ private fun ListPiece(x: MessageItem, t: Thread) {
     val list by remember(id) { a.dao.listFlow(id) }.collectAsStateWithLifecycle(null)
     val items by remember(id) { a.dao.itemsFlow(id) }.collectAsStateWithLifecycle(emptyList())
     val quiet = if (x.message.mine) Ui.c.bubbleOutMeta else Ui.c.text2
-    Column(Modifier.width(262.dp).clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.asCard().clickable(onClickLabel = "Open the list") { nav.go(Page.OneList(id)) }.padding(12.dp), Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(kindIcon(list?.kind ?: 0), size = 20.dp); Say(list?.title ?: x.message.body, Type.titleSmall, Modifier.weight(1f)) }
         items.filter { !it.done }.take(4).forEach { Say("•  ${it.text}", Type.bodySmall, lines = 1) }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, Modifier.weight(1f), quiet); Meta(x, t) }
+        Timed({ Meta(x, t) }) { Say(if (list?.gone == true) "Removed" else if (items.isEmpty()) "Empty. Tap to add" else "${items.count { it.done }} of ${items.size} done", Type.caption, color = quiet) }
     }
 }
 

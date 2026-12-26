@@ -1,16 +1,44 @@
 """Lock with an own code, simulated finger, sounds, scores: on the installed app. python new.py STEP..."""
 import sys, time, re
 import emu
-from emu import sh, adb, see, tap, back, shot, words, find, nodes, crashes, write
+from emu import sh, adb, see, tap, tapif, back, shot, words, find, nodes, crashes, write
 import e2e
 from e2e import A, B, home, front, maybe
-from games import play, at, hints, invite, word, keys
+from games import play, at, hints, invite, word, keys, start_game, thread
 
 CODE = '258025'
 def digits(c):
     k = {n[0]: n[3] for n in nodes() if n[0] and n[0] in '0123456789'}
     for d in c: at(k[d]); time.sleep(.12)
     tap('Continue', exact=True); time.sleep(1.6)
+def seek():
+    sh('settings put global heads_up_notifications_enabled 0') # both apps are on this one phone: the other's news would drop down over the buttons
+    try: _seek()
+    finally: sh('settings put global heads_up_notifications_enabled 1', ok=False)
+def _seek():
+    """A word is looked for in a chat, with the keyboard on the glass; then the way to a day. The found message has to stand between the bar and the keyboard."""
+    lines = ['The harbour is quiet today'] + [f'Something else, number {k}' for k in range(1, 9)] + ['Boats left the harbour at noon'] + [f'And more of it, number {k}' for k in range(1, 9)]
+    home(A); tap('Contact', exact=True); time.sleep(1.2)
+    for l in lines: write('Message', l); tap('Send', exact=True); time.sleep(.5)
+    e2e.hide(); tap('More', exact=True); time.sleep(.6); tap('Search in this chat', exact=True); time.sleep(1); write('Search in this chat', 'harbour'); see('1 of 2', 15); time.sleep(1.5); shot('seek-typed')
+    n = see('Boats left the harbour at noon', 10); low = 0.62 * emu.high(); print('found at', n[3], 'of', emu.high()); assert n[3][3] < low, f'the keyboard may lie over it: {n[3]}'
+    sh('input keyevent 66'); time.sleep(2); shot('seek-key'); see('1 of 2', 5); see('Boats left the harbour at noon', 5) # the search key puts the keyboard away and stays
+    tap('Older', exact=True); see('2 of 2', 10); time.sleep(1.2); see('The harbour is quiet today', 5); shot('seek-older')
+    tap('Go to a date', exact=True); see('The very first message', 10); time.sleep(1.2); shot('seek-day'); tap('Year', exact=True); time.sleep(.8); shot('seek-year'); tap('Month', exact=True); time.sleep(.8); shot('seek-month')
+    y = time.strftime('%B %Y', time.localtime()); tap(sh('date "+%B %Y"').strip() or y, exact=True); time.sleep(2); shot('seek-arrived')
+    back(); time.sleep(.8); shot('seek-over'); see('More', 5, True)
+    home(A); tap('Search', exact=True); time.sleep(.8); write('Search chats and messages', 'harbour'); see('The harbour is quiet today', 15); e2e.hide(); time.sleep(.8); shot('seek-common'); tap('The harbour is quiet today'); see('2 of 2', 15); time.sleep(1.2); shot('seek-from-common')
+    back(); time.sleep(1); shot('seek-back'); see('Boats left the harbour at noon', 5)
+def clock():
+    """The turn timer against the computer: a ring that counts down; the time runs out once, the app moves and says so."""
+    play(A); e2e.down('Beadfall'); tap('Beadfall'); time.sleep(1); tap('Play against the app'); time.sleep(2.5); e2e.down('Turn timer'); time.sleep(.6)
+    n = [x for x in nodes() if x[0] == 'Turn timer'][-1]; at(n[3]); time.sleep(1.5); e2e.down('10 s'); tap('10 s', exact=True); time.sleep(1); shot('clock-lobby'); start_game(); see('Your turn, 10 seconds', 20)
+    end = time.time() + 14; k = 0
+    while time.time() < end: shot(f'clock-{k}'); k += 1; time.sleep(.7)
+    end = time.time() + 20 # one move by the app, or, on a slow machine, three of them already: then it plays on until the person comes back
+    while not find('The app played for you') and not find('The app plays for you'): assert time.time() < end, f'nobody says that the app moved: {words()}'
+    shot('clock-played'); tapif('Go on myself')
+    see('Your turn, 10 seconds', 20); thread(4); time.sleep(.3); shot('clock-computer'); time.sleep(2); shot('clock-again')
 def typing():
     """Are letters lost while typing fast? The same words, typed by the same means, into a field of the app and into one of Android itself."""
     def field(): return next((n for n in nodes() if 'EditText' in (n[4] or '')), None)

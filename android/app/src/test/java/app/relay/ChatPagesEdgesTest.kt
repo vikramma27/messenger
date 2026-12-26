@@ -22,10 +22,13 @@ import app.relay.core.Relay
 import app.relay.core.Reminder
 import app.relay.core.befriend
 import app.relay.core.join
+import app.relay.core.online
 import app.relay.core.until
 import app.relay.ui.Page
 import app.relay.ui.Wallcloth
 import app.relay.ui.Walls
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,6 +130,28 @@ class ChatPagesEdgesTest {
         assertTrue("tomorrow at half past nine", kotlin.math.abs(at - tomorrow.timeInMillis) < 1_000)
         rule.gone("Missed")
         rule.waitUntil(10_000) { shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at } }
+    }
+
+    /** A page asks for a plan and is gone before its work is taken up again: the next plan still gets its turn. It waited for ever, and no reminder was set any more. */
+    @Test fun aPlanWhosePageIsGoneHoldsNobodyUp() {
+        val at = System.currentTimeMillis() + 30 * 60_000L
+        rule.work { e.tx { put(Reminder(text = "Call the Host", at = at)) } }
+        // what a page starts goes on only when its own thread takes it up; this one takes up the beginning and then nothing any more
+        val taken = java.util.concurrent.atomic.AtomicInteger()
+        val gone = object : kotlinx.coroutines.CoroutineDispatcher() { override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { if (taken.getAndIncrement() == 0) block.run() } }
+        kotlinx.coroutines.CoroutineScope(gone).launch { app.relay.work.Timers.plan(bench, e) }
+        assertEquals("the next one has its turn", true, rule.work { kotlinx.coroutines.withTimeoutOrNull(8_000) { app.relay.work.Timers.plan(bench, e); true } })
+        assertTrue(shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.any { it.triggerAtMs == at })
+    }
+
+    /** Many changes at once: the alarm that stays is the one for what is planned now, never an older look at the list. */
+    @Test fun theAlarmIsAlwaysThatOfTheNextReminder() {
+        val from = System.currentTimeMillis() + 40 * 60_000L
+        rule.work { kotlinx.coroutines.coroutineScope { repeat(24) { k -> launch(kotlinx.coroutines.Dispatchers.IO) {
+            e.tx { put(Reminder(text = "Number $k", at = from - k * 60_000L)) }; app.relay.work.Timers.plan(bench, e)
+        } } } }
+        assertEquals(from - 23 * 60_000L, rule.work { e.tx { nextReminder() } })
+        assertEquals("the first of them wakes the phone", listOf(from - 23 * 60_000L), shadowOf(bench.getSystemService(AlarmManager::class.java)).scheduledAlarms.map { it.triggerAtMs }.filter { it in from - 60 * 60_000L..from })
     }
 
     @Test fun whatWasTypedForAListComesBackWhenItCannotGo() {
@@ -235,6 +260,48 @@ class ChatPagesEdgesTest {
         assertTrue("it is not said to be done", why.isFailure)
         assertEquals("the old photos are whole", before, dir.listFiles()!!.filter { it.isFile }.associate { it.name to it.readBytes().toList() })
         assertNotNull(rule.work { walls.photo(other.id) })
+    }
+
+    /** Everything that was shared in a chat, by its kind, reached from the chat; each leads to what it is, or back to where it was said. */
+    @Test fun whatWasSharedIsFoundByItsKind() {
+        val third = rule.work { relay.join("Guest", "guest_one").also { befriend(bench.phone, it) } }
+        try {
+            val sent = rule.work {
+                val m = other.e.media; val photo = m.prepare(FileKind.IMAGE, "image/jpeg", "boat.jpg", 320, 480) { it.write(jpg()) }
+                val plan = m.prepare(FileKind.FILE, "text/plain", "harbour plan.txt") { it.write("North quay".encodeToByteArray()) }
+                val voice = m.prepare(FileKind.VOICE, "audio/ogg", millis = 7_000) { it.write(ByteArray(900) { 1 }) }
+                val all = listOf(other.e.chats.send(me, "", listOf(photo)), other.e.chats.send(me, "", listOf(plan)), other.e.chats.send(me, "", listOf(voice)), other.e.chats.send(me, "Look at https://example.com/timetable first"))
+                val theirs = third.e.chats.send(me, "", listOf(third.e.media.prepare(FileKind.FILE, "text/plain", "other plan.txt") { it.write("South quay".encodeToByteArray()) }))
+                until("all of it is here") { (all + theirs).all { e.dao.message(it) != null } }; all
+            }
+            talk(); rule.tap("More"); rule.tap("Photos, files and links")
+            rule.see("Shared here"); rule.see("Photo, ")
+            rule.tap("Documents"); rule.see("harbour plan.txt"); assertFalse("the photo is not among them", "Photo, " in rule.words()); assertFalse("of another chat", "other plan.txt" in rule.words())
+            rule.tap("Voice"); rule.see("Voice message"); rule.see("0:07"); rule.gone("harbour plan.txt")
+            rule.tap("Links"); rule.see("example.com/timetable"); rule.shot("gallery-links-full")
+            rule.tap("Show in chat")
+            assertEquals("back to the message with it", Page.Talk(other.id, sent.last()), rule.activity.nav!!.stack.last())
+            go(Page.Gallery(null)); rule.tap("Documents"); rule.see("harbour plan.txt"); rule.see("other plan.txt") // from the settings: of all chats
+            go(Page.Gallery(other.id)); rule.tap("Photo, "); rule.see("Photo") // and a photo opens large
+            assertTrue("${rule.activity.nav!!.stack.last()}", rule.activity.nav!!.stack.last() is Page.Viewer)
+        } finally { third.close() }
+    }
+
+    /** Taken off the account on another phone: it is said, the chats stay readable, and nothing pretends to be connected. */
+    @Test fun aPhoneThatWasSignedOutSaysSoAndKeepsItsChats() {
+        hears("The cake is in the kitchen")
+        val tablet = Phone("Tablet")
+        try {
+            rule.work {
+                val code = e.account.openLink()
+                val joining = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async { tablet.e.account.link(code) {} }
+                e.account.admit(code, e.account.awaitNewcomer(code)!!, history = true); joining.await(); tablet.online()
+                tablet.e.account.removeDevice(e.me.value!!.device)
+            }
+            rule.see("This phone was signed out on"); rule.see("Link it again"); rule.shot("signed-out")
+            rule.tap("Read the chats here")
+            rule.see("Contact"); rule.tap("Contact"); rule.see("The cake is in the kitchen")
+        } finally { tablet.close() }
     }
 
     private suspend fun quiet() = kotlinx.coroutines.delay(700)

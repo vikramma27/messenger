@@ -1,7 +1,8 @@
 // Game rooms. Every state change happens here, is saved before it is announced, and reaches
 // each player as their own view. Computer moves and timeouts run from one alarm, never a timer.
-import { Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
+import { FOUR, FOUR_ALONE, Kinds, newGame, restoreGame, type Game, type GameEvent, type Kind, type RNG } from "./games/index.ts";
 import { GameError } from "./games/types.ts";
+import { DRAFTS } from "./games/words4.ts";
 import { bad, conflict, errNotFound, Fail } from "./errors.ts";
 import { randomId, equalBytes, utf8 } from "./util.ts";
 import type { Obj } from "./body.ts";
@@ -31,10 +32,20 @@ export interface Seat {
   again?: boolean;
   /** The key of this person's last move: the same move sent twice (a lost answer, a second tap) counts once. Never shown. */
   last?: string;
+  /** This person's app has said that it knows Hushword with four words. Without it the table plays the one word that every app knows. */
+  four?: boolean;
+  /** This person's app also knows them for one person alone. */
+  alone?: boolean;
 }
 
-/** Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes. */
-const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], flick: [-1, 32767], needle: [-1, 83] };
+/** Whether four words are played with these seats: everybody's app must know them, and for one alone it must know that too. */
+const knowFour = (seats: readonly Seat[]): boolean => (seats.length === 1 ? !!seats[0]!.four && !!seats[0]!.alone : seats.every((x) => x.bot || x.four));
+
+/**
+ * Fleeting signals between the phones at a table: what each one is, and the numbers it may carry. Nothing else passes.
+ * draft, only while four words are played: the letters this person is typing, and at which word; -1 asks the others for theirs.
+ */
+const SIGNALS: Record<string, [number, number]> = { aim: [-1, 15], shake: [0, 1], hold: [-1, 63], typing: [0, 12], cheer: [0, 7], draft: [-1, DRAFTS], flick: [-1, 32767], needle: [-1, 83] };
 
 /** Whoever lets the timer run out so many times in a row is played for at once until they move again; nobody is thrown out. */
 const MISSES = 3;
@@ -84,7 +95,7 @@ export class Room {
   key = ""; // who they are
   nudged = 0; // how often they were nudged while waited for
   lastNudge = 0;
-  look = 0; // while the table itself is about to do something (two cards that differ fold back): when
+  look = 0; // while the table itself is about to do something (two cards that differ fold back, the next word begins): when
   begins = 0; // with a timer and everybody at the table: the first turn begins after a common count-in
   lastCall = 0; // when somebody was last called back to the table
   snap = "";
@@ -93,6 +104,8 @@ export class Room {
   gone = false;
   clock = 0; // seconds for a turn; 0: no timer at all, nobody is ever hurried
   twist = true; // helpers and a twist, or the plain rules; only for kinds that have both
+  four = true; // Hushword with two or more seats: four words, one after the other (the host may choose the one word instead)
+  play = ""; // the game that is played now when it is not the table's own kind (FOUR)
 
   seatOf(account: string): number {
     return this.seats.findIndex((s) => s.account === account && !s.left && account !== "");
@@ -140,10 +153,12 @@ export class Rooms {
         r.look = Number(o.look ?? 0);
         r.lastCall = Number(o.lastCall ?? 0);
         r.twist = o.twist !== false;
+        r.four = o.four !== false;
+        r.play = o.play === FOUR ? FOUR : "";
         // tables from before the timer: quick was a minute, the calm pace had none
         r.clock = typeof o.clock === "number" && CLOCKS.includes(o.clock) ? o.clock : o.quick === true ? 60 : 0;
         r.snap = typeof o.snapshot === "string" ? o.snapshot : "";
-        if (r.snap) r.game = restoreGame(r.kind, r.snap, cryptoRNG);
+        if (r.snap) r.game = restoreGame(r.play || r.kind, r.snap, cryptoRNG);
         this.m.set(r.id, r);
       } catch (e) {
         fault("skip unreadable game room", e);
@@ -175,6 +190,7 @@ export class Rooms {
         this.announce(r);
         continue;
       }
+      if (this.types(r, seat, now)) continue;
       if (this.settle(r, now)) continue;
       let ev: GameEvent[];
       try {
@@ -188,6 +204,30 @@ export class Rooms {
       } catch (e) {
         fault("save game", e);
       }
+    }
+  }
+
+  /**
+   * Where typing is seen, a computer player types before it sends: the phones that show the table get all its letters as one sign
+   * and let them appear one after the other. False: it has typed already, or nobody looks.
+   */
+  private types(r: Room, seat: number, now: number): boolean {
+    if (!r.seats[seat]!.bot || !r.game?.prepare) return false;
+    const looking = r.seats.filter((s) => s.account && !s.left && this.h.here(s.account, r.id));
+    if (looking.length === 0 || r.game.waiting!().every((i) => r.seats[i]!.bot)) return false;
+    try {
+      const value = r.game.prepare(seat);
+      if (value === null) return false;
+      for (const s of looking) this.h.pushLive(s.account!, r.id, { t: "live", id: r.id, seat, what: "draft", value });
+      r.snap = r.game.snapshot();
+      r.at[seat] = now + 5 * this.h.cfg.botDelayMs; // the phones show it letter by letter, at the pace of a hand
+      r.due = Math.min(...r.at.filter((t) => t > 0));
+      this.save(r);
+      this.h.wantAlarm(r.due);
+      return true;
+    } catch (e) {
+      fault("typing of a computer player", e, r.play || r.kind);
+      return false;
     }
   }
 
@@ -224,8 +264,9 @@ export class Rooms {
   }
 
   /**
-   * A fleeting signal from a seat (aim, shake, hold, typing, cheer, flick, needle): checked, passed to the others who have the table open,
-   * never stored. It carries one small number, never a card or a letter.
+   * A fleeting signal from a seat (aim, shake, hold, typing, cheer, draft, flick, needle): checked, passed to the others who have the table open,
+   * never stored. It carries one number, never a card or anything else that the others may not know: the letters of a draft are
+   * those the person types on rows that belong to both.
    */
   tell(account: string, id: string, what: string, value: unknown): void {
     const range = Object.hasOwn(SIGNALS, what) ? SIGNALS[what]! : null;
@@ -235,6 +276,14 @@ export class Rooms {
     const me = r.seatOf(account);
     if (me < 0) throw errNotFound();
     if (r.status !== "playing" && what !== "cheer") return;
+    if (what === "draft") {
+      if (r.play !== FOUR || !r.game) return;
+      // whoever comes (back) to the table also gets what a computer player is typing
+      if (value === -1) r.seats.forEach((s, seat) => {
+        const now = s.bot ? r.game!.typing?.(seat) ?? null : null;
+        if (now !== null) this.h.pushLive(account, id, { t: "live", id, seat, what, value: now });
+      });
+    }
     const frame = { t: "live", id, seat: me, what, value };
     for (const s of r.seats) if (s.account && !s.left && s.account !== account) this.h.pushLive(s.account, id, frame);
   }
@@ -297,7 +346,7 @@ export class Rooms {
       r.id,
       JSON.stringify({
         id: r.id, kind: r.kind, secret: r.secret, host: r.host, status: r.status, seats: r.seats, rev: r.rev,
-        updated: r.updated, due: r.due, twist: r.twist, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
+        updated: r.updated, due: r.due, twist: r.twist, four: r.four, play: r.play, clock: r.clock, quick: r.clock > 0, snapshot: r.snap,
         ends: r.ends, at: r.at, away: r.away, since: r.since, turns: r.turns, waits: r.waits, calls: r.calls, nudges: r.nudges, key: r.key, nudged: r.nudged, lastNudge: r.lastNudge, begins: r.begins, look: r.look, lastCall: r.lastCall,
       }),
     );
@@ -317,6 +366,8 @@ export class Rooms {
       }
     }
     const before = r.turns;
+    // Some moments are longer than the usual one: a whole word is looked at before the next begins.
+    if (r.look === 0 && r.status === "playing" && r.game?.settling?.()) r.look = Date.now() + (r.game.moments?.() ?? 1) * this.h.cfg.lookMs;
     this.schedule(r, acted);
     this.save(r);
     this.announce(r);
@@ -347,10 +398,11 @@ export class Rooms {
   }
 
   /**
-   * Arms the clocks of the seats that have to act. Computers move after a short while. A person has a timer only when the host
-   * switched it on and somebody else waits: its time starts after a moment in which the last move is shown, and a move that comes
-   * within a little grace after the end still counts. A person whose phone is away when the turn starts gets the time when it is
-   * back, or is played for after a while. Going away during the turn changes nothing: the service keeps the time, not the phone.
+   * Arms the clocks of the seats that have to act. Computers move after a short while. A person has a timer when the host
+   * switched it on, also alone with computers: its time starts after a moment in which the last move is shown, and a move that
+   * comes within a little grace after the end still counts. A person whose phone is away when the turn starts gets the time when
+   * it is back, or is played for after a while. Going away during the turn changes nothing: the service keeps the time, not the
+   * phone. Only alone with computers nobody waits: there the time stops while the phone is away, and nothing is played for them.
    * [acted]: the seat that just moved gets fresh time (in a turn game every step does); -2: nothing moved, every time stays.
    */
   private schedule(r: Room, acted = -1): void {
@@ -405,23 +457,27 @@ export class Rooms {
       const old = was.at[i] ?? 0;
       if (!person(i)) {
         // computers think for a while so that nobody feels hurried; once only they are left they finish quickly
-        r.at[i] = keep && old > 0 ? old : Math.max(now, r.begins) + (all && slow > 0 ? (cfg.botDelayMs * 15) / bots : cfg.botDelayMs + watch);
+        const next = Math.max(now, r.begins) + (all && slow > 0 ? (cfg.botDelayMs * (r.game.pace?.() ?? 15)) / bots : cfg.botDelayMs + watch);
+        r.at[i] = keep && old > 0 ? (slow > 0 ? old : Math.min(old, next)) : next;
         continue;
       }
-      if (r.clock === 0 || people < 2) continue; // no timer, or nobody waits: nobody is hurried
+      if (r.clock === 0) continue; // no timer: nobody is hurried
       if ((s.missed ?? 0) >= MISSES) {
+        // On common rows every guess of the app takes one from the others: while one of them plays, it leaves this person's alone.
+        if (r.game.shared && on.some((j) => j !== i && (r.seats[j]!.missed ?? 0) < MISSES)) continue;
         r.at[i] = keep && old > 0 ? old : now + cfg.botDelayMs + watch;
         continue;
       }
-      if (keep && (was.ends[i] ?? 0) > 0) {
+      const here = this.h.online(s.account ?? "");
+      if (keep && (was.ends[i] ?? 0) > 0 && (here || people >= 2)) {
         r.ends[i] = was.ends[i]!;
         r.at[i] = old;
         continue;
       }
-      if (!this.h.online(s.account ?? "")) {
+      if (!here) {
         const gone = keep && (was.away[i] ?? 0) > 0 ? was.away[i]! : now;
         r.away[i] = gone;
-        r.at[i] = gone + cfg.absentMs;
+        if (people >= 2) r.at[i] = gone + cfg.absentMs;
         continue;
       }
       r.ends[i] = Math.max(now, r.begins) + Math.max(cfg.clockAllowanceMs, watch) + r.clock * cfg.clockSecondMs;
@@ -457,18 +513,19 @@ export class Rooms {
     const k = kindOf(r.kind);
     const you = r.seatOf(account);
     const v: Record<string, unknown> = {
-      id: r.id, kind: r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
+      id: r.id, kind: r.play === FOUR && r.seats.length === 1 ? FOUR_ALONE : r.play || r.kind, secret: r.secret, host: r.seatOf(r.host), status: r.status, rev: r.rev,
       // played: how many turns in a row the app has played for this person, so that every phone can say it, also later
       // auto: the app plays for this person at once, until they are back (a touch of the table, or a move)
       seats: r.seats.map(({ missed, last: _, ...s }) => ({ ...s, online: !!s.bot || (!s.left && this.h.online(s.account ?? "")), ...(missed ? { played: missed } : {}), ...(r.clock > 0 && (missed ?? 0) >= MISSES ? { auto: true } : {}) })),
       you, minSeats: k.minSeats, maxSeats: k.maxSeats,
     };
     if (k.twist) v.twist = r.twist;
+    if (r.kind === "words") v.four = r.four; // what is played when the apps of all who sit here know it
     v.clock = r.clock;
     if (this.resting(r)) v.resting = true;
     // who has this table open right now, so that the others see who plays along live
     v.here = r.seats.flatMap((s, i) => (s.account && !s.left && this.h.here(s.account, r.id) ? [i] : []));
-    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then
+    if (r.look > 0) v.settlesIn = Math.max(1, r.look - Date.now()); // two cards that differ fold back then, or the next word begins
     if (r.status === "playing" && r.begins > Date.now()) v.startsIn = r.begins - Date.now();
     v.quick = r.clock > 0; // for older apps
     v.until = this.until(r);
@@ -544,7 +601,8 @@ export class Rooms {
     return { rooms: out, kinds: Kinds };
   }
 
-  create(account: string, kind: string, clock: unknown = 0): Record<string, unknown> {
+  /** [four]: the app that asks knows four words, [alone]: also for one person (see [Seat.four]). */
+  create(account: string, kind: string, clock: unknown = 0, four = false, alone = false): Record<string, unknown> {
     if (kindOf(kind).id === "") throw bad("game_unknown");
     if (clock !== 0 && !CLOCKS.includes(clock as number)) throw bad("clock");
     const mine = this.all().filter((r) => r.host === account && r.status !== "done").length;
@@ -555,7 +613,7 @@ export class Rooms {
     r.clock = clock as number;
     r.secret = randomId(16);
     r.host = account;
-    r.seats = [{ account }];
+    r.seats = [{ account, ...(four && kind === "words" ? { four, ...(alone ? { alone } : {}) } : {}) }];
     this.m.set(r.id, r);
     this.commit(r, []);
     return this.view(r, account);
@@ -584,10 +642,17 @@ export class Rooms {
     };
     if (op === "join") {
       if (!equalBytes(utf8(q.str("secret")), utf8(rm.secret)) || q.str("secret").length !== rm.secret.length) throw errNotFound();
-      if (me >= 0) return this.view(rm, account); // joining twice is a reconnect
+      const knows = rm.kind === "words" && q.has("four") && q.bool("four");
+      const alone = knows && q.has("alone") && q.bool("alone");
+      if (me >= 0) { // joining twice is a reconnect
+        if (!knows || (rm.seats[me]!.four && (rm.seats[me]!.alone || !alone)) || rm.status === "playing") return this.view(rm, account);
+        rm.seats[me]!.four = true; // the app was updated meanwhile
+        if (alone) rm.seats[me]!.alone = true;
+        return finish([], -2);
+      }
       if (rm.status !== "lobby") throw conflict("game_started");
       if (rm.seats.length >= k.maxSeats) throw conflict("room_full");
-      rm.seats.push({ account });
+      rm.seats.push({ account, ...(knows ? { four: true, ...(alone ? { alone } : {}) } : {}) });
       return finish([]);
     }
     if (me < 0) throw errNotFound();
@@ -681,18 +746,22 @@ export class Rooms {
           if (c !== 0 && !CLOCKS.includes(c as number)) throw bad("clock");
           rm.clock = c as number;
         } else if (q.has("quick")) rm.clock = q.bool("quick") ? 60 : 0; // older apps
+        else if (rm.kind === "words" && q.has("four")) rm.four = q.bool("four");
         else if (!k.twist || !q.has("twist")) throw bad("twist");
         if (k.twist && q.has("twist")) rm.twist = q.bool("twist");
         break;
       case "start":
         if (rm.status !== "lobby") throw conflict("game_started");
         if (rm.seats.length < k.minSeats) throw conflict("need_players");
-        rm.game = newGame(rm.kind, rm.seats.length, cryptoRNG, rm.twist);
+        // Hushword: four words, unless the host chose the one word or somebody's app does not know them.
+        rm.play = rm.kind === "words" && rm.four && knowFour(rm.seats) ? FOUR : "";
+        rm.game = newGame(rm.play || rm.kind, rm.seats.length, cryptoRNG, rm.twist);
         rm.status = "playing";
         {
           // With a timer and everybody at the table: a short count-in together, then the first turn and its time.
           const people = rm.seats.filter((x) => !x.bot && !x.left);
-          rm.begins = rm.clock > 0 && people.length >= 2 && people.every((x) => this.h.here(x.account ?? "", rm.id)) ? Date.now() + this.h.cfg.countInMs : 0;
+          // Four words are a race from the first second: there the count-in comes without a timer too.
+          rm.begins = (rm.clock > 0 || rm.play === FOUR) && people.length >= 2 && people.every((x) => this.h.here(x.account ?? "", rm.id)) ? Date.now() + this.h.cfg.countInMs : 0;
         }
         break;
       case "rematch":
@@ -704,6 +773,7 @@ export class Rooms {
         }
         rm.seats.push(rm.seats.shift()!); // somebody else begins the next round
         rm.game = null;
+        rm.play = "";
         rm.begins = 0;
         rm.calls = [];
         rm.snap = "";

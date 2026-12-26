@@ -110,6 +110,8 @@ import kotlin.math.tan
  */
 object Atlas {
     const val SIDE = 256
+    /** Where the squares of the map come from; a test puts its own in place. */
+    internal var home = "https://tile.openstreetmap.org"
     private const val AGENT = BuildConfig.APPLICATION_ID + "/" + BuildConfig.VERSION_NAME
     private var http: OkHttpClient? = null
     private val two = Semaphore(2) // their rule for apps: two at a time, and keep what was loaded
@@ -122,7 +124,7 @@ object Atlas {
         runCatching { http(c).newCall(Request.Builder().url(url).header("User-Agent", AGENT).build()).execute().use { r -> if (r.isSuccessful) r.body.bytes() else null } }.getOrNull()
     }
 
-    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "https://tile.openstreetmap.org/$z/$x/$y.png") }?.let { decode(it) }
+    suspend fun tile(c: Context, z: Int, x: Int, y: Int): Bitmap? = two.withPermit { load(c, "$home/$z/$x/$y.png") }?.let { decode(it) }
 
     class Found(val name: String, val more: String, val lat: Double, val lon: Double)
 
@@ -209,6 +211,21 @@ class Sight(lat: Double, lon: Double, zoom: Float) {
 
 class Pin(val lat: Double, val lon: Double, val name: String, val color: Color, val live: Boolean = false, val reach: Float = 0f)
 
+/**
+ * What a map lets go of: a square takes a quarter of a megabyte, and who travels far over a map would fill the memory. Of more than
+ * [most] the [keep] that lie nearest to the middle of the view stay; finer ones than [z] are never drawn and go first.
+ */
+internal fun passed(all: Collection<Triple<Int, Int, Int>>, z: Int, x: Double, y: Double, most: Int = 120, keep: Int = 80): List<Triple<Int, Int, Int>> {
+    if (all.size <= most) return emptyList()
+    val n = (1 shl z).toDouble()
+    fun away(k: Triple<Int, Int, Int>): Double {
+        val own = 1.0 / (1 shl k.first)
+        val dx = kotlin.math.abs((k.second + 0.5) * own - x).let { minOf(it, 1 - it) }; val dy = kotlin.math.abs((k.third + 0.5) * own - y)
+        return maxOf(dx, dy) * n - own * n / 2 + if (k.first > z) 1e9 else 0.0 // how many squares of today lie between its edge and the middle
+    }
+    return all.sortedBy(::away).drop(keep)
+}
+
 @Composable
 fun MapView(s: Sight, pins: List<Pin>, modifier: Modifier = Modifier) {
     val c = LocalContext.current
@@ -224,16 +241,25 @@ fun MapView(s: Sight, pins: List<Pin>, modifier: Modifier = Modifier) {
     val left = s.x * world - size.width / 2.0; val top = s.y * world - size.height / 2.0
     val cols = floor(left / side).toInt()..floor((left + size.width) / side).toInt()
     val rows = floor(top / side).toInt().coerceAtLeast(0)..floor((top + size.height) / side).toInt().coerceAtMost(n - 1)
+    var bare by remember { mutableStateOf(false) } // nothing of what is in sight could be fetched
     LaunchedEffect(z, cols, rows, size) {
         if (size == IntSize.Zero) return@LaunchedEffect
         kotlinx.coroutines.delay(120) // not for every step of a movement
         val mid = Offset((cols.first + cols.last) / 2f, (rows.first + rows.last) / 2f)
-        cols.flatMap { i -> rows.map { i to it } }.sortedBy { (i, j) -> (Offset(i.toFloat(), j.toFloat()) - mid).getDistance() }.map { (i, j) -> Triple(z, Math.floorMod(i, n), j) }.distinct().filter { it !in tiles }
-            .forEach { k -> launch { Atlas.tile(c, k.first, k.second, k.third)?.let { tiles[k] = it.asImageBitmap() } } }
-        if (tiles.size > 120) tiles.keys.filter { it.first != z }.take(tiles.size - 80).forEach { tiles.remove(it) }
+        cols.flatMap { i -> rows.map { i to it } }.sortedBy { (i, j) -> (Offset(i.toFloat(), j.toFloat()) - mid).getDistance() }.map { (i, j) -> Triple(z, Math.floorMod(i, n), j) }.distinct().let { all ->
+            var wait = 10_000L
+            while (true) {
+                kotlinx.coroutines.coroutineScope { all.filter { it !in tiles }.forEach { k -> launch { Atlas.tile(c, k.first, k.second, k.third)?.let { tiles[k] = it.asImageBitmap() } } } }
+                passed(tiles.keys.toList(), z, s.x, s.y).forEach { tiles.remove(it) }
+                bare = all.none { it in tiles }
+                if (all.all { it in tiles }) break
+                kotlinx.coroutines.delay(wait); wait = (wait * 2).coerceAtMost(300_000) // the connection may be back; ever more seldom, as the service belongs to everybody
+            }
+        }
     }
+    Box(modifier) {
     Canvas(
-        modifier.clipToBounds().background(paper).onSizeChanged { size = it }.semantics { contentDescription = "Map" }
+        Modifier.matchParentSize().clipToBounds().background(paper).onSizeChanged { size = it }.semantics { contentDescription = "Map" }
             .pointerInput(unit) { detectTransformGestures { at, pan, by, _ -> s.shift(pan, by, at, size, unit) } }
             .pointerInput(unit) { detectTapGestures(onDoubleTap = { s.shift(Offset.Zero, 2f, it, size, unit) }) },
     ) {
@@ -249,6 +275,8 @@ fun MapView(s: Sight, pins: List<Pin>, modifier: Modifier = Modifier) {
             if (p.reach > 0) { val r = (p.reach / (40_075_017 * kotlin.math.cos(p.lat * PI / 180)) * world).toFloat(); if (r > 14.dp.toPx()) drawCircle(p.color.copy(alpha = 0.16f), r, at) }
             if (p.live) { drawCircle(Color.White, 11.dp.toPx(), at); drawCircle(p.color, 8.dp.toPx(), at) } else pin(at, p.color)
         }
+    }
+    if (bare) Say("The map cannot be reached at the moment. It comes by itself once there is a connection.", Type.bodySmall, Modifier.align(Alignment.TopCenter).padding(12.dp).clip(Shape.m).background(Ui.c.surface).padding(horizontal = 14.dp, vertical = 10.dp), Ui.c.text2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -357,7 +385,7 @@ fun PickPlacePage(chat: String) {
                 val until = if (share > 0) engine.now() + share else 0
                 val guid = chats.sendPlace(chat, Atlas.with(c, p.copy(until = until), on))
                 if (share > 0 && !PlaceService.start(c, guid, until)) say("Android did not let the app go on sharing your location.")
-            } finally { sending = false }
+            } catch (x: Throwable) { sending = false; throw x } // sent: the key stays shut while the page goes
         }
     }
     val weak = remember { PlaceService.weak(c) }

@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import android.content.Intent
+import android.provider.Settings.ACTION_WIFI_SETTINGS
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
@@ -11,11 +13,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +73,7 @@ import app.relay.core.Notice
 import app.relay.core.Online
 import app.relay.core.SendState
 import app.relay.core.json
+import app.relay.work.Reach
 import kotlinx.coroutines.delay
 
 /** The chat with oneself, by the same name everywhere. */
@@ -197,15 +203,15 @@ fun ChatList() {
                             }
                         }
                     }
-                    if (few && shown.size <= 2) item("more") { Item("Bring somebody in", "A code or a link for one person", R.drawable.ic_person_add, Modifier.padding(start = 26.dp)) { nav.go(Page.Invite()) } }
+                    if (few && shown.size <= 2) item("more") { Shelf(R.drawable.ic_person_add, "Bring somebody in", note = "A code or a link for one person") { nav.go(Page.Invite()) } }
                     if (shown.isEmpty()) item("empty") {
                         Box(Modifier.fillParentMaxWidth().padding(top = 10.dp).heightIn(min = 360.dp)) {
                             when (filter) {
-                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = 460.dp), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = 560.dp), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
-                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = 460.dp))
+                                Filter.All -> if (archived > 0) Empty("All put away", "Your chats are in the archive. A new message brings its chat back here, unless the chat is muted.", Modifier.heightIn(max = emptyHigh(460.dp)), scene = Bare.SPOOL) else Dyed(a.engine.me.collectAsStateWithLifecycle().value?.id.orEmpty()) { Empty("No threads yet", "Every person you add gets a thread here, in a colour of their own. Send somebody your invitation, or scan theirs.", Modifier.heightIn(max = emptyHigh(560.dp)), "Invite someone", "Scan an invitation", { nav.go(Page.Scan(Scan.INVITE)) }) { nav.go(Page.Invite()) } }
+                                Filter.Unread -> Empty("All read", "New messages show up here until you open them.", Modifier.heightIn(max = emptyHigh(460.dp)))
                                 Filter.Later -> Unit
-                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = 520.dp), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
-                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = 520.dp), "Choose chats") { folder = (filter as Filter.In).folder }
+                                Filter.Groups -> Empty("No groups yet", "Bring up to 50 people together.", Modifier.heightIn(max = emptyHigh(520.dp)), "New group", scene = Bare.MEET) { nav.go(Page.NewGroup()) }
+                                is Filter.In -> Empty("This folder is empty", "Choose which chats belong here.", Modifier.heightIn(max = emptyHigh(520.dp)), "Choose chats") { folder = (filter as Filter.In).folder }
                             }
                         }
                     }
@@ -251,23 +257,41 @@ fun ConnectionBanner() {
     val a = LocalActs.current
     val on by a.engine.online.collectAsStateWithLifecycle()
     val wanted by a.engine.wanted.collectAsStateWithLifecycle()
-    val late by produceState(false, on, wanted) { value = false; if (wanted && on != Online.ON) { delay(4_000); value = true } }
+    val lost = wanted && on != Online.ON // not "on" itself: each attempt to connect would take the line away for a moment
+    val late by produceState(false, lost) { value = false; if (lost) { delay(4_000); value = true } }
     val full by a.engine.noRoom.collectAsStateWithLifecycle()
     if (full) {
         val c = LocalContext.current
-        Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Glyph(R.drawable.ic_storage, size = 16.dp, tint = Ui.c.text)
-            Say("This phone is full. New messages wait at the service until there is room.", Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
-            Button("Free up space", kind = Btn.TEXT, small = true) { freeSpace(c) }
-        }
+        Snag(R.drawable.ic_storage, "This phone is full. New messages wait at the service until there is room.", "Free up space") { freeSpace(c) }
         return
     }
     if (!late) return
-    val net = LocalContext.current.getSystemService(android.net.ConnectivityManager::class.java).activeNetwork != null
-    Row(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp).padding(start = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.ic_wifi_off, size = 16.dp, tint = Ui.c.text)
-        Say(if (net) "The service cannot be reached. Messages will go when it is back." else "Waiting for the network. Messages will go when it is back.", Type.caption, Modifier.weight(1f).padding(vertical = 8.dp), Ui.c.text)
-        if (net) Button("Retry", kind = Btn.TEXT, small = true) { a.engine.kick() }
+    val reach by a.graph.net.reach.collectAsStateWithLifecycle()
+    val c = LocalContext.current
+    val words = when (reach) {
+        Reach.NONE -> "Waiting for the network. Messages will go when it is back."
+        Reach.SIGN_IN -> "This Wi-Fi wants you to sign in first. Messages will go after that."
+        Reach.SILENT -> "This network has no internet at the moment. Messages will go when it is back."
+        Reach.OPEN -> "The service cannot be reached. Messages will go when it is back."
+    }
+    when (reach) {
+        Reach.NONE -> Snag(R.drawable.ic_wifi_off, words)
+        Reach.SIGN_IN -> Snag(R.drawable.ic_wifi_off, words, "Open Wi-Fi") { runCatching { c.startActivity(Intent(ACTION_WIFI_SETTINGS)) } } // Android offers the page to sign in there
+        else -> Snag(R.drawable.ic_wifi_off, words, "Retry") { a.engine.kick() }
+    }
+}
+
+/** What is wrong, above the chats, and the key that helps: beside the words, or below them where both have no room in one line. */
+@Composable
+private fun Snag(@DrawableRes icon: Int, words: String, key: String? = null, onKey: () -> Unit = {}) = BoxWithConstraints(Modifier.fillMaxWidth().background(Ui.c.surface2).heightIn(min = 40.dp), Alignment.CenterStart) {
+    val below = key != null && maxWidth / LocalDensity.current.fontScale < 300.dp
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (key == null || below) 20.dp else 0.dp), Arrangement.spacedBy(10.dp), if (below) Alignment.Top else Alignment.CenterVertically) {
+        Glyph(icon, Modifier.padding(top = if (below) 10.dp else 0.dp), 16.dp, Ui.c.text)
+        Column(Modifier.weight(1f)) {
+            Say(words, Type.caption, Modifier.padding(top = 8.dp, bottom = if (below) 0.dp else 8.dp), Ui.c.text)
+            if (key != null && below) Button(key, Modifier.offset(x = (-14).dp), Btn.TEXT, small = true, onClick = onKey) // its word stands in line with the words
+        }
+        if (key != null && !below) Button(key, kind = Btn.TEXT, small = true, onClick = onKey)
     }
 }
 
@@ -282,12 +306,12 @@ internal fun Nudge(@DrawableRes icon: Int, title: String, body: String, onClose:
 }
 
 @Composable
-private fun Shelf(@DrawableRes icon: Int, name: String, n: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp).padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+private fun Shelf(@DrawableRes icon: Int, name: String, n: Int = 0, note: String? = null, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().combinedClickable(role = Role.Button, onClick = onClick).heightIn(min = if (note == null) 48.dp else 64.dp).padding(start = 32.dp, end = 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.width(52.dp), Alignment.Center) { Glyph(icon, size = 20.dp, tint = Ui.c.text2) }
-    Say(name, Type.titleSmall, Modifier.weight(1f), Ui.c.text2)
-    Text("$n", color = Ui.c.text3, style = Type.meta)
+    if (note == null) { Say(name, Type.titleSmall, Modifier.weight(1f), Ui.c.text2); Text("$n", color = Ui.c.text3, style = Type.meta) }
+    else Column(Modifier.weight(1f)) { Say(name, Type.titleSmall); Say(note, Type.bodySmall, color = Ui.c.text2) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -320,6 +344,8 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
     val newest = last?.takeIf { !it.mine }?.guid
     val seen = remember(chat.id) { arrayOf(newest) }
     LaunchedEffect(newest) { if (newest != null && newest != seen[0] && !still) pluck.go(); seen[0] = newest }
+    val graph = LocalActs.current.graph
+    val draft = remember(chat.id, chat.draft) { graph.going.without(chat.id, chat.draft) } // what was sent this moment is no draft
     LaunchedEffect(writing.firstOrNull()?.heard) { if (typing && !still) pluck.go() } // the thread is plucked at each of their signals, in their rhythm
     Row(
         Modifier.fillMaxWidth().background(if (picked) c.surface2 else Color.Transparent).combinedClickable(role = Role.Button, onLongClick = onLong?.let { { tap.play(Tap.LONG); it() } }, onLongClickLabel = "Select", onClick = onClick)
@@ -351,7 +377,7 @@ fun ChatRow(x: ChatItem, picked: Boolean = false, waiting: Int = 0, onLong: (() 
                 when {
                     typing -> { StrandMark(writing[0], dye.solid, Modifier.padding(end = 4.dp)); Say(writingLine(writing, false), Type.bodySmall, Modifier.weight(1f), dye.solid, 1) }
                     chat.id in voiced && !new -> Say("Voice draft", Type.bodySmall, Modifier.weight(1f), c.warn, 1)
-                    chat.draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(chat.draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
+                    draft.isNotEmpty() && !new -> { Say("Draft:", Type.bodySmall, color = c.warn); Say(draft.replace('\n', ' '), Type.bodySmall, Modifier.weight(1f), c.text2, 1) }
                     last == null -> Say(if (chat.until > 0) "Goes away ${dayAndTimeIn(LocalContext.current, chat.until)}" else "", Type.bodySmall, Modifier.weight(1f), tone, 1)
                     else -> {
                         if (last.mine && last.kind != MessageKind.CALL && last.kind != MessageKind.NOTICE && chat.kind != ChatKind.SELF) StateMark(last.state, tone)

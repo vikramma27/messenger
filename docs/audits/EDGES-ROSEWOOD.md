@@ -60,6 +60,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | Pulled far to one side | never wider than the arrows, and always a shot the service takes | `RosewoodTest.neverWiderThanTheArrows`, `RosewoodPlanTest.everyShotOfTheHandIsAllowed` |
 | The system takes the finger away (a call, the back gesture) | no shot | `RosewoodTest.aTouchTheSystemTakesAwayIsNoShot` |
 | Slid and pulled in one touch | first the place, then the thread | `RosewoodTest.slidAndPulledInOneTouch` |
+| A coin lies in the middle of the line while somebody else's striker waits there | it was drawn over the coin; now it stands at the nearest free place, for everybody who looks on | `RosewoodPlanTest.aWaitingStrikerLiesOnNoCoin` |
 | Slid into a coin on the line, or off its end | stands at the nearest free place | `RosewoodTest.offTheEndOfTheLineItStops`, `RosewoodPlanTest.theStrikerFindsTheNearestFreePlace` |
 | Two quick shots, two shots at once | one goes | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.twoShotsAtOnceAreOne` |
 | The service refuses, or the answer never comes | the striker is back on the line and can be shot | `RosewoodTest.oneShotForOneTurn`, `RosewoodTableTest.whatTheServiceRefusesChangesNothing` |
@@ -79,7 +80,7 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 
 | Case | What happened before, or what holds | Closed by |
 |---|---|---|
-| Large text, 320 dp, lying down, tablet, dark | the board and the controls are whole on the screen | `RosewoodTest.largeText`, `RosewoodTest.small`, `RosewoodTest.lyingDown`, `RosewoodTest.tablet` |
+| Large text, 320 dp, lying down, tablet, dark | the board and the controls are whole on the screen | `RosewoodTest.largeText`, `RosewoodTest.onASmallPhoneTheFinishedBoardIsFree`, `RosewoodTest.lyingDown`, `RosewoodTest.tablet` |
 | The longest words of every scene, on the smallest phone, with the largest text, in a call, while a coin is chosen | sentences were cut after one line with large text; now none is, and the seats keep to one thing | `RosewoodTest.nothingIsCutOnTheSmallestPhone`, `RosewoodTest.nothingIsCutWithLargerText`, `RosewoodTest.nothingIsCutWithTheLargestText`, `RosewoodTest.nothingIsCutLyingDown` |
 | Pale and dark cannot be told apart by colour | they differ in rim and holes, the queen has a knot, each striker its seat's shape | `RosewoodTest.nothingIsToldByColourAlone` |
 | A foul, a debt, the queen, the last coin, few shots left | each has its own true words | `RosewoodTest.whatIsSaidOfAShot` |
@@ -91,6 +92,8 @@ seen, the hand, what is said, and the table with its people. App tests are in `R
 | A whole game against the app, to the next round | the other one begins then | `GamesTest.rosewoodAgainstTheApp` |
 | Android ends the app in the middle; the phone is turned; no connection | the same board, and the next shot can be made | rosewood:play |
 | Two phones, shot by shot | both show the same board; who resigns has lost | rosewood:pair |
-| Inside a video call | the board stays whole under the faces, and is shot at | rosewood:call |
+| A wide screen is folded in the middle of a game | the table is still open on both | rosewood:pair |
+| An answer of the service comes in the moment the page that asked is left | the app could end; now the answer is let go of away from the page | `PartsTest.anAnswerNobodyWaitsForIsNotLetGoByTheThreadThatAsked` |
+| Inside a video call; another call puts it on hold and it comes back | the board stays whole under the faces, and is shot at, on hold too; the faces are there again after it | rosewood:call |
 | An older app is invited | it says "Unknown game" and asks for an update | `GamesTest.aTableOfAnUnknownKind` |
 | How a hit feels in the hand and sounds from the phone | | PHONE: a virtual phone has neither a motor nor ears; the moments and strengths themselves are tested |
