@@ -1,0 +1,67 @@
+# Edge cases: notifications in the app's own look
+
+Reviewed 27 December 2026 on branch `ownnotes`. Paths are under `android/app/src/main/java/app/relay/`. The look is made in `work/Woven.kt`, the words in `work/Notifier.kt`, calls in `calls/Phone.kt`.
+A row is closed by the named test, by a step on the virtual phone (`shade:...`), or it says why it cannot be triggered here.
+
+## What is said, and to whom
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Own content of a hidden chat or at "Nothing" | says what the words of the notification say, never more | right | `everyKindAtEveryLevel` reads small, large and coming-down content too |
+| Locked screen that hides private content | the public version has its own content: what it is, never who | right | `messagesHangOnAThreadAndStayAConversation`, `everyKindAtEveryLevel` |
+| Colour of the caller or writer when the name is hidden | the app's own colour and sign, no face | right | `everyKindAtEveryLevel` |
+| Missed call without a name | sign of a missed call, no face | right | `aMissedCallNamesNobodyWhereNothingMayBeSaid` |
+| Waiting call on a locked screen | "Contact" | right | `aWaitingCallNamesNobodyOnALockedScreen` |
+| Voice of a hidden chat in the player outside the app | no name | right | `theControlsOutsideTheAppKeepTheNameOfAHiddenChat` |
+
+## Messages
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Android needs the messages for conversations, cars and watches | the data stays beside the own content | right | `messagesHangOnAThreadAndStayAConversation` |
+| Answer in the notification | only Android's own button can open the field, so "Reply" and "Mark as read" stay Android's | cannot be ours | `aMessageIsAnsweredFromTheNotification` |
+| Answer was written | hangs on the thread as "You" | right | `aMessageIsAnsweredFromTheNotification` |
+| More messages than fit | the last five; with a photo two; with very large letters three | right | `everyKindAtEveryLevel`, `picturesByDayAndNight` |
+| More than 99 unread | "99+" | right | CANNOT: a virtual phone would need a hundred messages for one word; the line is in `content()` |
+| Photo that is a long strip | cut so that it stays readable | right | `aPhotoIsInTheLargeContent` |
+| Photo that cannot be read | the words without a picture | right | `photosShowSmallVoiceSaysHowLong` |
+| Message edited, deleted, app started anew | the content is made anew with the message | right | `editedDeletedAnsweredAndAfterARestart` |
+| Several chats | one summary, each chat with a knot in its colour | right | `severalChatsInOneSummary` |
+| Lines of a closed group in the panel | Android draws them itself from title and words | cannot be ours | CANNOT: Android offers no content of its own for these lines |
+
+## Look
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Emoji in a title | written in Android's letters, so that it keeps its colours | right | `titlesAreInTheAppsLettersUnlessTheyHoldAPicture` |
+| Title in Tamil, or from right to left | drawn, begins at the right side | right | `titlesAreInTheAppsLettersUnlessTheyHoldAPicture` |
+| Very long name | ends with three dots, the button and the count stay | right | `titlesAreInTheAppsLettersUnlessTheyHoldAPicture`, `picturesByDayAndNight` |
+| Screen reader | the drawn title carries its words | right | `messagesHangOnAThreadAndStayAConversation` |
+| Small phone, large letters | the letters grow only as far as there is room, nothing that matters goes | right | `onASmallPhoneWithLargeLetters` |
+| Tablet | the same content, wider | right | `onATablet` |
+| Night begins while a notification stands | from Android 12 on the colours follow by themselves; before that messages are made anew | right | `theNightReachesAMessageThatStands` |
+| Letters made larger while a message stands | made anew, quietly | right | `largerLettersReachAMessageThatStands` |
+| Drawing fails, no memory | Android's own look with the same words and buttons | right | `theLookNeverCostsTheMessage` |
+| Android up to 11 draws no frame around own content | paper, name and time are the app's | right | `onAndroid11` |
+
+## Buttons
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Own button in the panel and coming down | does what it says | right | `theOwnButtonsDoWhatTheySay`, `shade:kinds` |
+| Android's second row of the same buttons | is not there | right | `theOwnButtonsDoWhatTheySay`, `shade:kinds` |
+| Watch | knows the buttons all the same | right | `aReminderFromSomebodyRingsHereAtSixWhileTheirPhoneIsOff` |
+| Bar of a download | the app's own; Android's does not stand beside it | right | `picturesByDayAndNight`, `shade:kinds` |
+
+## Calls
+
+| Case | What happens now | Verdict | What was done |
+|---|---|---|---|
+| Second call while one runs, Android 12 and later | Android refused the note; nobody saw it outside the page of the call | wrong | repaired: `androidTakesTheNoteOfASecondCall`, `shade:waiting` |
+| Call on hold | the notification said "Call in progress" and its clock ran on | wrong | repaired: `aHeldCallSaysSoOutsideTheApp` |
+| Both begin to hear each other after the note was made | the note never showed how long the call lasts | wrong | repaired: `theNoteOfTheCallHearsOfItsClockAndOfAHold`, `shade:ringing` |
+| Answered call whose note is made once more | is not announced again as one that rings | right | `shade:ringing` |
+| Rings for a while, nobody touches it | it stays over the other app | right | `shade:ringing` |
+| Pushed up or aside while it rings | rings on, stays in the panel | right | `shade:ringing` |
+| Running call pushed aside | stays | right | `shade:ringing` |
+| Phone lies dark and locked | lights up, the page of the call fills it, answered without the code | right | `shade:locked` |

@@ -456,7 +456,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val c = now.value ?: return
         if (c.held == on) return
         c.held = on; if (on) { c.voice.rest(); c.seats.forEach { it.voice.rest() } }; room?.mic(!on && !c.muted); room?.sound(!on)
-        CallService.retell(graph, c)
+        outside.told(c)
         if (on) {
             c.filmed = c.camera
             if (c.camera) { room?.camera(false, c.front); c.camera = false }
@@ -864,7 +864,7 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
 
     private fun heard(c: Call) {
         if (c.since == 0L) {
-            c.since = SystemClock.elapsedRealtime(); c.answeredAt = e.now(); if (!c.many) alarm?.cancel()
+            c.since = SystemClock.elapsedRealtime(); c.answeredAt = e.now(); outside.told(c); if (!c.many) alarm?.cancel()
             // Kept at once: if the app is killed, the history still has the call.
             c.saved = scope.launch { runCatching { e.chats.saveCall(CallRow(c.id, c.chat, c.caller, c.mine, c.video, c.startedAt, c.answeredAt, 0, CallEnd.DONE, true)) } }
         }

@@ -172,6 +172,8 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
         play(R.raw.dialing, true, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
     }
 
+    override fun told(c: Call) = CallService.retell(graph, c)
+
     /** For the caller: somebody took it. For the receiver: they did. */
     override fun answered(c: Call) {
         graph.notifier.cancel("m-${c.chat}")
@@ -464,9 +466,9 @@ class CallService : Service() {
         /** Asked for, but not (or not again) in the foreground yet: stopped now, Android would end the whole app. Without a call it ends by itself. */
         @Volatile private var coming = false
         fun start(c: Context) { coming = true; try { c.startForegroundService(Intent(c, CallService::class.java)) } catch (_: IllegalStateException) { coming = false } }
-        /** The camera was turned on, or the clock starts. */
+        /** The camera was turned on: Android has to be told of it. */
         fun refresh(c: Context) { if (running) start(c) }
-        /** The words of the notification changed (on hold, or back): nothing of the service itself. */
+        /** The words of the notification changed (its clock began, on hold, or back): nothing of the service itself. */
         fun retell(g: Graph, c: Call) { if (running) g.scope.launch { val n = PhoneOutside(g).notification(c); if (running && g.calls.now.value === c) g.app.getSystemService(NotificationManager::class.java).notify(Notifier.CALL, n) } }
         fun stop(c: Context) { if (!coming) c.stopService(Intent(c, CallService::class.java)) }
     }
