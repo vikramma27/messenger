@@ -123,11 +123,11 @@ class ThreadedTest {
     }
 
     private fun looks(name: String) {
-        for (t in listOf(Theme.LIGHT, Theme.DARK)) {
+        for ((light, t) in listOf("day" to Theme.LIGHT, "night" to Theme.DARK)) {
             rule.work { e.save { it.copy(theme = t) } }
             for ((n, p, sees) in listOf(Triple("settings", Page.Settings(), "Text size and look"), Triple("you", Page.You, "Edit profile"), Triple("person", Page.Info(other.id), "Safety code"), Triple("group", Page.Info(group), "member"), Triple("profile", Page.Profile, "Your mark"))) {
-                go(p, sees); rule.shot("film/2-$name-${t.name.lowercase()}-$n"); assertEquals("$name $n", emptyList<String>(), rule.stumbles() + rule.crooked())
-                rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.8f)); repeat(20) { moveBy(Offset(0f, -60f)) }; up() }; rule.waitForIdle(); rule.shot("film/2-$name-${t.name.lowercase()}-$n-low")
+                go(p, sees); rule.shot("film/2-$name-$light-$n"); assertEquals("$name $n", emptyList<String>(), rule.stumbles() + rule.crooked())
+                rule.onRoot().performTouchInput { down(Offset(centerX, height * 0.8f)); repeat(20) { moveBy(Offset(0f, -60f)) }; up() }; rule.waitForIdle(); rule.shot("film/2-$name-$light-$n-low")
             }
         }
     }
