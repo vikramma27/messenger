@@ -49,6 +49,16 @@ def table():
             if 'broken' in r: print('| broken |', r['broken'], file=f); continue
             print(f"| {r['people']} | {'once' if r['once'] else 'for each'} | {'video' if r['video'] else 'voice' + ('' if r['talk'] else ', silent')} | {r['real']} | {r['app_and_codec']} | {r['encoded_fps']:.1f} | {r['got_fps_each']:.1f} | {r['encode_ms']:.1f} | {r['kbit_each'] if r['video'] else r['sound_kbit_each']:.0f} | {r['size']} {r['codec']} {r['by']} | {r['connect_ms']} ms, {r['up']} of {2 * r['people'] - 2} |", file=f)
 
+def door():
+    """Does WebRTC take a UDP port on this very phone as the address of somebody else, and is what goes through it sealed? The helper phone rests on that."""
+    good = []
+    for at in ('127.0.0.1', 'own'):
+        adb('logcat', '-c', ok=False)
+        sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --es door {at}')
+        r = json.loads(until('result', 90)[len('result '):]); print('door', json.dumps(r), flush=True)
+        if r.get('joined') and sorted(r['chosen']) == sorted(r['doors']) and r['media'] > 0 and r['other'] == 0: good.append(at)
+        time.sleep(3)
+    print('WebRTC takes the address of:', good or 'neither'); assert good, 'WebRTC takes no such address: a helper phone cannot be built this way'
 def ready():
     adb('root', ok=False); time.sleep(4)
     sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)

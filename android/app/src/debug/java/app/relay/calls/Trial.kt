@@ -25,9 +25,17 @@ import org.webrtc.VideoDecoderFactory
 import org.webrtc.VideoFrame
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.SocketAddress
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.sin
 
 /**
@@ -39,7 +47,7 @@ class Trial : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val g = c.graph
         g.scope.launch(Dispatchers.Default) {
-            val said = runCatching { run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
             Log.i(TAG, "result $said")
         }
     }
@@ -56,6 +64,63 @@ class Trial : BroadcastReceiver() {
             override fun decode(f: EncodedImage, x: VideoDecoder.DecodeInfo?): VideoCodecStatus { got.incrementAndGet(); if (f.frameType == EncodedImage.FrameType.VideoFrameKey) keys.incrementAndGet(); return VideoCodecStatus.OK }
             override fun getImplementationName() = "count"
         }
+    }
+
+    /**
+     * Two real clients that never hear each other's addresses. Each is told only a UDP port of this process as the address of the other, and
+     * what arrives at one port leaves from the other one, as it will when a third phone passes it on. [at]: an address, or "own" for that of
+     * this phone. It says whether WebRTC takes such an address, and what kinds of packets went through.
+     */
+    private suspend fun door(app: Context, at: String): JSONObject {
+        val here: InetAddress = if (at != "own") InetAddress.getByName(at)
+            else NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }.flatMap { it.inetAddresses.toList() }.first { it is Inet4Address }
+        val doors = List(2) { DatagramSocket(InetSocketAddress(here, 0)) }
+        val from = AtomicReferenceArray<SocketAddress?>(2) // where the packets of each client come from
+        val search = AtomicLong(); val keys = AtomicLong(); val media = AtomicLong(); val other = AtomicLong(); val early = AtomicLong()
+        doors.forEachIndexed { n, d ->
+            Thread({
+                val p = DatagramPacket(ByteArray(2_000), 2_000)
+                while (!d.isClosed) runCatching {
+                    p.length = 2_000; d.receive(p)
+                    from.set(n, p.socketAddress)
+                    // The first byte tells the kinds apart (RFC 7983).
+                    when (p.data[0].toInt() and 0xff) { in 0..3 -> search; in 20..63 -> keys; in 128..191 -> media; else -> other }.incrementAndGet()
+                    val to = from.get(1 - n)
+                    if (to == null) early.incrementAndGet() else doors[1 - n].send(DatagramPacket(p.data, p.length, to))
+                }
+            }, "try-out-door-$n").start()
+        }
+        val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, time -> for (k in 0 until bytes / 2) b.putShort(k * 2, if (k / 40 % 2 == 0) 3000 else -3000); time }
+        val a = RtcStudio(app, null, mouth); val b = RtcStudio(app, null, mouth)
+        try {
+            a.open(); b.open()
+            val up = AtomicInteger(); val both = CompletableDeferred<Unit>(); val withheld = AtomicInteger()
+            class End : Wire.Events {
+                private var was = false
+                override fun ice(x: Ice) { withheld.incrementAndGet() } // the real addresses stay here
+                @Synchronized override fun up() { if (!was) { was = true; if (up.incrementAndGet() == 2) both.complete(Unit) } }
+                override fun lost() = Unit
+                override fun picture(track: Any?) = Unit
+                override fun loud(v: Float) = Unit
+            }
+            val wa = a.wire(null, false, End()); val wb = b.wire(null, false, End())
+            val t0 = System.nanoTime()
+            val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+            listOf(wa, wb).forEachIndexed { n, w -> w.add(Ice("0", 0, "candidate:1 1 udp 1 ${here.hostAddress} ${doors[n].localPort} typ host")) }
+            val joined = withTimeoutOrNull(30_000) { both.await() } != null
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            if (joined) delay(5_000)
+            val ports = JSONArray(); var got = 0L
+            for (r in a.reports() + b.reports()) {
+                val all = r.statsMap
+                val pair = (all.values.firstOrNull { it.type == "transport" }?.members?.get("selectedCandidatePairId") as? String)?.let { all[it] }
+                ports.put(((pair?.members?.get("remoteCandidateId") as? String)?.let { all[it] }?.members?.get("port") as? Number)?.toInt() ?: 0)
+                all.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { got += (it.members["packetsReceived"] as? Number)?.toLong() ?: 0L }
+            }
+            return JSONObject().put("at", at).put("address", if (here.isLoopbackAddress) "loopback" else "own").put("joined", joined).put("ms", ms).put("withheld", withheld.get())
+                .put("doors", JSONArray(doors.map { it.localPort })).put("chosen", ports).put("voice_packets", got)
+                .put("search", search.get()).put("keys", keys.get()).put("media", media.get()).put("other", other.get()).put("early", early.get())
+        } finally { a.close(); b.close(); doors.forEach { it.close() } }
     }
 
     private suspend fun run(app: Context, i: Intent): JSONObject {
@@ -147,7 +212,7 @@ class Trial : BroadcastReceiver() {
             val cx = 640 + 60 * sin(k * 2 * Math.PI / n); val cy = 340 + 20 * sin(k * 4 * Math.PI / n)
             for (py in 0 until h) for (px in 0 until w) {
                 val d = (px - cx) * (px - cx) / 32000 + (py - cy) * (py - cy) / 50000
-                val base = if (d < 1) 150 + 40 * sin(px / 9.0 + k * 0.26) * sin(py / 11.0) else 70 + px / 16 + 20 * (((px / 80) + (py / 90)) % 2)
+                val base = if (d < 1) 150 + 40 * sin(px / 9.0 + k * 0.26) * sin(py / 11.0) else 70.0 + px / 16 + 20 * (((px / 80) + (py / 90)) % 2)
                 y.put(py * w + px, (base + r.nextInt(5)).toInt().coerceIn(16, 235).toByte())
             }
             for (p in 0 until w * h / 4) { u.put(p, 120); v.put(p, 140.toByte()) }
