@@ -117,7 +117,9 @@ def wifi():
     _until(2, 'without video now', 60, there=False); time.sleep(6); pair('two-wifi-4-back'); on(1); assert not any('Video only on Wi-Fi' in x or 'Call ended' in x for x in words()), words()
 
 def table():
-    on(1); tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
+    on(1)
+    if not find('Play a game together'): knob('More', 'Play a game together') # another step came between and closed the sheet
+    tap('Play a game together'); time.sleep(1.2); pair('two-4-choice'); tap('Homeward', exact=True); time.sleep(3); pair('two-5-asked')
     on(2); see('Join', 40, True); tap('Join', exact=True); time.sleep(1.5); pair('two-6-sits'); time.sleep(5); pair('two-7-table'); faces('at the table')
 def play():
     for i in range(6):
