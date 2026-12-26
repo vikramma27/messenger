@@ -341,6 +341,7 @@ private fun LookPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
 
 @Composable
 private fun StoragePart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
+    val a = LocalActs.current
     var which by remember { mutableStateOf<Boolean?>(null) }
     RoomPart(s, set)
     Section("Load by itself")
