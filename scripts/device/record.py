@@ -56,13 +56,16 @@ def ring(kind):
         if k: b = k[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); return time.time()
         time.sleep(.5)
     raise AssertionError(f'nothing to answer with: {words()[:30]}')
+def calling(): return 'CallService' in sh(f'dumpsys activity services {A()}', ok=False)
 def hang():
-    on(1); w, h = map(int, sh('wm size').split()[-1].split('x'))
-    for _ in range(5):
+    """Over a picture the buttons go by themselves, so a touch can come too late: it counts when the call is over."""
+    on(1); w, h = map(int, sh('wm size').split()[-1].split('x')); assert calling(), 'no call is running'
+    for _ in range(8):
         n = find('End', exact=True) or find('End the call', exact=True)
-        if n: b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); return
-        sh(f'input tap {w // 2} {h // 2}'); time.sleep(.6)
-    raise AssertionError(f'no way to end the call: {words()[:30]}')
+        if not n: sh(f'input tap {w // 2} {h // 2}'); time.sleep(.4); continue
+        b = n[3]; sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3)
+        if not calling(): return
+    raise AssertionError(f'the call does not end: {words()[:30]}')
 def smooth(name):
     """How many pictures of the other one were decoded and shown in the call, by WebRTC's own count, and what the app and the phone had to do for it."""
     on(1); said = [json.loads(l.split('frames ', 1)[1]) for l in sh('logcat -d -s calls:D', ok=False).splitlines() if 'frames {' in l]
