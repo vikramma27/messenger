@@ -286,26 +286,54 @@ class CallTest {
         wait("everything off") { a.studio.closed && b.studio.closed }
     }
 
-    /** One person, two phones: both ring, one is answered, the other falls silent and keeps no missed call. */
-    @Test fun answeredOnOnePhoneTheOtherStopsRinging() {
+    /** [two] has a second phone, which is there. */
+    private fun second(two: Side, block: (Side) -> Unit) {
         val tablet = Phone("Tablet")
         try {
             work {
-                val code = b.phone.e.account.openLink()
+                val code = two.phone.e.account.openLink()
                 val joining = async { tablet.e.account.link(code) {} }
-                b.phone.e.account.admit(code, b.phone.e.account.awaitNewcomer(code)!!, history = true)
+                two.phone.e.account.admit(code, two.phone.e.account.awaitNewcomer(code)!!, history = true)
                 joining.await()
             }
             wait("the second phone is there") { tablet.e.online.value == app.relay.core.Online.ON }
-            val n = Side(tablet)
-            a.ring(b.phone.id, false)
-            wait("both phones ring") { b.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
-            n.calls.answer(false)
-            wait("the first phone is silent") { b.free() }
-            wait("the two talk") { a.call?.stage == Stage.ON && n.call?.stage == Stage.ON }
-            assertEquals("one connection, not two", 1, a.call!!.others.size)
-            wait("no missed call where it was not answered") { b.rows().singleOrNull()?.end == CallEnd.ELSEWHERE }
+            block(Side(tablet))
         } finally { tablet.close() }
+    }
+
+    /** One person, two phones: both ring, one is answered, the other falls silent and keeps no missed call. The one that was not answered does not end the call either. */
+    @Test fun answeredOnOnePhoneTheOtherStopsRinging() {
+        val (one, two) = if (a.phone.id < b.phone.id) a to b else b to a // the smaller name makes the offer, and the offer reaches both phones of the other
+        second(two) { n ->
+            one.ring(two.phone.id, false)
+            wait("both phones ring") { two.call?.stage == Stage.ASKING && n.call?.stage == Stage.ASKING }
+            n.calls.answer(false)
+            wait("the first phone is silent") { two.free() }
+            wait("the two talk") { one.call?.stage == Stage.ON && n.call?.stage == Stage.ON }
+            repeat(20) { tick(50) }
+            assertTrue("they still talk", one.call?.stage == Stage.ON && n.call?.stage == Stage.ON)
+            assertEquals("one connection, not two", 1, one.call!!.others.size)
+            wait("no missed call where it was not answered") { two.rows().singleOrNull()?.end == CallEnd.ELSEWHERE }
+            n.calls.hangUp()
+            wait("the phone that is in the call ends it") { one.free() && n.free() }
+        }
+    }
+
+    /** Who calls has a second phone that lies idle: it hears the answer too, and does not end the call. */
+    @Test fun whoCallsMayHaveASecondPhone() = second(b) { n ->
+        b.ring(a.phone.id, false)
+        wait("ringing") { a.call?.stage == Stage.ASKING }
+        a.calls.answer(false)
+        wait("the two talk") { a.call?.stage == Stage.ON && b.call?.stage == Stage.ON }
+        repeat(20) { tick(50) }
+        assertTrue("they still talk", a.call?.stage == Stage.ON && b.call?.stage == Stage.ON)
+        assertTrue("the second phone has no call", n.free())
+        // the same from a phone of version 1.1.0, whose idle second phone does say "hangup"
+        work { n.phone.e.express(listOf(a.phone.id), CallSignal(a.call!!.id, "hangup")) }
+        repeat(20) { tick(50) }
+        assertEquals("it is not the phone in the call", Stage.ON, a.call?.stage)
+        b.calls.hangUp()
+        wait("the phone that called ends it") { a.free() && b.free() }
     }
 
     /** "You were called" travels another way than the ring and may be there first: then nothing rings for a call that is over. */

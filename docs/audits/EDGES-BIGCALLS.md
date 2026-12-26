@@ -19,6 +19,8 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | A voice call on a weak line, then the camera is turned on | it is tried at once and rests again if the line cannot carry it; turned off it is "camera off", not "paused" | new | `CallTest.aWeakLineInAVoiceCallChangesNoPicture`; `WeakLineTest.whoTurnsTheCameraOnIsTriedAtOnce` |
 | Three in a call, one has a weak line | only that one goes without the picture | new | `CallTest.inAGroupOnlyTheWeakLineRests` |
 | One phone has this version, the other 1.1.0; either of them rings | they talk, with the voice and with a picture, as before | right | `e2e:bothways` after `older:update` |
+| Who is called has two phones and answers on one | the other falls silent; it no longer ends the call with a "hangup" of its own | wrong, also in 1.1.0 | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
+| Who calls has a second phone lying idle | it says nothing; and when it is one of version 1.1.0 that says "hangup", nobody takes it for the end | wrong, also in 1.1.0 | `CallTest.whoCallsMayHaveASecondPhone` |
 | An installed app of version 1.1.0 is in the call | it reads "camera off", for it knows no other word | right | the signal says camera off: `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A phone in the street: Wi-Fi at its edge, a train | the steps as above | new | PHONE: a virtual phone has no antenna; the loss there is made (`two:weak`) |
 
@@ -61,7 +63,7 @@ A list from an earlier project (26 December 2026). What other lists cover alread
 | 3.5 Mobile data costs | less data, no camera, video only on Wi-Fi | new | `CallTest.lessDataLowersTheRates`; `CallTest.videoOnlyOnWifi` |
 | 4.1 Both call each other at the same moment | one call comes of it | right | `CallTest.bothCallAtOnce` |
 | 4.2 Nobody answers, or the caller gives up | it stops by itself and stands as missed | right | `CallTest.nobodyAnswers`; `CallTest.callerGivesUp` |
-| 4.3 Two phones of one person ring, one is answered | the other falls silent, with no missed call and no second connection | right | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
+| 4.3 Two phones of one person ring, one is answered | the other falls silent, with no missed call and no second connection; the call goes on | wrong: about every second such call broke off at once | `CallTest.answeredOnOnePhoneTheOtherStopsRinging` |
 | 4.4 Words of a call arrive in the wrong order | they go out one after the other and need no numbers; only "missed" travels another way, and a ring after it stays silent | right | `CallTest.aRingThatComesAfterItsOwnEndRingsNowhere` |
 | 4.5 The service goes away during a call | the talk goes on; who is left alone after a hang-up notices within half a minute | right | `CallTest.theCallOutlivesTheService` |
 | 4.6 From Wi-Fi to mobile data in the middle of a call | the call stays open while the new way is found | right | two:wifi; `CallTest.lostConnectionComesBack` |

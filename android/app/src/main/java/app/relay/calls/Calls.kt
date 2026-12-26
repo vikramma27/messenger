@@ -678,9 +678,11 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         if (x.from == me.id) return own(x, c)
         if (s.what == "ring" || s.what == "again") return rung(x, s.what == "again")
         if (s.what == "missed") return wasMissed(x, c)
-        if (c == null) { if (s.what == "accept" || s.what == "offer") express(x, "hangup"); return }
-        if (s.device != 0L && s.device != me.device.toLong()) return
+        if (s.device != 0L && s.device != me.device.toLong()) return // meant for another phone of this person
+        // Over here already: they hear it. A phone that never had this call says nothing, for another phone of this person may be in it.
+        if (c == null) { if ((s.what == "accept" || s.what == "offer") && (s.device != 0L || e.tx { call(s.call) } != null)) express(x, "hangup"); return }
         val seat = c.seats.find { it.who == x.from } ?: newcomer(c, x) ?: return
+        if (s.what in ENDS && seat.device != 0 && x.device != seat.device) return // another phone of theirs, which is not the one in this call
         when (s.what) {
             "ringing" -> if (seat.place == Place.ASKED) seat.place = Place.RINGING
             "accept", "here" -> {
@@ -1050,6 +1052,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         const val PATIENCE = 30_000L
         /** So long a voice call looks for a way before it asks for the small relay; [watch] and the answering phone give up after 30 seconds. */
         const val RESCUE = 9_000L
+        /** With these somebody leaves a call. */
+        private val ENDS = setOf("hangup", "unreachable", "reject", "busy")
         /** How long the one who set a table reads who comes to it. */
         const val NEWS = 8_000L
         const val PEOPLE = 6 // each phone sends to every other one, so more would drown a mobile connection
