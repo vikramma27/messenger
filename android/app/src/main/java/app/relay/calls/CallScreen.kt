@@ -612,7 +612,12 @@ private fun Films(c: Call, live: List<Seat>, wide: Boolean, under: Dp, head: Dp,
         val voice = s?.voice ?: c.voice; val dye = filmDye(s?.who ?: "me")
         Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1B1A20)).voiceFrame(voice, dye, 0.dp, 3.dp), Alignment.Center) {
             val on = if (s == null) c.camera else s.camera && s.picture != null
-            if (on) film(if (s == null) mine else s.picture, s == null && c.front, Modifier.fillMaxSize()) else Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, 72.dp)
+            if (on) film(if (s == null) mine else s.picture, s == null && c.front, Modifier.fillMaxSize())
+            else { // a face stands whole in what can be seen of its part, between the name of the call and the buttons; where that is too little, the name alone says who it is
+                val above = if (n == 0) head else 0.dp; val below = if (n == rows.lastIndex) (lift - 8.dp).coerceAtLeast(0.dp) else 0.dp
+                val free = room / rows.size - above - below
+                if (free >= 52.dp) Box(Modifier.fillMaxSize().padding(top = above, bottom = below), Alignment.Center) { Avatar(s?.who ?: "me", s?.name ?: "You", s?.avatar, minOf(72.dp, free - 8.dp), Modifier.testTag("face-${s?.who ?: "me"}")) }
+            }
             // The voice comes out of the name and runs to the edge of the picture.
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = if (n == rows.lastIndex) lift else 8.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(3f, false).clip(Shape.full).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 8.dp, vertical = 3.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (s?.muted ?: c.muted) Glyph(R.drawable.ic_mic_off, size = 12.dp, tint = Color.White, label = "Muted"); if (s?.rests ?: unseenWords(c).isNotEmpty()) Glyph(R.drawable.ic_wifi_off, size = 12.dp, tint = Color.White, label = "Picture paused"); Say(s?.name ?: if (c.sharing) "You, sharing your screen" else "You", Type.caption, color = Color.White, lines = 1) }
                 Box(Modifier.weight(2f).heightIn(min = 30.dp)) { VoiceThread(voice, dye, Color.White, Modifier.fillMaxWidth().height(30.dp).testTag("voice-${s?.who ?: "me"}"), Out.START, if (s == null) "" else s.name, 2.5.dp) }
@@ -629,14 +634,17 @@ private fun Corner(under: Dp, head: Dp, content: @Composable BoxScope.() -> Unit
     val foot = with(d) { androidx.compose.foundation.layout.WindowInsets.safeDrawing.getBottom(this).toDp() } // the buttons count from the edge of the screen, this from the edge that can be seen
     val sky = with(d) { androidx.compose.foundation.layout.WindowInsets.safeDrawing.getTop(this).toDp() }
     val top = with(d) { maxOf(52.dp, head - sky - 4.dp).toPx() }
-    // On a phone that lies down there may be no lower place at all: then it stays at the top.
-    val most = with(d) { Offset((maxWidth - 96.dp).toPx().coerceAtLeast(0f), (maxHeight - 128.dp - (under - foot).coerceAtLeast(0.dp)).toPx().coerceAtLeast(top)) }
+    // On a phone that lies down there may be no lower place at all: then it stays at the top, and grows smaller rather than reach behind the buttons.
+    val between = maxHeight - (under - foot).coerceAtLeast(0.dp) - with(d) { top.toDp() }
+    val tall = if (between <= 0.dp) 128.dp else between.coerceIn(96.dp, 128.dp) // nothing between: somebody writes, and it keeps its size at the top
+    val broad = tall * 0.75f
+    val most = with(d) { Offset((maxWidth - broad).toPx().coerceAtLeast(0f), (maxHeight - tall - (under - foot).coerceAtLeast(0.dp)).toPx().coerceAtLeast(top)) }
     val at = remember { Animatable(Offset(most.x, top), Offset.VectorConverter) }
     var left by remember { mutableStateOf(false) }
     var low by remember { mutableStateOf(false) }
     fun home() = Offset(if (left) 0f else most.x, if (low) most.y else top)
     LaunchedEffect(most, top) { if (at.value != home()) at.animateTo(home(), Motion.soft()) }
-    Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.size(96.dp, 128.dp).clip(Shape.m).background(Color.Black).pointerInput(most, top) {
+    Box(Modifier.offset { IntOffset(at.value.x.roundToInt(), at.value.y.roundToInt()) }.size(broad, tall).clip(Shape.m).background(Color.Black).testTag("own-small").pointerInput(most, top) {
         detectDragGestures(onDragEnd = { left = at.value.x <= most.x / 2; low = at.value.y > (most.y + top) / 2; scope.launch { at.animateTo(home(), Motion.soft()) } }) { x, by -> x.consume(); scope.launch { at.snapTo(Offset((at.value.x + by.x).coerceIn(0f, most.x), (at.value.y + by.y).coerceIn(top, most.y))) } }
     }) { content() }
 }
