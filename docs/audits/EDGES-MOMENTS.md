@@ -71,3 +71,7 @@ are in `MomentsTest`; the clock itself is in `RingTest`, the free board after th
 | Five players and large text on the smallest phone | every name has two lines | theEndOnTheSmallestPhone |
 | Lying down, tablet, in a call | ribbons on one side, words on the other; the faces stay | theEndLyingDown |
 | The board afterwards | lies free between the cards | theWinnerIsSaidOnce |
+| Somebody who never found the word | a dash stands there, no number that looks like a lead | theEndNeverShowsANumberThatMisleads |
+| Shades without points from the service | the cards in the hands are counted | theEndNeverShowsANumberThatMisleads |
+| A name that ends in a figure | a colon stands between it and its number | aNameWithAFigureIsToldApartFromItsNumber |
+| A tablet | larger places, and the board keeps its size | thePlacesAreLargerOnATabletAndTheBoardIsNot |

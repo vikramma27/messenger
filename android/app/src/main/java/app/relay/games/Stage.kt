@@ -129,6 +129,8 @@ private val STRIP = 44.dp
 private val AROUND = 72.dp
 /** The row of places above it. */
 private val PLACES = 50.dp
+/** How much higher the places of the seats may be on this stage without taking anything from the board. */
+private val LocalRoomy = compositionLocalOf { 0.dp }
 
 /** The controls of a game when they give the board their room, as high as [GameStage] makes them at the normal size of text. */
 internal fun slimControls(kind: String): Dp = when (kind) { "ludo" -> 114.dp; "beads", "carrom" -> 52.dp; "words" -> 150.dp; "pairs" -> 54.dp; else -> 56.dp }
@@ -290,15 +292,16 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
         val face = if (call) (if (two) 48.dp else minOf(76.dp, each * 0.46f)) else if (two) 24.dp else 30.dp
         // Where height is scarce the place is as high as its two lines, and no higher.
         val high = if (scarce) maxOf(if (two) 40.dp else 48.dp, seatHigh + 5.dp) else maxOf((if (two) 40.dp else 48.dp) * fs + (if (two && cols > 2 && fs >= 1.3f) 5.dp else 0.dp), seatHigh) // the note stays above the light of the turn, with the largest letters too
-        // Where an upright phone has height to spare, and the board keeps all of its own, the places are taller, for a number one can read from across the room.
-        val spare = !call && !two && LocalConfiguration.current.let { it.screenHeightDp >= 780 && it.screenHeightDp - it.screenWidthDp >= 436 } && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
-        val h = if (call) maxOf(face + 10.dp, high) else if (spare) high + 14.dp else high
-        val wish = if (spare) 34.dp else if (two && cols > 2) 19.dp else 25.dp * (if (each >= 170.dp || two && maxWidth >= 360.dp) fs.coerceAtMost(1.3f) else 1f)
+        // Where the stage has height to spare, and the board keeps all of its own, the places are taller, for a number one can read from across the room.
+        val more = LocalRoomy.current
+        val spare = more > 0.dp && !call && !two && list.any { it.points != null && it.points.stuff != Stuff.LETTER && it.points.stuff != Stuff.PAIR }
+        val h = if (call) maxOf(face + 10.dp, high) else if (spare) high + more else high
+        val wish = if (spare) (if (more > 20.dp) 42.dp else 34.dp) else if (two && cols > 2) 19.dp else 25.dp * (if (each >= 170.dp || two && maxWidth >= 360.dp) fs.coerceAtMost(1.3f) else 1f)
         // The name comes first. Where it has no room beside the face and the number, the number becomes a little smaller; then the sign of the seat stands small
         // under the name instead of the face; then the number goes on becoming smaller.
         val ruler = rememberTextMeasurer(8); val density = LocalDensity.current; val probe = digitsOf(20.dp)
         val name = remember(list.map { it.name }, density) {
-            fun wide(s: String) = with(density) { (ruler.measure(s, Type.labelSmall.forText(s).let { it.copy(fontSize = it.fontSize * 0.62f) }, softWrap = false, maxLines = 1, density = density).size.width + 3).toDp() }
+            fun wide(s: String) = with(density) { (ruler.measure(s, Type.labelSmall.forText(s).let { it.copy(fontSize = it.fontSize * if (density.fontScale > 1.5f) 0.52f else 0.62f) }, softWrap = false, maxLines = 1, density = density).size.width + 3).toDp() }
             minOf(list.maxOf { wide(it.name) }, wide("Computer 44"))
         }
         val digits = list.maxOf { it.points?.let { p -> places(p) } ?: 0 }
@@ -325,19 +328,19 @@ fun SeatRow(all: List<SeatChip>, accounts: List<String>, reel: Reel? = null, mod
                 val color = if (to >= 0) colors[to] else c.ink
                 val faint = Stroke(1.2f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
                 val r = 4.dp.toPx()
-                fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + 6.dp.toPx() + (if (slim) 6.dp else face / 2).toPx(), (i / cols) * (hPx + gapPx) + (if (slim) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
+                fun top(seat: Int) = seats.indexOf(seat).let { i -> if (i < 0) null else Offset((i % cols) * (w + gapPx) + (if (slim) w - 6.dp.toPx() - digit.toPx() * digits * probe.step / probe.high / 2 else (6.dp + face / 2).toPx()), (i / cols) * (hPx + gapPx) + (if (slim) 5.dp.toPx() else (hPx - face.toPx()) / 2 - 1.dp.toPx())) }
                 val told = tally.map { t -> t?.takeIf { it.gain != 0 }?.let { glyphs(context, (if (it.gain > 0) "+" else "-") + kotlin.math.abs(it.gain), 15.dp.toPx()) } }
                 onDrawWithContent {
                     drawContent()
-                    // The leader's sign on the face, and on its way when the lead changes hands.
+                    // The leader's sign on the face, or on the number where there is no face, and on its way when the lead changes hands.
                     val k = sign.x.value; val a0 = top(sign.from); val b0 = top(sign.to); val size0 = 7.5f.dp.toPx()
                     if (k >= 1f || a0 == null) { if (b0 != null) crown(b0, size0, gold, c.surface, if (a0 == null) k else 1f) }
                     else if (b0 == null) crown(a0, size0, gold, c.surface, 1f - k)
                     else { val e = inOut(k); val high0 = sin(PI.toFloat() * k); crown(a0 + (b0 - a0) * e + Offset(0f, -high0 * 16.dp.toPx()), size0 * (1f + 0.9f * high0), gold, c.surface, 1f) }
-                    // "+10" lifts off the number it was added to.
+                    // "+10" lifts off beside the number it was added to and stays in its own place: above it stands the name of the page.
                     told.forEachIndexed { i, shape ->
                         val t = tally[i]; val p = list[i].points
-                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 24.dp.toPx(), (i / cols) * (hPx + gapPx) + if (t.gain > 0) 0f else hPx), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
+                        if (shape != null && t != null && p != null) lifted(shape, Offset((i % cols) * (w + gapPx) + w - 12.dp.toPx() - digit.toPx() * digits * probe.step / probe.high - shape.getBounds().width / 2, (i / cols) * (hPx + gapPx) + if (t.gain > 0) hPx else 0f), t.lit.value, t.gain > 0, if ((t.gain < 0) == p.less) gold else c.danger, c.surface, 15.dp.toPx())
                     }
                     val ms = reel?.ms ?: REST
                     if (ms == REST || pace == null || pace.handAt < 0 || !a.isSpecified || !b.isSpecified) return@onDrawWithContent
@@ -415,7 +418,7 @@ private fun Chip(p: SeatChip, accounts: List<String>, reel: Reel?, face: Dp, mod
         // With the largest letters in a low seat the two lines stand closer: the tails of the lower one lay on the edge.
         Column(Modifier.weight(1f), Arrangement.spacedBy(if (close) (-6).dp else 0.dp)) {
             // Smaller rather than cut; where even that is not enough the end stays: "Computer 4" and "Computer 5" must not look the same.
-            Whole(p.name, Type.labelSmall, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
+            Whole(p.name, Type.labelSmall, least = if (LocalDensity.current.fontScale > 1.5f) 0.5f else 0.6f, dots = if (narrow) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis)
             val pts = p.points
             val both = pts != null && !slim && p.rest != p.note && LocalDensity.current.fontScale <= 1.3f // "owes 1" stands beside the way to the goal; "Left" stands alone, and so does everything in large letters
             if (pts == null || tally == null || p.rest.isNotEmpty() && !both) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -586,6 +589,8 @@ fun GameStage(
         val slim = inCall || if (wide) maxHeight < 420.dp else maxHeight - controlsHeight * fs - AROUND * fs - PLACES * fs - taken < min(maxWidth - 16.dp, 640.dp) * 0.94f
         val across = maxWidth; val high = maxHeight
         val ctl = (if (slim) slimHeight else controlsHeight) * fs + if (wide && !slim && maxHeight >= 600.dp) 48.dp else 0.dp // a tall side column gives the words more room
+        val rest = if (wide) maxHeight - ctl - AROUND * fs - PLACES * fs - 120.dp else maxHeight - ctl - AROUND * fs - PLACES * fs - taken - min(maxWidth - 16.dp, 640.dp)
+        val roomy = if (inCall) 0.dp else if (min(maxWidth, maxHeight) >= 600.dp && rest >= 24.dp) 24.dp else if (!wide && rest >= 14.dp) 14.dp else 0.dp
         if (wide) Row(Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp), Arrangement.spacedBy(12.dp)) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 val side = if (square) min(maxWidth, maxHeight) else maxWidth
@@ -597,14 +602,14 @@ fun GameStage(
             }
             Column(Modifier.width(sideWidth).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                 if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP)) { strip() }
-                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing) away else Modifier)) { seats() } // on a phone on its side the result covers them
+                if (seats != null) Box(Modifier.fillMaxWidth().testTag("seats").then(if (high < 480.dp || closing) away else Modifier)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } } // on a phone on its side the result covers them
                 if (status != null) Box(back) { status() }
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.fillMaxWidth().height(ctl).testTag("controls")) { Box(back.fillMaxSize()) { controls(slim) } }
             }
         } else Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
             if (strip != null) Box(Modifier.fillMaxWidth().height(STRIP).then(away)) { if (inCall || seen > 0f) strip() } // nobody calls by touching what is not there
-            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").then(away)) { seats() }
+            if (seats != null) Box(Modifier.widthIn(max = 720.dp).testTag("seats").then(away)) { CompositionLocalProvider(LocalRoomy provides roomy) { seats() } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                 val side = if (square) min(min(maxWidth, maxHeight), 640.dp) else maxWidth
                 val foot = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp

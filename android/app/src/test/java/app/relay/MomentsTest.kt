@@ -561,6 +561,19 @@ class MomentsTest {
         assertEquals(held, end.lanes.map { it.value }); assertTrue(end.lanes.all { "card" in it.words })
     }
 
+    /** "Guest 7, Computer 4 7": a name that ends in a figure is told apart from the number behind it. */
+    @Test fun aNameWithAFigureIsToldApartFromItsNumber() {
+        val t = ends.toMap().getValue("rose-four-over"); val said = endingOf(t, on.names)!!.facts
+        assertTrue("$said", said.none { Regex("Computer 4 \\d").containsMatchIn(it) } && said.any { "Computer 4: " in it })
+    }
+
+    /** Beside the board of a tablet there is height for larger numbers; the board gives nothing for it. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi") @Test fun thePlacesAreLargerOnATabletAndTheBoardIsNot() {
+        begin(); sit(patches(12, 8)); val seat = rule.onNodeWithTag("seats", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the place is ${seat.height}", seat.height >= 66f)
+        val board = rule.onNodeWithTag("board", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot; assertTrue("the board is ${board.height}", board.height >= 600f)
+    }
+
     /** What the scene needs and the table does not say: then there is no scene, and nothing falls over. */
     @Test fun aTableWithoutAResultHasNoScene() {
         val t = ends.toMap().getValue("boxes-won"); assertEquals(null, endingOf(t.copy(game = null), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "result")), on.names)); assertEquals(null, endingOf(t.copy(game = JsonObject(t.game!! - "players")), on.names)); assertEquals(null, endingOf(t.copy(plays = "another"), on.names))

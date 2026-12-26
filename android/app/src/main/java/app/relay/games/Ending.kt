@@ -77,7 +77,8 @@ internal fun factsOf(t: Table, g: JsonObject, names: List<String>): List<String>
     fun each(verb: String, count: (Int) -> Int, thing: (Int) -> String) {
         val others = rows.indices.filter { it != me && count(it) > 0 }.sortedByDescending(count).take(2)
         val all = (listOf(me).filter { count(it) > 0 } + others).ifEmpty { return }
-        out += "${who(all[0])} $verb ${thing(count(all[0]))}" + all.drop(1).joinToString("") { ", ${who(it)} ${count(it)}" } + "."
+        val sign = if (all.drop(1).any { who(it).lastOrNull()?.isDigit() == true }) ":" else "" // "Computer 4 7" would be a riddle
+        out += "${who(all[0])} $verb ${thing(count(all[0]))}" + all.drop(1).joinToString("") { ", ${who(it)}$sign ${count(it)}" } + "."
     }
     when (t.kind) {
         "carrom" -> {

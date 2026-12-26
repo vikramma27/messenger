@@ -218,7 +218,7 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean, 
                 val value = counted(lane, up); val right = x + w / 2 + digit.step * (kotlin.math.max(value.toInt(), 1).toString().length) / 2f
                 translate(top = y - digit.high * 0.95f - lift) {
                     val chalk = CHALK.copy(alpha = minOf(1f, dim + 0.2f))
-                    if (lane.found) counter(value, digit, right, chalk) else translate(x + w / 2, 0f) { drawPath(digit.minus, chalk) }
+                    if (lane.found) counter(value, digit, right, chalk) else drawLine(chalk, Offset(x + w / 2 - digit.high * 0.3f, 0f), Offset(x + w / 2 + digit.high * 0.3f, 0f), digit.high * 0.17f, StrokeCap.Round)
                 }
             }
             // The winner's threads burst out from where the knot is tied, and sink slowly, behind every word.
@@ -253,8 +253,10 @@ private fun Loom(end: Ending, ms: () -> Long, modifier: Modifier, low: Boolean, 
 private fun Foot(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth(), Alignment.Center) {
     val ruler = rememberTextMeasurer(4); val density = LocalDensity.current; val full = style.forText(text)
     val size = remember(text, density, constraints.maxWidth, full) {
-        val wide = text.split(' ').maxOf { ruler.measure(it, full, softWrap = false, maxLines = 1, density = density).size.width } + 2
-        with(density) { (full.fontSize.toPx() * minOf(1f, constraints.maxWidth.toFloat() / wide)).coerceAtLeast(11.dp.toPx()).toSp() }
+        val least = with(density) { 11.dp.toPx() }; val parts = text.split(' ')
+        // Measured at each size: the room between the letters does not shrink with them.
+        val sizes = generateSequence(with(density) { full.fontSize.toPx() }) { it * 0.94f }.takeWhile { it > least }.map { with(density) { it.toSp() } }
+        sizes.firstOrNull { s -> parts.all { ruler.measure(it, full.copy(fontSize = s), softWrap = false, maxLines = 1, density = density).size.width + 1 <= constraints.maxWidth } } ?: with(density) { least.toSp() }
     }
     BasicText(text, style = full.copy(fontSize = size, lineHeight = 1.2.em, color = color, textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
