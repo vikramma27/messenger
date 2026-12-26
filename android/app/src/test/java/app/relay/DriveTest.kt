@@ -31,8 +31,11 @@ import java.util.concurrent.Executors
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DriveTest {
-    private class Lying(val id: String, val name: String, val bytes: ByteArray)
-    private class Coming(val name: String, val size: Int) { var bytes = ByteArray(0) }
+    private class Lying(val id: String, val name: String, val bytes: ByteArray, var into: String, val ours: Boolean = true)
+    private class Coming(val name: String, val size: Int, val into: String) { var bytes = ByteArray(0) }
+    private class Folder(val id: String, val name: String, var binned: Boolean = false)
+    /** The folders of the person's Drive that this app made, the oldest first. */
+    private val folders = ArrayList<Folder>()
     private lateinit var server: HttpServer
     private lateinit var dir: File
     private val files = ArrayList<Lying>()
@@ -51,10 +54,16 @@ class DriveTest {
     @After fun down() { server.stop(0); dir.deleteRecursively() }
 
     private fun base() = "http://127.0.0.1:${server.address.port}"
-    private fun drive() = Drive(File(dir, "half"), base(), nap = 1) { old -> asks += old.toString(); if (old != null) asked++; "pass-${asked + 1}" }
+    private fun drive() = Drive(File(dir, "half"), "Wagtongue", base(), nap = 1) { old -> asks += old.toString(); if (old != null) asked++; "pass-${asked + 1}" }
     private fun file(size: Int, seed: Int = 1) = File(dir, "f$size-$seed").apply { writeBytes(ByteArray(size) { (it * seed + it / 251).toByte() }) }
 
     private fun HttpExchange.say(code: Int, text: String = "", vararg head: Pair<String, String>) { head.forEach { (k, v) -> responseHeaders.add(k, v) }; val b = text.toByteArray(); sendResponseHeaders(code, if (b.isEmpty()) -1 else b.size.toLong()); if (b.isNotEmpty()) responseBody.write(b) }
+    /** The folder a new file names. It has to be there, and the file has to carry the mark by which it is found again wherever the person puts it. */
+    private fun into(about: String): String? {
+        assertTrue(about, "\"appProperties\":{\"kept\":\"copy\"}" in about); assertFalse("nothing goes into the hidden folder any more", "appDataFolder" in about)
+        return Regex("\"parents\":\\[\"([^\"]+)\"]").find(about)!!.groupValues[1].takeIf { id -> folders.any { it.id == id } }
+    }
+    private val gone = """{"error":{"code":404,"errors":[{"reason":"notFound"}]}}"""
     private fun one(f: Lying) = """{"id":"${f.id}","name":"${f.name}","size":"${f.bytes.size}"}"""
 
     private fun answer(x: HttpExchange): Unit = synchronized(this) {
@@ -65,19 +74,27 @@ class DriveTest {
         when {
             path == "/drive/v3/about" -> x.say(200, """{"user":{"emailAddress":"person@example.org"},"storageQuota":{"limit":"1000","usage":"400"}}""")
             path == "/drive/v3/files" && x.requestMethod == "GET" -> {
-                assertEquals("appDataFolder", q["spaces"]); val from = q["pageToken"]?.toInt() ?: 0; val all = files.reversed()
+                assertNull("the hidden folder is not asked any more", q["spaces"]); val what = q["q"].orEmpty(); assertTrue(what, "trashed = false" in what)
+                if ("value='folder'" in what) { assertTrue(what, "mimeType = 'application/vnd.google-apps.folder'" in what); assertEquals("createdTime", q["orderBy"]); return x.say(200, """{"files":[${folders.filter { !it.binned }.joinToString(",") { """{"id":"${it.id}"}""" }}]}""") }
+                assertTrue(what, "appProperties has { key='kept' and value='copy' }" in what)
+                val from = q["pageToken"]?.toInt() ?: 0; val all = files.reversed().filter { f -> f.ours && folders.none { it.id == f.into && it.binned } }
                 val part = all.drop(from).take(3); val next = if (from + 3 < all.size) "\"nextPageToken\":\"${from + 3}\"," else ""
                 x.say(200, """{$next"files":[${part.joinToString(",") { one(it) }}]}""")
+            }
+            path == "/drive/v3/files" -> {
+                val about = x.requestBody.readBytes().decodeToString(); assertTrue(about, "application/vnd.google-apps.folder" in about && "\"kept\":\"folder\"" in about)
+                assertFalse("it lies openly in My Drive", "parents" in about); assertTrue("it says what it is", "\"description\":\"" in about)
+                val f = Folder("folder${folders.size + 1}", Regex("\"name\":\"([^\"]+)\"").find(about)!!.groupValues[1]); folders += f; x.say(200, """{"id":"${f.id}"}""")
             }
             path == "/upload/drive/v3/files" && q["uploadType"] == "multipart" -> {
                 val edge = x.requestHeaders.getFirst("Content-Type").substringAfter("boundary=").trim('"'); val all = x.requestBody.readBytes().toString(Charsets.ISO_8859_1)
                 val parts = all.split("--$edge").drop(1).dropLast(1).map { it.substringAfter("\r\n\r\n").removeSuffix("\r\n") }
-                assertTrue(parts[0], "\"parents\":[\"appDataFolder\"]" in parts[0])
-                val f = Lying("id${++n}", Regex("\"name\":\"([^\"]+)\"").find(parts[0])!!.groupValues[1], parts[1].toByteArray(Charsets.ISO_8859_1)); files += f; x.say(200, one(f))
+                val into = into(parts[0]) ?: return x.say(404, gone)
+                val f = Lying("id${++n}", Regex("\"name\":\"([^\"]+)\"").find(parts[0])!!.groupValues[1], parts[1].toByteArray(Charsets.ISO_8859_1), into); files += f; x.say(200, one(f))
             }
             path == "/upload/drive/v3/files" && x.requestMethod == "POST" -> {
-                val about = x.requestBody.readBytes().decodeToString(); assertTrue(about, "appDataFolder" in about)
-                val id = "up${++n}"; open[id] = Coming(Regex("\"name\":\"([^\"]+)\"").find(about)!!.groupValues[1], x.requestHeaders.getFirst("X-Upload-Content-Length").toInt()); x.say(200, "", "Location" to "${base()}/upload/drive/v3/files?uploadType=resumable&upload_id=$id")
+                val about = x.requestBody.readBytes().decodeToString(); val into = into(about) ?: return x.say(404, gone)
+                val id = "up${++n}"; open[id] = Coming(Regex("\"name\":\"([^\"]+)\"").find(about)!!.groupValues[1], x.requestHeaders.getFirst("X-Upload-Content-Length").toInt(), into); x.say(200, "", "Location" to "${base()}/upload/drive/v3/files?uploadType=resumable&upload_id=$id")
             }
             path == "/upload/drive/v3/files" && x.requestMethod == "PUT" -> {
                 val c = open[q["upload_id"]] ?: run { x.requestBody.readBytes(); return x.say(404) }
@@ -87,7 +104,7 @@ class DriveTest {
                     if (cut >= 0) { val some = x.requestBody.readNBytes(cut); cut = -1; c.bytes += some.copyOf(some.size / 262_144 * 262_144); x.close(); return }
                     c.bytes += x.requestBody.readBytes()
                 }
-                if (c.bytes.size == c.size) { val f = Lying("id${++n}", c.name, c.bytes); files += f; open.remove(q["upload_id"]); x.say(201, one(f)) }
+                if (c.bytes.size == c.size) { val f = Lying("id${++n}", c.name, c.bytes, c.into); files += f; open.remove(q["upload_id"]); x.say(201, one(f)) }
                 else if (c.bytes.isEmpty()) x.say(308) else x.say(308, "", "Range" to "bytes=0-${c.bytes.size - 1}")
             }
             path.startsWith("/drive/v3/files/") -> {
@@ -119,6 +136,30 @@ class DriveTest {
         assertFalse("nothing is remembered of what is done", File(dir, "half").exists())
     }
 
+    @Test fun everythingLiesInOneFolderThatThePersonSees() = runBlocking {
+        val d = drive(); assertEquals(0, d.list().size); assertEquals("looking makes nothing", 0, folders.size)
+        d.put("chats-1", file(100)); d.put("f-large", file(9_000_000, 2)); assertEquals(listOf("Wagtongue"), folders.map { it.name }); assertEquals(setOf("folder1"), files.map { it.into }.toSet())
+        // A new installation, or the next start: the same folder, and all that is in it.
+        val next = drive(); assertEquals(2, next.list().size); next.put("chats-2", file(101)); assertEquals(1, folders.size)
+        // Two phones made one each in the same moment: the older one is used from then on.
+        folders += Folder("folder2", "Wagtongue"); drive().put("chats-3", file(102)); assertEquals("folder1", files.last().into)
+    }
+
+    @Test fun thePersonMayTidyUpInTheirDrive() = runBlocking {
+        val d = drive(); val a = d.put("f-a", file(100)); d.put("f-b", file(200)); d.put("f-c", file(300))
+        // Something of their own that they put into the folder is not ours: never listed, so never taken away.
+        files += Lying("theirs", "Holiday.pdf", ByteArray(5), "folder1", ours = false); assertEquals(3, d.list().size)
+        // One is moved to another place: it still counts, and is not copied a second time.
+        files.first { it.name == "f-b" }.into = "elsewhere"; assertEquals(setOf("f-a", "f-b", "f-c"), d.list().map { it.name }.toSet())
+        // One is deleted: it is missing in the list, so the copy brings it again.
+        files.removeAll { it.id == a.id }; assertEquals(setOf("f-b", "f-c"), d.list().map { it.name }.toSet())
+        // The folder is thrown into the bin: what lay in it is missing, and a new one is made.
+        folders[0].binned = true; assertEquals(listOf("f-b"), d.list().map { it.name }); d.put("f-c", file(300)); assertEquals("folder2", files.last().into)
+        // It is deleted for good while a copy is running: small and large files find their way all the same.
+        folders.removeAll { it.id == "folder2" }; d.put("f-d", file(400)); assertEquals(2, folders.size); assertEquals("folder2", files.last().into)
+        folders.removeAll { it.id == "folder2" }; val large = file(9_000_000, 4); d.put("f-e", large); assertArrayEquals(large.readBytes(), files.last().bytes); assertEquals("folder2", files.last().into)
+    }
+
     @Test fun aLargeFileGoesOnWhereItBrokeOff() = runBlocking {
         val large = file(20_000_000, 5); cut = 3_000_000
         val i = drive().put("f-large", large); assertArrayEquals(large.readBytes(), files.single().bytes); assertEquals("one upload", 2, n); assertEquals(i.id, files.single().id)
@@ -127,7 +168,7 @@ class DriveTest {
         repeat(9) { bad += 500 to "backendError" }
         assertEquals(ShelfTrouble.Why.BUSY, why { drive().put("f-other", other) }); bad.clear()
         cut = 5_000_000
-        val job = launch(Dispatchers.IO) { Drive(File(dir, "half"), base(), nap = 60_000) { "pass-1" }.put("f-other", other) } // it waits a minute before it goes on
+        val job = launch(Dispatchers.IO) { Drive(File(dir, "half"), "Wagtongue", base(), nap = 60_000) { "pass-1" }.put("f-other", other) } // it waits a minute before it goes on
         while (cut >= 0) delay(10)
         delay(300); job.cancelAndJoin(); assertTrue(File(dir, "half").exists()); val begun = open.size; assertEquals(1, begun)
         drive().put("f-other", other); assertArrayEquals(other.readBytes(), files.single().bytes); assertEquals("not a new one", begun - 1, open.size)

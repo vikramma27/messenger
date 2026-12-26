@@ -19,11 +19,11 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Google's own page asks the person; this app never sees a password. What it gets is a pass for one folder: the hidden one of this app. */
+/** Google's own page asks the person; this app never sees a password. What it gets is a pass for the files that this app itself puts into the Drive, and for no other. */
 fun googleGrant(c: Context): Grant = GoogleGrant(c.applicationContext)
 
 private class GoogleGrant(private val c: Context) : Grant {
-    private val folder = listOf(Scope("https://www.googleapis.com/auth/drive.appdata"))
+    private val folder = listOf(Scope("https://www.googleapis.com/auth/drive.file"))
 
     override val possible: Boolean get() = runCatching { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(c) == ConnectionResult.SUCCESS }.getOrDefault(false)
 

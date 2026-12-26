@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -151,9 +152,11 @@ internal fun tallyOf(seat: Int, p: Points, dye: Color, fly: Boolean = true): Liv
     return tally
 }
 
-/** The digits of a counter as shapes of one height, and how far they stand apart. */
-internal class Digits(val shapes: List<Path>, val minus: Path, val high: Float) {
+/** The digits of a counter, all of one height and each sewn once in white, and how far they stand apart. */
+internal class Digits(shapes: List<Path>, sign: Path, val high: Float) {
     val step = shapes.maxOf { it.getBounds().width } * 1.1f
+    val sewn = shapes.map(::white); val minus = white(sign)
+    private fun white(p: Path) = Swatch(p.room(1f)) { drawPath(p, Color.White) }
 }
 
 @Composable
@@ -174,14 +177,14 @@ internal fun wheel(v: Float, place: Int): Pair<Int, Float> {
 /** The counter with its middle at 0, 0 and its right edge at [right]. */
 internal fun DrawScope.counter(v: Float, d: Digits, right: Float, color: Color) {
     val a = abs(v); val n = max(floor(a).toInt(), if (a > floor(a)) floor(a).toInt() + 1 else 0).toString().length
-    val line = d.high * 1.35f
+    val line = d.high * 1.35f; val ink = ColorFilter.tint(color)
     clipRect(right - (n + 1) * d.step, -line / 2, right + d.step, line / 2) {
         for (k in 0 until n) {
             val (digit, up) = wheel(a, k); val x = right - d.step * (k + 0.5f)
-            if (k == 0 || floor(a).toInt().toString().length > k) translate(x, -up * line) { drawPath(d.shapes[digit], color) }
-            if (up > 0f) translate(x, (1f - up) * line) { drawPath(d.shapes[(digit + 1) % 10], color) }
+            if (k == 0 || floor(a).toInt().toString().length > k) translate(x, -up * line) { lay(d.sewn[digit], ink = ink) }
+            if (up > 0f) translate(x, (1f - up) * line) { lay(d.sewn[(digit + 1) % 10], ink = ink) }
         }
-        if (v < 0f) translate(right - d.step * (n + 0.35f), 0f) { drawPath(d.minus, color) }
+        if (v < 0f) translate(right - d.step * (n + 0.35f), 0f) { lay(d.minus, ink = ink) }
     }
 }
 
@@ -204,16 +207,16 @@ internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modi
     }
 }
 
+/** "+10" or "-10" for [lifted], sewn once in its two colours, [high] tall. */
+internal fun gainCut(shape: Path, color: Color, back: Color, high: Float) = Swatch(shape.room(high * 0.3f)) { drawPath(shape, back, style = Stroke(high * 0.42f, join = StrokeJoin.Round)); drawPath(shape, color) }
+
 /** "+10" as it lifts off a number, or "-10" as it falls: at [at], for [x] from 0 to 1. */
-internal fun DrawScope.lifted(shape: Path, at: Offset, x: Float, up: Boolean, color: Color, back: Color, high: Float) {
+internal fun DrawScope.lifted(gain: Swatch, at: Offset, x: Float, up: Boolean, high: Float) {
     if (x <= 0f || x >= 1f) return
     val a = minOf(1f, x * 8f) * (1f - ((x - 0.55f) / 0.45f).coerceIn(0f, 1f))
     val y = high * 0.5f + (1f - (1f - x) * (1f - x)) * high * 1.1f
     translate(at.x, at.y + if (up) -y else y) {
-        rotate(if (up) 0f else 14f * x, Offset.Zero) {
-            drawPath(shape, back.copy(alpha = a), style = Stroke(high * 0.42f, join = StrokeJoin.Round))
-            drawPath(shape, color.copy(alpha = a))
-        }
+        rotate(if (up) 0f else 14f * x, Offset.Zero) { lay(gain, a) }
     }
 }
 

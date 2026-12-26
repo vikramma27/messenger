@@ -3,8 +3,13 @@ package app.relay.games
 import android.content.Context
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -16,17 +21,25 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import app.relay.R
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 // Letters and numerals cut out of cloth, for the great moments: the shape, a border it is sewn on, a running stitch along its edge,
-// and a weave one can see. Everything is worked out once for its size; drawing it is a few paths.
+// and a weave one can see. Everything is worked out once for its size and sewn once into a picture; after that the picture is moved.
+// The shapes have thousands of corners: given to the graphics chip anew in each frame they stopped a whole phone at the end of a game.
 
 internal val CHALK = Color(0xFFFFF4DF)
 private val NIGHT = Color(0xFF1A130D)
@@ -48,8 +61,57 @@ internal fun glyphs(context: Context, text: String, high: Float, most: Float = F
     return p.asComposePath()
 }
 
+/**
+ * Any drawing that stays the same, sewn once into a picture and from then on only moved, turned, stretched and faded: what [sew] draws within [bounds]. [fine] below 1: a soft light,
+ * for which a smaller picture is enough. What is given to the phone in each frame may only be such pictures and simple lines, circles and rectangles.
+ */
+internal class Swatch(bounds: Rect, private val fine: Float = 1f, private val sew: DrawScope.() -> Unit) {
+    val area = Rect(floor(bounds.left), floor(bounds.top), ceil(bounds.right), ceil(bounds.bottom))
+    private var picture: ImageBitmap? = null
+    private fun picture(on: DrawScope): ImageBitmap? = picture ?: run {
+        val w = ceil(area.width * fine).toInt(); val h = ceil(area.height * fine).toInt(); if (area.width < 1f || area.height < 1f) return@run null
+        ImageBitmap(w, h).also { to ->
+            CanvasDrawScope().draw(on, on.layoutDirection, Canvas(to), area.size) { scale(w / area.width, h / area.height, Offset.Zero) { translate(-area.left, -area.top) { sew() } } }
+            to.prepareToDraw(); picture = to
+        }
+    }
+    /** All of it, or only the [part] of it that lies in there, to whole points. A [ink] gives a shape that was sewn in white its colour. */
+    fun DrawScope.lay(alpha: Float = 1f, ink: ColorFilter? = null, part: Rect? = null) {
+        if (alpha <= 0f) return
+        val p = picture(this) ?: return; val a = alpha.coerceAtMost(1f)
+        if (part == null && fine == 1f) { drawImage(p, area.topLeft, a, colorFilter = ink); return }
+        val r = (part ?: area).intersect(area).let { Rect(it.left.roundToInt().toFloat(), it.top.roundToInt().toFloat(), it.right.roundToInt().toFloat(), it.bottom.roundToInt().toFloat()) }
+        if (r.width < 1f || r.height < 1f) return
+        val kx = p.width / area.width; val ky = p.height / area.height
+        drawImage(p, IntOffset(((r.left - area.left) * kx).roundToInt(), ((r.top - area.top) * ky).roundToInt()), IntSize((r.width * kx).roundToInt(), (r.height * ky).roundToInt()), IntOffset(r.left.toInt(), r.top.toInt()), IntSize(r.width.toInt(), r.height.toInt()), a, colorFilter = ink)
+    }
+}
+internal fun DrawScope.lay(it: Swatch, alpha: Float = 1f, ink: ColorFilter? = null, part: Rect? = null) = with(it) { lay(alpha, ink, part) }
+
+/** The bounds of this shape with [by] more on each side: for its outline, its shadow. */
+internal fun Path.room(by: Float): Rect = getBounds().inflate(by)
+
 /** A shape cut out of cloth: [face], the [border] it is sewn on, and the line of its [stitches]. */
-internal class Cut(val face: Path, val border: Path, val hem: Path, val stitches: Path, val dash: Stroke, val thin: Stroke)
+internal class Cut(val face: Path, val border: Path, val hem: Path, val stitches: Path, val dash: Stroke, val thin: Stroke) {
+    private class Sewn(val cloth: Brush, val color: Color, val picture: ImageBitmap?, val at: Offset)
+    private var sewn: Sewn? = null
+
+    /** The picture of it in [cloth], and where its corner lies when its middle is at 0, 0. Null: there is nothing to see. */
+    fun picture(cloth: Brush, color: Color, on: DrawScope): Pair<ImageBitmap, Offset>? {
+        val s = sewn?.takeIf { it.cloth == cloth && it.color == color } ?: sew(cloth, color, on).also { sewn = it }
+        return s.picture?.let { it to s.at }
+    }
+    private fun sew(cloth: Brush, color: Color, on: DrawScope): Sewn {
+        val b = border.getBounds(); val room = ceil(dash.width * 5f) // for the shadow
+        if (b.width < 1f || b.height < 1f) return Sewn(cloth, color, null, Offset.Zero)
+        val at = Offset(floor(b.left) - room, floor(b.top) - room)
+        val w = ceil(b.right + room - at.x); val h = ceil(b.bottom + room - at.y)
+        val to = ImageBitmap(w.toInt(), h.toInt())
+        CanvasDrawScope().draw(on, on.layoutDirection, Canvas(to), Size(w, h)) { translate(-at.x, -at.y) { sewCloth(this@Cut, cloth, color) } }
+        to.prepareToDraw()
+        return Sewn(cloth, color, to, at)
+    }
+}
 
 internal fun cutOut(context: Context, text: String, high: Float, on: CacheDrawScope): Cut {
     val rim = high * 0.032f
@@ -66,7 +128,9 @@ internal fun cutOut(context: Context, text: String, high: Float, on: CacheDrawSc
 }
 
 /** Draws [cut] with its middle at 0, 0, sewn in the ink that shows on [color]. */
-internal fun DrawScope.cutCloth(cut: Cut, cloth: Brush, color: Color) {
+internal fun DrawScope.cutCloth(cut: Cut, cloth: Brush, color: Color, alpha: Float = 1f) { cut.picture(cloth, color, this)?.let { (picture, at) -> drawImage(picture, at, alpha) } }
+
+private fun DrawScope.sewCloth(cut: Cut, cloth: Brush, color: Color) {
     val ink = inkOn(color); val k = cut.dash.width
     translate(k * 1.6f, k * 3.4f) { drawPath(cut.border, Color.Black.copy(alpha = 0.2f)) }
     translate(k * 0.8f, k * 1.8f) { drawPath(cut.border, Color.Black.copy(alpha = 0.34f)) }

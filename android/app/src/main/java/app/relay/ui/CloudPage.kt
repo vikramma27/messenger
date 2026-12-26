@@ -113,7 +113,7 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
         if (s.atticError == Attic.MOVED) NoticeCard("Another phone of yours keeps the copy in Google Drive now.", "Keep it here") { start(false) }
         Column(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp)) {
             Say("Your own copy in Google Drive", Type.title)
-            Knotted("Chats, photos, videos and files go into a hidden folder of your own Drive, all day by themselves.")
+            Knotted("Chats, photos, videos and files go into a folder of your own Drive, all day by themselves. You see it there; leave what is in it.")
             Knotted("They are encrypted on this phone first: Google cannot read them, and we never get them.")
             Knotted("On a new phone you choose your Google account, type a code of six digits, and go on where you left off.")
             Knotted("Wallpapers are not in the copy: they stay on this phone.")
