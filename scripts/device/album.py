@@ -840,6 +840,51 @@ def site2():
     do('site-chats', list_)
 
 
-STEPS = {'setup': setup, 'site': site, 'site2': site2, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
+def site3():
+    """The newest games, against the app and in the middle of it, and a word that was found in a chat."""
+    sh('settings put global heads_up_notifications_enabled 0', ok=False) # both apps are on this one phone: the other's news would drop down over the picture
+    import fourwords, hemline, rosewood, twofold
+    def words_():
+        fourwords.table('Play against the app'); games.start_game(); see('Word 1: ', 20); time.sleep(4); tidy_bar(); mine = 0
+        for k in range(40): # into the second word; then one picture after the other, for the other one types for a few seconds only: the best is chosen by eye
+            loom, c, w = seen = fourwords.look(); assert not fourwords.over(w), 'over before the picture'
+            if fourwords.hand(loom) >= 2 and mine >= 1:
+                fourwords.write('sha', loom)
+                for n in range(26): emu.shot(f'site-hushword-{n:02d}')
+                TAKEN.add('site-hushword'); return
+            got = fourwords.choose(A, k, seen)
+            if got is None: time.sleep(1); continue
+            if fourwords.write(got[1], got[2]): fourwords.send(); mine = mine + 1 if got[0] >= 2 else 0; time.sleep(2.5)
+        raise AssertionError('the second word was not reached')
+    do('site-hushword', words_)
+
+    def carrom():
+        _start('Rosewood', 'Play against the app'); games.start_game(); rosewood.turn(); time.sleep(1)
+        for n in range(4): rosewood.shoot(n); time.sleep(1)
+        rosewood.turn(); take('site-rosewood', 'Powder', pause=3)
+    do('site-rosewood', carrom)
+
+    def cloth():
+        page_ = hemline.pick; page_(); time.sleep(1.5); tap('Play against the app'); games.start_game()
+        for k in range(14):
+            if hemline.line(k, drawn=k % 4 == 3) is None: break
+        hemline.turn(); take('site-hemline', 'Hemline', pause=3)
+    do('site-hemline', cloth)
+
+    def pairs():
+        twofold.tile(); tap('Play against the app'); see('Start the game'); games.start_game(); head = twofold.Head()
+        for k in range(8):
+            if twofold.go(head, k) is None: break
+        t = twofold.turn(head); assert t, 'over before the picture'; twofold.unfold(head, twofold.hidden(t)[0]); take('site-twofold', 'Twofold', pause=1.5)
+    do('site-twofold', pairs)
+
+    def found():
+        for who, line in (('me', 'Shall we walk around the lake on Sunday?'), ('you', 'Yes. I know a bench by the water'), ('me', 'Then I bring the big blanket'), ('you', 'And I bring lunch for both of us'), ('me', 'The lake is quiet in the morning'), ('you', 'Ten o\'clock, then')):
+            say(line) if who == 'me' else other(line)
+        chat(); tap('More', exact=True); time.sleep(.6); tap('Search in this chat', exact=True); time.sleep(1); write('Search in this chat', 'lake'); time.sleep(2); take('site-found', '1 of 2', pause=2)
+    do('site-found', found)
+
+
+STEPS = {'setup': setup, 'site': site, 'site2': site2, 'site3': site3, 'onboarding': onboarding, 'connect': connect, 'chats': chats, 'media': media, 'attach': attach_more, 'groups': groups, 'status': status, 'later': later, 'notify': notify,
          'calls': calls, 'vault': vault, 'devices': devices, 'games': games_, 'assistant': assistant, 'settings': settings, 'lock': lock}
 run = types.SimpleNamespace(**STEPS)  # run.py looks a step up by its name
