@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.relay.calls.Calls
 import app.relay.calls.Live
+import app.relay.calls.Passage
 import app.relay.calls.Place
 import app.relay.calls.Stage
 import app.relay.calls.WeakLine
@@ -23,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -62,6 +67,8 @@ class ManyTest {
         val got = CopyOnWriteArrayList<CallSignal>()
         var wire: FakeWire? = null
         var inside = false
+        /** What this phone offers never leads to a connection: the two do not reach each other. */
+        var apart = false
         /** How many others are in the call as this one sees it, besides the phone under test. */
         var others = 0
         private val leads get() = "$who/1" < "${phone.id}/${phone.e.me.value!!.device}"
@@ -87,7 +94,7 @@ class ManyTest {
                     val w = connect()
                     if (leads) say("offer", w.offer(false)) else if (x.what == "accept") say("here")
                 }
-                "offer" -> { val w = connect(); say("answer", w.answer(x.sdp)) }
+                "offer" -> if (!apart) { val w = connect(); say("answer", w.answer(x.sdp)) }
                 "answer" -> wire?.accept(x.sdp)
                 "ice" -> x.ice.forEach { wire?.add(it) }
                 "hangup", "full" -> { inside = false; wire?.close(); wire = null }
@@ -309,6 +316,76 @@ class ManyTest {
         assertEquals("all three speak, a fourth waits", listOf("p0", "p1", "p2"), next(listOf("p0", "p1", "p2"), "p0", "p1", "p2", "p5"))
         assertEquals("one left", listOf("p0", "p2", "p3"), next(listOf("p0", "p1", "p2"), who = all - "p1"))
         assertEquals(listOf("p8", "p0", "p1"), next(emptyList(), "p8"))
+    }
+
+    /** The part that passes on, as the call speaks to it: what it was told, and what it says. */
+    private inner class Between : Passage {
+        val told = CopyOnWriteArrayList<String>()
+        lateinit var host: Passage.Host
+        override val helping = MutableStateFlow<Set<Pair<String, String>>>(emptySet())
+        override val carried = MutableStateFlow<Map<String, String>>(emptyMap())
+        override fun seek(who: String) { told += "seek $who" }
+        override fun drop(who: String) { told += "drop $who" }
+        override fun arrived(from: String, packet: ByteBuffer) { told += "arrived $from ${packet.remaining()}" }
+        override fun changed(who: String) { told += "changed $who" }
+        override fun close() { told += "close" }
+        init { graph.outside.passage = { host = it; this } }
+    }
+    private fun until(what: String, ok: () -> Boolean) { var n = 0; while (!ok()) { tick(20, 500); check(++n < 80) { "never: $what" } } }
+
+    /** Two that do not reach each other are looked for through the others. While somebody passes on the page says who; reached straight again, that phone is let go. */
+    @Test fun whoIsNotReachedIsReachedThroughSomebodyElse() {
+        val by = Between(); graph.calls.watched = true
+        rung(3); val (near, _, far) = all.values.toList(); far.apart = true
+        all.values.drop(1).forEach { it.come() }; tick(50)
+        graph.calls.answer(false)
+        wait("two of three are reached") { on() == 2 }
+        assertTrue("not at once: ${by.told}", by.told.none { it.startsWith("seek") })
+        until("looked for") { "seek ${far.who}" in by.told }
+        assertTrue("only who is missing", by.told.filter { it.startsWith("seek") }.all { it == "seek ${far.who}" })
+        assertTrue(by.host.reaches(near.who)); assertFalse(by.host.reaches(far.who)); assertFalse(by.host.reaches("nobody"))
+        assertTrue(by.host.send(near.who, ByteBuffer.wrap(ByteArray(40)))); assertFalse(by.host.send(far.who, ByteBuffer.wrap(ByteArray(40))))
+        val line = studio.wires.first { !it.closed && it.peer === near.wire }
+        assertEquals(listOf(40), line.aside); line.gets(ByteArray(7)); assertTrue("arrived ${near.who} 7" in by.told)
+        // somebody passes on: WebRTC is given the port, and the two find each other there
+        val wire = studio.wires.first { !it.closed && it.peer == null }; val port = InetSocketAddress(InetAddress.getLoopbackAddress(), 4_000)
+        by.host.way(far.who, port); by.carried.value = mapOf(far.who to near.who); wire.passed = true
+        wait("it has the port") { wire.way == port }
+        far.apart = false; val offer = far.got.last { it.what == "offer" }; val routes = far.got.filter { it.what == "ice" }; work { far.take(offer); routes.forEach { far.take(it) } }
+        wait("all three") { on() == 3 }
+        val seat = call!!.seats.first { it.who == far.who }
+        until("the page knows it") { seat.through.isNotEmpty() && !by.host.reaches(far.who) }
+        assertFalse("nothing is passed on twice", by.host.reaches(far.who))
+        // a better way was found
+        wire.passed = false
+        until("let go") { "drop ${far.who}" in by.told }
+        assertTrue("reached straight now", by.host.reaches(far.who))
+        graph.calls.hangUp(); until("closed") { "close" in by.told }
+    }
+
+    /** Only a phone that loses nothing by it passes on: no mobile data, enough battery, and not one that hides its address behind the relay. */
+    @Test fun onlyAPhoneThatLosesNothingPassesOn() {
+        phone.e.media.metered = { false }
+        val by = Between(); graph.calls.watched = true
+        rung(3); together(3)
+        until("it helps") { by.host.willing() }
+        by.helping.value = setOf("a" to "b"); wait("the page says it") { call!!.helps == 1 }
+        phone.e.media.metered = { true }; until("not on mobile data") { !by.host.willing() }
+        phone.e.media.metered = { false }; until("again") { by.host.willing() }
+        graph.outside.strong = false; until("not with a low battery") { !by.host.willing() }
+        graph.outside.strong = true; until("again") { by.host.willing() }
+        work { phone.e.save { it.copy(relayCalls = true) } }; until("not over the relay") { !by.host.willing() }
+        assertTrue("everybody was reached, nobody is looked for", by.told.none { it.startsWith("seek") })
+    }
+
+    /** A call of two never opens it. */
+    @Test fun twoPeopleNeedNobodyBetween() {
+        val by = Between(); val one = Member(friend.id, 1); all[one.who] = one; one.inside = true; graph.calls.watched = true
+        line.trySend(Event.Call(one.who, 1, one.who, CallSignal(id, "ring", people = listOf(phone.id), can = 1), phone.e.now()))
+        wait("it rings") { call?.stage == Stage.ASKING }
+        graph.calls.answer(false); wait("both talk") { on() == 1 }
+        repeat(30) { tick(5, 500) }
+        assertEquals(emptyList<String>(), by.told)
     }
 
     /** Whoever is silent sends almost nothing; nothing else of what the other phone says is changed, and an app that says it already is left alone. */

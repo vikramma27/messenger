@@ -180,3 +180,8 @@ The part by itself (`calls/Passer.kt`), with pretended phones and real UDP ports
 | The call ends | the others hear it, every port is free, the thread has ended, later calls do nothing | new | `PasserTest.closingGivesEverythingBackAndTellsTheOthers` |
 | Calls from many threads, and closed by several at once | nothing hangs, nothing is left over | new | `PasserTest.callsFromManyThreadsAtOnce` |
 | Two real networks that do not let phones reach each other, and a third phone | WebRTC takes the port as one more address of the other one | new | PHONE: needs such networks and the real WebRTC; here WebRTC is a pretended UDP port |
+| In a call of more than two, two phones do not reach each other for six seconds | both look for somebody between them, and the list of people says through whom they are reached | wrong: they never heard each other | `ManyTest.whoIsNotReachedIsReachedThroughSomebodyElse`; trial:help |
+| They reach each other straight again | after five seconds the phone between them is let go | new | `ManyTest.whoIsNotReachedIsReachedThroughSomebodyElse` |
+| A phone on mobile data, with a low battery, or behind the relay is asked to pass on | it says no | new | `ManyTest.onlyAPhoneThatLosesNothingPassesOn` |
+| A call of two | nothing of this is opened | right | `ManyTest.twoPeopleNeedNobodyBetween` |
+| Whoever passes on wants to listen | it only has packets that are sealed for the two others | new | trial:help |

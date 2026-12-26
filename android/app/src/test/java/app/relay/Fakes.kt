@@ -119,8 +119,8 @@ class FakeOutside : Calls.Outside {
     /** The part that passes on between two others, when a test looks at it; and whether this phone's battery has enough for that. */
     @Volatile var passage: ((app.relay.calls.Passage.Host) -> app.relay.calls.Passage)? = null
     @Volatile var strong = true
-    override fun strong() = strong
-    override fun passage(me: String, host: app.relay.calls.Passage.Host) = passage?.invoke(host)
+    override fun strong(): Boolean = strong
+    override fun passage(me: String, host: app.relay.calls.Passage.Host): app.relay.calls.Passage? = passage?.invoke(host)
     @Volatile var post: (suspend (List<String>, app.relay.core.CallSignal) -> Unit)? = null
     override val route = Route()
     val log = ArrayList<String>()

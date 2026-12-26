@@ -47,7 +47,7 @@ class Trial : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val g = c.graph
         g.scope.launch(Dispatchers.Default) {
-            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
+            val said = runCatching { i.getStringExtra("door")?.let { door(c.applicationContext, it) } ?: i.getStringExtra("help")?.let { help(c.applicationContext) } ?: run(c.applicationContext, i) }.getOrElse { JSONObject().put("broken", it.toString()) }
             Log.i(TAG, "result $said")
         }
     }
@@ -121,6 +121,66 @@ class Trial : BroadcastReceiver() {
                 .put("doors", JSONArray(doors.map { it.localPort })).put("chosen", ports).put("voice_packets", got)
                 .put("search", search.get()).put("keys", keys.get()).put("media", media.get()).put("other", other.get()).put("early", early.get())
         } finally { a.close(); b.close(); doors.forEach { it.close() } }
+    }
+
+    /**
+     * Three real clients. The first two never hear each other's addresses; both reach the third, which passes on, with the part and the data
+     * lines the app has. It says how long they took, whether their voices came, and what kinds of packets the third one saw.
+     */
+    private suspend fun help(app: Context): JSONObject {
+        val mouth = JavaAudioDeviceModule.AudioBufferCallback { b, _, _, _, bytes, time -> for (k in 0 until bytes / 2) b.putShort(k * 2, if (k / 40 % 2 == 0) 3000 else -3000); time }
+        val names = listOf("Guest", "Player", "Host"); val studios = names.map { RtcStudio(app, null, mouth) }
+        class Phone(val n: Int) : Passage.Host {
+            val lines = java.util.concurrent.ConcurrentHashMap<String, Wire>(); val up = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+            val passer = Passer(names[n], this, android.os.SystemClock::elapsedRealtime)
+            val ports = AtomicInteger()
+            override fun reaches(who: String) = n == 2 && who in up && lines[who]?.beside == true || who == names[2] && who in up && lines[who]?.beside == true
+            override fun send(who: String, packet: ByteBuffer): Boolean {
+                if (n == 2 && packet.remaining() > 2 && packet.get(packet.position()) == Passer.CARRY) { val at = packet.position() + 2 + packet.get(packet.position() + 1); if (at < packet.limit()) kind(packet.get(at)) }
+                return lines[who]?.side(packet) == true
+            }
+            override fun willing() = n == 2
+            override fun way(who: String, at: InetSocketAddress?) { if (at != null) ports.incrementAndGet(); lines[who]?.way(at) }
+            val search = AtomicLong(); val keys = AtomicLong(); val media = AtomicLong(); val other = AtomicLong()
+            private fun kind(b: Byte) { when (b.toInt() and 0xff) { in 0..3 -> search; in 20..63 -> keys; in 128..191 -> media; else -> other }.incrementAndGet() }
+        }
+        val phones = names.indices.map { Phone(it) }
+        try {
+            studios.forEach { it.open(); it.many = true }
+            val both = CompletableDeferred<Unit>(); val n = AtomicInteger(); val withheld = AtomicInteger()
+            suspend fun tie(a: Int, b: Int, open: Boolean) {
+                class End(val me: Int, val who: Int) : Wire.Events {
+                    var other: Wire? = null; val early = ArrayList<Ice>(); private var was = false
+                    @Synchronized override fun ice(x: Ice) { if (!open) { withheld.incrementAndGet(); return }; val o = other; if (o == null) early += x else o.add(x) }
+                    @Synchronized fun to(w: Wire) { other = w; early.forEach(w::add); early.clear() }
+                    override fun up() { phones[me].up += names[who]; phones[me].passer.changed(names[who]); if (!open && !was) { was = true; if (n.incrementAndGet() == 2) both.complete(Unit) } }
+                    override fun lost() { phones[me].up -= names[who]; phones[me].passer.changed(names[who]) }
+                    override fun side(packet: ByteBuffer) = phones[me].passer.arrived(names[who], packet)
+                    override fun sided() = phones[me].passer.changed(names[who])
+                    override fun picture(track: Any?) = Unit
+                    override fun loud(v: Float) = Unit
+                }
+                val ea = End(a, b); val eb = End(b, a)
+                val wa = studios[a].wire(null, false, ea); val wb = studios[b].wire(null, false, eb)
+                phones[a].lines[names[b]] = wa; phones[b].lines[names[a]] = wb
+                val offer = wa.offer(false); val answer = wb.answer(offer); wa.accept(answer)
+                ea.to(wb); eb.to(wa)
+            }
+            tie(0, 2, true); tie(1, 2, true); tie(0, 1, false)
+            delay(4_000)
+            val alone = n.get(); val t0 = System.nanoTime()
+            phones[0].passer.seek(names[1]); phones[1].passer.seek(names[0])
+            val joined = withTimeoutOrNull(40_000) { both.await() } != null
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            delay(8_000)
+            val got = JSONArray(); val passed = JSONArray()
+            for (k in 0..1) { val w = phones[k].lines[names[1 - k]]!!; passed.put(w.health().passed) }
+            // the voice that came over the line between the first two, at each end: its line is the one without an address of its own
+            for (k in 0..1) studios[k].reports().forEach { r -> r.statsMap.values.filter { it.type == "inbound-rtp" && it.members["kind"] == "audio" }.forEach { got.put((it.members["packetsReceived"] as? Number)?.toLong() ?: 0L) } }
+            return JSONObject().put("help", true).put("before", alone).put("joined", joined).put("ms", ms).put("withheld", withheld.get()).put("passed", passed).put("voice_packets", got)
+                .put("ports", phones[0].ports.get() + phones[1].ports.get()).put("helping", phones[2].passer.helping.value.size)
+                .put("search", phones[2].search.get()).put("keys", phones[2].keys.get()).put("media", phones[2].media.get()).put("other", phones[2].other.get())
+        } finally { phones.forEach { it.passer.close() }; studios.forEach { it.close() } }
     }
 
     private suspend fun run(app: Context, i: Intent): JSONObject {

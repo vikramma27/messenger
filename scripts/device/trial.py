@@ -59,6 +59,16 @@ def door():
         if r.get('joined') and sorted(r['chosen']) == sorted(r['doors']) and r['media'] > 0 and r['other'] == 0: good.append(at)
         time.sleep(3)
     print('WebRTC takes the address of:', good or 'neither'); assert good, 'WebRTC takes no such address: a helper phone cannot be built this way'
+def help():
+    """Two real clients that do not reach each other talk through a third one, with the part of the app that passes on. The third one sees only sealed packets."""
+    adb('logcat', '-c', ok=False)
+    sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --es help yes')
+    r = json.loads(until('result', 120)[len('result '):]); print('help', json.dumps(r), flush=True)
+    assert 'broken' not in r, r['broken']
+    assert r['before'] == 0, 'they reached each other without help: this proves nothing'
+    assert r['joined'] and r['passed'] == [True, True], r
+    assert min(r['voice_packets']) > 100 and len(r['voice_packets']) == 4, r['voice_packets']
+    assert r['helping'] == 1 and r['media'] > 200 and r['other'] == 0, r
 def ready():
     adb('root', ok=False); time.sleep(4)
     sh(f'pm grant {B} android.permission.RECORD_AUDIO', ok=False); sh(f'pm grant {B} android.permission.CAMERA', ok=False)
