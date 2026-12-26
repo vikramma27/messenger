@@ -26,6 +26,7 @@ Reviewed 27 December 2026 on branch `bigcalls`. Paths are under `android/app/src
 | Somebody rings from one phone and again from their other one, then ends it there | that end counts | new | `CallTest.theEndCountsFromThePhoneThatRangLast` |
 | The phone in the call loses its line, finds it again, and hangs up later | the call ends for both | right | `CallTest.afterALostLineTheEndStillCounts` |
 | In a group somebody comes back on the same phone or on their other one | each seat belongs to the phone that sits in it; the one left behind ends nothing | new | `CallTest.everySeatOfAGroupKnowsItsPhone` |
+| Somebody leaves a call of their group and calls the group again at once, before anybody could tell their phone that it goes on | they come back into the same call | wrong: a second call rang everybody | `CallTest.everySeatOfAGroupKnowsItsPhone` |
 | Who calls has a second phone lying idle | it says nothing; and when it is one of version 1.1.0 that says "hangup", nobody takes it for the end | wrong, also in 1.1.0 | `CallTest.whoCallsMayHaveASecondPhone` |
 | An installed app of version 1.1.0 is in the call | it reads "camera off", for it knows no other word | right | the signal says camera off: `CallTest.onAWeakLineThePictureRestsAndTheVoiceStays` |
 | A phone in the street: Wi-Fi at its edge, a train | the steps as above | new | PHONE: a virtual phone has no antenna; the loss there is made (`two:weak`) |

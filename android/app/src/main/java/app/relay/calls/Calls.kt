@@ -486,7 +486,13 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
         val there = c.seats.filter { it.place != Place.GONE }.map { it.who }
         scope.launch { send(c, there, signal(c, "hangup")) }
         missed(c)
+        val on = c.others.filter { it.place == Place.ON || it.place == Place.LOST }.map { it.who }
         end(c, if (c.answeredAt > 0) CallEnd.DONE else CallEnd.UNANSWERED, note)
+        // Two or more stay: the call goes on, and calling the group again at once leads back into it. What the others say of it counts more, so it is older than any word of theirs.
+        if (c.group && on.size > 1) {
+            live.value = live.value + (c.chat to Live(c.id, c.chat, c.title, c.avatar, on.sorted(), c.video, 0, SystemClock.elapsedRealtime() + AFTER, if (c.old) 0 else CAN))
+            scope.launch { delay(AFTER + 1_000); prune() }
+        }
     }
 
     /** The second call: the caller hears "busy". */
@@ -1169,6 +1175,8 @@ class Calls(private val graph: Graph, private val studio: (Graph) -> Studio = { 
     companion object {
         const val RING = 45_000L
         const val PATIENCE = 30_000L
+        /** So long whoever left a group's call takes it to go on, until the others say so themselves. */
+        private const val AFTER = 15_000L
         /** So long a call between two looks for a way before it asks for the small relay; [watch] and the answering phone give up after 30 seconds. */
         const val RESCUE = 9_000L
         /** On the small relay: how often a better way is looked for, and how long it has to hold before the pictures come back. */
