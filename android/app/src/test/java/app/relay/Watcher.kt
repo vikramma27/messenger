@@ -65,7 +65,7 @@ internal class Watcher(wide: Int, high: Int) : Canvas(Bitmap.createBitmap(wide, 
 
     companion object {
         /** The drawing of the great moments. */
-        val FILES = setOf("Burn.kt", "Cut.kt", "EndShow.kt", "EndStage.kt", "ScorePlate.kt", "TurnClock.kt", "TableRoom.kt")
+        val FILES = setOf("Burn.kt", "Cut.kt", "EndShow.kt", "EndStage.kt", "ScorePlate.kt", "TurnClock.kt", "TableRoom.kt", "ReelDraw.kt", "ReelPage.kt", "Reels.kt", "RecordSign.kt")
         const val CORNERS = 60
 
         private fun made(now: Watcher, before: Watcher) = now.pictures.filter { (p, _) -> p.width * p.height > 400 && p !in before.pictures }

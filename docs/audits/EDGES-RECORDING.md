@@ -88,5 +88,6 @@ recorded, the place for the recordings, and the phone. Tests: `ReelTest` (file, 
 | A recording in which nobody spoke | runs to its end, nothing breaks | LoudTest.aRecordingInWhichNobodySpoke |
 | Saved or shared as an ordinary file | one warning before; any player can play it | ReelPagesTest.nothingLeavesTheEncryptionWithoutAWord, record:file |
 | How long the free space lasts | from what was really recorded, never a promise without it | LoudTest.howLongTheFreeSpaceLasts |
+| A recording of an hour while its thread runs | sewn once in pieces and only moved, nothing heavy in any frame | ReelPagesTest.theRunningThreadIsSewnOnce |
 | The screen goes off while it plays | it plays on | record:listen |
 | 320 dp, the largest text, a tablet, a phone that lies down | every word whole, everything can be touched | ReelPagesTest.small, ReelPagesTest.largeText, ReelPagesTest.tablet, ReelPagesTest.lyingDown |

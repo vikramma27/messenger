@@ -131,6 +131,15 @@ class ReelPagesTest {
         rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.see("Voice calls"); both("reel-choices"); rule.tap("Every call"); rule.shot("reel-card"); assertEquals("not before the card was read", Recorded.NEVER, e.settings.value.recordVoice)
     }
 
+    /** While it plays, sixty times a second, the thread is only moved: what is sewn stays sewn, and nothing heavy is given to the phone. */
+    @Test fun theRunningThreadIsSewnOnce() {
+        val r = fill()[2]; val p = play(r, 600_000)
+        fun look(at: Long): Watcher { rule.runOnUiThread { p.to(at) }; rule.waitForIdle(); val v = rule.activity.window.decorView; return Watcher(v.width, v.height).also { w -> rule.runOnUiThread { v.draw(w) } } }
+        look(600_000); val once = look(600_016); val again = look(600_016); val frames = (2..12).map { look(600_000L + it * 16) }
+        assertTrue("the thread is not among what is drawn: ${once.pictures.values}", once.pictures.values.any { it.startsWith("Reel") })
+        assertEquals(emptySet<String>(), (listOf(once, again) + frames).flatMap { it.heavy }.toSet()); assertEquals(emptySet<String>(), Watcher.madeAnew(once, again, frames))
+    }
+
     private fun everything(name: String) { val all = fill(); list(); rule.see("Guest"); rule.shot("reel-$name-list"); assertEquals(emptyList<String>(), rule.stumbles()); play(all[2]); rule.shot("reel-$name-play"); assertEquals(emptyList<String>(), rule.stumbles()); play(all[0]); rule.shot("reel-$name-film"); rule.runOnUiThread { nav.go(Page.Settings("recording")) }; rule.waitForIdle(); rule.shot("reel-$name-choices") }
     @Config(qualifiers = "w320dp-h568dp-xhdpi") @Test fun small() = everything("small")
     @Config(qualifiers = "w360dp-h780dp-xhdpi", fontScale = 2f) @Test fun largeText() = everything("large-text")
