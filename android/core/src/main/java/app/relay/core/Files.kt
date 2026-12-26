@@ -61,6 +61,9 @@ class Files(val dir: File) {
         return part.renameTo(file(path))
     }
 
+    /** The finished download takes its place. It was compared before. */
+    fun take(path: String) = part(path).renameTo(file(path))
+
     /** The content is unreadable without its key, which the caller deletes from the database. */
     fun drop(path: String?) { if (path != null) { file(path).delete(); part(path).delete() } }
 

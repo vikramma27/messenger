@@ -133,7 +133,7 @@ private fun PrivacyPart(s: Settings, set: ((Settings) -> Settings) -> Unit) {
     var end by remember { mutableStateOf(false) }
     Section("What others see")
     Card {
-        Toggle("Read receipts", "Contacts see when you have read a message. Without it you do not see theirs either.", s.readReceipts) { on -> set { it.copy(readReceipts = on) } }; Line()
+        Toggle("Read receipts", "Contacts see when you have read a message or played a voice message. Without it you do not see theirs either.", s.readReceipts) { on -> set { it.copy(readReceipts = on) } }; Line()
         Toggle("Online and last seen", "Only for contacts. Without it you do not see theirs either.", s.presence) { on -> set { it.copy(presence = on) } }; Line()
         Toggle("Typing", "Shows the others when you write, and you when they do.", s.typing) { on -> set { it.copy(typing = on) } }
     }

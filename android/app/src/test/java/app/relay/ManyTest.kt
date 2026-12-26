@@ -446,6 +446,36 @@ class ManyTest {
         assertEquals(emptyList<String>(), by.told)
     }
 
+    /** A phone that does not keep up asks for smaller pictures, then for fewer: whoever speaks is among them. When it keeps up again it asks for all. */
+    @Test fun aPhoneThatDoesNotKeepUpAsksForLess() {
+        graph.calls.watched = true
+        rung(7, video = true); together(7)
+        all.values.forEach { it.say("state", camera = true) }
+        wait("they film") { call!!.seats.all { it.camera && it.picture != null } }
+        val seats = call!!.seats.toList()
+        fun asked() = all.values.map { m -> m.got.lastOrNull { it.what == "seen" }?.sdp }
+        fun poor(n: Int) = studio.wires.filter { !it.closed }.forEachIndexed { k, w -> w.poor = k < n }
+        /** The page draws whoever is shown. */
+        fun pass(n: Int, ok: () -> Boolean = { false }): Boolean { repeat(n) { seats.forEach { s -> graph.calls.shows(s.who, if (s.shown) s.picture else null, 960) }; if (ok()) return true; tick(10, 500) }; return ok() }
+        assertTrue("all as large as they are shown: ${asked()}", pass(40) { asked().all { it == "960" } })
+        poor(1); pass(60); assertEquals("one that stutters is the doing of its sender", List(7) { "960" }, asked())
+        poor(7)
+        assertTrue("half: ${asked()}", pass(60) { asked().all { it == "480" } })
+        assertTrue("a quarter: ${asked()}", pass(60) { asked().all { it == "240" } })
+        assertEquals("smaller pictures need no words", "", call!!.note)
+        assertTrue("four of them: ${asked()}", pass(60) { asked().count { it == "240" } == 4 && asked().count { it == "0" } == 3 })
+        assertEquals("This phone shows 4 pictures at a time, so that the voices stay clear.", call!!.note); assertEquals(4, seats.count { it.shown })
+        // whoever begins to speak is seen
+        val quiet = seats.first { !it.shown }; val k = seats.indexOf(quiet)
+        assertTrue("whoever speaks is seen: ${asked()}", pass(60) { quiet.voice.add(0.7f); quiet.shown && asked()[k] == "240" }); assertEquals(4, seats.count { it.shown })
+        assertTrue("the voices of all go on", studio.mic && on() == 7)
+        // it keeps up again
+        poor(0)
+        assertTrue("all again: ${asked()}", pass(300) { asked().all { it == "960" } }); assertEquals("", call!!.note); assertTrue(seats.all { it.shown })
+        graph.outside.hot = true
+        assertTrue("a hot phone asks for less: ${asked()}", pass(60) { asked().all { it == "480" } })
+    }
+
     /** Whoever is silent sends almost nothing; nothing else of what the other phone says is changed, and an app that says it already is left alone. */
     @Test fun theSilentAreAskedToSendNothing() {
         val sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111 63\r\na=rtpmap:111 opus/48000/2\r\na=rtcp-fb:111 transport-cc\r\na=fmtp:111 minptime=10;useinbandfec=1\r\na=rtpmap:63 red/48000/2\r\na=fmtp:63 111/111\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=rtpmap:96 VP8/90000\r\n"

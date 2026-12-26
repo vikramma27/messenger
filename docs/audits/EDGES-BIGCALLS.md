@@ -188,3 +188,17 @@ The part by itself (`calls/Passer.kt`), with pretended phones and real UDP ports
 | WebRTC does not say yet which way it took to somebody who is reached through a third phone | nobody is let go and nothing is passed on over that line, until it is known | wrong: counted as straight, the only way was cut after five seconds | `ManyTest.aWayThatIsNotKnownYetCutsNothing` |
 | Pictures to somebody who is reached through a third phone | small enough to fit through there beside the voice; the others keep theirs | wrong: too large, most of it was thrown away | `ManyTest.thePictureFitsThroughThePhoneBetween` |
 | Somebody hangs up while a third phone passes on for them | it hears the goodbye before the lines close, and the microphone is off at once | wrong: the lines were closed first | `ManyTest.theGoodbyesAreSaidBeforeTheLinesClose` |
+
+## A phone that does not keep up with many pictures
+
+| Case | What should happen | Before | Proof |
+|---|---|---|---|
+| Most pictures stutter at the same moment though nothing is lost on the way, for two looks | it asks for half the size, then for a quarter | new | `ManyTest.aPhoneThatDoesNotKeepUpAsksForLess` |
+| That is not enough | four pictures at a time, whoever speaks among them; the page says why, the voices go on | new | `ManyTest.aPhoneThatDoesNotKeepUpAsksForLess` |
+| One picture of many stutters, or a single one | nothing changes: that is the doing of its sender, or of the line | new | `EffortTest.whoKeepsUpLosesNothing` |
+| One bad moment | nothing changes | new | `EffortTest.oneBadMomentIsNone` |
+| It keeps up again | step by step back to all pictures, later each time that it did not last | new | `EffortTest.backStepByStepAndLaterWhenItDoesNotLast` |
+| Android says that the phone is too hot | the same steps, whatever comes | new | `EffortTest.aHotPhoneAsksForLessWhateverComes` |
+| The page is left while pictures are small | nothing comes, so nothing is known: the step stays until pictures come again | new | `EffortTest.whileNothingComesNothingIsKnown` |
+| Somebody's picture rests because of this | their face and their name stand there, no picture that stands still | new | `CallWordsTest.whosePictureRestsHereHasAFace` |
+| Real decoders that are too slow, a phone that really gets hot | as above | new | PHONE: needs a weak phone and seven others |

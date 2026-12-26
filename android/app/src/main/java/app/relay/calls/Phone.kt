@@ -86,6 +86,7 @@ class PhoneOutside(private val graph: Graph) : Calls.Outside {
     private var control: CallControlScope? = null
     private var fallback: Fallback? = null
     private var near: PowerManager.WakeLock? = null
+    override fun hot() = android.os.Build.VERSION.SDK_INT >= 29 && runCatching { app.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE }.getOrDefault(false)
     private var beep: ToneGenerator? = null
 
     /** Android is busy with an ordinary call of the SIM: ringing, or talking. */

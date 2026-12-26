@@ -37,6 +37,7 @@ fun explain(x: Throwable): String = when (x) {
         "too_large" -> "This file is larger than the service allows."
         "pow_required", "pow_invalid" -> "The check at sign-up did not work out. Try again."
         "signup_full" -> "The service takes no new accounts at the moment."
+        "small_groups" -> "This service is not ready yet for groups of more than ${app.relay.core.Engine.SMALL_GROUP} people. Up to ${app.relay.core.Engine.SMALL_GROUP} can be in one."
         "old_app" -> "The service needs a newer version of the app. Update the app first."
         "device_removed", "unauthorized", "auth_failed" -> "The service did not recognise this phone."
         "room_full" -> "This table is full."
@@ -85,7 +86,8 @@ private fun plain(x: Throwable): String = when (x) {
         "last_admin" -> "Make somebody else admin first."
         "creator" -> "The person who made the group stays in it, as an admin."
         "closed" -> "This poll is closed."
-        "too_many" -> "A group can have up to 50 people."
+        "too_many" -> "A group can have up to ${app.relay.core.Engine.MAX_GROUP} people."
+        "too_many_nudges" -> "You have set as many reminders here as one chat can hold. Stop one first."
         "empty" -> "There is nothing to send yet."
         "too_long" -> "This text is too long for one message."
         "wrong_key" -> "That key does not open this backup. Check each group. If the key is right, the file is damaged."
@@ -156,7 +158,7 @@ fun preview(m: Message, file: Int): String = when {
         "added" -> "Added you to the group"; "joinAsk" -> "Asks to join the group"; else -> ""
     } }
     m.kind == MessageKind.LOST -> "Waiting for this message"
-    m.body.isNotBlank() -> m.body.replace('\n', ' ')
+    m.body.isNotBlank() -> bare(m.body).replace('\n', ' ')
     else -> when (file) { FileKind.IMAGE -> "Photo"; FileKind.VIDEO -> "Video"; FileKind.VOICE -> "Voice message"; FileKind.AUDIO -> "Audio"; FileKind.STICKER -> "Sticker"; -1 -> ""; else -> "Document" }
 }
 
@@ -189,7 +191,7 @@ fun noticeWords(n: Notice, name: (String) -> String): String {
         "joinAsk" -> "$a asks to join with the group's link. Admins let people in under Link in the group's info."
         "removed" -> "$a removed ${rest()}"
         "removedMe" -> "$a removed you from the group"
-        "left" -> "$a left the group"
+        "left" -> if (n.value == Notice.QUIETLY) "$a left the group quietly. Only admins see this." else "$a left the group"
         "title" -> "$a renamed the group to \u201c${n.value}\u201d"
         "about" -> "$a changed the description"
         "timer" -> (n.value.toIntOrNull() ?: 0).let { if (it == 0) "$a turned off disappearing messages" else "$a set messages to disappear after ${span(it)}" }

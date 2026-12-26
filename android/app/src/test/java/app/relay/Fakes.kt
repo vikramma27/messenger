@@ -31,6 +31,8 @@ class FakeWire(private val on: Wire.Events) : Wire {
     var closed = false
     /** What the connection says about itself. */
     @Volatile var weak = false
+    /** Whether their picture stutters here. */
+    @Volatile var poor: Boolean? = null
     var restarts = 0
     /** How the way to the other phone is; the next look takes it. */
     @Volatile var reach: app.relay.calls.Reach? = null
@@ -57,7 +59,7 @@ class FakeWire(private val on: Wire.Events) : Wire {
     override suspend fun answer(offer: String): String { peer = Air.wires[offer.removePrefix("offer ")]; open = false; on.ice(Ice("0", 0, "route of $id")); return "answer $id" }
     override suspend fun accept(answer: String) { peer = Air.wires[answer.removePrefix("answer ")]; go() }
     override fun add(x: Ice) { routes++; go() }
-    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed) }
+    override suspend fun health(): Wire.Health { if (Air.slow > 0) { Air.asked = true; kotlinx.coroutines.delay(Air.slow); Air.asked = false }; if (open && small == true && films) filmed = true; return Wire.Health(0.3f, weak, reach, small, passed, poor) }
     override fun share(people: Int, thrift: Boolean) { shared = people to thrift }
     /** The size the other phone said it shows this one at; -1 until it says. */
     var fitted = -1
@@ -125,6 +127,8 @@ class FakeOutside : Calls.Outside {
     override val route = Route()
     val log = ArrayList<String>()
     override var sim = false
+    @Volatile var hot = false
+    override fun hot(): Boolean = hot
     override var hidden = false
     override fun incoming(c: Call) { log += if (c.soft) "incoming softly" else "incoming" }
     override fun joined(c: Call) { log += "joined" }

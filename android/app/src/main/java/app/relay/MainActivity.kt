@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 
 /** Something from outside that the interface should act on, once. */
 sealed interface Door {
+    /** Rings [chat] again, see [app.relay.calls.CallBack]. */
+    data class Call(val chat: String, val video: Boolean) : Door
     data class Link(val text: String) : Door
     data class Open(val target: String) : Door
     /** [left]: so many files were too many and were not taken. */
@@ -65,7 +67,7 @@ class MainActivity : FragmentActivity() {
                 onDispose { }
             }
             LaunchedEffect(s?.hideScreen, s?.lock) { secure(); if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(s?.lock != true) }
-            AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { Root(this, state) }
+            AppTheme(s?.theme ?: Theme.SYSTEM, s?.textScale ?: 1f, s?.reduceMotion ?: false) { app.relay.ui.PrivateKeys(s?.privateKeyboard != false) { Root(this, state) } } // every field: names, search, captions, notes
         }
     }
 
@@ -91,7 +93,7 @@ class MainActivity : FragmentActivity() {
 
     private fun take(i: Intent) {
         val u = i.data
-        door.value = when (i.action) {
+        door.value = app.relay.calls.CallBack.from(this, i) ?: when (i.action) {
             Intent.ACTION_VIEW if u != null -> when (u.scheme) {
                 "open" -> Door.Open(u.schemeSpecificPart)
                 BuildConfig.SCHEME -> Door.Link(u.toString())

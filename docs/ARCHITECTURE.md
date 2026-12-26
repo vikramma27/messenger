@@ -42,7 +42,7 @@ If decryption fails, the receiver drops that session, says "Waiting for this mes
 
 ### Groups
 
-A group is a list of people that only the phones know. A group message is encrypted for each person separately (at most 50 people). The service sees single envelopes and does not learn that a group exists or what it is called.
+A group is a list of people that only the phones know. A group message is encrypted for each person separately (at most 100 people). The service sees single envelopes and does not learn that a group exists or what it is called.
 
 ### Calls
 

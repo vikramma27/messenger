@@ -269,7 +269,7 @@ private fun Tile(c: Call, s: Seat?, me: Me, card: RoomCard?, controls: Boolean, 
     val name = card?.name?.takeIf { it.isNotEmpty() && s != null } ?: s?.name ?: "You"
     val camera = if (s == null) c.camera else s.camera
     val picture = if (s == null) me.picture() else s.picture
-    val filmed = camera && picture != null
+    val filmed = if (s == null) camera && picture != null else s.shown
     val seat = card?.seat ?: -1
     val color = if (seat >= 0) seatColor(seat) else p.lineStrong
     val active = card?.active == true

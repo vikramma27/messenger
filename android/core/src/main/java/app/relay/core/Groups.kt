@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
     val rev get() = state.rev
 }
 
+/** The apps of [who] are too old for a group of more than fifty people. [group]: the group it is about, null for a new one. */
+class OldApps(val who: List<String>, val group: String?, val title: String) : IllegalStateException("old_apps")
+
 /**
  * Admins change a group without asking each other, sometimes at the same moment, sometimes for hours without a connection.
  * Every state therefore says which changes its writer knew ([GroupState.knows]). What the writer did not know is not undone by
@@ -51,7 +54,9 @@ internal object Groups {
             val x = l[id]; val y = e[id]
             val admin = if (x == null) y!!.admin else if (y == null) x.admin else if (x.admin != (b[id]?.admin == true)) x.admin else y.admin
             (x?.takeIf { it.key.isNotEmpty() } ?: y ?: x!!).copy(admin = admin)
-        }.take(Engine.MAX_GROUP)
+        // Two additions of which neither made a large group do not make one together: nobody has asked then whether everybody's app can take it.
+        // An app from before counts in the same way, so the result is the same on every phone.
+        }.take(if (late.people.size > Engine.SMALL_GROUP || early.people.size > Engine.SMALL_GROUP) Engine.MAX_GROUP else Engine.SMALL_GROUP)
         // Two who give up their right at the same moment do not leave the group without anybody who can change it.
         if (people.none { it.admin }) return late
         return late.copy(title = pick { it.title }, about = pick { it.about }, timer = pick { it.timer }, dye = pick { it.dye }, everyone = pick { it.everyone }, quiet = pick { it.quiet },

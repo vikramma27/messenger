@@ -17,6 +17,11 @@ def clocks():
         if m: f = m.group(3).split(); out[m.group(2) + ' ' + m.group(1)] = int(f[10]) + int(f[11])
     return out
 
+def memory():
+    """What the app holds and what the phone has left, in MB."""
+    held = re.search(r'TOTAL(?: PSS)?:?\s+(\d+)', sh(f'dumpsys meminfo {B}', ok=False)); left = re.search(r'MemAvailable:\s+(\d+)', sh('cat /proc/meminfo', ok=False))
+    return [int(m.group(1)) // 1024 if m else 0 for m in (held, left)]
+
 def lines(): return [l.split('trial   : ', 1)[-1].split('trial: ', 1)[-1] for l in adb('logcat', '-d', '-s', 'trial:I', ok=False).splitlines() if 'trial' in l]
 def until(word, s):
     end = time.time() + s
@@ -31,11 +36,13 @@ def one(people, once=True, video=True, real=0, talk=True, seconds=15):
     b = lambda x: 'true' if x else 'false'
     sh(f'am broadcast --receiver-foreground -n {B}/app.relay.calls.Trial --ei people {people} --ei seconds {seconds} --ei real {real} --ez once {b(once)} --ez video {b(video)} --ez talk {b(talk)}')
     first = until('begin', 120); c0, t0 = clocks(), time.time()
-    if not first.startswith('result'): until('end', seconds + 60)
+    held = [0, 0]
+    if not first.startswith('result'): time.sleep(seconds / 2); held = memory(); until('end', seconds + 60) # asked while everything still runs
     c1, t1 = clocks(), time.time()
     said = until('result', 60); r = json.loads(said[len('result '):])
     r['others_percent'] = {k: round((c1[k] - c0.get(k, 0)) / (t1 - t0), 1) for k in sorted(c1, key=lambda k: c0.get(k, 0) - c1[k])[:6] if c1[k] - c0.get(k, 0) > (t1 - t0)}
     codec = sum(v for k, v in r['others_percent'].items() if 'codec' in k or 'c2' in k)
+    r['app_mb'], r['free_mb'] = held
     r['app_and_codec'] = round(r.get('cpu_percent', 0) + codec, 1)
     rows.append(r); print(json.dumps(r), flush=True)
     json.dump(rows, open(emu.OUT + 'trial.json', 'w'), indent=1); table(); time.sleep(3)
@@ -44,10 +51,10 @@ def one(people, once=True, video=True, real=0, talk=True, seconds=15):
 
 def table():
     with open(emu.OUT + 'trial.md', 'w') as f:
-        print('| people | encoded | picture | far end decodes | app + codec, % of one core | pictures/s made | reach each | ms a picture | kbit/s each | size, by | connected in |', file=f); print('|' + '---|' * 11, file=f)
+        print('| people | encoded | picture | far end decodes | app + codec, % of one core | pictures/s made | reach each | ms a picture | kbit/s each | size, by | connected in | app holds, free, MB |', file=f); print('|' + '---|' * 12, file=f)
         for r in rows:
             if 'broken' in r: print('| broken |', r['broken'], file=f); continue
-            print(f"| {r['people']} | {'once' if r['once'] else 'for each'} | {'video' if r['video'] else 'voice' + ('' if r['talk'] else ', silent')} | {r['real']} | {r['app_and_codec']} | {r['encoded_fps']:.1f} | {r['got_fps_each']:.1f} | {r['encode_ms']:.1f} | {r['kbit_each'] if r['video'] else r['sound_kbit_each']:.0f} | {r['size']} {r['codec']} {r['by']} | {r['connect_ms']} ms, {r['up']} of {2 * r['people'] - 2} |", file=f)
+            print(f"| {r['people']} | {'once' if r['once'] else 'for each'} | {'video' if r['video'] else 'voice' + ('' if r['talk'] else ', silent')} | {r['real']} | {r['app_and_codec']} | {r['encoded_fps']:.1f} | {r['got_fps_each']:.1f} | {r['encode_ms']:.1f} | {r['kbit_each'] if r['video'] else r['sound_kbit_each']:.0f} | {r['size']} {r['codec']} {r['by']} | {r['connect_ms']} ms, {r['up']} of {2 * r['people'] - 2} | {r['app_mb']}, {r['free_mb']} |", file=f)
 
 def door():
     """Does WebRTC take a UDP port on this very phone as the address of somebody else, and is what goes through it sealed? The helper phone rests on that."""
