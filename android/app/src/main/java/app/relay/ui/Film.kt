@@ -336,8 +336,8 @@ fun Modifier.arrive(mine: Boolean, fresh: Boolean): Modifier {
 
 /** Rows that come into a list are woven in, rows that go are unpicked, and the others make room without a jump. */
 @Composable
-fun androidx.compose.foundation.lazy.LazyItemScope.woven(): Modifier = if (Ui.still) Modifier else Modifier.animateItem(
-    tween(Film.WEAVE, easing = LinearEasing), androidx.compose.animation.core.spring(0.9f, 500f, androidx.compose.ui.unit.IntOffset.VisibilityThreshold), tween(Film.UNPICK, easing = LinearEasing),
+fun androidx.compose.foundation.lazy.LazyItemScope.woven(/** False: the place of the row is worked out for every frame just now. */ free: Boolean = true): Modifier = if (Ui.still) Modifier else Modifier.animateItem(
+    tween(Film.WEAVE, easing = LinearEasing), if (free) androidx.compose.animation.core.spring(0.9f, 500f, androidx.compose.ui.unit.IntOffset.VisibilityThreshold) else null, tween(Film.UNPICK, easing = LinearEasing),
 )
 
 /** Names of the things that travel between pages, so both sides spell them the same way. */

@@ -26,7 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalGraphicsContext
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -61,7 +61,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class ChatWorkTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private val screen = Screen()
+    @org.junit.After fun off() = screen.close()
     private lateinit var s: Theatre; private lateinit var f: Fabric
     @Before fun moves() { Global.putFloat(ApplicationProvider.getApplicationContext<BenchApp>().contentResolver, Global.ANIMATOR_DURATION_SCALE, 1f) }
 
@@ -130,14 +132,16 @@ class ChatWorkTest {
                 Stagecloth(stage)
             } }
         } }
-        rule.waitForIdle(); repeat(3) { rule.mainClock.advanceTimeByFrame() }; rule.waitForIdle()
+        // the bubbles must have been drawn: an act takes the picture that was seen last
+        rule.waitForIdle(); repeat(3) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); screen.draw(rule.activity) }
+        assertTrue("the bubbles are drawn", f.size.width > 100)
     }
     /** Plays it to its end and holds every frame against the rule. The first two may make the pictures. */
     private fun light(name: String, most: Int = 100, play: Theatre.() -> Unit) {
         page(); rule.runOnUiThread { s.play() }
         val root = s.page!!.size; val t = Tally(root.width, root.height); val all = ArrayList<Work>(); val density = ApplicationProvider.getApplicationContext<BenchApp>().resources.displayMetrics.density
         for (k in 0 until most) {
-            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame(); rule.waitForIdle(); screen.draw(rule.activity)
             if (k > 2 && !s.busy) break
             rule.runOnUiThread { CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(t), Size(root.width.toFloat(), root.height.toFloat())) { s.draw(this) } }
             all += t.frame()
@@ -151,6 +155,7 @@ class ChatWorkTest {
 
     @Test fun wordsThatFly() = light("sending") { thrown("Then I bring the big one, and the lamp for the evening, and a rope as long as the garden") }
     @Test fun aMessageThatFliesFromTheButton() = light("sending a picture") { land(f) }
+    @Test fun wordsThatBecomeAMessage() = light("sending, with the message") { thrown("Then I bring the big one"); land(f) }
     @Test fun aClothThatComesApart() = light("taking back") { unpick(f, stays = true) }
     @Test fun aClothOfWhichNothingStays() = light("deleting for me") { unpick(f, stays = false) }
     @Test fun changedWords() = light("changing") { play(Reweave(f.take(), corner(f.place)!!, f.size, true, f)) }

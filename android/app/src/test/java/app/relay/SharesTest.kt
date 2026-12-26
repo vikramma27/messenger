@@ -2,6 +2,7 @@ package app.relay
 
 import android.content.Intent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
@@ -81,7 +83,7 @@ class SharesTest : FilmBench() {
     }
     // ---- the same for other work that ends late: it leads nowhere when another page is in front by then
 
-    private fun tick() = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).onFirst().performTouchInput { down(center); up() }
+    private fun tick() = rule.onAllNodes(hasText("Contact") and hasClickAction() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     /** Something is shared while the engine still works; then the work ends. */
     private fun meanwhile(press: () -> Unit, done: () -> Boolean) {
         val go = busy(); press(); frames(100); share("the second text"); page("the second text"); frames(500); go()
@@ -95,7 +97,8 @@ class SharesTest : FilmBench() {
     }
     @Test fun aGroupThatIsMadeLateDoesNotTakeThePageThatCameMeanwhile() {
         ready(); rule.runOnUiThread { rule.activity.nav!!.go(app.relay.ui.Page.NewGroup()) }
-        waits("the page of a new group") { there("New group") }; frames(500); rule.onNode(hasSetTextAction()).performTextReplacement("Weekend"); frames(64); tick(); frames(64)
+        waits("the page of a new group") { there("New group") }; frames(500); rule.onNode(hasSetTextAction()).performTextReplacement("Weekend"); frames(64)
+        waits("the people are there") { rule.onAllNodes(hasText("Contact") and hasClickAction()).fetchSemanticsNodes(false).isNotEmpty() }; row.performSemanticsAction(SemanticsActions.OnClick); frames(64)
         meanwhile({ rule.onNode(hasText("Create") and hasClickAction()).performClick() }) { rule.work { e.tx { chats() }.any { it.title == "Weekend" } } }
     }
 }
