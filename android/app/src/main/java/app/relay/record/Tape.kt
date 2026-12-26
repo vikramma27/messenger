@@ -1,6 +1,11 @@
 package app.relay.record
 
+import android.graphics.Bitmap
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import app.relay.Graph
 import app.relay.calls.Call
 import app.relay.calls.Place
@@ -9,11 +14,14 @@ import app.relay.core.Diary
 import app.relay.core.Engine
 import app.relay.core.Recording
 import app.relay.core.RecordingState
+import app.relay.ui.Day
+import app.relay.ui.Looks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,10 +34,19 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /** The recording of the running call, as the pages show it. */
-class Now(val call: String, val taping: Taping, /** The picture is recorded too. */ val picture: Boolean) { val resting get() = taping.resting }
+class Now(val call: String, val taping: Taping) {
+    /** The picture is recorded too. */
+    var picture by mutableStateOf(false)
+        internal set
+    internal var film: Film? = null
+    /** Tried once: a phone without an encoder is not asked again every second. */
+    internal var filmed = false
+    val resting get() = taping.resting
+}
 
 /** Records calls on this phone: decides when, keeps the list and the files together, closes what an ended app left open. [look], [hand] and [end] are for the main thread. */
-class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph.app), private val coder: () -> SoundCoder = ::AacCoder) {
+class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph.app), private val coder: () -> SoundCoder = ::AacCoder,
+    private val films: (ReelWriter, () -> Long, () -> Boolean, () -> Unit) -> Film? = { w, time, rests, failed -> GlFilm.of(graph.app, w, time, rests, failed) }) {
     val now = MutableStateFlow<Now?>(null)
     val lasting get() = shelf.lasting
     /** Plays them. */
@@ -66,8 +83,33 @@ class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph
         when {
             on && t == null && starting == null -> begin(c)
             !on && t?.call == c.id -> finish()
-            t?.call == c.id -> { c.seats.forEach { if (it.place == Place.ON) t.taping.person(it.who, it.name) }; t.taping.rest(c.held) }
+            t?.call == c.id -> {
+                c.seats.forEach { if (it.place == Place.ON) t.taping.person(it.who, it.name) }; t.taping.rest(c.held)
+                if (!t.filmed && c.video && !c.held && (byHand[c.id] == true || s.records(c.chat, true, locked))) film(c, t)
+                t.film?.show(shown(c))
+            }
         }
+    }
+
+    private fun film(c: Call, t: Now) {
+        t.filmed = true; val w = writer ?: return
+        t.film = runCatching { films(w, { t.taping.long() }, { t.taping.resting }) { scope.launch { if (now.value === t) { val f = t.film; t.film = null; t.picture = false; launch(Dispatchers.IO) { f?.stop() }; c.note = "The picture is no longer recorded. The voices still are." } } } }.getOrNull()
+        t.picture = t.film != null
+        if (t.film == null) c.note = "Only the voices are recorded: this phone cannot make a second video beside the call."
+    }
+
+    private class Portrait(val face: Bitmap, val cloth: Int, val light: Int)
+    private val portraits = HashMap<String, Portrait?>()
+    /** Who stands in the picture now. Whose face is still being fetched comes a moment later. */
+    private fun shown(c: Call): List<Shown> {
+        val me = e.me.value
+        fun one(who: String, id: String, name: String, ref: String?, track: Any?, speaks: Boolean): Shown? {
+            if (who !in portraits) { portraits[who] = null; scope.launch { val dye = Day.dyes[Looks.of(e.dao.looksFlow().first()).dye(id)]; portraits[who] = Portrait(graph.notifier.portrait(e, ref, id, side = 384), dye.cloth.toArgb(), dye.tint.toArgb()) } }
+            return portraits[who]?.let { Shown(who, name, who == ME, track, speaks, it.face, it.cloth, it.light) }
+        }
+        val room = graph.calls.room
+        return c.seats.filter { it.place == Place.ON || it.place == Place.LOST }.mapNotNull { one(it.who, it.who, it.name, it.avatar, if (it.camera) it.picture else null, it.voice.speaks) } +
+            listOfNotNull(one(ME, me?.id ?: ME, me?.name.orEmpty().ifEmpty { "You" }, me?.picture, if (c.camera) room?.self else null, c.voice.speaks))
     }
     private val ready = HashSet<String>()
 
@@ -86,7 +128,7 @@ class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph
                 c.note = if (made.isSuccess) "Not recorded: less than 500 MB are free on this phone." else "This call cannot be recorded: the file could not be made."
                 return@launch
             }
-            now.value = Now(c.id, t, false); taping = t
+            now.value = Now(c.id, t); taping = t
             if (c.stage == Stage.OVER) finish() else look(c)
         }
     }
@@ -111,9 +153,11 @@ class Tape(private val graph: Graph, private val shelf: Shelf = PhoneShelf(graph
     /** Closes the running recording. The list has it as soon as the file is closed. */
     private fun finish(): Job? {
         val t = now.value ?: return null; val r = row; val w = writer; val d = disk
-        now.value = null; taping = null; row = null; writer = null; disk = null
+        now.value = null; taping = null; row = null; writer = null; disk = null; portraits.clear()
+        val f = t.film; t.film = null
         return scope.launch(Dispatchers.IO) {
             one.withLock {
+                runCatching { f?.stop() }
                 val good = t.taping.stop()
                 if (r == null || w == null) return@withLock
                 if (good) runCatching { Reel.open(d!!, Base64.getDecoder().decode(r.secret))!!.let { e.tx { put(r.of(it)) } } }.onFailure { Diary.note(Diary.Kind.BACKGROUND_FAILED, it) }

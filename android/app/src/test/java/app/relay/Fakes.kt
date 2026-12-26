@@ -137,3 +137,12 @@ class PlainCoder : app.relay.record.SoundCoder {
     override fun put(pcm: ShortArray, out: (ByteArray) -> Unit) = out(java.nio.ByteBuffer.allocate(4).putShort(kotlin.math.sqrt(pcm.sumOf { it.toDouble() * it } / pcm.size).toInt().toShort()).putShort(pcm[0]).array())
     override fun end(out: (ByteArray) -> Unit) = Unit
 }
+
+/** Instead of the encoder: remembers who is shown, and writes a picture when the test says so. */
+class FakeFilm(private val w: app.relay.record.ReelWriter, private val time: () -> Long, val rests: () -> Boolean, val failed: () -> Unit) : app.relay.record.Film {
+    @Volatile var shown = emptyList<app.relay.record.Shown>()
+    @Volatile var stopped = false
+    fun draw() { w.track(app.relay.record.Track(1, app.relay.record.Mp4.AVC, listOf("Z0IAHw==", "aM48gA=="), 720, 1280)); w.look(time() / 1_000_000, true, ByteArray(40)) }
+    override fun show(all: List<app.relay.record.Shown>) { shown = all }
+    override fun stop() { stopped = true }
+}

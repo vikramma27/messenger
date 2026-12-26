@@ -434,8 +434,10 @@ class Notifier(private val graph: Graph) {
     }
 
     /** The picture of a person or a group for a notification. No [id]: somebody who shall not be recognised. */
-    suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat {
-        val side = 192
+    suspend fun face(e: Engine?, ref: String?, id: String, group: Boolean = false): IconCompat = IconCompat.createWithBitmap(portrait(e, ref, id, group))
+
+    /** The same as a round picture; the recording of a video call shows it where a camera is off. */
+    suspend fun portrait(e: Engine?, ref: String?, id: String, group: Boolean = false, side: Int = 192): Bitmap {
         val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -453,7 +455,7 @@ class Notifier(private val graph: Graph) {
                 face(id, looks.lines(id), dye, Day.dyes, group)
             }
         }
-        return IconCompat.createWithBitmap(out)
+        return out
     }
 
     /** What was said of a table last, by the service's times; [done]: how many had finished where all play at once. */

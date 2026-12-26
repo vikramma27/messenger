@@ -126,7 +126,7 @@ class RecordTest {
         val r = rows().single(); assertEquals(RecordingState.RUNNING, r.state)
         val copy = File(a.graph.reels.dir, "copy").also { File(r.uri).copyTo(it) }; hangUp(); copy.copyTo(File(r.uri), true); copy.delete() // the file as it was at that moment
         work { a.phone.e.tx { put(r) } }
-        val next = Tape(a.graph, a.graph.reels) { PlainCoder() }; work { next.closeOpen(a.phone.e) }
+        val next = Tape(a.graph, a.graph.reels, ::PlainCoder); work { next.closeOpen(a.phone.e) }
         val x = rows().single(); assertEquals(RecordingState.DONE, x.state); assertTrue(x.torn); assertTrue("${x.millis}", x.millis > 1_800); assertTrue(loud(x).any { it > 5_000 })
     }
 
@@ -136,7 +136,7 @@ class RecordTest {
         set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(1_500); hangUp()
         val r = rows().single(); work { tape.change(r.id) { it.copy(name = "Plans", note = "Friday", star = true) } }
         val before = rows().single(); work { a.phone.e.tx { dropRecording(r.id) } }
-        val next = Tape(a.graph, a.graph.reels) { PlainCoder() }
+        val next = Tape(a.graph, a.graph.reels, ::PlainCoder)
         assertEquals(1, work { next.find(a.graph.reels.dir.path, "0".repeat(30)) }.shut); assertEquals(0, rows().size)
         assertEquals(1, work { next.find(a.graph.reels.dir.path, key) }.new)
         assertEquals(before.copy(heard = 0), rows().single().copy(bytes = before.bytes)); assertEquals(0, work { next.find(a.graph.reels.dir.path, key) }.new)
@@ -154,6 +154,40 @@ class RecordTest {
         work { tape.clear() }; assertEquals(2, rows().size)
         set { it.copy(recordKeep = 30) }; work { tape.clear() }
         assertEquals(listOf(x.id), rows().map { it.id }); assertFalse(File(y.uri).exists()); assertTrue(File(x.uri).exists())
+    }
+
+    private fun film() = a.graph.films.single()
+
+    @Test fun aVideoCallHasItsPicture() {
+        set { it.copy(recordVideo = Recorded.EVERY) }; connect(true); started(); wait("the picture") { a.graph.films.isNotEmpty() }; talk(1_500)
+        wait("both are in it") { film().shown.size == 2 }; assertEquals(listOf(false, true), film().shown.map { it.own }); assertEquals("Guest", film().shown[0].name); assertTrue(tape.now.value!!.picture)
+        film().draw(); talk(300); film().draw(); hangUp()
+        assertTrue("the encoder is left running", film().stopped); assertTrue(rows().single().video)
+        val x = tape.open(rows().single())!!; assertEquals(2, x.pieces.sumOf { it.looks.size }); x.close()
+    }
+
+    @Test fun onlyTheVoicesOfAVoiceCall() { set { it.copy(recordVoice = Recorded.EVERY, recordVideo = Recorded.EVERY) }; connect(); started(); talk(600); assertEquals(0, a.graph.films.size); hangUp(); assertFalse(rows().single().video) }
+
+    @Test fun becomesAVideoCallThePictureOnlyWhereItIsWanted() {
+        set { it.copy(recordVoice = Recorded.EVERY) }; connect(); started(); talk(300); a.calls.camera(true); talk(300); tick(20, 2_500)
+        assertEquals("video calls are not recorded", 0, a.graph.films.size); assertNotNull("the voices go on", tape.now.value)
+        tape.hand(a.call!!, true); wait("by hand the picture too") { a.graph.films.size == 1 }
+    }
+
+    @Test fun aPhoneWithoutAnEncoderRecordsTheVoicesAndSaysSo() {
+        a.graph.canFilm = false; set { it.copy(recordVideo = Recorded.EVERY) }; connect(true); started(); wait("it is said") { a.call!!.note.startsWith("Only the voices") }; assertFalse(tape.now.value!!.picture)
+        talk(800); hangUp(); assertFalse(rows().single().video); assertTrue(rows().single().millis > 500)
+    }
+
+    @Test fun aPictureThatFailsLeavesTheVoices() {
+        set { it.copy(recordVideo = Recorded.EVERY) }; connect(true); started(); wait("the picture") { a.graph.films.isNotEmpty() }; talk(500); film().draw(); film().failed()
+        wait("it is said") { a.call!!.note.startsWith("The picture is no longer") }; assertEquals(Stage.ON, a.call!!.stage); talk(1_500); assertEquals("not tried again and again", 1, a.graph.films.size); hangUp()
+        assertTrue(rows().single().millis > 1_500)
+    }
+
+    @Test fun aCameraThatIsOffShowsTheFace() {
+        set { it.copy(recordVideo = Recorded.EVERY) }; connect(true); started(); wait("both are in it") { a.graph.films.isNotEmpty() && film().shown.size == 2 }
+        a.calls.camera(false); tick(20, 2_500); assertNull(film().shown.single { it.own }.picture); assertTrue(film().shown.all { it.face.width > 0 && it.cloth != 0 })
     }
 
     @Test fun aHiddenChatIsNotInTheList() {

@@ -9,6 +9,8 @@ Voice and video calls go straight from phone to phone, encrypted. | the same; a 
  · Encrypted | the head of a chat: the Signal protocol (SessionsTest, SafetyTest)
 Encrypted | the same
 A readable copy leaves the encryption | a warning: saving outside
+Leave the encryption? | a warning before a recorded call is shared or saved as an ordinary file (ReelPage, Reels)
+One encrypted file for each call | recorded calls: AES-256-GCM record by record as it is written, a key for each file (ReelTest: no plain bytes on the disk, a wrong key opens nothing, one changed byte is noticed)
 Every device has its own keys. Messages are encrypted for each of them separately. | MoveTest.aSecondPhoneJoinsWithACode
 Choose where the encrypted file is kept. | the backup: AES-256-GCM with the recovery key (MoveTest.aBackupBringsEverythingBack)
 Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too. | the same
