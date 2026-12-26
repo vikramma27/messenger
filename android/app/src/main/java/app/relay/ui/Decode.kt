@@ -29,17 +29,20 @@ internal fun thinning(w: Int, h: Int, dots: Int): Int {
     return n
 }
 
+/** How large a picture says it is, without reading more than its head; null when it is none. */
+internal fun bounds(open: () -> InputStream): Pair<Int, Int>? {
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open().use { BitmapFactory.decodeStream(it, null, o) }
+    return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
+}
+
 /**
  * A picture as large as a place needs: its shorter side stays at [side] or above ([longer]: its longer side), and it never has more
  * than [dots] dots, whatever the file says. Null when it is no picture.
  */
 internal fun decode(open: () -> InputStream, side: Int, dots: Int = DOTS, longer: Boolean = false): Bitmap? {
-    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open().use { BitmapFactory.decodeStream(it, null, o) }
-    val w = o.outWidth; val h = o.outHeight
-    if (w <= 0 || h <= 0) return null
-    o.inSampleSize = maxOf(Integer.highestOneBit(maxOf(1, (if (longer) maxOf(w, h) else minOf(w, h)) / side)), thinning(w, h, dots))
-    o.inJustDecodeBounds = false
+    val (w, h) = bounds(open) ?: return null
+    val o = BitmapFactory.Options().apply { inSampleSize = maxOf(Integer.highestOneBit(maxOf(1, (if (longer) maxOf(w, h) else minOf(w, h)) / side)), thinning(w, h, dots)) }
     return open().use { BitmapFactory.decodeStream(it, null, o) }
 }
 
