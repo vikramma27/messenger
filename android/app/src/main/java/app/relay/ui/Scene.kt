@@ -233,9 +233,12 @@ internal class Hang(
     val run: Float = -1f, val runAt: Offset = Offset.Zero, val old: Color = Color.Transparent,
     /** A closed curtain over the whole page: no sky and no figure in it. */
     val whole: Boolean = false,
-    /** Where the title begins: sun and moon stay above it, and go up behind the edge of the screen when there is no room. */
+    /** Where the title begins: sun and moon stay above it, smaller where there is little room. */
     val roof: Float = Float.MAX_VALUE,
 )
+
+/** Half of the sun's disc: whole with its rays (twice as far out) between the edge of the screen and the title, and no sun at all where only a dot would be left. */
+internal fun sunSize(full: Float, roof: Float) = minOf(full, roof / 4.3f).let { if (it < full * 0.4f) 0f else it }
 
 /** Tests look at the cloth of the older phones with it. */
 internal var plain = false
@@ -248,7 +251,7 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
     fun DrawScope.draw(h: Hang) {
         if (h.high < 1f || h.right - h.left < 1f) return
         val c = CELL.toPx(); val open = 1f - h.gather
-        val r = 21.dp.toPx() * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
+        val r = sunSize(21.dp.toPx(), h.roof) * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
         val sun = Offset(size.width * (0.13f + 0.47f * light.along), minOf(h.high - 122.dp.toPx() - light.high * (h.high * 0.2f), h.roof - r * 2.2f)) // it rises and sets with the hem
         val fig = Offset((size.width - 164.dp.toPx()) / c, (h.high - 172.dp.toPx()) / c)
         val shows = if (h.whole) 0f else 0.24f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)

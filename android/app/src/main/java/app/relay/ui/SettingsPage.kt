@@ -485,8 +485,8 @@ private fun AboutPart() {
 
 /** Something that keeps the app from working as it should, with the way to fix it. */
 @Composable
-fun NoticeCard(text: String, action: String, onClick: () -> Unit) {
-    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f // beside a large button the words would have no room and break in the middle
+fun NoticeCard(text: String, action: String, onClick: () -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints {
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f || maxWidth < 330.dp // beside the button the words would have no room and stand in a narrow column
     Column(Modifier.fillMaxWidth().clip(Shape.l).background(Ui.c.surface2).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Glyph(R.drawable.ic_error, tint = Ui.c.warn)
