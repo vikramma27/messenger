@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.core.content.ContextCompat
 import app.relay.R
 import kotlinx.coroutines.Dispatchers
@@ -355,7 +356,7 @@ private fun Patch(s: Shot, i: Int, across: Int, most: Int, picked: List<Long>, t
             .graphicsLayer { scaleX = small.value; scaleY = small.value }.clip(Shape.xs).drawBehind { val b = pic.value; if (b != null) mounted(b) else drawRect(c.surface2) })
         if (bad) Glyph(R.drawable.ic_image, Modifier.align(Alignment.Center), tint = c.text3)
         if (s.film) Say(length(s.millis), Type.meta, Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Shape.full).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 1.dp), Color.White, 1)
-        if (most > 1) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(26.dp).clip(Shape.full).background(if (n > 0) c.ink else Color.Black.copy(alpha = 0.22f)).border(2.dp, Color.White, Shape.full), Alignment.Center) { if (n > 0) Whole("$n", Type.label, color = c.onInk, least = 0.5f) }
+        if (most > 1) Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(26.dp * (LocalLetters.current ?: LocalDensity.current.fontScale).coerceIn(1f, 1.5f)).clip(Shape.full).background(if (n > 0) c.ink else Color.Black.copy(alpha = 0.22f)).border(2.dp, Color.White, Shape.full), Alignment.Center) { if (n > 0) Whole("$n", Type.label.copy(lineHeight = 1.1.em), Modifier.padding(horizontal = 4.dp), c.onInk, 0.4f) }
     }
 }
 

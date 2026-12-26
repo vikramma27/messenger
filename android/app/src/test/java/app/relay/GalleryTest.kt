@@ -228,6 +228,11 @@ class GalleryTest {
             gallery(); rule.holds("pictures, $name") { count() > 1 }
             pictures()[1].performClick(); pictures()[0].performClick(); rule.see("2 of 20"); Thread.sleep(400)
             rule.shot("gallery-$name")
+            for (n in listOf("1", "2")) {
+                val laid = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); val at = rule.onAllNodes(hasText(n), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+                rule.runOnUiThread { at.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(laid) }
+                assertTrue("$name: the number $n is cut", laid.single().let { !it.hasVisualOverflow && it.multiParagraph.height <= at.size.height + 1 })
+            }
             rule.tap("Close")
         }
         RuntimeEnvironment.setFontScale(1f)

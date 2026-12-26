@@ -325,7 +325,7 @@ private fun ChatSettings(x: ChatItem, mayTimer: Boolean) {
     if (code) CodeFirst({ code = false }) { code = false; a.run { chats.change(x.chat.id) { it.copy(locked = true, pinned = 0) } } }
     if (mute) MuteSheet({ mute = false }) { t -> a.run { chats.change(x.chat.id) { it.copy(mutedUntil = t) } } }
     if (copies) Sheet({ copies = false }) {
-        val own = a.engine.settings.value.saveChats[x.chat.id]
+        val set by a.engine.settings.collectAsStateWithLifecycle(); val own = set.saveChats[x.chat.id]
         Say("Save to the phone's gallery", Type.title, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         Say("Photos and videos you receive here from now on are copied there. Other apps can read the copies, and they stay when a message is deleted. Never what can be viewed once or disappears.", Type.bodySmall, Modifier.padding(horizontal = 20.dp), Ui.c.text2)
         Choice("As for all chats", null, own == null) { copies = false; save(null) }
