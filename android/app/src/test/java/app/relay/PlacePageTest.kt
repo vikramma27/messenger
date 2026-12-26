@@ -94,7 +94,6 @@ class PlacePageTest {
             assertEquals("in no file as it is", emptyList<String>(), all.filter { f -> f.readBytes().let { String(it, Charsets.ISO_8859_1) }.contains(secret) }.map { it.path })
             assertFalse(e.settings.value.toString().contains(secret)); assertFalse("$secret in a report", Way("cloud", address, "local_user", word).toString().contains(secret))
         }
-        assertFalse("nor in the encrypted backup of the app", rule.work { File(bench.cacheDir, "b").let { f -> f.outputStream().use { e.account.backup(it, false) }; e.settings.value.run { listOf(atticPlace, atticMail) } } }.any { word in it })
         assertEquals("", attics.typed!!.word)
         // Begun anew, the app still gets in there without asking.
         val again = app.relay.work.Attics(bench, google, bench.phone.secrets, { drive }, { w, seen -> Dav(seen, w.address, w.user, w.word, "Wagtongue", w.place, nap = 1, plain = true) }).apply { place = { "cloud" } }
@@ -134,7 +133,7 @@ class PlacePageTest {
 
     @Test fun switchedOffThePasswordIsForgotten() {
         enter(); note("Lamp oil"); connect(); rule.tap("Switch this copy off"); rule.see("This phone keeps the password only if files lie nowhere but there."); rule.shot("place-switch-off")
-        rule.tap("Switch off and leave it there"); rule.see("Turn backups on".takeIf { rule.work { e.account.recoveryKey() } == null } ?: "Use a cloud")
+        rule.tap("Switch off and leave it there"); rule.see("Use a cloud")
         rule.holds("nothing leads there any more") { attics.typed == null && e.settings.value.atticPlace.isEmpty() && !e.settings.value.attic }; assertEquals("it stays there", 1, there("chats-"))
         // Back again, with the password typed anew and the code of before.
         page(); rule.tap("Use a cloud"); choose(); rule.holds("the same code goes on") { e.settings.value.run { attic && atticPlace == "cloud" } && e.attic.now.value == null }

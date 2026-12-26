@@ -10,7 +10,7 @@ COSTS = "docs/COST_AND_MAINTENANCE.md"
 # Names that are written in the code and never called: the grammar of files, licences, examples.
 NEVER_CALLED = {"schemas.android.com", "www.w3.org", "www.apache.org", "openfontlicense.org", "owner.github.io", "example.org", "files.invalid"}
 # An address -> the words that name its owner in the table.
-OWNERS = {"googleapis.com": "Firebase Cloud Messaging", "cloudflare.com": "Cloudflare", "openstreetmap.org": "OpenStreetMap", "huggingface.co": "huggingface.co", "github.com": "GitHub"}
+OWNERS = {"googleapis.com": "Firebase Cloud Messaging", "cloudflare.com": "Cloudflare", "openstreetmap.org": "OpenStreetMap", "huggingface.co": "huggingface.co", "github.com": "GitHub", "koofr.net": "Koofr"}
 
 
 def check():

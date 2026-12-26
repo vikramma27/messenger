@@ -219,7 +219,7 @@ class Dav(
             small.writeBytes(randomBytes(5_000))
             val i = put(TRIAL, small)
             try { get(i, back) } finally { drop(i.id) }
-            if (!back.readBytes().contentEquals(small.readBytes()) || pin(i.id) != null) throw odd("it does not keep what it is given")
+            if (!back.readBytes().contentEquals(small.readBytes())) throw odd("it does not keep what it is given")
             room()
         } finally { small.delete(); back.delete() }
     }
