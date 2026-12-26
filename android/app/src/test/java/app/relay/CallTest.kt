@@ -2,6 +2,7 @@ package app.relay
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import android.os.SystemClock
 import app.relay.calls.GroupRing
@@ -14,6 +15,7 @@ import app.relay.calls.UNHEARD
 import app.relay.calls.callTable
 import app.relay.calls.liveLine
 import app.relay.calls.setTable
+import app.relay.calls.startTables
 import app.relay.calls.startWhenAllSit
 import app.relay.calls.rates
 import app.relay.core.Bond
@@ -725,6 +727,16 @@ class CallTest {
         assertTrue(b.call!!.video)
     }
 
+    /** The one who asked has another app in front while the other sits down: no page of theirs is awake, and the game begins all the same. */
+    @Test fun theTableStartsWithoutThePageOfWhoSetIt() {
+        connect()
+        a.graph.tables.start(a.phone.e); a.graph.startTables()
+        val room = setTable("pairs")
+        assertEquals("one of them sits", "lobby", a.graph.tables.rooms.value[room]?.status)
+        b.sit(room)
+        wait("it starts by itself") { work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+    }
+
     /** One person is enough for some games, but a table set from a call waits for who is still rung. */
     @Test fun aTableWaitsForWhoIsStillRung() {
         a.ring(b.phone.id, false)
@@ -865,6 +877,27 @@ class CallTest {
             wait("all four sit, it starts") { work { a.graph.tables.load(room); a.graph.startWhenAllSit(room); a.graph.tables.load(room) }; a.graph.tables.rooms.value[room]?.status == "playing" }
             assertTrue(talking(a, b, c, d))
         } finally { c.phone.close(); d.phone.close() }
+    }
+
+    /** Three talk, two sit at the table, and the third goes away from the call instead: nobody waits for them any more. */
+    @Test fun theTableStartsWhenWhoDidNotSitLeavesTheCall() {
+        val c = Side(work { relay.join("Third", "third_one") })
+        try {
+            work { befriend(a.phone, c.phone); befriend(b.phone, c.phone) }
+            val g = work { a.phone.e.chats.createGroup("Circle", listOf(b.phone.id, c.phone.id)) }
+            wait("group everywhere") { listOf(b, c).all { it.phone.e.dao.chat(g) != null } }
+            a.graph.tables.start(a.phone.e); a.graph.startTables()
+            a.ring(g, false)
+            wait("two ring") { listOf(b, c).all { it.call?.stage == Stage.ASKING } }
+            listOf(b, c).forEach { it.calls.answer(false) }
+            wait("all three", 40) { talking(a, b, c) }
+            val room = setTable("ludo", b, c)
+            b.sit(room)
+            wait("A knows that B sits") { a.graph.tables.rooms.value[room]?.seats?.size == 2 }
+            assertEquals("not without the third", "lobby", a.graph.tables.rooms.value[room]?.status)
+            c.calls.hangUp()
+            wait("it starts with the two") { Snapshot.sendApplyNotifications(); work { b.graph.tables.load(room) }; b.graph.tables.rooms.value[room]?.status == "playing" }
+        } finally { c.phone.close() }
     }
 
     /** From a table without a call: "Call the table" rings the other, and on answering both are in their seats at once. */

@@ -10,6 +10,7 @@ import app.relay.ai.Assistant
 import app.relay.games.Tables
 import app.relay.ui.Voice
 import app.relay.calls.Calls
+import app.relay.calls.startTables
 import app.relay.core.AppCode
 import app.relay.core.Diary
 import app.relay.core.ServerRef
@@ -169,6 +170,7 @@ open class Graph(val app: Application) {
         notifier.start(e)
         calls.start(e)
         tables.start(e)
+        startTables()
         scope.launch { e.events.collect { if (it is Event.Emptied) { // a voice draft goes with the chat, and its wallpaper when it is gone altogether
             voice.drafts.drop(it.chat)
             if (e.tx { chat(it.chat) } == null) Walls.of(app).clear(it.chat)
