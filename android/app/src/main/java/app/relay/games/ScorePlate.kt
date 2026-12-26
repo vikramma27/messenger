@@ -196,7 +196,7 @@ internal fun ScoreNumber(p: Points, tally: LiveScore, dye: Color, high: Dp, modi
         val hit = if (x >= 1f) 0f else (1f - x) * (1f - x) * cos(x * 9f)
         translate(size.width / 2, size.height / 2 + if (good) 0f else hit * d.high * 0.22f) {
             scale(1f + (if (good) 0.42f else -0.14f) * hit, Offset(size.width / 2 - d.step / 2, 0f)) {
-                counter(tally.value.value, d, size.width / 2, if (x >= 1f) dye else lerp(if (good) lit else bad, dye, ((x - 0.35f) / 0.4f).coerceIn(0f, 1f)) // on the flash of gold it stands in the ink of the page)
+                counter(tally.value.value, d, size.width / 2, if (x >= 1f) dye else lerp(if (good) lit else bad, dye, ((x - 0.35f) / 0.4f).coerceIn(0f, 1f)))
             }
         }
     }
