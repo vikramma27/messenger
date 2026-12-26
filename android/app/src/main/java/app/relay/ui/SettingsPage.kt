@@ -225,7 +225,7 @@ private fun NotificationsPart(s: Settings, set: ((Settings) -> Settings) -> Unit
     val nav = LocalNav.current
     val (access, seen) = rememberAccess()
     val allowed = remember(seen) { access.notifications }
-    if (!allowed) Box(Modifier.padding(horizontal = 16.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
+    if (!allowed) Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) { NoticeCard("Android is not showing notifications of this app. Messages arrive, but silently.", "Open settings") { access.openNotifications() } }
     Card { Toggle("Notifications", "Messages, missed calls, game turns and reminders.", s.notify, icon = R.drawable.ic_notifications) { on -> set { it.copy(notify = on) } } }
     if (s.notify) {
         Section("What they show")

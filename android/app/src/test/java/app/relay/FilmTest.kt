@@ -1,5 +1,6 @@
 package app.relay
 
+import androidx.compose.ui.test.performScrollTo
 import android.provider.Settings.Global
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasContentDescription
@@ -71,7 +72,10 @@ class FilmTest {
     private fun pass(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle() }
     private fun shot(name: String) = captureScreenRoboImage("build/shots/film/$name.png")
     private fun moments(name: String, vararg at: Long) { var was = 0L; at.forEach { t -> pass(t - was); was = t; shot("$name-${t}ms") } }
-    private fun touch(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).onLast().performClick()
+    /** The store answers in its own time, which the paused clock does not know. */
+    private fun soon(text: String) { for (i in 0..60) { if (rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes(false).isNotEmpty()) return; Thread.sleep(40); pass(16) }; throw AssertionError("not there: $text. There is: ${rule.words()}") }
+    private fun touch(text: String) { soon(text); press(text) }
+    private fun press(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).onLast().performClick()
     private fun look(night: Boolean) { Daylight.held = if (night) 22.5f else 10f; rule.work { e.save { it.copy(theme = if (night) Theme.DARK else Theme.LIGHT) } } }
     private fun bothWays(block: (String) -> Unit) { for (n in listOf(false, true)) { look(n); block(if (n) "night" else "day") } }
 
@@ -83,7 +87,7 @@ class FilmTest {
             rule.activityRule.scenario.recreate(); rule.clock(24); rule.see("Chats"); rule.shot("film/1-hour-$name")
         }
         bothWays { t ->
-            rule.activityRule.scenario.recreate(); rule.clock(24); rule.see("Chats")
+            rule.runOnUiThread { nav.home() }; rule.activityRule.scenario.recreate(); rule.clock(24); rule.see("Chats")
             for (s in Spot.entries) { rule.runOnUiThread { nav.home(); nav.tab = s }; rule.waitForIdle(); rule.shot("film/1-place-${s.name.lowercase()}-$t") }
             for ((p, n) in listOf(Page.You to "you", Page.Settings() to "settings", Page.Settings("privacy") to "privacy", Page.Info(others[0].id) to "contact", Page.Info(others[2].id) to "contact2", Page.Profile to "profile")) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle(); rule.shot("film/1-page-$n-$t") }
         }
@@ -132,7 +136,7 @@ class FilmTest {
             touch("The boat leaves"); moments("4-chat-$t", 16, 48, 96, 160, 240, 400); pass(1_000)
             rule.runOnUiThread { nav.back() }; moments("4-back-$t", 32, 96, 160, 240, 400); pass(1_000)
             touch("You"); moments("4-you-$t", 48, 112, 200, 400, 600); pass(1_000)
-            rule.onAllNodes(hasText("Settings")).onLast().performClick(); moments("4-settings-$t", 48, 112, 200, 400); pass(1_000)
+            rule.onAllNodes(hasText("Settings")).onLast().performScrollTo().performClick(); moments("4-settings-$t", 48, 112, 200, 400); pass(1_000)
         }
     }
 

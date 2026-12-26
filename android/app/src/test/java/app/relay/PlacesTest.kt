@@ -1,5 +1,6 @@
 package app.relay
 
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import android.provider.Settings.Global
 import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
@@ -73,6 +74,8 @@ class PlacesTest {
     private fun all(text: String) = rule.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true))
     private fun touch(text: String) = all(text).onLast().performClick()
     private fun there(text: String) = all(text).fetchSemanticsNodes(false).isNotEmpty()
+    /** The store answers in its own time, which the paused clock does not know. */
+    private fun soon(text: String) { for (i in 0..60) { if (there(text)) return; Thread.sleep(40); pass(16) }; throw AssertionError("not there: $text. There is: ${rule.words()}") }
     private fun go(p: Page) { rule.runOnUiThread { nav.home(); nav.go(p) }; rule.waitForIdle() }
     private fun top() = rule.runOnUiThread<Any?> { nav.stack.last() }
     private fun call(id: String, mine: Boolean, seconds: Int, end: Int) = CallRow(id, other.id, if (mine) app.phone.id else other.id, mine, false, e.now() - 3_600_000, if (seconds > 0) e.now() - 3_600_000 else 0, e.now() - 3_600_000 + seconds * 1000L, end, true)
@@ -80,8 +83,8 @@ class PlacesTest {
     // ---- a row becomes its page
 
     @Test fun aTouchWhileThePageGrowsReachesThePage() {
-        begin(); moving(); touch("Bring both books"); pass(96)
-        assertTrue(top() is Page.Talk); touch("Back"); pass(16); assertTrue("back at once", top() is Page.Home); pass(1_000); assertTrue(there("Bring both books"))
+        begin(); moving(); touch("Bring both books"); pass(16); Thread.sleep(300); pass(32); Thread.sleep(200); pass(48) // the chat is read meanwhile
+        assertTrue(top() is Page.Talk); val at = all("Back").fetchSemanticsNodes().map { it.boundsInRoot }; touch("Back"); pass(32); assertTrue("back at once: $at ${rule.words()}", top() is Page.Home); pass(1_000); assertTrue(there("Bring both books"))
     }
     @Test fun halfWayBackAndLetGoTheChatStays() {
         begin(); moving(); touch("Bring both books"); pass(1_000)
@@ -96,7 +99,7 @@ class PlacesTest {
         begin(); moving(); touch("Bring both books"); pass(1_000)
         rule.work { e.chats.change(other.id) { it.copy(archived = true) } }; pass(200); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home); assertTrue(there("Archived"))
     }
-    @Test fun aPageThatNobodyTouchedForComesToo() { begin(); moving(); pass(3_000); rule.runOnUiThread { nav.go(Page.Info(other.id)) }; pass(1_000); assertTrue(there("Safety code")); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home) }
+    @Test fun aPageThatNobodyTouchedForComesToo() { begin(); moving(); pass(3_000); rule.runOnUiThread { nav.go(Page.Info(other.id)) }; pass(1_000); soon("Safety code"); rule.runOnUiThread { nav.back() }; pass(1_000); assertTrue(top() is Page.Home) }
 
     // ---- from place to place
 
@@ -140,7 +143,7 @@ class PlacesTest {
     // ---- the opening
 
     @Test fun theOpeningTakesNoTouchAway() {
-        begin(); moving(); Dawns.forget(app, true); rule.activityRule.scenario.recreate(); pass(48); touch("Bring both books"); pass(32); assertTrue("reached behind the opening", top() is Page.Talk)
+        begin(); moving(); Dawns.forget(app, true); rule.activityRule.scenario.recreate(); pass(48); soon("Bring both books"); touch("Bring both books"); pass(32); assertTrue("reached behind the opening", top() is Page.Talk)
     }
     @Test fun theKnotComesOnceADayAndTheClothOnceAStart() {
         Dawns.forget(app, true); assertTrue(Dawns.next(app)!!.first); assertEquals("turning the phone is no start", null, Dawns.next(app))
@@ -211,7 +214,7 @@ class PlacesTest {
     // ---- without movement, turned, large, small
 
     @Test fun withoutMovementEverythingIsThereAtOnce() {
-        begin(); rule.mainClock.autoAdvance = false; Dawns.forget(app, true); touch("Bring both books"); pass(Film.STILL + 80L); assertTrue(there("Message")); rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; pass(Film.STILL + 80L); assertTrue(there("No calls yet"))
+        begin(); rule.mainClock.autoAdvance = false; Dawns.forget(app, true); touch("Bring both books"); pass(Film.STILL + 80L); soon("Message"); rule.runOnUiThread { nav.home(); nav.tab = Spot.CALLS }; pass(Film.STILL + 80L); soon("No calls yet")
         go(Page.Settings()); pass(400); touch("Night"); rule.waitUntil(20_000) { pass(16); e.settings.value.theme == Theme.DARK }; assertTrue(there("Text size and look"))
     }
     @Test fun aTurnedPhoneKeepsThePlaceAndShowsItsList() {
@@ -221,7 +224,8 @@ class PlacesTest {
     /** Nothing moves for ever: two pictures two seconds apart are the same. */
     @Test fun atRestNothingIsDrawnAnew() {
         begin(); moving()
-        fun picture(): Int { var h = 0; rule.runOnUiThread { val v = rule.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width / 4, v.height / 4, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.scale(0.25f, 0.25f); runCatching { v.draw(c) }; val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); h = a.contentHashCode() }; return h }
+        val shot = java.io.File("build/tmp/at-rest.png")
+        fun picture(): Int { captureScreenRoboImage(shot.path); val b = android.graphics.BitmapFactory.decodeFile(shot.path); val a = IntArray(b.width * b.height); b.getPixels(a, 0, b.width, 0, 0, b.width, b.height); return a.contentHashCode() }
         for (s in Spot.entries.filter { it != Spot.ASSISTANT }) { rule.runOnUiThread { nav.tab = s }; pass(4_000); val a = picture(); pass(2_000); assertEquals("$s", a, picture()) }
     }
     private fun every(name: String) {

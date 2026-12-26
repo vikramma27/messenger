@@ -1,5 +1,6 @@
 package app.relay.ui
 
+import kotlin.math.hypot
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
 import android.graphics.Shader
@@ -119,7 +120,7 @@ class Daylight(val at: Float) {
     companion object {
         private val KEYS = listOf(0f to Color(0.66f, 0.72f, 0.95f), 5f to Color(0.66f, 0.72f, 0.95f), 7f to Color(1f, 0.88f, 0.76f), 10.5f to Color.White, 15.5f to Color.White, 18.3f to Color(1f, 0.80f, 0.66f), 20.5f to Color(0.70f, 0.74f, 0.95f), 24f to Color(0.66f, 0.72f, 0.95f))
         /** Tests hold the hour fast: a picture must not depend on when it was taken. */
-        internal var held: Float? = null
+        internal var held by mutableStateOf<Float?>(null)
         fun now(): Float = held ?: java.time.LocalTime.now().let { it.hour + it.minute / 60f }
     }
 }
@@ -127,7 +128,7 @@ class Daylight(val at: Float) {
 /** The light of this hour. It is looked at when the page comes and when the app comes back, not all the time. */
 @Composable
 internal fun rememberDaylight(): Daylight {
-    var x by remember { mutableStateOf(Daylight(Daylight.now())) }
+    var x by remember(Daylight.held) { mutableStateOf(Daylight(Daylight.now())) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) { val n = Daylight.now(); if (abs(n - x.at) > 0.1f) x = Daylight(n) }
     return x
 }
@@ -230,6 +231,10 @@ private val CELL = 3.dp
 internal class Hang(
     val high: Float, val left: Float, val right: Float, val gather: Float, val sway: Float, val wave: Float, val time: Float,
     val run: Float = -1f, val runAt: Offset = Offset.Zero, val old: Color = Color.Transparent,
+    /** A closed curtain over the whole page: no sky and no figure in it. */
+    val whole: Boolean = false,
+    /** Where the title begins: sun and moon stay above it, and go up behind the edge of the screen when there is no room. */
+    val roof: Float = Float.MAX_VALUE,
 )
 
 /** Large cloth in pleats over the upper part of the page, with its shadow on what lies below it. Below Android 13 the same picture is put together from a woven tile and lines. */
@@ -237,16 +242,13 @@ internal class Drapery(private val dye: Dye, private val light: Daylight, privat
     private val loom: Any? = if (Build.VERSION.SDK_INT >= 33) runCatching { Loomed().also { it.shader.setInputShader("uFigure", BitmapShader(stitches.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)) } }.getOrNull() else null
     private val tile by lazy { ShaderBrush(ImageShader(tile(dye.cloth, 3), TileMode.Repeated, TileMode.Repeated)) }
 
-    /** A cloth over the whole page is a closed curtain: no sky and no figure in it. */
-    private fun DrawScope.whole(h: Hang) = h.high > size.height * 0.95f && size.height > size.width * 0.6f
-
     fun DrawScope.draw(h: Hang) {
         if (h.high < 1f || h.right - h.left < 1f) return
         val c = CELL.toPx(); val open = 1f - h.gather
-        val r = 21.dp.toPx() * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || whole(h)) 0f else it }
-        val sun = Offset(size.width * (0.13f + 0.47f * light.along), h.high - 122.dp.toPx() - light.high * (h.high * 0.2f)) // it rises and sets with the hem
-        val fig = Offset((size.width - 142.dp.toPx()) / c, (h.high - 172.dp.toPx()) / c)
-        val shows = if (whole(h)) 0f else 0.24f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)
+        val r = 21.dp.toPx() * open.coerceIn(0f, 1f).let { if (h.high < 150.dp.toPx() || h.whole) 0f else it }
+        val sun = Offset(size.width * (0.13f + 0.47f * light.along), minOf(h.high - 122.dp.toPx() - light.high * (h.high * 0.2f), h.roof - r * 2.2f)) // it rises and sets with the hem
+        val fig = Offset((size.width - 164.dp.toPx()) / c, (h.high - 172.dp.toPx()) / c)
+        val shows = if (h.whole) 0f else 0.24f * ((open - 0.15f) / 0.85f).coerceIn(0f, 1f)
         if (Build.VERSION.SDK_INT >= 33 && loom is Loomed) loom.shader.let { s ->
             s.setFloatUniform("uBox", size.width, h.high); s.setFloatUniform("uSpan", h.left, h.right); s.setFloatUniform("uDp", density); s.setFloatUniform("uCell", c)
             s.setFloatUniform("uMove", h.gather, h.sway, h.wave, h.time); s.setFloatUniform("uSun", sun.x, sun.y, r, if (light.day) 1f else 0f); s.setFloatUniform("uTint", light.tint.red, light.tint.green, light.tint.blue)
@@ -302,6 +304,7 @@ class HeadCloth(private val kept: FloatArray, private val scope: CoroutineScope,
     var struck by mutableFloatStateOf(-1f); private set
     internal var fall = 0f // how much longer it is when it hangs open; set by the layout
     internal var dp = 1f
+    internal var roof = 0f // where the title begins; set by the layout
     private var speed = 0f; private var swinging: Job? = null; private var letting: Job? = null; private var felt = false
 
     /** The wave that runs down a cloth that was plucked. */
@@ -481,20 +484,19 @@ fun PlaceStage(
             val down = if (compact) 0f else top.getTop(this).toFloat() // beside the rail the clock stands on paper
             val r = run.value
             val h = Hang((size.height - down) * drop, if (s > 0f) size.width * t else 0f, if (s < 0f) size.width * (1f - t) else size.width, cloth.gather.let { if (cloth.fall <= 0f) 1f else it }, cloth.sway, cloth.wave, cloth.struck.coerceAtLeast(0f),
-                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else Film.glide.transform(r) * 1.25f * (size.width + size.height), from[0], before[0])
+                if (fresh && r < 0f && !still && lit[0] == night) 0f else if (r < 0f) -1f else { val near = (from[0].y - size.height).coerceAtLeast(0f); near + Film.glide.transform(r) * (hypot(maxOf(from[0].x, size.width - from[0].x), from[0].y) + 90.dp.toPx() - near) }, from[0], before[0], roof = cloth.roof - down)
             turn?.hem = size.height
             translate(0f, down) { with(drapery) { draw(h) } }
         })
         OnCloth(dye) {
-            val rides = Modifier.graphicsLayer { ride(turn, opening) }
             if (stand > Stand.NONE) {
-                if (bar != null) Box(Modifier.layoutId("bar").then(rides).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) { bar() }
+                if (bar != null) Box(Modifier.layoutId("bar").consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) { bar() }
                 else {
-                    Box(Modifier.layoutId("back").then(rides)) { if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) }
+                    Box(Modifier.layoutId("back")) { if (onBack != null) IconBtn(R.drawable.ic_arrow_back, "Back", onClick = rememberOnce(onBack)) }
                     if (face != null) Box(Modifier.layoutId("face")) { face() }
                     Whole(title, Type.display, Modifier.layoutId("title").then(named).semantics { heading() }, dye.onCloth, lines = if (face != null) 2 else 1)
                     if (!note.isNullOrEmpty()) Say(note, Type.bodySmall, Modifier.layoutId("note"), dye.onCloth, 2)
-                    Row(Modifier.layoutId("actions").then(rides).heightIn(min = SLIM), verticalAlignment = Alignment.CenterVertically) { actions() }
+                    Row(Modifier.layoutId("actions").heightIn(min = SLIM), verticalAlignment = Alignment.CenterVertically) { actions() }
                 }
             }
         }
@@ -522,27 +524,29 @@ fun PlaceStage(
         layout(w, c.maxHeight) {
             page.place(0, head - under)
             if (stand > Stand.NONE) sheet.place(0, 0)
-            row?.place(left, clock)
-            back?.place(left + 4.dp.roundToPx(), clock + (bar - back.height) / 2); acts?.place(w - right - acts.width - 4.dp.roundToPx(), clock + (bar - acts.height) / 2)
+            fun sign(p: androidx.compose.ui.layout.Placeable, x: Int, y: Int) = p.placeWithLayer(x, y) { ride(turn, opening, x, w) }
+            row?.let { sign(it, left, clock) }
+            back?.let { sign(it, left + 4.dp.roundToPx(), clock + (bar - it.height) / 2) }; acts?.let { sign(it, w - right - it.width - 4.dp.roundToPx(), clock + (bar - it.height) / 2) }
             val foot = head - low
             fun mix(a: Float, b: Float) = a + (b - a) * g
             if (pic != null) {
                 val k = mix(1f, faceSmall); val y = mix(foot - (maxOf(text, pic.height) + pic.height) / 2f, clock + (bar - pic.height * faceSmall) / 2f); val x = mix((left + edge).toFloat(), slimX - pic.width * faceSmall - 10.dp.toPx())
-                pic.placeWithLayer(IntOffset(x.roundToInt(), y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening) }
+                pic.placeWithLayer(IntOffset(x.roundToInt(), y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, x.roundToInt(), w) }
             }
             if (name != null) {
                 val k = mix(1f, small); val y = mix(foot - (maxOf(text, pic?.height ?: 0) + text) / 2f, clock + (bar - name.height * small) / 2f)
-                name.placeWithLayer(IntOffset(mix(wideX.toFloat(), slimX.toFloat()).roundToInt(), y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening) }
-                line?.placeWithLayer(IntOffset(mix(wideX.toFloat(), slimX.toFloat()).roundToInt(), (y + name.height * k + 2.dp.toPx()).roundToInt())) { alpha = (1f - 2.6f * g).coerceIn(0f, 1f); if (turn != null || opening != null) { val x = alpha; ride(turn, opening); alpha *= x } }
+                val nameX = mix(wideX.toFloat(), slimX.toFloat()).roundToInt(); cloth.roof = y
+                name.placeWithLayer(IntOffset(nameX, y.roundToInt())) { transformOrigin = TransformOrigin(0f, 0f); scaleX = k; scaleY = k; ride(turn, opening, nameX, w) }
+                line?.placeWithLayer(IntOffset(nameX, (y + name.height * k + 2.dp.toPx()).roundToInt())) { alpha = (1f - 2.6f * g).coerceIn(0f, 1f); if (turn != null || opening != null) { val own = alpha; alpha = 1f; ride(turn, opening, nameX, w); alpha *= own } }
             }
         }
     }
 }
 
-/** What stands on a cloth goes with it: squeezed with the pleats while it is drawn aside, and there only when the cloth has fallen. */
-private fun androidx.compose.ui.graphics.GraphicsLayerScope.ride(turn: RoomTurn?, opening: Dawn?) {
-    val t = turn?.away?.invoke() ?: 0f
-    if (t > 0.001f) { translationX = turn!!.side() * size.width * 1.6f * t; alpha = (1f - 1.7f * t).coerceIn(0f, 1f) }
+/** What stands on a cloth at [x] goes with it: squeezed with the pleats while the cloth, [wide] when it hangs open, is drawn aside; and there only when the cloth has fallen. */
+private fun androidx.compose.ui.graphics.GraphicsLayerScope.ride(turn: RoomTurn?, opening: Dawn?, x: Int, wide: Int) {
+    val t = (turn?.away?.invoke() ?: 0f).coerceIn(0f, 1f)
+    if (t > 0.001f) { transformOrigin = TransformOrigin(0f, 0f); translationX = t * (if (turn!!.side() > 0f) (wide - x).toFloat() else -x.toFloat()); scaleX *= 1f - t; alpha = (1.5f - 1.6f * t).coerceIn(0f, 1f) }
     if (opening != null) { val o = opening.share(); if (o < 1f) alpha *= ((o - 0.30f) / 0.25f).coerceIn(0f, 1f) }
 }
 

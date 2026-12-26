@@ -1,5 +1,9 @@
 package app.relay.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.Image
@@ -69,11 +73,17 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
     val faces = remember(chats) { chats.associateBy { it.chat.id } }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val list = rememberLazyListState()
+    val asked = remember(text, part) { android.os.SystemClock.uptimeMillis() }
+    val fresh = { android.os.SystemClock.uptimeMillis() - asked < 1_200 }
+    val first = people.firstOrNull()?.chat?.id ?: hits.firstOrNull()?.message?.chat ?: files.firstOrNull()?.chat
+    val still = Ui.still; val tug = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(text, first) { if (first != null && !still) { tug.snapTo(0f); tug.animateTo(1f, tween(620, easing = LinearEasing)) } }
+    val pulled = first?.let { dyeOf(it).solid }
     PlaceStage("Search", placeDye(Spot.CHATS), Figure.Icon(R.drawable.ic_search), tight = true, bar = { TopBar("", onClose, actions = {
             Field(text, { text = it }, "", Modifier.weight(1000f).padding(end = 12.dp).focusRequester(focus), hint = "Search chats and messages", keyboard = KeyboardOptions(imeAction = ImeAction.Search),
                 start = { Glyph(R.drawable.ic_search, size = 20.dp, tint = Ui.c.text3) }, end = if (text.isEmpty()) null else { { IconBtn(R.drawable.ic_close, "Clear", Modifier.size(32.dp), size = 20.dp) { text = "" } } })
         }) }) { Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(top = HEM_ROOM).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().drawBehind { val v = tug.value; if (v < 1f && pulled != null) { val x = CORD.toPx(); cord(Path().apply { moveTo(x, -20.dp.toPx()); lineTo(x, size.height + 4.dp.toPx()) }, pulled.copy(alpha = ((1f - v) * 3.5f).coerceAtMost(1f)), (4f + 4f * (1f - v)).dp.toPx(), false) } }.padding(top = HEM_ROOM).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf("All", "Chats", "Messages", "Files").forEachIndexed { i, x -> Chip(x, part == i) { part = i } }
         }
         // What is found hangs on threads that the letters pull out of the cloth above, each in the colour of its chat.
@@ -81,17 +91,17 @@ fun Search(chats: List<ChatItem>, onClose: () -> Unit) {
             val before = if (part in 0..1) people.size else 0
             if (part in 0..1 && people.isNotEmpty()) {
                 item { Section("Chats") }
-                itemsIndexed(people, { _, x -> "c" + x.chat.id }) { i, x -> Box(Modifier.caught(dyeOf(x.chat.id).solid, i).leads("chat/${x.chat.id}")) { Box(woven()) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } } } }
+                itemsIndexed(people, { _, x -> "c" + x.chat.id }) { i, x -> Box(Modifier.caught(dyeOf(x.chat.id).solid, i, fresh).leads("chat/${x.chat.id}")) { Box(woven()) { ChatRow(x) { nav.go(Page.Talk(x.chat.id)) } } } }
             }
             if (part == 0 || part == 2) hits.takeIf { it.isNotEmpty() }?.let { some ->
                 val more = some.size > most // one more than shown came back: there are more
                 item { Section(if (more) "Messages, the newest $most" else "Messages") }
-                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } } }
+                itemsIndexed(some.take(most), { _, h -> "m" + h.message.id }) { i, h -> Box(Modifier.caught(dyeOf(h.message.chat).solid, before + i, fresh).leads("hit/${h.message.guid}")) { Box(woven()) { HitRow(h, text, faces[h.message.chat]) { nav.go(Page.Talk(h.message.chat, h.message.guid, find = text.trim())) } } } }
                 if (more) item { Button("Show more", Modifier.padding(16.dp), Btn.TONAL) { most += 200 } }
             }
             if ((part == 0 || part == 3) && files.isNotEmpty()) {
                 item { Section(if (files.size > mostFiles) "Files, the newest $mostFiles" else "Files") }
-                itemsIndexed(files.take(mostFiles), { _, f -> "f" + f.file.id }) { i, f -> Box(Modifier.caught(dyeOf(f.chat).solid, before + (if (part == 0) minOf(hits.size, most) else 0) + i)) { Box(woven()) { FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } } } }
+                itemsIndexed(files.take(mostFiles), { _, f -> "f" + f.file.id }) { i, f -> Box(Modifier.caught(dyeOf(f.chat).solid, before + (if (part == 0) minOf(hits.size, most) else 0) + i, fresh)) { Box(woven()) { FileLine(f) { nav.go(Page.Talk(f.chat, f.file.message)) } } } }
                 if (files.size > mostFiles) item { Button("Show more files", Modifier.padding(16.dp), Btn.TONAL) { mostFiles += 200 } }
             }
             val none = (part > 1 || people.isEmpty()) && (part == 1 || part == 3 || hits.isEmpty()) && (part == 1 || part == 2 || files.isEmpty())

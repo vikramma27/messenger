@@ -1,5 +1,7 @@
 package app.relay.ui
 
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import android.app.Activity
 import android.content.Context
 import android.os.Handler
@@ -29,6 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -244,7 +247,7 @@ internal fun Modifier.laced(dye: Dye, pull: () -> Float): Modifier {
 private fun rememberCurtain(dye: Dye): Drapery { val light = rememberDaylight(); return remember(dye, light) { Drapery(dye, light, ImageBitmap(4, 4)) } }
 
 private fun DrawScope.curtain(c: Drapery, left: Float, right: Float, sway: Float) = clipRect(left, 0f, right, size.height) {
-    with(c) { draw(Hang(this@curtain.size.height + 60.dp.toPx(), 0f, this@curtain.size.width, 0f, sway, 0f, 0f)) }
+    with(c) { draw(Hang(this@curtain.size.height + 60.dp.toPx(), 0f, this@curtain.size.width, 0f, sway, 0f, 0f, whole = true)) }
     val m = this@curtain.size.width / 2 // both edges are turned in at the seam
     drawRect(Color.Black.copy(alpha = 0.10f), Offset(m - 13.dp.toPx(), 0f), Size(26.dp.toPx(), this@curtain.size.height)); drawRect(Color.Black.copy(alpha = 0.30f), Offset(m - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), this@curtain.size.height))
 }
@@ -294,37 +297,44 @@ class Met(val a: String, val b: String, val nameA: String, val nameB: String, va
 /** Two threads come in from both sides, run round each other and are pulled into one knot. Over the page, for a good second, and it takes no touch. */
 @Composable
 internal fun MeetingOver(met: Met, onDone: () -> Unit) {
-    val still = Ui.still; val u = remember(met) { Animatable(0f) }; val c = Ui.c; val tap = haptics()
+    val still = Ui.still; val u = remember(met) { Animatable(0f) }; val tap = haptics()
     val one = dyeOf(met.a); val two = dyeOf(met.b)
+    // Two of the same dye: one of them is a lighter yarn, or nobody could follow them.
+    val first = one.solid; val second = if (two.solid == first) lerp(first, Color.White, 0.42f) else two.solid
     LaunchedEffect(met) { if (still) delay(1) else { launch { delay(560); tap.play(Tap.LOCK) }; u.animateTo(1f, tween(MEETS, easing = LinearEasing)) }; onDone() }
     if (still) return
+    val wide = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toFloat()
     Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         Canvas(Modifier.fillMaxSize()) {
             val v = u.value; val gone = part(v, 0.84f, 1f); val m = Offset(size.width / 2, size.height * 0.42f)
-            drawRect(Color.Black.copy(alpha = 0.62f * part(v, 0f, 0.12f) * (1f - gone)))
+            drawRect(Color.Black.copy(alpha = 0.80f * part(v, 0f, 0.12f) * (1f - gone)))
             val into = Film.glide.transform(part(v, 0.02f, 0.40f)); val twist = Film.glide.transform(part(v, 0.24f, 0.62f)); val tie = part(v, 0.50f, 0.70f); val ring = part(v, 0.62f, 0.92f)
-            val w = 13.dp.toPx(); val reach = size.width / 2 + w; val tight = 1f - 0.42f * tie; val turns = 104.dp.toPx() * tight
+            val w = 17.dp.toPx(); val reach = size.width / 2 + w; val tight = 1f - 0.66f * tie; val turns = 112.dp.toPx() * tight
             fun at(s: Float, q: Float): Pair<Offset, Float> { // q: from its own side (0) to past the middle (1)
                 val x = -reach + q * (reach + turns); val near = (1f - abs(x) / turns).coerceIn(0f, 1f); val a = x / (19.dp.toPx() * tight) + if (s > 0f) 0f else PI.toFloat()
                 val apart = (abs(x) - turns).coerceAtLeast(0f) * 0.16f; val swing = 24.dp.toPx() * (1f - into) * sin(q * 5f + v * 20f)
-                return Offset(m.x + s * x, m.y + 17.dp.toPx() * tight * sin(a) * minOf(1f, near * 3f) * twist + s * (apart + (1f - twist) * 26.dp.toPx()) + swing) to cos(a) * near * twist
+                return Offset(m.x + s * x, m.y + 24.dp.toPx() * tight * sin(a) * minOf(1f, near * 3f) * twist + s * (apart + (1f - twist) * 26.dp.toPx()) + swing) to cos(a) * near * twist
             }
             val n = 90; val show = (n * into).toInt()
-            for (low in listOf(true, false)) for ((s, d) in listOf(-1f to one, 1f to two)) { val f = if (s < 0f) 1f else -1f
+            for (low in listOf(true, false)) for ((s, d) in listOf(-1f to first, 1f to second)) { val f = if (s < 0f) 1f else -1f
                 var path: Path? = null
-                fun close() { path?.let { drawPath(it, Color.Black.copy(alpha = 0.35f * (1f - gone)), style = Stroke(w + 5.dp.toPx(), cap = StrokeCap.Butt)); cord(it, d.solid.copy(alpha = 1f - gone), w, false) }; path = null }
+                fun close() { path?.let { drawPath(it, Color.Black.copy(alpha = 0.35f * (1f - gone)), style = Stroke(w + 5.dp.toPx(), cap = StrokeCap.Butt)); cord(it, d.copy(alpha = 1f - gone), w, false) }; path = null }
                 for (i in 0..show) { val (p, z) = at(f, i / n.toFloat()); if ((z < 0f) == low) { val q = path; if (q == null) path = Path().apply { moveTo(p.x, p.y) } else q.lineTo(p.x, p.y) } else { path?.lineTo(p.x, p.y); close() } }
                 close()
             }
-            if (tie > 0f) { val k = 1f - exp(-5f * tie) * cos(9f * tie); val r = 25.dp.toPx() * k; val a = 1f - gone; drawCircle(Color.Black.copy(alpha = 0.3f * a), r + 4.dp.toPx(), m + Offset(0f, 5.dp.toPx())); drawCircle(c.dyes[0].onCloth.copy(alpha = a), r, m)
-                clipPath(Path().apply { addOval(Rect(m, r * 0.80f)) }) { drawRect(one.solid.copy(alpha = a), Offset(m.x - r, m.y - r), Size(r, 2 * r)); drawRect(two.solid.copy(alpha = a), Offset(m.x, m.y - r), Size(r, 2 * r)) }
+            // Pulled together: two bights that hold each other. Above, the first lies over the second; below, the second over the first.
+            if (tie > 0f) {
+                val k = (1f - exp(-5f * tie) * cos(9f * tie)).coerceAtLeast(0.01f); val a = 1f - gone; val rx = 34.dp.toPx() * k; val ry = 19.dp.toPx() * k; val far = 62.dp.toPx() * k; val thick = w * (0.8f + 0.2f * k)
+                fun bight(s: Float) = Path().apply { moveTo(m.x - s * far, m.y - ry * 0.55f); cubicTo(m.x - s * rx, m.y - ry, m.x, m.y - ry, m.x + s * rx * 0.35f, m.y - ry); cubicTo(m.x + s * rx * 1.25f, m.y - ry, m.x + s * rx * 1.25f, m.y + ry, m.x + s * rx * 0.35f, m.y + ry); cubicTo(m.x, m.y + ry, m.x - s * rx, m.y + ry, m.x - s * far, m.y + ry * 0.55f) }
+                fun put(s: Float, d: Color) { val b = bight(s); drawPath(b, Color.Black.copy(alpha = 0.4f * a), style = Stroke(thick + 6.dp.toPx(), cap = StrokeCap.Round)); cord(b, d.copy(alpha = a), thick, false) }
+                put(1f, first); put(-1f, second); clipRect(0f, 0f, size.width, m.y) { put(1f, first) }
             }
-            if (ring > 0f && ring < 1f) { val a = (1f - ring) * 0.9f; for ((i, d) in listOf(one, two).withIndex()) drawCircle(d.solid.copy(alpha = a), (30 + 190 * ring + 26 * i).dp.toPx(), m, style = Stroke((10f * (1f - ring) + 1f).dp.toPx())) }
+            if (ring > 0f && ring < 1f) { val a = (1f - ring) * 0.9f; for ((i, d) in listOf(first, second).withIndex()) drawCircle(d.copy(alpha = a), (40 + 230 * ring + 30 * i).dp.toPx(), m, style = Stroke((16f * (1f - ring) + 1f).dp.toPx())) }
         }
         for (s in listOf(-1f, 1f)) Box(Modifier.align(androidx.compose.ui.BiasAlignment(0f, -0.16f)).graphicsLayer {
             val v = u.value; val into = Film.enter.transform(part(v, 0f, 0.36f))
-            translationX = s * (260.dp.toPx() - 128.dp.toPx() * into); alpha = part(v, 0f, 0.08f) * (1f - part(v, 0.84f, 1f)); rotationZ = -s * 26f * (1f - into)
-        }) { if (s < 0f) Avatar(met.a, met.nameA, met.picA, 84.dp) else Avatar(met.b, met.nameB, met.picB, 84.dp) }
+            translationX = s * (260.dp.toPx() + (minOf(134.dp.toPx(), wide / 2 - 56.dp.toPx()) - 260.dp.toPx()) * into); alpha = part(v, 0f, 0.08f) * (1f - part(v, 0.84f, 1f)); rotationZ = -s * 26f * (1f - into)
+        }) { if (s < 0f) Avatar(met.a, met.nameA, met.picA, 100.dp) else Avatar(met.b, met.nameB, met.picB, 100.dp) }
     }
 }
 internal const val MEETS = 1150
@@ -340,17 +350,26 @@ internal fun rememberLightChange(): (Int, () -> Unit) -> Unit {
     }
 }
 
-/** A row that was found hangs on a thread that the letters pull out of the cloth. [n]: its place among the rows; the threads run side by side. */
+/** Where the threads of what is found hang: in the middle of the faces. */
+internal val CORD = 58.dp
+
+/**
+ * What is found is pulled out of the cloth: the row comes from under the hem on its own thread, swings and hangs. [n]: its place among the rows,
+ * one falls after the other. [fresh]: whether it was found just now; what comes by scrolling hangs there already. Drawn only: the row can be
+ * touched where it will hang from the first moment.
+ */
 @Composable
-internal fun Modifier.caught(dye: Color, n: Int): Modifier {
-    val still = Ui.still; val u = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(Unit) { if (u.value < 1f) u.animateTo(1f, tween(360, 28 * minOf(n, 7), Film.enter)) }
-    val ground = Ui.c.bg
-    return drawBehind {
-        val x = (5.5f + 4.6f * (4 - n % 5)).dp.toPx(); val y = minOf(size.height / 2, 39.dp.toPx()); val tip = y - (1f - u.value) * 620.dp.toPx(); val from = if (n < 5) -900.dp.toPx() else y - size.height * 4.9f
-        if (tip <= from) return@drawBehind
-        cord(Path().apply { moveTo(x, from); lineTo(x, tip) }, dye, 3.4.dp.toPx(), false)
-        // It lets go of nothing: at the end is the knot that holds the row, still swinging a little.
-        val hold = u.value; if (hold > 0.9f) { val r = 5.dp.toPx() * (1f + 1.2f * (1f - hold) * 10f); knot(Offset(x, y), dye, ground, r) }
+internal fun Modifier.caught(dye: Color, n: Int, fresh: () -> Boolean): Modifier {
+    val falls = !Ui.still && remember { n < 12 && fresh() }
+    val u = remember { Animatable(if (falls) 0f else 1f) }; val top = remember { floatArrayOf(0f) }
+    LaunchedEffect(Unit) { if (u.value < 1f) u.animateTo(1f, tween(620, 45 * minOf(n, 7), LinearEasing)) }
+    return onPlaced { top[0] = it.positionInParent().y }.drawWithContent {
+        val v = u.value; val x = CORD.toPx(); val tile = minOf(size.height / 2 - 26.dp.toPx(), 13.dp.toPx()).coerceAtLeast(2f)
+        if (v >= 1f) { drawContent(); return@drawWithContent cord(Path().apply { moveTo(x, 0f); lineTo(x, tile) }, dye, 4.dp.toPx(), false) }
+        val high = top[0] + size.height + 40.dp.toPx()
+        withTransform({ translate(0f, -high * exp(-5.6f * v) * cos(7.2f * v)); rotate((if (n % 2 == 0) 9f else -9f) * exp(-4.2f * v) * sin(10f * v), Offset(x, -minOf(high, 260.dp.toPx()))) }) {
+            cord(Path().apply { moveTo(x, -high - 200.dp.toPx()); lineTo(x, tile) }, dye.copy(alpha = ((1f - v) * 3.5f).coerceAtMost(1f)), (4f + 4f * (1f - v)).dp.toPx(), false)
+            this@drawWithContent.drawContent()
+        }
     }
 }
