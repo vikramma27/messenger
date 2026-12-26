@@ -408,9 +408,15 @@ class Media internal constructor(private val e: Engine) {
         val f = e.tx { file(id) } ?: return FileState.GONE
         if (f.state == FileState.READY || f.once && f.state == FileState.GONE) return f.state
         // The person's own cloud has it: neither the service nor another phone needs to be asked.
-        e.attic.find(f.hash)?.let { up ->
+        val up = try { e.attic.find(f.hash) } catch (x: IOException) {
+            // It lies there, and there is no way to it now: that is what the person hears, not that nobody has it.
+            if (f.blob.isEmpty()) return e.tx { fileState(id, FileState.FAILED); failedBecause(id, LoadTrouble.of(x)); FileState.FAILED }
+            null
+        }
+        if (up != null) {
             val s = slots.withPermit { load(id, up) }
-            if (s == FileState.READY || s == FileState.FAILED && f.blob.isEmpty()) return s
+            if (s == FileState.READY || s == FileState.FAILED && f.blob.isEmpty() && whyNow(id) != LoadTrouble.DAMAGED) return s
+            if (s == FileState.GONE) e.attic.missed()
         }
         if (f.blob.isNotEmpty()) {
             val s = slots.withPermit { load(id) }
@@ -432,7 +438,7 @@ class Media internal constructor(private val e: Engine) {
         val f = e.tx { file(id)?.let { f -> f.copy(path = f.path ?: e.files.newPath(), state = FileState.LOADING).also { update(it) } } } ?: return FileState.GONE
         val state = try {
             val bring: suspend (File) -> Unit = { part -> if (up != null) e.attic.load(up, part) { n -> show(id, n, f.size) } else e.net().download(f.blob, part) { n -> show(id, n, f.size) } }
-            if (download(f.ref(), f.path!!, bring)) FileState.READY.also { e.tx { dropKv(LoadTrouble.KEY + id) } }
+            if (download(f.ref(), f.path!!, bring)) FileState.READY.also { e.tx { dropKv(LoadTrouble.KEY + id); dropKv(Space.CLEARED + f.hash) } }
             else FileState.FAILED.also { e.tx { failedBecause(id, LoadTrouble.DAMAGED) } }
         } catch (x: CancellationException) {
             throw x
@@ -554,13 +560,16 @@ class Media internal constructor(private val e: Engine) {
     /** A file of an own message that has not gone yet, is planned or failed stays: nobody else has it, and it is still to be sent. */
     /** So does a note to oneself while this person has no other phone, and no copy of it in their own cloud: nothing could bring it back. */
     /** Returns how many bytes that gave. */
-    suspend fun free(all: List<FileRow>): Long { val up = e.attic.sure(all.map { it.hash }); return e.tx {
+    /** What lies whole in this person's own cloud goes without any doubt; it is asked first. The rest only because the person said so for these files. */
+    suspend fun free(all: List<FileRow>): Long { val sure = e.space.known(all); return sure + e.tx {
         val alone = e.me.value.let { it == null || devices(it.id).none { d -> d.device != it.device } } || with(e.account) { giving() }
-        fun only(f: FileRow, m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || alone && f.hash !in up && chat(m.chat)?.kind == ChatKind.SELF
-        all.filter { it.path != null && message(it.message)?.let { m -> only(it, m) } != true }.onEach { f -> update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); after { e.files.drop(f.path) } }.sumOf { it.size }
+        fun only(f: FileRow, m: Message) = m.mine && (m.state == SendState.WAITING || m.state == SendState.FAILED) || alone && chat(m.chat)?.kind == ChatKind.SELF
+        all.mapNotNull { file(it.id) }.filter { it.path != null && message(it.message)?.let { m -> only(it, m) } != true }.onEach { f ->
+            update(f.copy(path = null, state = if (f.once) FileState.GONE else FileState.REMOTE)); if (!f.once) put(Kv(Space.CLEARED + f.hash, ByteArray(0))); after { e.files.drop(f.path) } }.sumOf { it.size }
     } }
 
     internal suspend fun sweep() {
+        e.tx { dropCleared() }
         val known = e.tx { (filePaths() + pictures().map { it.substringBefore(':') } + listOfNotNull(e.me.value?.picture?.substringBefore(':'))).toSet() } + links().values.map { it.substringBefore(':') }
         withContext(Dispatchers.IO) { e.files.sweep(known, System.currentTimeMillis() - Engine.DAY) }
     }

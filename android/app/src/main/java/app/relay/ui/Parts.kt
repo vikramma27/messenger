@@ -61,13 +61,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -448,7 +445,7 @@ fun Segment(names: List<String>, at: Int, modifier: Modifier = Modifier, onPick:
 
 @Composable
 fun Choice(title: String, note: String? = null, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
-    Item(title, note, modifier = Modifier.selectable(on, enabled = enabled, role = Role.RadioButton, onClick = onClick), enabled = enabled, end = { RadioButton(on, null) })
+    Item(title, note, modifier = Modifier.selectable(on, enabled = enabled, role = Role.RadioButton, onClick = onClick), enabled = enabled, end = { Tied(on, enabled) })
 
 @Composable
 fun Chip(text: String, on: Boolean = false, @DrawableRes icon: Int? = null, count: Int = 0, modifier: Modifier = Modifier, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -516,9 +513,8 @@ fun Sheet(onClose: () -> Unit, full: Boolean = true, own: Boolean = false, flush
     dragHandle = {
         // The sheet hangs from its handle: as it comes to rest the thread takes its weight, sags and swings once.
         val c = Ui.c.lineStrong; val pluck = rememberPluck(); val still = Ui.still
-        val does = if (state.currentValue == androidx.compose.material3.SheetValue.PartiallyExpanded) "Show all of it" else "Close the sheet" // a touch on the handle does this: whoever hears the screen is told
         LaunchedEffect(Unit) { if (!still) { kotlinx.coroutines.delay(Film.PAGE.toLong() - 60); pluck.go() } }
-        Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp).semantics { contentDescription = does }) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
+        Canvas(Modifier.padding(top = 10.dp).size(80.dp, 24.dp).semantics { contentDescription = "Pull down to put this away" }) { val w = size.width; val y = 5.dp.toPx(); val low = 11.dp.toPx() + 4.dp.toPx() * pluck.at(0.5f, 1f); drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.1f, y); cubicTo(w * 0.35f, y, w * 0.36f, low, w * 0.5f, low); cubicTo(w * 0.64f, low, w * 0.65f, y, w * 0.9f, y) }, c, style = Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)); drawCircle(c, 3.dp.toPx(), Offset(w / 2, low)) }
     },
 ) { waits { Column(Modifier.navigationBarsPadding().padding(bottom = if (flush) 0.dp else 12.dp)) {
     Column(Modifier.weight(1f, false).then(if (own) Modifier else Modifier.verticalScroll(rememberScrollState())), content = content)
@@ -534,9 +530,19 @@ private fun Said() {
     val acts = LocalSaid.current ?: return
     val before = remember { acts.note }
     val n = acts.note?.takeIf { it !== before } ?: return
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.background(Ui.c.text, Shape.s).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say(n.text, Type.body, Modifier.weight(1f).padding(vertical = 14.dp), Ui.c.bg)
-        n.action?.let { Say(it, Type.label, Modifier.heightIn(min = 48.dp).clip(Shape.s).clickable(role = Role.Button) { acts.clear(); n.onAction() }.padding(horizontal = 12.dp, vertical = 14.dp), if (Ui.c.dark) Ui.c.ink else Ui.c.bubbleOutMeta) }
+    Told(n, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) { acts.clear(); n.onAction() }
+}
+
+/** A short notice: a strip of cloth with a stitched edge, and at most one thing to do about it. */
+@Composable
+internal fun Told(n: Acts.Note, modifier: Modifier = Modifier, onAction: () -> Unit) {
+    val c = Ui.c
+    Row(modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.background(c.text, Shape.s).drawBehind {
+        val e = 4.dp.toPx()
+        drawRoundRect(c.bg, Offset(e, e), androidx.compose.ui.geometry.Size(size.width - 2 * e, size.height - 2 * e), androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = seam()), 0.34f)
+    }.padding(start = 18.dp, end = if (n.action == null) 18.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Say(n.text, Type.body, Modifier.weight(1f).padding(vertical = 14.dp), c.bg)
+        if (n.action != null) Say(n.action, Type.label, Modifier.heightIn(min = 48.dp).clip(Shape.s).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 12.dp, vertical = 14.dp), if (c.dark) c.ink else c.bubbleOutMeta)
     }
 }
 
@@ -568,18 +574,13 @@ class MenuItem(val text: String, @DrawableRes val icon: Int, val danger: Boolean
 fun Menu(items: List<MenuItem>, label: String = "More", @DrawableRes icon: Int = R.drawable.ic_more_vert, tint: Color = Ui.c.text) = Box {
     var open by remember { mutableStateOf(false) }
     IconBtn(icon, label, tint = tint) { open = true }
-    DropdownMenu(open, { open = false }, containerColor = Ui.c.surface, shape = Shape.m) {
+    MenuCloth(open, { open = false }) {
         items.forEach { x ->
             val color = if (x.danger) Ui.c.danger else Ui.c.text
             MenuRow(x.text, color, { Glyph(x.icon, tint = if (x.danger) color else Ui.c.text2) }) { open = false; x.onClick() }
         }
     }
 }
-
-/** One entry of a menu. With large letters it may have two lines: then it keeps a distance to the next one. */
-@Composable
-internal fun MenuRow(text: String, color: Color = Ui.c.text, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    DropdownMenuItem({ Say(text, Type.body, Modifier.padding(vertical = 6.dp), color) }, onClick, Modifier.unrolls(), leadingIcon = icon)
 
 /**
  * How high an empty page may be that stands in the list of chats, at most [most]: on a low phone its buttons must be seen above the bar of places, not only
@@ -631,9 +632,10 @@ fun Skeleton(rows: Int = 8) = Column(Modifier.fillMaxWidth()) {
 }
 
 @Composable
-fun Fab(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) = androidx.compose.material3.FloatingActionButton(
-    onClick, modifier.size(60.dp), Shape.fab, Ui.c.ink, Ui.c.onInk,
-) { Glyph(icon, size = 26.dp, label = label) }
+fun Fab(@DrawableRes icon: Int, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = Ui.c
+    Box(modifier.size(60.dp).drawBehind { shade(androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()))) }, 8.dp.toPx()) }.clip(Shape.fab).background(c.ink).clickable(onClickLabel = label, role = Role.Button, onClick = onClick), Alignment.Center) { Glyph(icon, size = 26.dp, tint = c.onInk, label = label) }
+}
 
 @Composable
 fun Tint(color: Color, content: @Composable () -> Unit) = CompositionLocalProvider(LocalContentColor provides color, content = content)

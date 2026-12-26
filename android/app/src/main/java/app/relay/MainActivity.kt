@@ -37,7 +37,8 @@ sealed interface Door {
     data class Call(val chat: String, val video: Boolean) : Door
     data class Link(val text: String) : Door
     data class Open(val target: String) : Door
-    data class Share(val text: String, val files: List<Uri>, val chat: String? = null) : Door
+    /** [left]: so many files were too many and were not taken. */
+    data class Share(val text: String, val files: List<Uri>, val chat: String? = null, val left: Int = 0) : Door
 }
 
 class MainActivity : FragmentActivity() {
@@ -102,8 +103,7 @@ class MainActivity : FragmentActivity() {
             Intent.ACTION_SEND -> Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), listOfNotNull(IntentCompat.getParcelableExtra(i, Intent.EXTRA_STREAM, Uri::class.java)).filter(::foreign), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
             Intent.ACTION_SEND_MULTIPLE -> {
                 val all = IntentCompat.getParcelableArrayListExtra(i, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filter(::foreign)
-                if (all.size > MOST_SHARED) android.widget.Toast.makeText(this, "Only the first $MOST_SHARED of ${all.size} files were taken.", android.widget.Toast.LENGTH_LONG).show()
-                Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), all.take(MOST_SHARED), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID))
+                Door.Share(i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty(), all.take(MOST_SHARED), i.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID), maxOf(0, all.size - MOST_SHARED))
             }
             else -> null
         } ?: door.value

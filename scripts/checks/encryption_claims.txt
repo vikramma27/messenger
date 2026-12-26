@@ -6,16 +6,21 @@ Incoming voice call · Encrypted | the same
 Encrypted \u00b7  | the same
 Good connection · Encrypted | the same
 Voice and video calls go straight from phone to phone, encrypted. | the same; a relay passes on what it cannot read
+when two phones cannot reach each other directly, or when you hide your internet address, the call goes through a relay. ExpressTURN is asked at every call, so it sees your internet address and when you call, also when the call then goes straight from phone to phone. Metered only helps voice calls that find no other way. What is said and shown stays encrypted between the phones: a relay passes on what it cannot read. | DTLS-SRTP between the phones, keys through the encrypted chat; a relay gets sealed packets (CallTest, run 52006652456)
  · Encrypted | the head of a chat: the Signal protocol (SessionsTest, SafetyTest)
 Encrypted | the same
 A readable copy leaves the encryption | a warning: saving outside
+Leave the encryption? | a warning before a recorded call is shared or saved as an ordinary file (ReelPage, Reels)
+One encrypted file for each call | recorded calls: AES-256-GCM record by record as it is written, a key for each file (ReelTest: no plain bytes on the disk, a wrong key opens nothing, one changed byte is noticed)
 Every device has its own keys. Messages are encrypted for each of them separately. | MoveTest.aSecondPhoneJoinsWithACode
 Choose where the encrypted file is kept. | the backup: AES-256-GCM with the recovery key (MoveTest.aBackupBringsEverythingBack)
 Pick a folder that is copied off this phone, such as a memory card or a folder your computer syncs. The file is encrypted before it is written, so the place does not have to be secret. The vault is not part of the backup; export from it what you want to keep. Wallpapers stay on this phone too. | the same
 You need two things: the encrypted file, and the recovery key you wrote down when you turned backups on. Your account moves to this phone, and other phones are signed out. | the same
 Press the name at the top of your chats for long. The vault then disappears from the menu. This hides the way in. It does not add encryption. | says what it is not (ProofsVaultTest.hidingIsNotCalledEncryption)
 Sends calls through a relay, so the person you call cannot see your internet address. They stay encrypted and may sound a little later. | DTLS-SRTP goes from phone to phone also through the relay
-${size(c, used)}, encrypted on this phone | files on the phone: AES-256-GCM in pieces (core/Files.kt)
+${size(c, files)}, encrypted on this phone | files on the phone: AES-256-GCM in pieces (core/Files.kt)
+${size(c, there.bytes)}, encrypted | the copy in the Drive: the same encrypted bytes as on the phone (AtticTest.theCloudSeesNothingAndKnowsNobody)
+Encrypted, in a folder of your own | the same
 Encryption | a heading
 Signal protocol with post-quantum key agreement (PQXDH) and a new key for every message. Files: AES-256-GCM. Calls: DTLS-SRTP with keys sent through the encrypted chat. | docs/SECURITY_ARCHITECTURE.md
 Photos, documents and notes in the vault have their own PIN and their own encryption. The key exists only while the vault is open, and only on this phone. | core/Vault.kt (VaultTest)

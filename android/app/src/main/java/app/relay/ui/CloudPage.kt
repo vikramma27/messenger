@@ -90,6 +90,10 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
     var other by rememberSaveable { mutableStateOf<Attic.Found?>(null) }
     var off by remember { mutableStateOf(false) }
     var stuck by remember { mutableStateOf<String?>(null) }
+    /** What lies nowhere but in the Drive: asked about before it is deleted there, or before the person turns to another account. */
+    var only by remember { mutableStateOf<Attic.OnlyThere?>(null) }
+    var leaves by remember { mutableStateOf(false) }
+    var back by remember { mutableStateOf(0) }
     val held by produceState(0 to 0L, going == null, s.atticLast) { value = e.attic.held() }
     val owner by produceState<Drive.Owner?>(null, s.attic, s.atticError) { if (s.attic) value = attics.owner(e) }
     val connect = rememberDrive(attics.grant, { busy = false; if (it != null) a.say(it) }) {
@@ -135,8 +139,8 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
             Item(now ?: if (s.atticLast > 0) "In your Drive since ${dayAndTimeIn(c, s.atticLast)}" else "Nothing is there yet",
                 if (held.first > 0) "The chats, and ${plural(held.first, "photo or file", "photos and files")}, ${size(c, held.second)}" else "The chats", R.drawable.ic_backup, end = { if (at != null) Spinner() }); Line()
             val mail = owner?.mail ?: s.atticMail
-            Item(mail.ifEmpty { "Google account" }, owner?.room?.let { "${size(c, it)} free there. Tap to use another account." } ?: "Tap to use another account.", R.drawable.ic_person, enabled = at == null && !busy) { start(true) }; Line()
-            Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your Drive.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
+            Item(mail.ifEmpty { "Google account" }, owner?.room?.let { "${size(c, it)} free there. Tap to use another account." } ?: "Tap to use another account.", R.drawable.ic_person, enabled = at == null && !busy) { a.run { only = onlyThere(a); if (only == null) start(true) else leaves = true } }; Line()
+            Toggle("Photos, videos and files, too", "Without them only the chats are copied, and what is there already leaves your Drive, except what is no longer on this phone.", s.atticMedia, enabled = at == null, icon = R.drawable.ic_image) { x -> a.run { engine.save { it.copy(atticMedia = x) }; copy(a) } }; Line()
             Toggle("Photos and files over mobile data", "Otherwise they wait for Wi-Fi. The chats go over any network.", s.atticMobile, icon = R.drawable.ic_wifi_off) { x -> a.run { engine.save { it.copy(atticMobile = x) }; if (x) copy(a) } }; Line()
             Item("Change the code", "Six digits for a new phone.", R.drawable.ic_key, enabled = at == null && !busy, onClick = onCode); Line()
             Item("Switch this copy off", null, R.drawable.ic_close, danger = true, enabled = !busy) { stuck = null; off = true }
@@ -147,7 +151,32 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
         if (f == Attic.Found.OTHER_PHONE) Ask("Keep the copy from this phone?", "Another phone of yours keeps a copy in this Drive. From now on this phone keeps it, with a new code, and the other one stops. Nothing is lost.", "Go on", danger = false, onNo = { other = null }) { other = null; onCode() }
         else Ask("Replace the copy that is there?", "This Drive holds the chats of another account of this app. If you go on, they are deleted there for good. To keep them, choose another Google account.", "Replace it", onNo = { other = null }) { other = null; onCode() }
     }
-    if (off) Sheet({ if (!busy) off = false }) {
+    val o = only
+    fun fetch(then: suspend () -> Unit) { busy = true; stuck = null; a.run {
+        try {
+            val not = engine.space.bringBack(phoneFree(c) ?: 0) { back = it }
+            if (not > 0) stuck = "${plural(not, "file")} could not be brought back. Try again later." else { only = null; then() }
+        } catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = if (x.message == "no_space") "This phone has not enough room for ${o?.let { size(c, it.bytes) }}." else explain(x) } finally { busy = false; back = 0 }
+    } }
+    if (leaves && o != null) Sheet({ if (!busy) { leaves = false; only = null } }) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+            Say("${plural(o.files, "file")} lie${if (o.files == 1) "s" else ""} only in this Drive", Type.title)
+            Say("${size(c, o.bytes)} left this phone to make room. While another Google account is chosen, you cannot open ${if (o.files == 1) "it" else "them"} here.", Type.body, color = Ui.c.text2)
+            stuck?.let { Say(it, Type.body, color = Ui.c.danger) }
+            Button(if (back > 0) "$back to go" else "Bring back first", Modifier.fillMaxWidth(), busy = busy) { fetch { leaves = false; start(true) } }
+            Button("Choose another account now", Modifier.fillMaxWidth(), Btn.TONAL, enabled = !busy) { leaves = false; only = null; start(true) }
+        }
+    }
+    if (off && o != null) Sheet({ if (!busy) { off = false; only = null } }) {
+        Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
+            Say("${plural(o.files, "file")} would be lost", Type.title)
+            Say("${size(c, o.bytes)} left this phone to make room, and lie${if (o.files == 1) "s" else ""} only in your Drive. Bring ${if (o.files == 1) "it" else "them"} back to this phone first, then the copy there is deleted.", Type.body, color = Ui.c.text2)
+            stuck?.let { Say(it, Type.body, color = Ui.c.danger) }
+            Button(if (back > 0) "$back to go" else "Bring back, then delete there", Modifier.fillMaxWidth(), busy = busy) { fetch { eraseCloud(a); off = false; a.say("The copy is gone from your Google Drive") } }
+            Button(if (o.files == 1) "Delete it, too" else "Delete them, too", Modifier.fillMaxWidth(), Btn.DANGER, enabled = !busy) { busy = true; stuck = null; a.run { try { eraseCloud(a, lost = true); off = false; only = null; say("The copy is gone from your Google Drive") } catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false } } }
+        }
+    }
+    if (off && o == null) Sheet({ if (!busy) off = false }) {
         Column(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp)) {
             Say("Switch the copy off?", Type.title)
             Say("Nothing new goes to your Drive any more. What is there can stay, and still opens with your code or the recovery key.", Type.body, color = Ui.c.text2)
@@ -157,19 +186,21 @@ internal fun CloudCard(s: Settings, enabled: Boolean, onCode: () -> Unit) {
                 busy = true; stuck = null
                 a.run {
                     try { eraseCloud(a); off = false; say("The copy is gone from your Google Drive") }
-                    catch (x: CancellationException) { throw x } catch (x: Exception) { stuck = explain(x) } finally { busy = false }
+                    catch (x: CancellationException) { throw x } catch (x: Attic.OnlyThere) { only = x } catch (x: Exception) { stuck = explain(x) } finally { busy = false }
                 }
             }
         }
     }
 }
 
+private suspend fun onlyThere(a: Acts) = a.engine.attic.onlyThere().let { if (it.isEmpty()) null else Attic.OnlyThere(it.size, it.sumOf { f -> f.size }) }
+
 private fun Attic.Now.part() = if (all <= 0) 0f else (done.toFloat() / all).coerceIn(0f, 1f)
 
-/** Takes the copy out of the person's Drive, then hands Google's permission back. */
-internal suspend fun eraseCloud(a: Acts) {
+/** Takes the copy out of the person's Drive, then hands Google's permission back. [lost]: also what lies nowhere else. */
+internal suspend fun eraseCloud(a: Acts, lost: Boolean = false) {
     val mail = a.engine.settings.value.atticMail
-    a.engine.attic.end(a.graph.attics.shelf, erase = true)
+    a.engine.attic.end(a.graph.attics.shelf, erase = true, lost = lost)
     if (mail.isNotEmpty()) runCatching { a.graph.attics.grant.giveBack(mail) }.onFailure { if (it is CancellationException) throw it }
 }
 

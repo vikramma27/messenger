@@ -1,8 +1,5 @@
 package app.relay.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -68,7 +65,6 @@ import app.relay.core.ListItem
 import app.relay.core.Message
 import app.relay.core.Reminder
 import app.relay.core.newId
-import java.util.Calendar
 
 // ---- starred messages
 
@@ -253,14 +249,6 @@ fun Words2(title: String, start: String, most: Int, onClose: () -> Unit, danger:
 
 // ---- reminders
 
-/** Asks for a day and a time with Android's own pickers. */
-fun askTime(c: android.content.Context, start: Long, onTime: (Long) -> Unit) {
-    val k = Calendar.getInstance().apply { timeInMillis = start }
-    DatePickerDialog(c, { _, y, m, d ->
-        TimePickerDialog(c, { _, h, min -> k.set(y, m, d, h, min, 0); onTime(k.timeInMillis) }, k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE), DateFormat.is24HourFormat(c)).show()
-    }, k.get(Calendar.YEAR), k.get(Calendar.MONTH), k.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
-}
-
 @Composable
 fun RemindersPage() {
     val a = LocalActs.current
@@ -274,6 +262,8 @@ fun RemindersPage() {
     val names = titles()
     var new by rememberSaveable { mutableStateOf(false) }
     var words by rememberSaveable { mutableStateOf(0L) } // one of one's own whose words are being changed
+    var other by rememberSaveable { mutableStateOf(0L) } // one that is given another time
+    var asked by rememberSaveable { mutableStateOf<String?>(null) } // the words of a new one, while its time is chosen
     fun save(r: Reminder) = a.run { if (r.at <= System.currentTimeMillis()) return@run say("Choose a time that is still to come."); engine.tx { put(r) }; app.relay.work.Timers.plan(c, engine) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -288,7 +278,7 @@ fun RemindersPage() {
                         item("day/$d") { Text(d.uppercase(), Modifier.padding(start = 44.dp, top = 16.dp, bottom = 4.dp).semantics { heading() }, color = if (d == "Earlier") Ui.c.danger else Ui.c.text2, style = Type.labelSmall.copy(letterSpacing = 0.5.sp)) }
                         items(some, { it.id }) { r ->
                             Due(r, if (r.missed != app.relay.core.Missed.NO) "Missed · ${dayAndTime(c, r.at)}" else clock(c, r.at), r.chat?.let { names[it] }, Modifier.animateItem(),
-                                { askTime(c, r.at) { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } },
+                                { other = r.id },
                                 { a.run { engine.tx { dropReminder(r.id) }; app.relay.work.Timers.plan(c, engine) } }) { r.chat?.let { nav.go(Page.Talk(it, r.message)) } ?: run { words = r.id } }
                         }
                     }
@@ -304,7 +294,9 @@ fun RemindersPage() {
     }
     all?.find { it.id == words }?.let { r -> Words2("Remind me of", r.text, 200, { words = 0 }) { t -> words = 0; a.run { engine.tx { put(r.copy(text = t)) }; app.relay.work.Timers.plan(c, engine) } } }
     // The words stay until a time is chosen: whoever closes the calendar is back at them.
-    if (new) Words2("Remind me of", "", 200, { new = false }) { t -> askTime(c, System.currentTimeMillis() + 3_600_000) { if (it > System.currentTimeMillis()) new = false; save(Reminder(text = t, at = it)) } }
+    if (new) Words2("Remind me of", "", 200, { new = false }) { t -> asked = t }
+    asked?.let { t -> WhenSheet("When?", remember { Cal.now() + 3_600_000 }, { asked = null }, "Remind me") { new = false; save(Reminder(text = t, at = it)) } }
+    (all.orEmpty() + if (see) hidden else emptyList()).find { it.id == other }?.let { r -> androidx.compose.runtime.key(r.id) { WhenSheet("Another time", r.at, { other = 0 }, "Remind me") { save(r.copy(at = it, missed = app.relay.core.Missed.NO)) } } }
 }
 
 /** One reminder, tied to the thread at its time. A touch leads to its message, or to its words. */

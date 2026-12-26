@@ -1,7 +1,5 @@
 package app.relay.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -296,6 +294,7 @@ fun NudgePage(chat: String, id: String?) {
     var loaded by rememberSaveable { mutableStateOf(id == null) }
     var there by remember { mutableStateOf(false) } // it was here: its chat may be erased while the page is open
     var stop by remember { mutableStateOf(false) }
+    var asks by rememberSaveable { mutableStateOf("") } // which sheet is open: a time, the first day, the last one
     var busy by remember { mutableStateOf(false) }
     val n = old
     LaunchedEffect(n) {
@@ -349,7 +348,7 @@ fun NudgePage(chat: String, id: String?) {
                 if (times.size < app.relay.core.Together.MOST_TIMES) {
                     listOf("Morning" to 8 * 60, "Noon" to 12 * 60, "Evening" to 18 * 60, "Night" to 21 * 60).filter { it.second !in times }.forEach { (w, t) -> Chip("$w ${minuteWords(c, t)}", icon = R.drawable.ic_add) { times = (times + t).sorted() } }
                     Chip("Other time", icon = R.drawable.ic_schedule) {
-                        TimePickerDialog(c, { _, h, m -> val t = h * 60 + m; if (t !in times) times = (times + t).sorted() }, 18, 0, DateFormat.is24HourFormat(c)).show()
+                        asks = "time"
                     }
                 }
             }
@@ -362,13 +361,9 @@ fun NudgePage(chat: String, id: String?) {
             if (repeat == Repeat.WEEKDAYS) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DayOfWeek.entries.forEach { d -> val bit = Nudges.weekday(d); Chip(weekdayName(d), days and bit != 0) { val nd = days xor bit; if (nd != 0) days = nd } }
             }
-            fun pick(from: Long, onDay: (Long) -> Unit) {
-                val k = LocalDate.ofEpochDay(from)
-                DatePickerDialog(c, { _, y, m, d -> onDay(LocalDate.of(y, m + 1, d).toEpochDay()) }, k.year, k.monthValue - 1, k.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
-            }
-            Item(if (repeat == Repeat.ONCE) "Day" else "From", day(LocalDate.ofEpochDay(start).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event) { pick(start) { start = it; if (end in 1 until it) end = it } }
+            Item(if (repeat == Repeat.ONCE) "Day" else "From", day(LocalDate.ofEpochDay(start).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event) { asks = "start" }
             if (repeat != Repeat.ONCE) Item("Until", if (end == 0L) "No end" else day(LocalDate.ofEpochDay(end).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()), R.drawable.ic_event,
-                end = { if (end > 0) IconBtn(R.drawable.ic_close, "No end", tint = Ui.c.text3) { end = 0 } }) { pick(maxOf(start, today)) { end = maxOf(it, start) } }
+                end = { if (end > 0) IconBtn(R.drawable.ic_close, "No end", tint = Ui.c.text3) { end = 0 } }) { asks = "end" }
             Say(whenWords(c, repeat, days, start, end, times) + if (mine) "" else ", by the clock of each person reminded.", Type.bodySmall, color = Ui.c.text2)
             if (!mine && !group && folk != listOf(self)) Say("It rings on their phone by itself, also when yours is off. You see here when it arrived and when it was done.", Type.caption, color = Ui.c.text3)
         }
@@ -386,6 +381,11 @@ fun NudgePage(chat: String, id: String?) {
                 }
             }
         }
+    }
+    when (asks) {
+        "time" -> ClockSheet("Other time", 18 * 60, { asks = "" }) { t -> if (t !in times) times = (times + t).sorted() }
+        "start" -> CalendarSheet(if (repeat == Repeat.ONCE) "Which day?" else "From which day?", LocalDate.ofEpochDay(start), { asks = "" }) { d -> start = d.toEpochDay(); if (end in 1 until start) end = start }
+        "end" -> CalendarSheet("Until which day?", LocalDate.ofEpochDay(if (end > 0) end else maxOf(start, today)), { asks = "" }, LocalDate.ofEpochDay(maxOf(start, today))) { d -> end = maxOf(d.toEpochDay(), start) }
     }
     if (stop && n != null) Ask("Stop this reminder?", "It stops for everybody it is for.", "Stop", onNo = { stop = false }) { stop = false; a.run { engine.together.stop(n.id); app.relay.work.Timers.plan(c, engine) } }
 }
